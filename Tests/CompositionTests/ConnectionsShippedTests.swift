@@ -709,7 +709,7 @@ extension ConnectionGroup {
         let list = try require(w.editor.neighborList)
         let reach = try require(w.editor.reach)
         w.editor.selection = a
-        w.window.spin { list.subject == a && list.hasLanded && !list.isAsking }
+        w.window.spin { list.subject?.shape == a && list.hasLanded && !list.isAsking }
         w.window.spin { w.connectionRows.count == 1 }
         let table = try require(w.connectionTable)
         let driver = KeyDriver(w.window)

@@ -69,7 +69,7 @@ extension QueryPlan {
         }
         root.forEachNode { node in
             switch node.op {
-            case .edges(_, _, _, let types), .relation(_, _, let types, _):
+            case .edges(_, _, _, let types, _), .relation(_, _, let types, _):
                 note(types)
             case .dangling(let types):
                 note(types)
@@ -115,7 +115,7 @@ extension PlanNode {
                 item.node.collectAnchors(into: &found)
                 found.append(.node(item.node))
             }
-        case .edges(_, let first, let second, _):
+        case .edges(_, let first, let second, _, _):
             anchor(first)
             if let second { anchor(second) }
         case .relation(_, let list, _, _), .fileRelation(_, let list):
