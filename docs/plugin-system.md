@@ -10611,7 +10611,8 @@ the edges ([stand-ins](#stand-ins-forwarding), Topology's). All are generic: not
   again only when the commit changed what the plan reads beyond a shape: a fact a word took (a
   `QueryFileFact` says how far it has come with `static func revision(in:) -> Int?`, which moves
   when what it says of a shape may change without that shape's record changing; nil, the default,
-  counts as moved), edges of a type it reads (a stand-in's answer too), containment it reads, or
+  counts as moved), edges of a type it reads (a stand-in's answer too), the name of a shape for a plan
+  that reads a value by the name of the shape it names, containment it reads, or
   what an anchor (`:inside(S)`'s S, an edge word's) matched. It lasts while it's held; while none is,
   the engine keeps nothing and follows nothing.
 
