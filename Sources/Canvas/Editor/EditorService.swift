@@ -15,6 +15,11 @@ import Geometry
 /// window happens there, or once all have settled (`editor.onceSettled`, for what a service is told
 /// while they take the change in). Each hears each change once, in the order they came, and nothing may
 /// change the file in either round (a transaction then is a precondition failure).
+///
+/// A service is the editor's, which holds it, and may hold the editor `unowned` (most do), so nothing
+/// else may keep it past the editor: a task it starts holds it weakly and across no `await` (checked
+/// between them, never bound across one), and waits for work it handed off in no method of its own (a
+/// call holds its `self`). Kept past its editor, a service reads the editor gone.
 @MainActor
 public protocol EditorService: AnyObject {
     /// Called on every tool switch, including in the middle of a drag.
@@ -92,6 +97,11 @@ public protocol EditorService: AnyObject {
     /// `shapesDidChangeLayout` of its own. Heard by every service, in order, outside any delivery's bookkeeping, so read
     /// nothing of another service here.
     func shapesDidChangeLayout(_ ids: Set<ShapeID>, in editor: CanvasEditor)
+    /// This editor is a rehearsal (`rehearsal()`) of `source`, just made: its file is the source's as it is now, and no
+    /// service of it has answered anything yet. A service that keeps answers (a standing query's) reads the source's, so
+    /// what the rehearsal decides of the shapes it doesn't write is what the source would. Read the source, never keep
+    /// it past what it is read for; nothing is written. By default nothing.
+    func rehearsalDidBegin(from source: CanvasEditor, in editor: CanvasEditor)
 }
 
 extension EditorService {
@@ -109,4 +119,5 @@ extension EditorService {
     public func viewWasKept(from old: Camera, to new: Camera, in editor: CanvasEditor) {}
     public func viewValuesDidChange(in editor: CanvasEditor) {}
     public func shapesDidChangeLayout(_ ids: Set<ShapeID>, in editor: CanvasEditor) {}
+    public func rehearsalDidBegin(from source: CanvasEditor, in editor: CanvasEditor) {}
 }

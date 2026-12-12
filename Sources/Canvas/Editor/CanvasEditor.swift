@@ -141,6 +141,7 @@ public final class CanvasEditor {
     /// zoom across `skeletonZoom` tells services (`drawsSkeletonsDidChange`).
     public var camera = Camera() {
         didSet {
+            if camera != oldValue { cameraDidMove() }
             shapeIndex.cameraDidChange()
             stopCameraMotion()
             dismissPopover()
@@ -197,6 +198,39 @@ public final class CanvasEditor {
     /// the host places in that part (a plugin's, `registrar.hostOverlay`) goes to stay clear of them. None
     /// unless the host says.
     public var hostViewsReach: CGFloat { max(coveredTop(board), 0) }
+
+    /// The host overlay that has the whole canvas just now (a palette, a popover, each over a scrim that takes the clicks around it),
+    /// by its plugin: nil while none does. One at a time: a plugin whose overlay takes the canvas says so as it opens
+    /// (`presentModalOverlay`), which closes the one that had it, and an overlay that sits where another's field is leaves its
+    /// place while another has the canvas. Observed.
+    public private(set) var modalOverlay: PluginID?
+    @ObservationIgnored private var modalOverlayDismiss: (@MainActor () -> Void)?
+
+    /// A card that hangs from no shape is showing (the command bar opened with nothing selected, hung from the top of the canvas's
+    /// clear part): the host overlays on that row (the board's funnel pill) leave their place while it shows, as for a modal overlay,
+    /// since a card is drawn in the canvas and an overlay is over it. Observed, which `card` is not.
+    public internal(set) var showsBoardCard = false
+
+    /// `id`'s overlay opens and has the canvas: the one that had it is closed by its `dismiss`, which `id`'s is given for the same.
+    /// Opening again while it has it changes nothing.
+    public func presentModalOverlay(_ id: PluginID, dismiss: @escaping @MainActor () -> Void) {
+        guard modalOverlay != id else {
+            modalOverlayDismiss = dismiss
+            return
+        }
+        let before = modalOverlayDismiss
+        modalOverlay = id
+        modalOverlayDismiss = dismiss
+        // After the change, so the one closed says it is closed (`dismissModalOverlay`) of an id that isn't the current one.
+        before?()
+    }
+
+    /// `id`'s overlay closed, however it was: it has the canvas no more. Nothing if another has it.
+    public func dismissModalOverlay(_ id: PluginID) {
+        guard modalOverlay == id else { return }
+        modalOverlay = nil
+        modalOverlayDismiss = nil
+    }
 
     /// The part of the view nothing the host puts over the canvas covers, on the board shown, in view
     /// points: the view, less what the host's chrome covers along its edges as it is headed
@@ -416,6 +450,12 @@ public final class CanvasEditor {
     /// frame's worth at a time while `draw(in:)` asks for the next frame (`nextPreviewFrame`).
     @_spi(Host) @ObservationIgnored public let boardPreviews: BoardPreviews
     @ObservationIgnored var nextPreviewFrame: ScheduledTask?
+    /// When the camera last really changed, on `scheduler`'s clock: it moves until `Style.dimCameraRest` after (CanvasEditor+Camera.swift). Nil before it ever has.
+    @ObservationIgnored var cameraLastMoved: Duration?
+    /// The timer that asks for the frame at rest, set only by a frame that left the dim out while the camera moved: nil otherwise, and once it has fired.
+    @ObservationIgnored var cameraRestTimer: ScheduledTask?
+    /// Whether the last frame left a dim out while the camera moved: the frame at rest is asked for only then.
+    @ObservationIgnored var dimLeftOut = false
     /// Shapes drawn away from where they are, in view points (`setDrawingOffset`).
     @ObservationIgnored var drawingOffsets: [ShapeID: CGPoint] = [:]
     /// The shapes gliding to where they are (Glide.swift), and the glides' next frame.
@@ -760,16 +800,22 @@ public final class CanvasEditor {
             // What it grew makes room below it, in the same step (MakingRoom.swift).
             if !isReplacingFile { transaction.makeRoom() }
         }
+        // What it moved onto another board and put down nowhere there is judged where it is: refused, it
+        // can't go back alone, so nothing commits.
+        if transaction.judgeCrossings() {
+            refuseChanges(to: transaction.refused, saying: transaction.refusalNotes)
+            return result
+        }
         // Committing can end editing, and an editing view may save as it closes: outside the
         // transaction, so it can.
         if transaction.hasChanges, isReplacingFile {
             commit(transaction)
         } else if transaction.hasChanges {
-            undoHistory.willCommit(transaction.changes, from: storedFile, name: transaction.stepName ?? name, coalescing: key, origin: origin)
+            undoHistory.willCommit(transaction.changes, from: storedFile, name: name, renaming: transaction.stepName, coalescing: key, origin: origin)
             commit(transaction)
             undoHistory.didCommit()
         }
-        if !transaction.refused.isEmpty { refuseChanges(to: transaction.refused) }
+        if !transaction.refused.isEmpty { refuseChanges(to: transaction.refused, saying: transaction.refusalNotes) }
         return result
     }
 
@@ -808,6 +854,8 @@ public final class CanvasEditor {
             result = try body(&transaction)
             if !isReplacingFile { transaction.makeRoom() }
         }
+        // Refused where it moved shapes and put them down nowhere (`judgeCrossings`), nothing commits.
+        guard !transaction.judgeCrossings() else { return result }
         // The owners too: an empty board isn't among the boards a deletion takes. Whatever the transaction
         // deleted counts, on whichever board, brought there or not.
         guard transaction.hasChanges, transaction.changes.boardsRemoved.isDisjoint(with: boardPath),
@@ -898,6 +946,14 @@ public final class CanvasEditor {
     /// transaction (a writer that finds the shape locked).
     public func refuseChanges(to ids: Set<ShapeID>) {
         for service in serviceOrder { service.didRefuseChanges(to: ids, in: self) }
+    }
+
+    /// `refuseChanges(to:)`, and what the places that refused said of it heard (`announce`), once each, in
+    /// order (`Admission.Verdict.refuses(shaking:saying:)`).
+    func refuseChanges(to ids: Set<ShapeID>, saying notes: [String]) {
+        if !ids.isEmpty { refuseChanges(to: ids) }
+        var said: Set<String> = []
+        for note in notes where said.insert(note).inserted { announce(note) }
     }
 
     /// The color a shape's symbol has wherever it is listed: the first color a plugin gives it
@@ -1439,6 +1495,9 @@ public final class CanvasEditor {
     /// is placed, nothing else happens (the tool stays, nothing's selected), and services hear the
     /// board's owner refused. (Other tools create shapes with `transact { $0.insert(...) }`, as a
     /// port's drag does.)
+    /// Where it settles, it's fitted to the place (`registrar.placementFit`, another kind only for a
+    /// placement whose kind is open, `Placement.kindIsOpen`) and settled again, in the same step; the
+    /// shape an editing placement edits is the fitted one.
     /// The insert names its undo step "Add" and the placing tool's label ("Add Note"), which VoiceOver hears.
     public func place(_ placement: Placement, at point: CGPoint) {
         put(placement.shape(at: point), placing: placement, from: undoHistory.isPressHeld && session == nil ? point : nil)
@@ -1485,7 +1544,8 @@ public final class CanvasEditor {
     /// `ids` with a box (and what's bound to them alone among `ids`, an arrow between two of them), grown
     /// by `padding` and to `minimumSize` (world units), in the innermost container they're all in, just
     /// below the lowest of them in the stack (`Transaction.enclose`). They stay where they are; what it
-    /// lands on beside them is settled as what a container's drawn over is, gliding there. One step,
+    /// lands on beside them is settled as what a container's drawn over is, gliding there. It's fitted to
+    /// where it goes (`registrar.placementFit`) before it holds them, as a placed shape is. One step,
     /// named as a placement's ("Add Frame", unless a group it's in names it); the default tool comes
     /// back (unless the tool is locked), and services hear `didPlace` (the selection selects it). All or nothing: if one it would
     /// hold is read-only (locked, in a locked container, or on a read-only board), nothing changes, no
@@ -1500,17 +1560,54 @@ public final class CanvasEditor {
     /// `place(_:around:padding:minimumSize:)`, over any record (a copy, say), whatever container it names.
     @discardableResult
     public func place(_ shape: AnyShapeRecord, around ids: [ShapeID], padding: CGFloat = 0, minimumSize: CGSize = .zero) -> ShapeID? {
-        // Nothing to hold, or a refusal, gives it all up: nothing is put down, no step is left, and the refused shake.
+        placeNew(shape, for: ids) { $0.enclose(ids, in: shape, padding: padding, minimumSize: minimumSize) }
+    }
+
+    /// A new shape put down for shapes (`place(_:around:)`, `place(_:taking:)`): `put` in one step named as a
+    /// placement's, all or nothing (`put` gives back what settling nudged, nil for nothing put down or a
+    /// refusal, which gives it all up: no step is left, and the refused shake); then one of `ids` being
+    /// edited is put down, its text kept, since the new shape is what's selected now (as Insert ends editing
+    /// as it places: only a slash command typed in that shape's text runs one mid-edit), the default tool
+    /// comes back (unless the tool is locked), services are told (`didPlace`: the selection selects it), and
+    /// what was nudged glides. The new shape's id; nil when nothing was put down.
+    private func placeNew(_ shape: AnyShapeRecord, for ids: [ShapeID], _ put: (inout Transaction) -> [ShapeID: CGPoint]?) -> ShapeID? {
         let placed = transactWhole("Add \(registry.label(of: shape.kind).name)") { transaction -> [ShapeID: CGPoint] in
-            guard let nudges = transaction.enclose(ids, in: shape, padding: padding, minimumSize: minimumSize)
-            else { throw Transaction.Refused() }
+            guard let nudges = put(&transaction) else { throw Transaction.Refused() }
             return nudges
         }
         guard let nudges = placed else { return nil }
+        if let editing = editingShapeID, ids.contains(editing) { endEditing(discarding: false) }
         if !isToolLocked { setTool(registry.defaultTool) }
         for service in serviceOrder { service.didPlace([shape.id], in: self) }
         glide(nudges)
         return shape.id
+    }
+
+    /// Puts a new shape of a kind that owns boards down where shapes on the board shown are, taking them
+    /// onto its board (Subboards' Create Subboard), as `place(_:around:)` puts a container down around
+    /// them: `shape`, a box shape of a `BoardOwning` kind, its id new to the file, at its box's size, its
+    /// top-left corner at the top-left corner of the frames those of `ids` with a box are laid out in, in
+    /// the innermost container they're all in (the gap inside its edge, where it fits), where the lowest
+    /// of them was in the stack; and they (but what's in another of them, which goes with that one) go onto
+    /// its board under their ids, where they are, with what they hold and what's bound to them alone (an
+    /// arrow between two of them: `Transaction.move(_:to:)`), a binding across the edge let go of where
+    /// it's drawn. Then it's settled as a placement is, gliding there. One step, named as a placement's
+    /// ("Add Subboard", unless a group it's in names it), both boards put back whole by its undo; the
+    /// default tool comes back (unless the tool is locked), and services hear `didPlace` (the selection
+    /// selects it). All or nothing: if one that would move is read-only (locked, in a locked container,
+    /// on a read-only board, or a locked arrow between two of them, which the move would leave behind), or
+    /// a read-only container would take the shape, nothing changes, no step is left, and services hear
+    /// which were refused (they shake). Returns the new shape's id; nil when it put nothing down (none of
+    /// `ids` has a box, one was refused, or `shape` owns no board).
+    @discardableResult
+    public func place<P: ShapeProps>(_ shape: ShapeRecord<P>, taking ids: [ShapeID]) -> ShapeID? {
+        place(AnyShapeRecord(shape), taking: ids)
+    }
+
+    /// `place(_:taking:)`, over any record.
+    @discardableResult
+    public func place(_ shape: AnyShapeRecord, taking ids: [ShapeID]) -> ShapeID? {
+        placeNew(shape, for: ids) { $0.gather(ids, onto: shape) }
     }
 
     /// Shows shapes about to be placed together (`PendingPlacement`), on the core's own tool for them
@@ -1578,14 +1675,14 @@ public final class CanvasEditor {
         let follows = press != nil && undoHistory.isPressHeld && session == nil
         let before = follows ? undoHistory.snapshots() : [:]
         var nudges: [ShapeID: CGPoint] = [:]
-        if follows || registry.containingKinds.isEmpty {
+        if follows || registry.containingKinds.isEmpty && !registry.fitsPlacements {
             transact(placement.stepName) { transaction in
                 for record in records { transaction.insert(record) }
             }
         } else {
             guard let landed = transactWhole(placement.stepName, { transaction in
                 for record in records { transaction.insert(record) }
-                return transaction.settle(ids)
+                return transaction.settlePlaced(ids, kindIsOpen: false)
             }) else { return false }
             nudges = landed.nudges
         }
@@ -1593,7 +1690,7 @@ public final class CanvasEditor {
         setTool(registry.defaultTool)
         for service in serviceOrder { service.didPlace(ids, in: self) }
         if let press, follows {
-            session = PlacingSession(ids, from: press, edits: false, restoring: before, in: self)
+            session = PlacingSession(ids, from: press, edits: false, kindIsOpen: false, restoring: before, in: self)
             return true
         }
         glide(nudges)
@@ -1615,13 +1712,16 @@ public final class CanvasEditor {
         let follows = point != nil && !settled
         let before = follows ? undoHistory.snapshots() : [:]
         var nudges: [ShapeID: CGPoint] = [:]
-        if follows || registry.containingKinds.isEmpty {
+        if follows || registry.containingKinds.isEmpty && !registry.fitsPlacements {
             transact("Add \(label ?? "Shape")") { $0.insert(record) }
         } else {
-            // A refusal throws the insert away with it: nothing is placed, and the container shakes.
+            // A refusal throws the insert away with it: nothing is placed, and the container shakes. It's
+            // fitted to where it lands (`registrar.placementFit`) and settled again, in the same step.
             guard let landed = transactWhole("Add \(label ?? "Shape")", { transaction in
                 transaction.insert(record)
-                return transaction.settle([record.id])
+                let settled = transaction.settlePlaced([record.id], kindIsOpen: placement.kindIsOpen)
+                if placement.kindIsOpen { transaction.nameStepForLanding(of: record.id, putDownAs: record.kind, tools: registry.tools) }
+                return settled
             }) else { return }
             nudges = landed.nudges
         }
@@ -1635,7 +1735,7 @@ public final class CanvasEditor {
         if document[record.id] != nil, !isSayingStep { announce(undoHistory.undoName ?? "Add \(label ?? "Shape")") }
         let edits = placement.completion == .edit
         if let point, session == nil {
-            session = PlacingSession([record.id], from: point, edits: edits, restoring: before, in: self)
+            session = PlacingSession([record.id], from: point, edits: edits, kindIsOpen: placement.kindIsOpen, restoring: before, in: self)
             return
         }
         // Its editing view is laid out where it is.
@@ -1794,6 +1894,11 @@ public final class CanvasEditor {
         }
         undoHistory.editingEnded()
         for service in serviceOrder { service.editingDidEnd(id, in: self) }
+    }
+
+    /// Every service of a rehearsal hears whose it is (`rehearsalDidBegin`), in order.
+    func tellRehearsalBegan(from source: CanvasEditor) {
+        for service in serviceOrder { service.rehearsalDidBegin(from: source, in: self) }
     }
 
     /// Every service hears shapes laid out again with no commit (`shapesDidChangeLayout`), in order.

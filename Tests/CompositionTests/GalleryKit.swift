@@ -7,6 +7,7 @@ import Foundation
 import Geometry
 import LanguageModels
 import Mentions
+import Neighbors
 import ProseMaps
 import Selection
 import ShippedTesting
@@ -95,7 +96,9 @@ final class GalleryStage {
             for (words, map) in galleryHighlightMaps where message.contains(words) { return .success(ModelResponse(text: map)) }
             return .success(ModelResponse(text: "[]"))
         }
+
         editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: scheduler, pasteboard: pasteboard, model: model)
+
         (window, canvas) = windowed(editor)
         window.setContentSize(NSSize(width: size.width, height: size.height))
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

@@ -17,7 +17,7 @@ import Titles
 
 @MainActor let rowPanelTests = Suite("A row's panel in the kit", [
     test("the kit's lights serve rows alone: Calls It, Writes and Reads for an endpoint, Keys To and Keyed By for a column") {
-        let registry = try Registry(plugins: kitPlugins() + [NeighborsPlugin(), EngineeringLightsPlugin()])
+        let registry = try Registry(plugins: kitPlugins() + [NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), EngineeringLightsPlugin()])
         let lights = registry.neighborLights
         expectEqual(lights.map(\.title), ["Calls It", "Writes", "Reads", "Keys To", "Keyed By"])
         expect(lights.allSatisfy { $0.serves == .rows }, "a row's alone: hovering asks none of them")

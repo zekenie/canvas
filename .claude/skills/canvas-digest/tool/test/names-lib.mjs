@@ -4,7 +4,7 @@
 import { TOOL_DIR } from '../lib/util.mjs';
 
 // jsc cannot list a folder: the modules are named here, and run.js (under node) fails if lib/ has one that isn't
-export const LIB_MODULES = ['check', 'cli', 'cost', 'dial', 'elk', 'emit', 'geom', 'layout', 'model', 'moves', 'noise', 'plan', 'promote', 'sizes', 'stress', 'util'];
+export const LIB_MODULES = ['check', 'cli', 'cluster', 'cost', 'cut', 'elk', 'emit', 'geom', 'health', 'layout', 'model', 'plan', 'planarity', 'restore', 'scene', 'share', 'sizes', 'stars', 'strips', 'util'];
 
 /** The tool's own words, which a name of the app may be spelled as and still be the tool's: how a board's ranks run (`--ranks`, `layout.ranks`),
  *  rows or columns, as a table's `columns` attribute is spelled. Said here so the check passes them by name, and no other. */

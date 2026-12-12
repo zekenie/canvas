@@ -1,0 +1,537 @@
+import AppKit
+import Canvas
+import Observation
+import Queries
+import Selection
+import Topology
+
+/// What's lit for the shape hovered, one per editor: everything a light's step leads to from the shape,
+/// and on from there, each shape fading with its distance and how the reach divides, and the rest of the
+/// board dimmed. It is the service the plugin registers (`editor.reach`): it follows the hover, asks the
+/// engine and hands the core the outlines (`outlines`). It never writes the document, and keeps
+/// nothing a commit must follow but what it matched and where that is drawn.
+///
+/// **The subject and the keys.** The shape hovered is the subject: what the pointer is over on the
+/// canvas (`editor.hovered`, which the select tool and any plugin that shows shapes set), else the
+/// shape whose row it's on when the canvas doesn't show it (`editor.hoveredElsewhere`, a row of a
+/// board nested under its owner's). Both are watched with the keys held (`editor.modifiersHeld`) of
+/// those some light names, a look a turn after either changes. The lights shown are those whose keys
+/// are the ones held of the keys some light names: a plain hover shows the lights with none, ⌥ those
+/// with ⌥. Every light is asked whatever is held, so a key pressed or let go only works out again what
+/// shows from the answers there are, asking nothing.
+///
+/// **Asking.** A new subject asks twice at once, each in one batch: the lights' one hop
+/// (`light.lit`, in the edge view `.resolved` and, where some shape stands in for others, in
+/// `.literal` too: a reference's own arrows count, and so does what it stands for, since the resolved
+/// view reads an arrow into a pill as one into the shape and the literal view as drawn; with no
+/// stand-in the views are the same edges, so one is asked, and each light keeps the union of its
+/// views), which shows as hop 1 as soon as it lands, and each light's reach (`queries.reaches`, its
+/// step and between given `:scope`, the resolved view, which the engine reads both views through),
+/// whose walk takes longer and is what the rest and the pulse show. A new ask lets go of any still
+/// running. Either answer is landed off the main actor (`ReachLanding`) from the file as it is, and the
+/// main actor swaps the landing in; until it lands what shows stays as it was, and a request the engine
+/// refuses (a shape gone, say) lights nothing, a reach that failed showing the one hop in its place.
+///
+/// **Where it is drawn.** A matched shape on the board shown is outlined itself; one on another board
+/// is outlined as the shape on the board shown that holds it (`file.shape(on:holding:)`: a subboard's
+/// card, at any depth), and one on a board above is left out. The subject is never lit, nor, where the
+/// subject isn't on the board shown, its own card, which Selection outlines faintly instead (it's where
+/// the subject is). A shape matched by several lights shown is in each, in a ring of its own for each:
+/// its first light's is the first ring, the next light's the next (`ReachLanding`).
+///
+/// **The timing.** Each new subject shows its hop 1 at once; once the pointer has rested on it
+/// (`ReachStyle.rest`) the board dims and the rest of its reach comes in a hop at a time, each at its
+/// own strength (the pulse, settled at once with Reduce Motion), and the dim stays as the pointer goes
+/// from shape to shape, each showing its hop 1 until it rests. ⌥ held or let go shows the other pole's
+/// hop 1 at once and its pulse after the rest. With nothing hovered the dim and the lights stay
+/// `ReachStyle.release`, then go; the shape left, hovered again meanwhile, keeps what it showed. A drag
+/// hides it all.
+///
+/// **Asking again.** A change to the edges that touches the shape or a shape a light matched (a
+/// commit's or a provide's: `topology.follow`; an arrow hovered is an edge, which a change lists by
+/// its ends, never by the arrow), a commit that names the shape (other than by moving it: an arrow
+/// whose record changed, an end it had none at bound), adds a shape (a name outlives its shape, so a
+/// mention of one deleted before the hover lights it when it comes back, and no edge changed), or
+/// names a shape matched or drawn as a card, reaches another board or replaces the document, asks
+/// again once commits have stopped for `ReachStyle.settle`, keeping the pulse where it is. Another
+/// board shown lets go. What shows is worked out when an answer lands, the pulse steps or the keys
+/// change, never per frame, and a frame costs handing the core what's kept.
+@MainActor
+public final class ReachState {
+    private unowned let editor: CanvasEditor
+    private let lights: [NeighborLight]
+    private let lightKeys: [Modifiers]
+    private let choosing: Modifiers
+    private let settings: ReachSettings
+    /// Each light's color at each ring step, made once, so a group made again compares equal.
+    private var colors: [[NSColor?]]
+
+    /// The shape hovered, as the last look found it.
+    public private(set) var subject: ShapeID?
+    /// The shape whose reach shows: the subject, or the one left while the release waits.
+    public private(set) var showing: ShapeID?
+    /// The keys held of `choosing`, as the last look found them.
+    private var keys: Modifiers = []
+    /// The one-hop answer for `showing`, landed.
+    private var oneHop: ReachLanding?
+    /// The reach for `showing`, landed.
+    private var reach: ReachLanding?
+    /// Whether the pointer has rested on the subject with these keys.
+    private var rested = false
+    /// Whether the board is dimmed: a hover rested, and nothing has been let go of since.
+    public private(set) var dims = false
+    /// Whether this subject's pulse has begun, and the step it's at (`ReachStyle.settledStep` settled).
+    private var pulseBegun = false
+    public private(set) var pulseStep = 0
+    private var shown = Outlines()
+    /// What `shown` was made from, so the same isn't made twice.
+    private var composedFrom: Composed?
+    private var landings = 0
+
+    private var asking: Task<Void, Never>?
+    private var reaching: Task<Void, Never>?
+    private var turn: ScheduledTask?
+    private var resting: ScheduledTask?
+    private var releasing: ScheduledTask?
+    private var pulsing: ScheduledTask?
+    private var settling: ScheduledTask?
+    private var following: TopologyFollowing?
+    /// The one-hop answer of the ask under way, by light, once it is worked out: what a light whose reach failed shows in its place.
+    private var oneHopFound: (subject: ShapeID, found: [ReachFound])?
+    /// Whether the edges changed while an ask was out: the answer may be older than the edges, so it is asked again once it lands.
+    private var changedWhileAsking = false
+
+    #if DEBUG
+    /// How many times the engine was asked (debug builds): each ask is a one-hop batch and a reach batch.
+    public private(set) var asked = 0
+    /// How many one-hop queries the asks have batched (debug builds): each light, in each edge view
+    /// that can differ, so one for each with no stand-in in the file and two with one.
+    public private(set) var requested = 0
+    /// How many reach requests the asks batched (debug builds): one a light.
+    public private(set) var reachRequested = 0
+    /// How many answers were landed (debug builds), each off the main actor.
+    public private(set) var landed = 0
+    /// How many of them were worked out on the main thread (debug builds): none should be.
+    public private(set) var landedOnMain = 0
+    /// How many times what shows was worked out into new outlines (debug builds): a drag's every
+    /// event, which only moves shapes, works out nothing.
+    public private(set) var composed = 0
+    #endif
+
+    private struct Composed: Equatable {
+        var landing: Int
+        var keys: Modifiers
+        var step: Int
+        var dims: Bool
+    }
+
+    init(editor: CanvasEditor, lights: [NeighborLight], settings: ReachSettings) {
+        self.editor = editor
+        self.lights = lights
+        self.settings = settings
+        lightKeys = lights.map(\.keys)
+        choosing = lights.reduce([]) { $0.union($1.keys) }
+        colors = lights.map { _ in Array(repeating: nil, count: ReachStyle.ringSteps + 1) }
+        following = editor.topology?.follow { [weak self] change in self?.edgesChanged(change) }
+        let (now, held) = watch()
+        keys = held
+        // A shape hovered as the state is made is its subject, so it rests, dims and is let go of as any is.
+        subject = now
+        if let now { begin(now) }
+    }
+
+    /// Whether an answer is on its way, a look at the hover or an ask after commits is due: what a test waits out.
+    public var isAsking: Bool { asking != nil || reaching != nil || turn != nil }
+
+    /// Whether the reach for the shape shown has landed.
+    public var hasReach: Bool { reach != nil && reach?.subject == showing }
+
+    /// Returns once no answer is on its way.
+    public func landed() async {
+        while asking != nil || reaching != nil {
+            if let asking { await asking.value }
+            if let reaching { await reaching.value }
+        }
+    }
+
+    // MARK: The subject
+
+    private func watch() -> (ShapeID?, Modifiers) {
+        withObservationTracking {
+            let onCanvas = editor.hovered, elsewhere = editor.hoveredElsewhere
+            return (onCanvas ?? elsewhere, editor.modifiersHeld.intersection(choosing))
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated { self?.hoverWillChange() }
+        }
+    }
+
+    private func hoverWillChange() {
+        guard turn == nil else { return }
+        turn = editor.scheduler.schedule(after: .zero) { [weak self] in
+            guard let self else { return }
+            turn = nil
+            look()
+        }
+    }
+
+    private func look() {
+        let (next, held) = watch()
+        let rekeyed = held != keys
+        keys = held
+        if next == subject {
+            if rekeyed { restart() }
+            return
+        }
+        subject = next
+        guard let next else {
+            // Let go of: what shows stays a moment, then goes.
+            resting?.cancel()
+            resting = nil
+            releasing?.cancel()
+            releasing = editor.scheduler.schedule(after: ReachStyle.release) { [weak self] in
+                self?.releasing = nil
+                self?.stop()
+            }
+            return
+        }
+        releasing?.cancel()
+        releasing = nil
+        if next == showing {
+            // Back on the shape left before it went: as it was, resting again if it hadn't.
+            if rekeyed { restart() } else if !rested { rest() }
+            return
+        }
+        begin(next)
+    }
+
+    /// A new shape: its hop 1 as soon as it lands, the rest after the rest.
+    private func begin(_ shape: ShapeID) {
+        showing = shape
+        rested = false
+        pulseBegun = false
+        pulseStep = 0
+        pulsing?.cancel()
+        pulsing = nil
+        rest()
+        ask(about: shape)
+    }
+
+    /// Other keys on the same shape: the other pole's hop 1 at once, its pulse after the rest.
+    private func restart() {
+        rested = false
+        pulseBegun = false
+        pulseStep = 0
+        pulsing?.cancel()
+        pulsing = nil
+        if subject != nil { rest() }
+        compose()
+    }
+
+    private func rest() {
+        resting?.cancel()
+        resting = editor.scheduler.schedule(after: ReachStyle.rest) { [weak self] in
+            guard let self else { return }
+            resting = nil
+            guard subject != nil else { return }
+            rested = true
+            dims = true
+            beginPulse()
+            compose()
+        }
+    }
+
+    // MARK: The pulse
+
+    /// Once rested with the reach landed: a hop at a time, or settled at once with no pulse or less motion.
+    private func beginPulse() {
+        guard rested, !pulseBegun, hasReach else { return }
+        pulseBegun = true
+        if !ReachStyle.pulses || settings.reducesMotion() {
+            pulseStep = ReachStyle.settledStep
+            return
+        }
+        pulseStep = 0
+        stepPulse()
+    }
+
+    private func stepPulse() {
+        pulsing = editor.scheduler.schedule(after: ReachStyle.pulseStep) { [weak self] in
+            guard let self else { return }
+            pulsing = nil
+            pulseStep += 1
+            compose()
+            if pulseStep < ReachStyle.settledStep { stepPulse() }
+        }
+    }
+
+    // MARK: Asking
+
+    private func edgesChanged(_ change: TopologyChange) {
+        guard let showing else { return }
+        if asking != nil || reaching != nil { changedWhileAsking = true }
+        guard change.touched.contains(showing) || !change.touched.isDisjoint(with: reach?.matched ?? [])
+            || !change.touched.isDisjoint(with: oneHop?.matched ?? []) else { return }
+        askSoon()
+    }
+
+    /// Asks again once commits have stopped for a moment: one ask for a run of them.
+    private func askSoon() {
+        settling?.cancel()
+        settling = editor.scheduler.schedule(after: ReachStyle.settle) { [weak self] in
+            guard let self else { return }
+            settling = nil
+            if let showing { ask(about: showing) }
+        }
+    }
+
+    /// Asks the one hop and the reach of every light for `shape`, each in one batch, and lands each
+    /// off the main actor. What shows stays until they land.
+    private func ask(about shape: ShapeID) {
+        guard let queries = editor.queries, let topology = editor.topology, !lights.isEmpty else { return stop() }
+        asking?.cancel()
+        reaching?.cancel()
+        changedWhileAsking = false
+        oneHopFound = nil
+        let views: [EdgeView] = topology.hasStandIns ? [.resolved, .literal] : [.resolved]
+        let selector = "#\(shape)"
+        var hops: [QueryMatchRequest] = []
+        hops.reserveCapacity(lights.count * views.count)
+        for light in lights {
+            let text = light.lit(selector)
+            for view in views { hops.append(QueryMatchRequest(text, edges: view, limit: QueryMatchRequest.every)) }
+        }
+        let reaches = lights.map {
+            QueryReachRequest(step: $0.query(":scope"), between: $0.between?(":scope"), start: shape,
+                              strength: { hop, share in ReachStyle.strength(hop: hop, share: share) })
+        }
+        #if DEBUG
+        asked += 1
+        requested += hops.count
+        reachRequested += reaches.count
+        #endif
+        let count = views.count, keys = lightKeys
+        // Neither task holds the state across an `await`: each takes it again (`self?`) when it resumes, so a window closed
+        // while an answer is on its way lets the editor and its services go, and what resumes finds nothing to land on.
+        asking = Task { [weak self, queries] in
+            let answers = await queries.matches(hops)
+            guard !Task.isCancelled else { return }
+            let found = keys.indices.map { ReachFound(oneHop: Self.merged(answers[$0 * count ..< ($0 + 1) * count])) }
+            guard let ground = self?.answered(oneHop: found, for: shape) else { return }
+            let landing = await Self.land(found, keys: keys, subject: shape, file: ground.file, board: ground.board)
+            guard !Task.isCancelled else { return }
+            self?.tookOneHop(landing)
+        }
+        reaching = Task { [weak self, queries] in
+            let answers = await queries.reaches(reaches)
+            guard !Task.isCancelled else { return }
+            var found = answers.map { answer -> ReachFound? in
+                guard case .success(let reach) = answer else { return nil }
+                return ReachFound(reach)
+            }
+            // A reach that failed (too slow, a refusal) shows what the one hop did: every light's when all failed (and no pulse), a
+            // failed light's alone otherwise.
+            if found.contains(where: { $0 == nil }) {
+                if let asking = self?.asking { await asking.value }
+                guard !Task.isCancelled else { return }
+                let failed = found.indices.filter { found[$0] == nil }
+                if failed.count == found.count {
+                    self?.reachFailed()
+                    return
+                }
+                if let hop = self?.oneHopFound, hop.subject == shape {
+                    for index in failed { found[index] = hop.found[index] }
+                }
+            }
+            guard let ground = self?.ground else { return }
+            let landing = await Self.land(found, keys: keys, subject: shape, file: ground.file, board: ground.board)
+            guard !Task.isCancelled else { return }
+            self?.tookReach(landing)
+        }
+    }
+
+    /// The file and the board shown, as a landing reads them: values, taken on the main actor.
+    private var ground: (file: CanvasFile, board: BoardID) { (editor.file, editor.board) }
+
+    /// The one-hop answer is in: kept, so a light whose reach fails can show it, and the file to land it on.
+    private func answered(oneHop found: [ReachFound], for shape: ShapeID) -> (file: CanvasFile, board: BoardID) {
+        oneHopFound = (shape, found)
+        return ground
+    }
+
+    private func tookOneHop(_ landing: ReachLanding) {
+        asking = nil
+        oneHop = landing
+        took(landing)
+        askAgainIfEdgesChanged()
+    }
+
+    private func tookReach(_ landing: ReachLanding) {
+        reaching = nil
+        reach = landing
+        took(landing)
+        beginPulse()
+        compose()
+        askAgainIfEdgesChanged()
+    }
+
+    /// Every light's reach failed: the one hop stays, and no pulse runs.
+    private func reachFailed() {
+        reaching = nil
+        // An older reach of the shape shown is older than the edges now: it goes, and the one hop shows.
+        if reach != nil {
+            reach = nil
+            composedFrom = nil
+            compose()
+        }
+        askAgainIfEdgesChanged()
+    }
+
+    /// Once both answers are in: if the edges changed while they were out, they may be older than the edges, so ask again soon.
+    private func askAgainIfEdgesChanged() {
+        guard changedWhileAsking, asking == nil, reaching == nil else { return }
+        changedWhileAsking = false
+        askSoon()
+    }
+
+    private func took(_ landing: ReachLanding) {
+        landings += 1
+        #if DEBUG
+        landed += 1
+        if landing.madeOnMainThread { landedOnMain += 1 }
+        #endif
+        compose()
+    }
+
+    /// What a light matched in its views: each shape once, the first view's first.
+    private static func merged<Refusal: Error>(_ answers: ArraySlice<Result<QueryMatches, Refusal>>) -> [ShapeID] {
+        var ids: [ShapeID] = []
+        for case .success(let answer) in answers where !answer.ids.isEmpty {
+            if ids.isEmpty {
+                ids = answer.ids
+            } else if answer.ids != ids {
+                var seen = Set(ids)
+                ids += answer.ids.filter { seen.insert($0).inserted }
+            }
+        }
+        return ids
+    }
+
+    @concurrent
+    nonisolated private static func land(_ found: [ReachFound?], keys: [Modifiers], subject: ShapeID, file: CanvasFile,
+                                         board: BoardID) async -> ReachLanding {
+        ReachLanding.land(found, keys: keys, subject: subject, file: file, board: board)
+    }
+
+    // MARK: What shows
+
+    /// What the canvas draws for the shape shown, from the best answer landed for it: its reach once
+    /// rested at the pulse's step, else hop 1; the dim while the board dims.
+    private func compose() {
+        guard showing != nil else { return }
+        let whole = hasReach ? reach : nil, hop = oneHop?.subject == showing ? oneHop : nil
+        // Rested, the reach at the pulse's step; before, hop 1 of whichever answer landed.
+        let (landing, step) = rested && whole != nil ? (whole, pulseStep) : (hop ?? whole, 0)
+        guard let landing else { return }
+        let from = Composed(landing: landings, keys: keys, step: step, dims: dims)
+        guard from != composedFrom else { return }
+        composedFrom = from
+        #if DEBUG
+        composed += 1
+        #endif
+        let lit = landing.shown[keys]
+        var tinted: [TintedOutlines] = []
+        let last = ReachLanding.lastTier(atStep: step)
+        for group in lit?.groups ?? [] where group.tier <= last {
+            tinted.append(TintedOutlines(color: color(group.light, group.step), shapes: group.shapes, ring: group.ring,
+                                         width: ReachStyle.width(ReachStyle.strength(ofStep: group.step))))
+        }
+        // A shape that reaches nothing leaves the board as it is: there is nothing to pick out.
+        var dim: Dimming?
+        if dims, !tinted.isEmpty {
+            dim = Dimming(focus: lit?.focus[step] ?? landing.subjectFocus)
+        }
+        show(Outlines(tinted: tinted, dim: dim))
+    }
+
+    private func color(_ light: Int, _ step: Int) -> NSColor {
+        if let made = colors[light][step] { return made }
+        let made = ReachStyle.color(lights[light].color, step: step)
+        colors[light][step] = made
+        return made
+    }
+
+    private func show(_ next: Outlines) {
+        guard next != shown else { return }
+        shown = next
+        editor.setNeedsDisplay()
+    }
+
+    /// Lets go of everything: nothing shows until a shape is hovered again.
+    func stop() {
+        for task in [asking, reaching] { task?.cancel() }
+        for task in [resting, releasing, pulsing, settling] { task?.cancel() }
+        asking = nil
+        reaching = nil
+        resting = nil
+        releasing = nil
+        pulsing = nil
+        settling = nil
+        showing = nil
+        oneHop = nil
+        oneHopFound = nil
+        changedWhileAsking = false
+        reach = nil
+        rested = false
+        dims = false
+        pulseBegun = false
+        pulseStep = 0
+        composedFrom = nil
+        if shown != Outlines() { show(Outlines()) }
+    }
+
+    /// What the core draws: none while a session runs (a drag).
+    var outlines: Outlines { editor.session == nil ? shown : Outlines() }
+
+    // MARK: Commits
+
+    /// Whether a commit calls for the reach again: it names the shape other than by moving it, adds a
+    /// shape, names a shape matched or drawn as a card, reaches another board or replaces the document.
+    private func needsAnswer(_ changes: ChangeSet, about shape: ShapeID) -> Bool {
+        if changes.replacedDocument || !changes.boardsReached.isEmpty || !changes.added.isEmpty { return true }
+        if changes.elsewhere.contains(shape) || (changes.changed.contains(shape) && !changes.moved.contains(shape)) { return true }
+        for landing in [oneHop, reach].compactMap({ $0 }) {
+            if names(changes, in: landing.matched) || names(changes, in: landing.cards) { return true }
+        }
+        return false
+    }
+
+    private func names(_ changes: ChangeSet, in shapes: Set<ShapeID>) -> Bool {
+        !changes.removed.isDisjoint(with: shapes) || !changes.elsewhere.isDisjoint(with: shapes)
+            || !changes.changed.intersection(shapes).isSubset(of: changes.moved)
+    }
+
+}
+
+extension ReachState: EditorService {
+    /// A commit may call for a new answer (`needsAnswer`): asked again once commits have stopped, so a
+    /// run of them is one ask. It works out nothing itself; what shows is worked out when the answer
+    /// lands. Any other commit, a drag's every event and a keystroke in a note among them, costs a look
+    /// at its change set.
+    public func documentDidChange(_ changes: ChangeSet, in editor: CanvasEditor) {
+        guard let showing, needsAnswer(changes, about: showing) else { return }
+        askSoon()
+    }
+
+    /// Another board: what was lit was for the board left. The hover is let go of with the switch, and
+    /// the look it brings finds nothing. Keeps nothing per board, so the switch's change set is never
+    /// worked out.
+    public func boardDidChange(_ change: BoardChange, in editor: CanvasEditor) {
+        subject = nil
+        stop()
+    }
+}
+
+extension ReachLanding {
+    /// The dim's focus with nothing lit: the shape hovered, as it's drawn on the board shown.
+    var subjectFocus: [ShapeID: CGFloat] { subjectDrawn.map { [$0: 1] } ?? [:] }
+}

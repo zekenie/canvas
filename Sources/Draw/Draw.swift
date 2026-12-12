@@ -80,6 +80,9 @@ public struct DrawResult: Encodable, Sendable {
     /// The shapes the run's growth pushed down to make room below what grew (`Transaction.makeRoom()`), top to bottom:
     /// said only when there are some, so an agent sees its layout change.
     var moved: [DrawMoved] = []
+    /// What a second look at the issues needs of the run, once the answers a commit starts have come (`laterIssues`): never said.
+    /// A dry run has none (nothing committed, so nothing comes).
+    var aftermath: DrawAftermath?
 
     enum CodingKeys: String, CodingKey {
         case changes, warnings, dryRun, on, moved
@@ -415,7 +418,7 @@ private func apply(_ drawing: Drawing, to editor: CanvasEditor, reveals: Bool, d
             // An agent's change, not the person's: what acts on a person's edits leaves it be.
             transaction.byAgent = drawing.options.byAgent
             transaction.makesRoom = drawing.options.makesRoom
-            let result = try drawing.apply(to: &transaction, reveals: reveals)
+            let result = try drawing.apply(to: &transaction, reveals: reveals, keepsAftermath: !dryRun)
             if !dryRun, let name, let records = editor.registry.drawRecording {
                 join(name, result, on: drawing.target.board, records: records, file: editor.file, registry: editor.registry, in: &transaction)
             }

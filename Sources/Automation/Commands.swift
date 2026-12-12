@@ -26,7 +26,9 @@ public struct AutomationPlugin: ListedPlugin {
                 style. A statement about a title the board has changes that shape; one about a title it doesn't \
                 makes a new one. A shape with no title is named by its id (#<id>), the one a query's row gives, \
                 where a statement names a shape that's there: it never makes one. It's applied all at once, as one step of the app's undo, or not at all, and the \
-                result says what each statement did and where its shape landed. A title names a shape on any board \
+                result says what each statement did and where its shape landed. A real run then waits a moment for \
+                the app's checks to answer, and warns of any issue they find in what it wrote or touched that it \
+                hasn't said; a dry run can't know. A title names a shape on any board \
                 of the file (the one the window shows first), and in "X" puts a shape on the board X holds (a \
                 subboard's), or in X, where X holds shapes on its own board (a frame's): a run draws on the board \
                 what it names is on, else the one the window shows, without \
@@ -46,15 +48,18 @@ public struct AutomationPlugin: ListedPlugin {
                 CommandExample(#"\#(canvas) draw 'group "API" and "DB"'"#, "Put the two in one group: a click on either selects both."),
                 CommandExample(#"\#(canvas) draw '<kind> "Cache" in "Backend"'"#, "A shape on the board of the subboard titled Backend."),
                 CommandExample("\(canvas) draw --dry-run - < plan.txt", "Read the script from standard input, and say what it would do."),
-            ]
-        ) { params, context throws(AutomationError) in
-            let editor = try context.board()
-            do throws(DrawError) {
-                return try draw(script: params.script, dryRun: params.dryRun, reveal: params.reveal, program: canvas, drawing: params.drawing, in: editor)
-            } catch {
-                throw AutomationError(error)
-            }
-        }
+            ],
+            // It answers once the file's answers have come (`laterIssues`): the run is drawn in one turn, then waited for.
+            runAsync: { (params: DrawParams, context: AutomationContext) async throws(AutomationError) -> DrawResult in
+                let editor = try context.board()
+                let result: DrawResult
+                do throws(DrawError) {
+                    result = try draw(script: params.script, dryRun: params.dryRun, reveal: params.reveal, program: canvas, drawing: params.drawing, in: editor)
+                } catch {
+                    throw AutomationError(error)
+                }
+                return await laterIssues(of: result, in: editor)
+            })
         registrar.automationCommand(
             "apply", "Draw a whole document by key, on every board it reaches, in one step, or not at all.",
             discussion: """
@@ -74,15 +79,17 @@ public struct AutomationPlugin: ListedPlugin {
                 CommandExample("\(canvas) apply --dry-run - < drawing.json", "Say what drawing.json would do, changing nothing."),
                 CommandExample("\(canvas) apply - < drawing.json", "Draw it, or bring the drawing it names up to date."),
                 CommandExample(#"\#(canvas) apply --on "Proposal" - < drawing.json"#, "Draw its top on the board of the subboard titled Proposal."),
-            ]
-        ) { params, context throws(AutomationError) in
-            let editor = try context.board()
-            do throws(DocumentError) {
-                return try apply(document: params.document, dryRun: params.dryRun, on: params.on, program: canvas, in: editor)
-            } catch {
-                throw AutomationError(error)
-            }
-        }
+            ],
+            runAsync: { (params: ApplyParams, context: AutomationContext) async throws(AutomationError) -> DocumentResult in
+                let editor = try context.board()
+                let result: DocumentResult
+                do throws(DocumentError) {
+                    result = try apply(document: params.document, dryRun: params.dryRun, on: params.on, program: canvas, in: editor)
+                } catch {
+                    throw AutomationError(error)
+                }
+                return await laterIssues(of: result, in: editor)
+            })
         registrar.automationCommand(
             "rehearse", "Draw several scripts in turn on a copy of the board's file, and say what each would do, changing nothing.",
             discussion: """
@@ -173,31 +180,51 @@ public struct AutomationPlugin: ListedPlugin {
                 holds. With a board (the one in front, or --board), an is: finds a type of that board's file as draw \
                 does, and the shape is measured with its rows; with none open, only a type the script draws. A name \
                 it can't find (an is:, a mention) is a warning, and the shape is measured without it, or with the \
-                text as written.
+                text as written. A document's pill is measured as wide as the app draws it, by the names of the \
+                containers on its path, an untitled one called as the app calls it (a frame is "Frame"). With \
+                --tightness a document also says, for each pair of notes a link joins on one board, how alike they are \
+                (tightness: the cosine of their words' vectors, each centred on the board's mean), by the app's \
+                embedding model (OpenAI's, with the key saved in Settings; it is sent each note's title and words, the \
+                vectors are kept so a second measure asks nothing); with no model or key it says why instead, and \
+                the sizes are answered all the same.
                 """,
             scope: .board, boardOptional: true, params: MeasureParams.self, positionals: ["script"],
             examples: [
                 CommandExample("\(canvas) measure - < plan.txt", "Read the script from standard input, and say how big each shape would be."),
-            ]
-        ) { params, context throws(AutomationError) -> MeasureAnswer in
-            // A document is JSON, an object; a script never starts with one.
-            if params.script.drop(while: \.isWhitespace).first == "{" {
-                do throws(DocumentError) {
-                    return .document(try measure(document: params.script, on: params.on, program: canvas, in: context.registry, namesBeyond: context.editor))
+                CommandExample("\(canvas) measure - --tightness < graph.json", "A document's sizes, and how alike its linked notes are."),
+            ],
+            runAsync: { (params: MeasureParams, context: AutomationContext) async throws(AutomationError) -> MeasureAnswer in
+                // A document is JSON, an object; a script never starts with one.
+                if params.script.drop(while: \.isWhitespace).first == "{" {
+                    var answer: DocumentMeasure
+                    let links: DocumentLinks?
+                    do throws(DocumentError) {
+                        answer = try measure(document: params.script, on: params.on, program: canvas, in: context.registry, namesBeyond: context.editor)
+                        links = params.tightness ? try DocumentLinks(document: params.script, registry: context.registry) : nil
+                    } catch {
+                        throw AutomationError(error)
+                    }
+                    if let links {
+                        answer.tightness = await documentTightness(links, registry: context.registry)
+                        // The server has answered `cancelled` already, and drops what comes after.
+                        if Task.isCancelled { throw AutomationError("The measure was cancelled before it finished.", reason: "cancelled") }
+                    }
+                    return .document(answer)
+                }
+                if params.on != nil {
+                    throw AutomationError("--on is for a document: a script says where each shape goes itself", reason: "invalid_params",
+                                          hint: "leave --on out, or measure the document apply will draw")
+                }
+                if params.tightness {
+                    throw AutomationError("--tightness is for a document: a script's notes have no links to measure", reason: "invalid_params",
+                                          hint: "leave --tightness out, or measure the document apply will draw")
+                }
+                do throws(DrawError) {
+                    return .script(try measure(script: params.script, program: canvas, in: context.registry, namesBeyond: context.editor))
                 } catch {
                     throw AutomationError(error)
                 }
-            }
-            if params.on != nil {
-                throw AutomationError("--on is for a document: a script says where each shape goes itself", reason: "invalid_params",
-                                      hint: "leave --on out, or measure the document apply will draw")
-            }
-            do throws(DrawError) {
-                return .script(try measure(script: params.script, program: canvas, in: context.registry, namesBeyond: context.editor))
-            } catch {
-                throw AutomationError(error)
-            }
-        }
+            })
         // The app's command server runs them all, every plugin's: what the command line shows of
         // each, and each by name.
         registrar.hostCommands(specs: { $0.automationCommands }) { registry, name, params, editor async throws(RPCError) in
@@ -207,7 +234,7 @@ public struct AutomationPlugin: ListedPlugin {
 }
 
 /// What `measure` answers: a script's sizes by line, or a document's by key.
-enum MeasureAnswer: Encodable {
+enum MeasureAnswer: Encodable, Sendable {
     case script(MeasureResult)
     case document(DocumentMeasure)
 

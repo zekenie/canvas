@@ -34,10 +34,17 @@ public final class MentionState {
     public var registry: Registry { editor.registry }
 
     /// How each shape that's mentioned (anywhere in the file) or observed shows now.
-    @ObservationIgnored var resolutions: [ShapeID: MentionResolution] = [:]
+    @ObservationIgnored var resolutions: [ShapeID: MentionResolution] = [:] {
+        didSet { labelsRevision &+= 1 }
+    }
     /// How each row that's mentioned or observed shows now, by its shape: resolved again with its shape, so a commit costs the
     /// rows of the shapes it changed. A row's shape is always among `resolutions` too (a mention of a row is an edge into it).
-    @ObservationIgnored var rowResolutions: [ShapeID: [PartID: MentionResolution]] = [:]
+    @ObservationIgnored var rowResolutions: [ShapeID: [PartID: MentionResolution]] = [:] {
+        didSet { labelsRevision &+= 1 }
+    }
+    /// Moves with every write of how mentioned shapes and rows show (a name changed, a shape or row mentioned or no longer):
+    /// what the names mention text reads with (`labels`, a query's `MentionedNames`) says how far it has come by.
+    @ObservationIgnored public private(set) var labelsRevision = 0
     /// The rows text views observe (`observe(_:rows:_:)`), each as many times as it's observed: kept resolved though nothing
     /// mentions them yet (a pill just picked, before its text is written).
     @ObservationIgnored private var observedRows: [PartAddress: Int] = [:]
