@@ -349,6 +349,32 @@ private let billing = #"""
             expect(geometry.end.y > row.minY && geometry.end.y < row.maxY, "inside the row: \(geometry.end) in \(row)")
         }
     },
+    test("arrows with no marks at a row a key is at leave it apart from the key, which stays at the row's middle, whichever way they go") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            table "orders" columns: "id uuid pk\ncustomer_id uuid"
+            table "customers" right of "orders" (gap: 300) columns: "id uuid pk"
+            sticky-note "Why" below "customers" (gap: 100)
+            sticky-note "When" below "Why" (gap: 100)
+            edge "orders".customer_id -> "customers".id
+            edge "orders".customer_id -> "Why" channel: none
+            """#, on: editor)
+        let orders = try table(editor, "orders"), column = orders.props.columns[1].id
+        @MainActor func starts() throws -> [CGFloat] {
+            try editor.document.shapes.compactMap { $0.typed(as: Arrow.self) }.filter { $0.props.start.binding?.part == column }
+                .map { try require(editor.arrowGeometry(of: $0.id)).start.y }
+        }
+        let middle = try require(editor.shapeContext.geometry(of: orders.id)?.parts.frame(column)?.rect).midY
+        let two = try starts()
+        expectClose(two[0], middle, within: 0.5)
+        expect(two.count == 2 && abs(two[1] - two[0]) >= 5, "the key and an arrow leave apart: \(two)")
+        // Both arrows go below the key: the middle is still the key's alone.
+        _ = try drawnInProcess(#"edge "orders".customer_id -> "When" channel: none"#, on: editor)
+        let three = try starts().sorted()
+        expect(three.count == 3 && zip(three, three.dropFirst()).allSatisfy { $1 - $0 >= 5 }, "three leave apart: \(three)")
+        expectClose(try require(editor.arrowGeometry(of: key(editor, from: "orders", "customer_id").id)).start.y, middle, within: 0.5)
+    },
     test("structure new-1: a row's resting dot isn't drawn on the side its key leaves by (the mark is there), and is on the other; hovered it shows") {
         let w = try KeyDragWindow(#"""
             table "orders" columns: "id uuid pk\ncustomer_id uuid"

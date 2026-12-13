@@ -429,13 +429,14 @@ final class RowBundles {
             guard let mark = look?.mark(atStart: end == .start), mark != .none, mark != .arrowhead else { return nil }
             return mark
         }
-        struct Placed: Hashable { let arrow: ShapeID; let end: ConnectionBundle.End }
-        var placed: Set<Placed> = []
+        // The marked ends at such a side: at a place of their own there (true), or all at the row's middle.
+        struct Marked: Hashable { let arrow: ShapeID; let end: ConnectionBundle.End }
+        var marked: [Marked: Bool] = [:]
         for (_, ends) in spots where ends.count > 1 {
             for item in ends where item.far.shape != shape { reads.insert(item.far.shape) }
             let rowEnds = ends.indices.map { RowEnd(id: $0, mark: mark(of: ends[$0].arrow, at: ends[$0].end), zone: ends[$0].zone, key: ends[$0].key, order: ends[$0].order) }
-            for end in rowEnds where end.mark != nil { placed.insert(Placed(arrow: ends[end.id].arrow, end: ends[end.id].end)) }
             let places = RowGathering.places(rowEnds)
+            for end in rowEnds where end.mark != nil { marked[Marked(arrow: ends[end.id].arrow, end: ends[end.id].end)] = !places.isEmpty }
             for (index, place) in places.enumerated() {
                 for id in place.ends {
                     answers[ends[id].arrow]?.fans.append(ConnectionBundle.Fan(end: ends[id].end, index: index, count: places.count, column: place.column, turn: place.turn))
@@ -494,28 +495,34 @@ final class RowBundles {
         // tables, a call and its callback), ordered by where those are: the order their lines leave the row in (`RowGathering`). Their
         // pills stack out from the row in their own band (UX walk 4 evolve-1), the one whose far end is farthest above or below the
         // row first (its line turns away soonest, and the others stay level past it), and a pill out along its line keeps clear of the
-        // others' lines. Ties by the board's order, never by a set's, which differs from one pass to the next and would swap which
-        // pill steps out (review U9-C6).
+        // others' lines. Marked ends at the row's middle (one alone, or many alike) are one place among them, which nothing else takes,
+        // and stay. Ties by the board's order, never by a set's, which differs from one pass to the next and would swap which pill
+        // steps out (review U9-C6).
         for (spot, ends) in spots where ends.count > 1 {
-            let group = ends.filter { !placed.contains(Placed(arrow: $0.arrow, end: $0.end)) }
-            guard group.count > 1 else { continue }
+            func isMarked(_ item: Gathered) -> Bool { marked[Marked(arrow: item.arrow, end: item.end)] != nil }
+            let group = ends.filter { marked[Marked(arrow: $0.arrow, end: $0.end)] != true }
+            guard group.count > 1, !group.allSatisfy(isMarked) else { continue }
             let sorted = RowGathering.ordered(group.indices.map { RowEnd(id: $0, mark: nil, zone: group[$0].zone, key: group[$0].key, order: group[$0].order) }).map { group[$0.id] }
-            struct Place: Hashable { let far: Standing; let end: ConnectionBundle.End }
+            enum Place: Hashable { case middle, toward(Standing, ConnectionBundle.End) }
+            func place(of item: Gathered) -> Place { isMarked(item) ? .middle : .toward(item.far, item.end) }
             var places: [Place] = []
-            for item in sorted where !places.contains(Place(far: item.far, end: item.end)) { places.append(Place(far: item.far, end: item.end)) }
+            for item in sorted where !places.contains(place(of: item)) { places.append(place(of: item)) }
             guard places.count > 1 else { continue }
+            // Of an odd count the middle place is drawn at the row's middle: the marked ends' own.
+            if places.count % 2 == 1, let at = places.firstIndex(of: .middle) { places.insert(places.remove(at: at), at: places.count / 2) }
             let here = y(of: .line(shape, spot.line))
             // Stacked from the row: the farthest above or below it first; ties top to bottom.
+            func away(_ place: Place) -> CGFloat { if case .toward(let far, _) = place { abs(y(of: far) - here) } else { 0 } }
             let stack = places.indices.sorted { a, b in
-                let (da, db) = (abs(y(of: places[a].far) - here), abs(y(of: places[b].far) - here))
+                let (da, db) = (away(places[a]), away(places[b]))
                 return da != db ? da > db : a < b
             }
             var parted: [ShapeID] = []
             for index in stack {
-                parted += sorted.filter { Place(far: $0.far, end: $0.end) == places[index] }.map(\.arrow).sorted { (document.index(of: $0) ?? 0) < (document.index(of: $1) ?? 0) }
+                parted += sorted.filter { place(of: $0) == places[index] }.map(\.arrow).sorted { (document.index(of: $0) ?? 0) < (document.index(of: $1) ?? 0) }
             }
-            for item in sorted {
-                guard let index = places.firstIndex(of: Place(far: item.far, end: item.end)) else { continue }
+            for item in sorted where !isMarked(item) {
+                guard let index = places.firstIndex(of: place(of: item)) else { continue }
                 let fan = ConnectionBundle.Fan(end: item.end, index: index, count: places.count)
                 // A loop leaves by its start's place (a bundle keeps one `parting`, the start's, as `join` has it across shapes) and
                 // comes in by `arriving`.
