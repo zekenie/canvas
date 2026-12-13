@@ -6437,19 +6437,18 @@ from where the row is. The slide reasons from the chord, so a straight shape is 
 
 ### Clear of a container's tab
 
-A closed shape's row above its top-left starts past any container's tab it meets
-(`AdornmentLayout.frames(of:width:leftStart:)`, the left end from there and the right end where it was; a row with no
-right end keeps the room it had, running on past the shape's edge, so a name isn't cut by the tab), at every
-zoom: a tab keeps its size on screen and a shape's inset in its container doesn't, so zoomed out a note at its
-frame's top-left would have its pill over the frame's tab. Titles' bars zoomed out sit just above their own shape, clear
-of a selected shape's outline and corner handles, and start where the row does (`editor.adornmentRowStart(of:)`) while
-some of the bar is still over the shape; for a shape too narrow for that the tab gives way instead, up off its container's
-edge (a turned one left), and the bar stays at the shape's top as every bar is. A plugin says what its shapes keep in that
-row zoomed out on the kinds a scope reaches, as Titles does for its bars:
+A tab gives way to the rows of the shapes in its container, at every zoom: a tab keeps its size on screen and a shape's inset
+in its container doesn't, so zoomed out a note at its frame's top-left would have its pill under the frame's tab. A row
+is never moved off its shape; the tab goes up off its container's edge (a turned one left), its bottom `spacing` above the
+highest row it meets (a tab in the container counts as a row), deepest container first, looked at again after each lift (three at
+most). `AdornmentLayout.frames(of:width:slant:tabTop:)` puts a shape's own row, over its tab, over the tab where it was lifted.
+Titles' bars zoomed out sit just above their own shape, clear of a selected shape's outline and corner handles, and the tab gives
+way to them as to a pill. A plugin says what its shapes keep in that row zoomed out on the kinds a scope reaches, as Titles does
+for its bars:
 
 ```swift
 registrar.forShapes(adopting: .titlePill) { pilled in
-    pilled.rowZoomedOut { shape, shapes in TitleBar.kept(of: shape, in: shapes) }  // RowZoomedOut(rect:least:), or nil
+    pilled.rowZoomedOut { shape, shapes in TitleBar.kept(of: shape, in: shapes) }  // RowZoomedOut(rect:), or nil
 }
 ```
 

@@ -79,12 +79,12 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         expectClose(widths[0], widths[1], within: 1e-6)
         expect(widths[0] > frame.width, "wider: \(widths[0]) from \(frame.width)")
     },
-    test("a database's table with a tab over its top-left keeps its bar over its own table, not past its right edge, or, where too little is left past the tab, at its own top edge with the tab given way up off the database's; far out (UX walk 3 structure-3, review U9-E1, UX walk 5 structure-3)") {
+    test("a database's table with a tab over its top-left keeps its bar over its own table from its left edge, not past its right edge, at every width, the tab given way up off the database's; far out (UX walk 3 structure-3, review U9-E1, UX walk 5 structure-3)") {
         let h = try kitHarness()
         h.editor.viewportDidResize(to: CGSize(width: 600, height: 400))
         let shop = h.add(Database(frame: CGRect(x: 50, y: 100, width: 900, height: 400)), titled: "shop")
         let column = [Column(name: "id", type: TypeRef("uuid"), primaryKey: true)]
-        // 420 wide: past the tab, about 60 of its 126 points are left (more than half the bar, less than all of it); the next 60 over.
+        // 420 wide, and the next table 60 over.
         let wide = h.add(DatabaseTable(frame: CGRect(x: 70, y: 160, width: 420, height: 120), columns: column), titled: "orders")
         let beside = h.add(DatabaseTable(frame: CGRect(x: 550, y: 160, width: 300, height: 120), columns: column), titled: "customers")
         h.editor.put([wide, beside], in: shop)
@@ -99,14 +99,13 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         let (first, second) = (try view(wide), try view(beside))
         let rep = render(h.editor)
         let above = Int(first.minY) - 5
-        expect(bar(rep, Int(first.maxX) - 20..<Int(first.maxX) - 2, y: above), "its bar, over its own table, to its right edge")
+        expect(bar(rep, Int(first.minX) + 3..<Int(first.minX) + 30, y: above), "its bar, over its own table, from its left edge")
         expect(!bar(rep, Int(first.maxX) + 2..<Int(second.minX) - 2, y: above), "none in the gap: it stops at its table's edge, never over the next table's bar")
         expect(bar(rep, Int(second.minX) + 4..<Int(second.minX) + 40, y: above), "the next table's own bar")
         @MainActor func shopTab() throws -> CGRect { try require(h.editor.adornmentFrames(of: shop).first { $0.label.text == "shop" }?.rect, "the database's tab") }
-        let onEdge = try shopTab()
-        expect(onEdge.minY < 100 && onEdge.maxY > 100, "a bar that starts past the tab leaves it on the database's edge: \(onEdge)")
-        // 150 wide (45 points): too little past the tab, so the bar is at its own top edge, from its left, as every other bar is, and
-        // the tab gives way, up off the database's edge, clear of it.
+        let given = try shopTab()
+        expect(given.midY < 100 && given.maxY <= 160 - (6.5 + 7.2 + 4) / 0.3 + 0.5, "the tab given way, up off the database's edge, clear of the bars: \(given)")
+        // 150 wide (45 points): the bar is at its own top edge, from its left, as every other bar is, and the tab clear of it.
         h.editor.transact { $0.update(wide, as: DatabaseTable.self) { $0.props.frame.size.width = 150 } }
         let narrow = render(h.editor)
         let table = try view(wide)

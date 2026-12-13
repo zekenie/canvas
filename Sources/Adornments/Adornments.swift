@@ -570,18 +570,15 @@ extension ShapeAdornments: KeyedExtensionPoint {
 }
 
 /// What a shape draws where its row above its top-left is, zoomed out, where no adornment is drawn but the containers' tabs: Titles'
-/// bar, a table's title far out. A container's tab gives way to it, up off its edge (or left, turned), where the row can't start past
-/// the tab and keep `least` (UX walk 5 structure-3: the first tables' bars moved inside their cards below the tab read as a row of
-/// theirs), as at full zoom the pill gives way to the tab.
+/// bar, a table's title far out. A container's tab gives way to it, up off its edge (or left, turned), as it does to the rows of
+/// the shapes it holds in full (UX walk 5 structure-3: the first tables' bars moved inside their cards below the tab read as a row of
+/// theirs).
 public struct RowZoomedOut: Equatable, Sendable {
     /// Where it is drawn at rest, world units at the zoom now, as far from the shape's top as it is drawn at the most (selected).
     public let rect: CGRect
-    /// The least of it, world units, that may show past a tab it starts past: less room than that, and the tab gives way.
-    public let least: CGFloat
 
-    public init(rect: CGRect, least: CGFloat) {
+    public init(rect: CGRect) {
         self.rect = rect
-        self.least = least
     }
 }
 
@@ -741,14 +738,6 @@ extension CanvasEditor {
     public func adornmentFrames(of id: ShapeID) -> [AdornmentFrame] {
         guard let state = adornmentState, let record = document[id] else { return [] }
         return state.frames(of: record)
-    }
-
-    /// How far right of a closed shape's left edge its row above the top-left starts, at the earliest, in world units at
-    /// the zoom now, to keep clear of a container's tab (a table's pill, or its bar zoomed out, at a database's top-left
-    /// inset): 0 where no container's tab meets the row. What Titles' bars zoomed out go by, as the row does.
-    public func adornmentRowStart(of id: ShapeID) -> CGFloat {
-        guard let state = adornmentState, state.hasTabs, document[id] != nil else { return 0 }
-        return state.rowStart(of: id)
     }
 
     /// The rect a shape's adornment row is laid out against, in world units, at the zoom now: a closed
