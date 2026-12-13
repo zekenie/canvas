@@ -65,7 +65,7 @@ private func renderKindsPage(_ answer: [JSON]) -> String {
         if edges.isEmpty, rows.isEmpty {
             out += "**edges**: none\n"
         } else if edges.isEmpty {
-            out += "**edges**: at its rows only (`\"T\".row`), on \(rows.map(code).joined(separator: ", "))\n"
+            out += "**edges**: at its rows only (`\"T\".row`), on \((rows + ["none"]).map(code).joined(separator: ", "))\n"
         } else {
             out += "| edges leave by | channels |\n|---|---|\n"
             for side in sideOrder + edges.keys.filter({ !sideOrder.contains($0) }).sorted() {
