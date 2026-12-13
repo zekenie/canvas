@@ -161,6 +161,25 @@ private func edge(_ row: String, _ table: String = "flags", _ rest: String = "vi
         _ = try drawnInProcess(#"delete edge "API"."POST /a" -> "flags""#, on: editor)
         expectEqual(references(editor).map(\.props.look), [.mirror])
     },
+    test("a pill with no room to be a card where it stands is one where there is room, though another's pill is on the other side: an edge a run piles up no arrows") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(#"""
+            table "jobs" columns: "id uuid pk\ncrew uuid\nname text"
+            table "crews" below "jobs" (gap: 150) columns: "id uuid pk\nlead uuid"
+            table "sites" right of "jobs" (gap: 350) columns: "id uuid pk\nname text\nkind text"
+            api "API" right of "sites" (gap: 350) endpoints: "GET /a\nPOST /a\nPATCH /a\nDELETE /a\nGET /b\nPOST /b"
+            """#, on: editor)
+        var warned: [JSON] = []
+        for edge in [edge("PATCH /a", "jobs", ""), edge("PATCH /a", "crews", ""), edge("GET /b", "jobs", "")] {
+            warned = try drawnInProcess(edge, on: editor)["warnings"]?.arrayValue ?? []
+        }
+        let drawn = references(editor)
+        expectEqual(drawn.map(\.props.look), [.mirror, .pill])
+        expectEqual(drawn.map(\.arrows), [2, 1])
+        expectEqual(warned, [], "its arrows run over nothing")
+        let solid = editor.document.shapes.filter { $0.kind != Arrow.kind && $0.id != drawn[0].id }.compactMap { editor.shapeContext.geometry(of: $0.id)?.bounds }
+        expect(!solid.contains(where: drawn[0].frame.intersects), "\(drawn[0].frame)")
+    },
     test("a card goes on the side its shape's own calls don't run, in one run and over two") {
         let calls = #"edge "API"."GET /a" -> "API"."DELETE /a" channel: calls"#
         for runs in [[calls + "\n" + edge("POST /a") + "\n" + edge("PATCH /a")], [calls, edge("POST /a") + "\n" + edge("PATCH /a")]] {

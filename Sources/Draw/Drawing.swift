@@ -847,8 +847,8 @@ struct Drawing {
             }
             // An arrow that reaches it through a stand-in on this board goes as the line it stands for would: draw puts one there by itself
             // where two shapes are far apart.
-            func reaches(_ end: ShapeID) -> Bool { end == record.id || StandInRoute.read(end, in: target.document, standIns)?.shape == record.id }
-            let attached = connections.filter { (reaches($0.from) || reaches($0.to)) && !deleted.contains($0.record.id) }
+            let ends = Set([record.id] + (route.flatMap { standInIndex($0).pills[record.id] } ?? []))
+            let attached = connections.filter { (ends.contains($0.from) || ends.contains($0.to)) && !deleted.contains($0.record.id) }
             let loose = (looseConnections[record.id] ?? []).filter { !deleted.contains($0.id) }
             for connection in attached.map(\.record) + loose {
                 try writable(connection, statement, "one of \(said)'s connections", so: "\(said) can't be deleted with it")

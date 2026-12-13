@@ -91,8 +91,8 @@ extension Drawing {
     /// The one warning for the lines that run over shapes: all that the arrows the run drew or changed run over, and of the other
     /// arrows, each over a shape it was not over before, or that the run put where it is (or an end of it), so a run that tries to
     /// clear a line hears whether it did, and one that has nothing to do with it hears nothing. Asked of `document` and `shapes` as
-    /// the run leaves them: the transaction's, on a dry run, and the committed board's after a real one, which knows how keys that
-    /// share a row are fanned.
+    /// the run leaves them: the transaction's, on a dry run, and the committed board's after a real one, which alone knows the places
+    /// arrows take at a row or a side they share.
     func lineWarning(_ check: DrawLineCheck, document: CanvasDocument, shapes: ShapeContext) -> DrawWarning? {
         guard options.saysLines, let edging, let edgeKind, !check.arrows.isEmpty || !check.touched.isEmpty,
               let lines = LinesOverShapes(edging, document: document, shapes: shapes, registry: registry) else { return nil }

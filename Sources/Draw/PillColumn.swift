@@ -217,25 +217,33 @@ extension Surroundings {
             // Outside a frame, its nearer edge before the side asked for where that one is a reach farther off.
             var sides = sides.filter { $0 == .right || $0 == .left }
             if frame != nil, !inside, sides.count == 2, past(sides[0]) > past(sides[1]) + reach { sides.reverse() }
+            /// The edge of `near` on `side`, which way is out, and how far out the column starts there.
+            func start(_ side: Direction) -> (edge: CGFloat, way: CGFloat, out: CGFloat) {
+                (side == .right ? bounds.maxX : bounds.minX, side == .right ? 1 : -1, max(reach, inside || frame == nil ? 0 : past(side)))
+            }
+            /// The column standing on `side`, the nearest where there are several, and how far out it is.
+            func there(_ side: Direction) -> (out: CGFloat, pills: [(rect: CGRect, pill: ColumnPill)])? {
+                let (edge, way, _) = start(side)
+                let outs = standing.map { ((side == .right ? $0.rect.minX : $0.rect.maxX) - edge) * way }
+                guard let first = outs.filter({ $0 > 0 }).min() else { return nil }
+                return (first, zip(standing, outs).filter { abs($1 - first) < 1 }.map(\.0))
+            }
             var best: Candidate?
             search: for step in 1...PlacingStyle.pillSteps {
                 for side in sides {
-                    let edge = side == .right ? bounds.maxX : bounds.minX, way: CGFloat = side == .right ? 1 : -1
-                    func facing(_ rect: CGRect) -> CGFloat { side == .right ? rect.minX : rect.maxX }
-                    var x = edge + way * (max(reach, inside || frame == nil ? 0 : past(side)) + CGFloat(step - 1) * PlacingStyle.pillReach)
-                    var joining: [(rect: CGRect, pill: ColumnPill)] = []
-                    if step == 1, shifted == 0 {
-                        // The column standing on this side, the nearest where there are several, if its reach holds the new arrows' labels.
-                        let there = standing.filter { (facing($0.rect) - edge) * way > 0 }
-                        if let first = there.map({ (facing($0.rect) - edge) * way }).min(), first >= reach - PlacingStyle.leastLabelRoom {
-                            x = edge + way * first
-                            joining = there.filter { abs(facing($0.rect) - x) < 1 }
-                        }
-                    }
-                    guard let found = candidate(side, at: x, joining: joining, inside: inside) else { continue }
+                    let (edge, way, out) = start(side)
+                    // In the column standing there, if its reach holds the new arrows' labels.
+                    let joined = step == 1 && shifted == 0 ? there(side).flatMap { $0.out >= reach - PlacingStyle.leastLabelRoom ? $0 : nil } : nil
+                    guard let found = candidate(side, at: edge + way * (joined?.out ?? out + CGFloat(step - 1) * PlacingStyle.pillReach), joining: joined?.pills ?? [], inside: inside)
+                    else { continue }
                     if found.cost < best?.cost ?? .max { best = found }
                     if found.cost == 0 { break search }
                 }
+            }
+            // Nowhere by itself: farther out than a column that stands nearer, over and under its pills in the rows' order.
+            for side in sides where best == nil && shifted == 0 {
+                let (edge, way, out) = start(side)
+                if let there = there(side), there.out < out { best = candidate(side, at: edge + way * out, joining: there.pills, inside: inside) }
             }
             guard let best else { continue }
             let shapes = reading.document.shapes

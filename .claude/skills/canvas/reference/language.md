@@ -45,7 +45,7 @@ EOF
 `canvas draw <script>|- [--dry-run] [--reveal] [--brief] [--board <board>]`
 
 - **The script**: `-` reads it from standard input. Use a heredoc with a quoted delimiter (`<<'EOF'`), which passes every character through untouched. With an unquoted delimiter the shell expands `$` and backticks and turns `\\` into `\`. The script can also be the one argument, but quoting it for the shell is error-prone, and an apostrophe in a title breaks it.
-- **`--dry-run`** does everything a run does (reading, placing, checking and building the result) and then throws the change away. On the same board, a dry run and a real run say the same, unless the user is typing in a shape the script changes: a real run ends their typing first, so what they typed is part of the shape it changes.
+- **`--dry-run`** does everything a run does (reading, placing, checking and building the result) and then throws the change away. On the same board, a dry run and a real run say the same, but for the arrows that run over a shape ([The result](#the-result)), and unless the user is typing in a shape the script changes: a real run ends their typing first, so what they typed is part of the shape it changes.
 - **`--reveal`** eases the camera to fit everything the script made or changed. Without it the camera stays where the user left it.
 - **`--brief`** says `counts` (each `did` but `unchanged`), the warnings and only the rows to look at (`unchanged`, `problems`, `dropped`).
 - **`--board <board>`** names the board by the id `canvas boards` gives it (which lasts while that board is open), by its file, or by its name. Without it the script goes to the board in front, which changes whenever the user clicks another window, so pass it on every `draw`. `kinds`, `status`, `boards` and `new` are about the app, and take none.
@@ -1072,7 +1072,7 @@ The run succeeds with these **warnings**, each with its `severity`, the `line` o
 - every push;
 - a shape slid along the axis its placement leaves free to stay inside its frame (`"Search" was slid down to stay inside "Sprint"`);
 - sides that face away;
-- the arrows that run over a shape that isn't their end, as one warning with no line (`1 arrow runs over a shape that isn't its end: "A" -> "C" over "B"`, at most five arrows, then how many more): those the run drew or changed, those with an end it moved, and any other it left over a shape it made or moved, or over one it wasn't over before; an arrow through a reference is named by the shape that stands for;
+- the arrows that run over a shape that isn't their end, as one warning with no line (`1 arrow runs over a shape that isn't its end: "A" -> "C" over "B"`, at most five arrows, then how many more): those the run drew or changed, those with an end it moved, and any other it left over a shape it made or moved, or over one it wasn't over before; an arrow through a reference is named by the shape that stands for. A dry run's is a guess where several arrows meet at one row or one card, whose places down its side the board gives them once they are drawn;
 - titles that nearly match one on the board;
 - a shape that hangs over the edge of a zone it sits on (placed against something in it, restated, or placed against the view);
 - a shape nudged into or out of a frame, over whose edge it was put down (`"N" was over the edge of "Sprint", so it was nudged in`), and how many shapes a frame put down or resized nudged across its edge;

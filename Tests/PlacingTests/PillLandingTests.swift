@@ -197,6 +197,24 @@ private func rows(_ index: Int) -> CGRect { CGRect(x: 0, y: 40 + 24 * CGFloat(in
         expect(found.rects[0].minY >= standing[0].1.maxY + 16 && found.rects[0].maxY <= standing[1].1.minY - 16, "between them: \(found.rects)")
         expect(found.rects[1].minY >= standing[1].1.maxY + 16, "below the last: \(found.rects)")
     },
+    test("one whose arrows need it farther out than a pill level with one of its rows lands beyond that pill, in the rows' order, only where it has no spot by itself on either side") {
+        let a = ShapeID(), wall = ShapeID(), there = ShapeID()
+        let standing = CGRect(x: 400 + reach, y: rows(0).midY - 20, width: 100, height: 40)
+        var card = joined(0, label: CGSize(width: 60, height: 20))
+        card.arrows.append(.init(from: rows(2), label: CGSize(width: 60, height: 20)))
+        card.size = CGSize(width: 200, height: 120)
+        for walled in [false, true] {
+            let left = box(wall, CGRect(x: -1200, y: walled ? -1000 : 5000, width: 1100, height: 2000))
+            let h = try harness(box(a, near), box(there, standing), left)
+            let found = try require(Surroundings(on: .root, moving: pill, in: h.editor)?.landing(ofColumn: [card], beside: a, bounds: near, standing: [(standing, joined(0))]))
+            guard walled else {
+                expect(found.rects[0].maxX < near.minX, "the other side is free: \(found.rects)")
+                continue
+            }
+            expect(found.rects[0].minX >= near.maxX + card.reach && card.reach > reach + PlacingStyle.leastLabelRoom, "as far out as its labels need: \(found.rects)")
+            expect(found.rects[0].minY >= standing.maxY + 16, "below the pill of its first row: \(found.rects)")
+        }
+    },
     test("on the side asked for first, else on the other; in the frame where it fits, else wholly outside; nowhere, nil") {
         let a = ShapeID(), wall = ShapeID(), k = ShapeID()
         let h = try harness(box(a, near), box(wall, CGRect(x: 450, y: -2000, width: 2000, height: 4000)))
