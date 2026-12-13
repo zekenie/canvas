@@ -110,11 +110,11 @@ private func isLightCanvas(_ color: [Int]) -> Bool { color[0...2].allSatisfy { $
         expectEqual(board["region"], [[-1050, -600], [2400, 1600]])
         expectEqual(board["warnings"], nil)
         expectEqual(try captured([file, "--zoom", "20"], on: editor)["warnings"],
-                    ["at 20%, shapes are drawn as skeletons, with no words but their names: zoom in (--zoom), or picture fewer of them (--shape), to read them"])
+                    ["at 20%, shapes are drawn as skeletons, with at most their names: zoom in (--zoom), or picture fewer of them (--shape), to read them"])
         expectEqual(try captured([file, "--shape", "Hub", "--zoom", "800", "--size", "200,200"], on: editor)["warnings"],
                     ["at 800%, only part of the shapes given is in the picture: a smaller --zoom, or a larger --size, shows all of them"])
         expectEqual(try captured([file, "--size", "100,100"], on: editor)["warnings"],
-                    ["at 9%, shapes are drawn as skeletons, with no words but their names: zoom in (--zoom), or picture fewer of them (--shape), to read them"],
+                    ["at 9%, shapes are drawn as skeletons, with at most their names: zoom in (--zoom), or picture fewer of them (--shape), to read them"],
                     "fitted at 9%, all of it fits")
     },
     test("--size and --scale say how big it is, in points and pixels to a point; --dark draws it in the dark appearance") {

@@ -143,7 +143,7 @@ func capture(_ params: CaptureParams, in context: AutomationContext) throws(Auto
             : "at \(said(percent))%, only part of the shapes given is in the picture: \(params.zoom == nil ? "a larger --size" : "a smaller --zoom, or a larger --size,") shows all of them")
     }
     if framing.drawsSkeletons {
-        warnings.append("at \(said(percent))%, shapes are drawn as skeletons, with no words but their names: zoom in (--zoom), or picture fewer of them (--shape), to read them")
+        warnings.append("at \(said(percent))%, shapes are drawn as skeletons, with at most their names: zoom in (--zoom), or picture fewer of them (--shape), to read them")
     }
     let path = editor.file.path(to: subject.board) ?? [subject.board]
     return CaptureResult(board: CaptureResult.Shown(shows: subject.board.description, showsPath: path.map(\.description)),
