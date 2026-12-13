@@ -1,6 +1,7 @@
 ---
 paths:
   - "scripts/rooms/**"
+  - "docs/evals/**"
 ---
 
 # Rooms
@@ -9,7 +10,7 @@ Rooms: evals that give nobody a task. Agents talk a product through, one of them
 
 Related: [command line](command-line.md), [build](build.md) ([every topic](../../CLAUDE.md#map)).
 
-How to hold one, who is in a room, the judges and the round (run, fix, replay, run) are in [scripts/rooms/README.md](../../scripts/rooms/README.md).
+How to hold one, who is in a room, the judges and the round (run, fix, replay, run) are in [scripts/rooms/README.md](../../scripts/rooms/README.md). What an experiment found is written up for people in `docs/evals/<name>/README.md`, its pictures beside it ([the engineering kit's](../../docs/evals/pr-25/README.md)): a copy of a doc, so change both.
 
 ## Architecture
 

@@ -1,6 +1,6 @@
 # The engineering kit: database tables, their enums and databases, and REST APIs
 
-Claude Code session `bd6ba18f-9939-41ae-a2b5-cd9040625aeb`, 2026-12-12 17:49 to 2026-12-13 16:17 UTC, on `claude/adoring-fermi-7d6de4`.
+Claude Code session `bd6ba18f-9939-41ae-a2b5-cd9040625aeb`, 2026-12-12 17:49 to 2026-12-13 16:23 UTC, on `claude/adoring-fermi-7d6de4`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -2347,3 +2347,162 @@ Both refused scripts were the agents' workarounds for scripts that used to fail 
 
 [2026-12-13 16:17] ASSISTANT:
 All six recorded boards come out identical, pixel for pixel. One benchmark is slightly slower, so I'm correcting that line before opening the PR.
+
+[2026-12-13 16:17] ASSISTANT:
+The record is clean of keys and email addresses, and is an ordinary size. One more scan for sensitive words, then committing the harness.
+
+[2026-12-13 16:17] ASSISTANT:
+Everything checks out. Committing the harness with its reasons and the session record.
+
+[2026-12-13 16:18] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/adoring-fermi-7d6de4; python3 - <<'E'
+from pathlib import Path
+p=Path('scripts/rooms/README.md'); s=p.read_text()
+old="1. `run`, and read the report. A gap marked the owner's to decide waits for them."
+assert s.count(old)==1
+s=s.replace(old,"1. `run`, and read the report. A gap marked the owner's to decide goes in a GitHub issue, with its number on the gap in the ledger (`\"issue\": 27`), and waits for them.")
+old2="The build has to be a worktree's: the main checkout's is the person's own app."
+assert s.count(old2)==1
+s=s.replace(old2,"They're tasks too (`mise run eval:rooms`, `eval:rooms:replay`, `eval:rooms:judge`). The build has to be a worktree's: the main checkout's is the person's own app.")
+p.write_text(s)
+E
+cat > /private/tmp/claude-501/s/684909737562/scratchpad/fix/rooms-commit.txt <<'E'
+Rooms: an eval that gives nobody a task, where agents talk a product through, one draws it with canvas as it hears them, and judges list what got in the way; its first experiment is the engineering kit
+
+The owner asked to "do evals and QA" on the engineering kit (pull request 25) by putting agents in rooms: an
+idea holder with a product in mind, a software architect who sees the board and can pass a note, and a
+cartographer who hears them talk and reacts "by using our cli to make shapes on the board", with the
+transcripts "saved and evaluated by LLM judges" to find "undue friction using the cli". It was to be a pattern
+and not a one-off: "we want to be able to try other similar configurations", and "ideally we can hill climb
+this whole space ... and establish this sort of pattern for future eval / hill climbs".
+
+- The engine (`rooms.py`) knows no role, board or product. A role is four lists in `experiment.json`, what it
+  hears, says, sees and uses, and what it's told of the room is written from them. What is on the table is a
+  world's (`worlds/canvas.py`: a hidden copy of a worktree's build for each room, with a board and a socket of
+  its own). Another experiment is a folder of pages.
+- Every session is a stranger to this repository, with none of its CLAUDE.md, memory or plugins, because an
+  agent that knows the app from the inside walks past the gaps.
+- Nothing paces the talk. The diagram first said "at the pace people speak", and the owner wasn't sure they
+  wanted "anything too fancy there": a line reaches whoever hears it as it's said, between two commands.
+- A judge reads only what its page names, and a snag that can't be made to happen again doesn't count.
+- A gap keeps the scripts that show it, so `replay` tries the next build against every gap in seconds and
+  without a model. The ledger (`experiments/pr-25/gaps.json`) keeps a gap's id from run to run.
+- The cartographer has a scratchpad, for what isn't part of the diagram. The owner, of the first boards: "The
+  text nodes that are not part of the diagram are not desired."
+
+The first run held four rooms and the ledger has 45 gaps: 39 are fixed on pull request 33, and six are the
+owner's to decide (issues 27 to 32). The numbers in a report are alarms and not a way to compare two builds:
+one talk held twice over two builds that answered all its scripts alike came out 0% and 18% only words.
+
+Session: history/sessions/2026-12-12-the-engineering-kit-database-tables-their-enums-and-database-bd6ba18f/
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+E
+git add CLAUDE.md mise.toml .claude/rules/rooms.md scripts/rooms history/sessions/2026-12-12-the-engineering-kit-database-tables-their-enums-and-database-bd6ba18f && git status --short && ls -la scripts/rooms/worlds/recorded/canvas && git commit -q -F /private/tmp/claude-501/s/684909737562/scratchpad/fix/rooms-commit.txt && git log --oneline -1 --stat | tail -40
+
+[2026-12-13 16:18] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/adoring-fermi-7d6de4; export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk; nice -n 5 ./build.sh audit 2>&1 | tail -3; cat > /private/tmp/claude-501/s/684909737562/scratchpad/fix/pr-rooms.md <<'E'
+An eval that gives nobody a task. Two agents talk a product through, a third hears them and draws it on a board with `canvas`, and judges read the record for what got in the way. Each gap they find keeps the scripts that show it, so the next build is tried against all of them in minutes, without a model.
+
+It's made to be used for other things than #25: a role is four lists (hears, says, sees, uses), and another experiment is a folder of pages. [The README](https://github.com/zekenie/canvas/blob/claude/adoring-fermi-7d6de4/scripts/rooms/README.md) says how.
+
+```bash
+mise run eval:rooms pr-25 --app <a worktree's InfiniteCanvas.app>
+```
+
+```bash
+mise run eval:rooms:replay <a run's folder> --app <the next build>
+```
+
+## Where the first experiment stands
+
+Four rooms were held on #25's build. The ledger (`scripts/rooms/experiments/pr-25/gaps.json`) has 45 gaps: 39 are fixed in #33, and six wait for your decision in #27, #28, #29, #30, #31 and #32. Those four rooms were replayed on the fixed build. No new conversation has been held on it yet.
+
+## The next run
+
+Hold it on #33's build, with two ideas the first run didn't use and two it held only in short:
+
+```bash
+python3 scripts/rooms/rooms.py run pr-25 --app <#33's build> --rooms ward-round,toolshed,tideline,homeroom --at-once 2
+```
+
+That's about $30 of Claude Code. When a run finds nothing new worth a fix, the climb is over.
+
+## What's here
+
+- `scripts/rooms`: the engine, the canvas world, and the `pr-25` experiment with its ledger. No app code changes, and `./test.sh` runs none of it.
+- Three tasks (`eval:rooms`, `eval:rooms:replay`, `eval:rooms:judge`), a topic file, and a line in the map.
+- This session's record, in `history/sessions/`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+E
+git push -u origin claude/adoring-fermi-7d6de4 2>&1 | tail -3; gh pr create --repo zekenie/canvas --base main --head claude/adoring-fermi-7d6de4 --title "Rooms: an eval where agents talk a product through and one draws it with canvas" --body-file /private/tmp/claude-501/s/684909737562/scratchpad/fix/pr-rooms.md; gh pr view 33 --repo zekenie/canvas --json mergeable,state -q '.state+" "+.mergeable'
+
+[2026-12-13 16:19] DOC update:
+{"ref": {"object": "node", "id": "6a71eb5f-7650"}, "engine": "prose", "container": {"kind": "project", "id": "a13ef385-6d86-48dd-b5e7-4935a1905811"}, "payload": {"ops": [{"op": "insert", "target": {"kind": "blocks", "ids": ["mne73pqbt8r.31"]}, "side": "after", "source": {"from": {"kind": "inline", "content": "**Where it stands:** the first four rooms turned up 45 gaps, and 39 are fixed in [pull request 33](https://github.com/zekenie/canvas/pull/33), on top of PR 25. The other six are choices for you, each an issue listed below. The rooms themselves are in [pull request 34](https://github.com/zekenie/canvas/pull/34). The next run hasn't been held."}, "as": "markdown"}}, {"op": "replace", "target": {"kind": "find", "text": "so 31 of the 39 gaps so far come with the scripts that show them"}, "with": {"from": {"kind": "inline", "content": "so most gaps come with the scripts that show them"}, "as": "text"}}, {"op": "replace", "target": {"kind": "find", "text": "There are 39 gaps so far, and 12 of them were found by both runs, in different rooms."}, "with": {"from": {"kind": "inline", "content": "They found 39 gaps, 12 of them in both runs and in different rooms. Six more came up while those were being fixed."}, "as": "text"}}, {"op": "replace", "target": {"kind": "find", "text": "These are the worst of PR 25's own:"}, "with": {"from": {"kind": "inline", "content": "These were the worst of PR 25's own:"}, "as": "text"}}, {"op": "replace", "target": {"kind": "blocks", "ids": ["mne73pqbt8r.4119"]}, "ifHash": "8e21cea3", "ifRev": 13, "with": {"from": {"kind": "inline", "content": "| Gap | What happened | Now |\n|---|---|---|\n| G33 An endpoint couldn't both read and write a table | The second arrow was refused, though the manual said it draws another | Two arrows, told apart |\n| G35 Words leaked into the route | `→ run id` drew the route as `/sync id`, with no warning | The answer says which words it didn't read |\n| G26 A long body hid the route | The row showed `POST` and its fields, and no path | An API is as wide as its rows |\n| G27 The manual read as if an API needs a server | Haiku didn't have one, so it drew every endpoint as a sticky note | The manual's example has no server |\n| G5 Reference pills got in each other's way | An arrow ran through another arrow's pill, and a script couldn't move a pill once it was drawn | They stand in a column in the order of the rows, and a script can move one |\n| G20 Deleting an endpoint left its pills behind | No script could name one to delete it | They go with the endpoint |\n| G4 Keys into one column shared a single point | Their ends were drawn on top of each other | Each has its own line and end |\n| G14 A rule over two columns had nowhere to go | `unique (job_id, number)` became a column called \"unique\" | Left out with a warning; the rest is your call |"}, "as": "markdown"}}, {"op": "replace", "target": {"kind": "find", "text": "Arrows run through cards and nothing says so, zoomed-out titles are cut sh […2213 more chars]
+
+[2026-12-13 16:19] DOC create:
+{"object": "blob", "engine": "blob", "container": {"kind": "project", "id": "a13ef385-6d86-48dd-b5e7-4935a1905811"}, "payload": {"asset": "0e0058db55c00525f61d1d392577d626"}}
+
+[2026-12-13 16:19] ASSISTANT:
+Adding one before-and-after picture to the doc, then deleting my scratch builds and stopping my background limiter. After that I'm done.
+
+[2026-12-13 16:19] DOC update:
+{"ref": {"object": "node", "id": "6a71eb5f-7650"}, "engine": "prose", "container": {"kind": "project", "id": "a13ef385-6d86-48dd-b5e7-4935a1905811"}, "payload": {"ops": [{"op": "insert", "target": {"kind": "blocks", "ids": ["mne73pqbt8r.8539"]}, "side": "after", "source": {"from": {"kind": "inline", "content": "![Slack for schools, drawn by the same scripts before and after the fixes: the long arrows across the board are now short ones to reference pills](blob/e437d86f-e7a4)"}, "as": "markdown"}}]}}
+
+[2026-12-13 16:19] ASSISTANT:
+Those are all safely in the pushed branch, so I'm removing my old builds. I also see that local `main` has moved since I started, so I'm checking that both PRs still merge cleanly.
+
+[2026-12-13 16:20] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/adoring-fermi-7d6de4; git fetch -q origin claude/engineering-kit-room-fixes; for b in origin/claude/engineering-kit-room-fixes claude/adoring-fermi-7d6de4; do if git merge-tree --write-tree --name-only main $b > /private/tmp/claude-501/s/684909737562/scratchpad/mt.txt 2>&1; then echo "$b merges cleanly onto local main"; else echo "$b CONFLICTS with local main:"; sed -n 2,12p /private/tmp/claude-501/s/684909737562/scratchpad/mt.txt; fi; done; git show --stat --format='%an %ad' 40667362 | tail -8; gh pr view 33 --repo zekenie/canvas --json commits,changedFiles,additions,deletions -q '"\(.commits|length) commits, \(.changedFiles) files, +\(.additions) -\(.deletions)"'
+
+[2026-12-13 16:20] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/adoring-fermi-7d6de4; if git merge-tree --write-tree --name-only main 59d15cd2 > /private/tmp/claude-501/s/684909737562/scratchpad/mt.txt 2>&1; then echo "PR 25 alone merges cleanly onto local main"; else echo "PR 25 alone conflicts with local main too:"; sed -n 2,6p /private/tmp/claude-501/s/684909737562/scratchpad/mt.txt; fi; ps -axo pid,command | grep 684909737562 | grep -v grep | cut -c1-140 | head -5; git status --short | head -3
+
+[2026-12-13 16:20] ASSISTANT:
+Everything's in place. Since you want the next run on a new thread, I'm setting that up as a card you can start whenever you like.
+
+[2026-12-13 16:20] STARTED SESSION:
+{"initiation": "own_initiative", "context": "fresh", "use_worktree": true, "title": "Second run of the rooms eval, on the fixed kit", "name": "rooms-run-2", "prompt": "Hold the second run of the rooms eval on the fixed engineering kit, and tell the user what it found.\n\n1. Bring the two pieces together on this worktree's branch. The harness is `scripts/rooms` (pull request 34, branch `claude/adoring-fermi-7d6de4`, or `main` if it's merged by now). The app with the fixes is pull request 33 (branch `claude/engineering-kit-room-fixes`, or pull request 25's branch or `main` if it's merged by now). Fetch both and merge them locally. Read `scripts/rooms/README.md` first: it says how a run works, what the judges do and how the ledger is kept.\n2. Build the app here with `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ./build.sh`. The harness refuses the main checkout's build.\n3. Run this in the background: `python3 scripts/rooms/rooms.py run pr-25 --app build/InfiniteCanvas.app --rooms ward-round,toolshed,tideline,homeroom --at-once 2`. It takes about an hour or two and about $30 of Claude usage. The run is kept in `~/Rooms/pr-25/`.\n4. Read its `report.md` and look at the pictures of the finished boards yourself. Compare with the ledger, `scripts/rooms/experiments/pr-25/gaps.json`: which gaps marked fixed came back, and which gaps are new.\n5. Report in plain words: what got better, what came back, the new gaps worst first, and one or two pictures of the boards.  […1662 more chars]
+
+[2026-12-13 16:21] ASSISTANT:
+The work is all on GitHub and ready to merge, and nothing of mine is still running.
+
+- **Fixes:** [zekenie/canvas#33](https://github.com/zekenie/canvas/pull/33) has the 39 fixes, on top of PR 25. PR 25 doesn't build without it, because its last merge with main broke it.
+- **Eval harness:** [zekenie/canvas#34](https://github.com/zekenie/canvas/pull/34) adds it to main so you can reuse it. Its description has the command for the next run, which costs about $30.
+- **Your six choices:** [one issue each](https://github.com/zekenie/canvas/issues?q=is%3Aopen+label%3Aquestion), with options and my recommendation.
+
+**Tests:** 10,964 pass and 3 fail. Those three are timing checks that fail without my changes too. I also replayed the four old rooms on the final build: nothing that worked was lost, and arrows over 1,000 units long went from 18 to none.
+
+**Before you merge:**
+- No new rooms have been held on the fixed build. That's for the new thread.
+- Two of the four planned reviews didn't run: how titles are drawn, and how table and API rows are read and changed.
+- Drawing is slower: a script with 200 arrows on a very large board now takes about 0.9 seconds, up from 0.06.
+- Your local main has a commit that isn't on GitHub. It conflicts with PR 25 in one doc file, `benchmarks.md`.
+
+The fixes also include one for a crash that's on main today, where the app sometimes quits just after a board opens. That commit (`abe7ce1b`) can go to main by itself if you want it sooner.
+
+The [eval doc](https://claude.ai/artifact/Lurij6U1BAQuDWnN6MLyzp) is up to date.
+
+Want me to merge pull request 33 into PR 25's branch?
+
+[2026-12-13 16:21] USER:
+Yes
+
+[2026-12-13 16:22] ASSISTANT:
+The fixes are merged into PR 25. Its branch now has exactly the code I tested, so PR 25 builds again, and GitHub shows it can merge into main cleanly.
+
+- **Conflict with your local main:** you'll still hit the one in `benchmarks.md` if you land PR 25 from there, because of the commit that isn't on GitHub yet.
+- **Outdated local copy:** the worktree on this Mac that has PR 25's branch checked out is behind, so pull there before you build or land from it.
+- **Still open:** the [eval harness PR](https://github.com/zekenie/canvas/pull/34) also merges cleanly into main. It's separate from PR 25, so the two can land in either order.
+
+[2026-12-13 16:22] USER:
+I also want this eval doc to be checked in
+
+[2026-12-13 16:22] ASSISTANT:
+The export drops the pictures, but I have the originals. Two sentences also went out of date with the merge you just approved, so I'm correcting those in both places.
+
+[2026-12-13 16:23] ASSISTANT:
+Updating the two stale sentences in the doc first, then writing the repository copy with its pictures.
+
+[2026-12-13 16:23] DOC update:
+{"ref": {"object": "node", "id": "6a71eb5f-7650"}, "engine": "prose", "container": {"kind": "project", "id": "a13ef385-6d86-48dd-b5e7-4935a1905811"}, "payload": {"ops": [{"op": "replace", "target": {"kind": "find", "text": ", on top of PR 25. The other six"}, "with": {"from": {"kind": "inline", "content": ", now merged into PR 25. The other six"}, "as": "text"}}, {"op": "replace", "target": {"kind": "blocks", "ids": ["mne73pqbt8r.3585"]}, "ifHash": "0c49c432", "ifRev": 20, "with": {"from": {"kind": "inline", "content": "Build it from PR 25's branch, which has the fixes."}, "as": "markdown"}}]}}

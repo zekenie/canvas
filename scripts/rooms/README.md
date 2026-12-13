@@ -10,6 +10,8 @@ python3 rooms.py judge  RUN   --from friction                  # judged again fr
 
 They're tasks too (`mise run eval:rooms`, `eval:rooms:replay`, `eval:rooms:judge`). The build has to be a worktree's: the main checkout's is the person's own app. A run is a folder in `~/Rooms/<experiment>` (`ROOMS_HOME`); start with its `report.md`. Every session is the person's own Claude Code, and it costs: `--rooms one --exchanges 4` is a cheap try. `--set cartographer.model=opus` changes a role for one run.
 
+What the first experiment found, with pictures, is in [docs/evals/pr-25](../../docs/evals/pr-25/README.md).
+
 ## Who's in a room
 
 `experiment.json` gives each role four lists, and the engine knows nothing else about it:
