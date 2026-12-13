@@ -68,6 +68,8 @@ extension Drawing {
         items[index].record = record
         items[index].room = frame.size
         items[index].roomOffset = CGPoint(x: frame.minX - box.minX, y: frame.minY - box.minY)
+        guard let stood = items[index].stood else { return }
+        (items[index].placed, items[index].zones, items[index].joined) = frame.size == stood.rect.size ? (stood.rect, stood.zones, nil) : (nil, [], stood.joined)
     }
 
     /// Whether a stand-in of the run is a card because of its arrows, and nobody's words.
@@ -76,17 +78,12 @@ extension Drawing {
         return items[index].standsFor != nil && looks[record.id] == nil && standIns?.card(record) != nil && items[index].existing.flatMap { standIns?.card($0) } == nil
     }
 
-    /// Has a card nobody asked for show its name after all, for this run: there is no room for it.
+    /// Has a card nobody asked for show its name after all, for this run: there is no room for it. One of the board's is as it was.
     mutating func foldCard(_ index: Int) {
-        var record = items[index].record
+        var record = items[index].existing ?? items[index].record
         standIns?.hideCard(&record)
         unfolded.insert(record.id)
         show(index, as: record, in: record.box ?? .zero)
-        // One that stood there as a pill is as it was.
-        if let existing = items[index].existing, let frame = target.shapes.frame(of: existing.id) {
-            items[index].record = existing
-            (items[index].placed, items[index].zones, items[index].joined) = (frame, holders(of: frame, without: [existing.id]) ?? [], nil)
-        }
     }
 
     /// Whether two arrows or more go into a stand-in, as the run leaves the board. One of the board's that is a pill though as many ran
@@ -106,7 +103,7 @@ extension Drawing {
             let isCard = standIns.card(record) != nil
             // One of the board's that is a card stays one.
             guard target.document[record.id].flatMap(standIns.card) == nil, isCard != isShownWhole(record.id) else { return nil }
-            var made = record
+            var made = isCard ? target.document[record.id] ?? record : record
             guard isCard else { return standIns.showCard(&made, of: size, afresh: true).map { (made, $0) } }
             standIns.hideCard(&made)
             return (made, box)
@@ -127,17 +124,21 @@ extension Drawing {
     // MARK: The board's
 
     /// The board's stand-ins whose look the run's edges change, made shapes of the run: each where it stands, where there is room for it
-    /// and its arrows, else landed again beside its shape (`landPills`).
-    mutating func showStandingCards() {
+    /// and its arrows, else landed again beside its shape (`landPills`). One a shape of the run was pushed past (`passed`) stays, or
+    /// that shape would be out of the way of nothing: a pill still, where nobody asked for the card.
+    mutating func showStandingCards(_ passed: Set<ShapeID>) {
         guard !measuring, standIns != nil else { return }
         for id in Set(looks.keys).union(edgesThrough.keys).sorted(by: { $0.description < $1.description }) where itemByID[id] == nil && !deleted.contains(id) {
             guard let record = target.document[id], !target.isReadOnly(record), let (made, frame) = shown(record), made != record,
                   let arrow = connectionsNow().first(where: { ($0.from == id || $0.to == id) && !deleted.contains($0.record.id) }),
                   let statement = looks[id]?.statement ?? edgesThrough[id]?.first.map({ edges[$0].statement }) else { continue }
-            let isLarger = !(target.shapes.frame(of: id)?.contains(frame) ?? false), index = items.count
-            put(StandingStandIn(record: record, arrow: arrow), at: nil, statement)
+            let there = target.shapes.frame(of: id) ?? frame, isLarger = !there.contains(frame), index = items.count
+            put(StandingStandIn(record: record, arrow: arrow), at: (there, holders(of: there, without: [id]) ?? []), statement)
             show(index, as: made, in: frame)
-            guard !isLarger || hasRoom(frame, for: id) && reachesItsLabels(index, at: frame), let holders = holders(of: frame, without: [id]) ?? (isLarger ? nil : []) else { continue }
+            guard !isLarger || hasRoom(frame, for: id) && reachesItsLabels(index, at: frame), let holders = holders(of: frame, without: [id]) ?? (isLarger ? nil : []) else {
+                if passed.contains(id), isCardUnasked(index) { foldCard(index) }
+                continue
+            }
             (items[index].placed, items[index].zones, items[index].joined) = (frame, holders, nil)
         }
     }

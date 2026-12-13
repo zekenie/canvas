@@ -362,9 +362,10 @@ extension Drawing {
         let around = linesAround(start, straight: straight, excluding: gone)
         // One column a side, where both end on one.
         var standing = standing
-        for (column, side) in [(right, Direction.right), (left, .left)] where !column.isEmpty {
-            var pills = column.map { pill($0, start) }
-            guard let (surroundings, avoiding) = self.around(pills[0].size, start, but: indices.filter { !items[$0].landsWhereFree }, excluding: gone) else { continue }
+        for (sided, side) in [(right, Direction.right), (left, .left)] where !sided.isEmpty {
+            var column = sided, pills = column.map { pill($0, start) }
+            guard let (surroundings, taken) = self.around(pills[0].size, start, but: indices.filter { !items[$0].landsWhereFree }, excluding: gone) else { continue }
+            var avoiding = taken
             let isNamed = column.contains { items[$0].joined?.side != nil }
             func landing(shifted: CGFloat = 0) -> ColumnLanding? {
                 surroundings.landing(ofColumn: pills, beside: start.id, bounds: start.bounds, sides: isNamed ? [side] : sides(facing: side), frame: start.frame?.rect,
@@ -376,13 +377,22 @@ extension Drawing {
             // the column lands, and lands in the frame its shape is in if it can.
             let isOut = { (found: ColumnLanding?) in found == nil || found?.isInside == false && start.frame?.mayEnter == true }
             if isOut(best) {
-                let wide = (items: items, pills: pills, best: best, unfolded: unfolded)
+                let wide = (items: items, column: column, pills: pills, best: best, unfolded: unfolded, standing: standing, avoiding: avoiding)
                 while isOut(best), let place = column.indices.filter({ isCardUnasked(column[$0]) }).min(by: { pills[$0].arrows.count < pills[$1].arrows.count }) {
-                    foldCard(column[place])
+                    let index = column[place]
+                    foldCard(index)
+                    if items[index].joined == nil, let rect = items[index].placed {
+                        // One of the board's is back where it stood, and the others go with it.
+                        column.remove(at: place)
+                        standing.append((rect, pill(index, start)))
+                        avoiding.append(rect)
+                    }
                     pills = column.map { pill($0, start) }
+                    if column.isEmpty { break }
                     best = landing()
                 }
-                if isOut(best), wide.best != nil { (items, pills, best, unfolded) = wide }
+                if column.isEmpty { continue }
+                if isOut(best), wide.best != nil { (items, column, pills, best, unfolded, standing, avoiding) = wide }
             }
             // The run's own choice, which the shape's straight lines run over wherever it is level: a place or two above or below.
             if column.allSatisfy({ items[$0].joined?.isAsked == false }), best?.cost != 0 {

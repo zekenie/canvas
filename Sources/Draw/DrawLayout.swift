@@ -204,7 +204,10 @@ extension Drawing {
         guard met.isEmpty else { return met }
         let crossed = try routeUnconnectable()
         showCards()
-        showStandingCards()
+        showStandingCards(Set(solution.pushes.compactMap { push in
+            guard case .obstacle(let id) = push.past, document.shapes.indices.contains(id) else { return nil }
+            return document.shapes[id].id
+        }))
         landPills(clearing: crossed)
         /// What a box was pushed past, as a row names it and as a message does.
         func pushed(_ ref: LayoutProblem.Ref) -> (plain: String, quoted: String) {

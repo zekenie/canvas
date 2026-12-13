@@ -205,6 +205,59 @@ private func edge(_ row: String, _ table: String = "flags", _ rest: String = "vi
         expectEqual(card.props.look, .mirror)
         expect(frame.contains(card.frame), "\(card.frame) in \(frame)")
     },
+    test("a pill whose card has no room is as it was, but where the run put something on it: then it lands as a pill elsewhere") {
+        let between = #"""
+            table "flags" columns: "id uuid pk\na text\nb text\nc text"
+            api "API" below "flags" (gap: 1100) endpoints: "GET /a\nPOST /a"
+            table "l" left of "API" (gap: 330) columns: "id uuid pk\na text\nb text\nc text"
+            table "r" right of "API" (gap: 330) columns: "id uuid pk\na text\nb text\nc text"
+            """# + "\n" + edge("GET /a")
+        let editor = emptyEditor()
+        _ = try drawnInProcess(between, on: editor)
+        let was = references(editor)[0]
+        _ = try drawnInProcess(edge("POST /a"), on: editor)
+        expectEqual(references(editor).map(\.arrows), [2])
+        expectEqual(references(editor).map(\.props), [was.props], "as it was")
+        editor.undo()
+        // Two notes far off say where the third goes, which can only be on the pill.
+        _ = try drawnInProcess(#"""
+            sticky-note "X" above "flags" (gap: 300) size: 100x100
+            sticky-note "Y" left of "l" (gap: 600) size: 100x100
+            """#, on: editor)
+        let notes = editor.document.shapes.filter { ["X", "Y"].contains(editor.registry.title(of: $0)) }
+        editor.transact { transaction in
+            for (note, at) in zip(notes, [CGPoint(x: was.frame.minX, y: notes[0].box!.minY), CGPoint(x: notes[1].box!.minX, y: was.frame.minY)]) {
+                transaction.translate([note.id], by: CGPoint(x: at.x - note.box!.minX, y: at.y - note.box!.minY))
+            }
+        }
+        _ = try drawnInProcess(edge("POST /a") + "\n" + #"sticky-note "N" left level with "X" top level with "Y" size: 90x100"#, on: editor)
+        let note = try require(editor.document.shapes.first { editor.registry.title(of: $0) == "N" }?.box)
+        expectEqual(note.origin, was.frame.origin)
+        expectEqual(references(editor).map(\.arrows), [2])
+        expectEqual(references(editor).map(\.props.look), [.pill])
+        expect(!references(editor)[0].frame.intersects(note), "\(references(editor)[0].frame) clear of \(note)")
+    },
+    test("a pill that goes along with its shape and is a card there has room for the whole of it") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(api + "\n" + edge("GET /a", "flags", "via: reference from: right") + "\n" + #"sticky-note "Wall" right of "API" (gap: 1400)"#, on: editor)
+        expect(references(editor)[0].frame.minX > 0)
+        _ = try drawnInProcess(#"api "API" left of "Wall" (gap: 260)"# + "\n" + edge("POST /a"), on: editor)
+        let card = references(editor)[0], wall = try require(editor.document.shapes.first { editor.registry.title(of: $0) == "Wall" }?.box)
+        expectEqual(card.arrows, 2)
+        expectEqual(card.props.look, .mirror)
+        expect(!card.frame.intersects(wall), "\(card.frame) clear of \(wall)")
+    },
+    test("a pill a shape of the run was pushed past stays there, and a run again changes nothing") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(api + "\n" + edge("GET /a", "flags", "via: reference from: right"), on: editor)
+        let was = references(editor)[0].props
+        let script = #"sticky-note "Beside" right of "API" (gap: 130)"# + "\n" + edge("POST /a")
+        _ = try drawnInProcess(script, on: editor)
+        expectEqual(references(editor).map(\.props), [was])
+        let drawn = editor.file
+        _ = try drawnInProcess(script, on: editor)
+        expectEqual(editor.file, drawn)
+    },
     test("a shape moved takes its card along, and one put where a card stands is kept clear of the whole of it") {
         let editor = emptyEditor()
         _ = try drawnInProcess(api + "\n" + edge("GET /a") + "\n" + edge("POST /a"), on: editor)

@@ -91,6 +91,9 @@ struct ShapeItem {
     var exact: CGPoint?
     /// For a stand-in whose edge says nothing of where it goes: what it is joined from, which says where it lands (`Drawing.landPills`).
     var joined: Joined?
+    /// For a stand-in of the board: where it stays, or goes along with its shape, as it shows what it stands for now. Shown another
+    /// way it takes other room, and is landed again beside its shape.
+    var stood: (rect: CGRect, zones: [ShapeID], joined: Joined)?
 
     struct Joined {
         /// The shape it goes beside, and the row of it its arrow leaves; nil for the shape as a whole.

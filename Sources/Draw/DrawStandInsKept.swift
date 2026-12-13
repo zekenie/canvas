@@ -146,12 +146,13 @@ extension Drawing {
         item.implied = true
         item.landsWhereFree = true
         item.standsFor = (target.document[stood] ?? editor.file.record(stood)).map { named($0) } ?? "a shape"
+        let isStart = pill.arrow.from == pill.near, parts = edging?.parts(pill.arrow.record, registry) ?? (from: nil, to: nil)
+        let joined = ShapeItem.Joined(near: pill.near, row: isStart ? parts.from : parts.to, level: (isStart ? parts.to : parts.from) != nil, far: stood,
+                                      isStart: isStart, side: nil, isAsked: false)
         if let spot {
-            (item.placed, item.zones) = (spot.rect, spot.above)
+            (item.placed, item.zones, item.stood) = (spot.rect, spot.above, (spot.rect, spot.above, joined))
         } else {
-            let isStart = pill.arrow.from == pill.near, parts = edging?.parts(pill.arrow.record, registry) ?? (from: nil, to: nil)
-            item.joined = ShapeItem.Joined(near: pill.near, row: isStart ? parts.from : parts.to, level: (isStart ? parts.to : parts.from) != nil, far: stood,
-                                           isStart: isStart, side: nil, isAsked: false)
+            item.joined = joined
         }
         itemByID[pill.record.id] = items.count
         items.append(item)
