@@ -8,6 +8,7 @@ import Connections
 import Engineering
 import Find
 import Geometry
+import LanguageModels
 import LineRows
 import Mentions
 import Selection
@@ -48,7 +49,7 @@ let sixtyRelations: [(endpoint: String, table: String, channel: String)] =
     + ["POST /refunds", "POST /refunds/{id}/approve", "POST /refunds/{id}/cancel", "DELETE /refunds/{id}"].map { ($0, "refunds", "writes") }
     + ["GET /refunds", "GET /refunds/{id}"].map { ($0, "refunds", "reads") }
 
-/// E8's board: the API, and orders, payments and refunds right of it, refunds keyed to payments.
+/// E8's board: the API, and orders, payments and refunds right of it, refunds keyed to payments; nine lines to orders, not its card.
 let sixtyScript: String = {
     var lines = [
         #"api "orders API" server: "api.shop.dev/v1 bearer" endpoints: "\#(sixtyEndpoints.joined(separator: "\\n"))""#,
@@ -56,7 +57,7 @@ let sixtyScript: String = {
         #"table "payments" below "orders" (gap: 60) columns: "id uuid pk\norder_id uuid\namount_cents int\nstatus text\nprovider text\ncaptured_at timestamptz""#,
         #"table "refunds" below "payments" (gap: 60) columns: "id uuid pk\npayment_id uuid → payments.id\namount_cents int\nreason text?\ncreated_at timestamptz""#,
     ]
-    for (endpoint, table, channel) in sixtyRelations { lines.append(#"edge "orders API"."\#(endpoint)" -> "\#(table)" channel: \#(channel)"#) }
+    for (endpoint, table, channel) in sixtyRelations { lines.append(#"edge "orders API"."\#(endpoint)" -> "\#(table)" channel: \#(channel) via: none"#) }
     return lines.joined(separator: "\n")
 }()
 
@@ -506,6 +507,45 @@ extension EmptyBoardWindow {
         let middles = bodies.map { $0.measured().point(atFraction: 0.5) }
         expect(middles[0].distance(to: middles[1]) >= 20, "bowed apart at their middles: \(middles)")
     },
+    test("a call and its callback, the APIs side by side or stacked, whichever is drawn first: each head is clear of where the other leaves, their labels are clear of each other, and neither runs along the APIs' edge") {
+        let call = #"edge "A"."POST /pay" -> "B"."POST /charges" channel: calls"#, back = #"edge "B"."POST /charges" -> "A"."POST /pay" channel: calls"#
+        for place in [#"right of "A" (gap: 260)"#, #"below "A" (gap: 200)"#] {
+            for edges in [[call, back], [back, call]] {
+                let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+                editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+                let apis = [#"api "A" endpoints: "POST /pay\nPOST /paid""#, #"api "B" \#(place) endpoints: "POST /charges\nPOST /hook""#]
+                _ = try drawnInProcess((apis + edges).joined(separator: "\n"), on: editor)
+                let arrows = sixtyArrows(editor), lines = try arrows.map { try require(editor.arrowGeometry(of: $0.id)) }
+                expectEqual(lines.count, 2)
+                for (one, other) in [(lines[0], lines[1]), (lines[1], lines[0])] {
+                    expect(one.end.distance(to: other.start) >= 8, "\(place), \(edges[0] == call): a head at \(one.end), the other leaving at \(other.start)")
+                }
+                let labels = try arrows.map { try require(editor.shapeContext.geometry(of: $0.id)?.label) }
+                expect(!labels[0].insetBy(dx: 0.5, dy: 0.5).intersects(labels[1]), "\(place): \(labels)")
+                if place.hasPrefix("below") {
+                    let api = try require(sixtyAPIAny(editor, "A")), edge = try require(editor.shapeContext.frame(of: api.id)).maxX
+                    for line in lines { expect(line.middle.x >= edge + 12, "clear of the edge at \(edge): \(line.middle)") }
+                }
+            }
+        }
+    },
+    test("an endpoint's reads and writes of a table under its API have their labels one over the other, not one on the other") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            api "Orders" endpoints: "GET /orders\nPOST /orders/{id}/refunds"
+            table "refunds" below "Orders" (gap: 300) columns: "id uuid pk\namount int"
+            edge "Orders"."POST /orders/{id}/refunds" -> "refunds" channel: writes
+            edge "Orders"."POST /orders/{id}/refunds" -> "refunds" channel: reads
+            """#, on: editor)
+        let arrows = sixtyArrows(editor), labels = try arrows.map { try require(editor.shapeContext.geometry(of: $0.id)?.label) }
+        expectEqual(labels.count, 2)
+        expect(!labels[0].insetBy(dx: 0.5, dy: 0.5).intersects(labels[1]), "\(labels)")
+        for (arrow, label) in zip(arrows, labels) {
+            let line = try require(editor.arrowGeometry(of: arrow.id))
+            expect(line.distance(to: CGPoint(x: label.midX, y: label.midY)) < 2, "on its own line: \(label)")
+        }
+    },
     test("one row's writes and reads to two tables, each fanned at its table, keep their pills apart rather than stacked at the row (UX walk 3 evolve-5)") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
@@ -526,6 +566,27 @@ extension EmptyBoardWindow {
         expectEqual(fromA.count, 2)
         let pills = try fromA.map { arrow in try require(editor.shapeContext.geometry(of: arrow.id)?.labelLead, "a pill on \(arrow[ChannelProperty.self] ?? "?")") }
         expect(!pills[0].intersects(pills[1]), "the writes and reads pills apart: \(pills)")
+    },
+    test("one row's reads and writes of one table, slid to the row by a fan at the table, keep their pills side by side, whatever the first says") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        try w.turnKitOn()
+        try w.draw(#"""
+            api "orders API" endpoints: "PUT /a\nPUT /b"
+            table "orders" right of "orders API" (gap: 400) columns: "id uuid pk"
+            edge "orders API"."PUT /a" -> "orders" channel: writes text: "all at once"
+            edge "orders API"."PUT /a" -> "orders" channel: reads
+            edge "orders API"."PUT /b" -> "orders" channel: reads
+            """#)
+        let editor = w.editor
+        w.window.settle()
+        let api = try require(sixtyAPIAny(editor, "orders API"))
+        let row = try require(editor.shapeContext.geometry(of: api.id)?.parts.frame(api.props.endpoints[0].id)?.rect)
+        let fromA = sixtyArrows(editor).filter { $0.props.start.binding?.part == api.props.endpoints[0].id }
+        expectEqual(fromA.count, 2)
+        let labels = try fromA.map { try require(editor.shapeContext.geometry(of: $0.id)?.label) }
+        expect(!labels[0].intersects(labels[1]), "apart: \(labels)")
+        for label in labels { expect(label.midY > row.minY && label.midY < row.maxY, "level with PUT /a: \(label) in \(row)") }
     },
     test("UX walk 4 evolve-1: one row's writes and reads to two tables stack their pills in the row's own band, never beside another row's") {
         let w = try EmptyBoardWindow()
@@ -680,7 +741,7 @@ extension EmptyBoardWindow {
             api "Stripe API" right of "refunds" (gap: 300) endpoints: "POST /v1/refunds"
             edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: writes
             edge "orders API"."POST /orders/{id}/refunds" -> "payments" channel: reads
-            edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds" channel: calls
+            edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds" channel: calls via: none
             edge "Admin API"."POST /admin/refunds" -> "Stripe API"."POST /v1/refunds" channel: calls
             """#)
         let editor = w.editor
@@ -828,6 +889,116 @@ extension EmptyBoardWindow {
         }
         let readsBody = reaches[0], writesBody = reaches[1]
         expect((0...40).allSatisfy { writesBody.distance(to: readsBody.point(at: CGFloat($0) / 40)) > 0 }, "the lines are two")
+    },
+    test("a call between two endpoints of one API is a loop out of its side: the line, its pill and its head clear of the card, at 100% (G32)") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        try w.turnKitOn()
+        try w.draw(#"""
+            api "A" endpoints: "POST /sync\nDELETE /students/{id}"
+            edge "A"."POST /sync" -> "A"."DELETE /students/{id}" channel: calls
+            """#)
+        w.window.settle()
+        let editor = w.editor
+        let card = try require(sixtyAPIAny(editor, "A")).props.frame
+        let call = try require(sixtyArrows(editor).first)
+        let geometry = try require(editor.arrowGeometry(of: call.id))
+        let body = try require(geometry.levelBody).flattened()
+        expect(body.dropFirst().dropLast().allSatisfy { $0.x >= card.maxX }, "the line runs outside the card's right side: \(body)")
+        let pill = try require(editor.shapeContext.geometry(of: call.id)?.labelLead)
+        expect(pill.minX >= card.maxX, "the pill is outside it too: \(pill) against \(card)")
+        let rep = renderAll(editor)
+        let camera = editor.camera
+        expect(hasInk(rep, at: CGPoint(x: geometry.end.x + 8, y: geometry.end.y), camera: camera), "its head is drawn beside DELETE's row: \(geometry.end)")
+        let outermost = try require(body.max { $0.x < $1.x })
+        expect(outermost.x > card.maxX + 20 && hasInk(rep, at: outermost, camera: camera), "a loop with ink out at its turn: \(outermost)")
+        expect(geometry.start.y < geometry.end.y, "from POST /sync to DELETE")
+    },
+    test("a call and its callback between two endpoints of one API are two lines inside one another, each with its head, and the one arriving at a row is clear of the one leaving it (G32)") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        try w.turnKitOn()
+        try w.draw(#"""
+            api "A" endpoints: "POST /sync\nGET /status\nDELETE /students/{id}"
+            edge "A"."POST /sync" -> "A"."DELETE /students/{id}" channel: calls
+            edge "A"."DELETE /students/{id}" -> "A"."POST /sync" channel: calls
+            """#)
+        w.window.settle()
+        let editor = w.editor
+        let arrows = sixtyArrows(editor)
+        expectEqual(arrows.count, 2)
+        let geometries = try arrows.map { try require(editor.arrowGeometry(of: $0.id)) }
+        let bundles = try arrows.map { try require(editor.connectionBundle(of: $0.id)) }
+        expectEqual(bundles.compactMap(\.loop).count, 2, "both are loops")
+        expectEqual(bundles.map { $0.loop?.around.count }.sorted { ($0 ?? 0) < ($1 ?? 0) }, [0, 1], "the later goes round the earlier")
+        // At each row, one leaves and one arrives: apart along its side.
+        expect(abs(geometries[0].start.y - geometries[1].end.y) >= 6, "at POST /sync: \(geometries[0].start) and \(geometries[1].end)")
+        expect(abs(geometries[1].start.y - geometries[0].end.y) >= 6, "at DELETE: \(geometries[1].start) and \(geometries[0].end)")
+        let (inner, outer) = bundles[0].loop?.around.isEmpty == true ? (0, 1) : (1, 0)
+        let reach = geometries.map { try? require($0.levelBody).flattened().map(\.x).max() }
+        expect((reach[outer] ?? 0) > (reach[inner] ?? 0) + 6, "the outer loop is out past the inner: \(reach)")
+    },
+    test("the room's board: its endpoints' pills, loops' and others', stand on no other (G32)") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        try w.turnKitOn()
+        try w.draw(#"""
+            api "Homeroom API" endpoints: "POST /channels/{id}/messages\nGET /channels/{id}/messages\nPATCH /flags/{id}\nDELETE /students/{id}\nPOST /schools/{id}/sync"
+            table "messages" right of "Homeroom API" (gap: 260) columns: "id uuid pk\nname text"
+            table "flags" below "messages" columns: "id uuid pk\nname text"
+            edge "Homeroom API"."POST /schools/{id}/sync" -> "Homeroom API"."DELETE /students/{id}" channel: calls text: "student left"
+            edge "Homeroom API"."PATCH /flags/{id}" -> "Homeroom API"."DELETE /students/{id}" channel: calls
+            edge "Homeroom API"."POST /channels/{id}/messages" -> "messages" channel: writes
+            edge "Homeroom API"."GET /channels/{id}/messages" -> "messages" channel: reads
+            edge "Homeroom API"."DELETE /students/{id}" -> "messages" channel: writes
+            edge "Homeroom API"."DELETE /students/{id}" -> "flags" channel: writes
+            edge "Homeroom API"."PATCH /flags/{id}" -> "flags" channel: writes
+            """#)
+        w.window.settle()
+        let editor = w.editor
+        let leads = sixtyArrows(editor).compactMap { editor.shapeContext.geometry(of: $0.id)?.labelLead }
+        expectEqual(leads.count, 7)
+        for (index, pill) in leads.enumerated() {
+            for other in leads[(index + 1)...] { expect(!pill.intersects(other), "two pills on each other: \(pill) and \(other)") }
+        }
+    },
+    test("a call inside a closed group, both its ends at the group's line, is a loop out of the card with its pill in the header's band (G32)") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        _ = try w.sixtyFolded(more: #"edge "orders API"."POST /orders" -> "orders API"."GET /orders/{id}" channel: calls"#)
+        let editor = w.editor
+        let api = try require(sixtyAPI(editor))
+        let call = try require(sixtyArrows(editor).first { $0[ChannelProperty.self] == Calls.id })
+        let bundle = try require(editor.connectionBundle(of: call.id))
+        expect(bundle.loop != nil, "a loop: \(bundle)")
+        let header = try require(api.props.endpoints.first { $0.header?.prefix == "/orders" })
+        let line = try require(editor.shapeContext.geometry(of: api.id)?.parts.frame(header.id)?.rect)
+        let body = try require(try require(editor.arrowGeometry(of: call.id)).levelBody).flattened()
+        let card = try require(editor.shapeContext.geometry(of: api.id)?.bounds)
+        expect(body.dropFirst().dropLast().allSatisfy { $0.x >= card.maxX - 1 }, "the line runs outside the card")
+        let pill = try require(editor.shapeContext.geometry(of: call.id)?.labelLead)
+        expect(pill.midY > line.minY && pill.midY < line.maxY, "its pill in the header's band (\(line.minY) to \(line.maxY)): \(pill)")
+    },
+    test("a loop's answers are the same on a board that isn't shown as on the one that is (G32)") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        try w.turnKitOn()
+        try w.draw(#"subboard "sub""#)
+        try w.draw(#"""
+            api "A" in "sub" endpoints: "POST /a\nGET /b\nDELETE /c"
+            edge "A"."POST /a" -> "A"."DELETE /c" channel: calls
+            edge "A"."GET /b" -> "A"."DELETE /c" channel: calls
+            """#)
+        let editor = w.editor
+        let sub = BoardID(owner: try require(editor.document.shapes.first { $0[TitleProperty.self] == "sub" }).id)
+        expect(editor.showBoard(sub))
+        w.window.settle()
+        let shown = sixtyArrows(editor).map { editor.connectionBundle(of: $0.id) }
+        expect(shown.allSatisfy { $0?.loop != nil }, "loops on the board shown")
+        expect(editor.showBoard(.root))
+        w.window.settle()
+        let away = editor.file[sub].shapes.compactMap { $0.typed(as: Arrow.self) }.map { editor.connectionBundle(of: $0.id) }
+        expectEqual(away, shown, "the board not shown is read as when it is")
     },
 ])
 

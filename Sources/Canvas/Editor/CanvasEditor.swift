@@ -1731,8 +1731,10 @@ public final class CanvasEditor {
         for service in serviceOrder { service.didPlace([record.id], in: self) }
         // VoiceOver hears the step the Undo menu names ("Add Table", or the group's: "Create Database"), as it hears a row's
         // commit, however it was put down (a tool's click, Insert, ⇧↩); a command's own words, once, are the bar's. A placement
-        // settled is part of the step that made it (a line's commit), heard there.
-        if document[record.id] != nil, !isSayingStep { announce(undoHistory.undoName ?? "Add \(label ?? "Shape")") }
+        // settled is part of the step that made it (a line's commit), heard there. One whose kind is open where it lands is
+        // said as it lands (`PlacingSession`), as the kind it is then.
+        let isSaidAsItLands = point != nil && session == nil && placement.kindIsOpen
+        if !isSaidAsItLands { sayPlaced(record.id, label: label) }
         let edits = placement.completion == .edit
         if let point, session == nil {
             session = PlacingSession([record.id], from: point, edits: edits, kindIsOpen: placement.kindIsOpen, restoring: before, in: self)
@@ -1742,6 +1744,11 @@ public final class CanvasEditor {
         if edits { nudges[record.id] = nil }
         glide(nudges)
         if edits { beginEditing(record.id) }
+    }
+
+    /// What VoiceOver hears of a shape put down: the step the Undo menu names, once.
+    func sayPlaced(_ id: ShapeID, label: String? = nil) {
+        if document[id] != nil, !isSayingStep { announce(undoHistory.undoName ?? "Add \(label ?? "Shape")") }
     }
 
     // MARK: Commands

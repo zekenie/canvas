@@ -213,4 +213,16 @@ import TestKit
             expectEqual(board.h.editor.shape(at: CGPoint(x: 364, y: 180 + margin + 0.001)), nil)
         }
     },
+    test("an arrow's body points run from its visible start to its visible end, straight or bent") {
+        for bend: CGFloat in [0, 80] {
+            var arrow = Arrow(start: .free(CGPoint(x: 0, y: 0)), end: .free(CGPoint(x: 400, y: 0)))
+            arrow.bend = bend
+            let geometry = ArrowGeometry(arrow: arrow, strokeWidth: 3.5) { _ in nil }
+            let points = geometry.bodyPoints()
+            expectEqual(points.first, geometry.start)
+            expectEqual(points.last, geometry.end)
+            expectEqual(points.count, bend == 0 ? 2 : 25, "a bent line is 24 pieces")
+            if bend != 0 { expect(points.contains { abs($0.y) > 40 }, "the middle bows out") }
+        }
+    },
 ])

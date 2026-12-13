@@ -355,17 +355,22 @@ struct LineParser {
         throw error("an edge joins two shapes, by their titles", hint: "write \(example)")
     }
 
-    /// What `share:` says: `true`, or the name of the shape whose reference it goes to (a title, an id or a path); the key is taken.
+    /// What `share:` says: `true`, `none`, or the name of the shape whose reference it goes to (a title, an id or a path); the key is taken.
     mutating func share(_ key: Token, in seen: inout [(key: String, written: String)]) throws(ScriptError) -> EdgeShare {
         func refusal(_ written: String) -> ScriptError {
-            error(.invalidValue, "\(key.raw) \(written) isn't true or the title of a shape",
-                  hint: "write \(key.raw) true to reuse a reference to the same end, or \(key.raw) \"A\" for the one beside A; leave \(key.raw) out to make its own")
+            error(.invalidValue, "\(key.raw) \(written) isn't true, none or the title of a shape",
+                  hint: "write \(key.raw) true to reuse a reference to the same end, \(key.raw) \"A\" for the one beside A, or \(key.raw) none to make its own")
         }
         guard let next = peek() else { throw error("\(key.raw) has no value", hint: "write \(key.raw) <value>") }
         if next.isWord("true") {
             at += 1
             try note(key.text, next.raw, in: &seen)
             return .any
+        }
+        if next.isWord(EdgeStatement.straight) {
+            at += 1
+            try note(key.text, next.raw, in: &seen)
+            return .own
         }
         let blank = next.kind == .quoted && !next.text.contains(where: { !$0.isWhitespace })
         guard !blank, let name = try name() else { throw refusal(next.raw) }

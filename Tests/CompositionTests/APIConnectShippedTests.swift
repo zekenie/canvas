@@ -2,6 +2,7 @@ import AppKit
 import Adornments
 import Arrows
 @_spi(Host) import Canvas
+import CanvasRPC
 import CanvasTesting
 @_spi(Host) import CanvasUI
 import Connections
@@ -10,6 +11,7 @@ import Engineering
 import Geometry
 import LanguageModels
 import LineRows
+import Locking
 import Mentions
 import Palette
 import References
@@ -483,6 +485,280 @@ private let stripeAPI = #"""
         // The pills are spaced so the labels halfway along the lines are `labelSpacing` apart; the lines' ends are not exactly at the
         // pills' middles, so a little less: never touching, which the first walk's picture had them.
         expect(labels[1].minY - labels[0].maxY >= PlacingStyle.labelSpacing / 2, "the stacked labels apart: \(labels)")
+    },
+    test("a side named on a row's end is where its reference goes, whether or not the channel is written: reads from: right, a key's to: left, far or near") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            api "C" endpoints: "GET /a\nGET /b"
+            table "t" right of "C" (gap: 200) columns: "id uuid pk"
+            table "u" below "t" (gap: 100) columns: "id uuid pk\nt_id uuid"
+            subboard "vault" below "C" (gap: 200)
+            """#, on: editor)
+        _ = try drawnInProcess(#"table "far" in "vault" columns: "id uuid pk""#, on: editor)
+        @MainActor func statuses(_ script: String) throws -> [String] {
+            ((try drawnInProcess(script, on: editor))["changes"]?.arrayValue ?? []).compactMap { $0["did"]?.stringValue }
+        }
+        expectEqual(try statuses(#"edge "C"."GET /a" -> "t" channel: reads from: right"#), ["connected"], "on a row, the channel written")
+        expectEqual(try statuses(#"edge "C"."GET /b" -> "far" channel: reads from: right via: reference"#), ["created", "connected"], "through a reference")
+        expectEqual(try statuses(#"edge "u".t_id -> "t".id channel: foreign-key to: left"#), ["connected"], "a column to a column")
+        expectEqual(arrows(editor).compactMap { $0[ChannelProperty.self]?.rawValue }.sorted(), ["foreign-key", "reads", "reads"])
+    },
+    test("share: names the edge's own start when another arrow of it already goes into a reference for that end: the second row's arrow goes into the first's, and a run again says the same") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            api "C" endpoints: "GET /a\nGET /b"
+            table "t" below "C" columns: "id uuid pk"
+            """#, on: editor)
+        let first = #"edge "C"."GET /a" -> "t" channel: reads via: reference"#, second = #"edge "C"."GET /b" -> "t" channel: reads via: reference share: "C""#
+        let none = try refusedInProcess(second, on: editor)
+        expectEqual(none.reason, "invalid_value")
+        expect(none.message.contains(#""C" has no reference to "t" beside it"#), none.message)
+        _ = try drawnInProcess(first, on: editor)
+        let ran = try drawnInProcess(second, on: editor)
+        let arrow = try require((ran["changes"]?.arrayValue ?? []).first { $0["did"]?.stringValue == "connected" })
+        expectEqual(arrow["shared"], true)
+        expectEqual(arrow["sharedWith"], "C")
+        let pills = editor.document.shapes.filter { $0.kind == Reference.kind }
+        expectEqual(pills.count, 1, "one reference")
+        expectEqual(arrows(editor).filter { $0.props.end.binding?.shapeID == pills.first?.id }.count, 2, "two arrows into it")
+        let again = try drawnInProcess(first + "\n" + second, on: editor)
+        let rows = (again["changes"]?.arrayValue ?? []).filter { $0["kind"]?.stringValue == "arrow" }
+        expectEqual(rows.compactMap { $0["did"]?.stringValue }, ["unchanged", "unchanged"])
+        expectEqual(rows.last?["shared"], true, "a run again says what the first did")
+        expectEqual(rows.last?["sharedWith"], "C")
+    },
+    test("an edge written again with a place moves the reference its own row's arrow runs into, not the other row's; a locked one is refused") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            table "goals" columns: "id uuid pk"
+            api "A" right of "goals" (gap: 600) endpoints: "GET /a\nGET /b"
+            edge "A"."GET /a" -> "goals" channel: reads via: reference
+            edge "A"."GET /b" -> "goals" channel: reads via: reference share: none
+            """#, on: editor)
+        @MainActor func reference(of row: String) throws -> AnyShapeRecord {
+            let api = try require(editor.document.shapes.first { $0.kind == API.kind })
+            let part = try require(editor.registry.parts(of: api)?.first { $0.name == row }?.id)
+            let arrow = try require(arrows(editor).first { $0.props.start.binding?.part == part })
+            return try require(editor.document[try require(arrow.props.end.binding?.shapeID)])
+        }
+        let first = try reference(of: "GET /a"), other = try reference(of: "GET /b")
+        let again = #"edge "A"."GET /a" -> "goals" channel: reads left of "A" (gap: 300)"#
+        let rows = (try drawnInProcess(again, on: editor))["changes"]?.arrayValue ?? []
+        expectEqual(rows.compactMap { $0["did"]?.stringValue }, ["moved", "unchanged"])
+        let api = try require(editor.document.shapes.first { $0.kind == API.kind }?.box), moved = try reference(of: "GET /a")
+        expectEqual(moved.id, first.id)
+        expectEqual(moved.box?.maxX, api.minX - 300)
+        expectEqual(try reference(of: "GET /b"), other)
+        editor.transact { $0.update(first.id) { $0[LockedProperty.self] = true } }
+        expectEqual(try refusedInProcess(again.replacingOccurrences(of: "300", with: "200"), on: editor).reason, "read_only")
+    },
+    test("a row deleted takes the reference its arrow was the last into, here and on another board, and says so; one another row's arrow runs into stays; undo brings all back") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            table "orders" columns: "id uuid pk"
+            api "C" right of "orders" (gap: 300) endpoints: "GET /old\nGET /keep\nGET /more"
+            edge "C"."GET /old" -> "orders" channel: reads via: reference
+            edge "C"."GET /keep" -> "orders" channel: reads via: reference share: none
+            edge "C"."GET /more" -> "orders" channel: reads via: reference share: "C"
+            subboard "Data" below "C"
+            """#, on: editor)
+        _ = try drawnInProcess(#"""
+            table "lines" in "Data" columns: "id uuid pk\norder uuid"
+            edge "lines"."order" -> "orders"."id" channel: foreign-key
+            """#, on: editor)
+        @MainActor func gone(_ script: String) throws -> [String] {
+            ((try drawnInProcess(script, on: editor))["changes"]?.arrayValue ?? []).filter { $0["did"]?.stringValue == "deleted" }.compactMap { $0["kind"]?.stringValue }.sorted()
+        }
+        @MainActor func references() -> Int { ([editor.file.root] + editor.file.children.values).reduce(0) { $0 + $1.shapes.filter { $0.kind == Reference.kind }.count } }
+        expectEqual(references(), 3)
+        let shared = try require(editor.document.shapes.last { $0.kind == Reference.kind })
+        // Two arrows run into one of them: it stays until both rows are gone.
+        let rows = arrows(editor).filter { $0.props.end.binding?.shapeID == shared.id }.count == 2 ? ["GET /more", "GET /keep", "GET /old"] : ["GET /more", "GET /old", "GET /keep"]
+        expectEqual(try gone("delete \"C\".\"\(rows[0])\""), ["arrow"])
+        expectEqual(try gone("delete \"C\".\"\(rows[1])\""), ["arrow", "reference"])
+        expectEqual(try gone("delete \"C\".\"\(rows[2])\""), ["arrow", "reference"])
+        expectEqual(references(), 1)
+        let before = editor.file
+        expectEqual(try gone(#"delete "orders"."id""#), ["arrow", "reference"], "the key on Data's board, and its reference there")
+        expectEqual(references(), 0)
+        editor.undo()
+        expectEqual(editor.file, before)
+    },
+    test("a row deleted takes the arrow that reached it through a reference, with the reference, and leaves none loose; written again on its line, its key goes through one again") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            table "jobs" columns: "id uuid pk"
+            table "a" below "jobs" columns: "id uuid pk\njob_id uuid"
+            edge "a".job_id -> "jobs".id via: reference
+            """#, on: editor)
+        let before = editor.file
+        @MainActor func gone(_ answer: JSON) -> [String] {
+            (answer["changes"]?.arrayValue ?? []).filter { $0["did"]?.stringValue == "deleted" }.compactMap { $0["kind"]?.stringValue }.sorted()
+        }
+        @MainActor func count(_ kind: ShapeKind) -> Int { editor.document.shapes.filter { $0.kind == kind }.count }
+        expectEqual(gone(try drawnInProcess(#"delete "jobs".id"#, on: editor)), ["arrow", "reference"])
+        expectEqual(count(Arrow.kind), 0, "no arrow left with a loose end")
+        expectEqual(count(Reference.kind), 0)
+        editor.undo()
+        expectEqual(editor.file, before)
+        let again = #"delete "a".job_id\#ntable "a" columns: "job_id bigint → jobs.id""#
+        expectEqual(gone(try drawnInProcess(again, on: editor, dryRun: true)), ["arrow", "reference"])
+        expectEqual(editor.file, before)
+        expectEqual(gone(try drawnInProcess(again, on: editor)), ["arrow", "reference"])
+        let key = try require(arrows(editor).first)
+        expectEqual(count(Arrow.kind), 1)
+        expectEqual(count(Reference.kind), 1)
+        expectEqual(editor.document.shapes.first { $0.id == key.props.end.binding?.shapeID }?.kind, Reference.kind)
+        editor.undo()
+        expectEqual(editor.file, before, "one step")
+    },
+    test("a row deleted on a board not shown says the arrows on the board shown that reached it through a reference, which the run can't take") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"subboard "Data""#, on: editor)
+        _ = try drawnInProcess(#"table "jobs" in "Data" columns: "id uuid pk\nname text""#, on: editor)
+        _ = try drawnInProcess(#"table "a" below "Data" columns: "job_id uuid → jobs.id""#, on: editor)
+        @MainActor func said(_ script: String) throws -> [String] {
+            ((try drawnInProcess(script, on: editor))["warnings"]?.arrayValue ?? []).compactMap { $0["message"]?.stringValue }
+        }
+        expectEqual(try said(#"delete "jobs".name"#), [])
+        expectEqual(try said(#"delete "jobs".id"#), [#"1 arrow at "jobs".id stays, at no row now: it is on the board the window shows, which a run on another board can't change"#])
+        expectEqual(arrows(editor).count, 1)
+    },
+    test("a shape deleted takes the arrows that reach it through references on its board, as it takes lines, with the references that leaves empty; a reference no arrow went into stays, and those on other boards, and the run says how many, of what, and the query that finds them; each is deleted by its id") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        // A line, and two references, one of them shared, and one draw puts there by itself for an end far off.
+        _ = try drawnInProcess(#"""
+            table "orders" columns: "id uuid pk"
+            api "C" right of "orders" (gap: 300) endpoints: "GET /old\nPOST /old"
+            api "D" below "C" (gap: 1500) endpoints: "GET /far"
+            table "other" below "orders" (gap: 200) columns: "id uuid pk"
+            edge "C"."GET /old" -> "orders" channel: reads via: reference
+            edge "C"."POST /old" -> "orders" channel: writes via: reference share: true
+            edge "D"."GET /far" -> "orders" channel: reads
+            edge "C"."GET /old" -> "other" channel: reads
+            edge "other" -> "orders"
+            subboard "Data" below "C"
+            """#, on: editor)
+        _ = try drawnInProcess(#"""
+            table "lines" in "Data" columns: "id uuid pk\norder uuid"
+            edge "lines"."order" -> "orders"."id" channel: foreign-key
+            """#, on: editor)
+        let orders = try require(shape(editor, "orders")), data = try require(shape(editor, "Data").flatMap { editor.file.subtree(ownedBy: [$0.id]).first })
+        func pills(_ document: CanvasDocument) -> [ShapeID] { document.shapes.filter { $0.kind == Reference.kind }.map(\.id) }
+        expectEqual(pills(editor.document).count, 2)
+        let pointer = editor.add(Reference(frame: CGRect(x: -900, y: 0, width: 160, height: 32), target: ReferenceTarget(id: orders.id, label: "orders")))
+        let held = try refusedInProcess("delete #\(pointer)", on: editor)
+        expectEqual(held.reason, "invalid_value", "one that stands for a shape is named by that shape")
+        let before = editor.document
+        let answer = try drawnInProcess(#"delete "orders""#, on: editor)
+        let rows = answer["changes"]?.arrayValue ?? [], said = (answer["warnings"]?.arrayValue ?? []).compactMap { $0["message"]?.stringValue }
+        expectEqual(rows.filter { $0["did"]?.stringValue == "deleted" && $0["kind"]?.stringValue == "arrow" }.compactMap { $0["via"]?.stringValue }, ["reference", "reference", "reference"])
+        expectEqual(arrows(editor).count, 1, "the arrow to another table stays")
+        expectEqual(pills(editor.document), [pointer])
+        expectEqual(pills(editor.file[data]).count, 1)
+        expectEqual(editor.file[data].shapes.filter { $0.kind == Arrow.kind }.count, 1, "and the other board's arrow with its reference")
+        expectEqual(said.count, 1)
+        expect(said[0].hasPrefix(#"2 references to "orders" now stand for nothing and stay — "#), said[0])
+        expect(said[0].contains("query 'reference:not(:edge-to(*, stands-for))' finds them, and delete #<id> takes one"), said[0])
+        editor.undo()
+        expectEqual(editor.document, before, "one step")
+        editor.redo()
+        _ = try drawnInProcess("delete #\(pointer)", on: editor)
+        expectEqual(pills(editor.document), [])
+    },
+    test("an endpoint that reads and writes one table has two arrows, each unchanged written again, one named by its channel to delete; through a reference, one reference serves both") {
+        @MainActor func board() throws -> CanvasEditor {
+            let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+            editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+            _ = try drawnInProcess(#"""
+                table "flags"
+                api "A" right of "flags" (gap: 300) endpoints: "DELETE /students/{id}"
+                subboard "vault" below "A" (gap: 200)
+                """#, on: editor)
+            _ = try drawnInProcess(#"table "ledger" in "vault""#, on: editor)
+            return editor
+        }
+        let row = #""A"."DELETE /students/{id}""#
+        let reads = "edge \(row) -> \"flags\" channel: reads", writes = "edge \(row) -> \"flags\" channel: writes"
+        let editor = try board()
+        _ = try drawnInProcess(reads, on: editor)
+        let ran = try drawnInProcess(writes, on: editor)
+        expectEqual((ran["changes"]?.arrayValue ?? []).compactMap { $0["did"]?.stringValue }, ["connected"])
+        expectEqual(arrows(editor).compactMap { $0[ChannelProperty.self]?.rawValue }.sorted(), ["reads", "writes"])
+        let again = try drawnInProcess(reads + "\n" + writes, on: editor)
+        expectEqual((again["changes"]?.arrayValue ?? []).compactMap { $0["did"]?.stringValue }, ["unchanged", "unchanged"])
+        let bare = try refusedInProcess("edge \(row) -> \"flags\"", on: editor)
+        expectEqual(bare.reason, "ambiguous_edge")
+        expect(bare.hint?.contains("channel:") == true, "\(bare.hint ?? "")")
+        expectEqual(try refusedInProcess("edge \(row) -> \"flags\" channel: none", on: editor).hint, "write delete edge \(row) -> \"flags\" above this line to replace them",
+                    "what it writes already isn't asked of it")
+        _ = try drawnInProcess("delete edge \(row) -> \"flags\" channel: reads", on: editor)
+        expectEqual(arrows(editor).compactMap { $0[ChannelProperty.self]?.rawValue }, ["writes"])
+        // Far, through a reference: reads then writes in two runs, and in one, are two arrows into one reference.
+        let far = "edge \(row) -> \"ledger\" channel: reads via: reference", farWrites = "edge \(row) -> \"ledger\" channel: writes via: reference"
+        for runs in [[far, farWrites], [far + "\n" + farWrites]] {
+            let editor = try board()
+            for script in runs { _ = try drawnInProcess(script, on: editor) }
+            expectEqual(editor.document.shapes.filter { $0.kind == Reference.kind }.count, 1, "one reference for both: \(runs.count) runs")
+            expectEqual(arrows(editor).compactMap { $0[ChannelProperty.self]?.rawValue }.sorted(), ["reads", "writes"])
+            let rows = (try drawnInProcess(far + "\n" + farWrites, on: editor)["changes"]?.arrayValue ?? []).compactMap { $0["did"]?.stringValue }
+            expectEqual(rows, ["unchanged", "unchanged"], "a run again")
+        }
+    },
+    test("a second channel of a row goes into the first's reference with no via: written, in a run or a later one; where the first is drawn straight it is drawn straight; a run again finds each, its share: said too") {
+        @MainActor func board() throws -> CanvasEditor {
+            let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+            editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+            _ = try drawnInProcess(#"""
+                api "A" endpoints: "PUT /x\nPUT /y"
+                table "t" right of "A" (gap: 300) columns: "id uuid pk"
+                """#, on: editor)
+            return editor
+        }
+        @MainActor func rows(_ script: String, _ editor: CanvasEditor) throws -> [JSONValue] {
+            (try drawnInProcess(script, on: editor)["changes"]?.arrayValue ?? []).filter { $0["kind"]?.stringValue == "arrow" }
+        }
+        let reads = #"edge "A"."PUT /x" -> "t" channel: reads via: reference"#, writes = #"edge "A"."PUT /x" -> "t" channel: writes"#
+        for runs in [[reads, writes], [reads + "\n" + writes]] {
+            let editor = try board()
+            let second = try require(try runs.map { try rows($0, editor) }.last?.last)
+            expectEqual(second["via"], "reference")
+            expectEqual(second["shared"], true)
+            expectEqual(editor.document.shapes.filter { $0.kind == Reference.kind }.count, 1, "\(runs.count) runs")
+            expectEqual(try rows(reads + "\n" + writes, editor).compactMap { $0["did"]?.stringValue }, ["unchanged", "unchanged"])
+            expectEqual(try rows(writes + #" share: "A""#, editor).compactMap { $0["did"]?.stringValue }, ["unchanged"], "drawn through one already")
+        }
+        let editor = try board()
+        _ = try rows(#"edge "A"."PUT /y" -> "t" channel: reads"#, editor)
+        expectEqual(try rows(#"edge "A"."PUT /y" -> "t" channel: writes"#, editor).last?["via"], nil)
+        expectEqual(editor.document.shapes.filter { $0.kind == Reference.kind }.count, 0)
+    },
+    test("a hint that says to delete an edge between rows names the rows, so it takes no other row's arrow") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            api "A" endpoints: "PUT /x\nPUT /y"
+            table "t" right of "A" (gap: 300) columns: "id uuid pk"
+            edge "A"."PUT /x" -> "t" channel: reads
+            edge "A"."PUT /x" -> "t" channel: writes
+            edge "A"."PUT /y" -> "t" channel: reads
+            """#, on: editor)
+        let pair = #"delete edge "A"."PUT /y" -> "t" above this line"#
+        expectEqual(try refusedInProcess(#"edge "A"."PUT /y" -> "t" channel: none"#, on: editor).hint, pair + " to draw it plain, on no channel")
+        expectEqual(try refusedInProcess(#"edge "A"."PUT /y" -> "t" via: reference"#, on: editor).hint, "write " + pair + " to draw it through a reference")
+        expectEqual(try refusedInProcess(#"edge "A"."PUT /x" -> "t" channel: writes via: reference"#, on: editor).hint,
+                    #"write delete edge "A"."PUT /x" -> "t" channel: writes above this line to draw it through a reference"#, "nor the row's reads")
+        expectEqual(try refusedInProcess(#"edge "A"."PUT /x" -> "t""#, on: editor).hint,
+                    #"write channel: to say which, or delete edge "A"."PUT /x" -> "t" above this line to replace them"#)
+        let whole = try refusedInProcess(#"edge "A" -> "t" channel: reads"#, on: editor)
+        expect(whole.message.contains("an api has calls ports on its rows"), whole.message)
     },
     test("connect 24: in one script, a clean pill is in the way of a later pill, and of a note the script restates taller afterwards: neither lands on it") {
         let w = try EmptyBoardWindow()

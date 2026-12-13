@@ -13,7 +13,7 @@ import Foundation
 // after the table it keys to most (`laidOut`), four to a row.
 // Draw finds each by its title, nearest first and file-wide, and joins the columns onto what a found table holds by name (the
 // columns' writer, `ColumnGrammar.merge`): a column keeps its id, so the keys bound to it stay, a new one goes after the column
-// pasted before it, and one the paste leaves out stays. Each key is an edge the table's statement implies, from its column to the
+// pasted before it (else before the first the table has that's pasted after it), and one the paste leaves out stays. Each key is an edge the table's statement implies, from its column to the
 // row it names (a table named alone: its primary key's, the pasted table's, else the one the put finds, asked when it puts, so the
 // reading holds only the text and is the same wherever it lands), on the kit's key channel: drawn if absent, re-aimed where the
 // column's key went elsewhere; a column pasted without one keeps its key. A key whose table is found nowhere, or whose row the

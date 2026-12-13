@@ -482,6 +482,28 @@ private let models = #"""
         expect(editor.document[made.id] == nil)
         expectEqual(apis(editor).first?.props.endpoints.count, 1, "one undo takes the note and the row")
     },
+    test("draw: an endpoint written ahead of held ones goes before the first of them, one written after another goes after it (G21)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"api "A" endpoints: "GET /b\nGET /c""#, on: editor)
+        _ = try drawnInProcess(#"api "A" endpoints: "GET /a\nGET /b\nGET /c\nGET /d""#, on: editor)
+        expectEqual(lines(editor), ["GET /a", "GET /b", "GET /c", "GET /d"])
+        _ = try drawnInProcess(#"api "A" endpoints: "GET /x\nGET /y\nGET /c""#, on: editor)
+        expectEqual(lines(editor), ["GET /a", "GET /b", "GET /x", "GET /y", "GET /c", "GET /d"])
+    },
+    test("draw: a header written over endpoints the API has takes in those it covers, the same rows, and goes where it's written; one deleted and written again, too") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"api "A" endpoints: "GET /orders/{id}\nGET /health\nPOST /orders\n/users\nGET /users""#, on: editor)
+        let ids = Set(try require(apis(editor).first).props.endpoints.map(\.id))
+        _ = try drawnInProcess(#"api "A" endpoints: "/orders\nGET /orders/{id}\nPOST /orders""#, on: editor)
+        expectEqual(lines(editor), ["GET /health", "/orders", "GET /{id}", "POST /", "/users", "GET /"])
+        expect(ids.isSubset(of: try require(apis(editor).first).props.endpoints.map(\.id)), "the rows it had")
+        _ = try drawnInProcess(#"api "A" endpoints: "/carts\nGET /carts\n/users""#, on: editor)
+        expectEqual(lines(editor), ["GET /health", "/orders", "GET /{id}", "POST /", "/carts", "GET /", "/users", "GET /"], "before the held one written after it")
+        _ = try drawnInProcess("delete \"A\".\"/orders\"\n" + #"api "A" endpoints: "/orders\nPATCH /orders/{id}""#, on: editor)
+        expectEqual(lines(editor), ["GET /health", "/orders", "GET /{id}", "POST /", "PATCH /{id}", "/carts", "GET /", "/users", "GET /"])
+    },
     test("draw: server: a line, endpoints: whole paths under the longest header, joined by method and full path; a run again unchanged; a type named is bound, a pill, no arrow") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
@@ -502,12 +524,33 @@ private let models = #"""
         _ = try drawnInProcess(#"api "orders API" endpoints: "GET /orders/{id} → 200 Order\nDELETE /orders/{id}""#, on: editor)
         let changed = try require(apis(editor).first)
         expectEqual(changed.props.endpoints.map(EndpointGrammar.print),
-                    ["GET /health", "/orders", "GET /{id} → 200 Order", "POST /{id}/refunds (NewRefund) → 201 Refund", "DELETE /{id}"])
-        expectEqual(Array(changed.props.endpoints.map(\.id).prefix(4)), ids, "what it had keeps its ids")
+                    ["GET /health", "/orders", "GET /{id} → 200 Order", "DELETE /{id}", "POST /{id}/refunds (NewRefund) → 201 Refund"], "a new one after the one written before it")
+        expectEqual(changed.props.endpoints.map(\.id).enumerated().filter { $0.offset != 3 }.map(\.element), ids, "what it had keeps its ids")
         _ = try drawnInProcess(#"api "orders API" endpoints: [{"header": "/customers"}, {"method": "get", "path": "/customers/{id}", "name": "getCustomer", "body": "Order"}]"#, on: editor)
         let json = try require(apis(editor).first)
         expectEqual(json.props.endpoints.suffix(2).map(EndpointGrammar.print), ["/customers", "GET /{id} (Order)"])
         expectEqual(json.props.endpoints.last?.endpoint?.name, "getCustomer")
+    },
+    test("draw says the words of an endpoint's line that nothing reads, and what to write, once: not again for a row that holds them; a quoted response, a status and a JSON item say none") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        @MainActor func said(_ result: JSON) -> [String] { result["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue } ?? [] }
+        let script = #"api "T" endpoints: "POST /a/{id}/messages (body) → id, student_visible_at\nPOST /b/{id}/sync → run id\nGET /c → list (removed: district admins)\nPOST /g → 201 Order Item\nPOST /d → \"run id\"\nPOST /e (x) → 201 Thing""#
+        let expected = [#""T": endpoints: POST /a/{id}/messages: "student_visible_at" isn't read (a response of several words is quoted: → "id, student_visible_at")"#,
+                        #""T": endpoints: POST /b/{id}/sync: "id" isn't read (a response of several words is quoted: → "run id")"#,
+                        #""T": endpoints: GET /c: "(removed: district admins)" isn't read"#,
+                        #""T": endpoints: POST /g: "Item" isn't read (a response of several words is quoted: → 201 "Order Item")"#]
+        expectEqual(said(try drawnInProcess(script, on: editor, dryRun: true)), expected, "a dry run says them")
+        expectEqual(said(try drawnInProcess(script, on: editor)), expected)
+        expectEqual(apis(editor).first?.props.endpoints.map(\.endpoint?.responses.first?.type?.words).suffix(2).map { $0 ?? "" }, ["run id", "Thing"], "a quoted response is one")
+        expectEqual(said(try drawnInProcess(script, on: editor)), [], "a line that hasn't changed the API says nothing again")
+        let more = script.replacingOccurrences(of: #"endpoints: ""#, with: #"endpoints: "GET /first\nGET /f → 200 User, 404 NotFound\nGET users → X\nFETCH /g\nGET /h returns X\n"#)
+        expectEqual(said(try drawnInProcess(more, on: editor)),
+                    [#""T": endpoints: GET /f: "404 NotFound" isn't read (a line has one response; a JSON item takes more)"#,
+                     #""T": endpoints: GET: "users → X" isn't read (an endpoint is METHOD /path)"#,
+                     #""T": endpoints: "FETCH /g" isn't read (an endpoint is METHOD /path)"#,
+                     #""T": endpoints: GET /h: "returns X" isn't read (a response follows →)"#], "lines more: theirs alone, not the rows it holds as they are")
+        expectEqual(said(try drawnInProcess(#"api "J" endpoints: [{"method": "get", "path": "/x", "unread": "own words"}]"#, on: editor)), [], "a JSON item's are its own")
     },
     test("apis 44: New type from a row with the view full of shapes lands where it can and the view pans the least to it, the API kept in view") {
         let w = try EmptyBoardWindow()

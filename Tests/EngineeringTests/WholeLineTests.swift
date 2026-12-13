@@ -184,6 +184,34 @@ extension KitBench {
         expectEqual(width(), whole)
         b.press(.escape)
     },
+    test("an endpoint's path keeps its least room: the body's pill gives way first, then the response, and a short path keeps its own width (G26)") {
+        let least: CGFloat = 96, gap: CGFloat = 8, pillGap: CGFloat = 6 // APIStyle's
+        let response: CGFloat = 80, body: CGFloat = 90
+        @MainActor func shown(path: CGFloat, room: CGFloat, response: CGFloat = response, body: CGFloat = body) -> [Bool] {
+            let kept = APIDrawing.shown(path: path, response: response, body: body, room: room)
+            return [kept.response, kept.body]
+        }
+        // The path's room is what's left of `room` past the pills, less the gap, and the pill gap each pill has after it.
+        let both = response + body, spare = gap - pillGap
+        expectEqual(shown(path: 200, room: both + least + spare), [true, true], "room for everything and the least of the path")
+        expectEqual(shown(path: 200, room: both + least + spare - 1), [true, false], "a point short: the body goes")
+        expectEqual(shown(path: 200, room: response + least + spare - 1), [false, false], "a point short of the response: the path alone")
+        expectEqual(shown(path: 40, room: both + 40 + spare), [true, true], "a path shorter than the least keeps its own width")
+        expectEqual(shown(path: 40, room: both + 40 + spare - 1), [true, false])
+        expectEqual(shown(path: 200, room: body + least + spare, response: 0), [false, true], "no response: the body alone")
+        expectEqual(shown(path: 200, room: 50, response: 0, body: 0), [false, false], "nothing at the right: nothing to show")
+        expectEqual(shown(path: 200, room: body + least + spare - 1, response: 0), [false, false], "no response, no room for the body")
+    },
+    test("a path with no room past a piece is cut in that piece, so it ends in an ellipsis and never reads as a shorter path (G26)") {
+        @MainActor func rooms(_ room: CGFloat) -> [CGFloat] { APIDrawing.rooms(of: [100, 30, 40], in: room, ellipsis: 7) }
+        expectEqual(rooms(170), [100, 30, 40], "room for all of it")
+        expectEqual(rooms(169), [100, 30, 39], "the last piece is cut")
+        expectEqual(rooms(137), [100, 30, 7], "its ellipsis alone")
+        expectEqual(rooms(136), [100, 29.5], "no room for one: the parameter before is cut")
+        expectEqual(rooms(103), [99.5], "and the words before it")
+        expectEqual(rooms(60), [60])
+        expectEqual(APIDrawing.rooms(of: [100], in: 100, ellipsis: 7), [100], "one that fits needs no room for an ellipsis")
+    },
     test("an enum is as wide as its name reads in its pill down to 50%: a commit of its values widens it so, never narrower (UX walk 5 paste-5-1)") {
         let b = try KitBench()
         let methods = b.enumType("payment_method", ["card"])

@@ -44,7 +44,7 @@ enum ArrowMarks {
     /// the line from the end and the way on into the arrow there (`ArrowGeometry.point(_:along:)`), so a curved line's bars
     /// stand square to it and its circle is on it. Returns the circle the line is cut inside, for "zero or one".
     @discardableResult
-    static func add(_ mark: EndMark, along: (CGFloat) -> (point: CGPoint, inward: CGPoint), to path: CGMutablePath) -> CGRect? {
+    static func add(_ mark: EndMark, half barHalf: CGFloat = ArrowMarks.barHalf, along: (CGFloat) -> (point: CGPoint, inward: CGPoint), to path: CGMutablePath) -> CGRect? {
         func bar(at distance: CGFloat) {
             let (point, inward) = along(distance)
             path.move(to: point + inward.perpendicular * barHalf)
@@ -55,7 +55,8 @@ enum ArrowMarks {
             return nil
         case .many:
             let (tip, inward) = along(0), meet = along(toeReach).point
-            for toe in [tip + inward.perpendicular * toeSpread, tip, tip - inward.perpendicular * toeSpread] {
+            let spread = toeSpread * barHalf / Self.barHalf
+            for toe in [tip + inward.perpendicular * spread, tip, tip - inward.perpendicular * spread] {
                 path.move(to: toe)
                 path.addLine(to: meet)
             }
@@ -186,7 +187,7 @@ struct ArrowDrawing: @unchecked Sendable {
             let path = CGMutablePath()
             // Out by the end's offset, where a fan staggers its marks past its neighbors'.
             let offset = end == .start ? geometry.markOffset.start : geometry.markOffset.end
-            let circle = ArrowMarks.add(mark, along: { place($0 + offset, end) }, to: path)
+            let circle = ArrowMarks.add(mark, half: end == .start ? geometry.markHalf.start : geometry.markHalf.end, along: { place($0 + offset, end) }, to: path)
             if circle != nil {
                 let centre = min(ArrowMarks.circleCentre + offset, length), from = end == .start ? centre : length - centre
                 cuts.append((from - ArrowMarks.circleRadius)...(from + ArrowMarks.circleRadius))
@@ -258,12 +259,14 @@ extension ArrowDefinition {
         let paired = whole && (bowed || [arrow.start, arrow.end].allSatisfy { $0.binding.map { !$0.isPrecise } ?? false })
         if !paired {
             spread.bend = CGFloat(bundle.slotOffset) * ArrowStyle.slotSpacing
+            spread.slotsReach = CGFloat(bundle.slots - 1) / 2 * ArrowStyle.slotSpacing
             spread.slotShift = CGFloat(bundle.slotOffset) * ArrowStyle.slotEndShift
         }
-        if let fan = bundle.fan(at: .start) { (spread.startFan, spread.startFanCount) = (CGFloat(fan.spread), fan.count) }
-        if let fan = bundle.fan(at: .end) { (spread.endFan, spread.endFanCount) = (CGFloat(fan.spread), fan.count) }
+        if let fan = bundle.fan(at: .start) { (spread.startFan, spread.startFanCount, spread.startFanColumn, spread.startFanTurn) = (CGFloat(fan.spread), fan.count, fan.column, fan.turn) }
+        if let fan = bundle.fan(at: .end) { (spread.endFan, spread.endFanCount, spread.endFanColumn, spread.endFanTurn) = (CGFloat(fan.spread), fan.count, fan.column, fan.turn) }
         spread.startEntry = bundle.entries[.start]
         spread.endEntry = bundle.entries[.end]
+        (spread.startLanding, spread.endLanding) = (bundle.landings[.start], bundle.landings[.end])
         spread.run = bundle.run
         // How far out the farthest of its run's marks reach at each of its shapes, a nudge more where a fan may stand one out: what a
         // narrow gap's turns keep clear of.

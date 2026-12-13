@@ -341,7 +341,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
     private func place() {
         if let titleField, let paper, frame.width > 0, bounds.width > 0 {
             let zoom = frame.width / bounds.width, origin = origin
-            let row = TitleField.pillRow(of: id, above: paper, zoom: zoom, in: editor).offsetBy(dx: -origin.x, dy: -origin.y)
+            let row = TitleField.pillRow(above: paper, zoom: zoom).offsetBy(dx: -origin.x, dy: -origin.y)
             if titleField.frame != row { titleField.frame = row }
         }
         guard let line = rect(of: focus) else {

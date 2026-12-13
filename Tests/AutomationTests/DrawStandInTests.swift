@@ -242,7 +242,7 @@ extension CanvasEditor {
         let relay = try require(editor.relays().first)
         expect(relay.frame.minX >= 660, "pushed right past Buoy: \(relay.frame)")
         expectEqual(rows(result).first?["pushedPast"], ["Buoy"])
-        expect(messages(result).contains(#"the relay to "Deep" was pushed right past "Buoy" to keep clear of it, so it no longer sits against "Hub" — name another side for it with from: or to:"#),
+        expect(messages(result).contains(#"the relay to "Deep" from "Hub" was pushed right past "Buoy" to keep clear of it, so it no longer sits against "Hub" — name another side for it with from: or to:"#),
                "\(messages(result))")
         // On another side it's clear.
         editor.undo()
@@ -463,9 +463,9 @@ extension CanvasEditor {
         let tile = try refused(#"edge "Hub" -> "Dock" via: tile"#, on: editor)
         expectEqual(tile.reason, "invalid_value")
         expectEqual(tile.message, #"edge "Hub" -> "Dock": via: tile isn't a kind of shape that stands for others"#)
-        expectEqual(tile.hint, "via: takes relay")
+        expectEqual(tile.hint, "via: takes relay|none")
         let typo = try refused(#"edge "Hub" -> "Dock" via: rely"#, on: editor)
-        expectEqual(typo.hint, "did you mean relay? via: takes relay")
+        expectEqual(typo.hint, "did you mean relay? via: takes relay|none")
         expectEqual(typo.data?["statement"], #"edge "Hub" -> "Dock" via: rely"#)
         let none = try refused(#"edge "Hub" -> "Dock" via: relay"#, on: try Harbor().editor(relays: relaysPlugin(tool: false)))
         expectEqual(none.reason, "invalid_value")
@@ -1138,7 +1138,7 @@ private func openHarbor() -> Harbor {
         let before = editor.file, step = editor.undoHistory.undoName
         let result = try refused(#"edge "Hub" -> "Deep""#, on: editor)
         expectEqual(result.reason, "read_only")
-        expectEqual(result.message, #"the relay to "Deep" would go in "Pen", which is read-only (locked, say)"#)
+        expectEqual(result.message, #"the relay to "Deep" from "Hub" would go in "Pen", which is read-only (locked, say)"#)
         expectEqual(result.hint, #"name another side for it with from: or to: to put it clear of "Pen", or ask the user to unlock it"#)
         expectEqual(editor.file, before, "nothing committed")
         expectEqual(editor.undoHistory.undoName, step)
@@ -1211,8 +1211,8 @@ extension CanvasEditor {
         expectEqual(frames["Pier"], CGRect(x: 760, y: 198, width: 56, height: 40))
         expectEqual(rows(result).map { $0["pushedPast"] }, [nil, ["H"], nil, nil, nil])
         expectEqual(messages(result), [
-            #"the relay to "Deep" was pushed right past "H" to keep clear of it, so it no longer sits against "Hub" — name another side for it with from: or to:"#,
-            #"the relay to "Pier" moved right along with the relay to "Deep", which was pushed past "H" to keep clear of it, so the relay to "Pier" no longer sits against "Hub" — name another side for the relay to "Deep" with from: or to:"#,
+            #"the relay to "Deep" from "Hub" was pushed right past "H" to keep clear of it, so it no longer sits against "Hub" — name another side for it with from: or to:"#,
+            #"the relay to "Pier" from "Hub" moved right along with the relay to "Deep" from "Hub", which was pushed past "H" to keep clear of it, so the relay to "Pier" from "Hub" no longer sits against "Hub" — name another side for the relay to "Deep" from "Hub" with from: or to:"#,
         ])
     },
     test("a column meeting a wall moves as one: the one that met it is pushed, the rest go along") {
@@ -1228,9 +1228,9 @@ extension CanvasEditor {
         expectEqual(frames["Pier"]?.minY, 170, "down the page, where they were")
         expectEqual(rows(result).compactMap { $0["pushedPast"] }, [["W"]])
         expectEqual(messages(result), [
-            #"the relay to "Deep" moved right along with the relay to "Pier", which was pushed past "W" to keep clear of it, so the relay to "Deep" no longer sits against "Hub" — name another side for the relay to "Pier" with from: or to:"#,
-            #"the relay to "Pier" was pushed right past "W" to keep clear of it, so it no longer sits against "Hub" — name another side for it with from: or to:"#,
-            #"the relay to "Reef" moved right along with the relay to "Pier", which was pushed past "W" to keep clear of it, so the relay to "Reef" no longer sits against "Hub" — name another side for the relay to "Pier" with from: or to:"#,
+            #"the relay to "Deep" from "Hub" moved right along with the relay to "Pier" from "Hub", which was pushed past "W" to keep clear of it, so the relay to "Deep" from "Hub" no longer sits against "Hub" — name another side for the relay to "Pier" from "Hub" with from: or to:"#,
+            #"the relay to "Pier" from "Hub" was pushed right past "W" to keep clear of it, so it no longer sits against "Hub" — name another side for it with from: or to:"#,
+            #"the relay to "Reef" from "Hub" moved right along with the relay to "Pier" from "Hub", which was pushed past "W" to keep clear of it, so the relay to "Reef" from "Hub" no longer sits against "Hub" — name another side for the relay to "Pier" from "Hub" with from: or to:"#,
         ])
     },
     test("a later run's stand-ins join the column there: 16 past its end, lined up with it, as one list") {
@@ -1277,7 +1277,7 @@ extension CanvasEditor {
         let result = try drawn(#"edge "Hub" -> "Reef""#, on: editor)
         expectEqual(editor.relayFrames()["Reef"], CGRect(x: 600, y: 344, width: 56, height: 40), "down past W, still in line")
         expectEqual(messages(result).last,
-                    #"the relay to "Reef" was pushed down past "W" to keep clear of it, so it no longer sits against the relay to "Pier" — name another side for it with from: or to:"#)
+                    #"the relay to "Reef" from "Hub" was pushed down past "W" to keep clear of it, so it no longer sits against the relay to "Pier" from "Hub" — name another side for it with from: or to:"#)
     },
     test("a stand-in dragged off elsewhere is no column: one across from the shape's middle is, past one dragged nearer") {
         let editor = try Shoal().editor()
@@ -1309,7 +1309,7 @@ extension CanvasEditor {
         expect(reef.minY != 254, "not joined below Pier's, which moved with the pen: \(reef)")
         expectEqual(reef.midY, 190, "centered on Hub")
     },
-    test("a shape the run moves leaves its column behind: its new stand-ins go beside it where it lands") {
+    test("a shape the run moves takes its column along, and its new stand-ins join it where it lands") {
         let editor = try Shoal().editor()
         _ = try drawn(#"edge "Hub" -> "Deep""#, on: editor)
         _ = try drawn("""
@@ -1318,7 +1318,7 @@ extension CanvasEditor {
             """, on: editor)
         let hub = try require(shape("Hub", in: editor)?.box)
         expectEqual(hub, CGRect(x: 300, y: 600, width: 120, height: 80))
-        expectEqual(editor.relayFrames()["Pier"], CGRect(x: 500, y: 620, width: 56, height: 40), "right of Hub where it is now, centered")
-        expectEqual(editor.relayFrames()["Deep"], CGRect(x: 600, y: 170, width: 56, height: 40), "the old column stays where it was")
+        expectEqual(editor.relayFrames()["Pier"], CGRect(x: 540, y: 592, width: 56, height: 40), "right of Hub where it is now")
+        expectEqual(editor.relayFrames()["Deep"], CGRect(x: 540, y: 648, width: 56, height: 40), "16 below it, the two centered on Hub")
     },
 ])

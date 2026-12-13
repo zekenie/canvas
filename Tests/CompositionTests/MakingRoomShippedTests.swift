@@ -9,6 +9,7 @@ import Engineering
 import Geometry
 import LanguageModels
 import Selection
+import StickyNotes
 import ShippedTesting
 import TestKit
 import Titles
@@ -204,6 +205,86 @@ private let shop = """
         expectEqual(moved.first?["at"]?.arrayValue?.first?.arrayValue?.compactMap(\.numberValue), [Double(now.minX), Double(now.minY)])
         expect(now.minY > was)
     },
+    test("draw's text: grows a note and pushes what's below it, as columns do (moved, a dry run says it too); the same words typed by a person push nothing") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess("""
+            sticky-note "Agreed" size: 300x text: "Short."
+            enum-type "status" below "Agreed" (gap: 70) values: "a\\nb"
+            sticky-note "Plain" right of "Agreed" size: 300x text: "Short."
+            """, on: editor)
+        let status = try require(editor.document.shapes.first { $0[TitleProperty.self] == "status" }?.id)
+        let agreed = try require(editor.document.shapes.first { $0[TitleProperty.self] == "Agreed" }?.id)
+        let long = "job_assignments: own id, driver, start and end times, status, who changed it and when.\\n\\nNo more crews: workers go on each day's assignment, one marked lead. Old crew records are kept as history and are read only.\\n\\ndamages is now incidents.\\n\\nThe database refuses overlaps for the truck and every worker."
+        let script = #"sticky-note "Agreed" text: "\#(long)""#
+        let was = try frame(editor, status), height = try frame(editor, agreed).height
+        let dry = try drawnInProcess(script, on: editor, dryRun: true)
+        expectEqual(try frame(editor, status), was, "a dry run moves nothing")
+        let run = try drawnInProcess(script, on: editor)
+        let grew = try frame(editor, agreed).height - height
+        expect(grew > 0, "the note grew")
+        expectEqual(try frame(editor, status).minY - was.minY, grew, "pushed by the growth, the gap it had kept")
+        for answer in [dry, run] {
+            let moved = try require(answer["moved"]?.arrayValue)
+            expectEqual(moved.map { $0["title"]?.stringValue }, ["status"])
+            expectEqual(moved.first?["down"]?.numberValue.map { CGFloat($0) }, grew)
+            expectEqual(answer["warnings"]?.arrayValue?.count ?? 0, 0, String(describing: answer["warnings"]))
+        }
+        // A person's typing fits the note to its words in a step of their own, which pushes nothing: it grows over what's below, as ever.
+        let below = try frame(editor, status)
+        editor.undo()
+        editor.transact("Type") { $0.update(agreed) { $0.box?.size.height += grew } }
+        expectEqual(try frame(editor, status), was, "and pushes nothing")
+        expect(below != was)
+    },
+    test("draw's text: two notes stacked in a frame, the upper grown, push the lower down once, and the frame grows to hold it") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess("""
+            frame "Ours" size: 400x520
+            sticky-note "Top" in "Ours" size: 300x120 text: "Short."
+            sticky-note "Bottom" in "Ours" size: 300x120 text: "Short."
+            """, on: editor)
+        let ids = try ["Ours", "Top", "Bottom"].map { title in try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.id) }
+        let (ours, top, bottom) = (ids[0], ids[1], ids[2])
+        let was = (try frame(editor, top), try frame(editor, bottom), try frame(editor, ours))
+        let words = Array(repeating: "A line of words that takes room.", count: 12).joined(separator: "\\n\\n")
+        _ = try drawnInProcess(#"sticky-note "Top" text: "\#(words)""#, on: editor)
+        let grew = try frame(editor, top).height - was.0.height
+        expect(grew > 0, "the upper note grew")
+        expectEqual(try frame(editor, bottom).minY - was.1.minY, grew, "pushed by the growth, once")
+        expect(try frame(editor, ours).height > was.2.height && frame(editor, ours).contains(try frame(editor, bottom)), "the frame grew to hold it")
+        expectEqual(editor.holder(of: bottom), ours)
+    },
+    test("what making room leaves overlapped is said: a shape grown sideways over its neighbour, and a note grown over a locked one") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess("""
+            api "P" endpoints: "GET /a"
+            sticky-note "B" right of "P" (gap: 60)
+            sticky-note "N" below "P" left (gap: 300) size: 200x100 text: "Short."
+            sticky-note "Held" below "N" (gap: 20) size: 200x100 locked: true
+            """, on: editor)
+        @MainActor func said(_ script: String) throws -> [String?] {
+            try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.map { $0["message"]?.stringValue } ?? []
+        }
+        let wide = #"api "P" endpoints: "GET /a\nPOST /repositories (name, git_url, default_branch, budget_cents) → repository""#
+        expectEqual(try said(wide), [], "its rows alone stop it short of what's beside it")
+        expectEqual(try said(wide + " size: 620x"), [#""P" was resized where it is, and now overlaps "B" — place it to move it clear"#], "a width the script gives is the script's")
+        let words = Array(repeating: "A line of words.", count: 12).joined(separator: "\\n")
+        expectEqual(try said(#"sticky-note "N" text: "\#(words)""#), [#""N" was resized where it is, and now overlaps "Held" — place it to move it clear"#],
+                    "wholly covered, which is no zone of it")
+    },
+    test("a note grown wider over the side of the frame it is in goes wholly in or out of it, and is said") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess("frame \"F\" size: 560x600\nsticky-note \"N\" in \"F\" right of \"F\" left (gap: 100) size: 200x100", on: editor)
+        let ids = try ["F", "N"].map { title in try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.id) }
+        let wider = try drawnInProcess(#"sticky-note "N" size: 480x"#, on: editor)
+        expectEqual(wider["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue }, [#""N" was over the edge of "F", so it was nudged in"#])
+        expect(try frame(editor, ids[0]).contains(try frame(editor, ids[1])))
+        expectEqual(editor.holder(of: ids[1]), ids[0])
+    },
     test("draw's columns: on a table at the bottom of a database grows the database, nothing nudged up over the table above; on a table above a database it pushes the database and what it holds") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
@@ -347,5 +428,19 @@ private let shop = """
         _ = try apply(document: plan("id uuid pk\\nemail text\\nname text\\ncity text"), dryRun: false, on: nil, program: "canvas", in: editor)
         expect(try frame(editor, a).maxY > 110, "a grew over b, as its plan has it")
         expectEqual(try frame(editor, b).minY, 110, "and b stays where the plan put it")
+    },
+    test("canvas apply draws a table with the columns its document writes, not the id a new table starts with, and says unchanged of it again") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let document = #"{"drawing":"Shop","nodes":[{"key":"t:a","kind":"table","props":{"title":"tags","columns":"post_id uuid\nlabel text"},"place":{"at":[0,0]}}],"edges":[]}"#
+        @MainActor func columns() throws -> [String] {
+            try require(editor.document.shapes.first { $0.kind == DatabaseTable.kind }?.typed(as: DatabaseTable.self)).props.columns.map(ColumnGrammar.print)
+        }
+        _ = try apply(document: document, dryRun: false, on: nil, program: "canvas", in: editor)
+        expectEqual(try columns(), ["post_id uuid", "label text"])
+        let again = try apply(document: document, dryRun: false, on: nil, program: "canvas", in: editor)
+        expectEqual(try JSON(encoding: again)["nodes"]?.arrayValue?.map { $0["did"]?.stringValue }, ["unchanged"])
+        _ = try apply(document: document.replacingOccurrences(of: "label text", with: "name text"), dryRun: false, on: nil, program: "canvas", in: editor)
+        expect(try columns().contains("name text"), "what the document writes next joins what the table holds, as it did")
     },
 ])

@@ -3,9 +3,10 @@ import Topology
 
 // What a standing query reads of a plan: where it stands on other shapes (its anchors), and what
 // beyond a shape's own record a commit may change under it (edges, containment, whether a shape is
-// there at all). A shape's answer is a function of its own record, of where it is in the
-// containment tree, of its edges, of the facts the words take, and of what the plan's anchors
-// match among every shape; so an answer kept for a shape no commit names holds while those hold.
+// there at all, the names of the shapes its values name). A shape's answer is a function of its own
+// record, of where it is in the containment tree, of its edges, of those names, of the facts the
+// words take, and of what the plan's anchors match among every shape; so an answer kept for a shape
+// no commit names holds while those hold.
 
 /// Where a plan stands on what other shapes match: a list or a node evaluated among every shape
 /// whatever the candidates of the node that holds it (what `:inside(S)`, `S T`, `S > T`, `:has(S)`,
@@ -40,6 +41,10 @@ struct StandingReads: Sendable, Equatable {
     /// Whether a shape being there at all is read of shapes other than it: `:dangling`, whose far
     /// ends may go without the carrier changing.
     var presence = false
+    /// Whether a shape's answer may read the name of a shape its own values name: a test inside an attribute that reads as
+    /// that shape's name now (`PathTest.namedBy`: a column's type, the enum's title). A rename changes answers of shapes the
+    /// commit doesn't name.
+    var names = false
     /// Whether where a shape is may be read: a plugin's word, which is handed the record, box and
     /// all. A shape that only moved is asked again for such a plan.
     var box = false
@@ -69,7 +74,7 @@ extension QueryPlan {
         }
         root.forEachNode { node in
             switch node.op {
-            case .edges(_, _, _, let types), .relation(_, _, let types, _):
+            case .edges(_, _, _, let types, _), .relation(_, _, let types, _):
                 note(types)
             case .dangling(let types):
                 note(types)
@@ -85,6 +90,10 @@ extension QueryPlan {
                 reads.everyType = true
                 reads.containment = true
                 reads.box = true
+            case .attribute(_, let readers):
+                for reader in readers {
+                    if case .path(let path) = reader.test.comparison, path.namedBy != nil { reads.names = true }
+                }
             default:
                 break
             }
@@ -115,7 +124,7 @@ extension PlanNode {
                 item.node.collectAnchors(into: &found)
                 found.append(.node(item.node))
             }
-        case .edges(_, let first, let second, _):
+        case .edges(_, let first, let second, _, _):
             anchor(first)
             if let second { anchor(second) }
         case .relation(_, let list, _, _), .fileRelation(_, let list):

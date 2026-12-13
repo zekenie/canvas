@@ -235,6 +235,29 @@ private let crewPlugin = Contributor(id: "crew") { registrar in
             #"chore[kindsOf="Delta"]"#: [2],
         ], on: h)
     },
+    test("a standing query hears the shape its values name renamed, gone and back: the shapes that name it flip, unnamed by the commit") {
+        var beta = chore(id(2), caption: "Beta")
+        beta[KindProperty.self] = Kind(words: "Alpha", shape: id(1))
+        let h = try EditorHarness(plugins: queryPlugins(more: [crewPlugin]),
+                                  file: CanvasFile(root: CanvasDocument(shapes: [chore(id(1), caption: "Alpha"), beta, chore(id(3), caption: "Gamma")])))
+        let query = try standing(#"chore[kindOf="Omega"]"#, on: h), words = try standing(#"chore[kindOf="Alpha"]"#, on: h)
+        @MainActor func matches() -> [Set<ShapeID>] {
+            settle(query)
+            settle(words)
+            return [query.matches, words.matches]
+        }
+        expectEqual(matches(), [[], ids([2])])
+        h.editor.transact("Rename") { $0.update(id(1)) { $0[Caption.self] = "Omega" } }
+        expectEqual(matches(), [ids([2]), []], "the one it names is called Omega now")
+        h.editor.transact("Delete") { $0.delete([id(1)]) }
+        expectEqual(matches(), [[], ids([2])], "gone: the words again")
+        h.editor.undo()
+        expectEqual(matches(), [ids([2]), []])
+        let before = asked(on: h)
+        estimate(3, 4, on: h)
+        _ = matches()
+        expectEqual(asked(on: h)[0], before[0], "no name changed: the shape alone")
+    },
     test("a list of text has no members, nor an object that says no member it reads as compared whole") {
         let h = try crewed()
         expectEqual(try refusedAnswer("chore[tags.x=1]", on: h)?.reason, .unknownAttribute)

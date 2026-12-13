@@ -205,6 +205,10 @@ extension StickyNoteDefinition: DerivedProps {
     }
 }
 
+/// A note an agent gives words (`canvas draw`) grows with them and makes room below it as it does, as a table given rows does; typing
+/// in one pushes nothing.
+extension StickyNoteDefinition: MakesRoomWhenWritten {}
+
 /// A note given a frame (a resize, `canvas draw`'s `size:`) takes its place and its width, keeps a height
 /// it's given as the least it is (`givenHeight`), and is as tall as its words need past it (`derive`): a
 /// resize stops at its words, and typing never takes it under the height it was given. A relationship type's

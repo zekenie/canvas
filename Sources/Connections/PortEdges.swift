@@ -14,10 +14,15 @@ public struct PortEdgesPlugin: ListedPlugin {
     public func register(into registrar: inout PluginRegistrar) {
         registrar.drawEdges(kind: { registry in registry.makesConnections ? registry.connectorKind : nil },
                             attributes: [ChannelProperty.key.rawValue],
+                            tellsApart: [ChannelProperty.key.rawValue: EdgeChannels.plain],
                             sides: { kind, registry in EdgeChannels.sides(of: kind, in: registry) },
                             // A kind's rows' channels (a table's columns: `foreign-key`), for an edge that names a row.
                             rows: { kind, registry in registry.drawCanName(kind) ? registry.partChannels(of: kind).map(\.rawValue) : [] },
                             ends: { record, registry in registry.connectionEnds(of: record) },
+                            parts: { record, registry in registry.connectionParts(of: record) },
+                            line: DrawLinePoints(points: { record, shapes in shapes.registry.connectionLine(of: record, in: shapes) },
+                                                 shapedBy: { registry in registry.connectionLineKeys },
+                                                 isUnaimed: { record, registry in registry.isUnaimed(record) }),
                             make: { request, existing, shapes throws(DrawError) in
                                 try EdgeChannels.connection(for: request, existing: existing, in: shapes)
                             })
@@ -29,7 +34,8 @@ public struct PortEdgesPlugin: ListedPlugin {
 ///
 /// - `channel: <id>`: that channel, one some plugin declares; the start's kind has a dot on it (on
 ///   `from:`'s side, if named), and the end's kind takes it as a target (on `to:`'s side, if
-///   named). A named side without such a port is `invalid_value`; a kind without one, `no_channel`.
+///   named). A named side without such a port is `invalid_value` (not on a row: its ports are its row's, and a side
+///   there is where its shape's reference goes); a kind without one, `no_channel`.
 /// - `channel: none`: a plain connection, on no channel, from and to any side.
 /// - Unwritten: the first of the start's dot channels (on `from:`'s side, if named; else all its
 ///   dots', in the port table's order) that the end takes as a target (on `to:`'s side, if named).
@@ -37,9 +43,9 @@ public struct PortEdgesPlugin: ListedPlugin {
 ///   take writes and reads), else `no_channel`.
 /// - A shape joined to itself takes a channel as any pair does (the connector draws it: arrows, as a
 ///   loop on the side named), and is joined on one side: `from:` and `to:` naming two is `invalid_value`.
-/// - A connection already drawn keeps its channel: a different one written is `invalid_value` (to
-///   put it on another, delete it and draw it again), and a side the statement names must have a
-///   port on it.
+/// - A connection already drawn keeps its channel: `none` written over one on a channel, or a channel over a plain
+///   one, is `invalid_value` (to put it on another, delete it and draw it again), and a side the statement names must
+///   have a port on it. Another channel written is another arrow of the pair (`tellsApart`: Draw's `EdgeApart`).
 ///
 /// - An end that's a stand-in (`EdgeRequest.fromStandsFor`, `toStandsFor`: a reference put beside the
 ///   shape it stands for, which is on another board) takes the channels of what it stands for, as a
@@ -175,9 +181,8 @@ enum EdgeChannels {
         if let existing {
             let current = existing[ChannelProperty.self]
             if written != .unwritten, written.channel != current {
-                let pair = "\(request.fromName) \(request.bothHeads ? "<->" : "->") \(request.toName)"
                 throw refuse(.invalidValue, "the edge from \(request.fromName) to \(request.toName) is \(on(current)), not \(on(written.channel))",
-                             hint: "delete edge \(pair) above this line to draw it \(on(written.channel))")
+                             hint: "delete edge \(request.written) above this line to draw it \(on(written.channel))")
             }
             channel = current
             if current != nil { try checkStandInSides(request, from: from, to: to, in: registry) }
@@ -245,11 +250,12 @@ enum EdgeChannels {
 
     /// Refuses a named side where its end's kind has no port on `channel` (a start's, with a dot; an
     /// end's, taking it). With the channel written, that's a value that doesn't fit; with it worked
-    /// out, no channel fits.
+    /// out, no channel fits. A row has no sides of its own: its ports are its kind's rows', and the side named
+    /// is where its shape's reference goes.
     private static func checkSides(_ request: EdgeRequest, from: End, to: End, on channel: ChannelID, written: Bool,
                                    in registry: Registry) throws(DrawError) {
         for (key, side, end, role) in [("from", request.fromSide, from, PortRole.source), ("to", request.toSide, to, .target)] {
-            guard let side, !end.takes(channel, as: role, side: side.port, in: registry) else { continue }
+            guard let side, !end.isPart, !end.takes(channel, as: role, side: side.port, in: registry) else { continue }
             let sides = end.sides(on: channel, as: role, in: registry).map(\.word)
             let has = sides.isEmpty ? "no \(channel) ports" : "\(channel) ports on its \(list(sides))"
             throw refuse(written ? .invalidValue : .noChannel, "\(key): \(side): \(end.described) has \(has)",
@@ -278,12 +284,15 @@ enum EdgeChannels {
     /// subboard on subboard-link`; by side, `a sticky-note has note-link ports on its top, right,
     /// bottom and left`; `a reference has no ports`. An end that's a stand-in is named for what it
     /// stands for, the shape the script wrote; by side, as what it is, with its own sides (`a
-    /// reference for a sticky-note has note-link ports on its left and right`).
+    /// reference for a sticky-note has note-link ports on its left and right`), a channel its rows alone carry `on its rows`.
     static func described(_ ends: [End], sides: Bool, in registry: Registry) -> String {
         var said: [String] = [], seen: Set<String> = []
         for end in ends {
             let channels = registry.portChannels(of: end.kind, standingFor: end.standsFor), name = sides ? end.described : indefinite(end.named)
-            let each = channels.map { channel in "\(channel) ports on its \(list(portSides(of: end, on: channel, in: registry).map(\.word)))" }
+            let each = channels.map { channel in
+                let on = portSides(of: end, on: channel, in: registry).map(\.word)
+                return "\(channel) ports on its \(on.isEmpty ? "rows" : list(on))"
+            }
             // Each once, as it's said: two ends alike (two tiles) are one.
             guard seen.insert("\(name): \(sides ? each.joined(separator: ", ") : channels.map(\.rawValue).joined(separator: ", "))").inserted else { continue }
             if channels.isEmpty {

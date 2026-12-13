@@ -192,7 +192,7 @@ private func trailingBox(of frame: CGRect) -> CGRect {
                 h.editor.camera = Camera(origin: .zero, zoom: 0.3)
                 let frame = try require(h.editor.document[id]?.box)
                 let drawn = render(h.editor, dark: dark)
-                let center = CGPoint(x: frame.midX * 0.3, y: frame.midY * 0.3)
+                let center = CGPoint(x: frame.minX * 0.3 + 1, y: frame.minY * 0.3 + 1)
                 let expected: [Int] = switch (dark, nothing) {
                 case (false, false): [216, 216, 221]
                 case (false, true): [236, 236, 239]

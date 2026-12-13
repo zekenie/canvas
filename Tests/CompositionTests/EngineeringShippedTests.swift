@@ -1,5 +1,6 @@
 import Adornments
 import AppKit
+import Arrows
 @_spi(Host) import Canvas
 import CanvasRPC
 import CanvasTesting
@@ -239,6 +240,82 @@ extension EmptyBoardWindow {
                     "total_cents after customer_id, the column written before it")
         expectEqual(changed.props.columns.filter { $0.name != "total_cents" }.map(\.id), ids, "the columns it had keep their ids")
     },
+    test("columns: a table's rule (unique (a, b), primary key, foreign key, check, constraint) is no column, and words of a line nothing reads are said once") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        @MainActor func said(_ script: String) throws -> [String] { try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue } ?? [] }
+        let script = #"table "t" columns: "id uuid pk\ncheck boolean\nunique (id, check)\nprimary key (id)\nforeign key (id) references u (id)\ncheck (id > 0)\nconstraint c unique(id)\ncustomer_id uuid references customers(id)""#
+        let rule = #"isn't a column and isn't read"#
+        let rules = [#""t": columns: "unique (id, check)" \#(rule)"#, #""t": columns: "primary key (id)" \#(rule) (write pk on its column's line)"#,
+                     #""t": columns: "foreign key (id) references u (id)" \#(rule) (write → table.column on its column's line)"#,
+                     #""t": columns: "check (id > 0)" \#(rule)"#, #""t": columns: "constraint c unique(id)" \#(rule) (write unique on its column's line)"#]
+        let first = try said(script)
+        expectEqual(tables(editor).first?.props.columns.map(\.name), ["id", "check", "customer_id"], "a column called check stays; no rule is one")
+        expectEqual(first, rules + [#""t": columns: customer_id: "references customers(id)" isn't read (a key is → table.column)"#])
+        expectEqual(try said(script), [], "a script run again says nothing")
+        expectEqual(try said(script.replacingOccurrences(of: #"table "t""#, with: #"table "t" size: 500x"#)), [], "nor does one that changes the table and not its columns")
+        expectEqual(try said(#"table "t" columns: "customer_id uuid references customers(id)\nnote text on delete cascade""#),
+                    [#""t": columns: note: "on delete cascade" isn't read (a JSON item says it: onDelete, onUpdate)"#], "a line more: its own words, not the column's that holds its own")
+    },
+    test("columns: a comma a line ends with, as SQL's do, is no part of its type") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let said = try drawnInProcess(#"table "t" columns: "id uuid primary key,\nprice numeric(10,2), \nname text""#, on: editor)
+        expectEqual(tables(editor).first?.props.columns.map(ColumnGrammar.print), ["id uuid pk", "price numeric(10,2)", "name text"])
+        expectEqual(said["warnings"]?.arrayValue?.count ?? 0, 0, String(describing: said["warnings"]))
+    },
+    test("columns: a column written first goes before the first held one the statement writes after it, its key kept; a key's line over a deleted row says what to do (G21)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"table "jobs"\#ntable "a" below "jobs" columns: "job_id uuid → jobs.id\nday date""#, on: editor)
+        let keys = { editor.document.shapes.filter { $0.kind == Arrow.kind }.count }
+        let before = keys()
+        let ids = try require(tables(editor).first { editor.document[$0.id]?[TitleProperty.self] == "a" }).props.columns.map(\.id)
+        let again = #"table "a" columns: "id uuid pk\njob_id uuid → jobs.id\nday date""#
+        _ = try drawnInProcess(again, on: editor)
+        let a = try require(tables(editor).first { editor.document[$0.id]?[TitleProperty.self] == "a" })
+        expectEqual(a.props.columns.map(\.name), ["id", "job_id", "day"])
+        expectEqual(a.props.columns.dropFirst().map(\.id), ids, "what it had keeps its ids")
+        expectEqual(keys(), before, "its key is the one arrow")
+        expect(changes(try drawnInProcess(again, on: editor)).allSatisfy { $0 == "unchanged" }, "run again, nothing changes")
+        let refused = try refusedInProcess(#"table "a" columns: "job_id uuid → jobs.id"\#ndelete "a".job_id"#, on: editor)
+        expectEqual(refused.hint, "leave the delete out, or the key on this line")
+    },
+    test("columns: a column deleted on an earlier line and written again is a new column in the place the script writes it, with its one key (G21)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"table "jobs"\#ntable "a" below "jobs" columns: "job_id uuid → jobs.id\nday date""#, on: editor)
+        @MainActor func a() throws -> ShapeRecord<DatabaseTable> { try require(tables(editor).first { editor.document[$0.id]?[TitleProperty.self] == "a" }) }
+        let arrows = { editor.document.shapes.filter { $0.kind == Arrow.kind }.count }
+        let old = try a().props.columns.map(\.id)
+        let made = try drawnInProcess(#"delete "a".job_id\#ntable "a" columns: "id uuid pk\njob_id uuid → jobs.id\nday date""#, on: editor)
+        expectEqual(try a().props.columns.map(\.name), ["id", "job_id", "day"])
+        expect(!old.contains(try a().props.columns[1].id), "the column is new")
+        expectEqual(old[1], try a().props.columns[2].id, "what it didn't delete keeps its id")
+        expectEqual(arrows(), 1, "one key, the new column's")
+        expect(changes(made).contains("connected"), "\(changes(made))")
+        let text = #"delete "a".day\#ndelete "a".id\#ntable "a" columns: "day date\nid uuid""#
+        _ = try drawnInProcess(text, on: editor)
+        expectEqual(try a().props.columns.map(\.name), ["job_id", "day", "id"])
+        expectEqual(arrows(), 1)
+        // As a query gives it, its id and all.
+        let held = try a().props.columns[0].id
+        _ = try drawnInProcess(#"delete "a".job_id\#ntable "a" columns: [{"id": "\#(held)", "name": "job_id", "type": "bigint"}]\#nedge "a".job_id -> "jobs".id"#, on: editor)
+        expectEqual(try a().props.columns.map(\.name), ["day", "id", "job_id"])
+        expect(try a().props.columns[2].id != held, "a new row")
+        expectEqual(arrows(), 1)
+    },
+    test("a shape placed below a table that loses rows in the same script is placed by the table's height after, as when the script restates the table (E3)") {
+        @MainActor func top(_ script: String) throws -> CGFloat {
+            let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+            editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+            _ = try drawnInProcess(#"table "t" columns: "id uuid pk\na text\nb text\nc text""#, on: editor)
+            _ = try drawnInProcess(script, on: editor)
+            return try require(editor.document.shapes.first { $0[TitleProperty.self] == "N" }?.box).minY
+        }
+        let deletes = "delete \"t\".b\ndelete \"t\".c\nsticky-note \"N\" below \"t\" text: \"under it\""
+        expectEqual(try top(deletes), try top("table \"t\" columns: \"id uuid pk\\na text\"\n" + deletes))
+    },
     test("columns: as JSON items names only the members it gives: a restated column keeps the rest and its on delete unless one is given, and no two rows share an id") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
@@ -290,6 +367,89 @@ extension EmptyBoardWindow {
         let width = try require(methods.box).width
         expect(pill > 0 && width * KitStyle.roomKeptZoom >= pill - 0.5, "the name reads whole at 50%: \(width), the pill \(pill)")
         expectEqual(changes(try drawnInProcess(#"enum-type "payment_method" values: "card\ncash""#, on: editor)), ["unchanged"], "drawn again, as it is")
+    },
+    test("an API draw makes is as wide as its rows read whole, and one given a size keeps it (G26)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let rows = #"endpoints: "POST /repositories (name, git_url, default_branch, budget_cents) → repository\nPOST /repositories/{id}/goals (title) → goal""#
+        _ = try drawnInProcess("api \"People API\" \(rows)", on: editor)
+        let people = try require(editor.document.shapes.first { $0.kind == API.kind })
+        let width = try require(people.box).width
+        expect(width > 420 && width <= 760, "wide enough to read both rows whole: \(width)")
+        expectEqual(changes(try drawnInProcess("api \"People API\" \(rows)", on: editor)), ["unchanged"], "drawn again, as it is")
+        _ = try drawnInProcess("api \"Narrow\" below \"People API\" size: 300x \(rows)", on: editor)
+        let narrow = try require(editor.document.shapes.first { $0.kind == API.kind && $0.id != people.id })
+        expectEqual(try require(narrow.box).width, 300, "a size of its own stays")
+    },
+    test("an API in a frame that gains rows is widened as far as the frame has room, never over its side (G26)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"frame "F" size: 560x600"#, on: editor)
+        _ = try drawnInProcess(#"api "A" in "F" endpoints: "GET /a""#, on: editor)
+        let ids = try ["F", "A"].map { title in try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.id) }
+        let gained = try drawnInProcess(#"api "A" endpoints: "GET /a\nPOST /repositories (name, git_url, default_branch, budget_cents, more_things) → repository""#, on: editor)
+        let boxes = try ids.map { try require(editor.document[$0]?.box) }
+        expectEqual(boxes[1].maxX, boxes[0].maxX - Settlement.gap)
+        expectEqual(editor.holder(of: ids[1]), ids[0])
+        expectEqual(gained["warnings"]?.arrayValue?.count ?? 0, 0, String(describing: gained["warnings"]))
+    },
+    test("a table that gains a long row where it stands is widened up to what is beside it, and whole once that has gone") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess("table \"orders\" columns: \"id uuid pk\"\nsticky-note \"Beside\" right of \"orders\" (gap: 60)\nsticky-note \"Over\" above \"Beside\" (gap: 200)", on: editor)
+        @MainActor func box(_ title: String) throws -> CGRect { try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.box) }
+        let before = try box("orders"), long = "id uuid pk\\nwhere_the_courier_left_the_parcel_last_time text default 'with the neighbour at number nine'"
+        let gained = try drawnInProcess("table \"orders\" columns: \"\(long)\"", on: editor)
+        let stopped = try box("orders")
+        expectEqual(stopped.maxX, try box("Beside").minX - Settlement.gap)
+        expect(stopped.width > before.width, "wider than it was: \(stopped)")
+        expectEqual(gained["warnings"]?.arrayValue?.count ?? 0, 0, String(describing: gained["warnings"]))
+        expectEqual(changes(try drawnInProcess("table \"orders\" columns: \"\(long)\"", on: editor)), ["unchanged"], "drawn again, as it is")
+        _ = try drawnInProcess("delete \"Beside\"\ntable \"orders\" columns: \"\(long)\\nnote text\"", on: editor)
+        let whole = try box("orders")
+        expect(whole.maxX > before.maxX + 60, "whole, over where the note was: \(whole)")
+    },
+    test("a database a script draws holds the tables it puts in it, on either line, in one run (G34)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let result = try drawnInProcess("database \"D\" size: 640x400\ntable \"t\" in \"D\" columns: \"id uuid pk\"", on: editor)
+        expectEqual(changes(result), ["created", "created"])
+        let database = try require(editor.document.shapes.first { $0.kind == Database.kind })
+        let table = try require(editor.document.shapes.first { $0.kind == DatabaseTable.kind })
+        expectEqual(editor.holder(of: table.id), database.id)
+        expect(try require(database.box).contains(try require(table.box)), "inside it: \(String(describing: table.box)) in \(String(describing: database.box))")
+        let later = try drawnInProcess("table \"u\" in \"E\"\ndatabase \"E\" right of \"D\" size: 640x400", on: editor)
+        expectEqual(changes(later), ["created", "created"])
+        let other = try require(editor.document.shapes.first { $0[TitleProperty.self] == "u" })
+        expectEqual(editor.holder(of: other.id).flatMap { editor.document[$0]?.kind }, Database.kind, "the database a later line draws")
+    },
+    test("notes added to a frame that holds one go on after it, and no push is said of them (G37)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"frame "Ours" size: 460x1300"#, on: editor)
+        _ = try drawnInProcess(#"sticky-note "Buyer's app" in "Ours" size: 300x100"#, on: editor)
+        let added = try drawnInProcess("sticky-note \"POST /orders\" in \"Ours\" size: 300x100\nsticky-note \"POST /refunds\" in \"Ours\" size: 300x100\nsticky-note \"Pickup\" in \"Ours\" size: 300x100", on: editor)
+        expectEqual(changes(added), ["created", "created", "created"])
+        let boxes = try ["Buyer's app", "POST /orders", "POST /refunds", "Pickup"].map { title in try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.box) }
+        for (above, below) in zip(boxes, boxes.dropFirst()) { expect(below.minY >= above.maxY, "down the frame: \(boxes)") }
+        expect(!String(describing: added).contains("pushed"), "no push said: \(added)")
+    },
+    test("a frame or database too small for what the script puts in it says the size that holds all of it, and the line to write (G29)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"frame "Ours" size: 460x600"#, on: editor)
+        let notes = ["a", "b", "c"].map { "sticky-note \"\($0)\" in \"Ours\"" }.joined(separator: "\n")
+        let refused = try refusedInProcess(notes, on: editor)
+        expectEqual(refused.reason, "no_room")
+        expectEqual(refused.message, #"the 3 shapes in "Ours" need it to be 808 tall, and it's 600"#)
+        expectEqual(refused.hint, #"frame "Ours" size: 460x808"#)
+        let line = try require(refused.hint)
+        expectEqual(changes(try drawnInProcess(line + "\n" + notes, on: editor)), ["resized", "created", "created", "created"], "the line it says draws them")
+        // A database drawn in the same script: its line says where the size goes.
+        let tables = (1...4).map { "table \"t\($0)\" in \"D\" columns: \"id uuid pk\"" }.joined(separator: "\n")
+        let database = try refusedInProcess("database \"D\" right of \"Ours\" size: 640x300\n" + tables, on: editor)
+        expectEqual(database.reason, "no_room")
+        expect(database.hint?.hasPrefix(#"database "D" size: 640x"#) == true, String(describing: database.hint))
     },
     test("delete takes a row of any kind that has them: an enum's value and an API's endpoint, by its whole name, its arrows with it") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
@@ -356,7 +516,7 @@ extension EmptyBoardWindow {
         let orders = try require(tables(editor).first)
         expectEqual(orders.props.columns.last?.type, TypeRef("order_status", shape: status.id))
         expectEqual(orders.props.columns.first?.type, TypeRef("uuid"), "a type of SQL's own names nothing")
-        expectEqual(changes(try drawnInProcess(#"enum-type "order_status" values: "paid\nvoid""#, on: editor)), ["moved"],
+        expectEqual(changes(try drawnInProcess(#"enum-type "order_status" values: "paid\nvoid""#, on: editor)), ["updated"],
                     "its box grew a row, as a note's does with its text")
         expectEqual(editor.document[status.id]?.typed(as: DatabaseEnum.self)?.props.values.map(\.text), ["pending", "paid", "void", "refunded"],
                     "void after paid, the value written before it")

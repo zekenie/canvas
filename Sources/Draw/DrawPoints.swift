@@ -1,4 +1,5 @@
 import Canvas
+import CoreGraphics
 import CanvasRPC
 import DrawScript
 import Queries
@@ -138,11 +139,40 @@ public struct EdgeRequest: Hashable, Sendable {
 public struct DrawEdging {
     let kind: @MainActor (Registry) -> ShapeKind?
     let attributes: [String]
+    /// The attributes that tell two edges of one pair apart, each with the word that says it tells none (a channel's `none`):
+    /// an edge that writes one with another value than an arrow of the pair holds is another arrow, not a change of it.
+    let tellsApart: [String: String]
     let sides: @MainActor (ShapeKind, Registry) -> [EdgeRequest.Side: [String]]
     /// What an edge at one of a kind's rows (`"orders".customer_id`) may carry, either way: none for a kind with no rows.
     let rows: @MainActor (ShapeKind, Registry) -> [String]
     let ends: @MainActor (AnyShapeRecord, Registry) -> (from: ShapeID, to: ShapeID)?
+    /// The rows (parts) an edge's ends are bound to: nil each for an end that is a whole shape.
+    let parts: @MainActor (AnyShapeRecord, Registry) -> (from: PartID?, to: PartID?)
+    /// Where an edge's line runs, nil for a maker that says none: what a run asks to say which shapes a line runs over.
+    let line: DrawLinePoints?
     let make: @MainActor (EdgeRequest, AnyShapeRecord?, ShapeContext) throws(DrawError) -> AnyShapeRecord
+}
+
+/// Where a connection's line runs, for a run that says which shapes it runs over (`LinesOverShapes`). Only the sugar makes one
+/// (`registrar.drawEdges(line:)`).
+@MainActor
+public struct DrawLinePoints {
+    /// The line as drawn over `shapes`, as points along it, its ends included; empty where nothing of it is drawn (a bundle's member:
+    /// its lead is drawn for it).
+    let points: @MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint]
+    /// The attributes that say how the line runs (an arrow's `bend`): an edge that writes one is that line, however far, and goes
+    /// through no stand-in on one board.
+    let shapedBy: @MainActor (Registry) -> [String]
+    /// Whether a connection runs as one a script names does, its line bent and its end aimed by nobody: one a run may send through a
+    /// stand-in with others.
+    let isUnaimed: @MainActor (AnyShapeRecord, Registry) -> Bool
+
+    public init(points: @escaping @MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint], shapedBy: @escaping @MainActor (Registry) -> [String] = { _ in [] },
+                isUnaimed: @escaping @MainActor (AnyShapeRecord, Registry) -> Bool = { _, _ in false }) {
+        self.points = points
+        self.shapedBy = shapedBy
+        self.isUnaimed = isUnaimed
+    }
 }
 
 /// What makes edges for `canvas draw`: at most one plugin.
@@ -162,6 +192,9 @@ extension DrawEdges: KeyedExtensionPoint {
         let rowKeys = Set(DrawChange.CodingKeys.allCases.map(\.stringValue))
         for edging in registry.contributions(to: DrawEdges.self).map(\.value) {
             var seen: Set<String> = []
+            for key in edging.tellsApart.keys where !edging.attributes.contains(key) {
+                throw RegistryError.invalid(point: "DrawEdges", reason: "attribute \(key): it tells edges apart and is no attribute of the maker's")
+            }
             for key in edging.attributes {
                 func refuse(_ reason: String) -> RegistryError { .invalid(point: "DrawEdges", reason: "attribute \(key): \(reason)") }
                 guard isScriptKey(key) else {
@@ -357,6 +390,8 @@ public struct DrawTextContext {
 public struct DrawTextFormatting {
     let mediaType: String
     let describes: String
+    /// A string a shape keeps as the words a person reads, for a format of words; nil for one of names (a color's, a type's).
+    let plain: (@MainActor (String) -> String)?
     let write: @MainActor (String, DrawTextContext) throws(DrawError) -> String
 }
 
@@ -475,6 +510,9 @@ public struct DrawValueWriting {
     /// What JSON a script writes is read as before the property's schema checks it, for a writer that takes a shorthand the
     /// stored form doesn't (a column's `"type": "uuid"` for `{"words": "uuid"}`); nil: as written.
     var reading: (@MainActor (JSONValue) -> JSONValue)? = nil
+    /// What a value as the script wrote it leaves unplaced or unread, a sentence each, said as warnings on the statement's line when
+    /// the statement changes what the shape holds (`held`) of it; nil: none.
+    var notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil
 }
 
 /// An edge a value implies (`DrawValueWriting.edges`): from the shape whose statement writes the value, at the row `fromRow`
@@ -633,11 +671,13 @@ extension PluginRegistrar {
     /// what the shape holds. At most one plugin writes each property.
     /// `describes`, for a writer that takes text as well as the property's JSON: what the text says, which `canvas
     /// kinds` shows as what the attribute takes (`lines (name type [null] …)`, then `or` and the property's own type),
-    /// and a quoted value reaches `write` as a string for it to read.
+    /// and a quoted value reaches `write` as a string for it to read. `notes`: what that text leaves unplaced or unread and `held` doesn't
+    /// hold already, a sentence each, said as warnings on the line of a statement that changes the value.
     public mutating func drawValueWriter(for key: PropertyKey, describes: String? = nil,
                                          write: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> JSONValue = { value, _ in value },
+                                         notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil,
                                          merge: @escaping @MainActor (_ written: JSONValue, _ held: JSONValue?) -> JSONValue) {
-        drawValueWriter(for: key, describes: describes, write: write) { written, held, _ in merge(written, held) }
+        drawValueWriter(for: key, describes: describes, write: write, notes: notes) { written, held, _ in merge(written, held) }
     }
 
     /// The same for a writer whose values imply edges (`DrawImpliedEdge`): `implies` gives the edges the value as written implies,
@@ -647,17 +687,20 @@ extension PluginRegistrar {
                                          reading: (@MainActor (JSONValue) -> JSONValue)? = nil,
                                          write: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> JSONValue,
                                          implies: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> [DrawImpliedEdge],
+                                         notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil,
                                          merge: @escaping @MainActor (_ written: JSONValue, _ held: JSONValue?) -> JSONValue) {
         contribute(DrawValueWriting(key: key.rawValue, describes: describes, write: write, merge: { written, held, _ in merge(written, held) },
-                                    edges: implies, impliesEdges: true, reading: reading), to: DrawValueWriters.self)
+                                    edges: implies, impliesEdges: true, reading: reading, notes: notes), to: DrawValueWriters.self)
     }
 
     /// The same, `merge` handed the registry too, for a join that goes by what other plugins say (Types keeps every
     /// directive plugins hold in a schema, `registry.heldDirectives`).
     public mutating func drawValueWriter(for key: PropertyKey, describes: String? = nil,
                                          write: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> JSONValue = { value, _ in value },
+                                         notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil,
                                          merge: @escaping @MainActor (_ written: JSONValue, _ held: JSONValue?, _ registry: Registry) -> JSONValue) {
-        contribute(DrawValueWriting(key: key.rawValue, describes: describes, write: write, merge: merge, edges: { _, _ in [] }, impliesEdges: false), to: DrawValueWriters.self)
+        contribute(DrawValueWriting(key: key.rawValue, describes: describes, write: write, merge: merge, edges: { _, _ in [] }, impliesEdges: false,
+                                    notes: notes), to: DrawValueWriters.self)
     }
 
     /// Names shapes for `canvas draw`: `name` is what a shape is called (folded, as `fold` folds a
@@ -688,13 +731,18 @@ extension PluginRegistrar {
     /// can't do, with a reason (`no_channel`, `cannot_connect`, `invalid_value`); `draw` says which
     /// line. Its closure says so, `{ request, existing, shapes throws(DrawError) in … }`, as a
     /// command's does. `shapes` is the board as the script leaves it, so either end may be new. At
-    /// most one plugin makes edges.
+    /// most one plugin makes edges. `tellsApart` names those of `attributes` that tell two edges of one pair apart, each
+    /// with the word that says it tells none: an edge that writes one is another arrow than the pair's that hold another
+    /// value of it (two channels between one endpoint and one table).
     public mutating func drawEdges(kind: @escaping @MainActor (Registry) -> ShapeKind?, attributes: [String] = [],
+                                   tellsApart: [String: String] = [:],
                                    sides: @escaping @MainActor (ShapeKind, Registry) -> [EdgeRequest.Side: [String]],
                                    rows: @escaping @MainActor (ShapeKind, Registry) -> [String] = { _, _ in [] },
                                    ends: @escaping @MainActor (AnyShapeRecord, Registry) -> (from: ShapeID, to: ShapeID)?,
+                                   parts: @escaping @MainActor (AnyShapeRecord, Registry) -> (from: PartID?, to: PartID?) = { _, _ in (nil, nil) },
+                                   line: DrawLinePoints? = nil,
                                    make: @escaping @MainActor (EdgeRequest, AnyShapeRecord?, ShapeContext) throws(DrawError) -> AnyShapeRecord) {
-        contribute(DrawEdging(kind: kind, attributes: attributes, sides: sides, rows: rows, ends: ends, make: make), to: DrawEdges.self)
+        contribute(DrawEdging(kind: kind, attributes: attributes, tellsApart: tellsApart, sides: sides, rows: rows, ends: ends, parts: parts, line: line, make: make), to: DrawEdges.self)
     }
 
     /// Says that the property `key` of the edge kind tells two edges of one pair apart in `canvas draw`
@@ -734,10 +782,13 @@ extension PluginRegistrar {
     /// (`DrawTextContext`), and returns the text to keep, or throws a refusal, which `draw` says on
     /// the statement's line (its closure says so, `{ text, context throws(DrawError) in … }`).
     /// `describes` is said after the attribute's type in `canvas kinds`, as `text (<Title> names)`.
-    /// At most one plugin writes each media type.
+    /// `plain`, for a format of words (a color's name or a type's is none), says a string the shape keeps as a person reads it
+    /// (mention text's `@[label](shape:ID)` is `@label`): such a property holds the shape's words, and a rewrite of it says what it
+    /// dropped. At most one plugin writes each media type.
     public mutating func drawTextFormat(mediaType: String, describes: String,
+                                        plain: (@MainActor (String) -> String)? = nil,
                                         write: @escaping @MainActor (String, DrawTextContext) throws(DrawError) -> String) {
-        contribute(DrawTextFormatting(mediaType: mediaType, describes: describes, write: write), to: DrawTextFormats.self)
+        contribute(DrawTextFormatting(mediaType: mediaType, describes: describes, plain: plain, write: write), to: DrawTextFormats.self)
     }
 }
 
@@ -788,6 +839,8 @@ extension Registry {
     /// What names shapes, if something does.
     public var drawNaming: DrawNaming? { contributions(to: DrawNames.self).first?.value }
     var drawEdging: DrawEdging? { contributions(to: DrawEdges.self).first?.value }
+    /// The attributes of the maker that tell the edges of one pair apart, each with the word that says it tells none.
+    var drawEdgeApart: [String: String] { drawEdging?.tellsApart ?? [:] }
     /// The property keys that tell the edges of one pair apart, in plugin order.
     var drawEdgeIdentityKeys: [String] { contributions(to: DrawEdgeIdentities.self).map(\.value.key) }
     var drawCheck: DrawCheck? { contributions(to: DrawChecks.self).first?.value }

@@ -46,6 +46,9 @@ public struct ArrowGeometry: Sendable {
     /// How much further out along the line than its own place each end's mark is drawn: a marked end fanned into a row too short
     /// to hold its neighbors' bars apart stands its marks past theirs (`ArrowStyle.fanMarkStagger`); 0 for any other.
     public private(set) var markOffset: (start: CGFloat, end: CGFloat) = (0, 0)
+    /// How tall each end's bars are, half: `ArrowMarks.barHalf`, shorter where several marked ends share a row too short to hold
+    /// them apart at full height.
+    public private(set) var markHalf: (start: CGFloat, end: CGFloat) = (ArrowMarks.barHalf, ArrowMarks.barHalf)
     /// How long each end's straight stub is, as drawn (after the container's and a narrow gap's cuts); 0 for any other arrow.
     public private(set) var stubLengths: (start: CGFloat, end: CGFloat) = (0, 0)
 
@@ -86,6 +89,26 @@ public struct ArrowGeometry: Sendable {
             guard let entry else { continue }
             if end == .start, let rect = startShape?.parts.frame(entry)?.rect { startShape?.entries = ShapeEntry.sides(of: rect) }
             if end == .end, let rect = endShape?.parts.frame(entry)?.rect { endShape?.entries = ShapeEntry.sides(of: rect) }
+        }
+        // One with a place of its own there comes in at it, level: no turn of a fan's, no shift of a slot's. An end a person aimed stays.
+        var spread = spread, landed: Set<ArrowEnd> = []
+        for (end, landing) in [(ArrowEnd.start, spread.startLanding), (.end, spread.endLanding)] {
+            guard let landing, let binding = arrow[end].binding, !binding.isPrecise, !binding.isExact, let shape = end == .start ? startShape : endShape else { continue }
+            var rect = shape.bounds
+            switch landing {
+            case .row(let row):
+                guard let frame = shape.parts.frame(row)?.rect else { continue }
+                rect = frame
+            case .down(let distance): (rect.origin.y, rect.size.height) = (min(rect.minY + distance, rect.maxY), 0)
+            }
+            landed.insert(end)
+            if end == .start {
+                startShape?.entries = ShapeEntry.sides(of: rect)
+                spread.startFan = nil
+            } else {
+                endShape?.entries = ShapeEntry.sides(of: rect)
+                spread.endFan = nil
+            }
         }
         let bend = arrow.bend + spread.bend
 
@@ -150,25 +173,34 @@ public struct ArrowGeometry: Sendable {
             let staggers: Bool = {
                 guard let a = s.normal, let b = e.normal, a.dot(b) < -0.5 else { return true }
                 let gap = a.dot(e.point - s.point)
-                let levels = CGFloat(min(ArrowStyle.fanMarkStaggerLevels, max(spread.startFanCount, spread.endFanCount) - 1))
+                let levels = CGFloat(min(ArrowStyle.fanMarkStaggerLevels, max(spread.startFanTurn, spread.endFanTurn)))
                 return gap >= stubs.start + stubs.end + levels * ArrowStyle.fanMarkStagger + ArrowStyle.levelMinReach * 2
             }()
-            let faraway = (start: e.point, end: s.point)
             // A nudge: how far out a fanned mark stands with no room to stagger, so two keys' bars into one row never stand end to end.
             var nudges: (start: CGFloat, end: CGFloat) = (0, 0)
-            if let fan = spread.startFan {
-                let fanned = Self.fanned(s, by: fan, count: spread.startFanCount, marked: stubs.start > 0, staggers: staggers, toward: faraway.start, part: startPart)
+            // Marked ends at a pill stand apart on its side, as at a row: within what is flat of it, or the outermost would end beside it.
+            // Unmarked ones come in level and join there: a pill stands close, and heads at angles of their own have no room to turn in.
+            func flat(_ shape: BoundShape?) -> CGRect? {
+                guard let shape, shape.entries.contains(where: { $0.normal.x == 0 }) else { return nil }
+                return shape.bounds.insetBy(dx: shape.bounds.width * ArrowStyle.pillEnd, dy: shape.bounds.height * ArrowStyle.pillEnd)
+            }
+            if let fan = spread.startFan, stubs.start > 0 || flat(startShape) == nil {
+                let fanned = Self.fanned(s, by: fan, count: spread.startFanCount, marked: stubs.start > 0, staggers: staggers,
+                                         column: spread.startFanColumn, turn: spread.startFanTurn, part: startPart ?? flat(startShape))
                 (s, turns.start) = (fanned.anchor, fanned.turn)
-                stubs.start += fanned.stagger + fanned.nudge
+                stubs.start += fanned.stagger + fanned.nudge + fanned.beyond
                 markOffset.start = fanned.stagger + fanned.nudge
                 nudges.start = fanned.nudge
+                markHalf.start = fanned.half
             }
-            if let fan = spread.endFan {
-                let fanned = Self.fanned(e, by: fan, count: spread.endFanCount, marked: stubs.end > 0, staggers: staggers, toward: faraway.end, part: endPart)
+            if let fan = spread.endFan, stubs.end > 0 || flat(endShape) == nil {
+                let fanned = Self.fanned(e, by: fan, count: spread.endFanCount, marked: stubs.end > 0, staggers: staggers,
+                                         column: spread.endFanColumn, turn: spread.endFanTurn, part: endPart ?? flat(endShape))
                 (e, turns.end) = (fanned.anchor, fanned.turn)
-                stubs.end += fanned.stagger + fanned.nudge
+                stubs.end += fanned.stagger + fanned.nudge + fanned.beyond
                 markOffset.end = fanned.stagger + fanned.nudge
                 nudges.end = fanned.nudge
+                markHalf.end = fanned.half
             }
             // A parted end (a row's connections to different places, their pills stacked out from the row): moved along its side within
             // its row's band, and straight for as far as its pill sits (`ArrowSpread.startStub`), so the pill stays level with its row.
@@ -176,14 +208,23 @@ public struct ArrowGeometry: Sendable {
             if spread.endShift != 0 { e = Self.moved(e, by: spread.endShift, steps: spread.endSteps, keeping: spread.endKeep, part: endPart) }
             if s.normal != nil { stubs.start = max(stubs.start, spread.startStub) }
             if e.normal != nil { stubs.end = max(stubs.end, spread.endStub) }
+            // One that comes back to a landing on the side it leaves by turns out past that side, and so runs down no other's head, and
+            // comes in level from where it turned: leaning in from there, one whose row is far from the next's cut across the lines it
+            // goes round.
+            if let out = s.normal, out == e.normal, !landed.isEmpty {
+                let ahead = out.dot(e.point - s.point)
+                if landed.contains(.end) { stubs.start = max(stubs.start, ahead + ArrowStyle.landingRoom + spread.startNest) }
+                if landed.contains(.start) { stubs.end = max(stubs.end, ArrowStyle.landingRoom + spread.endNest - ahead) }
+                stubs = (max(stubs.start, stubs.end + ahead), max(stubs.end, stubs.start - ahead))
+            }
             let chord = e.point - s.point
             bendAxis = chord.length > 0 ? chord.normalized.perpendicular : CGPoint(x: 0, y: -1)
             // A slot's arrows leave and meet their ends a little apart along the side too, each the way its bow takes the line
             // near that end, so they nest rather than cross (an S: across the chord; a C: in toward the other end, or out).
             if spread.slotShift != 0 {
-                let (start, end) = (s.point, e.point)
-                s = Self.shifted(s, by: spread.slotShift, toward: end, bowing: bendAxis, part: startPart)
-                e = Self.shifted(e, by: spread.slotShift, toward: start, bowing: bendAxis, part: endPart)
+                let (start, end) = (s.point, e.point), comesBack = (s.normal ?? .zero).dot(e.normal ?? .zero) > 0.5
+                if !landed.contains(.start) { s = Self.shifted(s, by: spread.slotShift, toward: end, bowing: bendAxis, comesBack: comesBack, part: startPart) }
+                if !landed.contains(.end) { e = Self.shifted(e, by: spread.slotShift, toward: start, bowing: bendAxis, comesBack: comesBack, part: endPart) }
                 let chord = e.point - s.point
                 if chord.length > 0 { bendAxis = chord.normalized.perpendicular }
             }
@@ -284,28 +325,40 @@ public struct ArrowGeometry: Sendable {
                 }
             }
             let plain = Cubic(from, from + (turns.start ?? .zero) * reachStart, to + (turns.end ?? .zero) * reachEnd, to)
+            // Slots that come back to the side they leave by (a C) bow out from the first, which runs as one alone does: that is just
+            // clear of the shapes, so one bowed in from it ran along their edge, its pill on them. In a container, as far as there's room.
+            var bow = spread.bend
+            if spread.slotsReach > 0, let out = s.normal, let back = e.normal, out.dot(back) > 0.5 {
+                let room = Self.room(along: out, from: s.point, inside: container) ?? .infinity
+                let further = min(spread.slotsReach, max(0, room - out.dot(plain.point(at: 0.5) - s.point) - spread.slotsReach))
+                bow += bendAxis.dot(out) >= 0 ? further : -further
+            }
             // A slot's bow moves where the bend is measured from with it, so the bend handle's drag still puts the middle where
             // the pointer is.
-            bendOrigin = plain.point(at: 0.5) + bendAxis * spread.bend
+            bendOrigin = plain.point(at: 0.5) + bendAxis * bow
             // tldraw's bend: both controls move by 4/3 of it across the chord, so the middle moves exactly by it.
-            let shift = bendAxis * (bend * 4 / 3)
+            let shift = bendAxis * ((arrow.bend + bow) * 4 / 3)
             let cubic = Cubic(plain.start, plain.control1 + shift, plain.control2 + shift, plain.end)
-            // Only an end bound to a shape as a whole, short of an exact binding, stands a head's gap off it, along the curve.
+            // Only an end bound to a shape as a whole, short of an exact binding, stands a head's gap off it: along its stub, and what
+            // that doesn't hold along the curve.
             func gap(_ end: ArrowEnd, _ shape: BoundShape?) -> CGFloat {
                 guard let shape, !shape.isExact, end == .start ? arrow.startArrowhead : arrow.endArrowhead else { return 0 }
                 return ArrowGeometry.boundGap + strokeWidth / 2
             }
             let measure = cubic.measured()
-            let gaps = (gap(.start, startShape), gap(.end, endShape))
+            var gaps = (gap(.start, startShape), gap(.end, endShape))
+            let onStubs = (min(gaps.0, stubs.start), min(gaps.1, stubs.end))
+            gaps = (gaps.0 - onStubs.0, gaps.1 - onStubs.1)
             var (startT, endT): (CGFloat, CGFloat) = (0, 1)
             if gaps.0 + gaps.1 + ArrowGeometry.minLength < measure.length {
                 startT = measure.parameter(atLength: gaps.0)
                 endT = measure.parameter(atLength: measure.length - gaps.1)
             }
             path = .level(cubic, startT: startT, endT: endT)
-            // The line drawn: the stubs, and the curve between them less a head's gap (only at an end with no stub).
-            let line = CubicChain([stubs.start > 0 ? [CubicChain.line(from: s.point, to: from)] : [], [cubic.trimmed(from: startT, to: endT)],
-                                   stubs.end > 0 ? [CubicChain.line(from: to, to: e.point)] : []].flatMap { $0 })
+            // The line drawn: the stubs, and the curve between them, less a head's gap.
+            let line = CubicChain([stubs.start > onStubs.0 ? [CubicChain.line(from: s.point + (s.normal ?? .zero) * onStubs.0, to: from)] : [],
+                                   [cubic.trimmed(from: startT, to: endT)],
+                                   stubs.end > onStubs.1 ? [CubicChain.line(from: to, to: e.point + (e.normal ?? .zero) * onStubs.1)] : []].flatMap { $0 })
             levelLine = line
             start = line.start
             end = line.end
@@ -377,15 +430,16 @@ public struct ArrowGeometry: Sendable {
 
     /// An end moved `shift` along its side within its part's band where it has one, the way the arrow's bow (`bowing`, times
     /// the sign of `shift`) takes the line near that end: across the chord, for an end the bow moves sideways (an S), so two
-    /// slots' ends keep the order of their middles whichever way they run; else (a C, the chord along the side) toward the other
-    /// end for a bow back against the way out (the loop drawn in) and away for one out along it, so slots nest.
+    /// slots' ends keep the order of their middles whichever way they run; else, and wherever the line comes back to the side it
+    /// left by (a C, however its chord leans), toward the other end for a bow back against the way out (the loop drawn in) and away
+    /// for one out along it, so slots nest.
     private static func shifted(_ anchor: (point: CGPoint, normal: CGPoint?), by shift: CGFloat, toward other: CGPoint, bowing axis: CGPoint,
-                                part: CGRect?) -> (point: CGPoint, normal: CGPoint?) {
+                                comesBack: Bool, part: CGRect?) -> (point: CGPoint, normal: CGPoint?) {
         guard let normal = anchor.normal else { return anchor }
         let across = abs(normal.x) >= abs(normal.y) ? CGPoint(x: 0, y: 1) : CGPoint(x: 1, y: 0)
         let sideways = across.dot(axis), outward = axis.dot(normal)
         let sign: CGFloat
-        if abs(sideways) >= abs(outward) {
+        if !comesBack, abs(sideways) >= abs(outward) {
             sign = sideways >= 0 ? 1 : -1
         } else {
             let way = across.dot(other - anchor.point)
@@ -399,35 +453,40 @@ public struct ArrowGeometry: Sendable {
     /// the first, 1 the last) of the fan's angle, the first coming in from above (or the left). A marked end keeps its way out
     /// level, its curve too (a turn after its stub made two keys' middles different shapes, and they crossed), and is moved along
     /// its side instead, `fanMarkSpacing` from the next (a bar's height and a gap), each in a slice of the row of its own at most
-    /// (`part`); where the row is too short for that, each one's stub is `fanMarkStagger` longer than its neighbor's on one side
-    /// (`stagger`), its marks with it, so they stand past it: the upper of two whose lines run on down to the far end (`toward`)
-    /// below is the longer, the lower of two that run up, so the one that turns first never crosses the longer stub (review U12-C2),
-    /// in at most `fanMarkStaggerLevels` steps. Where the line
-    /// has no room for that (`staggers` false), they spread across the row instead, the outermost `fanMarkEdge` in from its edges, and
-    /// each place's marks stand `fanMarkNudge` further out than the one before, three columns round (`nudge`), so their bars never line up end to end.
+    /// (`part`), and its bars shortened to what the slice holds (`half`); where the row is too short for that, each one's stub is
+    /// `fanMarkStagger` longer than its neighbor's (`stagger`: its `column`, which the row's side gives from the outside in, so the
+    /// line that turns away first has the nearest mark and never crosses a longer stub: review U12-C2), its marks with it, so they
+    /// stand past it, in at most `fanMarkStaggerLevels` steps; its line runs on level to the column it `turn`s after (`beyond`: past
+    /// a neighbor's marks, where several ends share a place). Where the line has no room for that (`staggers` false), they spread
+    /// across the row instead, the outermost `fanMarkEdge` in from its edges, and each place's marks stand `fanMarkNudge` further out
+    /// than the one before (`nudge`), so their bars never line up end to end.
     private static func fanned(_ anchor: (point: CGPoint, normal: CGPoint?), by spread: CGFloat, count: Int, marked: Bool, staggers: Bool = true,
-                               toward far: CGPoint? = nil, part: CGRect?) -> (anchor: (point: CGPoint, normal: CGPoint?), turn: CGPoint?, stagger: CGFloat, nudge: CGFloat) {
-        guard let normal = anchor.normal else { return (anchor, nil, 0, 0) }
+                               column: Int = 0, turn: Int = 0, part: CGRect?)
+        -> (anchor: (point: CGPoint, normal: CGPoint?), turn: CGPoint?, stagger: CGFloat, nudge: CGFloat, beyond: CGFloat, half: CGFloat) {
+        guard let normal = anchor.normal else { return (anchor, nil, 0, 0, 0, ArrowMarks.barHalf) }
         let across = abs(normal.x) >= abs(normal.y) ? CGPoint(x: 0, y: 1) : CGPoint(x: 1, y: 0)
         let half = min(ArrowStyle.fanSpread, CGFloat(max(count - 1, 0)) * ArrowStyle.fanStep) / 2
         let turned = (normal + across * tan(spread * half)).normalized
-        guard marked else { return ((anchor.point, turned), turned, 0, 0) }
+        guard marked else { return ((anchor.point, turned), turned, 0, 0, 0, ArrowMarks.barHalf) }
         // Each in a slice of the row of its own, at the slice's middle: the outermost a half slice in from the row's edges, never on
         // the line between two rows.
         let gaps = CGFloat(max(count - 1, 1)), wanted = gaps * ArrowStyle.fanMarkSpacing
         let size = part.map { abs(across.y) > 0 ? $0.height : $0.width }
         let room = size.map { staggers ? $0 * gaps / CGFloat(max(count, 2)) : max(0, $0 - 2 * ArrowStyle.fanMarkEdge) } ?? wanted
         let span = min(wanted, room)
-        // Its place among them, 0 the first.
-        let place = Int(((spread + 1) / 2 * gaps).rounded())
-        let down = far.map { ($0 - anchor.point).dot(across) > 0 } ?? false
-        let depth = min(down ? Int(gaps) - place : place, ArrowStyle.fanMarkStaggerLevels)
         let crowded = span < wanted - 0.5
-        let stagger = staggers && crowded ? CGFloat(depth) * ArrowStyle.fanMarkStagger : 0
-        // Spread across a row too short to hold their bars apart, with no room to stagger: every other one's marks a nudge out, so no
-        // two bars stand end to end in one column (UX walk 5 tables-4-2: 3 apart, they read as one long stroke).
-        let nudge = !staggers && crowded ? CGFloat(place % ConnectionBundle.RunMarks.nudgeColumns) * ArrowStyle.fanMarkNudge : 0
-        return ((anchor.point + across * (spread * span / 2), normal), normal, stagger, nudge)
+        let levels = ArrowStyle.fanMarkStaggerLevels
+        let stagger = staggers && crowded ? CGFloat(min(column, levels)) * ArrowStyle.fanMarkStagger : 0
+        // Its place among them, 0 the first. Spread across a row too short to hold their bars apart, with no room to stagger: each
+        // place's marks a nudge further out, so no two bars stand end to end in one column (UX walk 5 tables-4-2: 3 apart, they read as
+        // one long stroke); by place and not by column, since the turns across a narrow gap are ordered by place (`run`).
+        let place = Int(((spread + 1) / 2 * gaps).rounded())
+        let nudge = !staggers && crowded ? CGFloat(place) * ArrowStyle.fanMarkNudge : 0
+        // Past a neighbor's marks, where it shares a place with others.
+        let beyond: CGFloat = crowded && turn > column
+            ? (staggers ? CGFloat(min(turn, levels) - min(column, levels)) * ArrowStyle.fanMarkStagger : CGFloat(count - 1 - place) * ArrowStyle.fanMarkNudge) : 0
+        let bar = min(ArrowMarks.barHalf, max(ArrowStyle.fanMarkLeastHalf, span / gaps - ArrowStyle.fanMarkClear))
+        return ((anchor.point + across * (spread * span / 2), normal), normal, stagger, nudge, beyond, bar)
     }
 
     /// An end moved along its side to its place among `steps` + 1 (`place`, steps from the middle one, down or right positive),
@@ -454,11 +513,19 @@ public struct ArrowGeometry: Sendable {
     /// table's first row), else the side of its bounds a line from its anchor to `other` leaves by, at that side's middle (on
     /// the outline, for a shape that isn't a box), or for a precise or exact binding where that line leaves the outline.
     /// `preferring`: the way out an entry takes when the other end's row is sided with it (`ArrowGeometry.init`), if it has one.
+    /// A shape met on all four sides (a reference's pill) is met at its left or right where the other end is `levelSideRoom` beyond
+    /// that side, however far above or below: of several in a column beside a shape, an arrow would else run down over the others to
+    /// the top of one. An end aimed at the middle of one of those sides comes in by it.
     private static func levelAnchor(of terminal: ArrowTerminal, in shape: BoundShape?, handle: CGPoint,
                                     toward other: CGPoint, preferring: CGPoint? = nil) -> (point: CGPoint, normal: CGPoint?) {
         guard let shape, let binding = terminal.binding else { return (handle, nil) }
         let isAimed = binding.isPrecise || binding.isExact
-        if !isAimed, let entry = preferring.flatMap({ way in shape.entries.first { $0.normal == way } })
+        if shape.entries.contains(where: { $0.normal.x == 0 }) {
+            func ahead(_ entry: ShapeEntry) -> CGFloat { entry.normal.dot(other - entry.point) }
+            let beside = shape.entries.filter { $0.normal.y == 0 && ahead($0) >= ArrowStyle.levelSideRoom }
+            let met = isAimed ? shape.entries.first { $0.point.distance(to: handle) < 0.5 } : (beside.isEmpty ? shape.entries : beside).max { ahead($0) < ahead($1) }
+            if let met { return (met.point, met.normal) }
+        } else if !isAimed, let entry = preferring.flatMap({ way in shape.entries.first { $0.normal == way } })
             ?? shape.entries.max(by: { $0.normal.dot(other - $0.point) < $1.normal.dot(other - $1.point) }) {
             return (entry.point, entry.normal)
         }
@@ -561,6 +628,19 @@ public struct ArrowGeometry: Sendable {
                 let t = measure.parameter(atLength: end == .start ? d : measure.length - d)
                 return (measure.chain.point(at: t), measure.chain.tangent(at: t) * sign)
             }
+        }
+    }
+
+    /// Points along the visible body, its ends included: where a line is tested against shapes.
+    public func bodyPoints(pieces: Int = 24) -> [CGPoint] {
+        switch path {
+        case .straight:
+            return [start, end]
+        case .curved(let arc, let startT, let endT):
+            let body = arc.trimmed(from: startT, to: endT)
+            return (0...pieces).map { body.point(at: CGFloat($0) / CGFloat(pieces)) }
+        case .level:
+            return levelLine?.flattened() ?? [start, end]
         }
     }
 
@@ -757,17 +837,27 @@ private struct BoundShape {
 
 /// How an arrow is drawn among others sharing its path (Connections' `ConnectionBundle`, as Arrows reads it): bowed by a slot
 /// (`bend`, added to its own), fanned at an end (`startFan`, `endFan`: -1 the first of the fan to 1 the last, of a count), come in
-/// at a row of a shape it's bound to as a whole (`startEntry`, `endEntry`). Pure; nothing is stored.
+/// at a place of its own on a shape's side (`startLanding`, `endLanding`), come in at a row of a shape it's bound to as a whole (`startEntry`, `endEntry`). Pure; nothing is stored.
 public struct ArrowSpread: Hashable, Sendable {
     public var bend: CGFloat = 0
+    /// How far the first and the last of its slots bow from the middle of them, either way (0 for one alone).
+    public var slotsReach: CGFloat = 0
     /// How far a slot's ends move along their sides, world units (0 for none).
     public var slotShift: CGFloat = 0
     public var startFan: CGFloat?
     public var startFanCount = 1
+    public var startFanColumn = 0
+    public var startFanTurn = 0
     public var endFan: CGFloat?
     public var endFanCount = 1
+    public var endFanColumn = 0
+    public var endFanTurn = 0
     public var startEntry: PartID?
     public var endEntry: PartID?
+    /// The place an end has to itself on its shape's side (Connections' `ConnectionBundle.landings`): it comes in there level,
+    /// whatever its fan and its entry.
+    public var startLanding: ConnectionBundle.Landing?
+    public var endLanding: ConnectionBundle.Landing?
     /// A parted end's place among its row's connections to different places (steps from the middle one, down or right positive,
     /// `startSteps` from the first to the last) and the least straight stub it leaves on: what keeps them apart as they leave it,
     /// each pill on its own line in the row's band, `partingLineSpacing` a step or as many as the band holds.
@@ -780,6 +870,9 @@ public struct ArrowSpread: Hashable, Sendable {
     public var endKeep: CGFloat = 0
     public var startStub: CGFloat = 0
     public var endStub: CGFloat = 0
+    /// How much of that is for those it goes round (`ConnectionBundle.nest`).
+    public var startNest: CGFloat = 0
+    public var endNest: CGFloat = 0
     /// Its place among the connections between its two shapes (Connections' `ConnectionBundle.run`), what a narrow gap turns it at.
     public var run: ConnectionBundle.Fan?
     /// How far out from each end's shape the marks of those connections reach at that shape's side (the farthest, a nudge included):

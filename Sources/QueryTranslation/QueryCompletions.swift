@@ -2,6 +2,7 @@ import Canvas
 import DetailPanel
 import Foundation
 import Queries
+import TextEditing
 
 /// What can be typed in a stored query a panel edits as code (a rule chip's, a constraint's): the words, after a `:`, else the
 /// kinds. Lifted out of the rule chips', so every host of words that become a query offers the same.

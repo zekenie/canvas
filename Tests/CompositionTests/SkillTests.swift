@@ -10,6 +10,7 @@ import LanguageModels
 import QueryLanguage
 import ShippedTesting
 import TestKit
+import Topology
 
 // The canvas skill (.claude/skills/canvas) teaches agents `canvas draw` and `canvas query` by
 // example, so its examples must run: each file's blocks, in order, through `canvas` as built,
@@ -405,14 +406,16 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
     test("the reference's table of an edge's keys has a row for each key an edge is written with, and for no other: the language's own and the arrow's attributes as canvas kinds says them, its heads aside") {
         let reference = try String(contentsOfFile: "\(skillFolder)/reference/language.md", encoding: .utf8)
         let table = try require(markdownTables(in: reference).first { table in table.contains { backticked($0[0]) == ["from:"] } }, "the table of an edge's keys")
-        let written = Set(table.dropFirst().compactMap { backticked($0[0]).first })
+        let written = Set(table.dropFirst().flatMap { backticked($0[0]) })
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let listed = try awaitResult { try await registry.hostCommands.run("kinds", [:], nil) }.arrayValue ?? []
         let arrow = try require(listed.first { $0["kind"]?.stringValue == "arrow" }, "canvas kinds lists the arrow")
         let heads: Set<String> = ["startArrowhead", "endArrowhead"]
         var keys = Set(EdgeKey.allCases.map(\.rawValue))
         keys.formUnion((arrow["attributes"]?.objectValue?.keys.map { $0 } ?? []).filter { !heads.contains($0) })
-        for key in ["is", "fieldValues", "endRule", "channel", "text"] { expect(keys.contains(key), "an edge is written with \(key): \(keys.sorted())") }
+        // And the look of what it goes through.
+        for kind in registry.standIns.makers { keys.formUnion(registry.standIns.cardKeys(kind).map { [$0.look] + $0.also } ?? []) }
+        for key in ["is", "look", "fieldValues", "endRule", "channel", "text"] { expect(keys.contains(key), "an edge is written with \(key): \(keys.sorted())") }
         for key in keys.sorted() { expect(written.contains("\(key):"), "the reference's table of an edge's keys has \(key):") }
         for row in written.sorted() { expect(keys.contains(String(row.dropLast())), "...and \(row) is a key an edge is written with") }
     },

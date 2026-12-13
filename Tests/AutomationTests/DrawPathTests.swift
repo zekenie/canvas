@@ -193,14 +193,13 @@ import TestKit
         expectEqual(board["on"]?["board"], .string(org.plans.description))
         // Run again, it is the shape there.
         expectEqual(rows(try drawn(#"tile "Payments" > "Fresh""#, on: editor)).map { $0["did"] }, ["unchanged"])
-        // A path makes nothing where there is no container, or where the container is one the script draws.
+        // A path makes nothing where there is no container, and goes through a container the script draws to a shape in it.
         let none = try refused(#"tile "Nowhere" > "X""#, on: editor)
         expectEqual(none.reason, "unknown_title")
         expectEqual(none.message, #"there's no shape called "Nowhere" to be in"#)
-        let pen = try refused(#"pen "Fresh pen"# + "\"\n" + #"tile "Fresh pen" > "X""#, on: editor)
-        expectEqual(pen.reason, "unsupported")
-        expectEqual(pen.message, #""Fresh pen" is drawn by this script, and a shape goes in one already on the board"#)
-        expectEqual(pen.data?["line"], 2)
+        let pen = try drawn(#"pen "Fresh pen" size: 400x300"# + "\n" + #"tile "Fresh pen" > "X""#, on: editor)
+        expectEqual(rows(pen).map { $0["did"] }, ["created", "created"])
+        expectEqual(holder(of: try require(shape("X", in: editor)).id, in: editor), try require(shape("Fresh pen", in: editor)).id)
         expectEqual(try refused(#"tile "Solo" > "X""#, on: editor).reason, "unknown_title", "a tile holds nothing")
     },
     test("two statements of one script are one shape only when they name the same shape or the same new path") {

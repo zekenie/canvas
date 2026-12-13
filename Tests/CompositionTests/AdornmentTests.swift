@@ -40,7 +40,7 @@ extension CanvasEditor {
 private let onPill = CGPoint(x: 112, y: 82)
 
 @MainActor let adornmentTests = Suite("Adornments, as shipped", [
-    test("a locked, titled note: the lock at the row's right end, the pill up to 4 points short of it") {
+    test("a locked, titled note: the lock at the row's right end, the pill up to 4 points short of it; unlocked, the pill runs past the edge") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         let (h, note) = titledNote(pasteboard, title: "A title much longer than the note is wide")
@@ -49,7 +49,8 @@ private let onPill = CGPoint(x: 112, y: 82)
         expectEqual(try h.editor.rect(of: TitlePill.self, on: note), CGRect(x: 100, y: 73, width: 178, height: 18))
         h.editor.unlock([note])
         h.wait(2_000)                                                               // the open lock fades
-        expectEqual(try h.editor.rect(of: TitlePill.self, on: note), CGRect(x: 100, y: 73, width: 200, height: 18), "unlocked, to the right edge")
+        let unlocked = try h.editor.rect(of: TitlePill.self, on: note)
+        expect(unlocked.minX == 100 && unlocked.width > 200, "unlocked, it runs on past the right edge over the free board: \(unlocked)")
     },
     test("a locked arrow's lock is above its label's words, or centred above the middle of an unlabelled one") {
         let pasteboard = NSPasteboard.withUniqueName()

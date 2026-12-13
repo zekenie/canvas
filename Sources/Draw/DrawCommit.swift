@@ -5,6 +5,7 @@ import DrawScript
 import Foundation
 import Geometry
 import Queries
+import Topology
 
 // Applying a placed script, in one transaction: the deletes, the shapes (each after every script
 // shape it's drawn inside or on, or in, new ones added on top, restated ones updated in place and
@@ -45,21 +46,16 @@ private struct ColumnKey: Hashable {
 extension Drawing {
     /// `keepsAftermath`: whether the result keeps what a second look needs (`DrawAftermath`); a dry run's does not, so it
     /// asks its check no more than it says.
-    func apply(to transaction: inout Transaction, reveals: Bool, keepsAftermath: Bool = true) throws(DrawError) -> DrawResult {
+    func apply(to transaction: inout Transaction, keepsAftermath: Bool = true) throws(DrawError) -> DrawResult {
         var changes: [DrawChange] = []
         var warnings = notes
         let before = target.shapes
         // The connections this run deletes, with where their rows are: a report may add members to these and warn.
         var goneRows: [(row: Int, line: Int, name: String, record: AnyShapeRecord, written: JSONObject?)] = []
 
-        // Deletes, and what they took.
-        if !deleted.isEmpty { transaction.delete(deleted) }
-        if let kept = deleted.first(where: { transaction.document[$0] != nil }), let delete = deletes.first(where: { item in
-            item.shape?.id == kept || item.connections.contains { $0.record.id == kept } || item.loose.contains { $0.id == kept }
-        }) {
-            throw DrawError(delete.statement, .readOnly, "something kept \(named(target.document[kept]!)) from being deleted",
-                            hint: "leave it out of the script")
-        }
+        // Deletes, and what they took. A stand-in left with no arrow goes after the rows deleted, whose arrows are found through it.
+        let emptied = rowDeletes.isEmpty ? [] : emptiedStandIns
+        try delete(deleted.subtracting(emptied), in: &transaction)
         for delete in deletes {
             if let shape = delete.shape {
                 let title = Drawing.title(of: shape, names: names, naming: naming, registry: registry)
@@ -90,6 +86,7 @@ extension Drawing {
                 row.fromID = from.id?.description
                 row.toID = to.id?.description
                 row.via = (standIn(at: connection.from, in: before.document) ?? standIn(at: connection.to, in: before.document))?.kind.rawValue
+                said(connection.record, from: connection.from, to: connection.to, on: &row, in: before.document)
                 // Nothing written for a `delete edge` that names no identity (a pair's every arrow goes); `[:]` for the rest.
                 var named = delete.shape != nil
                 if case .delete(let statement) = delete.statement.body, statement.writesIdentity { named = true }
@@ -134,13 +131,21 @@ extension Drawing {
         // Rows deleted, once the shapes are written (a statement may restate the shape too): each shape without them, and what
         // its kind takes along with a row (a key at it) deleted in the same step (`removeParts`), each said.
         for (statement, id, parts) in rowDeletes {
-            guard let record = transaction.document[id], let without = registry.removing(parts, from: record) else {
+            guard let record = transaction.document[id] else {
                 throw DrawError(statement, .internal, "the rows \(statement.text) names came out not in their shape")
             }
-            transaction.update(id) { $0 = without }
-            let title = Drawing.title(of: without, names: names, naming: naming, registry: registry)
-            changes.append(DrawChange(line: statement.line, did: .updated, kind: record.kind.rawValue, title: title))
-            for gone in transaction.removeParts(Set(parts.map { PartAddress(id, part: $0) })).sorted(by: { $0.description < $1.description }) {
+            // A row an earlier line deletes and a later one writes again is no longer in the shape: only its old key goes.
+            let held = Set(registry.parts(of: record)?.map(\.id) ?? [])
+            if !parts.isDisjoint(with: held) {
+                guard let without = registry.removing(parts, from: record) else {
+                    throw DrawError(statement, .internal, "the rows \(statement.text) names came out not in their shape")
+                }
+                transaction.update(id) { $0 = without }
+                let title = Drawing.title(of: without, names: names, naming: naming, registry: registry)
+                changes.append(DrawChange(line: statement.line, did: .updated, kind: record.kind.rawValue, title: title))
+            }
+            let taken = transaction.removeParts(Set(parts.map { PartAddress(id, part: $0) }))
+            for gone in taken.sorted(by: { $0.description < $1.description }) {
                 // A key on another board, reached through a pill (`removeParts`), was never on this board: it is read, and its ends named,
                 // against its own board as the file had it before the run.
                 var context = before
@@ -155,12 +160,26 @@ extension Drawing {
                     var row = DrawChange(line: statement.line, did: .deleted, kind: connection.kind.rawValue, from: from.name, to: to.name)
                     row.fromID = from.id?.description
                     row.toID = to.id?.description
+                    said(connection, from: ends.from, to: ends.to, on: &row, in: context.document)
                     changes.append(row)
                 } else {
                     changes.append(DrawChange(line: statement.line, did: .deleted, kind: connection.kind.rawValue))
                 }
             }
+            if let warning = arrowsLeft(at: id, parts, statement, in: transaction) { warnings.append(warning) }
+            // The stand-ins that leaves with no arrow on other boards; this one's are among `deletes` (`retireEmptiedStandIns`).
+            guard let standIns else { continue }
+            let route = StandInRoute(standIns, registry: registry)
+            for board in Set(taken.compactMap(editor.file.board)).subtracting([target.board]).sorted(by: { $0.description < $1.description }) {
+                let there = transaction.contents(of: board)
+                for standIn in route.emptied(by: taken, in: editor.file[board]).compactMap({ there[$0] }) where !editor.isReadOnly(standIn, in: there) {
+                    transaction.delete([standIn.id], on: board)
+                    changes.append(DrawChange(line: statement.line, did: .deleted, kind: standIn.kind.rawValue))
+                }
+            }
         }
+        try delete(emptied, in: &transaction)
+        if let warning = standingForNothing(in: transaction) { warnings.append(warning) }
         // Edges, before the settle, so it judges by a transaction that holds them: an end gives its type's notes a
         // row, and the settle reads the notes at the size they will have (`Drawing.layOut()` made the same
         // arrows, laid in, to give `room`).
@@ -174,6 +193,17 @@ extension Drawing {
             // arrow drawn.
             var pairs = Drawing.pairArrows(of: drawn)
             for edge in edges {
+                if let line = edge.gathers {
+                    guard edge.standIn != nil, let now = transaction.document[line.id] else { continue }
+                    guard let made = gathered(now, through: edge, in: transaction.document, shapes: transaction.shapes) else {
+                        throw DrawError(edge.statement, .internal, "\(edge.edge.written) came out with no arrow to what it goes through")
+                    }
+                    transaction.update(line.id) { $0 = made }
+                    let row = Connected(record: made, did: .reconnected, ends: edge.bound, via: edge.standIn?.kind, shared: true)
+                    // One a statement writes too has the one row, that statement's.
+                    if let written = edgeRows.firstIndex(where: { $0.1.record.id == line.id }) { edgeRows[written].1 = row } else { edgeRows.append((edge, row)) }
+                    continue
+                }
                 let row = try connect(edge, among: drawn, beside: pairs, edging: edging, kind: edgeKind, in: &transaction)
                 if row.did == .connected { pairs[[row.ends.from, row.ends.to], default: []].append(row.record.id) }
                 edgeRows.append((edge, row))
@@ -190,7 +220,7 @@ extension Drawing {
         // one isn't looked at for each). The shapes that hold none go down first, each into the
         // container it lands in, then the containers, each taking in what it lands on, so what's
         // put down in one goes along if it's nudged.
-        var nudges: [ShapeID: CGPoint] = [:]
+        var nudges: [ShapeID: CGPoint] = [:], grownInPlace: [ShapeItem] = []
         if !registry.containingKinds.isEmpty, transaction.document.shapes.contains(where: registry.isContainer) {
             let holding = order.filter { registry.isContainer(items[$0].record) }
             // The stand-ins put beside one shape are a column: put down together, so one over a container's edge takes the
@@ -203,9 +233,12 @@ extension Drawing {
                 let item = items[index]
                 if let existing = item.existing, !item.moves, item.record.box?.size == existing.box?.size { continue }
                 // One that grew where it is (a table given columns) is left to making room, which grows the container
-                // holding it, rather than nudged up over the shape above it (and grows the shapes below it).
-                if let existing = item.existing, !item.moves, transaction.makesRoom, registry.roomMakingKinds.contains(item.record.kind),
-                   item.record.box?.origin == existing.box?.origin { continue }
+                // holding it, rather than nudged up over the shape above it (and grows the shapes below it), and put down after.
+                if let existing = item.existing, !item.moves, transaction.makesRoom, transaction.roomMakingKinds.contains(item.record.kind),
+                   item.record.box?.origin == existing.box?.origin {
+                    grownInPlace.append(item)
+                    continue
+                }
                 var column: [ShapeItem] = []
                 if item.implied, let members = columns[ColumnKey(item)], members.count > 1 {
                     guard members[0] == index else { continue }
@@ -224,14 +257,16 @@ extension Drawing {
         // what pushes the shape it hangs from, never by that shape's growth a second time (a `below "orders" (gap: 20)` keeps 20).
         transaction.placedAgainstGrowth.formUnion(items.filter { $0.free != nil && $0.exact == nil }.map(\.record.id))
         let pushed = transaction.makeRoom()
+        // Room is made down alone: one over a container's edge still, at a side, goes wholly in or out.
+        for item in grownInPlace { try settle(item, in: &transaction, nudges: &nudges, warnings: &warnings) }
 
         // What it did, and what it should say, read from one context taken once every write is done (a context
         // is a snapshot, and anything worked out over one is worked out again for the next).
         let shapes = transaction.shapes
         var changed: [(line: Int, name: String, record: AnyShapeRecord)] = []
+        var lineCheck = DrawLineCheck(touched: Set(pushed.keys))
         // Each row a plugin may report on: where it is in `changes`, the shape, what its statement wrote.
         var reported: [(row: Int, line: Int, name: String, record: AnyShapeRecord, written: JSONObject?, bothHeads: Bool)] = []
-        var outside = 0
         for item in items {
             guard let now = transaction.document[item.record.id] else {
                 throw DrawError(item.statement, .internal, "\(subject(of: item)) isn't on the board after all")
@@ -242,20 +277,45 @@ extension Drawing {
             let at = now.box.map { CGRect(origin: CGPoint(x: $0.minX + item.roomOffset.x, y: $0.minY + item.roomOffset.y), size: item.room) }
             var row = DrawChange(line: item.statement.line, did: .created, kind: item.kind.rawValue,
                                  title: naming?.name(now, registry), id: now.id.description, at: at)
+            if item.standsFor != nil { row.look = standIns?.card(now) }
             if let existing = item.existing {
                 // As it was before making room pushed it: a shape only the push moved is the script's unchanged (`moved` lists it).
                 var unpushed = now
                 let shift = transaction.roomShift(of: now.id)
                 if shift != .zero, let box = now.box { unpushed.box = box.offsetBy(dx: 0, dy: -shift.y) }
+                // What the statement did, as many of these as are so: the first is the row's `did`, the rest its `also`.
+                var did: [DrawChange.Did] = []
+                var withTheBoxItHad = unpushed
+                withTheBoxItHad.box = existing.box
+                var was = existing.propertiesJSON, its = withTheBoxItHad.propertiesJSON
                 if item.rename != nil {
-                    row.did = .renamed
+                    did.append(.renamed)
                     row.was = item.title
-                } else if unpushed.box != existing.box {
-                    row.did = .moved
-                } else if unpushed != existing {
-                    row.did = .updated
-                } else {
-                    row.did = .unchanged
+                    // Its title is said already.
+                    if let naming = (vocabularies[item.kind] ?? KindVocabulary(item.kind, in: registry)).namingProperty {
+                        was?[naming] = nil
+                        its?[naming] = nil
+                    }
+                }
+                if was != its { did.append(.updated) }
+                if unpushed.box?.origin != existing.box?.origin { did.append(.moved) }
+                if unpushed.box?.size != existing.box?.size { did.append(.resized) }
+                // What changed that isn't a property or its box (the container it's in) is an update, when nothing else says what.
+                if did.isEmpty, unpushed != existing { did.append(.updated) }
+                row.did = did.first ?? .unchanged
+                if did.count > 1 { row.also = Array(did.dropFirst()) }
+                if !options.program, row.did != .unchanged { row.dropped = droppedWords(of: item, from: existing, to: now) }
+                // A stand-in its edge placed again: that edge's row says it's as it was, and one other arrows run into moved for them too.
+                if item.standsFor != nil {
+                    if did.isEmpty { continue }
+                    var others: [String] = []
+                    for start in arrowStarts(at: now.id) {
+                        let said = start.said + (start.row.map(ShapeName.writtenRow) ?? "")
+                        if !others.contains(said) { others.append(said) }
+                    }
+                    if others.count > 1, did.contains(.moved), !item.landsWhereFree {
+                        warnings.append(DrawWarning(line: item.statement.line, "\(subject(of: item)) has arrows from \(listed(others)): it moved for \(others.count == 2 ? "both" : "all of them")"))
+                    }
                 }
             } else if let nearMiss = item.nearMiss, let title = item.title {
                 warnings.append(DrawWarning(line: item.statement.line,
@@ -263,10 +323,20 @@ extension Drawing {
             }
             if let view, let at {
                 row.inView = view.intersects(at)
-                if !view.intersects(at), item.free != nil, row.did != .unchanged { outside += 1 }
+                row.landed = item.free != nil && row.did != .unchanged
             }
             if !item.pushedPast.isEmpty { row.pushedPast = item.pushedPast }
-            if row.did != .unchanged { changed.append((item.statement.line, subject(of: item), now)) }
+            let did = Set([row.did] + (row.also ?? []))
+            if !did.isDisjoint(with: [.created, .moved]) { lineCheck.placed.insert(now.id) }
+            if !did.isDisjoint(with: [.created, .moved, .resized]) { lineCheck.touched.insert(now.id) }
+            if row.did != .unchanged {
+                changed.append((item.statement.line, subject(of: item), now))
+                for (key, messages) in item.notes.sorted(by: { $0.key < $1.key }) {
+                    for message in messages {
+                        warnings.append(DrawWarning(line: item.statement.line, "\(subject(of: item)): \(key): \(message)", attribute: key))
+                    }
+                }
+            }
             reported.append((changes.count, item.statement.line, subject(of: item), now, row.did == .unchanged ? nil : item.written, false))
             changes.append(row)
         }
@@ -276,6 +346,8 @@ extension Drawing {
             // An end the statement named by id says which shape that was.
             row.fromID = edge.fromName.id?.description
             row.toID = edge.toName.id?.description
+            row.fromRow = rowName(edge.fromPart, at: edge.from, in: transaction.document)
+            row.toRow = rowName(edge.toPart, at: edge.to, in: transaction.document)
             row.via = connected.via?.rawValue
             row.arrow = record.id
             row.standIn = [connected.ends.from, connected.ends.to].first { $0 != edge.from && $0 != edge.to }
@@ -289,11 +361,20 @@ extension Drawing {
             reported.append((changes.count, edge.statement.line, edgeName, record,
                              connected.did == .unchanged ? nil : edge.settings.filter { registry.drawValueWriters[$0.key] != nil }, edge.edge.bothHeads))
             changes.append(row)
-            if connected.did != .unchanged { changed.append((edge.statement.line, edgeName, record)) }
+            if connected.did != .unchanged {
+                changed.append((edge.statement.line, edgeName, record))
+                lineCheck.arrows.append(record.id)
+            }
             warnings += facingAway(edge, ends: connected.ends, in: shapes)
         }
 
         // What it should say.
+        for item in items where !item.resizedOver.isEmpty {
+            guard let at = shapes.frame(of: item.record.id),
+                  let over = item.resizedOver.first(where: { shapes.frame(of: $0).map { Self.overlaps($0, at) } ?? false }).flatMap({ transaction.document[$0] }) else { continue }
+            warnings.append(DrawWarning(line: item.statement.line,
+                                        "\(subject(of: item)) was resized where it is, and now overlaps \(named(over)) — place it to move it clear"))
+        }
         for item in items {
             guard let now = transaction.document[item.record.id] else { continue }
             warnings += namingWarnings(of: now, item, in: transaction)
@@ -336,9 +417,6 @@ extension Drawing {
         let brings = brought(by: transaction, before: before, after: shapes, written: changed.map { ($0.line, $0.record.id) },
                              restated: rowsSay, keeping: keepsAftermath)
         warnings += brings.warnings
-        if outside > 0, !reveals {
-            warnings.append(DrawWarning(line: nil, "\(outside) \(outside == 1 ? "shape" : "shapes") landed outside the view — --reveal brings them into view"))
-        }
 
         let rows = changes.enumerated().sorted { ($0.element.line, $0.offset) < ($1.element.line, $1.offset) }.map(\.element)
         let said = warnings.enumerated().sorted { ($0.element.line ?? .max, $0.offset) < ($1.element.line ?? .max, $1.offset) }.map(\.element)
@@ -350,6 +428,7 @@ extension Drawing {
         }
         moved.sort { ($0.at?.minY ?? 0, $0.id) < ($1.at?.minY ?? 0, $1.id) }
         var result = DrawResult(changes: rows, warnings: said, nudges: nudges, moved: moved)
+        result.lineCheck = lineCheck
         // What a second look at the issues needs, once the file's answers have come (`DrawAftermath`): only with a check to ask.
         if keepsAftermath, registry.drawCheck != nil, !wrote.isEmpty || !brings.looked.isEmpty {
             result.aftermath = DrawAftermath(written: wrote, looked: brings.looked, said: brings.said, more: brings.more, restated: rowsSay,
@@ -453,14 +532,23 @@ extension Drawing {
                     kind: ShapeKind, in document: CanvasDocument, shapes: ShapeContext) throws(DrawError) -> (record: AnyShapeRecord, ends: (from: ShapeID, to: ShapeID), reversed: Bool) {
         let statement = edge.statement, written = "\(Keyword.edge.rawValue) \(edge.edge.written)"
         let arrow = edge.edge.bothHeads ? EdgeArrow.both.rawValue : EdgeArrow.forward.rawValue
-        let pair = "\(edge.fromName.said) \(arrow) \(edge.toName.said)"
+        // With the rows it names, so a `delete edge` a hint writes takes no other row's arrow.
+        let pair = "\(edge.fromName.said)\(edge.edge.fromRow.map(ShapeName.writtenRow) ?? "") \(arrow) \(edge.toName.said)\(edge.edge.toRow.map(ShapeName.writtenRow) ?? "")"
+        // And with what it writes of what tells the pair's arrows apart, so it takes no other of those.
+        let told = ([pair] + edge.edge.attributes.filter { edge.identity?.written[$0.key] != nil || edge.apart?.written[$0.key] != nil }
+            .map { "\($0.key): \($0.value.written)" }).joined(separator: " ")
         guard matches.count < 2 else {
             let vocabulary = KindVocabulary(kind, in: registry)
-            let keys = (identityKeys(vocabulary) ?? []).map { "\($0):" }
+            // What tells the pair's arrows apart: the attributes they hold different values of, and the identity keys (those that
+            // differ, where an attribute does).
+            func differs(_ key: String) -> Bool { Set(matches.map { $0.connection.record.propertiesJSON?[key] }).count > 1 }
+            let apart = edging.tellsApart.keys.sorted().filter(differs)
+            // Not one the statement writes: its value (`channel: none`) tells none of them apart.
+            let wrote = Set(edge.edge.attributes.map(\.key))
+            let keys = ((identityKeys(vocabulary) ?? []).filter { apart.isEmpty || differs($0) } + apart).filter { !wrote.contains($0) }.map { "\($0):" }
             let hint: String
-            if let identity = edge.identity {
-                let said = edge.edge.attributes.filter { identity.written[$0.key] != nil }.map { "\($0.key): \($0.value.written)" }
-                hint = "write delete edge \(([pair] + said).joined(separator: " ")) above this line to replace them"
+            if edge.identity != nil || edge.apart != nil {
+                hint = "write delete edge \(told) above this line to replace them"
             } else if keys.isEmpty {
                 hint = "write delete edge \(pair) above this line to replace them"
             } else {
@@ -471,10 +559,16 @@ extension Drawing {
         let match = matches.first
         // `via:` says what the edge goes through, which an arrow drawn another way isn't: it's drawn,
         // and left as it is, for the person to say if it should go.
-        if let via = edge.edge.via, let match, match.standIn?.place != .to {
+        if let via = edge.edge.viaKind, let match, match.standIn?.place != .to {
             let how = match.standIn.map { "through \(indefinite($0.kind)) to \(edge.fromName.said)" } ?? "straight to \(edge.toName.said)"
             throw DrawError(statement, .invalidValue, "the edge \(pair) is drawn \(how)",
-                            hint: "write delete edge \(pair) above this line to draw it through \(indefinite(via))")
+                            hint: "write delete edge \(told) above this line to draw it through \(indefinite(via))")
+        }
+        if edge.edge.isStraight, let through = match?.standIn {
+            let isHere = [edge.from, edge.to].allSatisfy { document[$0] != nil || target.document[$0] != nil }
+            throw DrawError(statement, .invalidValue, "the edge \(pair) is drawn through \(indefinite(through.kind)) to \((through.place == .from ? edge.fromName : edge.toName).said)",
+                            hint: isHere ? "write delete edge \(told) above this line to draw it straight"
+                                : "an arrow can't leave its board: leave \(EdgeKey.via.rawValue): \(EdgeStatement.straight) out")
         }
         guard match == nil || edge.standIn == nil else {
             throw DrawError(statement, .internal, "\(written) came out drawn already, with a stand-in made for it")
@@ -555,7 +649,7 @@ extension Drawing {
         // else those that hold what it writes, or, when none does, the pair's one plain arrow (which
         // takes it), or none (a new arrow).
         let matches = addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn, in: document, identity: edge.identity,
-                                       parts: (edge.fromPart, edge.toPart))
+                                       apart: edge.apart, parts: (edge.fromPart, edge.toPart))
         let (made, ends, reversed) = try connection(for: edge, matches: matches, beside: pairs, edging: edging, kind: kind, in: document,
                                                       shapes: transaction.shapes)
         let match = matches.first
@@ -610,10 +704,12 @@ extension Drawing {
         let users = drawn.compactMap { connection -> ShapeID? in
             guard connection.record.id != match.connection.record.id, connection.from == pill || connection.to == pill else { return nil }
             return connection.from == pill ? connection.to : connection.from
-        }.filter { $0 != near }
+        }
         switch share {
+        case .own:
+            return (false, nil)
         case .any:
-            return (!users.isEmpty, nil)
+            return (!users.filter { $0 != near }.isEmpty, nil)
         case .beside(.title(let written)):
             guard let title = fold(written), boardShapes(called: title).contains(where: users.contains) else { return (false, nil) }
             return (true, title)
@@ -635,7 +731,7 @@ extension Drawing {
     func applyOrder() -> [Int] {
         let kinds = registry.containingKinds, document = target.document
         var restated: [ShapeID: Int] = [:]
-        for index in items.indices { if let id = items[index].existing?.id { restated[id] = index } }
+        for index in items.indices { restated[items[index].record.id] = index }
         var after: [Set<Int>] = items.indices.map { index in
             var needs: Set<Int> = []
             for (clause, found) in zip(items[index].shape.clauses, items[index].targets) where clause.relation == .inside || clause.relation == .on {
@@ -729,9 +825,59 @@ extension Drawing {
         return registry.schemaViolations(of: record).map { DrawIssue($0.message, field: $0.property) }
     }
 
+    /// Deletes `ids`, refused when something keeps one.
+    private func delete(_ ids: Set<ShapeID>, in transaction: inout Transaction) throws(DrawError) {
+        guard !ids.isEmpty else { return }
+        transaction.delete(ids)
+        guard let kept = ids.first(where: { transaction.document[$0] != nil }), let delete = deletes.first(where: { item in
+            item.shape?.id == kept || item.connections.contains { $0.record.id == kept } || item.loose.contains { $0.id == kept }
+        }) else { return }
+        throw DrawError(delete.statement, .readOnly, "something kept \(named(target.document[kept]!)) from being deleted",
+                        hint: "leave it out of the script")
+    }
+
+    /// The arrows at rows `statement` deleted that stay, at no row, which the run says: they reach the rows through a stand-in on
+    /// the board the window shows, and a step on another board can't write there (`Transaction.mayWrite(on:)`).
+    private func arrowsLeft(at id: ShapeID, _ rows: Set<PartID>, _ statement: Statement, in transaction: Transaction) -> DrawWarning? {
+        guard case .delete(.row(let name, let row)) = statement.body else { return nil }
+        var count = 0
+        for (board, pills) in Dictionary(grouping: transaction.standIns(naming: id), by: \.board) where !transaction.mayWrite(on: board) {
+            let reached = Set(pills.flatMap { pill in rows.map { PartAddress(pill.id, part: $0) } })
+            transaction.contents(of: board).shapes.forEach { if !reached.isDisjoint(with: $0.boundParts(in: registry)) { count += 1 } }
+        }
+        guard count > 0 else { return nil }
+        let one = count == 1
+        return DrawWarning(line: statement.line, "\(count) arrow\(one ? "" : "s") at \(name.written)\(ShapeName.writtenRow(row)) \(one ? "stays" : "stay"), at no row now: \(one ? "it is" : "they are") on the board the window shows, which a run on another board can't change")
+    }
+
+    /// What a delete leaves standing for nothing, said once for the run: how many stand-ins named a shape it took, what that was
+    /// called, and the query that finds them. Those on other boards stay, with their arrows (a person sees them dashed, and the run
+    /// draws on this one), and one here that no arrow went into. With no shape to name one by, its id does (`fileShape(withID:…)`).
+    private func standingForNothing(in transaction: Transaction) -> DrawWarning? {
+        guard !deletedShapes.isEmpty, standIns != nil,
+              let line = deletes.first(where: { $0.shape.map { deletedShapes.contains($0.id) } ?? false })?.statement.line else { return nil }
+        let taken = takenBoards.boards(owned: deletedShapes, in: editor.file).sorted { $0.description < $1.description }
+        let gone = deletes.compactMap(\.shape).filter { deletedShapes.contains($0.id) } + taken.flatMap { editor.file[$0].shapes.map { $0 } }
+        var kinds: [String] = [], called: [String] = [], count = 0
+        for shape in gone {
+            let left = transaction.standIns(naming: shape.id).compactMap { transaction.contents(of: $0.board)[$0.id] }
+            guard !left.isEmpty else { continue }
+            count += left.count
+            for kind in left.map(\.kind.rawValue) where !kinds.contains(kind) { kinds.append(kind) }
+            let name = Drawing.title(of: shape, names: names, naming: naming, registry: registry).map(quoted) ?? indefinite(shape.kind)
+            if !called.contains(name) { called.append(name) }
+        }
+        guard count > 0 else { return nil }
+        let names = called.count > 4 ? called.prefix(3) + ["\(called.count - 3) more"] : called[...]
+        let query = kinds.map { "\($0):not(:edge-to(*, \(StandingEdge.id.rawValue)))" }.joined(separator: ", ")
+        let one = count == 1
+        return DrawWarning(line: line, "\(count) \(listed(kinds))\(one ? "" : "s") to \(listed(Array(names))) now \(one ? "stands" : "stand") for nothing and \(one ? "stays" : "stay")"
+                           + " — \(program) query '\(query)' finds \(one ? "it" : "them"), and \(Keyword.delete.rawValue) \(ShapeName.idMark)<id> takes \(one ? "it" : "one")")
+    }
+
     /// A deleted connection's end, as a row names it: a stand-in by what it stands for, the shape the
     /// edge was written to. By its title; with none, by the id the statement wrote (`written`, with `id` the shape's), else
-    /// by where it is. `said` is the same for a message.
+    /// by what a stand-in calls the shape it stood for, now gone, else by where it is. `said` is the same for a message.
     private func end(_ id: ShapeID, in shapes: ShapeContext, written: [ShapeID: String]) -> (name: String, said: String, id: ShapeID?) {
         guard var record = shapes.shape(id) else { return ("a shape", quoted("a shape"), nil) }
         if standIn(at: id, in: shapes.document) != nil, let stoodFor = standsForShape(id, in: shapes.document) { record = stoodFor }
@@ -740,8 +886,39 @@ extension Drawing {
             return (title, sharedName(of: record) ?? quoted(title), mark == nil ? nil : record.id)
         }
         if let mark { return (mark, mark, record.id) }
-        let place = Drawing.location(of: record, in: shapes)
+        let place = standIns?.calls(record) ?? Drawing.location(of: record, in: shapes)
         return (place, quoted(place), nil)
+    }
+
+    /// What the words the statement rewrote (`text:`, a subboard's `description:`) said that the new ones don't, both read as a
+    /// person reads them, or nil when nothing is gone (`TextDropped`).
+    private func droppedWords(of item: ShapeItem, from before: AnyShapeRecord, to after: AnyShapeRecord) -> [String]? {
+        let vocabulary = vocabularies[item.kind] ?? KindVocabulary(item.kind, in: registry)
+        var gone: [String] = []
+        for key in item.shape.attributes.map(\.key) {
+            guard let plain = vocabulary.plain(of: key), let was = before.propertiesJSON?[key]?.stringValue else { continue }
+            gone += TextDropped.dropped(from: plain(was), to: plain(after.propertiesJSON?[key]?.stringValue ?? ""))
+        }
+        return gone.isEmpty ? nil : gone
+    }
+
+    /// What a row says of a deleted arrow beyond its ends' names: the row each end was bound to, and the arrow's attributes as it had
+    /// them (its channel), as a connected arrow's row says them.
+    private func said(_ arrow: AnyShapeRecord, from: ShapeID, to: ShapeID, on row: inout DrawChange, in document: CanvasDocument) {
+        let parts = edging?.parts(arrow, registry) ?? (from: nil, to: nil)
+        row.fromRow = rowName(parts.from, at: from, in: document)
+        row.toRow = rowName(parts.to, at: to, in: document)
+        let properties = arrow.propertiesJSON ?? [:]
+        for key in edging?.attributes ?? [] {
+            if let value = properties[key], value != .null { row.attributes[key] = value }
+        }
+    }
+
+    /// The name of the row of the shape at an end of an arrow that the arrow is bound to, as a script writes it after the shape
+    /// (`registry.parts(of:)`): of what a stand-in stands for, where an end is one. Nil for an end that is a whole shape.
+    func rowName(_ part: PartID?, at end: ShapeID, in document: CanvasDocument) -> String? {
+        guard let part, let record = standsForShape(end, in: document) ?? document[end] ?? editor.file.record(end) else { return nil }
+        return registry.parts(of: record)?.first { $0.id == part }?.name
     }
 
     /// A side an edge names that faces away from the other end: the line still leaves (or arrives

@@ -10,12 +10,14 @@ struct DrawParams: SchemaDefined {
             .description("What to draw: one statement a line (a shape, an edge, a delete, a group or a style), in quotes for the shell.")
         Property("dryRun", \.dryRun).description("Work everything out and say what would happen, changing nothing.")
         Property("reveal", \.reveal).description("Then ease the view to what was drawn.")
+        Property("brief", \.brief).description("Say only the count of each change, and the rows to look at: what came back unchanged, what a shape still needs, what a rewrite dropped.")
         Property("drawing", \.drawing).keywords(["x-value-name": "name"])
             .description("Join a drawing: every shape the script names is kept in the drawing's record, with what it now is, so a later query says what changed since.")
     }
     var script = ""
     var dryRun = false
     var reveal = false
+    var brief = false
     var drawing: String?
 }
 
@@ -36,8 +38,10 @@ struct RehearseParams: SchemaDefined {
     static let properties = Properties<RehearseParams>(title: "rehearse") {
         Property("scripts", \.scripts).required().keywords(["x-stdin": true, "x-value-name": "scripts", "x-timeout": 120])
             .description("The scripts to draw in turn: a JSON list of strings, each a script as `draw` takes it.")
+        Property("brief", \.brief).description("Say each script's counts and rows to look at, as `draw --brief`.")
     }
     var scripts = ""
+    var brief = false
 }
 
 struct MeasureParams: SchemaDefined {

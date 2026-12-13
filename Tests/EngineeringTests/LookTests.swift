@@ -36,6 +36,27 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
 }
 
 @MainActor let lookTests = Suite("The kit's looks", [
+    test("at 32% a table, an enum (in purple) and an API each have their name written on a plate above them, light and dark; at 15% a bar with no words") {
+        let h = try kitHarness()
+        _ = h.add(DatabaseTable(frame: CGRect(x: 100, y: 100, width: 260, height: 0), columns: [ColumnGrammar.read("id uuid pk")!]), titled: "orders")
+        _ = h.add(DatabaseEnum(frame: CGRect(x: 400, y: 100, width: 160, height: 68), values: [EnumValue(text: "pending"), EnumValue(text: "paid")]), titled: "order_status")
+        _ = h.add(API(frame: CGRect(x: 100, y: 400, width: 400, height: 100), endpoints: [EndpointGrammar.read("GET /orders")!]), titled: "Shop API")
+        h.editor.viewportDidResize(to: CGSize(width: 400, height: 300))
+        h.editor.camera = Camera(origin: .zero, zoom: 0.32)
+        expect(h.editor.drawsSkeletons)
+        for dark in [false, true] {
+            let rep = render(h.editor, size: CGSize(width: 400, height: 300), dark: dark)
+            // The plate: 14 tall, 1.5 above the card's top (the card at 32 for the table and 128 for the enum and the API), its padding
+            // 5 and its words white; the words are in the plate, nowhere past its padding (so not the canvas's).
+            for (name, rect) in [("orders", CGRect(x: 38, y: 19, width: 24, height: 9)), ("order_status", CGRect(x: 134, y: 19, width: 40, height: 9)),
+                                 ("Shop API", CGRect(x: 38, y: 115, width: 30, height: 9))] {
+                expect(some(rep, in: rect) { $0[0] > 200 && $0[1] > 200 }, "\(dark ? "dark" : "light"): \(name)'s words on its plate")
+            }
+        }
+        h.editor.camera = Camera(origin: .zero, zoom: 0.15)
+        let far = render(h.editor, size: CGSize(width: 400, height: 300))
+        expect(!some(far, in: CGRect(x: 17, y: 10, width: 11, height: 3)) { $0[0] > 200 }, "15%: a bar, no words")
+    },
     test("a selected table, enum or API is resized by its corners alone: no handle at a side's middle, where a row's key ends (UX walk 3 tables-3)") {
         let (h, table, values) = try board()
         for id in [table, values] {
@@ -79,12 +100,12 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         expectClose(widths[0], widths[1], within: 1e-6)
         expect(widths[0] > frame.width, "wider: \(widths[0]) from \(frame.width)")
     },
-    test("a database's table with a tab over its top-left keeps its bar over its own table, not past its right edge, or, where too little is left past the tab, at its own top edge with the tab given way up off the database's; far out (UX walk 3 structure-3, review U9-E1, UX walk 5 structure-3)") {
+    test("a database's table with a tab over its top-left keeps its bar over its own table from its left edge, not past its right edge, at every width, the tab given way up off the database's; far out (UX walk 3 structure-3, review U9-E1, UX walk 5 structure-3)") {
         let h = try kitHarness()
         h.editor.viewportDidResize(to: CGSize(width: 600, height: 400))
         let shop = h.add(Database(frame: CGRect(x: 50, y: 100, width: 900, height: 400)), titled: "shop")
         let column = [Column(name: "id", type: TypeRef("uuid"), primaryKey: true)]
-        // 420 wide: past the tab, about 60 of its 126 points are left (more than half the bar, less than all of it); the next 60 over.
+        // 420 wide, and the next table 60 over.
         let wide = h.add(DatabaseTable(frame: CGRect(x: 70, y: 160, width: 420, height: 120), columns: column), titled: "orders")
         let beside = h.add(DatabaseTable(frame: CGRect(x: 550, y: 160, width: 300, height: 120), columns: column), titled: "customers")
         h.editor.put([wide, beside], in: shop)
@@ -99,14 +120,13 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         let (first, second) = (try view(wide), try view(beside))
         let rep = render(h.editor)
         let above = Int(first.minY) - 5
-        expect(bar(rep, Int(first.maxX) - 20..<Int(first.maxX) - 2, y: above), "its bar, over its own table, to its right edge")
+        expect(bar(rep, Int(first.minX) + 3..<Int(first.minX) + 30, y: above), "its bar, over its own table, from its left edge")
         expect(!bar(rep, Int(first.maxX) + 2..<Int(second.minX) - 2, y: above), "none in the gap: it stops at its table's edge, never over the next table's bar")
         expect(bar(rep, Int(second.minX) + 4..<Int(second.minX) + 40, y: above), "the next table's own bar")
         @MainActor func shopTab() throws -> CGRect { try require(h.editor.adornmentFrames(of: shop).first { $0.label.text == "shop" }?.rect, "the database's tab") }
-        let onEdge = try shopTab()
-        expect(onEdge.minY < 100 && onEdge.maxY > 100, "a bar that starts past the tab leaves it on the database's edge: \(onEdge)")
-        // 150 wide (45 points): too little past the tab, so the bar is at its own top edge, from its left, as every other bar is, and
-        // the tab gives way, up off the database's edge, clear of it.
+        let given = try shopTab()
+        expect(given.midY < 100 && given.maxY <= 160 - (6.5 + 7.2 + 4) / 0.3 + 0.5, "the tab given way, up off the database's edge, clear of the bars: \(given)")
+        // 150 wide (45 points): the bar is at its own top edge, from its left, as every other bar is, and the tab clear of it.
         h.editor.transact { $0.update(wide, as: DatabaseTable.self) { $0.props.frame.size.width = 150 } }
         let narrow = render(h.editor)
         let table = try view(wide)

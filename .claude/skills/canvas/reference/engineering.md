@@ -2,18 +2,18 @@
 <!-- setup: take-out-endpoint -->
 # Tables, enums, databases and APIs
 
-The engineering kit draws a database's tables and a REST API the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`); an **enum** is a card of values, a line each; a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
+The engineering kit draws a database's tables and a REST API the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`); an **enum** is a card of values, a line each; a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server if it has one. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
 
 ## A table and its columns
 
-`columns:` takes the columns as lines in quotes, one a column, `\n` between them, each `name type [null] [unique] [default …] [pk] [→ table.column]`: its name, its type as SQL writes it, then any of `null` (it may be null; a `?` after the type says it too), `unique`, `default` and the word after it, `pk` (part of the primary key), and a key, `→` (or `->`) and the column it references (below), in any order. Words a line can't place stay in the column as written, shown plain. A type of several words is written as SQL writes it (`timestamp with time zone`, `character varying(255)`, `double precision`), and so is a default that casts to one (`''::character varying`); a name, an enum's name or a default of several words otherwise goes in double quotes (`\"order date\"`, written `\"` inside the quoted lines), a quote in it doubled. A new table drawn with no `columns:` has one, `id uuid pk`.
+`columns:` takes the columns as lines in quotes, one a column, `\n` between them, each `name type [null] [unique] [default …] [pk] [→ table.column]`: its name, its type as SQL writes it, then any of `null` (it may be null; a `?` after the type says it too), `unique`, `default` and the word after it, `pk` (part of the primary key), and a key, `→` (or `->`) and the column it references (below), in any order. Words a line can't place stay in the column as written, shown plain, and come back as a warning; a table's rule among the lines (`unique (a, b)`, `check (…)`, `primary key (…)`) is no column and isn't kept. A type of several words is written as SQL writes it (`timestamp with time zone`, `character varying(255)`, `double precision`), and so is a default that casts to one (`''::character varying`); a name, an enum's name or a default of several words otherwise goes in double quotes (`\"order date\"`, written `\"` inside the quoted lines), a quote in it doubled. A new table drawn with no `columns:` has one, `id uuid pk`.
 
 ```draw
 table "customers" columns: "id uuid pk\nemail text unique\nname text\ncreated_at timestamp with time zone default now()\n\"display name\" character varying(255) default ''::character varying"
 table "orders" right of "customers" columns: "id uuid pk\ncustomer_id uuid\nplaced_at timestamptz?"
 ```
 
-A statement joins its lines onto the table's columns by name: a column it names takes what its line says, one it leaves out stays, and a new name goes after the column the statement writes before it (last, when it writes none before it). So a script names only what it changes, and run again it changes nothing.
+A statement joins its lines onto the table's columns by name: a column it names takes what its line says, one it leaves out stays, and a new name goes after the column the statement writes before it, else before the first column it has that the statement writes after it (last, when it names none). A column it has keeps its place whatever order the statement names it in. So a script names only what it changes, and run again it changes nothing.
 
 ```draw
 table "orders" columns: "placed_at timestamptz null\ntotal_cents int"
@@ -29,14 +29,19 @@ The table is as wide as its lines read whole (an enum as its values do), at most
 
 A table, enum or API that gains rows makes room below it: in the same step, what's under it in its database (or on the board) that its new bottom comes within the room a row and the title pill of what's below need (a few dozen world units, enough at 50% zoom and up) moves down as far as it grew, keeping its gap, and further where that gap was less than that room, and pushes what's under that; a shape the same script places against it (`below "orders" (gap: 20)`) is placed from its grown bottom and keeps the gap the script gave; a database the push takes past its bottom grows. The report lists what moved, `"moved": [{"kind", "title", "id", "at", "down"}]`, only when something did. A locked shape stops it, and nothing moves up when rows go: lay out what it can't by hand. A document applied with `canvas apply` makes no room: its plan places every shape.
 
-A person can paste SQL into the app (⌘V of `CREATE TABLE …` with the kit on), and it lands as these statements would, joined by name the same way; that's the person's way in, and `canvas draw` stays yours.
-
 ## Keys
 
 A key is an arrow from a column to the column it references, bound to both rows, on the `foreign-key` channel. Draw it as an edge between rows, each named with a dot outside the quotes: the column that holds the key first.
 
 ```draw
 edge "orders".customer_id -> "customers".id
+```
+
+A column that holds another table's id without being a key to it is the same edge on `channel: none`:
+
+```draw
+table "orders" columns: "referrer_id uuid"
+edge "orders".referrer_id -> "customers".id channel: none
 ```
 
 A column's line can say its key itself: `→ customers.id` draws the same edge, on the statement's line, and the column keeps no words of it. Only the line's first `→` is its key. A table's or column's name with a space, a dot or a quote is quoted in a key's target (`"order items".id`, `customers."first name"`). `→ customers` alone is its primary key, for a table already drawn (one the same script draws needs the column named). Writing the edge as well is the same key, drawn once; a line without `→` leaves the column's key alone; a line whose `→` goes elsewhere than the column's key re-aims it (the old key goes, the new one is drawn: a column has the one key its line says; an `edge` you write yourself stays).
@@ -52,7 +57,7 @@ The channel is the one the columns take, so `channel: foreign-key` can be writte
 edge "orders".custmer_id -> "customers".id
 ```
 
-**A key to a table on another board** goes through a reference to that table, as any edge to a shape on another board does: the run puts the reference beside the column's table (or uses the one the board has for that table there), and the arrow names the column on the reference, so the key is read as the column's (`:edge-to`, the column's line `→ customers.id`, deleting customers.id deleting it). Name the far row as a near one is named, `edge "statements".customer_id -> "customers".id`, and a line's `→ customers.id` the same way. Drawn again it is `unchanged`, and `delete edge` with its rows finds it through the reference. Moving a table to another board keeps its keys the same way.
+**A key to a table on another board** goes through a reference to that table, as any edge to a shape on another board does: the run puts the reference beside the column's table (or uses the one the board has for that table there), and the arrow names the column on the reference, so the key is read as the column's (`:edge-to`, the column's line `→ customers.id`, deleting customers.id deleting it, or warning that it stays). Name the far row as a near one is named, `edge "statements".customer_id -> "customers".id`, and a line's `→ customers.id` the same way. Drawn again it is `unchanged`, and `delete edge` with its rows finds it through the reference. Moving a table to another board keeps its keys the same way.
 
 `delete edge` takes keys between two tables: named whole, every one between them; with a row at an end, only those bound to it there, so of two keys from orders to customers one goes and the other stays. None there is `nothing_to_delete`.
 
@@ -60,7 +65,7 @@ edge "orders".custmer_id -> "customers".id
 delete edge "orders".shipping_id -> "customers".id
 ```
 
-Deleting a table deletes its keys, either way; deleting a column deletes the keys at it. `delete "orders".placed_at` takes the column out:
+Deleting a table deletes its keys, either way; deleting a column deletes the keys at it; one the script writes again on a later line is a new column there. `delete "orders".placed_at` takes the column out:
 
 ```draw
 delete "orders".placed_at
@@ -68,11 +73,11 @@ delete "orders".placed_at
 
 ## An enum
 
-`values:` takes the values as lines, one a value, joined onto what the enum holds by text, a new one after the value written before it. A column whose type is an enum's title shows it in a pill.
+`values:` takes the values as lines, one a value, joined onto what the enum holds by text, a new one after the value written before it, else before the first the enum has that is written after it. A column whose type is an enum's title shows it in a pill, whichever is drawn first, in this script or a later one.
 
 ```draw
-enum-type "order_status" below "orders" values: "pending\npaid\nrefunded\nvoid"
 table "orders" columns: "status order_status"
+enum-type "order_status" below "orders" values: "pending\npaid\nrefunded\nvoid"
 ```
 
 A value is taken out as a column is, `delete` and the enum's title, a dot and the value:
@@ -83,7 +88,7 @@ delete "order_status".void
 
 ## Tables in a database
 
-A database holds shapes as a frame does: draw it first, with room (`size:`), then put tables in it with `in`, in a script after the one that draws it.
+A database holds shapes as a frame does: give it room (`size:`), then put tables in it with `in`, in the script that draws it or a later one.
 
 ```draw
 database "shop" below "order_status" (gap: wide) size: 900x400
@@ -96,15 +101,15 @@ table "line_items" in "shop" right of "products" columns: "id uuid pk\nproduct_i
 
 ## An API
 
-`server:` is an API's first line: where it's served and how a client signs in, `host[/path] [bearer | basic | apikey NAME | oauth2]`. `endpoints:` takes its rows as lines, one a row: an endpoint `METHOD /path/{param} [(Body)] [→ [status] [Response]]`, each bracketed part left out as you like, or a path alone, a header that groups the endpoints under it (the app draws them indented, their paths written after the header's, so renaming `/orders` is one edit there). Write every endpoint's path whole: each goes under the longest header it starts with, else at the top. A statement joins its endpoints onto the API's by method and whole path, so it names only what it changes, the rows it leaves out stay, and run again it changes nothing; what only an endpoint's card says (its name, summary, more responses) stays when a line restates it.
+`server:`, when it's known, is an API's first line: where it's served and how a client signs in, `host[/path] [bearer | basic | apikey NAME | oauth2]`. `endpoints:` takes its rows as lines, one a row: an endpoint `METHOD /path/{param} [(Body)] [→ [status] [Response]]`, each bracketed part left out as you like (a response is one word: a type of several words is quoted, `→ "Order Item"`, and words nothing reads come back as a warning), or a path alone, a header that groups the endpoints under it (the app draws them indented, their paths written after the header's, so renaming `/orders` is one edit there). Write every endpoint's path whole: each goes under the longest header it starts with, else at the top, in its group as a column goes in its table. A statement joins its endpoints onto the API's by method and whole path, so it names only what it changes, the rows it leaves out stay, and run again it changes nothing; what only an endpoint's card says (its name, summary, more responses) stays when a line restates it.
 
 ```draw
 sticky-note "NewRefund" below "shop" (gap: wide) schema: "{\"type\": \"object\", \"properties\": {\"amount_cents\": {\"type\": \"number\"}}}"
 sticky-note "Refund" right of "NewRefund" schema: "{\"type\": \"object\", \"properties\": {\"id\": {\"type\": \"string\"}}}"
-api "orders API" below "NewRefund" (gap: wide) server: "api.shop.dev/v1 bearer" endpoints: "/orders\nGET /orders/{id} → Refund\nPOST /orders/{id}/refunds (NewRefund) → 201 Refund\nGET /health"
+api "orders API" below "NewRefund" (gap: wide) server: "api.shop.dev/v1 bearer" endpoints: "/orders\nGET /orders/{id} → Refund\nPOST /orders/{id}/refunds (NewRefund) → 201 Refund\nPOST /orders (customer_id, total) → 201 order\nGET /health"
 ```
 
-A body or a response names a type, a note with a `schema:`, by its title: it's drawn as that type's pill, never an arrow, and a name no type has stays words, in a dashed pill, until one does. JSON items take the card's fields too, a header as `{"header": "/orders"}`, and a new row's `id` if you give it one (else it gets its own; a query's `endpoints` say each row's):
+A body is a type (a note with a `schema:`) by its title, or the fields themselves; a response, a type's title or a word. A type is drawn as its pill, never an arrow; fields, and a name no type has yet, are words in a dashed pill. JSON items take the card's fields too, a header as `{"header": "/orders"}`, and a new row's `id` if you give it one (else it gets its own; a query's `endpoints` say each row's):
 
 ```draw
 api "orders API" endpoints: [{"header": "/customers"}, {"method": "GET", "path": "/customers/{id}/orders", "name": "listCustomerOrders", "id": "E1C4A7B2-3D5F-4A8E-9B6C-0F2D4E6A8C1B", "responses": [{"status": "200", "type": "Refund"}]}]
@@ -123,7 +128,13 @@ api "Stripe API" below "orders API" (gap: wide) endpoints: "POST /v1/refunds"
 edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds" channel: calls
 ```
 
-Only endpoints start writes and reads, and only tables take them (an enum, a database, a note or a subboard takes none); anything with arrows of its own (a note, a frame, a subboard) may call an endpoint, and an endpoint calls one; a call ends at an endpoint's row, never at a subboard, note or frame as a whole. A path prefix's header is no endpoint, takes none of them, and an edge naming one is refused (`cannot_connect`). An endpoint on another board is reached through a reference for that endpoint itself, beside the API, as a key's table is: drawn on its own, below the API or level with the row, where its line crosses nothing. Drawn again, the same rows on the same channel are `unchanged`; the same rows on another channel are another arrow.
+Only endpoints start writes and reads, and only tables take them (an enum, a database, a note or a subboard takes none); anything with arrows of its own (a note, a frame, a subboard) may call an endpoint, and an endpoint calls one, of its own API too; a call ends at an endpoint's row, never at a subboard, note or frame as a whole. A path prefix's header is no endpoint, takes none of them, and an edge naming one is refused (`cannot_connect`). An endpoint on another board is reached through a reference for that endpoint itself, beside the API, as a key's table is: drawn on its own, below the API or level with the row, where its line crosses nothing. Drawn again, the same rows on the same channel are `unchanged`; the same rows on another channel are another arrow:
+
+```draw
+edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: reads
+```
+
+On a row, `from:` and `to:` say which side its shape's reference goes on (the line leaves the row by the side facing the other end), with `channel:` or without: `edge "orders API"."GET /health" -> "refunds" channel: reads from: right via: reference`.
 
 ## Retiring and changing
 
@@ -139,7 +150,7 @@ An endpoint is taken out of its API with `delete`, the API's title, a dot and th
 delete "orders API"."GET /health"
 ```
 
-What a person does in the app reads back the same way: New Version marks an API `deprecated` and puts a copy beside it (on the side facing what its copied arrows reach, or below, never on its far side) titled with its version bumped (`orders API v2`), its server's `/v1` now `/v2`, the same rows, and the arrows its rows start; Group by Prefix puts the endpoints under a header for each first path segment two or more share; and one endpoint taken out of an API is an `endpoint` of its own, its card drawn open, its arrows still bound to its row, which is named as an API's row is (`"createRefund"."POST /orders/{id}/refunds"`). It is read as the row it was: `:route` finds it (the `endpoint` itself, not an API), an arrow's `row` at it names it, and `--ask` is told it as an API of one route. No statement draws an `endpoint`, and none puts one back: writing its row into an API's `endpoints:` makes a second endpoint of that route, the arrows staying on the one of its own. Only a person puts it back, by dragging its chip onto the API, or cutting it and pasting it there.
+What a person does in the app reads back the same way: New Version marks an API `deprecated` and puts a copy beside it (on the side facing what its copied arrows reach, or below, never on its far side) titled with its version bumped (`orders API v2`), its server's `/v1` now `/v2`, the same rows, and the arrows its rows start; Group by Prefix puts the endpoints under a header for each first path segment two or more share; and one endpoint taken out of an API is an `endpoint` of its own, its card drawn open, its arrows still bound to its row, which is named as an API's row is (`"createRefund"."POST /orders/{id}/refunds"`). It is read as the row it was: `:route` finds it (the `endpoint` itself, not an API), and an arrow's `row` at it names it. No statement draws or puts one back: writing its row into an API's `endpoints:` makes a second endpoint of that route, the arrows staying on the one of its own.
 
 ## A note that mentions a row
 
@@ -169,7 +180,7 @@ sticky-note:edge-to("stripeHook", mention)
 
 ## Asking
 
-The tables in a database, and how many tables there are:
+The tables in a database, and the tables no endpoint writes to:
 
 ```query
 /* matches: "products", "line_items" */
@@ -177,8 +188,8 @@ The tables in a database, and how many tables there are:
 ```
 
 ```query
-/* count: 5 */
-table
+/* matches: "customers", "orders", "products", "line_items" */
+table:not(:edge-from(*, writes))
 ```
 
 Its keys are arrows on `foreign-key`: the tables a table's keys go to, and every key:

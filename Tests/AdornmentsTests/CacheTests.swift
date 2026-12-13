@@ -151,6 +151,6 @@ final class DisplayCounter: CanvasEditorDelegate {
         let expected = Set(frames.filter { AdornmentLayout.reach(ofClosed: $0.value, scale: 1).touches(wholeView) }.keys)
         expectEqual(Set(calls.counts.keys), expected)
         expect(expected.isSubset(of: Set(frames.filter { $0.value.touches(area) }.keys)), "all of them in the area")
-        expect(expected.count < 30, "about 20 of 1,000, the row and the corner reaching 200 points left and 6 right of a shape: \(expected.count)")
+        expect(expected.count < 40, "about 30 of 1,000, the row and the corner reaching 200 points left and 200 right of a shape: \(expected.count)")
     },
 ])

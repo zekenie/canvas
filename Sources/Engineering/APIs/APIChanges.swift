@@ -219,7 +219,7 @@ extension CanvasEditor {
                 for arrow in plan.arrows { transaction.insert(arrow) }
             }
             guard transaction.refusedShapes.isEmpty else { throw Transaction.Refused(Set(apis)) }
-            if case .refused(let container) = transaction.settle(plans.map(\.copy.id)) { throw Transaction.Refused([container]) }
+            if case .refused(let shapes) = transaction.settle(plans.map(\.copy.id)) { throw Transaction.Refused(shapes) }
             return plans.map(\.copy.id)
         }
         guard let made else { return [] }

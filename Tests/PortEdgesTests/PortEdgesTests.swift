@@ -183,7 +183,53 @@ import TestKit
         expectEqual(edgeRows(result).map { $0["did"] }, ["reconnected"])
         expectEqual(links(in: editor), ["B -> A on wire both heads"])
     },
+    test("another channel written is another arrow of the pair, in two runs or one; each is unchanged written again, a bare edge is ambiguous, and delete edge takes one by its channel") {
+        let editor = try edgesEditor(more: [tilePipes])
+        _ = try drawn(board, on: editor)
+        _ = try drawn(#"edge "A" -> "B" channel: wire"#, on: editor)
+        let second = try drawn(#"edge "A" -> "B" channel: pipe"#, on: editor)
+        expectEqual(edgeRows(second).map { $0["did"] }, ["connected"])
+        expectEqual(links(in: editor), ["A -> B on wire", "A -> B on pipe"])
+        let both = #"""
+            edge "A" -> "B" channel: pipe
+            edge "A" -> "B" channel: wire
+            """#
+        expectEqual(edgeRows(try drawn(both, on: editor)).map { $0["did"] }, ["unchanged", "unchanged"])
+        let bare = try refused(#"edge "A" -> "B""#, on: editor)
+        expectEqual(bare["reason"], "ambiguous_edge")
+        expect(bare["hint"]?.stringValue?.contains("channel:") == true, "\(bare)")
+        // A channel on an arrow that has one is still the same arrow, and none is not another one.
+        expectEqual(try refused(#"edge "A" -> "B" channel: none"#, on: editor)["reason"], "ambiguous_edge")
+        expectEqual(try refused(#"delete edge "A" -> "B" channel: none"#, on: editor)["reason"], "nothing_to_delete", "neither is plain")
+        _ = try drawn(#"delete edge "A" -> "B" channel: pipe"#, on: editor)
+        expectEqual(links(in: editor), ["A -> B on wire"])
+        expectEqual(try refused(#"edge "A" -> "B" channel: none"#, on: editor)["reason"], "invalid_value", "one arrow again: its channel stays")
+        let together = try edgesEditor(more: [tilePipes])
+        _ = try drawn(board, on: together)
+        let one = try drawn(both, on: together)
+        expectEqual(edgeRows(one).map { $0["did"] }, ["connected", "connected"], "two lines of one run: not written twice")
+        expectEqual(Set(links(in: together)), ["A -> B on wire", "A -> B on pipe"])
+        let twice = try refused("edge \"A\" -> \"B\" channel: wire\nedge \"A\" -> \"B\" channel: wire", on: together)
+        expectEqual(twice["reason"], "duplicate", "the same channel twice in one run is still the same edge")
+    },
+    test("a plain arrow and an arrow on a channel are one edge of the pair: a channel written over a plain one, and none over a channel, are refused") {
+        let editor = try edgesEditor(more: [tilePipes])
+        _ = try drawn(board, on: editor)
+        _ = try drawn(#"edge "A" -> "B" channel: none"#, on: editor)
+        let over = try refused(#"edge "A" -> "B" channel: pipe"#, on: editor)
+        expectEqual(over["reason"], "invalid_value")
+        expectEqual(over["message"], #"the edge from "A" to "B" is plain, on no channel, not on pipe"#)
+        expectEqual(links(in: editor), ["A -> B"])
+        expectEqual(try refused(#"delete edge "A" -> "B" channel: pipe"#, on: editor)["reason"], "nothing_to_delete")
+        _ = try drawn(#"delete edge "A" -> "B" channel: none"#, on: editor)
+        expectEqual(links(in: editor), [], "none names the plain one")
+    },
 ])
+
+/// Tiles with ports on the pipe as well as the wire: two channels a pair of tiles share.
+private let tilePipes = Contributor(id: "tile-pipes") { registrar in
+    registrar.ports(Tile.self, on: Pipe.self)
+}
 
 @MainActor let edgesPointTests = Suite("What PortEdgesPlugin tells canvas draw", [
     test("canvas kinds lists the channels an edge may leave each kind by, side by side") {

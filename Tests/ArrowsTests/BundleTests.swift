@@ -158,6 +158,14 @@ import TestKit
         let (outer, inner) = reach1 > reach2 ? (g1, g2) : (g2, g1)
         expect(outer.start.y < inner.start.y, "the outer loop's top end above the inner's: \(outer.start), \(inner.start)")
         expect(outer.end.y > inner.end.y, "and its bottom end below: \(outer.end), \(inner.end)")
+        // Neither bows in toward the shapes: the inner runs as one alone does, the bend still measured from where it is.
+        answers.answers[c1] = nil
+        answers.answers[c2] = nil
+        b.h.editor.connectionBundlesDidChange([c1, c2])
+        let alone = try b.geometry(c1)
+        expectClose(inner.middle.x, alone.middle.x, within: 1)
+        expectClose(outer.middle.x, alone.middle.x + 30, within: 1)
+        for line in [outer, inner] { expectClose((line.middle - line.bendOrigin).dot(line.bendAxis), 0, within: 1e-6) }
     },
     test("an arrow bound to shapes as wholes keeps no slot's bow when a move makes its ends precise (review R39)") {
         let answers = BundleAnswers()
@@ -281,7 +289,7 @@ import TestKit
         let plain = try ids.map { try b.geometry($0) }
         expect(plain.allSatisfy { abs($0.inward(at: .end).y) < 1e-6 }, "unfanned, every one comes in level")
         let middles = try ids.map { try require(b.h.editor.arrowLabelFrame(of: $0)) }
-        for (index, id) in ids.enumerated() { answers.answers[id] = ConnectionBundle(fans: [.init(end: .end, index: index, count: 3)]) }
+        for (index, id) in ids.enumerated() { answers.answers[id] = ConnectionBundle(fans: [.init(end: .end, index: index, count: 3, column: index)]) }
         b.h.editor.connectionBundlesDidChange(Set(ids))
         let fanned = try ids.map { try b.geometry($0) }
         // Marked, each comes in level where its mark is (UX walk 3 tables-2: a fan tilted the bars), and its curve leaves its stub
@@ -312,6 +320,77 @@ import TestKit
             expect(label.midX < middles[index].midX - 20, "slid toward its start: \(label) from \(middles[index])")
         }
     },
+    test("marked ends sharing a row's side keep their bars short of the next line, and a fan that turns past its column leaves level past the others' marks") {
+        let answers = BundleAnswers()
+        let b = try bundleBoard(answers, looks: true)
+        let ids = (0..<3).map { b.h.add(Arrow(start: b.end(b.left, $0), end: b.end(b.right, 1))) }
+        for (index, id) in ids.enumerated() { answers.answers[id] = ConnectionBundle(fans: [.init(end: .end, index: index, count: 3, column: index)]) }
+        b.h.editor.connectionBundlesDidChange(Set(ids))
+        let geometries = try ids.map { try b.geometry($0) }
+        let ends = geometries.map(\.end.y), part = try require(b.h.editor.shapeContext.geometry(of: b.right)?.parts.frame(b.rightRows[1].id)?.rect)
+        let step = ends[1] - ends[0]
+        for geometry in geometries {
+            // A stroke and a point and a half short of the next line, and never under 4 (this board's rows are 20 tall).
+            expectClose(geometry.markHalf.end, max(4, step - 3.5), within: 1e-6)
+            expect(geometry.markHalf.end < 9, "shorter than the full bar in a row this short")
+        }
+        expect(ends.allSatisfy { $0 > part.minY && $0 < part.maxY }, "inside the row: \(ends) in \(part)")
+        // Four ends in two kinds of mark share two places: the ones of a kind turn after the last column, level past both marks.
+        let shared = (0..<2).map { b.h.add(Arrow(start: b.end(b.left, $0), end: b.end(b.right, 1))) }
+        for (index, id) in shared.enumerated() { answers.answers[id] = ConnectionBundle(fans: [.init(end: .end, index: index, count: 2, column: index, turn: 1)]) }
+        b.h.editor.connectionBundlesDidChange(Set(shared))
+        let first = try b.geometry(shared[0])
+        guard case .level(let cubic, _, _) = first.path else { return expect(false, "level: \(first.path)") }
+        expectClose(first.end.x - cubic.end.x, 36 + 30, within: 1e-6)
+    },
+    test("a loop between two rows of one shape runs out of its side and back: the whole body right of it, its pill in the start row's band and off the turn and the head; with no words it still bows past 24; the bend handle puts its middle where it is dragged") {
+        let answers = BundleAnswers()
+        let b = try bundleBoard(answers)
+        let side = LevelBoard.leftFrame.maxX
+        let plain = b.h.add(Arrow(start: b.end(b.left, 0), end: b.end(b.left, 1)))
+        let worded = b.h.add(Arrow(start: b.end(b.left, 0), end: b.end(b.left, 1), text: "words"))
+        answers.answers = [plain: ConnectionBundle(loop: .init()), worded: ConnectionBundle(loop: .init())]
+        b.h.editor.connectionBundlesDidChange([plain, worded])
+        let line = try b.geometry(plain).levelBody.map { $0.flattened() } ?? []
+        expect(line.dropFirst().dropLast().allSatisfy { $0.x >= side - 1e-6 }, "the body right of the side: \(line)")
+        expect((line.map(\.x).max() ?? 0) > side + 24, "a loop with no words bows more than 24 out: \(line.map(\.x).max() ?? 0)")
+        let geometry = try b.geometry(worded)
+        let body = try require(geometry.levelBody).flattened()
+        let pill = try require(b.h.editor.arrowLabelFrame(of: worded))
+        expect(pill.minX >= side, "the pill right of the side: \(pill)")
+        let row = try require(b.h.editor.shapeContext.geometry(of: b.left)?.parts.frame(b.leftRows[0].id)?.rect)
+        expect(pill.midY > row.minY && pill.midY < row.maxY, "in the start row's band (\(row.minY) to \(row.maxY)): \(pill)")
+        let turn = try require(body.max { $0.x < $1.x }), head = body.suffix(10)
+        expect(!pill.insetBy(dx: -2, dy: -2).contains(turn), "off the turn: \(pill) and \(turn)")
+        expect(head.allSatisfy { !pill.insetBy(dx: -2, dy: -2).contains($0) }, "off the head's last 10 points")
+        let (origin, axis) = (geometry.middle, geometry.bendAxis)
+        b.h.editor.selection = worded
+        b.h.press(at: b.h.view(origin))
+        b.h.drag(to: b.h.view(origin + axis * 20))
+        expect(try b.geometry(worded).middle.distance(to: origin + axis * 20) < 1, "under the pointer while dragged")
+        b.h.release()
+    },
+    test("a loop round another never touches it or its pill, and the label the person moved is still cleared") {
+        let answers = BundleAnswers()
+        let b = try bundleBoard(answers)
+        // Row 1 to row 2, and row 0 to row 2 round it; both come in at row 2, apart, the nearer one above.
+        let inner = b.h.add(Arrow(start: b.end(b.left, 1), end: b.end(b.left, 2), text: "inner"))
+        let outer = b.h.add(Arrow(start: b.end(b.left, 0), end: b.end(b.left, 2), text: "outer"))
+        answers.answers = [inner: ConnectionBundle(loop: .init(arriving: .init(end: .end, index: 0, count: 2))),
+                           outer: ConnectionBundle(loop: .init(around: [inner], arriving: .init(end: .end, index: 1, count: 2)))]
+        b.h.editor.connectionBundlesDidChange([inner, outer])
+        let inside = try require(b.geometry(inner).levelBody).flattened(), around = try require(b.geometry(outer).levelBody).flattened()
+        // Past where they come in at one row: the turns.
+        let gap = inside.filter { $0.x > LevelBoard.leftFrame.maxX + 20 }.map { p in around.map { $0.distance(to: p) }.min() ?? 0 }.min() ?? 0
+        expect(gap > 6, "the loops are clear of each other: \(gap)")
+        let pill = try require(b.h.editor.arrowLabelFrame(of: inner))
+        expect(around.allSatisfy { !pill.insetBy(dx: -2, dy: -2).contains($0) }, "the outer loop is clear of the inner one's pill: \(pill)")
+        // A label the person moved has no stack, and its loop is still drawn out past it.
+        b.h.editor.transact("Move label") { $0.update(inner, as: Arrow.self) { $0.props.labelPosition = 0.3 } }
+        let moved = try require(b.h.editor.arrowLabelFrame(of: inner)), movedBody = try require(b.geometry(inner).levelBody).flattened()
+        expect(moved.minX >= LevelBoard.leftFrame.maxX, "the moved label is outside the card too: \(moved)")
+        expect((movedBody.map(\.x).max() ?? 0) > moved.maxX, "its loop turns past the label: \(movedBody.map(\.x).max() ?? 0) and \(moved)")
+    },
     test("two keys fanned into one row, their marks staggered, never cross, whether their lines turn down or up to the other table (review U12-C2)") {
         for down in [false, true] {
             let answers = BundleAnswers()
@@ -319,12 +398,12 @@ import TestKit
             // Down: into L's row 0 from R's rows 1 and 2, below it; up: into R's row 2 from L's rows 0 and 1, above it.
             let ids = down ? [1, 2].map { b.h.add(Arrow(start: b.end(b.right, $0), end: b.end(b.left, 0))) }
                            : [0, 1].map { b.h.add(Arrow(start: b.end(b.left, $0), end: b.end(b.right, 2))) }
-            for (index, id) in ids.enumerated() { answers.answers[id] = ConnectionBundle(fans: [.init(end: .end, index: index, count: 2)]) }
+            for (index, id) in ids.enumerated() { answers.answers[id] = ConnectionBundle(fans: [.init(end: .end, index: index, count: 2, column: down ? 1 - index : index)]) }
             b.h.editor.connectionBundlesDidChange(Set(ids))
             let geometries = try ids.map { try b.geometry($0) }
             let offsets = geometries.map(\.markOffset.end)
             expectEqual(offsets.filter { $0 > 0 }.count, 1, "one of two stands its marks further out (\(down ? "down" : "up")): \(offsets)")
-            // The one whose line runs on past the other's is the longer: the upper going down, the lower going up.
+            // The column the row's side gives from the outside in: the upper going down is the longer, the lower going up.
             expect(down ? offsets[0] > 0 : offsets[1] > 0, "the longer stub is the one the other's line turns away from: \(offsets)")
             expectEqual(arrowCrossings(try require(geometries[0].levelBody), try require(geometries[1].levelBody)), 0, "their lines never cross (\(down ? "down" : "up"))")
         }
@@ -366,12 +445,32 @@ import TestKit
         expectClose(cubic.end.y, 200, within: 0.5)  // row 2's middle, a head's gap off its left side
         expect(cubic.end.x < 500 && cubic.end.x > 480, "off row 2's left side: \(cubic.end)")
     },
+    test("a line with a landing comes in at it, level and with no fan's angle, at a row or down a side; an end a person aimed stays where they put it") {
+        let answers = BundleAnswers()
+        let b = try bundleBoard(answers)
+        let note = b.h.add(Roster(CGRect(x: 500, y: 300, width: 200, height: 160), rows: []))
+        let ids = (0..<3).map { b.h.add(Arrow(start: b.end(b.left, $0), end: b.whole(b.right))) } + [b.h.add(Arrow(start: b.end(b.left, 2), end: b.whole(note)))]
+        let aimed = b.h.add(Arrow(start: b.end(b.left, 1), end: .bound(ArrowBinding(shapeID: b.right, normalizedAnchor: CGPoint(x: 0.5, y: 0.9), isPrecise: true, isExact: false))))
+        let was = try b.geometry(aimed)
+        let fans = [ConnectionBundle.Fan(end: .end, index: 0, count: 3)]
+        for (index, id) in ids.prefix(3).enumerated() { answers.answers[id] = ConnectionBundle(fans: fans, landings: [.end: .row(b.rightRows[index].id)]) }
+        answers.answers[ids[3]] = ConnectionBundle(fans: fans, landings: [.end: .down(30)])
+        answers.answers[aimed] = ConnectionBundle(landings: [.end: .row(b.rightRows[0].id)])
+        b.h.editor.connectionBundlesDidChange(Set(ids + [aimed]))
+        let lines = try ids.map { try b.geometry($0) }
+        let rows = try b.rightRows.map { try require(b.h.editor.shapeContext.geometry(of: b.right)?.parts.frame($0.id)?.rect.midY) }
+        for (line, y) in zip(lines, rows + [330]) {
+            expectClose(line.end.y, y, within: 1)
+            expect(abs(line.inward(at: .end).y) < 0.25, "level: \(line.inward(at: .end))")
+        }
+        expectEqual(try b.geometry(aimed).end, was.end, "where it was aimed")
+    },
     test("two keys fanned into a row too short to hold their bars a bar's height and a gap apart stand one's marks past the other's (UX walk 4 tables-2)") {
         let answers = BundleAnswers()
         let b = try bundleBoard(answers, looks: true)
         // R's row 1, 20 tall: short of the 24 two bars need (the kit's rows are 24: short too).
         let ids = (0..<2).map { b.h.add(Arrow(start: b.end(b.left, $0), end: b.end(b.right, 1))) }
-        for (index, id) in ids.enumerated() { answers.answers[id] = ConnectionBundle(fans: [.init(end: .end, index: index, count: 2)]) }
+        for (index, id) in ids.enumerated() { answers.answers[id] = ConnectionBundle(fans: [.init(end: .end, index: index, count: 2, column: index)]) }
         b.h.editor.connectionBundlesDidChange(Set(ids))
         let geometries = try ids.map { try b.geometry($0) }
         // Each in a half of the row, at its middle: 10 apart.

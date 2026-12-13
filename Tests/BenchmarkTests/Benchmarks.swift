@@ -161,6 +161,8 @@ enum Budget {
     /// A `canvas draw` of 20 notes on 10,000 shapes, each pushed along its row to the end: the
     /// command runs on the main actor, so it's time the window doesn't draw.
     static let draw20 = 150.0
+    /// Ten edges whose lines run over shapes, each tried through a reference: what `LinesOverShapes` and the landing of the references cost.
+    static let drawOver10 = 250.0
     /// An empty board's frame on Retina at 1200 × 800 (the background and the dot grid), the camera
     /// still, panning or pinching, at any zoom: a small part of a frame, where filling the grid's
     /// dots as ellipses took 3 to 7 ms. The thread's CPU time.
@@ -1360,23 +1362,31 @@ func camera(centering bounds: CGRect, at zoom: CGFloat, in size: CGSize) -> Came
                 "sticky-note \"Mine \(k)\" right of \"\(firstTitled[rows[k * rows.count / count]]!)\" text: \"Pushed along\""
             }
             let commands = registry.hostCommands
-            var result: JSON = [:], times: [Double] = []
-            for _ in 0..<measuredRuns(5) {
-                // The draw alone: it answers without suspending, so the clock reads nothing else.
-                let (drawn, time) = try awaitResult { () async throws -> (JSON, Double) in
-                    let clock = ContinuousClock(), start = clock.now
-                    let drawn = try await commands.run("draw", ["script": .string(lines.joined(separator: "\n")), "dryRun": true], editor)
-                    return (drawn, (clock.now - start).milliseconds)
+            /// What `script` answers, and the middle of a few runs of it: the thread's CPU, of the draw alone, which answers without suspending.
+            @MainActor func drawn(_ script: [String]) throws -> (answer: JSON, time: Double) {
+                var answer: JSON = [:], times: [Double] = []
+                for _ in 0..<measuredRuns(5) {
+                    times.append(try threadCPUTime {
+                        answer = try awaitResult { try await commands.run("draw", ["script": .string(script.joined(separator: "\n")), "dryRun": true], editor) }
+                    }.milliseconds)
                 }
-                result = drawn
-                times.append(time)
+                return (answer, times.sorted()[times.count / 2])
             }
-            let time = times.sorted()[times.count / 2]
+            let (result, time) = try drawn(lines)
             let pushes = (result["changes"]?.arrayValue ?? []).reduce(0) { $0 + ($1["pushedPast"]?.arrayValue?.count ?? 0) }
             expectEqual(result["changes"]?.arrayValue?.count, count)
             expect(pushes >= count, "every note is pushed: \(pushes)")
             report(String(format: "%6d shapes: a draw of %d notes, pushed %d times in all, %6.1f ms (budget %.0f)", size, count, pushes, time, Budget.draw20))
             if holdsToBudgets, size >= 10_000 { expect(time < Budget.draw20, "a draw of 20 notes on \(size) shapes took \(time) ms") }
+            // Edges long enough to ask what their lines run over, with notes between their ends: worked out for those alone, never
+            // for every arrow on the board.
+            let titles = Set(document.shapes.compactMap { registry.title(of: $0) })
+            let far = stride(from: 4, to: size, by: 10).filter { $0 % columns < columns - 4 && titles.contains("Title \($0)") && titles.contains("Title \($0 + 4)") }.prefix(10)
+            let edges = far.map { "edge \"Title \($0)\" -> \"Title \($0 + 4)\"" }
+            let (joined, over) = try drawn(edges)
+            expect((joined["changes"]?.arrayValue?.count ?? 0) >= edges.count)
+            report(String(format: "%6d shapes: a draw of %d edges over notes, %6.1f ms (budget %.0f)", size, edges.count, over, Budget.drawOver10))
+            if holdsToBudgets, size >= 10_000 { expect(over < Budget.drawOver10, "a draw of \(edges.count) edges over notes on \(size) shapes took \(over) ms") }
         }
     },
     test("the minimap draws a board a frame's worth at a time, and a drag redraws only what moved") {

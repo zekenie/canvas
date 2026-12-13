@@ -32,7 +32,7 @@ extension Transaction {
     /// finds them), else O(the level); nothing at all where nothing that makes room changed.
     @discardableResult
     public mutating func makeRoom() -> [ShapeID: CGPoint] {
-        let kinds = registry.roomMakingKinds
+        let kinds = roomMakingKinds
         guard makesRoom, !kinds.isEmpty, didChange else { return [:] }
         let grown = changes.changed.filter { id in
             guard !changes.moved.contains(id), !changes.added.contains(id), let record = document[id] else { return false }

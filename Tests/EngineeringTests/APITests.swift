@@ -80,8 +80,26 @@ extension KitBench {
         expectEqual(APIGroups.place("/orders/{id}/refunds", in: rows).index, 4, "the end of /orders's group")
         expectEqual(APIGroups.place("/ordersX", in: rows).index, 1, "by whole segments: none, so at the top, after the endpoints under no header")
         expectEqual(APIGroups.place("/orders", in: rows).path, "/")
+        let get = { (path: String) in (method: "GET", path: path) }
+        expectEqual(APIGroups.place("/orders/new", in: rows, after: get("/orders/{id}"), before: [get("/orders")]).index, 3, "after the one written before it")
+        expectEqual(APIGroups.place("/orders/new", in: rows, before: [get("/orders/{id}")]).index, 2, "written first: before the first held one it writes after it")
+        expectEqual(APIGroups.place("/orders/new", in: rows, before: [get("/customers/{id}/orders")]).index, 4, "none of them in its group: the end")
         expectEqual(APIGroups.members(of: 1, in: rows), 2)
         expect(APIGroups.isMember(2, in: rows) && !APIGroups.isMember(0, in: rows))
+    },
+    test("groups: a new header takes the endpoints it covers that no header as long does, each full path as it was; it goes among the headers as it's written, else after the group they came from") {
+        let rows = ["GET /orders/{id}", "GET /health", "POST /orders", "/v1", "GET /users", "GET /users/{id}", "/v1/teams", "GET /"].compactMap { EndpointGrammar.read($0) }
+        func adding(_ prefix: String, after: String? = nil, before: [String] = []) -> [APIRow] { APIGroups.adding(PathHeader(prefix: prefix), to: rows, after: after, before: before) }
+        func lines(_ rows: [APIRow]) -> [String] { rows.map(EndpointGrammar.print) }
+        func full(_ rows: [APIRow]) -> Set<String> { Set(rows.indices.filter { rows[$0].endpoint != nil }.map { APIGroups.fullName(of: $0, in: rows) }) }
+        let orders = adding("/orders")
+        expectEqual(lines(orders), ["GET /health", "/orders", "GET /{id}", "POST /", "/v1", "GET /users", "GET /users/{id}", "/v1/teams", "GET /"], "the endpoints under no header first, then its group")
+        expectEqual(lines(adding("/v1/users")), ["GET /orders/{id}", "GET /health", "POST /orders", "/v1", "/v1/users", "GET /", "GET /{id}", "/v1/teams", "GET /"], "out of a shorter header's group, after it")
+        for with in [orders, adding("/v1/users"), adding("/v1/users", after: "/v1/teams"), adding("/v2")] { expectEqual(full(with), full(rows), "every full path as it was") }
+        expectEqual(lines(adding("/")).suffix(5), lines(rows).suffix(5), "nothing out of a longer header's group")
+        expectEqual(lines(adding("/orders", after: "/v1")).firstIndex(of: "/orders"), 4, "after the header written before it")
+        expectEqual(lines(adding("/orders", before: ["/none", "/v1/teams"])).firstIndex(of: "/orders"), 4, "before the first held one written after it")
+        expectEqual(lines(adding("/v2")).last, "/v2", "covering none, and with none named: last")
     },
     test("every member of an API round-trips through a board; a body's type is a name a copy renames; its rows are its parts, an endpoint by its full name, standing alone") {
         let codec = BoardCodec(registry: try Registry(plugins: kitPlugins()))

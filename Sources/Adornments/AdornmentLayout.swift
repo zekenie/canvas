@@ -61,6 +61,9 @@ public enum AdornmentLayout {
     public static let tabRowLift: CGFloat = spacing
     /// The farthest the row reaches above the top edge, a tab's lift included: what culling goes by.
     public static let rowReach: CGFloat = rowGap + rowHeight + tabRowLift
+    /// The farthest a container's row reaches above its top edge over its tab lifted off the edge (`AdornmentState.giveWay`, at most
+    /// three times, each a tab and a gap higher), which culling goes by.
+    static let liftedReach: CGFloat = rowReach + 4 * (tabHeight + spacing)
     /// How far the corner reaches past the right edge.
     public static let cornerOverhang: CGFloat = 6
     /// Between adornments in a run.
@@ -293,9 +296,11 @@ public enum AdornmentLayout {
 
     /// Each item's frame, in the order given (the order they're claimed), for a shape `width`
     /// points wide; nil for one left out. `slant` is an open shape's: without it the row is laid out as a closed shape's.
-    /// `leftStart`: where the row's left end may start at the earliest (clear of a container's tab).
-    public static func frames(of items: [Item], width: CGFloat, slant: Slant? = nil, leftStart: CGFloat = 0) -> [CGRect?] {
-        slots(of: items, width: width, slant: slant, leftStart: leftStart).map { slot in slot.map { $0.frame(width: width) } }
+    /// `run`: how far past the shape's right edge the row's left end may run where nothing is at its right end (`wantedRun`).
+    /// `tabTop`: where the shape's own tab's top is, from its top edge (the tab on the edge, unless it was lifted off it: the row
+    /// over the tab rides on it).
+    public static func frames(of items: [Item], width: CGFloat, slant: Slant? = nil, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2) -> [CGRect?] {
+        slots(of: items, width: width, slant: slant, run: run, tabTop: tabTop).map { slot in slot.map { $0.frame(width: width) } }
     }
 
     /// Where an item goes: its frame from the top corner its place runs from, the right one for the
@@ -341,9 +346,9 @@ public enum AdornmentLayout {
         }
     }
 
-    static func slots(of items: [Item], width: CGFloat, slant: Slant? = nil, leftStart: CGFloat = 0) -> [Slot?] {
+    static func slots(of items: [Item], width: CGFloat, slant: Slant? = nil, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2) -> [Slot?] {
         var slots: [Slot?] = []
-        self.slots(of: items, width: width, slant: slant, leftStart: leftStart, into: &slots)
+        self.slots(of: items, width: width, slant: slant, run: run, tabTop: tabTop, into: &slots)
         return slots
     }
 
@@ -360,32 +365,30 @@ public enum AdornmentLayout {
     /// Returns how far the row slid along the anchor, in view points (0 for a level shape, one not read, or a row
     /// already clear): where something that hangs from the row (a card, a menu) hangs.
     @discardableResult
-    static func slots(of items: [Item], width: CGFloat, slant: Slant? = nil, leftStart: CGFloat = 0, into slots: inout [Slot?]) -> CGFloat {
-        placeRow(items, width: width, leftStart: leftStart, into: &slots)
+    static func slots(of items: [Item], width: CGFloat, slant: Slant? = nil, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2, into slots: inout [Slot?]) -> CGFloat {
+        placeRow(items, width: width, run: run, tabTop: tabTop, into: &slots)
         return slideRow(items, width: width, slant: slant, into: &slots)
     }
 
     /// The row and the corner, with the compact faces where they give the left end's text the most room.
-    /// `leftStart`: where the row's left end may start at the earliest, view points from the left edge (clear of a
-    /// container's tab, `AdornmentState.giveWay`).
-    private static func placeRow(_ items: [Item], width: CGFloat, leftStart: CGFloat = 0, into slots: inout [Slot?]) {
+    private static func placeRow(_ items: [Item], width: CGFloat, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2, into slots: inout [Slot?]) {
         var compactable = 0
         var overTab = false
         for item in items {
             if item.placement == .aboveTopRight && item.compact != nil { compactable += 1 }
             if item.placement == .onTopEdge { overTab = true }
         }
-        place(items, width: width, compacting: 0, overTab: overTab, leftStart: leftStart, into: &slots)
+        place(items, width: width, compacting: 0, overTab: overTab, run: run, tabTop: tabTop, into: &slots)
         guard compactable > 0, !leftText(items, slots).isWhole else { return }
         // The most the text gets: every face compact. If it shows none even then, that's the layout.
-        place(items, width: width, compacting: compactable, overTab: overTab, leftStart: leftStart, into: &slots)
+        place(items, width: width, compacting: compactable, overTab: overTab, run: run, tabTop: tabTop, into: &slots)
         let most = leftText(items, slots)
         guard most.shown > 0 else { return }
         for count in 0..<compactable {
-            place(items, width: width, compacting: count, overTab: overTab, leftStart: leftStart, into: &slots)
+            place(items, width: width, compacting: count, overTab: overTab, run: run, tabTop: tabTop, into: &slots)
             if leftText(items, slots).shown == most.shown { return }
         }
-        place(items, width: width, compacting: compactable, overTab: overTab, leftStart: leftStart, into: &slots)
+        place(items, width: width, compacting: compactable, overTab: overTab, run: run, tabTop: tabTop, into: &slots)
     }
 
     /// How the row's left end's texts are shown: whether every one is at its full width, and how
@@ -410,11 +413,11 @@ public enum AdornmentLayout {
 
     /// The layout itself, with the first `compacting` of the right end's compactable items (in the
     /// order they're claimed) in their compact faces; `overTab`, the shape has a tab on its top edge.
-    private static func place(_ items: [Item], width: CGFloat, compacting: Int, overTab: Bool, leftStart: CGFloat = 0, into slots: inout [Slot?]) {
+    private static func place(_ items: [Item], width: CGFloat, compacting: Int, overTab: Bool, run: CGFloat = 0, tabTop: CGFloat = -tabHeight / 2, into slots: inout [Slot?]) {
         slots.removeAll(keepingCapacity: true)
         slots.append(contentsOf: repeatElement(Slot?.none, count: items.count))
-        // Over a tab on the top edge the row is lifted clear of it, and its left end starts where the tab does.
-        let rowY = -(rowGap + rowHeight + (overTab ? tabRowLift : 0))
+        // Over a tab on the top edge the row is lifted clear of it, wherever the tab is, and its left end starts where the tab does.
+        let rowY = overTab ? tabTop - tabRowLift - rowHeight : -(rowGap + rowHeight)
         // The row's right end, leftward from the right edge: whole; one that would end past
         // `maxRun` is left out, with the rest.
         var right: CGFloat = 0
@@ -441,11 +444,9 @@ public enum AdornmentLayout {
             corner = x - spacing
         }
         // The row's left end, rightward from the left edge (from the tab's start over a tab), in the room the right end leaves.
-        // Started past a container's tab, a row with no right end keeps the room it had, running on past the shape's right
-        // edge rather than cutting a name the tab took the start of (a table's "orders" at its database's top-left was "or…").
-        let tabStart = overTab ? tabInset : 0
-        var left: CGFloat = max(tabStart, leftStart)
-        let width = right == 0 ? width + max(0, leftStart - tabStart) : width
+        // With nothing at the right end the left end's text may run on past the shape's right edge, by the `run` the board leaves it.
+        var left: CGFloat = overTab ? tabInset : 0
+        let width = right == 0 ? width + run : width
         var folded: Int?
         for i in items.indices where items[i].placement == .aboveTopLeft {
             let item = items[i]
@@ -536,6 +537,26 @@ public enum AdornmentLayout {
         return shift
     }
 
+    /// How far past the shape's right edge the row's left end would run for its texts to show whole, in view points: what its
+    /// ungrouped items need with their gaps (text no less than it is shown in, `minTextRoom` and its lead) (from the tab's inset over a tab, and the "+N" of the group after them), less `width`;
+    /// 0 with anything at the right end, or no text at the left end; at most `maxRun`. Chips in a group fold as ever and never widen the row.
+    public static func wantedRun(of items: [Item], width: CGFloat) -> CGFloat {
+        var end: CGFloat = 0, hasText = false, inGroup = false
+        for item in items {
+            if item.placement == .aboveTopRight { return 0 }
+            if item.placement == .onTopEdge { end += tabInset }
+            guard item.placement == .aboveTopLeft, !inGroup else { continue }
+            if item.group != nil {
+                end += item.overflowWidth + spacing
+                inGroup = true
+                continue
+            }
+            if item.isText { hasText = true }
+            end += (item.isText ? max(item.width, minTextRoom + item.lead) : item.width) + spacing
+        }
+        return hasText ? min(maxRun, max(0, end - spacing - width)) : 0
+    }
+
     /// What text at the row's left end leaves for the group after it: the "+N" chip that stands for
     /// all of it, and the gap before it. Nil with no group after.
     private static func reservation(after index: Int, in items: [Item]) -> CGFloat? {
@@ -581,7 +602,7 @@ public enum AdornmentLayout {
         let reachUp = cornerHeight / 2
         return CGRect(x: visible.minX - reachLeft, y: visible.minY - reachUp * scale,
                width: visible.width + reachLeft + reachRight,
-               height: visible.height + (reachUp + rowReach) * scale)
+               height: visible.height + (reachUp + liftedReach) * scale)
     }
 
     /// How far past its frame a slot's drawing can reach, in view points: a dashed line's half, a descender, a wave. A slot whose frame grown by this misses the view draws nothing in it.
@@ -594,7 +615,7 @@ public enum AdornmentLayout {
     /// an open shape, which a closed shape has none of: a shape in the area whose reach misses what is shown has
     /// nothing to make or draw.
     public static func reach(ofClosed bounds: CGRect, scale: CGFloat) -> CGRect {
-        let left = min(bounds.minX, bounds.maxX - maxRun * scale), right = bounds.maxX + cornerOverhang * scale
+        let left = min(bounds.minX, bounds.maxX - maxRun * scale), right = bounds.maxX + max(cornerOverhang, maxRun) * scale
         let top = bounds.minY - rowReach * scale, bottom = bounds.minY + cornerHeight / 2 * scale
         return CGRect(x: left, y: top, width: right - left, height: bottom - top)
     }

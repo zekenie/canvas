@@ -82,7 +82,7 @@ func warnings(_ result: JSON) -> [String] {
             tile finish: glossy below board
             card text: "Hello" right of board
             """, on: editor)
-        expectEqual(warnings(result).filter { !$0.contains("landed outside") }, ["error 2: the tile on line 2: A glossy tile glares. (finish)"])
+        expectEqual(warnings(result), ["error 2: the tile on line 2: A glossy tile glares. (finish)"])
         expectEqual(editor.document.shapes.count, 3, "drawn all the same")
     },
     test("a value past its schema's bound is Validation's warning too, once") {
@@ -108,12 +108,12 @@ func warnings(_ result: JSON) -> [String] {
         let tile = try require(editor.document.shapes.first)
         let box = try require(tile.box)
         let named = "tile at \(Int(box.midX)),\(Int(box.midY))"
-        expectEqual(warnings(try drawn(#"card text: "sun" below board"#, on: editor)).filter { !$0.contains("landed outside") }, [], "a card that is no cloud reaches no tile")
+        expectEqual(warnings(try drawn(#"card text: "sun" below board"#, on: editor)), [], "a card that is no cloud reaches no tile")
         let clouded = try drawn(#"card text: "cloud" right of board"#, on: editor)
-        expectEqual(warnings(clouded).filter { !$0.contains("landed outside") }, ["error 1: \(named): A cloud is over it. (weather)"])
+        expectEqual(warnings(clouded), ["error 1: \(named): A cloud is over it. (weather)"])
         expectEqual(editor.validation?.result(for: tile.id)?.issues.map(\.message), ["A cloud is over it."], "and the board says the same of it")
         // The tile had the issue before this run, so it is not the run's.
-        expectEqual(warnings(try drawn(#"card text: "cloud" above board"#, on: editor)).filter { !$0.contains("landed outside") }, [])
+        expectEqual(warnings(try drawn(#"card text: "cloud" above board"#, on: editor)), [])
     },
     test("what a shape still needs is the third level: a run says it of a shape it did not write with its own severity, never of one it wrote, and the board holds it valid") {
         let sky = Sky()
@@ -126,13 +126,13 @@ func warnings(_ result: JSON) -> [String] {
         let box = try require(tile.box)
         let named = "tile at \(Int(box.midX)),\(Int(box.midY))"
         let clouded = try drawn(#"card text: "cloud" right of board"#, on: editor)
-        expectEqual(warnings(clouded).filter { !$0.contains("landed outside") }, ["incomplete 1: \(named): It needs sun. (light)"])
+        expectEqual(warnings(clouded), ["incomplete 1: \(named): It needs sun. (light)"])
         expectEqual(editor.validation?.result(for: tile.id)?.issues, [needs], "and the board holds it")
         expectEqual(editor.validation?.result(for: tile.id)?.isValid, true)
         expectEqual(editor.validation?.result(for: tile.id)?.worst, nil, "valid, with no ring")
         // The tile had it before this run, so it is not the run's; a tile this run draws needs it too, and the run does not warn of it.
-        expectEqual(warnings(try drawn(#"card text: "cloud" above board"#, on: editor)).filter { !$0.contains("landed outside") }, [])
-        expectEqual(warnings(try drawn("tile below board", on: editor)).filter { !$0.contains("landed outside") }, [], "a tile the run wrote")
+        expectEqual(warnings(try drawn(#"card text: "cloud" above board"#, on: editor)), [])
+        expectEqual(warnings(try drawn("tile below board", on: editor)), [], "a tile the run wrote")
     },
     test("without ValidationChecksPlugin, only the schema's bounds are checked") {
         let editor = try checkedEditor(withPlugin: false)

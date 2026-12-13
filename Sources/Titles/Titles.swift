@@ -538,11 +538,11 @@ extension Registry {
     /// What a shape's title bar says and is drawn in, zoomed out (`title(bars: true)`): its title and the color of its
     /// pill (a look's tint, else nil for the pill's gray); nil for a kind that draws a cover, an untitled shape and a
     /// look that hides the pill. Asked for every titled skeleton of such a kind in view, with no services, as a cover is.
-    func titleBar(of shape: AnyShapeRecord) -> (title: String, color: NSColor?)? {
+    func titleBar(of shape: AnyShapeRecord) -> (title: String, tint: AdornmentTint?)? {
         guard let titles = titleContribution(for: shape.kind), titles.showsPill, titles.drawsBars, let title = titles.title(shape) else { return nil }
         let look = titlePillLook(of: shape, title: title, in: .none)
         if look?.hidesPill == true { return nil }
-        return (title, look?.tint?.color)
+        return (title, look?.tint)
     }
 }
 
@@ -583,7 +583,7 @@ public struct TitlesPlugin: ListedPlugin {
         // Zoomed out, a kind drawn as a card of bars has its title's bar where its pill is: a container's tab gives way to it, as the
         // pill gives way to the tab in full.
         registrar.forShapes(adopting: .titlePill) { pilled in
-            pilled.rowZoomedOut { shape, shapes in TitleBar.kept(of: shape, in: shapes) }
+            pilled.rowZoomedOut { shape, editor in TitleBar.kept(of: shape, in: editor) }
         }
     }
 }

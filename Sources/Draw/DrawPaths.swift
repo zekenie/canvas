@@ -14,9 +14,9 @@ import FuzzyMatching
 // up as the title of a frame or a subboard wherever the file has one, and each part after it among what the one before holds.
 // Exactly one match is the shape; several are `ambiguous_title`, listed by their paths; none is `unknown_title`. A shape
 // statement named by a path restates the shape there, or makes it directly in the path's container, as `in` would put it there,
-// which must be on the board already (a container the script draws holds nothing yet: `unsupported`). Everything a path is read
-// from is the file's own containers (`CanvasDocument.container(of:containingKinds:)`, `contents(of:)`), so a plugin list without
-// Topology reads it alike.
+// which must be on the board already, or a frame the script draws (a subboard it draws holds nothing yet: `unsupported`).
+// Everything a path is read from is the file's own containers (`CanvasDocument.container(of:containingKinds:)`, `contents(of:)`),
+// so a plugin list without Topology reads it alike.
 
 extension FileNames.Container {
     /// The shape that holds, when it is a shape on its own board (a frame), else nil: the top of a board has none.
@@ -238,6 +238,11 @@ extension Drawing {
         guard let naming, let title = item.title else { return nil }
         if let existing = item.existing { return Self.path(of: existing.id, in: editor, naming: naming) }
         var chain: [ShapeID]
+        // In a container the script makes too, which has no id to name it by yet.
+        if let holder = items.first(where: { $0.existing == nil && $0.record.id == item.holderID }), let called = holder.title {
+            let above = path(of: holder)
+            return ShapePath(head: above?.head ?? .title(called), rest: (above?.rest ?? []) + [title])
+        }
         if let holder = item.holderID {
             chain = [holder] + Self.containers(above: holder, in: editor)
         } else if let owner = target.board.owner {
@@ -347,8 +352,11 @@ extension Drawing {
                 found.append(.shape(record))
             }
         }
+        let made = resolution.path.container.map(drawnContainers) ?? []
         for index in itemsByTitle[resolution.path.last] ?? [] where items[index].existing == nil {
-            if resolution.holders.contains(where: { $0.shapeID == items[index].holderID }) { found.append(.item(index)) }
+            if resolution.holders.contains(where: { $0.shapeID == items[index].holderID }) || made.contains(where: { items[$0].record.id == items[index].holderID }) {
+                found.append(.item(index))
+            }
         }
         return found
     }
@@ -443,8 +451,8 @@ extension Drawing {
     // MARK: Where a shape a path names goes
 
     /// Where a shape statement named by a path, or an `in`, is made: the holder, a frame's id (nil for the top of the board).
-    /// For a path: restated if the path names a shape on the board, else made in the one holder the path leads to, which must be
-    /// on the board and not one the script draws.
+    /// For a path: restated if the path names a shape on the board, else made in the one holder the path leads to, on the board or
+    /// a frame the script draws (whose shapes are put in it once every title is known: `hold`).
     struct Placing {
         /// The shape on the board it restates, if any.
         var existing: AnyShapeRecord?
@@ -478,8 +486,10 @@ extension Drawing {
                             hint: "write a longer path, or the #id of the one you mean, which a query's row gives")
         }
         if let holder = resolution.holders.first { return Placing(existing: nil, holder: holder.shapeID) }
-        // Nothing to be in: a container the script draws holds nothing yet; else the path's container is missing.
+        // Nothing to be in: a frame the script draws (`hold`), a subboard it draws, whose board isn't there yet; else the path's
+        // container is missing.
         let container = path.container
+        if let container, draws(container) { return Placing(existing: nil, holder: nil) }
         if let container, drawsContainer(container) {
             throw DrawError(statement, .unsupported, "\(container.written) is drawn by this script, and a shape goes in one already on the board",
                             hint: "draw \(container.written) first, then run the shapes in it as a script of their own")
@@ -498,6 +508,67 @@ extension Drawing {
         var hint = "a path starts with the frame or subboard a shape is in, and each part after it is inside the one before"
         if let stopped = match.stoppedAt, stopped == 0 { hint = "no frame or subboard is called \(path.head.written): a shape is made in a container the board has" }
         throw DrawError(statement, .unknownTitle, "there's no shape called \(container?.written ?? path.head.written) to be in", hint: hint)
+    }
+
+    /// Whether `name` names a frame the script draws, as far as its titles say, and none the board has: asked before every title
+    /// is known, so of the script's statements. Which one is `drawnContainers`, after.
+    func draws(_ name: ShapeName) -> Bool {
+        guard let title = name.lastTitle.flatMap(fold), containersDrawn.contains(title) else { return false }
+        return !isHeld(by: fileNames?.container(named: name, board: target.board))
+    }
+
+    /// Whether what a name names as a holder is one the file has and the script leaves it.
+    private func isHeld(by found: FileNames.Container?) -> Bool {
+        switch found {
+        case nil, FileNames.Container.none?: false
+        case .shape(let id, _)?: !deletedShapes.contains(id)
+        case .board?, .holdsNone?, .ambiguous?: true
+        }
+    }
+
+    /// The frames the script makes that `name` names, by place in `items`: by title, or by a path, whose containers the board has or
+    /// the script makes too.
+    func drawnContainers(_ name: ShapeName) -> [Int] {
+        guard !containersDrawn.isEmpty, let title = name.lastTitle.flatMap(fold) else { return [] }
+        let made = (itemsByTitle[title] ?? []).filter { items[$0].existing == nil && registry.containingKinds.contains(items[$0].kind) }
+        guard !made.isEmpty, case .path(let written) = name, let naming, let path = Self.folded(written, naming: naming) else { return made }
+        let holders = fileNames?.match(path, board: target.board).holders.map(\.shapeID) ?? []
+        let above = path.container.map(drawnContainers) ?? []
+        return made.filter { index in
+            let holder = items[index].holderID
+            return holders.contains(holder) || above.contains { items[$0].record.id == holder }
+        }
+    }
+
+    /// What puts each shape `in` a frame the script draws in it, on whichever line it is drawn: run once every title is known and
+    /// before any placement is read, so a path through such a frame, and a title looked for inside one, is found. A frame in itself,
+    /// or in one it holds, is refused.
+    mutating func hold(_ index: Int) throws(DrawError) {
+        let item = items[index]
+        guard let name = item.shape.container, !isHeld(by: fileNames?.container(named: name, board: target.board)) else { return }
+        let drawn = drawnContainers(name)
+        if drawn.count > 1 { throw ambiguous(name.written, drawn.map(ShapeItem.Found.item), item.statement) }
+        guard let holder = drawn.first else { return }
+        if holder == index || holders(of: items[holder]).contains(item.record.id) {
+            let said = name.title.flatMap(fold).map(quoted) ?? name.written, subject = subject(of: item)
+            throw DrawError(item.statement, .circular, holder == index ? "\(subject) is in itself" : "\(subject) holds \(said), so it can't be in it",
+                            hint: "name another shape to hold it")
+        }
+        items[index].holderID = items[holder].record.id
+    }
+
+    /// How many containers the name of what a statement puts its shape `in` goes through before it.
+    func depth(of index: Int) -> Int { items[index].shape.container?.path?.rest.count ?? 0 }
+
+    /// The containers a shape the script makes goes in, the nearest first: those it makes too, then the board's.
+    func holders(of item: ShapeItem) -> [ShapeID] {
+        var chain: [ShapeID] = [], next = item.holderID
+        while let holder = next {
+            chain.append(holder)
+            next = items.first { $0.existing == nil && $0.record.id == holder }?.holderID
+            if next == nil { chain += target.document.containers(of: holder, containingKinds: registry.containingKinds) }
+        }
+        return chain
     }
 
     /// Whether a script statement draws a shape of this name (a path's container, which a shape can't be made in yet).
@@ -557,10 +628,6 @@ extension Drawing {
     /// shape counts by the shape it restates, one the script makes by the frame it goes in.
     func found(_ title: String, inside frame: ShapeID, _ statement: Statement) throws(DrawError) -> ShapeItem.Found? {
         let kinds = registry.containingKinds
-        func isInside(_ holder: ShapeID?) -> Bool {
-            guard let holder else { return false }
-            return holder == frame || target.document.containers(of: holder, containingKinds: kinds).contains(frame)
-        }
         var found: [ShapeItem.Found] = []
         var restated: Set<ShapeID> = []
         for index in itemsByTitle[title] ?? [] {
@@ -568,7 +635,7 @@ extension Drawing {
             if let existing = item.existing {
                 restated.insert(existing.id)
                 if target.document.containers(of: existing.id, containingKinds: kinds).contains(frame) { found.append(.item(index)) }
-            } else if isInside(item.holderID) {
+            } else if holders(of: item).contains(frame) {
                 found.append(.item(index))
             }
         }
@@ -578,4 +645,9 @@ extension Drawing {
         if found.count > 1 { throw ambiguous(quoted(title), found, statement) }
         return found.first
     }
+}
+
+extension ShapeName {
+    /// The title of the shape it names: the title, or a path's last part; nil for an id.
+    var lastTitle: String? { title ?? path?.last }
 }

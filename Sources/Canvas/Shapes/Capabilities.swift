@@ -51,6 +51,11 @@ extension MakesRoomAsItGrows {
     public var roomKeptBelow: CGFloat { 0 }
 }
 
+/// A kind whose shapes grow to fit what's written into them (a note's text) and make room below them as they do, as
+/// `MakesRoomAsItGrows` kinds do, but only for an agent's write (`Transaction.byAgent`: `canvas draw`), never when a person
+/// types: typing in a note must not push what is below it, as adding a row to a table does. Conform in an extension.
+public protocol MakesRoomWhenWritten: ShapeDefinition {}
+
 /// A kind whose shapes show another shape of the file in their place (a stand-in that shows its original, as a mirror
 /// does), drawing it with `RenderContext.drawShape(inFile:through:standingIn:)`: what it shows and where, so the core can
 /// edit it there (`editor.beginEditing(_:through:at:clickCount:)`: the shown shape's own editor laid over it at the

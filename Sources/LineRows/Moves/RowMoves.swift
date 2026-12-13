@@ -374,7 +374,7 @@ extension CanvasEditor {
                 guard case .out = landing else { return [:] }
                 switch transaction.settle([destination] + put) {
                 case .settled(let nudges): return nudges
-                case .refused(let container): throw Transaction.Refused([container])
+                case .refused(let shapes): throw Transaction.Refused(shapes)
                 }
             }
         }

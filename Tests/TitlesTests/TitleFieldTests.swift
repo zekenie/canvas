@@ -127,24 +127,77 @@ struct SignsPlugin: CanvasPlugin {
         expectEqual(editor.name(made.id), "Fire exit")
         expectEqual(editor.undoHistory.undoName, "Add Sign")
     },
-    test("zoomed out, its title is a bar where its pill is, as long as its title reads, with no cover; a look's tint colors it") {
+    test("zoomed out to 30%, its title is a name plate just above its shape's left edge, as long as its words, with no cover, the words on it; a look's tint colors it; at 15% it is a bar with no words") {
         let (editor, sign) = try signs()
         editor.camera = Camera(origin: .zero, zoom: 0.3)
         expect(editor.drawsSkeleton(of: sign))
         expectEqual(editor.titleCover(of: sign), nil, "no cover on the shape")
         let drawn = renderBitmap(editor, size: CGSize(width: 200, height: 120))
-        // The sign is 30 to 90 across and 30 to 66 down; its pill's row 3 to 21 down, the bar 40% of it (7.2) just above the sign's
-        // top, 1.5 clear of it (21.3 to 28.5), so it reads as the sign's and never as the footer of a shape above (UX walk 3 evolve-8).
-        expect(pixel(drawn, at: CGPoint(x: 36, y: 25))[0] < 120, "the bar, the pill's gray: \(pixel(drawn, at: CGPoint(x: 36, y: 25)))")
-        expect(pixel(drawn, at: CGPoint(x: 36, y: 12))[0] > 200, "not up where the pill's row is")
-        expect(pixel(drawn, at: CGPoint(x: 36, y: 4))[0] > 200, "the bar is thinner than the pill")
-        expect(pixel(drawn, at: CGPoint(x: 88, y: 25))[0] > 200, "as long as Exit, not the sign")
+        // The sign is 30 to 90 across and 30 to 66 down; its plate 14 tall, 1.5 clear above it (14.5 to 28.5), so it reads as the sign's
+        // and never as the footer of a shape above (UX walk 3 evolve-8). Its padding, left of the words, is the pill's gray.
+        expect(pixel(drawn, at: CGPoint(x: 32, y: 26))[0] < 120, "the plate, the pill's gray: \(pixel(drawn, at: CGPoint(x: 32, y: 26)))")
+        expect(pixel(drawn, at: CGPoint(x: 32, y: 17))[0] < 120, "taller than a bar: \(pixel(drawn, at: CGPoint(x: 32, y: 17)))")
+        expect(pixel(drawn, at: CGPoint(x: 32, y: 12))[0] > 200, "not above the plate")
+        expect(pixel(drawn, at: CGPoint(x: 88, y: 26))[0] > 200, "as long as its words, not the sign")
+        var ink = 0
+        for y in 16...27 { for x in 35...60 where pixel(drawn, at: CGPoint(x: x, y: y))[0] > 200 { ink += 1 } }
+        expect(ink > 10, "the title's words are on the plate: \(ink)")
         let (tinted, green) = try signs(tinted: true)
         tinted.camera = Camera(origin: .zero, zoom: 0.3)
-        let colored = pixel(renderBitmap(tinted, size: CGSize(width: 200, height: 120)), at: CGPoint(x: 36, y: 25))
+        let colored = pixel(renderBitmap(tinted, size: CGSize(width: 200, height: 120)), at: CGPoint(x: 32, y: 26))
         expect(colored[1] > colored[0] + 40, "a look's tint: \(colored)")
         tinted.transact { $0.update(green) { $0[TitleProperty.self] = nil } }
-        expect(pixel(renderBitmap(tinted, size: CGSize(width: 200, height: 120)), at: CGPoint(x: 36, y: 25))[1] > 200, "an untitled one has none")
+        expect(pixel(renderBitmap(tinted, size: CGSize(width: 200, height: 120)), at: CGPoint(x: 32, y: 26))[1] > 200, "an untitled one has none")
+        // At 15% the sign is 15 to 45 across and 15 to 33 down: its bar 4.3 tall just above it (9.2 to 13.5), no words.
+        editor.camera = Camera(origin: .zero, zoom: 0.15)
+        let far = renderBitmap(editor, size: CGSize(width: 200, height: 120))
+        expect(pixel(far, at: CGPoint(x: 17, y: 12))[0] < 120, "a bar: \(pixel(far, at: CGPoint(x: 17, y: 12)))")
+        expect(pixel(far, at: CGPoint(x: 17, y: 5))[0] > 200, "thinner than a plate")
+        var words = 0
+        for x in 16...30 where pixel(far, at: CGPoint(x: x, y: 11))[0] > 200 { words += 1 }
+        expectEqual(words, 0, "no words on it")
+    },
+    test("a name of a letter or two has its plate wherever its shape is") {
+        let (editor, sign) = try signs()
+        for zoom in [0.3, 0.27, 0.22] as [CGFloat] {
+            editor.camera = Camera(origin: .zero, zoom: zoom)
+            for step in 0..<12 {
+                let x = 80.1 + CGFloat(step) * 33.3
+                editor.transact { $0.update(sign) { $0.box = CGRect(x: x, y: 100, width: 200, height: 120); $0[TitleProperty.self] = "r" } }
+                let drawn = renderBitmap(editor, size: CGSize(width: 200, height: 120))
+                // Above a bar's 7.2 and its 1.5 of gap, where only a plate reaches.
+                let point = CGPoint(x: (x * zoom).rounded() + 3, y: (100 * zoom - 10).rounded())
+                expect(pixel(drawn, at: point)[0] < 140, "at \(zoom), \(x): \(pixel(drawn, at: point))")
+            }
+        }
+    },
+    test("a plate is cut a spacing short of a neighbor, ending in an ellipsis, and where under 30 points are free it is the bar it was") {
+        let (editor, sign) = try signs()
+        editor.camera = Camera(origin: .zero, zoom: 0.3)
+        editor.transact { $0.update(sign) { $0[TitleProperty.self] = "A name much longer than the sign is wide" } }
+        @MainActor func ink(_ bitmap: NSBitmapImageRep, _ xs: ClosedRange<Int>, _ ys: ClosedRange<Int>) -> Int {
+            var count = 0
+            for y in ys { for x in xs where pixel(bitmap, at: CGPoint(x: x, y: y))[0] > 200 { count += 1 } }
+            return count
+        }
+        let free = renderBitmap(editor, size: CGSize(width: 200, height: 120))
+        expect(pixel(free, at: CGPoint(x: 150, y: 16))[0] < 120, "a plate to where the words end, 60 points past the sign's right edge: the board is free")
+        // Longer than a plate gets (200 points), it is cut there as well, however free the board is.
+        editor.transact { $0.update(sign) { $0[TitleProperty.self] = String(repeating: "W", count: 60) } }
+        let long = renderBitmap(editor, size: CGSize(width: 300, height: 120))
+        expect(pixel(long, at: CGPoint(x: 228, y: 21))[0] < 120 && pixel(long, at: CGPoint(x: 234, y: 21))[0] > 200, "the plate from 30 to 230")
+        expectEqual(ink(long, 225...227, 17...25), 0, "its words end before its padding")
+        editor.transact { $0.update(sign) { $0[TitleProperty.self] = "A name much longer than the sign is wide" } }
+        // A neighbor from the sign's right edge: room to 4 short of it, the title cut there.
+        editor.transact { $0.insert(ShapeRecord(Sign(CGRect(x: 300, y: 100, width: 100, height: 120)))) }
+        let cut = renderBitmap(editor, size: CGSize(width: 200, height: 120))
+        expect(pixel(cut, at: CGPoint(x: 84, y: 21))[0] < 120, "the plate to a spacing short of the neighbor: \(pixel(cut, at: CGPoint(x: 84, y: 21)))")
+        expect(pixel(cut, at: CGPoint(x: 96, y: 21))[0] > 200, "and no further: \(pixel(cut, at: CGPoint(x: 96, y: 21)))")
+        // A shape over it, starting at its left edge: no room, the bar it was, with no words on it.
+        editor.transact { $0.insert(ShapeRecord(Sign(CGRect(x: 100, y: 0, width: 200, height: 70)))) }
+        let none = renderBitmap(editor, size: CGSize(width: 200, height: 120))
+        expectEqual(ink(none, 31...60, 22...27), 0, "a bar, no words")
+        expect(pixel(none, at: CGPoint(x: 32, y: 26))[0] < 120, "a bar")
     },
     test("zoomed out, a selected shape's bar clears its outline and corner handles, and stands nearer its own shape than the one above when it isn't (UX walk 4 apis-2, review U12-E1, R4)") {
         let (editor, sign) = try signs()
@@ -152,16 +205,16 @@ struct SignsPlugin: CanvasPlugin {
         let plain = renderBitmap(editor, size: CGSize(width: 200, height: 120))
         editor.selection = sign
         let selected = renderBitmap(editor, size: CGSize(width: 200, height: 120))
-        // Selected, the bar is 6.5 clear of the sign's top (16.3 to 23.5), above the outline (4 off the edge, 1.5 wide) and the corner
+        // Selected, the plate is 6.5 clear of the sign's top (9.5 to 23.5), above the outline (4 off the edge, 1.5 wide) and the corner
         // handle (4 across, a 1.5 stroke): its rows are the pill's gray from end to end and none of the selection's is among them.
-        for x in 36...45 { for y in [17, 19, 21] {
-            expect(pixel(selected, at: CGPoint(x: x, y: y))[0] < 120, "the bar is whole at (\(x), \(y)): \(pixel(selected, at: CGPoint(x: x, y: y)))")
+        for x in 33...34 { for y in [13, 16, 19] {
+            expect(pixel(selected, at: CGPoint(x: x, y: y))[0] < 120, "the plate is whole at (\(x), \(y)): \(pixel(selected, at: CGPoint(x: x, y: y)))")
         } }
         // The selection is drawn below it, round the sign.
         var outlined = false
         for y in 24...28 { for x in 31...88 where pixel(selected, at: CGPoint(x: x, y: y)) != pixel(plain, at: CGPoint(x: x, y: y)) && pixel(selected, at: CGPoint(x: x, y: y))[0] > 120 { outlined = true } }
         expect(outlined, "the selection's outline or handle is drawn between the bar and the sign")
         // Not selected, 1.5 clear: the bar is nearer its own shape than the shape above it could be.
-        expect(pixel(plain, at: CGPoint(x: 36, y: 27))[0] < 120, "unselected, down at the sign's top edge")
+        expect(pixel(plain, at: CGPoint(x: 33, y: 26))[0] < 120, "unselected, down at the sign's top edge")
     },
 ])

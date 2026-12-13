@@ -79,6 +79,37 @@ private let shop = #"""
         let orders = try require(table(editor, "orders"))
         expectEqual(editor.topology?.edges(of: orders.id, part: column(editor, "orders", "customer_id"), .outgoing).count, 1)
     },
+    test("a key's or a call's row names the row at each end and its channel, drawn and deleted, so arrows of one pair tell apart") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        editor.turn(EngineeringKit.self, on: true)
+        let script = #"""
+            table "messages" columns: "id uuid pk"
+            table "flags" right of "messages" (gap: 300) columns: "message_id uuid → messages.id"
+            api "A" below "flags" (gap: 200) endpoints: "GET /m\nPOST /m\nDELETE /m"
+            edge "A"."GET /m" -> "messages" channel: reads via: none
+            edge "A"."POST /m" -> "messages" channel: writes via: none
+            edge "A"."DELETE /m" -> "messages" channel: writes via: none
+            edge "flags".message_id -> "messages".id
+            """#
+        func arrows(_ result: JSON) -> [[String?]] {
+            (result["changes"]?.arrayValue ?? []).filter { $0["kind"]?.stringValue == "arrow" }.map {
+                [$0["did"]?.stringValue, $0["from"]?.stringValue, $0["fromRow"]?.stringValue, $0["to"]?.stringValue, $0["toRow"]?.stringValue, $0["channel"]?.stringValue]
+            }
+        }
+        let made = try drawnInProcess(script, on: editor)
+        let rows: [[String?]] = [["connected", "A", "GET /m", "messages", nil, "reads"], ["connected", "A", "POST /m", "messages", nil, "writes"],
+                                 ["connected", "A", "DELETE /m", "messages", nil, "writes"], ["connected", "flags", "message_id", "messages", "id", "foreign-key"]]
+        expectEqual(arrows(made).filter { $0[1] == "A" }, Array(rows.prefix(3)))
+        expect(arrows(made).contains { $0 == rows[3] }, "\(arrows(made))")
+        expectEqual(arrows(try drawnInProcess(script, on: editor)).map { $0[0] }, Array(repeating: "unchanged", count: 4))
+        let gone = try drawnInProcess(#"delete "messages""#, on: editor, dryRun: true)
+        let deleted = arrows(gone)
+        expectEqual(deleted.count, 4)
+        for row in rows { expect(deleted.contains(["deleted"] + row.dropFirst()), "\(row) in \(deleted)") }
+        let plain = try drawnInProcess("sticky-note \"N\" below \"A\"\nsticky-note \"M\" right of \"N\"\nedge \"N\" -> \"M\"", on: editor)
+        expectEqual(plain["changes"]?.arrayValue?.last?["fromRow"], nil)
+    },
     test("a row no shape has is unknown_row, with the rows it's like; a shape with no rows says so") {
         let editor = try shopEditor()
         let error = try drawnError(#"edge "orders".custmer_id -> "customers".id"#, on: editor)

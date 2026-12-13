@@ -2372,7 +2372,7 @@ each other. Its plugin joins the kit and gives:
 registrar.join(EngineeringKit.self)
 registrar.shape(TableDefinition()) { table in
     table.tool(label: "Table", systemImage: "tablecells", placing: table.editingPlacement(size: …) { DatabaseTable.starter() })
-    table.title(symbolInPill: true, placeholderInPill: "Table", bars: true)   // named in its pill; a bar zoomed out
+    table.title(symbolInPill: true, placeholderInPill: "Table", bars: true)   // named in its pill; a name plate zoomed out (a bar below 20%)
     table.lineRows(TableLines())                                       // its columns written a line each (LineRows)
     …
 }
@@ -2746,10 +2746,11 @@ table) they are drawn as one: LineRows provides Connections' `ConnectionBundle` 
 as lines, worked out from Topology's literal connections at the shapes a change reaches, and the connector draws what
 it says. The first in the board's order leads, its pill counting the rest ("writes · 9"), which keep its outline under
 the core's `ShapeGeometry.isHidden` (not drawn, hit or spoken); a press on it selects them all (Selection's
-`SelectionUnits`). The same answer bows apart connections with the same two ends, fans those that end together from
-one shape's rows (their pills slid to their starts, a lone one on a straight stub of its line so it stays in its row's
+`SelectionUnits`). The same answer bows apart connections with the same two ends, gives those from several rows into one shape a place
+each down its side (a table, a note, a frame, whatever its kind: `landings`), or where it is too short fans them in to one (their pills slid to their starts, a lone one on a straight stub of its line so it stays in its row's
 band), parts those that leave one row for different places (each line leaving the row on its own, in the row's inner
-band, their pills stacked out from it in the row's band, each on a straight stub of its own line), hands the connections
+band, their pills stacked out from it in the row's band, each on a straight stub of its own line), draws one between two rows of one shape as a loop out of its side and back, each standing out past
+what it goes round (`loop`), hands the connections
 between the same two shapes in their order with the marks they end with at each (`run`, `runMarks`, which a narrow gap's turns keep clear of), and brings a line to a table as a whole in at a row clear of the keys at its side:
 
 ```swift
@@ -6381,7 +6382,10 @@ go by):
 
 - **Nothing in a place overlaps anything else there**: each place is a run, packed 4 points apart.
 - **The row's two ends never meet**: its left end runs in the shape's width, less what its right
-  end holds and 4 points.
+  end holds and 4 points. With nothing at the right end it runs on past the shape's right edge, as far
+  as its text needs (`AdornmentLayout.wantedRun`, 200 at most) and no further than the board is free: it
+  stops 4 points short of the next closed shape or that shape's own row (`AdornmentState.clearRun`);
+  an open shape, a container of this shape and a shape under it are not in the way.
 - **The row never meets the corner**: the row ends 9 points above the top edge and the corner
   starts 8 above it (the row's gap is half the corner's height, and a point), so no two plugins
   have to agree on a number.
@@ -6390,7 +6394,7 @@ go by):
 - **A group's chips are whole, but the last** (see above), and a fold is the last thing of its group.
 - **Nothing reaches far**: the row's right end and the corner go no more than 200 points from
   where they start (what would is left out, with what comes after it), and the row's left end stays
-  within the shape's width, so every adornment is within x `min(0, width − 200)` … `width + 6` and
+  within the shape's width, or runs on to 200 past it, so every adornment is within x `min(0, width − 200)` … `width + 200` and
   y −27 … 8 of the shape's top-left corner (its anchor's, for an open shape), which culling and hit
   testing go by. On a shape with a tab on its top edge (a frame's title) the row is lifted 4 points
   (`tabRowLift`) to clear the tab and its left end starts where the tab does (`tabInset`), so a
@@ -6437,19 +6441,18 @@ from where the row is. The slide reasons from the chord, so a straight shape is 
 
 ### Clear of a container's tab
 
-A closed shape's row above its top-left starts past any container's tab it meets
-(`AdornmentLayout.frames(of:width:leftStart:)`, the left end from there and the right end where it was; a row with no
-right end keeps the room it had, running on past the shape's edge, so a name isn't cut by the tab), at every
-zoom: a tab keeps its size on screen and a shape's inset in its container doesn't, so zoomed out a note at its
-frame's top-left would have its pill over the frame's tab. Titles' bars zoomed out sit just above their own shape, clear
-of a selected shape's outline and corner handles, and start where the row does (`editor.adornmentRowStart(of:)`) while
-some of the bar is still over the shape; for a shape too narrow for that the tab gives way instead, up off its container's
-edge (a turned one left), and the bar stays at the shape's top as every bar is. A plugin says what its shapes keep in that
-row zoomed out on the kinds a scope reaches, as Titles does for its bars:
+A tab gives way to the rows of the shapes in its container, at every zoom: a tab keeps its size on screen and a shape's inset
+in its container doesn't, so zoomed out a note at its frame's top-left would have its pill under the frame's tab. A row
+is never moved off its shape; the tab goes up off its container's edge (a turned one left), its bottom `spacing` above the
+highest row it meets (a tab in the container counts as a row), deepest container first, looked at again after each lift (three at
+most). It rises from its own start, whatever tab it was slid past, so the tabs of nested containers stand one over the next. `AdornmentLayout.frames(of:width:slant:tabTop:)` puts a shape's own row, over its tab, over the tab where it was lifted.
+Titles' bars zoomed out sit just above their own shape, clear of a selected shape's outline and corner handles, and the tab gives
+way to them as to a pill. A plugin says what its shapes keep in that row zoomed out on the kinds a scope reaches, as Titles does
+for its bars:
 
 ```swift
 registrar.forShapes(adopting: .titlePill) { pilled in
-    pilled.rowZoomedOut { shape, shapes in TitleBar.kept(of: shape, in: shapes) }  // RowZoomedOut(rect:least:), or nil
+    pilled.rowZoomedOut { shape, editor in TitleBar.kept(of: shape, in: editor) }  // RowZoomedOut(rect:), or nil
 }
 ```
 
@@ -7610,18 +7613,19 @@ binding to a shape that lists no rows (a reference pill for the table, a key to 
 ignored by the geometry, the pill met whole, and kept for Topology. Such an arrow
 is a level curve, a cubic (Geometry's `Cubic`) leaving each end along the way out of its side, half the way
 ahead or a C behind, and entering a shape bound as a whole square to the side it meets, or at the entry its
-kind gives (`ShapeGeometry.entries`: a table's first row); its bend moves its middle exactly by itself. An
+kind gives (`ShapeGeometry.entries`: a table's first row; a reference pill's four sides,
+`ShapeEntry.around`, its left or right wherever the line comes from far enough beside it); its bend moves its middle exactly by itself. An
 arrow with no row end is drawn as it always was. How a connection looks, its ends' marks (`EndMark`: a
 crow's foot, bars, a bar and a circle) and its width, is asked of `ConnectionLooks` when the geometry is
 worked out and kept in it (`ArrowDetail`), so a frame draws what is kept; a marked end ignores its stored
 head, and Toggle Arrowhead leaves it. A marked end leaves its row on a straight stub as long as the longest mark and a
 clearance whatever its own (`ArrowStyle.levelStub`, 36), the curve starting at the stub's end, so the mark lies level
-whatever the line does after it (a C between stacked tables, a fan, rows far across), two keys at one row end lay their
-marks on each other, and keys between the same two shapes cross only where their ends' order swaps, once (in a narrow gap
+whatever the line does after it (a C between stacked tables, a fan, rows far across), and keys between the same two shapes cross only where their ends' order swaps, once (in a narrow gap
 each turns at a column of its own, past every key's marks at either side, so none runs through another's circle); the line is then a `CubicChain` (Geometry's: the stubs and the curve),
-`ArrowGeometry.levelBody`. Keys fanned into one row come in level, a bar's height and a gap apart, or where the row is too
-short each one's marks a stub further out than its neighbor's, on the side its line turns away from (in a narrow gap, every
-other one's a nudge out, so no two bars stand in one column). Where the ends face each
+`ArrowGeometry.levelBody`. Keys from any tables into one row come in level at places of their own, up to three (more share a place for each
+mark), a bar's height and a gap apart, or where the row is too short each one's marks a stub further out than its neighbor's,
+the line that turns away first the nearest (in a narrow gap, every other one's a nudge out, so no two bars stand in one
+column). Where the ends face each
 other neither reach passes the way between them, so the curve never swings back behind where it starts. A key passing under
 a card it isn't bound to is drawn faint across the whole of it, edge to edge, in a gray that reads on light and dark cards (`ArrowUnderCardsOverlay`, quieter through the words of a row; far out, below 15%, a key whose ends face each other is one straight line, and a C stays its curve), and lit, its light goes under the cards with it
 (the core strokes a tinted outline of a shape painted below its anchor where it is painted). Which side of its row an end
@@ -9887,7 +9891,8 @@ x.standsIn(admitting: { registry in { target in … } }) { shape, registry in
              fulfilling: { record, registry in … },  // make a shape one the kind may stand for (References': make it public); true if it did
              calls: { shape, registry in … },        // what it calls what it stands for (the label it keeps): outlives the shape
              makes: { props, target, label in … },  // fill what the tool places, so it stands for `target`
-             seats: { props, seat, context in … }) { shape, registry in … }   // say where `target` is, from where it sits
+             seats: { props, seat, context in … },   // say where `target` is, from where it sits
+             card: StandInCard(look: "look", also: ["scale"], shown: …, show: …, hide: …)) { shape, registry in … }   // show `target` whole
   ```
 
   `makes` is given the props the kind's tool places (`registry.placement(for:)`), the shape to stand
@@ -9901,6 +9906,10 @@ x.standsIn(admitting: { registry in { target in … } }) { shape, registry in
   top board, and how many of the first of the two lists are the same containers when the names can't
   say: two untitled frames are both "Frame"), it leaves the props saying that, as its writers would
   (References': fitted to the path from the seat to the shape, as a pick from the list is).
+  `card` is for a kind with a look that shows what one stands for whole (References' mirror): which
+  property says it and which say more of it (`standIns.cardKeys(kind)`, what an edge through one may write),
+  and how one takes it, told the size of what it stands for (`showCard(&record, of:, afresh:)`, the frame
+  it's then laid out in, or nil for one that can't: a pill for a row) and gives it up (`hideCard`).
   `registry.standIns` (`StandIns`, main actor, nothing kept, so a caller that asks of many shapes makes it once: `RelationshipIndex.standIns`, `FarVerdicts`; the registry never changes) reads the
   rules without an index: `kinds`, `isEmpty`, `forwarding(of: record)` (a record's rule, applied: what
   it says it stands for, as the index reads it), `makers` (the kinds whose rule says how and that a
@@ -10611,7 +10620,8 @@ the edges ([stand-ins](#stand-ins-forwarding), Topology's). All are generic: not
   again only when the commit changed what the plan reads beyond a shape: a fact a word took (a
   `QueryFileFact` says how far it has come with `static func revision(in:) -> Int?`, which moves
   when what it says of a shape may change without that shape's record changing; nil, the default,
-  counts as moved), edges of a type it reads (a stand-in's answer too), containment it reads, or
+  counts as moved), edges of a type it reads (a stand-in's answer too), the name of a shape for a plan
+  that reads a value by the name of the shape it names, containment it reads, or
   what an anchor (`:inside(S)`'s S, an edge word's) matched. It lasts while it's held; while none is,
   the engine keeps nothing and follows nothing.
 
@@ -12761,7 +12771,7 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
   (`ShowingShapes`, `editor.shownShape(at:in:)`): the original's own editor laid over it at its scale
   (`editor.beginEditing(_:through:)`), so a note's words and a typed note's rows are typed into where they show, each
   keystroke written to the original on its board in a step made on the board shown; a subboard's board, one step back;
-  a note a frame holds, typed into through the frame's mirror; a table, an enum or an API, whose rows are typed in the line editor that reaches the board shown only, is not (`Editable.editsThroughStandIn`), and a mirror of one lends its columns where it draws them, so a key through the pill meets the drawn row. Return does the same; a double-click on the pill
+  a note a frame holds, typed into through the frame's mirror; a table, an enum or an API, whose rows are typed in the line editor that reaches the board shown only, is not (`Editable.editsThroughStandIn`), and a mirror of one lends its columns where it draws them, as wide as its card, so a key through the pill meets the card's side level with the drawn row. Return does the same; a double-click on the pill
   re-points it, as a pill's does. Its handles scale it in proportion (`CustomSizing`), never the original. Its panel is
   its Reference tab, then the original's own tabs, each section bound to the original wherever it is (the panel's own
   rule for a stand-in, `editor.shown(through:)`, every binding reading and writing the file: [The detail panel](#the-detail-panel)),
@@ -12785,11 +12795,11 @@ app's to change.
 canvas status                           whether the app is running: its version, protocol and boards
 canvas boards                           the open boards: each one's id, name, file, which is in front, and what it shows
 canvas new <file>                       a new board's file, made and opened
-canvas draw <script>|- [--drawing <name>] [--dry-run] [--reveal] [--board <board>]
+canvas draw <script>|- [--brief] [--drawing <name>] [--dry-run] [--reveal] [--board <board>]
                                         shapes, and the edges between them, made, changed or deleted by a script, all at once
 canvas apply <document>|- [--dry-run] [--on <name>] [--board <board>]
                                         a program's document drawn by key, on every board it reaches, in one step: its drawing brought up to date
-canvas rehearse <scripts>|- [--board <board>]
+canvas rehearse <scripts>|- [--brief] [--board <board>]
                                         several scripts drawn in turn on a copy of the file: what each would do, changing nothing
 canvas capture <file> [--shape <name>]… [--zoom <number>] [--in <name> | --root] [--size <width,height>] [--scale <number>] [--dark] [--board <board>]
                                         a picture of a board, or of part of it, as the app draws it, in a PNG file
@@ -13118,8 +13128,8 @@ against the board as the run starts:
    from them (a note's height, from its text, `DerivedProps`) is the size it's
    placed at, unless the statement gives one; a kind whose shapes are as wide as what they hold
    reads whole (Draw's `DrawnWhole`, conformed in an extension: the engineering kit's table, for its
-   columns' lines, and enum, for its values) is made that wide where it's narrower, never narrower,
-   when the statement makes it or sets a value of it and gives no size, as a commit of its rows
+   columns' lines, enum, for its values, and API, for its endpoints) is made that wide where it's narrower, never narrower
+   and no wider than it has room where it stays (a frame's edge, a shape beside it), when the statement makes it or sets a value of it and gives no size, as a commit of its rows
    widens it (LineRows' `widening`); given a width alone (`size: 300x`, a `Size` with no
    height), the shape is built at that width and what the kind derives is put in step there,
    whether any property is set or not (`registry.derived(_:)`), so a note is that wide and as tall
@@ -13194,12 +13204,14 @@ language:
 
 - **`in "X"`, for X a container**, draws on the board X is on and puts the shape in X: it's kept
   within X, 40 in from each side, as `inside` keeps a box (the layout problem's `Free.holder`,
-  checked as `inside` is, `no_room` when it can't be, unless the shape crosses the edge only on the axis its lone
+  checked as `inside` is, `no_room` when it can't be, naming the size all that goes in X needs (the whole list, and what X holds) and the line to restate it with (`Solver.holderNeed`), unless the shape crosses the edge only on the axis its lone
   direction leaves free (`right of`'s centering across, `below`'s along) and fits there: it is slid along
   that axis, keeping its side of the target, and a warning says so, `LayoutSolution.slides`), wherever its placements put it there; with
   none, and not in X already (where a restated shape stays), it's placed as `inside "X" top-left`
-  places one, a clause written `in "X"`, so several make a list down from there. X must be on the
-  board as the run starts (`unsupported` for one the script draws: draw it, then what's in it),
+  places one, a clause written `in "X"`, so several make a list down from there, kept clear of what X holds: the
+  place that clause gives is the next free one, so being kept clear is never said as a push (`ShapeItem.landsWhereFree`). X must be on the
+  board as the run starts, or a container the script draws on any line (the layout problem's `Free`
+  holder, `Drawing.contain`; a subboard it draws is `unsupported`: its board isn't there yet),
   writable (a read-only one, a locked frame, is `read_only`: nothing goes in it), and neither the
   shape nor one it holds (`circular`).
 - **What a run puts down settles as by hand**, one by one, once every shape is where it goes, so
@@ -13246,32 +13258,55 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   (else `invalid_value`, with the one it's like and the kinds there are) and admit the end it stands
   for (else `invalid_value`, saying what the kind `needs`: "only a public shape can be stood for", and
   to ask the user, since making a shape public is theirs to say and a script never does it to get an
-  edge across). Otherwise **`Drawing.goesThroughStandIn(from:to:)` decides, the one function that
-  does**, and the place to grow: today an edge goes through a stand-in when its ends are on different
-  boards, and nothing else decides (a rule about distance or kinds would go there, and nowhere else).
+  edge across); `via: none` (`EdgeStatement.isStraight`) says the edge is drawn straight, which one
+  between two boards can't be (`several_boards`). Otherwise **`Drawing.goesThroughStandIn(from:to:)` decides, the one function that
+  does**, and the place to grow: an edge goes through a stand-in when its ends are on different
+  boards, or stand more than `PlacingStyle.connectable` (1,000) apart on one, box to box, or more than
+  `PlacingStyle.connectableOverShapes` (300) where the line between them runs over a shape, or they are crowded (below), and nothing
+  else decides (a rule about kinds would go there, and nowhere else). How far is known only once the
+  run's shapes are placed, so `routeUnconnectable` asks it again then, of the edges on one board that
+  say no `via:`, nor how their line runs (an arrow's `bend:`, `DrawLinePoints.shapedBy`), and aren't drawn yet, before `landPills`: no shape of the run moves for a stand-in
+  added there. One sent for the shapes its line runs over goes back to the line, which the run warns
+  of, where its stand-in lands no better (`landPills(clearing:)`: on a shape, under a line, or its own
+  line over a shape). Such an edge goes through a stand-in for its end; one whose end nothing can stand for is drawn straight, and nothing is said of
+  it. A program's run (`put`, `canvas apply`) says itself what goes through what, and is never asked.
   It goes through the first of `makers` that admits the end stood for (`standInKind(for:)`), and only
   the edge's row says so (`via`), as where `via:` asked: a warning for each edge between boards would
   bury the warnings that need reading in a run of many. Where no kind admits it, the edge is `several_boards`, with a hint that only such a shape can be stood for and to
   ask the user (`Drawing.standInHint`); where nothing stands in at all, the hint is the old one.
-- **Sharing** (`share: true`, `share: "A"`; `sharedStandIn`). Each edge through a stand-in makes one of
-  its own, so a hub with many users has as many, and `share:` makes them one. `share: true` draws the
-  arrow into a direct stand-in of the kind for the same end that is already in the innermost container
+- **Sharing** (`hostStandIn`; `share: true`, `share: "A"`, `share: none`, `sharedStandIn`). The edges of one shape
+  to one end go into one stand-in, whatever sends them through it, in one run or over several, while it is
+  still beside the shape and on the side the edge names, if it names one: five endpoints that read one
+  table, two typed edges from Ann to Acme. An edge that places its stand-in, or says `share: none`, has its own;
+  a program's run says what goes into what, so only an edge that writes an identity key (an arrow's `is:`)
+  shares unsaid there. Each other shape has its own, so a hub with many users has as many, and `share:` makes
+  them one. `share: true` draws the
+  arrow into the shape's own, else a direct stand-in of the kind for the same end that is already in the innermost container
   of the end that stays (the frame it is in, or the board outside frames: `containerOfEnd`), the
-  board's first in document order (`StandInRoute.existing(… sharing: .any …)`, over the board's pills
+  board's nearest (`StandInRoute.existing(… sharing: .any …)`, over the board's pills
   found in one pass, deleted ones left out) or one an earlier edge of the run made (`madeStandIns`);
   with none, it makes one, as without. `share: "A"` takes the one A's own arrow goes into, A (a shape
   of the script or the board) being in that container, from A's edges above it in the script and then
   the board's (`existing(… sharing: .host(A) …)`), and never makes one: A with none is `invalid_value`, naming A and the end, and so is A in another
-  container, or the edge's own end. On an edge that goes through none (both ends on the board, no
-  `via:`) it is `invalid_value` too, unless the edge is drawn through a stand-in already. The row of
+  container (A may be the edge's own near end: another arrow of it into the pill). On an edge between shapes on the board with no
+  `via:` it is `invalid_value` too, unless the edge is drawn through a stand-in already. The row of
   an edge that reused one says `shared: true` and `sharedWith` (the title named); an edge drawn
   already says `unchanged` with the same flags, `shared` then meaning that an arrow from another
   shape runs to the same stand-in (`Connected.shared`, `sharing(of:match:among:)`). Nothing else
-  changes: a shared stand-in is deleted like any, once no arrow is on it. An edge that writes an
-  identity key (an arrow's `is:`) and is not drawn yet reuses without `share:`: a second typed edge
-  from Ann to the same far Acme goes into the stand-in Ann's other arrow already runs into for Acme
-  (`hostStandIn`), its row saying `shared: true`, so two relationships between Ann and Acme are two
-  arrows into Ann's one stand-in; an edge that writes no identity key makes its own, as before.
+  changes: a shared stand-in is deleted like any, once no arrow is on it.
+- **Cards** (`DrawCards.swift`). A stand-in that two arrows or more go into shows what it stands for whole,
+  if its kind has a look that does (`StandIns.card`, a reference's mirror): the arrows end at places of
+  their own, and the rows they are about are there to read. One arrow's is a pill, until a later run brings
+  the second. `look:` on the edge says otherwise either way. It is worth its room only where there is
+  some, so one nobody asked for is a pill again where its column, its frame or the place its edge gives has none, and
+  nothing is refused, pushed or warned of for it; and it stands on the side its arrows cross least, the
+  shape's own calls counted.
+- **Crowded** (`DrawCrowded.swift`). Three arrows (`PlacingStyle.crowded`) from rows of one shape to another as
+  a whole are a bundle over what is between, however near the two are, so they go through a card beside the
+  first, the board's own lines with the one that makes three (`gather`; their rows say `reconnected`). One
+  somebody bent or aimed stays as it is and counts for nothing, and lines that were three before the
+  run, or beside the card, stay. So do those to a shape level beside the rows already, which is where the card
+  would go, and those with no room for a card: a name beside a shape that is near says less than the lines.
 - **Which end.** The one off the board the run draws on; with `via:`, the arrow's end (however the
   edge is written, `<-` too), put beside the start. Either end may be the far one: a stand-in for the
   start, the arrow running out of it.
@@ -13300,7 +13335,13 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   run into stand-ins.
 - **The stand-in is a shape of the run.** `registry.standIns.make` makes the record (the kind's
   tool's shape, standing for the end, called as the end's title folds), and `routeEdge` adds it to
-  the run as a `ShapeItem` (`standsFor` set), placed as any new shape is: right of the start where
+  the run as a `ShapeItem` (`standsFor` set). Beside a shape whose rows the edges leave, those whose
+  edges say nothing of where are landed together once the run's shapes are placed (`landPills`,
+  `DrawPills.swift`), as a column in the rows' order (`Surroundings.landing(ofColumn:beside:)`), on the
+  side of what they stand for, among the ones an earlier run left there, in the frame the shape is in
+  where they fit, else wholly outside it, which is said; a key's where its line from
+  the row is clean (`landing(of:joinedFrom:of:)`). Another is placed as any new shape is, and landed so
+  only where an arrow or a label has no room there: right of the start where
   that's the end that stays, left of the end where that is, or on the side `from:` or `to:` names for
   the end that stays, at the normal gap, kept clear of what's there, and settled into the containers
   it lands on. It has no placement of the script's, so where it clashes with another free box that
@@ -13341,8 +13382,9 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   placements place a shape (`addStandIn` asks `contain` and `resolveTargets`, as `complete` does, and
   what they name claims its board as a shape's does), and it's a box the script wrote, not an implied
   one (`ShapeItem.implied` false): it doesn't yield, it lists with no stand-in beside a shape, and its
-  push says to place it elsewhere. `in "F"` is the container `share: true` finds it in. An edge that
-  makes no stand-in (it shares one, or is drawn already) places nothing; `share: "A"`, which never
+  push says to place it elsewhere. `in "F"` is the container `share: true` finds it in. An edge drawn
+  through one already puts it where it now says (`placeAgain`), for every arrow into it, which is said: it
+  has no title to be restated by. One that shares a stand-in places nothing; `share: "A"`, which never
   makes one, refuses a placement as it's read, and an edge drawn straight refuses one as it does
   `share:`. It's how a tool that lays a board out (canvas-digest) puts a stand-in several shapes share
   between them, at an exact offset in their frame, the others `share:`-ing it.
@@ -13358,19 +13400,28 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   edge whatever the shape it stands for can be stood for now (it may have stopped being public), with
   `via:` or without; one drawn straight is looked for after `via:` is checked against the end. `via:`
   written over an edge drawn straight, or through a stand-in for its start, is `invalid_value` (`the
-  edge "A" -> "B" is drawn straight to "B"`), the hint saying to `delete edge` it above the line; two
-  matches are `ambiguous_edge`, as two straight ones are. A pill stands for a shape for the near shape,
-  not for a type: an edge that writes an identity key and is not drawn yet goes into the pill the near
-  shape's other arrows already run into for the far shape, and makes one if there is none
-  (Sharing, above); one that writes no identity makes a pill of its own (`share:` reuses one).
+  edge "A" -> "B" is drawn straight to "B"`), the hint saying to `delete edge` it above the line, and so
+  is `via: none` over one drawn through a stand-in; two
+  matches are `ambiguous_edge`, as two straight ones are.
 - **Deletes.** `delete edge` takes what matches, either way round for `<->` (a row at an end, `"orders".shipping_id`,
-  narrows it to the connections bound to that row there; a whole end matches any row), and `delete "X"` every
-  connection bound to X; then each stand-in at the other end of one (a direct one, as matching reads
-  them, never one whose answer can change) that the run leaves with no arrow at all, loose ones
+  narrows it to the connections bound to that row there; a whole end matches any row), `delete "X"` every
+  connection bound to X, or to a stand-in for X on its board, as a line to X goes, and `delete "X".row` those at the row; then each stand-in
+  at an end of one (a direct one, as matching reads them, never one whose answer can change) that the run leaves with no arrow at all, loose ones
   included, goes too (`standInsEmptied`): it has no title for a script to name, and it stood for its
   shape for those arrows alone. One that's read-only is `read_only` (`the reference that delete "X"
   leaves with no arrow is read-only (locked, say)`), and nothing is deleted. A stand-in for X with
-  arrows from elsewhere stays, which is what a stand-in several edges share does until the last of them goes.
+  arrows from elsewhere stays, which is what a stand-in several edges share does until the last of them goes. Those
+  for X on other boards stay too, with their arrows, and one here that no arrow went into, standing for nothing: a warning counts them
+  and gives the query that finds them, and a delete may then name one by its id (`fileShape(withID:…deleting:)`), with no shape left to name it by.
+- **The board's own, as a script places shapes** ([DrawStandInsKept.swift](../Sources/Draw/DrawStandInsKept.swift)).
+  One whose arrows all go to a shape the script moves (or to one in a container it moves) goes with it: out
+  of the way as the script is placed, then as far as its shape went where the board has room there, else
+  landed again beside it (`bringStandIns`), with a `moved` row. A shape that comes to rest where it was
+  leaves its own there, and one dragged by hand leaves them too. Nobody wrote where most stand-ins are, so
+  where a script would be refused, it is placed again with all the board's out of the way
+  (`standingStandIns`: direct ones an arrow joins to a shape, but any the script names or may not change),
+  and each that something then lands on is landed again in the same way. Where the script is placed round
+  them, they stay; and where it is refused still, it says what it first did.
 - **The result.** An edge's row has `via` (the stand-in's kind) whenever its arrow goes through one,
   `unchanged` and `deleted` rows too (a `delete "X"`'s among them, naming the shape a stand-in stands
   for, as an edge's row does); the stand-in has a row of its own on its statement's line: `created`,
@@ -13416,11 +13467,12 @@ order, and never by id, since titles are the names:
  "warnings": [{"line": 3, "message": "\"Ship v1\": Blocked: say why in the notes.", "severity": "warning", "attribute": "notes"}]}
 ```
 
-A row's `did` is `created`, `moved` (its bounds changed), `updated`, `renamed` (with `was`),
+A row's `did` is `created`, `renamed` (with `was`), `updated` (a property changed), `moved` (its corner) or `resized` (a
+restated shape's the first of these four that holds, the rest in `also`),
 `unchanged`, `deleted`, `connected`, `reconnected`, `grouped` or `ungrouped`. A shape's row has its `kind`, `title` and
-`at` (`[[x, y], [width, height]]`, world units), `inView` while the board is in a window, and
-`pushedPast`; an edge's has `from`, `to`, `via` where it goes through a stand-in, and the attributes
-DrawEdges declares (`channel`; not its kind's, which are as written), but a
+`at` (`[[x, y], [width, height]]`, world units), `inView` while the board is in a window (after a `--reveal`, as the camera then has it), and
+`pushedPast`, and the run `outOfView`, how many shapes it put outside the view; `dropped` (the clauses of a rewritten text the new one has no sign of, `TextDropped`; read through the format's `plain`, a mention as its label); an edge's has `from`, `to`, `fromRow` and `toRow` (the rows its ends are bound to, by `DrawEdging.parts`), `via` where it goes through a stand-in, and the attributes
+DrawEdges declares (`channel`, on a deleted one too; not its kind's, which are as written), but a
 deleted connection with an end left free has neither end to name. A
 warning (`line`, but none for one about the whole run; `message`; `severity`; and the property
 it's about, `attribute`) is an issue DrawChecks finds on a shape made or changed (an `error`
@@ -13432,8 +13484,7 @@ only what the shape was kept clear of itself; what a shape went past is said onc
 went, so a list's members, pushed past a wall in turn, aren't also said to have gone along with
 one another past it), a named side facing away from the
 other end, a new title nearly one the board has, a shape hanging over the edge of a zone it
-sits in (a zone isn't in its way, but doesn't keep it in), how many shapes
-landed out of view, a shape resized where it stays that now overlaps another, a name a shape
+sits in (a zone isn't in its way, but doesn't keep it in), a shape resized where it stays that overlaps another once the run has made room, a name a shape
 drawn holds (a mention in its text) of a shape that isn't in the file or is on a board the app
 can't show (by id, since the script wrote it: `"Plan": text names shapes that aren't in the file:
 …; they show as missing`), or a deleted subboard's boards and what was on them. A dry run's
@@ -13553,11 +13604,11 @@ Draw knows no title, port, validity, mention or group. `draw` takes each from a 
 |---|---|---|---|---|
 | `DrawNames` | `registrar.drawNames(name:namingProperty:isDerived:fold:)` | What a shape is called; the property of its kind's schema a title is written to (nil: its shapes can't be named); whether the kind works names out itself; how a title a script writes is folded | No titles: a titled statement is `no_names` | TitleNamesPlugin |
 | `DrawLabels` | `registrar.drawLabels { record, registry in … }` | What a shape with no title is called for the reference `draw` puts beside the shape an edge ends at on another board (the label the maker is handed): the name where it is named in words, its first line or its values | The kind's name (`Untitled sticky note`) | MentionTextsPlugin |
-| `DrawEdges` | `registrar.drawEdges(kind:attributes:sides:rows:ends:make:)` | The kind edges are (nil while nothing makes them); the attribute keys an edge takes beside `from:` and `to:`; what an edge may leave a kind on, by side, and what an edge at one of its rows carries (`rows`, none by default) (for `kinds`); which shapes a connection joins; a connection made or changed | No edges: an edge statement is `no_edges` | PortEdgesPlugin |
+| `DrawEdges` | `registrar.drawEdges(kind:attributes:tellsApart:sides:rows:ends:parts:line:make:)` | The kind edges are (nil while nothing makes them); the attribute keys an edge takes beside `from:` and `to:`; what an edge may leave a kind on, by side, and what an edge at one of its rows carries (`rows`, none by default) (for `kinds`); which shapes a connection joins; the points its line runs along (`line`, `DrawLinePoints`: what a run asks to say which shapes a line runs over, `Sources/Draw/DrawLines.swift`; none, and a run says nothing); a connection made or changed | No edges: an edge statement is `no_edges` | PortEdgesPlugin |
 | `DrawEdgeIdentities` | `registrar.drawEdgeIdentity(IsAProperty.key)` | A property of the edge kind that tells two edges of one pair apart, named by the plugin that owns it (one a key) | The pair alone: two connections of one pair are `ambiguous_edge` | TypeNamesPlugin (`is`) |
 | `DrawChecks` | `registrar.drawChecks(touched: { changes, shapes in … }, rest: "canvas query …") { record, shapes in … }` | What's wrong with a shape made or changed, as the script leaves the board: `DrawIssue`s (a message, its level: a warning, an error, or `incomplete`, that the shape still needs something; the property it's about). And `touched`: of what the run wrote (`transaction.pending`, with its shapes), the other shapes to look at, on any board; the run checks each as it found it and as it leaves it and warns of each issue it brought (`rest` is the command that lists them all, an error, a warning or what a shape still needs, said after the twentieth shape) | Each shape checked against its kind's schema (`registry.schemaViolations(of:)`); with no `touched`, a run says only what's wrong with the shapes it wrote | ValidationChecksPlugin |
-| `DrawTextFormats` | `registrar.drawTextFormat(mediaType:describes:write:)` | Each string a script writes whose schema says `contentMediaType` of that media type, as `write` gets it (its string's escapes undone) with a `DrawTextContext` (the registry, the string's schema as its kind declares it, and `shape(called:admitting:)`, which finds the shape a title names as the script finds one, `admitting` taking the record and the keys the script writes on it, for a shape drawn in the same run: what to keep, or a refusal. `describes` is said after the attribute's type in `canvas kinds`. A list whose schema is `uniqueItems` is written with each once, the first, after its strings are written (two titles of one shape are one id) | Text kept as written; `kinds` says nothing after its type | MentionTextsPlugin, TypeNamesPlugin |
-| `DrawValueWriters` | `registrar.drawValueWriter(for:describes:write:merge:)`, `drawValueWriter(for:describes:reading:write:implies:merge:)` | `implies`, where a value says edges too: each `DrawImpliedEdge` (from a row of the shape its statement draws, to a title and maybe its row, the edge maker's attributes, and `replacesType`, the edge type the row has only one of: the board's other edges of it from the row are the old edge re-aimed, and go in the run) drawn with the script's own edges on the statement's line, an edge the script writes between the same rows being that one, a run again `unchanged` (a table's `columns:` line `→ customers.id`: a key). The value a script writes for a property, as `write` gets it (JSON, strings still as written, with the same `DrawTextContext`) and returns what the property stores, or a refusal said on the statement's line; a writer that gives `describes` (what its text says, `lines (name type …)`) takes a quoted value too, handed to `write` as a string, and `canvas kinds` shows the words before the property's own type (a blank one is a registry error); a writer that takes rows as JSON gets them as written, and joins only the members a row gives; one that takes a shorthand the stored form doesn't says what its JSON is read as before the schema checks it (`reading`: a column's `"type": "uuid"` as `{"words": "uuid"}`); then `merge(written, held)`, with what the shape holds now (nil for a new one; for an edge, the connection as its maker left it), is what the shape is set to, so a script run again changes nothing. One writer a property key | A value replaces what the shape holds | FieldValuesPlugin, EngineeringPlugin (a table's `columns`, an enum's `values`) |
+| `DrawTextFormats` | `registrar.drawTextFormat(mediaType:describes:plain:write:)` | Each string a script writes whose schema says `contentMediaType` of that media type, as `write` gets it (its string's escapes undone) with a `DrawTextContext` (the registry, the string's schema as its kind declares it, and `shape(called:admitting:)`, which finds the shape a title names as the script finds one, `admitting` taking the record and the keys the script writes on it, for a shape drawn in the same run: what to keep, or a refusal. `describes` is said after the attribute's type in `canvas kinds`; `plain`, for a format of words (a color's name is none), reads a stored string as a person reads it, which `dropped` compares. A list whose schema is `uniqueItems` is written with each once, the first, after its strings are written (two titles of one shape are one id) | Text kept as written; `kinds` says nothing after its type | MentionTextsPlugin, TypeNamesPlugin |
+| `DrawValueWriters` | `registrar.drawValueWriter(for:describes:write:notes:merge:)`, `drawValueWriter(for:describes:reading:write:implies:notes:merge:)` | `notes`, what the text leaves unread that the shape doesn't hold already, a sentence each, said as warnings when the statement changes the value; `implies`, where a value says edges too: each `DrawImpliedEdge` (from a row of the shape its statement draws, to a title and maybe its row, the edge maker's attributes, and `replacesType`, the edge type the row has only one of: the board's other edges of it from the row are the old edge re-aimed, and go in the run) drawn with the script's own edges on the statement's line, an edge the script writes between the same rows being that one, a run again `unchanged` (a table's `columns:` line `→ customers.id`: a key). The value a script writes for a property, as `write` gets it (JSON, strings still as written, with the same `DrawTextContext`) and returns what the property stores, or a refusal said on the statement's line; a writer that gives `describes` (what its text says, `lines (name type …)`) takes a quoted value too, handed to `write` as a string, and `canvas kinds` shows the words before the property's own type (a blank one is a registry error); a writer that takes rows as JSON gets them as written, and joins only the members a row gives; one that takes a shorthand the stored form doesn't says what its JSON is read as before the schema checks it (`reading`: a column's `"type": "uuid"` as `{"words": "uuid"}`); then `merge(written, held)`, with what the shape holds now (nil for a new one; for an edge, the connection as its maker left it), is what the shape is set to, so a script run again changes nothing. One writer a property key | A value replaces what the shape holds | FieldValuesPlugin, EngineeringPlugin (a table's `columns`, an enum's `values`) |
 | `DrawReports` | `registrar.drawReports(members: ["is"]) { record, written, shapes, bothHeads in … }` | Each shape and edge row of the run, once every statement is in the transaction, with what its statement wrote for each property that has a value writer (nil for an `unchanged` row) and the board as the script leaves it: a `DrawShapeReport` of warnings (`DrawIssue`s, said with the statement's line) and `problems` (Queries' `ShapeProblem`: `field`, `path`, `class`, `message`) that go on the shape's row, and `members` (a `[String: JSONValue]`) that go flat beside the row's own, only the keys it declared in `members:` (the registry refuses one that is a row's own key, an edge attribute, blank or declared twice); `bothHeads` is whether the statement of a connection wrote `<->`; it is asked of each connection the run deletes too, with the record as it was (gone from `shapes`, `written` nil for a `delete edge` that names no identity key, `[:]` for any other), for its members and warnings only | No `problems`, no warnings, no members from it | FieldValuesPlugin |
 | `DrawGroups` | `registrar.drawGroups(group:ungroup:)` | For a `group` or `ungroup` statement, the shapes it names (resolved: each once, on the board the run draws on, in the order written) and the run's transaction, once every shape and edge the script draws is in it: `group` puts exactly those shapes in one group of their own, `ungroup` leaves each in none. Each writes through the transaction (a read-only shape refuses the write, and the run says `read_only`) and answers whether it changed anything, else the statement's row is `unchanged` | No groups: `group` and `ungroup` are `no_groups` | GroupDrawPlugin |
 | `DrawLines` | `registrar.drawLines { connections, shapes, registry in … }` | For `canvas measure` of a document: the connections the document draws, as the measure laid them out with its nodes (each `DrawnConnection`: its record and the shapes its ends name), and those shapes by id; it answers the pairs the app draws as the halves of one line through a shape (`DrawLine`: `first` into `through`, `second` out of it), which the measure says as `lines`, by the edges' places in the document's list, so a render layer sees the arc the app will draw | No lines: the measure says none | FieldValuesPlugin (a relationship type's two ends, `RelationshipLines`) |
@@ -13654,6 +13705,12 @@ registrar.drawTextFormat(mediaType: MentionTextFormat.mediaType, describes: "@[T
   registry, one named by two plugins). A key
   the edge kind has no property for tells nothing apart. Which board a pair is on never depends on
   its identity.
+- **What else tells a pair's arrows apart.** `drawEdges(tellsApart:)` says which of the maker's `attributes`
+  tell two arrows of a pair apart, each with the word that says it tells none (`channel` and `none`): a
+  statement that writes one with another value than the pair's arrow holds is another arrow, not a change of
+  it, as an identity key is, and one that writes none is about the pair. It is the maker's own, so it is no
+  identity key: a plain arrow and an arrow on a channel stay one edge, and an edge that differs from an
+  arrow of its pair in that alone goes into the reference that arrow goes through.
 - **A connection by id, from any plugin.** `registry.drawsConnections` (something
   makes edges) and `registry.drawConnection(from:to:in:standingFor:beside:)` make a connection
   between two shapes of a board by their ids, with the maker `canvas draw` makes `edge "A" -> "B"`
@@ -13735,9 +13792,9 @@ connection runs only from a shape with a dot on its channel to one that takes it
   the channels, so one without a port leaves none.
 - **A connection on a channel never ends where it starts**: a shape joined to itself on one is
   `no_channel`.
-- **One already drawn keeps its channel**: another written is `invalid_value`, with the hint to
-  write `delete edge "A" -> "B"` above the line and draw it again, and a side named must have a
-  port on its channel.
+- **One already drawn keeps its channel**: `channel: none` over one on a channel, or a channel over a plain
+  arrow, is `invalid_value`, with the hint to write `delete edge "A" -> "B"` above the line and draw it again
+  (an arrow on another channel is another arrow: `tellsApart`), and a side named must have a port on its channel.
 - **A stand-in at an end** (`EdgeRequest.fromStandsFor`, `toStandsFor`: a reference `draw` put beside
   the shape the edge connects, [above](#draw)) takes the channels of what it stands for, on its own
   sides, as a drag from that shape's port to it would find them: the lookups' `standingFor:`
@@ -16542,7 +16599,7 @@ extension CorralDefinition: ShapeContaining {}       // its shapes hold shapes o
   board's, where nothing glides. On the transaction's own board it's `settle(_:)`.
 - **Making room** (`MakingRoom.swift`) is settling's one exception to "a shape that grows later
   stays where it is", for the kinds that opt in (`MakesRoomAsItGrows`, a capability whose one
-  requirement has a default, `roomKeptBelow`: the engineering kit's table, enum and API, which keep
+  requirement has a default, `roomKeptBelow`: the engineering kit's table, enum and API, and a sticky note's `MakesRoomWhenWritten`, only for an agent's step (`byAgent`), never as a person types, which keep
   a row and a title's pill clear below them; `registry.roomKeptBelow(kind)` reads it, and draw's layouts
   leave it below such shapes as they put them down, a put's rows and the solver's default gap below one). When a step writes such a shape taller
   at rest (laid out without the values plugins set for it while it's handled, `setLayoutInput`: an
@@ -18154,8 +18211,7 @@ Each of these adds to the design without changing what plugins are written again
   what goes in it are two runs (`in "X"` names a shape on the file already); and moving a shape to
   another board (`in` a subboard places a new shape only; `in` a frame on the board moves a
   restated one in). `in` is containment's word, for any container: a subboard's board, a frame.
-- **More of `canvas draw`**: a container and what's in it in one run (`in` a frame the script
-  draws is `unsupported`, though `inside` it settles what's placed there in it), containers growing
+- **More of `canvas draw`**: containers growing
   to fit what's drawn in them, and groups; a placement against what a container the run moves
   takes along; edges routed around shapes; extending a
   list across runs other than by restating every member; chains (`edge "A" -> "B" -> "C"`);

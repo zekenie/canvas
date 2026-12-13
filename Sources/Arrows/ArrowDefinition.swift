@@ -93,6 +93,10 @@ extension ArrowDefinition: ShapeDefinition {
         // unless the person placed it; stacked out from a row its connections part from, at its place in the stack, on its stub.
         // Kept, so its label is edited there too.
         var slid = bundle.flatMap { Self.fannedLabelPosition($0, of: shape.props) }
+        // One of several with the same two ends, whose lines run steeply: each label further along than the last.
+        if slid == nil, line == nil, (detail?.spread?.slotsReach ?? 0) > 0, let bundle {
+            slid = Self.slotLabelPosition(of: shape, bundle: bundle, on: geometry, in: context)
+        }
         let length = geometry.bodyLength
         if let along = stack?.along, let end = stack?.end, length > 0 { slid = end == .start ? along / length : 1 - along / length }
         var laid = line == nil ? ArrowLabels.laid(of: shape, on: geometry, in: context, position: slid) : nil
@@ -116,6 +120,8 @@ extension ArrowDefinition: ShapeDefinition {
     /// person moved its label off halfway.
     static func slidToward(_ bundle: ConnectionBundle, of arrow: Arrow) -> ConnectionBundle.End? {
         guard arrow.labelPosition == ArrowLabelLayout.defaultPosition else { return nil }
+        // A loop's pill sits in its first row's band, where every other row's pill sits.
+        if bundle.loop != nil { return .start }
         switch (bundle.fan(at: .start) != nil, bundle.fan(at: .end) != nil) {
         case (false, true): return .start
         case (true, false): return .end

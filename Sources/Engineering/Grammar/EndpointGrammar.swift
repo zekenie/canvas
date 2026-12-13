@@ -356,14 +356,42 @@ public enum APIGroups {
         return best?.index
     }
 
-    /// Where a new endpoint of full path `path` goes among `rows`, and its path as written there: at the end of the group of the
-    /// longest header it's under, relative to it; else at the top, after the endpoints under no header, its path whole.
-    public static func place(_ path: String, in rows: [APIRow]) -> (index: Int, path: String) {
-        if let header = longestHeader(for: path, in: rows), let prefix = rows[header].header?.prefix {
-            let end = rows[(header + 1)...].firstIndex { $0.header != nil } ?? rows.count
-            return (end, relative(path, under: prefix))
+    /// Where a new endpoint of full path `path` goes among `rows`, and its path as written there: in the group of the longest header
+    /// it's under, relative to it, else at the top, after the endpoints under no header, its path whole. Within the group where a
+    /// column goes among its table's (`Rows.after`): after the endpoint `after` names (method and full path) if the group has it, else
+    /// before the first of `before` it has, else at the end.
+    public static func place(_ path: String, in rows: [APIRow], after: (method: String, path: String)? = nil,
+                             before: [(method: String, path: String)] = []) -> (index: Int, path: String) {
+        let header = longestHeader(for: path, in: rows)
+        let start = header.map { $0 + 1 } ?? 0
+        let end = rows[start...].firstIndex { $0.header != nil } ?? rows.count
+        func name(_ method: String, _ path: String) -> String { "\(method) \(path)" }
+        let prefix = header.flatMap { rows[$0].header?.prefix } ?? ""
+        let names = rows[start..<end].map { row in row.endpoint.map { name($0.method, joined(prefix, $0.path)) } ?? "" }
+        let present = Set(names)
+        let at = start + Rows.after(after.map { name($0.method, $0.path) }, before: before.map { name($0.method, $0.path) }.filter(present.contains), in: names)
+        if let header, let prefix = rows[header].header?.prefix { return (at, relative(path, under: prefix)) }
+        return (at, path)
+    }
+
+    /// `rows` with a new `header`, and under it, in their order, the endpoints it covers that no header as long does, since a path
+    /// goes under the longest. Its group goes among the others where a column goes among its table's (`Rows.after`, by prefix): after
+    /// the header `after` names, else before the first of `before` there is, else after the group its first endpoint was in, else last.
+    public static func adding(_ header: PathHeader, to rows: [APIRow], after: String? = nil, before: [String] = []) -> [APIRow] {
+        // The endpoints under no header are the first group, which nothing goes before.
+        var groups: [(prefix: String?, rows: [APIRow])] = [(nil, [])], members: [APIRow] = [], from: Int?
+        for row in rows {
+            if let held = row.header { groups.append((held.prefix, [row])); continue }
+            let last = groups.count - 1, prefix = groups[last].prefix ?? ""
+            guard case .endpoint(var endpoint) = row, prefix.count < header.prefix.count,
+                  case let full = joined(prefix, endpoint.path), fits(full, under: header.prefix) else { groups[last].rows.append(row); continue }
+            endpoint.path = relative(full, under: header.prefix)
+            members.append(.endpoint(endpoint))
+            from = from ?? last + 1
         }
-        return (rows.firstIndex { $0.header != nil } ?? rows.count, path)
+        let names = groups.dropFirst().compactMap(\.prefix), named = ([after].compactMap(\.self) + before).contains(where: names.contains)
+        groups.insert((header.prefix, [.header(header)] + members), at: named ? Rows.after(after, before: before, in: names) + 1 : from ?? groups.count)
+        return groups.flatMap(\.rows)
     }
 
     /// The index of the endpoint of `method` and full path `path`; nil for none. What a writer of full paths joins by. One pass: each

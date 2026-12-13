@@ -41,6 +41,16 @@ private let frame = CGRect(x: 0, y: 0, width: 100, height: 80)
         expectEqual(editor.dispatch("Plan")?.body.stored, "日本語 [1] a@b.c @ [x] and 1 < 2")
     },
 
+    test("what a rewrite drops is said as words: a mention is its label, not markup and an id") {
+        let editor = try mentionTextsEditor()
+        _ = try drawn(#"folder "Owner""#, on: editor)
+        _ = try drawn(#"dispatch "Plan" below "Owner" body: "Ask @[Owner] first. Then wait. Done.""#, on: editor)
+        let result = try drawn(#"dispatch "Plan" body: "Then wait. Done.""#, on: editor)
+        expectEqual(result["changes"]?.arrayValue?.first?["dropped"], ["Ask @Owner first."])
+        let reworded = try drawn(#"dispatch "Plan" body: "Ask Owner first. Then wait. Done.""#, on: editor)
+        expectEqual(reworded["changes"]?.arrayValue?.first?["dropped"], nil, "the same words with the mention's name written plain")
+    },
+
     test("a whole mention a script writes is kept as it's written, an id in any case; a literal @[ is written \\\\@[ in a script") {
         let editor = try mentionTextsEditor()
         _ = try drawn(#"folder "Owner""#, on: editor)

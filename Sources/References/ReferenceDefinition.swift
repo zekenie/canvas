@@ -28,11 +28,11 @@ extension ReferenceDefinition: ShapeDefinition {
 
     /// A pill's frame is its box; a mirror's, the pill and the mat it's laid out in (`LaidOutBox`). A mirror of a shape with parts
     /// (a table's columns) lends them where it draws them (`shownParts`), so an end bound to one of them (a key through the
-    /// pill for the table) meets the row drawn in the body, a pill listing none meets the pill whole.
+    /// pill for the table) meets the row drawn in the body, a pill listing none meets the pill whole, at the middle of a side.
     func geometry(of shape: ShapeRecord<Reference>, in context: ShapeContext) -> ShapeGeometry {
         let frame = context.frame(of: shape)
         let shown = Self.shownParts(of: shape, in: context)
-        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: shown.parts, entries: shown.entries)
+        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: shown.parts, entries: shown.entries.isEmpty ? ShapeEntry.around(frame) : shown.entries)
     }
 
     /// A pill's capsule; a mirror's laid-out frame, its corners the mat's.
@@ -59,10 +59,11 @@ extension ReferenceDefinition: ShapeDefinition {
     }
 }
 
-/// Zoomed out, one square fill: no text, no rounding, no symbol, so rects batch. A pill wearing its original's color is a block
+/// Zoomed out, one square fill with the pill's name on it: no rounding, no symbol, so rects batch. A pill wearing its original's color is a block
 /// of that color's `solid` at 50% over the canvas, a lighter one when it stands for nothing; a neutral pill is gray, and a
-/// lighter gray when it stands for nothing. Looking at the target is a dictionary hit and a public check, never its name
-/// (`ReferenceCondition.standsForNothing`), and its colors are kept (`ReferenceState.skeletonColors`).
+/// lighter gray when it stands for nothing. Whether it stands for something is a dictionary hit and a public check
+/// (`ReferenceCondition.standsForNothing`), and its colors are kept (`ReferenceState.skeletonColors`); only one that does, on a
+/// block tall enough to read (about 20%), has its name, the kept condition's label, written on it; one that stands for nothing, and an empty one, has none.
 extension ReferenceDefinition: CustomSkeleton {
     func renderSkeleton(_ shape: ShapeRecord<Reference>, in context: RenderContext) {
         let cg = context.cg
@@ -77,10 +78,35 @@ extension ReferenceDefinition: CustomSkeleton {
             cg.setAlpha(nothing ? ReferenceStyle.missingStrength : 1)
             cg.fill(shape.frame)
             cg.setAlpha(1)
+            guard !nothing else { return }
+            writeName(of: shape, state: state, over: ReferenceStyle.skeletonInk(over: colors.parts(dark: ReferenceStyle.surface.dark).skeleton, dark: ReferenceStyle.surface.dark),
+                      in: context)
             return
         }
         cg.setFillColor((nothing ? ReferenceStyle.skeletonMissingFill : ReferenceStyle.skeletonFill).cgColor)
         cg.fill(shape.frame)
+        guard !nothing else { return }
+        writeName(of: shape, state: state, over: ReferenceStyle.skeletonNameInk, in: context)
+    }
+
+    /// The name the pill stands for, centered on its block, where the block is tall enough to read it (about 20% and up) and the pill
+    /// stands for something: the kept condition's label, so nothing is worked out twice between frames. Its line is kept by name.
+    private func writeName(of shape: ShapeRecord<Reference>, state: ReferenceState?, over ink: NSColor, in context: RenderContext) {
+        let zoom = context.zoom
+        guard shape.frame.height * zoom >= ReferenceStyle.skeletonNameHeight else { return }
+        let look = ReferenceLook(condition(of: shape, state: state, in: context)), name = look.label
+        guard !name.isEmpty, !look.isPlaceholder else { return }
+        let names = ReferenceStyle.skeletonNames, most = ReferenceStyle.skeletonNameSize, room = shape.frame.width * zoom - ReferenceStyle.skeletonNameRoom
+        var words = names.line(name)
+        var size = min(most, room / words.width * most)
+        if size < ReferenceStyle.skeletonNameLeast {
+            size = ReferenceStyle.skeletonNameLeast
+            guard let cut = names.cut(words, to: room / size * most) else { return }
+            words = cut
+        }
+        let scale = size / most / zoom
+        context.cg.setFillColor(ink.cgColor)
+        names.draw(words, from: CGPoint(x: shape.frame.midX - words.width * scale / 2, y: shape.frame.midY), scale: scale, in: context.cg)
     }
 }
 

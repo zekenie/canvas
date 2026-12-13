@@ -22,7 +22,7 @@ Called API, placed by the API tool
 | `server` | a line (host[/path] [bearer \| basic \| apikey NAME \| oauth2]) or JSON {auth, host} |
 | `version` | text |
 
-**edges**: at its rows only (`"T".row`), on `calls`, `writes`, `reads`
+**edges**: at its rows only (`"T".row`), on `calls`, `writes`, `reads`, `none`
 
 **via**: `reference` (needs `public`) can stand for it
 
@@ -171,7 +171,7 @@ Called Table, placed by the Table tool
 | `locked` | true\|false |
 | `private` | true\|false |
 
-**edges**: at its rows only (`"T".row`), on `foreign-key`
+**edges**: at its rows only (`"T".row`), on `foreign-key`, `none`
 
 **via**: `reference` (needs `public`) can stand for it
 

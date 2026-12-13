@@ -438,6 +438,9 @@ import TestKit
         expectEqual(hyphenated.to, "A")
         guard case .edge(let quoted) = try parse(#"edge "A" <-> "B" via: " card ""#) else { throw RequireFailed() }
         expectEqual(quoted.via, "card", "a quoted word is read as the bare one, its ends trimmed")
+        guard case .edge(let straight) = try parse(#"edge "A" -> "B" via: none"#) else { throw RequireFailed() }
+        expect(straight.isStraight && straight.viaKind == nil && !quoted.isStraight && !edge.isStraight, "none is no kind: straight")
+        expectEqual(quoted.viaKind, "card")
         expectEqual(parseError(#"edge "A" -> "B" {"via": "relay", "from": "right"}"#)?.hint, "write via: relay from: right",
                     "braces are refused, and the language's keys written without quotes, as from: and to: are")
         expectEqual(parseError(#"delete edge "A" -> "B" via: relay"#)?.message, #"edge "A" -> "B": deleting takes no from:, to:, via: or share:"#)
@@ -470,6 +473,8 @@ import TestKit
         expectEqual(host.from, "B")
         guard case .edge(let literal) = try parse(#"edge "A" -> "B" share: "true""#) else { throw RequireFailed() }
         expectEqual(literal.share, .beside("true"), "quoted, it is a shape called true")
+        guard case .edge(let own) = try parse(#"edge "A" -> "B" share: none"#) else { throw RequireFailed() }
+        expectEqual(own.share, .own)
         expectEqual(parseError(#"delete edge "A" -> "B" share: true"#)?.message, #"edge "A" -> "B": deleting takes no from:, to:, via: or share:"#)
     },
     test("share: refuses false, a blank or other value, and says it twice") {
@@ -477,8 +482,8 @@ import TestKit
         for written in ["false", "maybe", #""  ""#, "[1]", "2"] {
             let error = parseError(#"edge "A" -> "B" share: \#(written)"#)
             expectEqual(error?.reason, .invalidValue, written)
-            expectEqual(error?.message, #"edge "A" -> "B": share: \#(written) isn't true or the title of a shape"#)
-            expectEqual(error?.hint, #"write share: true to reuse a reference to the same end, or share: "A" for the one beside A; leave share: out to make its own"#)
+            expectEqual(error?.message, #"edge "A" -> "B": share: \#(written) isn't true, none or the title of a shape"#)
+            expectEqual(error?.hint, #"write share: true to reuse a reference to the same end, share: "A" for the one beside A, or share: none to make its own"#)
         }
         expectEqual(parseError(#"edge "A" -> "B" share:"#)?.message, #"edge "A" -> "B": share: has no value"#)
     },

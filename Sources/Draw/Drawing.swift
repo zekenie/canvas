@@ -54,9 +54,18 @@ struct ShapeItem {
     /// What it was pushed past, by name: only what it was kept clear of itself, not what a shape
     /// it moved along with was.
     var pushedPast: [String] = []
+    /// The board's shapes it would overlap, resized where it is: said of one it still does once the run has made room and settled it.
+    var resizedOver: [ShapeID] = []
+    /// Whether the place it landed is the one its statement asked for, so that being kept clear of what's there is no push to say:
+    /// `in "F"` and nothing else (`Drawing.contain` placed it against F's top-left: the next free place from there); or one the run
+    /// chose, its edge saying nothing of where (`Drawing.landPills`).
+    var landsWhereFree = false
     /// What its statement wrote for each property a value writer joins (`DrawValueWriters`), by key, as the
     /// writer wrote it and before it joined what the shape held: what a report warns about.
     var written: JSONObject = [:]
+    /// What the writers say those values leave unplaced or unread (`DrawValueWriting.notes`), by key: said when the statement
+    /// changes that value.
+    var notes: [String: [String]] = [:]
     /// A board shape whose title is nearly this new one's.
     var nearMiss: String?
     /// The board shapes it sits on as zones where it's placed, in paint order: each wholly holds
@@ -80,10 +89,27 @@ struct ShapeItem {
     /// Where its room's top-left goes exactly, when a program's run says (`DrawOptions.places`): placed there, never solved,
     /// pushed or pushing, and put down in or out of the containers it lands on as any shape is.
     var exact: CGPoint?
-    /// For a pill landed where its line from a row of a board shape is clean (`Surroundings.landing(of:joinedFrom:of:)`): the shape
-    /// and the row, so it can be landed again where a shape the run restates, said after it, grows into the spot; and whether its
-    /// line is one between rows (a key: its far row on the binding), landed level with the row first.
-    var landedFrom: (near: ShapeID, row: PartID, level: Bool)?
+    /// For a stand-in whose edge says nothing of where it goes: what it is joined from, which says where it lands (`Drawing.landPills`).
+    var joined: Joined?
+    /// For a stand-in of the board: where it stays, or goes along with its shape, as it shows what it stands for now. Shown another
+    /// way it takes other room, and is landed again beside its shape.
+    var stood: (rect: CGRect, zones: [ShapeID], joined: Joined)?
+
+    struct Joined {
+        /// The shape it goes beside, and the row of it its arrow leaves; nil for the shape as a whole.
+        let near: ShapeID
+        let row: PartID?
+        /// Whether its line is one between rows (a key: its far row on the binding), landed level with the row first.
+        let level: Bool
+        /// The shape it stands for, whose side it goes on where that is on this board.
+        let far: ShapeID
+        /// Whether `near` is the edge's start.
+        let isStart: Bool
+        /// The side of `near` the edge names for it.
+        let side: Direction?
+        /// Whether the edge asked for it (`via:`), or runs to another board: not one the run goes through for how far its end is.
+        let isAsked: Bool
+    }
 
     /// A box a placement names, found.
     enum Found {
@@ -96,8 +122,9 @@ struct ShapeItem {
         case origin
     }
 
-    /// Whether the layout places it: it's new, restated with placements, or put exactly where a program's run says.
-    var moves: Bool { existing == nil || !shape.clauses.isEmpty || exact != nil }
+    /// Whether the layout places it: it's new, restated with placements, put exactly where a program's run says, or a stand-in of the
+    /// board the run puts elsewhere itself (`Drawing.bringStandIns`).
+    var moves: Bool { existing == nil || !shape.clauses.isEmpty || exact != nil || landsWhereFree }
 }
 
 /// An edge statement, resolved.
@@ -121,6 +148,8 @@ struct EdgeItem {
     /// What it writes of the edge kind's identity keys, if it writes any: which of the pair's arrows it
     /// is about (`EdgeIdentity`).
     let identity: EdgeIdentity?
+    /// What it writes of what else tells the pair's arrows apart (a channel), if it writes any (`EdgeApart`).
+    let apart: EdgeApart?
     /// The stand-in the run makes for it, if it makes one: a shape of the run, drawn before the arrow,
     /// which the arrow runs to (or from) in place of the end it stands for (`DrawStandIns.swift`).
     var standIn: NewStandIn?
@@ -128,6 +157,11 @@ struct EdgeItem {
     /// run draws are laid out with the connections it draws. nil where it could not be made (`connect`
     /// says why where it applies), and for a run with no edges.
     var provisional: AnyShapeRecord?
+    /// The line of the board it is, where the run writes no such edge and sends the line through a stand-in with those it does
+    /// (`gather`): drawn as it was where the run makes none after all.
+    var gathers: AnyShapeRecord?
+    /// Whether it goes through a stand-in only for how many arrows its shapes have between them, so through a card or not at all.
+    var isCrowded = false
 
     /// The shapes the arrow joins, as the run makes it: its ends, but for the stand-in in place of the
     /// one it stands for.
@@ -214,27 +248,35 @@ struct Drawing {
     /// title in different containers, which a lone title then can't name (the path can).
     private(set) var itemsByTitle: [String: [Int]] = [:]
     /// The item of each board shape a statement restates, by id (named by its title or its id).
-    private(set) var itemByID: [ShapeID: Int] = [:]
-    private(set) var edges: [EdgeItem] = []
+    var itemByID: [ShapeID: Int] = [:]
+    var edges: [EdgeItem] = []
     /// The places in `edges` of the edges that run from one shape to another (both ways for a two-headed one), so a statement
     /// finds the earlier ones it could repeat without reading every edge before it: a script of thousands of edges was
     /// quadratic in them.
-    private var edgesByEnds: [EdgeEnds: [Int]] = [:]
-    private struct EdgeEnds: Hashable {
+    private(set) var edgesByEnds: [EdgeEnds: [Int]] = [:]
+    struct EdgeEnds: Hashable {
         let from: ShapeID
         let to: ShapeID
     }
+    /// The places in `edges` of the edges that go through a stand-in, by its id: what a message names one by (`arrowsStart(at:)`).
+    var edgesThrough: [ShapeID: [Int]] = [:]
     /// The group and ungroup statements, resolved, in script order (`DrawGroups.swift`).
     var groupings: [GroupItem] = []
     /// The line of the statement that named each shape a group or ungroup names: a run says a shape's group once.
     var groupNamed: [ShapeID: Int] = [:]
     /// The stand-ins the run has made for edges, in order, for `share:` (`DrawStandIns.swift`).
     var madeStandIns: [MadeStandIn] = []
+    /// The stand-ins that stay pills though two arrows or more go into them: a card has no room there (`DrawCards.swift`).
+    var unfolded: Set<ShapeID> = []
+    /// What the run's edges write of how the stand-in they go through shows what it stands for (`look:`, `scale:`), by its id, with the
+    /// statement that does (`DrawCards.swift`).
+    var looks: [ShapeID: (settings: JSONObject, statement: Statement)] = [:]
     /// The board's direct stand-ins by what each stands for, and what its arrows join, once something
     /// asks (`standInIndex`).
     var standInIndex: StandInRoute.Index?
+    let landingBoard = LandingBoard()
     /// Each `delete edge`'s ends, for telling one written twice.
-    private var edgeDeletes: [(from: ShapeID, to: ShapeID, eitherWay: Bool, line: Int, identity: EdgeIdentity?, rows: EdgeRows)] = []
+    private var edgeDeletes: [(from: ShapeID, to: ShapeID, eitherWay: Bool, line: Int, identity: EdgeIdentity?, apart: EdgeApart?, rows: EdgeRows)] = []
     /// The rows a `delete edge` names at its ends.
     private struct EdgeRows: Equatable {
         let from: PartID?
@@ -244,6 +286,19 @@ struct Drawing {
     /// with the statement that did last, as a message says it: each goes too, once no arrow is left
     /// on it.
     private var standInsEmptied: [ShapeID: (statement: Statement, written: String)] = [:]
+    /// The connections at a row a `delete "A".row` takes, which go as its shape is written without it (`removeParts`): counted as gone
+    /// where a stand-in's are, and not among `deleted`, which the run deletes itself.
+    private var rowArrows: Set<ShapeID> = []
+    /// The stand-ins a delete left with no arrow (`retireEmptiedStandIns`), among `deleted`.
+    private(set) var emptiedStandIns: Set<ShapeID> = []
+    /// The kind of stand-in the arrow of a row deleted went through, so a key a value implies between the same rows again goes
+    /// through one too, which its line has no word for.
+    private var rowStandIns: [RowPair: ShapeKind] = [:]
+    private struct RowPair: Hashable {
+        let from: ShapeID
+        let row: String?
+        let to: ShapeID
+    }
 
     /// Titles of statements that couldn't be resolved: whatever names them is left unresolved,
     /// without a second error.
@@ -256,6 +311,8 @@ struct Drawing {
     var notes: [DrawWarning] = []
     private var errors: [DrawError] = []
 
+    /// The titles of the frames the script's statements call for (`draws(_:)`).
+    let containersDrawn: Set<String>
     /// The file's names, when the script names shapes: what says a title it can't find here is on
     /// another board.
     let fileNames: FileNames?
@@ -289,6 +346,7 @@ struct Drawing {
         self.registry = registry
         self.script = script
         naming = registry.drawNaming
+        containersDrawn = registry.drawNaming.map { Self.containersDrawn(by: script, naming: $0, registry: registry) } ?? []
         edging = registry.drawEdging
         edgeKind = registry.drawEdging.flatMap { $0.kind(registry) }
         edgeIdentityKeys = registry.drawEdgeIdentityKeys
@@ -348,7 +406,12 @@ struct Drawing {
             }
             do throws(DrawError) { try retireEmptiedStandIns() } catch { keep(error) }
         }
-        for index in items.indices {
+        // What is in a frame the script draws, one named by a longer path after the ones it goes through.
+        var lost: Set<Int> = []
+        for index in items.indices.filter({ items[$0].shape.container != nil }).sorted(by: { (depth(of: $0), $0) < (depth(of: $1), $1) }) {
+            do throws(DrawError) { try hold(index) } catch { keep(error); lost.insert(index) }
+        }
+        for index in items.indices where !lost.contains(index) {
             do throws(DrawError) { try complete(index) } catch { keep(error) }
         }
         for statement in script.statements {
@@ -421,13 +484,52 @@ struct Drawing {
         // the script's shapes are laid out by, and nothing is written (the records are read as the file's).
         let base = namesBeyond?.shapeContext ?? target.shapes
         let connections = provisionalConnections()
-        let context = base.layingOut(with: items.map(\.record) + connections, removing: deleted)
+        let context = base.layingOut(with: items.map { withoutRowsDeleted($0.record) } + losingRows() + connections, removing: deleted)
         for index in items.indices {
-            var sized = items[index].record
+            var sized = withoutRowsDeleted(items[index].record)
             sized.box = CGRect(origin: items[index].existing?.box?.origin ?? .zero, size: items[index].size)
             let frame = context.frame(of: sized)
             items[index].room = frame?.size ?? items[index].size
             items[index].roomOffset = frame.map { CGPoint(x: $0.minX - sized.box!.minX, y: $0.minY - sized.box!.minY) } ?? .zero
+        }
+        showCards()
+    }
+
+    /// The shapes the run only deletes rows of (no statement writes them), as it leaves them.
+    private func losingRows() -> [AnyShapeRecord] {
+        Set(rowDeletes.map(\.shape)).subtracting(items.map(\.record.id))
+            .compactMap { (measuring ? namesBeyond?.document : target.document)?[$0] }.map { withoutRowsDeleted($0) }
+    }
+
+    /// The frames of those, as the run leaves them: the board's own context has them with the rows still in, so what is placed
+    /// against them, or in their way, is placed by their old height.
+    func framesLosingRows() -> [ShapeID: CGRect] {
+        let left = losingRows()
+        guard !left.isEmpty else { return [:] }
+        let context = (namesBeyond?.shapeContext ?? target.shapes).layingOut(with: left)
+        return Dictionary(left.compactMap { record in context.frame(of: record).map { (record.id, $0) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The shape as the run leaves it: without the rows it deletes, which `apply` takes out once the shapes are written.
+    /// With `line`, only the rows that earlier lines delete: a row written after its delete is a new row.
+    func withoutRowsDeleted(_ record: AnyShapeRecord, before line: Int = .max) -> AnyShapeRecord {
+        let gone = rowsDeleted(of: record.id, before: line)
+        return gone.isEmpty ? record : registry.removing(gone, from: record) ?? record
+    }
+
+    private func rowsDeleted(of id: ShapeID, before line: Int) -> Set<PartID> {
+        Set(rowDeletes.filter { $0.shape == id && $0.statement.line < line }.flatMap(\.parts))
+    }
+
+    /// `value` with each id of a row earlier lines delete made a new one: a row written again as a query gave it, its id and all, is a
+    /// new row as one written without is, not the row the run takes out.
+    private func givingNewIDs(_ rows: Set<PartID>, in value: JSONValue) -> JSONValue {
+        guard !rows.isEmpty else { return value }
+        switch value {
+        case .string(let text): return UUID(uuidString: text).map { rows.contains(PartID($0)) } == true ? .string(PartID().description) : value
+        case .array(let items): return .array(items.map { givingNewIDs(rows, in: $0) })
+        case .object(let members): return .object(members.mapValues { givingNewIDs(rows, in: $0) })
+        default: return value
         }
     }
 
@@ -437,7 +539,7 @@ struct Drawing {
     /// is not laid in (the file has it), and one that can't be made contributes nothing and says nothing:
     /// `connect` throws what it throws, where it throws it. Each is kept on its edge for `connect` to hold the
     /// arrow it draws to (debug builds).
-    private mutating func provisionalConnections() -> [AnyShapeRecord] {
+    mutating func provisionalConnections() -> [AnyShapeRecord] {
         guard let edging, let edgeKind, !edges.isEmpty else { return [] }
         // A measure matches the arrows of the board it is given; a draw, those of its board as the run starts.
         let board = measuring ? namesBeyond?.document : target.document
@@ -450,7 +552,7 @@ struct Drawing {
         let place = Dictionary(drawn.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
         let itemByID = Dictionary(items.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
         func record(_ id: ShapeID) -> AnyShapeRecord? {
-            itemByID[id].map { items[$0].record } ?? board?[id] ?? editor.file.record(id) ?? namesBeyond?.shape(inFile: id)
+            (itemByID[id].map { items[$0].record } ?? board?[id] ?? editor.file.record(id) ?? namesBeyond?.shape(inFile: id)).map { withoutRowsDeleted($0) }
         }
         var made: [AnyShapeRecord] = []
         // The connections that join each pair, as `draw` keeps them while it connects: the board's, then the run's
@@ -460,9 +562,20 @@ struct Drawing {
         var arrows = Dictionary(drawn.map { ($0.record.id, $0.record) }, uniquingKeysWith: { first, _ in first })
         for index in edges.indices {
             let edge = edges[index]
+            if let line = edge.gathers {
+                guard let end = record(edge.bound.to), let start = record(edge.from), edge.standIn != nil else {
+                    edges[index].provisional = nil
+                    continue
+                }
+                // As another statement of the run leaves it, where one writes it too.
+                let line = arrows[line.id] ?? line, alone = CanvasDocument(shapes: [start, end, line])
+                edges[index].provisional = gathered(line, through: edge, in: alone, shapes: ShapeContext(document: alone, registry: registry))
+                if let arrow = edges[index].provisional { made.append(arrow) }
+                continue
+            }
             let document = board ?? target.document
             let matches = addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn, in: document, identity: edge.identity,
-                                           parts: (edge.fromPart, edge.toPart))
+                                           apart: edge.apart, parts: (edge.fromPart, edge.toPart))
             guard matches.count < 2 else { continue }
             let ends = matches.first.map { ($0.connection.from, $0.connection.to) } ?? edge.bound
             // The ends alone, as the run leaves them (an item's record is the shape the run draws).
@@ -473,8 +586,10 @@ struct Drawing {
             }
             guard held.count == Set([ends.0, ends.1]).count else { continue }
             let alone = CanvasDocument(shapes: held + (pairs[[ends.0, ends.1]] ?? []).compactMap { arrows[$0] })
-            guard let arrow = try? connection(for: edge, matches: matches, beside: pairs, edging: edging, kind: edgeKind, in: alone,
-                                              shapes: ShapeContext(document: alone, registry: registry)) else { continue }
+            // A card shows the rows of what it stands for, so it is read beside that, as the run leaves it.
+            let shown = held.filter { standIns?.card($0) != nil }.compactMap { standIns?.directTarget(of: $0) }.compactMap(record)
+            let shapes = shown.isEmpty ? ShapeContext(document: alone, registry: registry) : target.shapes.layingOut(with: held + shown).over(alone)
+            guard let arrow = try? connection(for: edge, matches: matches, beside: pairs, edging: edging, kind: edgeKind, in: alone, shapes: shapes) else { continue }
             edges[index].provisional = arrow.record
             if let match = matches.first {
                 if match.connection.record == arrow.record { continue }
@@ -518,7 +633,8 @@ struct Drawing {
             // far as this arrow alone says (it takes the identity, if it's the pair's only plain one:
             // not decided without the pair's others, and an edit ending first is no harm).
             let joins = !addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn,
-                                          in: editor.document, identity: edge.identity, parts: (edge.fromPart, edge.toPart)).isEmpty
+                                          in: editor.document, identity: edge.identity, apart: edge.apart,
+                                          parts: (edge.fromPart, edge.toPart)).isEmpty
             // What it writes of the identity it is found by is that already, as `connect` leaves it.
             let held = edge.identity.map { $0.matches(record) } ?? false
             return joins && edge.settings.contains { (held && edge.identity?.written[$0.key] != nil) ? false : !Self.alreadyHas(record, $0.key, $0.value, in: registry) }
@@ -659,6 +775,23 @@ struct Drawing {
             rowDeleteLines[PartAddress(record.id, part: part)] = statement.line
             // One entry for each statement, so a row and its keys are said on the line that took them.
             rowDeletes.append((statement, record.id, [part]))
+            // The arrows at it go with it, where its kind takes them, and so does a stand-in that leaves with none.
+            guard registry.takingBoundKinds.contains(record.kind) else { break }
+            func isRow(_ end: ShapeID, _ held: PartID?) -> Bool {
+                held == part && (end == record.id || StandInRoute.read(end, in: target.document, standIns)?.shape == record.id)
+            }
+            for connection in connections where !target.isReadOnly(connection.record) {
+                guard let parts = edging?.parts(connection.record, registry),
+                      isRow(connection.from, parts.from) || isRow(connection.to, parts.to) else { continue }
+                rowArrows.insert(connection.record.id)
+                if let pill = standIn(at: connection.to, in: target.document), let stoodFor = standsForShape(connection.to, in: target.document) {
+                    let name = target.document[connection.from].flatMap(registry.parts)?.first { $0.id == parts.from }?.name
+                    rowStandIns[RowPair(from: connection.from, row: name, to: stoodFor.id)] = pill.kind
+                }
+                for end in [connection.from, connection.to] where standIn(at: end, in: target.document) != nil {
+                    standInsEmptied[end] = (statement, "\(Keyword.delete.rawValue) \(said)\(ShapeName.writtenRow(row))")
+                }
+            }
         case .shape(let name):
             // What the shape is called in a message, and what the statement is called in the one a stand-in's retiring says.
             let record: AnyShapeRecord, said: String, deleting: String
@@ -686,7 +819,7 @@ struct Drawing {
                 (record, said, deleting) = (found, path.written, "\(Keyword.delete.rawValue) \(path.written)")
             case .id(let text):
                 let id = try shapeID(text, statement), mark = name.written
-                let found = try fileShape(withID: id, written: mark, statement)
+                let found = try fileShape(withID: id, written: mark, statement, deleting: true)
                 guard found.board == target.board else { throw severalBoards(said: mark, on: found.board, statement, for: "\(Keyword.delete.rawValue) names") }
                 if deletedShapes.contains(id) { throw DrawError(statement, .duplicate, "\(mark) is deleted twice", hint: "delete it once") }
                 (record, said, deleting) = (found.record, self.said(found.record, written: mark), "\(Keyword.delete.rawValue) \(mark)")
@@ -712,7 +845,10 @@ struct Drawing {
                 throw DrawError(statement, .duplicate, "\(said) is deleted, and so are the rows of \(quoted(target.document[rows.shape].flatMap(names.name(of:)) ?? "it")) deleted on line \(rows.statement.line)",
                                 hint: "leave the row delete or this one out")
             }
-            let attached = connections.filter { ($0.from == record.id || $0.to == record.id) && !deleted.contains($0.record.id) }
+            // An arrow that reaches it through a stand-in on this board goes as the line it stands for would: draw puts one there by itself
+            // where two shapes are far apart.
+            let ends = Set([record.id] + (route.flatMap { standInIndex($0).pills[record.id] } ?? []))
+            let attached = connections.filter { (ends.contains($0.from) || ends.contains($0.to)) && !deleted.contains($0.record.id) }
             let loose = (looseConnections[record.id] ?? []).filter { !deleted.contains($0.id) }
             for connection in attached.map(\.record) + loose {
                 try writable(connection, statement, "one of \(said)'s connections", so: "\(said) can't be deleted with it")
@@ -723,13 +859,10 @@ struct Drawing {
             deleted.insert(record.id)
             deleted.formUnion(attached.map(\.record.id))
             deleted.formUnion(loose.map(\.id))
-            // A stand-in at the other end of one of its arrows goes too, as `delete edge`'s does, once
+            // A stand-in at an end of one of its arrows goes too, as `delete edge`'s does, once
             // the run leaves it no arrow: it has no title for a script to delete it by.
-            for connection in attached {
-                let other = connection.from == record.id ? connection.to : connection.from
-                if standIn(at: other, in: target.document) != nil {
-                    standInsEmptied[other] = (statement, deleting)
-                }
+            for end in attached.flatMap({ [$0.from, $0.to] }) where standIn(at: end, in: target.document) != nil {
+                standInsEmptied[end] = (statement, deleting)
             }
         case .edges(let fromWritten, let toWritten, let eitherWay, let attributes, let fromRow, let toRow):
             let pair = "\(fromWritten.written)\(fromRow.map(ShapeName.writtenRow) ?? "") \(eitherWay ? EdgeArrow.both.rawValue : EdgeArrow.forward.rawValue) "
@@ -738,17 +871,23 @@ struct Drawing {
             guard let edgeKind else { throw noEdges(statement) }
             // Only what tells edges apart: `delete edge "A" -> "B" is: "T"` takes that one.
             let connector = vocabulary(of: edgeKind)
-            let keys = identityKeys(connector) ?? []
-            var settings: JSONObject = [:]
+            let told = edging?.tellsApart ?? [:]
+            let keys = (identityKeys(connector) ?? []) + told.keys.sorted()
+            var settings: JSONObject = [:], apartWritten: [String: String] = [:]
             for attribute in attributes {
                 guard keys.contains(attribute.key) else {
                     let takes = keys.isEmpty ? "no attribute" : "\(keys.map { "\($0):" }.joined(separator: ", ")) and no other attribute"
                     throw DrawError(statement, .unknownAttribute, "delete edge takes \(takes), not \(attribute.key):",
                                     hint: keys.isEmpty ? "write delete edge \(pair)" : "write delete edge \(pair) \(keys.map { "\($0): …" }.joined(separator: " ")) to remove one of them")
                 }
-                settings[attribute.key] = try edgeValue(attribute, connector, written: "\(Keyword.delete.rawValue) \(Keyword.edge.rawValue) \(pair)", statement)
+                if told[attribute.key] != nil {
+                    apartWritten[attribute.key] = attribute.value.text
+                } else {
+                    settings[attribute.key] = try edgeValue(attribute, connector, written: "\(Keyword.delete.rawValue) \(Keyword.edge.rawValue) \(pair)", statement)
+                }
             }
-            let identity = EdgeIdentity(keys: keys, settings: settings)
+            let identity = EdgeIdentity(keys: identityKeys(connector) ?? [], settings: settings)
+            let apart = EdgeApart(tellsApart: told, attributes: apartWritten, takesNone: true)
             // An end a `delete` above deletes is still that shape: the delete takes its edges, so
             // this asks for what's done already, which is fine, as it is written the other way round.
             // One that's on another board is the shape there, whose stand-in on this one the edge goes
@@ -822,17 +961,18 @@ struct Drawing {
             let pairs = eitherWay ? [(a.id, b.id), (b.id, a.id)] : [(a.id, b.id)]
             if let earlier = edgeDeletes.first(where: { other in
                 if let identity, let theirs = other.identity, identity.differs(from: theirs) { return false }
+                if let apart, let theirs = other.apart, apart.differs(from: theirs) { return false }
                 // Two rows' keys between one pair are two edges.
                 if (other.rows.from != nil || rows.from != nil || other.rows.to != nil || rows.to != nil), other.rows != rows { return false }
                 return pairs.contains { $0 == (other.from, other.to) || other.eitherWay && $0 == (other.to, other.from) }
             }) {
                 throw DrawError(statement, .duplicate, "delete edge \(written) is written twice, here and on line \(earlier.line)", hint: "keep one")
             }
-            edgeDeletes.append((a.id, b.id, eitherWay, statement.line, identity, rows))
+            edgeDeletes.append((a.id, b.id, eitherWay, statement.line, identity, apart, rows))
             // Drawn straight between them, or, as an edge to a shape on another board is, into a
             // stand-in for it beside the other. With an identity, those that hold what it writes; with a row at an end, those bound
             // to it there.
-            let found = edgeMatches(from: a.id, to: b.id, bothHeads: eitherWay, among: connections, in: target.document, identity: identity).filter { match in
+            let found = edgeMatches(from: a.id, to: b.id, bothHeads: eitherWay, among: connections, in: target.document, identity: identity, apart: apart).filter { match in
                 guard rows.from != nil || rows.to != nil else { return true }
                 let held = registry.edges(of: match.connection.record).first(where: \.isConnection)?.parts ?? .none
                 let parts = match.reversed ? (from: held.target, to: held.source) : (from: held.source, to: held.target)
@@ -850,18 +990,19 @@ struct Drawing {
         }
     }
 
-    /// A stand-in a delete took an arrow from (`delete edge`, or `delete "X"` taking X's) goes too, if
+    /// A stand-in a delete took an arrow from (`delete edge`, or `delete "X"` or `delete "X".row` taking X's) goes too, if
     /// that leaves no arrow on it (one bound at both ends, or at one): it stood for a shape for those
     /// arrows alone.
     private mutating func retireEmptiedStandIns() throws(DrawError) {
         guard !standInsEmptied.isEmpty else { return }
         // Those no arrow the run leaves holds, bound or loose.
-        let empty: Set<ShapeID> = standIns.map { Set(StandInRoute($0, registry: registry).emptied(by: deleted, in: target.document)) } ?? []
+        let empty: Set<ShapeID> = standIns.map { Set(StandInRoute($0, registry: registry).emptied(by: deleted.union(rowArrows), in: target.document)) } ?? []
         for (id, emptied) in standInsEmptied.sorted(by: { ($0.value.statement.line, $0.key.description) < ($1.value.statement.line, $1.key.description) }) {
             guard empty.contains(id), let standIn = target.document[id] else { continue }
             try writable(standIn, emptied.statement, "the \(standIn.kind) that \(emptied.written) leaves with no arrow", so: "it can't be deleted")
             deletes.append(DeleteItem(statement: emptied.statement, shape: standIn, connections: []))
             deleted.insert(id)
+            emptiedStandIns.insert(id)
         }
         // Said once: a later delete (one that names an arrow's type) asks about its own.
         standInsEmptied = [:]
@@ -911,7 +1052,7 @@ struct Drawing {
                             : "did you mean \(listed(guesses.map { said + ShapeName.writtenRow($0) }, or: true))?")
     }
 
-    private func writable(_ record: AnyShapeRecord, _ statement: Statement, _ subject: String, so consequence: String) throws(DrawError) {
+    func writable(_ record: AnyShapeRecord, _ statement: Statement, _ subject: String, so consequence: String) throws(DrawError) {
         guard target.isReadOnly(record) else { return }
         throw DrawError(statement, .readOnly, "\(subject) is read-only (locked, say), so \(consequence)",
                         hint: "leave it out of the script, or ask the user to unlock it")
@@ -1011,7 +1152,13 @@ struct Drawing {
                                     hint: "leave the title out: \(shape.word) and where it goes")
                 }
                 // Two statements are one new shape only when they name the same place for it.
-                if let earlier = (itemsByTitle[title] ?? []).first(where: { items[$0].existing == nil && items[$0].holderID == holderID && items[$0].pathKey == pathKey }) {
+                // A container this script draws isn't a holder yet (its id comes with `hold`): the one `in` names says which it is.
+                func sameContainer(_ other: ShapeName?) -> Bool {
+                    guard holderID == nil else { return true }
+                    guard let one = shape.container?.title, let other = other?.title else { return shape.container == other }
+                    return fold(one) == fold(other)
+                }
+                if let earlier = (itemsByTitle[title] ?? []).first(where: { items[$0].existing == nil && items[$0].holderID == holderID && items[$0].pathKey == pathKey && sameContainer(items[$0].shape.container) }) {
                     throw DrawError(statement, .duplicate, "\(quoted(title)) is written twice, here and on line \(items[earlier].statement.line)",
                                     hint: "say everything about one shape in one statement")
                 }
@@ -1048,8 +1195,9 @@ struct Drawing {
     /// X for a frame), failing that one lying on X's board in no container, which is restated and moved into X; none: the shape is
     /// new, and made in X. Two or more where it looks are `ambiguous_title`.
     private func restated(_ title: String, in container: ShapeName, frame: ShapeID?, _ statement: Statement) throws(DrawError) -> AnyShapeRecord? {
-        guard let frame else { return try boardShape(called: title, statement) }
-        for found in [boardShapes(called: title, inside: frame), looseBoardShapes(called: title)] {
+        // A frame the script draws holds nothing yet: only a loose one is moved into it.
+        guard frame != nil || draws(container) else { return try boardShape(called: title, statement) }
+        for found in [frame.map { boardShapes(called: title, inside: $0) } ?? [], looseBoardShapes(called: title)] {
             let records = found.compactMap { target.document[$0] }
             if records.count > 1 { throw ambiguous(quoted(title), records.map(ShapeItem.Found.shape), statement) }
             if let record = records.first { return record }
@@ -1184,11 +1332,14 @@ struct Drawing {
             }
             let joined: (written: JSONValue, set: JSONValue)
             do throws(DrawError) {
-                let texts = try writtenTexts(value, of: key, vocabulary, owner: item.record.id, prefix: "\(subject): \(key)", suffix: from, statement)
+                let texts = givingNewIDs(rowsDeleted(of: item.record.id, before: statement.line),
+                                         in: try writtenTexts(value, of: key, vocabulary, owner: item.record.id, prefix: "\(subject): \(key)", suffix: from, statement))
                 // A property whose owner says how a value joins what the shape holds (Types' `fieldValues`) is
                 // set to the join, so a statement names only what it changes.
-                joined = try writtenValue(texts, of: key, vocabulary, owner: item.record.id, joining: .some(item.existing?.propertiesJSON?[key]),
+                let held = item.existing.flatMap { options.starting.contains($0.id) ? nil : withoutRowsDeleted($0, before: statement.line).propertiesJSON?[key] }
+                joined = try writtenValue(texts, of: key, vocabulary, owner: item.record.id, joining: .some(held),
                                           prefix: "\(subject): \(key)", suffix: from, statement)
+                if let notes = registry.drawValueWriters[key]?.notes?(texts, held), !notes.isEmpty { items[index].notes[key] = notes }
             } catch {
                 // Measuring says a name it can't find, and measures the shape without it, or with the value as written when the
                 // kind takes that.
@@ -1218,6 +1369,7 @@ struct Drawing {
                 if value == .null, registry.drawValueWriters[key] != nil, held?[key] == nil { return false }
                 return !Self.alreadyHas(existing, key, value, now: held?[key], in: registry)
             }
+            items[index].notes = items[index].notes.filter { settings[$0.key] != nil }
         }
         // Every shape a script makes is built by the registry, as the kind's schema reads it. Given a
         // width alone (`size: 300x`), it's built at that width, and what the kind works out from the
@@ -1232,8 +1384,8 @@ struct Drawing {
         if !settings.isEmpty || item.existing == nil {
             built = try record(built, setting: settings, item, vocabulary)
             // A kind as wide as what it holds reads whole (a table's columns: `DrawnWhole`), written at no size of the statement's,
-            // is made that wide where it's narrower, as a commit of its rows makes it.
-            if shape.size == nil { built = registry.drawnWhole(built, in: target.shapes) }
+            // is made that wide where it's narrower, as a commit of its rows makes it, as far as there is room where it stays.
+            if shape.size == nil { built = registry.drawnWhole(built, in: target.shapes) { roomAcross(item, as: $0) } }
         }
         // A size written whole (`size: 300x200`) is given as a resize gives one: as the kind takes a frame
         // (`registry.sized`; a note keeps the height as the least it is, and is as tall as its words past it).
@@ -1275,11 +1427,33 @@ struct Drawing {
         try resolveTargets(index)
     }
 
+    /// How wide a shape left where it is can be made for `box`, where it is to be that size: as wide, but not across the edge of the
+    /// frame it is in, nor over what stands beside it (a shape this run neither moves nor deletes), the gap short of either. Any
+    /// width for one the layout places.
+    private func roomAcross(_ item: ShapeItem, as box: CGRect) -> CGFloat {
+        guard !item.moves, let existing = item.existing, let was = existing.box else { return box.width }
+        var edge = box.maxX
+        if let id = registry.container(of: existing, in: target.document), let frame = target.document[id]?.box {
+            edge = min(edge, frame.minX + (itemByID[id].map { items[$0].size.width } ?? frame.width) - Settlement.gap)
+        }
+        for other in target.document.shapes where other.id != existing.id && !deleted.contains(other.id) {
+            guard let rect = target.shapes.solidBounds(of: other.id), rect.minX >= was.maxX, rect.minX - Settlement.gap < edge,
+                  rect.minY < box.maxY, rect.maxY > box.minY, !(itemByID[other.id].map { items[$0].moves } ?? false) else { continue }
+            edge = rect.minX - Settlement.gap
+        }
+        return edge - box.minX
+    }
+
     /// What each of an item's placements names, placement by placement (`ShapeItem.targets`): a shape the script draws or
     /// restates, one on the board the run draws on, `board`, `view` or `origin`. A shape statement's, and the placements an edge writes
     /// for the stand-in it makes (`addStandIn`).
     mutating func resolveTargets(_ index: Int) throws(DrawError) {
         let item = items[index], statement = item.statement
+        // Against what holds it, which `contain` found: a title is looked for anew only in a placement the script wrote.
+        if item.landsWhereFree, let holder = item.holder {
+            items[index].targets = [[items.firstIndex { $0.record.id == holder.id }.map(ShapeItem.Found.item) ?? .shape(holder)]]
+            return
+        }
         let subject = subject(of: item)
         var targets: [[ShapeItem.Found]] = []
         for clause in item.shape.clauses {
@@ -1352,10 +1526,24 @@ struct Drawing {
             (said, box, found) = (path.written, .path(written), fileNames.container(path: path, board: target.board))
         }
         if case .board = found, target.isBoardReadOnly { throw readOnlyHolder(said, item.statement) }
-        guard case .shape(let id, _) = found else { return }
         let statement = item.statement, subject = subject(of: item)
-        guard let holder = target.document[id] else {
-            throw DrawError(statement, .internal, "\(said) isn't on the board \(subject) is drawn on")
+        // A frame the script draws (`hold`).
+        let drawn = item.holderID.flatMap { id in items.first { $0.existing == nil && $0.record.id == id } }
+        if drawn == nil, draws(name) {
+            if let title = name.title.flatMap(fold), unresolved.contains(title) { throw skip() }
+            throw DrawError(statement, .unknownTitle, "there's no shape called \(said) to be in",
+                            hint: "in names a shape that holds others (a subboard, or a frame), by its title or its path")
+        }
+        let id: ShapeID
+        let holder: AnyShapeRecord
+        if let drawn {
+            (id, holder) = (drawn.record.id, drawn.record)
+        } else {
+            guard case .shape(let shapeID, _) = found else { return }
+            guard let record = target.document[shapeID] else {
+                throw DrawError(statement, .internal, "\(said) isn't on the board \(subject) is drawn on")
+            }
+            (id, holder) = (shapeID, record)
         }
         if deletedShapes.contains(id) {
             throw DrawError(statement, name.id == nil ? .unknownTitle : .unknownID, "\(subject) is in \(said), which this script deletes",
@@ -1367,11 +1555,13 @@ struct Drawing {
                             existing.id == id ? "\(subject) is in itself" : "\(subject) holds \(said), so it can't be in it",
                             hint: "name another shape to hold it")
         }
-        if target.isReadOnly(holder) { throw readOnlyHolder(said, statement) }
+        // One the script draws locked is locked with what it puts in it.
+        if drawn == nil, target.isReadOnly(holder) { throw readOnlyHolder(said, statement) }
         items[index].holder = holder
         let isIn = item.existing.map { target.document.containers(of: $0.id, containingKinds: kinds).contains(id) } ?? false
         if item.shape.clauses.isEmpty, !isIn {
             items[index].shape.clauses.append(Clause(relation: .inside, targets: [Target(box, part: .topLeft)], written: "in \(said)"))
+            items[index].landsWhereFree = true
         }
     }
 
@@ -1412,7 +1602,7 @@ struct Drawing {
     /// Refuses JSON (an object or a list) that its property's schema says has a member it hasn't, or
     /// a value of the wrong type, anywhere inside: reading it would drop the member, or the whole
     /// value, without a word. Its bounds aren't refused: a shape past one is drawn, and warned about.
-    private func fits(_ value: JSONValue, _ key: String, _ kind: ShapeKind, _ vocabulary: KindVocabulary) throws(ValueRefusal) {
+    func fits(_ value: JSONValue, _ key: String, _ kind: ShapeKind, _ vocabulary: KindVocabulary) throws(ValueRefusal) {
         switch value {
         case .object, .array: break
         default: return
@@ -1617,6 +1807,7 @@ struct Drawing {
     /// implies (`impliedEdges`), which an edge the script writes between the same rows is already, and is then dropped.
     private mutating func resolve(_ edge: EdgeStatement, _ statement: Statement, implied: DrawImpliedEdge? = nil) throws(DrawError) {
         guard let edging, let edgeKind else { throw noEdges(statement) }
+        var edge = edge
         let written = "\(Keyword.edge.rawValue) \(edge.written)"
         // An end is a shape the script draws, or the board has, or, elsewhere in the file, the shape
         // there: the edge then goes through a stand-in beside the other end (`DrawStandIns.swift`). Named by its title
@@ -1657,16 +1848,23 @@ struct Drawing {
             // Deletes are read before edges, so the one that takes the row may be on a later line.
             if let line = rowDeleteLines[PartAddress(record.id, part: id)] {
                 throw DrawError(statement, .unknownRow, "\(named.said)\(ShapeName.writtenRow(row)) is deleted on line \(line)",
-                                hint: "leave the delete out, or the edge")
+                                hint: implied == nil ? "leave the delete out, or the edge" : "leave the delete out, or the key on this line")
             }
             return id
         }
         let fromPart = try part(edge.fromRow, at: fromFound, named: fromName), toPart = try part(edge.toRow, at: toFound, named: toName)
-        let via = try edge.via.map { word throws(DrawError) in try standInKind(named: word, statement, written: written) }
+        // The look of the stand-in it goes through, which an edge that writes one asks for where both its ends are on the board.
+        let (look, lookKind) = try writtenLook(of: edge, written: written, statement)
+        if let lookKind, edge.via == nil, case .here = fromFound, case .here = toFound { edge.via = lookKind.rawValue }
+        var via = try edge.viaKind.map { word throws(DrawError) in try standInKind(named: word, statement, written: written) }
+        if implied != nil, let kind = rowStandIns[RowPair(from: from, row: edge.fromRow, to: to)],
+           let far = itemByID[to].map({ items[$0].record }) ?? target.document[to], standIns?.admits(kind, far) == true {
+            via = kind
+        }
         // The edge maker's attributes (a channel), then its kind's own, as a shape's are.
         var attributes: [String: String] = [:], settings: JSONObject = [:]
         let connector = vocabulary(of: edgeKind)
-        for attribute in edge.attributes {
+        for attribute in edge.attributes where look[attribute.key] == nil {
             let key = attribute.key
             if edging.attributes.contains(key) {
                 attributes[key] = attribute.value.text
@@ -1677,7 +1875,7 @@ struct Drawing {
                     throw DrawError(statement, .unsupported, "\(key): says where \(written) is, and an edge goes where its ends are",
                                     hint: "leave \(key): out")
                 }
-                let takes = (EdgeKey.allCases.map(\.rawValue) + edging.attributes + connector.attributes).reduce(into: [String]()) { all, key in
+                let takes = (EdgeKey.allCases.map(\.rawValue) + lookKeys + edging.attributes + connector.attributes).reduce(into: [String]()) { all, key in
                     if !all.contains(key) { all.append(key) }
                 }
                 let guess = Suggestions.closest(to: key, among: takes, limit: 1).first
@@ -1687,6 +1885,7 @@ struct Drawing {
             settings[key] = try edgeValue(attribute, connector, written: written, statement)
         }
         let identity = identityKeys(connector).flatMap { EdgeIdentity(keys: $0, settings: settings) }
+        let apart = EdgeApart(tellsApart: edging.tellsApart, attributes: attributes)
         if let implied, let replaced = implied.replacesType, let fromPart, case .here = fromFound {
             try retireOtherEdges(from: from, row: fromPart, keeping: (to, toPart), type: replaced, statement, written: written)
         }
@@ -1695,6 +1894,7 @@ struct Drawing {
         let sameEnds = pairs.flatMap { edgesByEnds[EdgeEnds(from: $0.0, to: $0.1)] ?? [] }.sorted()
         if let place = sameEnds.first(where: { place in
             if let identity, let theirIdentity = edges[place].identity, identity.differs(from: theirIdentity) { return false }
+            if let apart, let theirs = edges[place].apart, apart.differs(from: theirs) { return false }
             // Two keys between one pair of tables are two edges when they join other rows.
             let other = edges[place]
             let same = other.from == from ? (other.fromPart, other.toPart) == (fromPart, toPart) : (other.fromPart, other.toPart) == (toPart, fromPart)
@@ -1705,12 +1905,14 @@ struct Drawing {
                             hint: "say everything about one edge in one statement")
         }
         var item = EdgeItem(statement: statement, edge: edge, fromPart: fromPart, toPart: toPart, from: from, to: to, fromName: fromName,
-                            toName: toName, attributes: attributes, settings: settings, identity: identity)
+                            toName: toName, attributes: attributes, settings: settings, identity: identity, apart: apart)
         if !measuring {
             item.standIn = try routeEdge(edge, statement, written: written, from: fromFound, to: toFound, fromName: fromName, toName: toName, via: via,
-                                         identity: identity, parts: (fromPart, toPart), implied: implied != nil)
+                                         identity: identity, apart: apart, parts: (fromPart, toPart), implied: implied != nil)
         }
+        if !look.isEmpty, !measuring { try keep(look, of: item, statement) }
         for (from, to) in edge.bothHeads ? [(from, to), (to, from)] : [(from, to)] { edgesByEnds[EdgeEnds(from: from, to: to), default: []].append(edges.count) }
+        if let standIn = item.standIn { edgesThrough[standIn.id, default: []].append(edges.count) }
         edges.append(item)
     }
 
@@ -1795,7 +1997,7 @@ struct Drawing {
 
     /// How a message names a statement's shape: `"API"`, or `the card on line 3`.
     func subject(of item: ShapeItem) -> String {
-        said(item) ?? item.idWritten ?? item.standsFor.map { "the \(item.kind) to \($0)" } ?? "the \(item.kind) on line \(item.statement.line)"
+        said(item) ?? item.idWritten ?? item.standsFor.map { standInSaid(item.record.id, item.kind, for: $0) } ?? "the \(item.kind) on line \(item.statement.line)"
     }
 
     /// A board shape's middle.
@@ -1803,11 +2005,11 @@ struct Drawing {
         (target.shapes.geometry(of: record.id)?.bounds ?? record.box).map { CGPoint(x: $0.midX, y: $0.midY) } ?? .zero
     }
 
-    /// A board shape, named for a message: `"DB"`, or `card at 400,300` (its middle); unquoted, as
-    /// a row names it.
+    /// A board shape, named for a message: `"DB"`, `the reference to "DB" from "API"` for a stand-in, or `card at 400,300` (its
+    /// middle); unquoted, as a row names it.
     func named(_ record: AnyShapeRecord, quote: Bool = true) -> String {
         guard let title = Drawing.title(of: record, names: names, naming: naming, registry: registry) else {
-            return Drawing.location(of: record, in: target.shapes)
+            return standInName(record) ?? Drawing.location(of: record, in: target.shapes)
         }
         return quote ? sharedName(of: record) ?? quoted(title) : title
     }
@@ -1826,6 +2028,12 @@ struct Drawing {
             }
         }
         return connections
+    }
+
+    /// The same for a message, which changes nothing: read for it alone where nothing has asked yet.
+    func connectionsNow() -> [BoardConnection] {
+        guard !connectionsRead, let edging, let edgeKind else { return connections }
+        return Self.connections(in: target.document, kind: edgeKind, edging: edging, registry: registry)
     }
 
     /// Whether this run moves a board shape: restates it with placements, or moves a container that

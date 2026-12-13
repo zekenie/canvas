@@ -106,6 +106,38 @@ public enum StandInSeat: Sendable, Equatable {
 /// is beside its name, and is fitted to it. `context` reads the file, with the editor's services.
 public typealias ForwardingSeating = @MainActor (_ record: inout AnyShapeRecord, _ seat: StandInSeat, _ context: ShapeContext) -> Void
 
+/// How a kind's stand-in shows what it stands for whole, under its name (a reference's mirror), where the kind has such a look (`standsIn(card:)`).
+@MainActor
+public struct StandInCard<Props> {
+    /// The property that says which look one has, and those that say more of this one (its scale).
+    let look: String, also: [String]
+    /// The look one has that isn't the plain one, in a word; nil for the plain.
+    let shown: (Props) -> String?
+    /// Gives one this look, told the size of what it stands for, at the scale it holds or (`afresh`) the one the kind first
+    /// gives: the frame it's laid out in. Nil, changing nothing, for one that can't have it.
+    let show: (_ props: inout Props, _ size: CGSize, _ afresh: Bool) -> CGRect?
+    /// Gives one the plain look.
+    let hide: (inout Props) -> Void
+
+    public init(look: String, also: [String] = [], shown: @escaping @MainActor (Props) -> String?,
+                show: @escaping @MainActor (_ props: inout Props, _ size: CGSize, _ afresh: Bool) -> CGRect?, hide: @escaping @MainActor (inout Props) -> Void) {
+        (self.look, self.also, self.shown, self.show, self.hide) = (look, also, shown, show, hide)
+    }
+
+    /// The same of a record of the kind.
+    func erased(_ read: @escaping @MainActor (AnyShapeRecord) -> Props?, _ write: @escaping @MainActor (Props, inout AnyShapeRecord) -> Void) -> StandInCard<AnyShapeRecord> {
+        StandInCard<AnyShapeRecord>(look: look, also: also, shown: { read($0).flatMap(shown) }, show: { record, size, afresh in
+            guard var props = read(record), let frame = show(&props, size, afresh) else { return nil }
+            write(props, &record)
+            return frame
+        }, hide: { record in
+            guard var props = read(record) else { return }
+            hide(&props)
+            write(props, &record)
+        })
+    }
+}
+
 /// A kind's stand-in rule, as `standsIn` says it. Only the sugar makes one.
 @MainActor
 public struct StandIn {
@@ -124,6 +156,8 @@ public struct StandIn {
     let fulfil: (@MainActor (_ record: inout AnyShapeRecord, _ registry: Registry) -> Bool)?
     /// What one calls what it stands for, if the kind says.
     let calls: (@MainActor (_ record: AnyShapeRecord, _ registry: Registry) -> String?)?
+    /// How one shows what it stands for whole, if the kind says.
+    var card: StandInCard<AnyShapeRecord>? = nil
 }
 
 /// The kinds whose shapes stand in for others: at most one rule per kind.
@@ -181,6 +215,9 @@ extension ShapeRegistrar {
     /// (`StandInSeat`), and leaves its props in step as the kind's writers would (fitted to it as a pick
     /// from a list is): what a plugin that puts one down asks when the name it shows is another shape's
     /// too (`StandIns.seat`).
+    ///
+    /// `card` is the kind's look that shows what one stands for whole (`StandInCard`), and the properties that say so, for a plugin
+    /// that puts one down and knows how large what it stands for is (`StandIns.showCard`).
     public mutating func standsIn(admitting: @escaping ForwardAdmissionMaker = { _ in { _ in true } },
                                   needs: String? = nil,
                                   fulfilling: (@MainActor (_ record: inout AnyShapeRecord, _ registry: Registry) -> Bool)? = nil,
@@ -188,6 +225,7 @@ extension ShapeRegistrar {
                                   makes: (@MainActor (_ props: inout Definition.Props, _ target: ShapeID, _ label: String) -> Void)? = nil,
                                   makesRow: (@MainActor (_ props: inout Definition.Props, _ target: PartAddress, _ label: String) -> Void)? = nil,
                                   seats: (@MainActor (_ props: inout Definition.Props, _ seat: StandInSeat, _ context: ShapeContext) -> Void)? = nil,
+                                  card: StandInCard<Definition.Props>? = nil,
                                   _ forward: @escaping @MainActor (_ shape: ShapeRecord<Definition.Props>, _ registry: Registry) -> Forwarding?) {
         var make: ForwardingMaker?
         if let makes {
@@ -219,7 +257,11 @@ extension ShapeRegistrar {
         }
         contribute(StandIn(admitting: admitting, forward: { record, registry in
             record.typed(as: Definition.Props.self).flatMap { forward($0, registry) }
-        }, needs: needs, make: make, makeRow: makeRow, seat: seat, fulfil: fulfilling, calls: erasedCalls), to: EdgeForwarding.self)
+        }, needs: needs, make: make, makeRow: makeRow, seat: seat, fulfil: fulfilling, calls: erasedCalls, card: card?.erased({ $0.typed(as: Definition.Props.self)?.props }) { props, record in
+            guard var shape = record.typed(as: Definition.Props.self) else { return }
+            shape.props = props
+            record = AnyShapeRecord(shape)
+        }), to: EdgeForwarding.self)
     }
 }
 
@@ -332,6 +374,25 @@ public struct StandIns {
     public func seat(_ record: inout AnyShapeRecord, at seat: StandInSeat, in context: ShapeContext) {
         guard !record.isOpaque, let seats = rules[record.kind]?.seat else { return }
         seats(&record, seat, context)
+    }
+
+    /// The properties of a stand-in of `kind` that say how it shows what it stands for: which look it has, and those that say more of
+    /// the one that shows it whole (`standsIn(card:)`); nil for a kind with no such look.
+    public func cardKeys(_ kind: ShapeKind) -> (look: String, also: [String])? { rules[kind]?.card.map { ($0.look, $0.also) } }
+
+    /// The look of a stand-in that shows what it stands for whole, in a word (`mirror`); nil for one that shows its name.
+    public func card(_ record: AnyShapeRecord) -> String? { record.isOpaque ? nil : rules[record.kind]?.card?.shown(record) }
+
+    /// Has a stand-in show what it stands for, `size` there, whole: at the scale it holds, or (`afresh`) the one its kind first gives.
+    /// The frame it's laid out in, its own box where it was; nil, with nothing changed, where it can't (a pill for a row).
+    public func showCard(_ record: inout AnyShapeRecord, of size: CGSize, afresh: Bool) -> CGRect? {
+        record.isOpaque ? nil : rules[record.kind]?.card?.show(&record, size, afresh)
+    }
+
+    /// Has a stand-in show its name again.
+    public func hideCard(_ record: inout AnyShapeRecord) {
+        guard !record.isOpaque else { return }
+        rules[record.kind]?.card?.hide(&record)
     }
 }
 

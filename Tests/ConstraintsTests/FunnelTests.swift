@@ -24,10 +24,11 @@ extension EditorHarness {
 }
 
 @MainActor let funnelTests = Suite("Constraints: the funnel chip", [
-    test("on a container too narrow for its title and the funnel, the funnel is left out, as any chip with no room is; the menu and the rings still show") {
+    test("on a container too narrow for its title and the funnel, with a neighbor at its edge, the funnel is left out, as any chip with no room is; the menu and the rings still show") {
         let h = try constraintHarness()
         let narrow = h.corral("Backlog for the next quarter sprint", CGRect(x: 100, y: 100, width: 120, height: 200), [onlyTiles])
-        expectEqual(h.funnel(of: narrow), nil, "no room: left out, not squeezed")
+        _ = h.corral("Next", CGRect(x: 220, y: 100, width: 100, height: 200))
+        expectEqual(h.funnel(of: narrow), nil, "no room, a neighbor at its edge: left out, not squeezed")
         let wide = h.corral("Backlog", CGRect(x: 400, y: 100, width: 300, height: 200), [onlyTiles])
         expect(h.funnel(of: wide) != nil, "room for it")
         h.editor.selectedShapeIDs = [narrow]

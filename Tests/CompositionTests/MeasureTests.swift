@@ -297,7 +297,7 @@ private func drawnSize(_ row: JSON) -> [Double]? { size(row["at"]?.arrayValue?.l
         }
         guard case .failure(let via) = measured("sticky-note \"A\"\nsticky-note \"B\"\nedge \"A\" -> \"B\" via: rference", in: editor) else { throw RequireFailed() }
         expectEqual(via.reason, "invalid_value")
-        expectEqual(via.hint, "did you mean reference? via: takes reference")
+        expectEqual(via.hint, "did you mean reference? via: takes reference|none")
     },
     test("with a board it reads the file's types, as draw finds a title: an is: measures the note with its rows, equal to a draw of it; with none open, without") {
         let pasteboard = NSPasteboard.withUniqueName()

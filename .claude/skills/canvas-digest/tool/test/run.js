@@ -1752,7 +1752,7 @@ Promise.all([import('../lib/model.mjs'), import('../lib/sizes.mjs'), import('../
     me.tightness = Object.assign({ model: 'test/embedding', texts: m.nodes.size, asked: 0, pairs: pairs }, extra || {});
     return me;
   };
-  var FRAME = KINDS.filter(function (k) { return k.holds === 'shapes'; })[0].kind;
+  var FRAME = 'frame';   // the lens's own frames: a database holds shapes too, and sorts before it, so the first holder in the kinds is no frame
   // two lens frames of two notes each; a note beside each frame linked tightly to a note in it; one weak link between the frames
   var camps = function (mark) {
     var nodes = [{ title: 'F', kind: FRAME }, { title: 'G', kind: FRAME }, note('a', 'F'), note('b', 'F'), note('c'), note('x', 'G'), note('y', 'G'), note('z'), note('lone')];
@@ -1856,7 +1856,7 @@ Promise.all([import('../lib/model.mjs'), import('../lib/sizes.mjs'), import('../
   });
 
   await test('clusters: two links lifted onto one pair of items add up, and the sum decides the grouping', async function () {
-    var FRAME2 = KINDS.filter(function (k) { return k.holds === 'shapes'; })[0].kind;
+    var FRAME2 = 'frame';
     var nodes = [{ title: 'F1', kind: FRAME2 }, { title: 'F2', kind: FRAME2 }, note('a', 'F1'), note('b', 'F1'), note('c', 'F2'), note('d', 'F2'), note('g'), note('h')];
     var tight = { 'a\u0000c': 0.4, 'b\u0000d': 0.36, 'g\u0000h': 0.56, 'b\u0000g': 0.37, 'd\u0000h': 0.57 };
     var d = digest(nodes, [['a', 'c'], ['b', 'd'], ['g', 'h'], ['b', 'g'], ['d', 'h']].map(function (l) { return { from: l[0], to: l[1] }; }));

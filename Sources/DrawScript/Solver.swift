@@ -98,6 +98,8 @@ struct Overlap {
 
 struct Solver {
     let problem: LayoutProblem
+    /// Whether a box that doesn't fit its holder is told what size would (`holderNeed`): not in the solve that asks it.
+    var explainsRoom = true
     let count: Int
     /// Node 0 is the board; node i + 1 is free box i.
     var nodes: Int { count + 1 }
@@ -178,6 +180,8 @@ struct Solver {
         var axis: Axis
         var target: LayoutProblem.ResolvedTarget
         var gap: CGFloat
+        /// `LayoutProblem.Holder.restating`, for a holder's.
+        var restating: String?
     }
 
     struct List {
@@ -255,6 +259,14 @@ struct Solver {
             }
         }
         for index in problem.free.indices { try build(index) }
+        // A box held in one that is itself held is in what holds that one too, out to the last.
+        for index in problem.free.indices {
+            var met: Set<Int> = [index], next = problem.free[index].holder?.ref
+            while case .free(let holder)? = next, met.insert(holder).inserted {
+                next = problem.free[holder].holder?.ref
+                if let next { exempt(index, LayoutProblem.ResolvedTarget(next, written: "")) }
+            }
+        }
     }
 
     func validate() throws(ScriptError) {
@@ -400,7 +412,7 @@ struct Solver {
             if case .fixed = holder.ref { boardTied[index] = true }
             exempt(index, target)
             for axis in Axis.allCases where speaks(index, axis) {
-                inside.append(Inside(box: index, written: holder.written, axis: axis, target: target, gap: LayoutProblem.insideGap))
+                inside.append(Inside(box: index, written: holder.written, axis: axis, target: target, gap: LayoutProblem.insideGap, restating: holder.restating))
             }
         }
         // What goes with it is never in its way.
@@ -918,6 +930,18 @@ struct Solver {
             let fits = placed[entry.box][axis] + 2 * entry.gap <= whole.length + Self.slack
             // Only a shape can be made bigger: a script can't widen the view, or the board.
             let grows = if case .fixed(let holder) = entry.target.ref { problem.fixed[holder].word == nil } else { true }
+            if grows, explainsRoom, let need = holderNeed(entry, whole: whole) {
+                let long = Int(need.length.rounded(.up)), have = Int(whole.length.rounded())
+                let kind = axis == .y ? "tall" : "wide"
+                let across = Int((need.across ?? span(entry.target, axis == .y ? .x : .y, whole: true).length).rounded(.up))
+                let size = axis == .y ? "\(across)x\(long)" : "\(long)x\(across)"
+                // Kept clear of what the holder already holds, the length is for those too.
+                let what = need.boxes == 1 ? (need.holdsOthers ? "\(box.name) and what \(holderName) holds need" : "\(box.name) needs")
+                    : "the \(need.boxes) shapes in \(holderName)\(need.holdsOthers ? " and what it holds" : "") need"
+                throw ScriptError(line: lines.max()!, reason: .noRoom,
+                                  "\(what) \(need.holdsOthers || need.boxes > 1 ? "it" : holderName) to be \(long) \(kind), and it's \(have)",
+                                  hint: (inside.first { $0.target.ref == entry.target.ref && $0.restating != nil }?.restating).map { "\($0) \(size)" } ?? "make \(holderName) \(size)")
+            }
             throw ScriptError(line: lines.max()!, reason: .noRoom,
                               "\(box.name) is \(entry.written), and there's no room left in \(holderName)"
                                   + (clear.isEmpty ? "" : " clear of \(listed(clear))")
@@ -926,6 +950,64 @@ struct Solver {
                                   : grows ? "make \(holderName) bigger, or this smaller" : "make this smaller, or place it elsewhere")
         }
         return false
+    }
+
+    /// What every box kept in a holder needs of it, as the script says them placed: solved again with the holder far bigger on both
+    /// axes, the length on this axis from the holder's start to the last box's end and the gap in, and the other axis's when it's more
+    /// than the holder has (`across`). Nil where the holder can't be made bigger, or a bigger one wouldn't hold them (a box that went
+    /// out past its start edge, or a problem that doesn't solve for another reason).
+    func holderNeed(_ entry: Inside, whole: (node: Int, start: CGFloat, length: CGFloat))
+        -> (length: CGFloat, across: CGFloat?, boxes: Int, holdsOthers: Bool)? {
+        let more: CGFloat = 100_000
+        var bigger = problem
+        switch entry.target.ref {
+        case .free(let holder):
+            // With it, what it is held in, by more each time: one too small for it as well is said once this one is big enough.
+            var grown: Set<Int> = [], next: LayoutProblem.Ref? = .free(holder), by = more
+            while case .free(let box)? = next, grown.insert(box).inserted {
+                bigger.free[box].size.width += by
+                bigger.free[box].size.height += by
+                by *= 4
+                next = problem.free[box].holder?.ref
+            }
+            if case .fixed(let box)? = next, problem.fixed[box].word == nil {
+                bigger.fixed[box].rect.size.width += by
+                bigger.fixed[box].rect.size.height += by
+            }
+        case .fixed(let holder):
+            guard problem.fixed[holder].word == nil else { return nil }
+            bigger.fixed[holder].rect.size.width += more
+            bigger.fixed[holder].rect.size.height += more
+        case .obstacle:
+            return nil
+        }
+        guard var again = try? Solver(bigger) else { return nil }
+        again.explainsRoom = false
+        guard let solved = try? again.solve() else { return nil }
+        // What the boxes kept in the holder on an axis need of it; a list's later members have no placement of their own down the
+        // page: they're with their head.
+        func needed(_ axis: Axis) -> (length: CGFloat, boxes: Set<Int>)? {
+            let heads = inside.filter { $0.axis == axis && $0.target.ref == entry.target.ref }
+            guard let gap = heads.first?.gap else { return nil }
+            let kept = Set(heads.map(\.box).flatMap { box in listOf[box].map { lists[$0].members } ?? [box] })
+            let held = span(entry.target, axis, whole: true)
+            let from: CGFloat
+            switch entry.target.ref {
+            case .free(let holder): from = solved.rects[holder].origin[axis] + held.start
+            case .fixed(let holder): from = problem.fixed[holder].rect.origin[axis]
+            case .obstacle: return nil
+            }
+            let lowest = kept.map { solved.rects[$0].origin[axis] }.min()!, end = kept.map { solved.rects[$0].origin[axis] + solved.rects[$0].size[axis] }.max()!
+            guard lowest >= from + gap - Self.slack else { return nil }
+            return (end + gap - from, kept)
+        }
+        guard let mine = needed(entry.axis), mine.length > whole.length + Self.slack else { return nil }
+        let other: Axis = entry.axis == .x ? .y : .x
+        let across = needed(other).flatMap { $0.length > span(entry.target, other, whole: true).length + Self.slack ? $0.length : nil }
+        let holdsOthers = solved.pushes.contains { push in
+            if case .obstacle = push.past { return mine.boxes.contains(push.box) } else { return false }
+        }
+        return (mine.length, across, mine.boxes.count, holdsOthers)
     }
 
     /// A box that crosses its holder's edge on an axis nothing but the centering of a lone direction
@@ -1304,9 +1386,11 @@ struct Solver {
         if isHeld(a, solution, bounds) { return held(a, .free(b)) }
         if isHeld(b, solution, bounds) { return held(b, .free(a)) }
         let (earlier, later) = problem.free[a].line <= problem.free[b].line ? (a, b) : (b, a)
-        return ScriptError(line: problem.free[later].line, reason: .unordered,
-                           "\(problem.free[earlier].name) and \(problem.free[later].name) overlap, and nothing says which side of the other either one sits on",
-                           hint: "place one against the other, or say overlap: allow")
+        var error = ScriptError(line: problem.free[later].line, reason: .unordered,
+                                "\(problem.free[earlier].name) and \(problem.free[later].name) overlap, and nothing says which side of the other either one sits on",
+                                hint: "place one against the other, or say overlap: allow")
+        error.boxes = [earlier, later]
+        return error
     }
 
     /// A box that can't move off what it overlaps. `region`: where that is, when it holds the box
@@ -1327,7 +1411,12 @@ struct Solver {
             hint = "\(named) \(partly ? "holds no shape wholly yet" : "holds nothing yet"), so it's in the way: place it elsewhere, "
                 + "or, if \(named) is meant to hold shapes, place a first one inside it"
         }
-        return ScriptError(line: line, reason: .unordered, "\(free.name) \(where_) and can't move, but it overlaps \(named)", hint: hint)
+        var error = ScriptError(line: line, reason: .unordered, "\(free.name) \(where_) and can't move, but it overlaps \(named)", hint: hint)
+        if region == nil {
+            error.boxes = [box]
+            if case .free(let other) = other { error.boxes.append(other) }
+        }
+        return error
     }
 
     /// A loop of bounds that can't all hold, in the script's words.
