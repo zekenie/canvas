@@ -178,9 +178,8 @@ enum EdgeChannels {
         if let existing {
             let current = existing[ChannelProperty.self]
             if written != .unwritten, written.channel != current {
-                let pair = "\(request.fromName) \(request.bothHeads ? "<->" : "->") \(request.toName)"
                 throw refuse(.invalidValue, "the edge from \(request.fromName) to \(request.toName) is \(on(current)), not \(on(written.channel))",
-                             hint: "delete edge \(pair) above this line to draw it \(on(written.channel))")
+                             hint: "delete edge \(request.written) above this line to draw it \(on(written.channel))")
             }
             channel = current
             if current != nil { try checkStandInSides(request, from: from, to: to, in: registry) }
@@ -282,12 +281,15 @@ enum EdgeChannels {
     /// subboard on subboard-link`; by side, `a sticky-note has note-link ports on its top, right,
     /// bottom and left`; `a reference has no ports`. An end that's a stand-in is named for what it
     /// stands for, the shape the script wrote; by side, as what it is, with its own sides (`a
-    /// reference for a sticky-note has note-link ports on its left and right`).
+    /// reference for a sticky-note has note-link ports on its left and right`), a channel its rows alone carry `on its rows`.
     static func described(_ ends: [End], sides: Bool, in registry: Registry) -> String {
         var said: [String] = [], seen: Set<String> = []
         for end in ends {
             let channels = registry.portChannels(of: end.kind, standingFor: end.standsFor), name = sides ? end.described : indefinite(end.named)
-            let each = channels.map { channel in "\(channel) ports on its \(list(portSides(of: end, on: channel, in: registry).map(\.word)))" }
+            let each = channels.map { channel in
+                let on = portSides(of: end, on: channel, in: registry).map(\.word)
+                return "\(channel) ports on its \(on.isEmpty ? "rows" : list(on))"
+            }
             // Each once, as it's said: two ends alike (two tiles) are one.
             guard seen.insert("\(name): \(sides ? each.joined(separator: ", ") : channels.map(\.rawValue).joined(separator: ", "))").inserted else { continue }
             if channels.isEmpty {

@@ -224,8 +224,8 @@ struct Drawing {
     /// The places in `edges` of the edges that run from one shape to another (both ways for a two-headed one), so a statement
     /// finds the earlier ones it could repeat without reading every edge before it: a script of thousands of edges was
     /// quadratic in them.
-    private var edgesByEnds: [EdgeEnds: [Int]] = [:]
-    private struct EdgeEnds: Hashable {
+    private(set) var edgesByEnds: [EdgeEnds: [Int]] = [:]
+    struct EdgeEnds: Hashable {
         let from: ShapeID
         let to: ShapeID
     }
@@ -773,7 +773,7 @@ struct Drawing {
                 }
             }
             let identity = EdgeIdentity(keys: identityKeys(connector) ?? [], settings: settings)
-            let apart = EdgeApart(tellsApart: told, attributes: apartWritten)
+            let apart = EdgeApart(tellsApart: told, attributes: apartWritten, takesNone: true)
             // An end a `delete` above deletes is still that shape: the delete takes its edges, so
             // this asks for what's done already, which is fine, as it is written the other way round.
             // One that's on another board is the shape there, whose stand-in on this one the edge goes

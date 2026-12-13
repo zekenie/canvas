@@ -527,6 +527,27 @@ extension EmptyBoardWindow {
         let pills = try fromA.map { arrow in try require(editor.shapeContext.geometry(of: arrow.id)?.labelLead, "a pill on \(arrow[ChannelProperty.self] ?? "?")") }
         expect(!pills[0].intersects(pills[1]), "the writes and reads pills apart: \(pills)")
     },
+    test("one row's reads and writes of one table, slid to the row by a fan at the table, keep their pills side by side, whatever the first says") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        try w.turnKitOn()
+        try w.draw(#"""
+            api "orders API" endpoints: "PUT /a\nPUT /b"
+            table "orders" right of "orders API" (gap: 400) columns: "id uuid pk"
+            edge "orders API"."PUT /a" -> "orders" channel: writes text: "all at once"
+            edge "orders API"."PUT /a" -> "orders" channel: reads
+            edge "orders API"."PUT /b" -> "orders" channel: reads
+            """#)
+        let editor = w.editor
+        w.window.settle()
+        let api = try require(sixtyAPIAny(editor, "orders API"))
+        let row = try require(editor.shapeContext.geometry(of: api.id)?.parts.frame(api.props.endpoints[0].id)?.rect)
+        let fromA = sixtyArrows(editor).filter { $0.props.start.binding?.part == api.props.endpoints[0].id }
+        expectEqual(fromA.count, 2)
+        let labels = try fromA.map { try require(editor.shapeContext.geometry(of: $0.id)?.label) }
+        expect(!labels[0].intersects(labels[1]), "apart: \(labels)")
+        for label in labels { expect(label.midY > row.minY && label.midY < row.maxY, "level with PUT /a: \(label) in \(row)") }
+    },
     test("UX walk 4 evolve-1: one row's writes and reads to two tables stack their pills in the row's own band, never beside another row's") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
