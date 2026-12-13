@@ -144,6 +144,8 @@ extension Drawing {
             let place = registry.drawCanName(record) ? ShapeName.id(record.id.description).written : Drawing.location(of: record, in: shapes)
             return board == target.board ? place : "\(place) on \(FileNames.named(board, in: editor, naming: naming))"
         }
+        // `names` is of the board as the run found it: one the run renamed is called what a later script can name it by.
+        if names.name(of: record) != nil, let now = naming?.name(record, registry), now != title { return quoted(now) }
         // A title the board has on more than one shape is named by the path (or the id, for a shape in no container).
         if board == target.board { return sharedName(of: record) ?? quoted(title) }
         // On another board, by the path from the root wherever the file has the title on another shape too: the shape it names

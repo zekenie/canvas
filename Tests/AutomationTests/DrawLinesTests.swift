@@ -83,6 +83,11 @@ private func said(_ arrows: String, over shapes: String, count: Int = 1) -> Stri
         expectEqual(messages(try drawn("tile \"A\" in \"P\"\nedge \"A\" -> \"C\"", on: editor)), [])
         expectEqual(messages(try drawn("tile \"N\" on \"C\" size: 40x40 overlap: allow", on: editor)), [])
     },
+    test("a shape the run renames is said by its new title") {
+        let editor = try linesEditor()
+        _ = try drawn(row, on: editor)
+        expectEqual(messages(try drawn("tile \"B\" title: \"Between\"\nedge \"A\" -> \"C\"", on: editor)), [said(#""A" -> "C""#, over: #""Between""#)])
+    },
     test("a dry run says it too, and changes nothing") {
         let editor = try linesEditor()
         let dry = try drawn(row + "\nedge \"A\" -> \"C\"", on: editor, ["--dry-run"])
