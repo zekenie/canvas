@@ -121,7 +121,7 @@ private struct Places {
         let beyond = CGRect(x: frame.maxX + 2, y: frame.minY, width: 30, height: 32)
         expectEqual(changedPixels(try blank(dark: false), drawn, in: beyond), 0, "nothing drawn past it")
     },
-    test("zoomed out, one square fill: no text, no rounding; the lighter one when it stands for nothing, in light and dark") {
+    test("zoomed out, one square fill, no rounding; the lighter one when it stands for nothing, in light and dark") {
         for dark in [false, true] {
             for item in cases {
                 let h = try referenceHarness()
@@ -137,11 +137,38 @@ private struct Places {
                 case (true, true): [58, 58, 60]
                 }
                 let what = "\(item.name), \(dark ? "dark" : "light")"
-                // Every pixel inside is that fill: no text, no symbol, a square corner.
-                for point in [CGPoint(x: box.minX + 1, y: box.minY + 1), CGPoint(x: box.midX, y: box.midY), CGPoint(x: box.maxX - 2, y: box.maxY - 2),
-                              CGPoint(x: box.minX + box.width / 3, y: box.midY)] {
+                // The corners are that fill: no symbol, a square corner (the name is across the middle: below).
+                for point in [CGPoint(x: box.minX + 1, y: box.minY + 1), CGPoint(x: box.maxX - 2, y: box.maxY - 2),
+                              CGPoint(x: box.minX + 1, y: box.maxY - 2), CGPoint(x: box.maxX - 2, y: box.minY + 1)] {
                     expectColor(pixel(drawn, at: point), expected, "\(what): the skeleton's fill at \(point)", within: 2)
                 }
+            }
+        }
+    },
+    test("zoomed out to 32% a pill that stands for something has its name on its block, in ink that reads on it, light and dark; at 15%, for one that stands for nothing and for an empty one, none") {
+        for dark in [false, true] {
+            for item in cases {
+                let h = try referenceHarness()
+                let id = item.make(h)
+                let frame = try require(h.editor.document[id]).box ?? .zero
+                @MainActor func inked(at zoom: CGFloat) -> Int {
+                    h.editor.camera = Camera(origin: .zero, zoom: zoom)
+                    let drawn = render(h.editor, dark: dark)
+                    let box = CGRect(x: frame.minX * zoom, y: frame.minY * zoom, width: frame.width * zoom, height: frame.height * zoom)
+                    let fill = pixel(drawn, at: CGPoint(x: box.minX + 1, y: box.minY + 1))
+                    var count = 0
+                    for y in Int(box.minY) + 2..<Int(box.maxY) - 2 {
+                        for x in Int(box.midX) - 8..<Int(box.midX) + 8 where abs(pixel(drawn, at: CGPoint(x: x, y: y))[0] - fill[0]) > 60 { count += 1 }
+                    }
+                    return count
+                }
+                let what = "\(item.name), \(dark ? "dark" : "light")"
+                if ["direct, live", "dynamic, finding"].contains(item.name) {
+                    expect(inked(at: 0.32) > 8, "\(what): its name, in ink that reads")
+                } else {
+                    expectEqual(inked(at: 0.32), 0, "\(what): stands for nothing, or has nothing to say yet: no name")
+                }
+                expectEqual(inked(at: 0.15), 0, "\(what): too small to read at 15%")
             }
         }
     },

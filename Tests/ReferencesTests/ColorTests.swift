@@ -233,7 +233,7 @@ private struct Spots {
             let drawn = render(h.editor, dark: dark)
             @MainActor func center(_ id: ShapeID) throws -> CGPoint {
                 let frame = try frame(of: id, in: h)
-                return CGPoint(x: frame.midX * 0.3, y: frame.midY * 0.3)
+                return CGPoint(x: frame.minX * 0.3 + 1, y: frame.minY * 0.3 + 1)
             }
             let canvas = Swatch.canvas[dark: dark]
             let block = blue.solid[dark: dark].over(canvas, alpha: 0.5)
@@ -241,6 +241,16 @@ private struct Spots {
             expectColor(pixel(drawn, at: try center(live)), values(block), "\(what): solid at 50% over the canvas", within: 3)
             expectColor(pixel(drawn, at: try center(hidden)), values(block.over(canvas, alpha: 0.65)), "\(what): lighter, standing for nothing", within: 4)
             expectColor(pixel(drawn, at: try center(plain)), dark ? [74, 74, 78] : [216, 216, 221], "\(what): no color, today's gray", within: 2)
+            // Its name is written on the block in ink that reads on it, in either appearance: some pixel across the middle is far from the
+            // block's brightness, and the hidden one stands for nothing and has none.
+            @MainActor func ink(_ id: ShapeID) throws -> Int {
+                let corner = try center(id), frame = try frame(of: id, in: h), base = pixel(drawn, at: corner)
+                var count = 0
+                for x in Int(frame.minX * 0.3) + 2..<Int(frame.maxX * 0.3) - 2 where abs(pixel(drawn, at: CGPoint(x: CGFloat(x), y: frame.midY * 0.3))[0] - base[0]) > 60 { count += 1 }
+                return count
+            }
+            expect(try ink(live) > 3, "\(what): the name on the colored block")
+            expectEqual(try ink(hidden), 0, "\(what): none on the one that stands for nothing")
         }
     },
     test("a direct pill being edited keeps its color until what's typed changes it") {

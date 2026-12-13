@@ -59,10 +59,11 @@ extension ReferenceDefinition: ShapeDefinition {
     }
 }
 
-/// Zoomed out, one square fill: no text, no rounding, no symbol, so rects batch. A pill wearing its original's color is a block
+/// Zoomed out, one square fill with the pill's name on it: no rounding, no symbol, so rects batch. A pill wearing its original's color is a block
 /// of that color's `solid` at 50% over the canvas, a lighter one when it stands for nothing; a neutral pill is gray, and a
-/// lighter gray when it stands for nothing. Looking at the target is a dictionary hit and a public check, never its name
-/// (`ReferenceCondition.standsForNothing`), and its colors are kept (`ReferenceState.skeletonColors`).
+/// lighter gray when it stands for nothing. Whether it stands for something is a dictionary hit and a public check
+/// (`ReferenceCondition.standsForNothing`), and its colors are kept (`ReferenceState.skeletonColors`); only one that does, on a
+/// block tall enough to read (about 20%), has its name, the kept condition's label, written on it; one that stands for nothing, and an empty one, has none.
 extension ReferenceDefinition: CustomSkeleton {
     func renderSkeleton(_ shape: ShapeRecord<Reference>, in context: RenderContext) {
         let cg = context.cg
@@ -77,10 +78,55 @@ extension ReferenceDefinition: CustomSkeleton {
             cg.setAlpha(nothing ? ReferenceStyle.missingStrength : 1)
             cg.fill(shape.frame)
             cg.setAlpha(1)
+            guard !nothing else { return }
+            writeName(of: shape, state: state, over: ReferenceStyle.skeletonInk(over: colors.parts(dark: ReferenceStyle.surface.dark).skeleton, dark: ReferenceStyle.surface.dark),
+                      in: context)
             return
         }
         cg.setFillColor((nothing ? ReferenceStyle.skeletonMissingFill : ReferenceStyle.skeletonFill).cgColor)
         cg.fill(shape.frame)
+        guard !nothing else { return }
+        writeName(of: shape, state: state, over: ReferenceStyle.skeletonNameInk, in: context)
+    }
+
+    /// The name the pill stands for, centered on its block, where the block is tall enough to read it (about 20% and up) and the pill
+    /// stands for something: the kept condition's label, so nothing is worked out twice between frames. Its line is kept by name.
+    private func writeName(of shape: ShapeRecord<Reference>, state: ReferenceState?, over ink: NSColor, in context: RenderContext) {
+        let zoom = context.zoom
+        guard shape.frame.height * zoom >= ReferenceStyle.skeletonNameHeight else { return }
+        let look = ReferenceLook(condition(of: shape, state: state, in: context)), name = look.label
+        guard !name.isEmpty, !look.isPlaceholder else { return }
+        let words = SkeletonName.line(name)
+        let size = min(ReferenceStyle.skeletonNameSize, (shape.frame.width * zoom - ReferenceStyle.skeletonNameRoom) / words.width * SkeletonName.size)
+        guard size >= ReferenceStyle.skeletonNameLeast else { return }
+        let scale = size / SkeletonName.size / zoom, cg = context.cg
+        cg.saveGState()
+        cg.setFillColor(ink.cgColor)
+        // The context is scaled, not the text matrix: a scaled text matrix draws large glyphs at unscaled advances.
+        cg.translateBy(x: shape.frame.midX - words.width * scale / 2, y: shape.frame.midY + (SkeletonName.ascent + SkeletonName.descent) / 2 * scale)
+        cg.scaleBy(x: scale, y: -scale)
+        cg.textMatrix = .identity
+        cg.textPosition = .zero
+        CTLineDraw(words.line, cg)
+        cg.restoreGState()
+    }
+}
+
+/// The lines of the names written on blocks zoomed out, set once by name at 9 points and kept (4,096, then made again).
+@MainActor enum SkeletonName {
+    static let size = ReferenceStyle.skeletonNameSize
+    private static let font = NSFont.systemFont(ofSize: size, weight: .medium)
+    static let ascent = font.ascender, descent = font.descender
+    private static var kept: [String: (line: CTLine, width: CGFloat)] = [:]
+
+    static func line(_ name: String) -> (line: CTLine, width: CGFloat) {
+        if let known = kept[name] { return known }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: name, attributes: [
+            .font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true]))
+        let made = (line: line, width: CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
+        if kept.count >= 4096 { kept = [:] }
+        kept[name] = made
+        return made
     }
 }
 

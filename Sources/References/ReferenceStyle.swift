@@ -247,6 +247,30 @@ enum ReferenceStyle {
             : NSColor(srgbRed: 0xEC / 255, green: 0xEC / 255, blue: 0xEF / 255, alpha: 1)
     }
 
+    /// The name written on a skeleton's block, zoomed out: 9 points at most, smaller to fit the block's width less 4, none under 5
+    /// points, and none on a block under 8 points tall (about 20%), where it would not read.
+    static let skeletonNameSize: CGFloat = 9
+    static let skeletonNameLeast: CGFloat = 5
+    static let skeletonNameRoom: CGFloat = 4
+    static let skeletonNameHeight: CGFloat = 8
+    /// Its ink on the gray block: the label's color, a little softened.
+    static let skeletonNameInk = NSColor(name: nil) { NSColor(white: $0.isDark ? 1 : 0, alpha: 0.85) }
+
+    /// The ink of a name on a block of `fill` over the canvas (its alpha blended in): black or white, whichever has the more contrast,
+    /// in either appearance.
+    static func skeletonInk(over fill: CGColor, dark: Bool) -> NSColor {
+        let canvas = Swatch.canvas[dark: dark]
+        let parts = (fill.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil) ?? fill).components ?? []
+        guard parts.count >= 4 else { return .labelColor }
+        let alpha = Double(parts[3])
+        func linear(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+        let red = linear(Double(parts[0]) * alpha + canvas.red * (1 - alpha)), green = linear(Double(parts[1]) * alpha + canvas.green * (1 - alpha)),
+            blue = linear(Double(parts[2]) * alpha + canvas.blue * (1 - alpha))
+        let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+        // White's contrast is 1.05 / (L + 0.05), black's (L + 0.05) / 0.05.
+        return 1.05 / (luminance + 0.05) > (luminance + 0.05) / 0.05 ? .white : .black
+    }
+
     // MARK: Typing
 
     /// The most characters a pill's text takes.
