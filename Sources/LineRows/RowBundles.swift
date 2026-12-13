@@ -504,8 +504,14 @@ final class RowBundles {
             let group = ends.filter { marked[Marked(arrow: $0.arrow, end: $0.end)] != true }
             guard group.count > 1, !group.allSatisfy(isMarked) else { continue }
             let sorted = RowGathering.ordered(group.indices.map { RowEnd(id: $0, mark: nil, zone: group[$0].zone, key: group[$0].key, order: group[$0].order) }).map { group[$0.id] }
-            enum Place: Hashable { case middle, toward(Standing, ConnectionBundle.End) }
-            func place(of item: Gathered) -> Place { isMarked(item) ? .middle : .toward(item.far, item.end) }
+            // Two to one place (an endpoint's reads and writes of one table) bow apart, their pills with them; where others fan in there
+            // too, whose pills are slid to their rows, theirs would lie on each other there, so each parts from the row on its own.
+            enum Place: Hashable { case middle, toward(Standing, ConnectionBundle.End), own(ShapeID, Standing) }
+            func isSlid(_ item: Gathered) -> Bool { answers[item.arrow].map { $0.slots > 1 && $0.fan(at: item.end == .start ? .end : .start) != nil } ?? false }
+            let slid = Set(group.filter(isSlid).map(\.arrow))
+            func place(of item: Gathered) -> Place {
+                isMarked(item) ? .middle : slid.contains(item.arrow) ? .own(item.arrow, item.far) : .toward(item.far, item.end)
+            }
             var places: [Place] = []
             for item in sorted where !places.contains(place(of: item)) { places.append(place(of: item)) }
             guard places.count > 1 else { continue }
@@ -513,7 +519,12 @@ final class RowBundles {
             if places.count % 2 == 1, let at = places.firstIndex(of: .middle) { places.insert(places.remove(at: at), at: places.count / 2) }
             let here = y(of: .line(shape, spot.line))
             // Stacked from the row: the farthest above or below it first; ties top to bottom.
-            func away(_ place: Place) -> CGFloat { if case .toward(let far, _) = place { abs(y(of: far) - here) } else { 0 } }
+            func away(_ place: Place) -> CGFloat {
+                switch place {
+                case .middle: 0
+                case .toward(let far, _), .own(_, let far): abs(y(of: far) - here)
+                }
+            }
             let stack = places.indices.sorted { a, b in
                 let (da, db) = (away(places[a]), away(places[b]))
                 return da != db ? da > db : a < b
@@ -525,6 +536,10 @@ final class RowBundles {
             for item in sorted where !isMarked(item) {
                 guard let index = places.firstIndex(of: place(of: item)) else { continue }
                 let fan = ConnectionBundle.Fan(end: item.end, index: index, count: places.count)
+                if slid.contains(item.arrow) {
+                    answers[item.arrow]?.slot = 0
+                    answers[item.arrow]?.slots = 1
+                }
                 // A loop leaves by its start's place (a bundle keeps one `parting`, the start's, as `join` has it across shapes) and
                 // comes in by `arriving`.
                 if answers[item.arrow]?.loop != nil, item.end == .end {

@@ -19,6 +19,10 @@ enum ArrowStyle {
     nonisolated static let levelMinReach: CGFloat = 24
     nonisolated static let levelAheadShare: CGFloat = 0.5
     nonisolated static let levelBackReach: CGFloat = 6.25
+    /// How far beyond a pill's left or right side a row is for its arrow to come in by it: enough for a level curve to run up or down.
+    nonisolated static let levelSideRoom: CGFloat = 80
+    /// How much of a pill's side, at either end, its round ends take.
+    nonisolated static let pillEnd: CGFloat = 1 / 8
     /// A marked end leaves its row straight along its way out for as far as the longest mark reaches (a bar and circle's, 30)
     /// and this much more, 36 whatever its own mark, a stub the curve starts from, so the mark lies level and upright however
     /// steeply the line turns after it (a C between stacked tables, a fan, rows far across), and keys between the same two

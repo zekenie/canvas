@@ -57,7 +57,8 @@ struct ShapeItem {
     /// The board's shapes it would overlap, resized where it is: said of one it still does once the run has made room and settled it.
     var resizedOver: [ShapeID] = []
     /// Whether the place it landed is the one its statement asked for, so that being kept clear of what's there is no push to say:
-    /// `in "F"` and nothing else (`Drawing.contain` placed it against F's top-left: the next free place from there).
+    /// `in "F"` and nothing else (`Drawing.contain` placed it against F's top-left: the next free place from there); or one the run
+    /// chose, its edge saying nothing of where (`Drawing.landPills`).
     var landsWhereFree = false
     /// What its statement wrote for each property a value writer joins (`DrawValueWriters`), by key, as the
     /// writer wrote it and before it joined what the shape held: what a report warns about.
@@ -88,10 +89,20 @@ struct ShapeItem {
     /// Where its room's top-left goes exactly, when a program's run says (`DrawOptions.places`): placed there, never solved,
     /// pushed or pushing, and put down in or out of the containers it lands on as any shape is.
     var exact: CGPoint?
-    /// For a pill landed where its line from a row of a board shape is clean (`Surroundings.landing(of:joinedFrom:of:)`): the shape
-    /// and the row, so it can be landed again where a shape the run restates, said after it, grows into the spot; and whether its
-    /// line is one between rows (a key: its far row on the binding), landed level with the row first.
-    var landedFrom: (near: ShapeID, row: PartID, level: Bool)?
+    /// For a stand-in whose edge says nothing of where it goes: what it is joined from, which says where it lands (`Drawing.landPills`).
+    var joined: Joined?
+
+    struct Joined {
+        /// The shape it goes beside, and the row of it its arrow leaves; nil for the shape as a whole.
+        let near: ShapeID
+        let row: PartID?
+        /// Whether its line is one between rows (a key: its far row on the binding), landed level with the row first.
+        let level: Bool
+        /// The shape it stands for, whose side it goes on where that is on this board.
+        let far: ShapeID
+        /// Whether `near` is the edge's start.
+        let isStart: Bool
+    }
 
     /// A box a placement names, found.
     enum Found {

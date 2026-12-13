@@ -1,0 +1,289 @@
+import Canvas
+import CoreGraphics
+import DrawScript
+import Geometry
+import Topology
+
+// Where the stand-ins a run makes go, whose edges say nothing of where: worked out for every one beside a shape at once, when the
+// run's shapes are placed, so no arrow of the shape runs through another's pill. One that its edge places, or names a side for, is
+// placed by the layout, as a shape statement's is, and is in the way of these.
+
+extension Drawing {
+    /// The stand-ins the layout leaves to `landPills`: those beside a shape that one of the run's reaches from a row. Beside a shape
+    /// reached only as a whole, the layout lists them at its side (`StandInRoute.spot`), and they are landed again only where an
+    /// arrow or a label has no room there.
+    func leftToLand() -> Set<Int> {
+        let joined = items.indices.filter { items[$0].joined != nil && items[$0].exact == nil }
+        let fromRows = Set(joined.compactMap { items[$0].joined.flatMap { $0.row == nil ? nil : $0.near } })
+        return Set(joined.filter { items[$0].joined.map { fromRows.contains($0.near) } ?? false })
+    }
+
+    /// Lands the stand-ins of the run whose edges say nothing of where, shape by shape.
+    ///
+    /// Several beside one shape, or one where others are already, are a column (`Surroundings.landing(ofColumn:beside:)`): on the side
+    /// the shapes they stand for are, where those are on this board (a column on each side where they are on both), joining the one an
+    /// earlier run left there; so is one that several rows' arrows run into. One alone lands where its line from the row is clean, as an editor's pick lands one
+    /// (`Surroundings.landing(of:joinedFrom:of:)`), and so does each for a line between rows (a key), level with its row first.
+    /// Either way in the frame the shape is in where they fit there, else wholly outside it, which is said.
+    mutating func landPills() {
+        var beside: [ShapeID: [Int]] = [:], order: [ShapeID] = []
+        for index in items.indices where items[index].exact == nil {
+            guard let joined = items[index].joined else { continue }
+            if beside[joined.near] == nil { order.append(joined.near) }
+            beside[joined.near, default: []].append(index)
+        }
+        guard !order.isEmpty else { return }
+        // The shapes of the board that are not where they were, or not at all: where they go is the run's to say.
+        var gone = deleted
+        for item in items { if let existing = item.existing, item.placed != target.shapes.frame(of: existing.id) { gone.insert(existing.id) } }
+        for near in order {
+            guard let indices = beside[near], let start = pillStart(near) else { continue }
+            let keys = indices.filter { items[$0].joined?.level == true && items[$0].joined?.row != nil }
+            let others = indices.filter { !keys.contains($0) }
+            for index in keys { landAlone(index, start, excluding: gone) }
+            guard !others.isEmpty else { continue }
+            if others.allSatisfy({ items[$0].placed != nil }), stands(others, start) { continue }
+            let standing = standingPills(beside: near, start, excluding: gone)
+            if others.count == 1, let index = others.first, items[index].joined?.row != nil, !pill(index, start).labelsAtRows, standing.isEmpty,
+               !items.contains(where: { $0.joined?.near == near && $0.record.id != items[index].record.id && $0.placed != nil }) {
+                landAlone(index, start, excluding: gone)
+            } else {
+                landColumns(others, start, standing: standing, excluding: gone)
+            }
+            sayOutside(others, start, standing: standing, excluding: gone)
+        }
+    }
+
+    /// The shape pills go beside, as the run leaves it: its box, its rows, and the frame it is in.
+    private struct PillStart {
+        let id: ShapeID
+        let bounds: CGRect
+        let rows: PartFrames
+        var frame: (record: AnyShapeRecord, rect: CGRect, mayEnter: Bool)?
+    }
+
+    private func pillStart(_ id: ShapeID) -> PillStart? {
+        var bounds: CGRect, rows: PartFrames
+        if let index = itemByID[id] ?? items.firstIndex(where: { $0.record.id == id }) {
+            guard let placed = items[index].placed else { return nil }
+            var record = items[index].record
+            record.box = boxWritten(of: items[index])
+            let alone = target.shapes.layingOut(with: [record], removing: deleted).over(CanvasDocument(shapes: [record]))
+            (bounds, rows) = (placed, alone.geometry(of: id)?.parts ?? PartFrames())
+        } else {
+            guard let geometry = target.shapes.geometry(of: id) else { return nil }
+            (bounds, rows) = (geometry.bounds, geometry.parts)
+        }
+        guard !bounds.isNull, bounds.isFinite else { return nil }
+        var start = PillStart(id: id, bounds: bounds, rows: rows)
+        if let holder = containerOfEnd(id, item: items.firstIndex { $0.record.id == id }),
+           let record = items.first(where: { $0.record.id == holder })?.record ?? target.document[holder],
+           let rect = items.first(where: { $0.record.id == holder })?.placed ?? target.shapes.geometry(of: holder)?.bounds, rect.contains(bounds) {
+            start.frame = (record, rect, !target.isReadOnly(record))
+        }
+        return start
+    }
+
+    /// The box a shape is written with where the layout places it.
+    func boxWritten(of item: ShapeItem) -> CGRect? {
+        item.placed.map { CGRect(origin: CGPoint(x: $0.minX - item.roomOffset.x, y: $0.minY - item.roomOffset.y), size: item.size) }
+    }
+
+    /// The board around a stand-in of `size`, as the run leaves it, and the boxes the run puts there.
+    private func around(_ size: CGSize, _ start: PillStart, but indices: [Int], excluding gone: Set<ShapeID>) -> (surroundings: Surroundings, avoiding: [CGRect])? {
+        guard let surroundings = Surroundings(on: target.board, moving: size, carrying: Array(gone), in: editor) else { return nil }
+        let avoiding = items.indices.filter { index in
+            !indices.contains(index) && items[index].record.id != start.id && (items[index].existing.map { gone.contains($0.id) } ?? true)
+        }.compactMap { items[$0].placed }
+        return (surroundings, avoiding)
+    }
+
+    private mutating func landed(_ index: Int, _ rect: CGRect, above: [ShapeID]) {
+        items[index].placed = rect
+        items[index].zones = above
+        items[index].landsWhereFree = true
+    }
+
+    /// One pill by itself: where its line from its row is clean; nowhere so, beside the shape, past what is in its way.
+    private mutating func landAlone(_ index: Int, _ start: PillStart, excluding gone: Set<ShapeID>) {
+        let size = items[index].room
+        guard let (surroundings, avoiding) = around(size, start, but: [index], excluding: gone), let joined = items[index].joined else { return }
+        if let row = joined.row.flatMap({ start.rows.frame($0)?.rect }) {
+            let reach = joined.level ? PlacingStyle.pillReach : pill(index, start).reach
+            let sides = joined.level ? nil : self.sides(facing: facing(index, start))
+            func clean(inView: Bool, within: CGRect?) -> Landing? {
+                surroundings.landing(of: size, joinedFrom: row, of: start.id, bounds: start.bounds, avoiding: avoiding, level: joined.level,
+                                     inView: inView, within: within, sides: sides, reach: reach)
+            }
+            // A pill an endpoint reaches stays in its frame where it fits; a key's, whose table is in a database, goes level with it.
+            if !joined.level, let frame = start.frame, frame.mayEnter {
+                let within = frame.rect.insetBy(dx: PlacingStyle.columnInset, dy: PlacingStyle.columnInset)
+                if let found = clean(inView: false, within: within) { return landed(index, found.rect, above: found.above) }
+            }
+            // In the view where a spot there is clean, and never worse for where the window is scrolled.
+            for inView in [true, false] {
+                guard let found = clean(inView: inView, within: nil), start.frame.map({ $0.mayEnter || !$0.rect.intersects(found.rect) }) ?? true else { continue }
+                return landed(index, found.rect, above: found.above)
+            }
+        }
+        guard let found = surroundings.near(start.bounds, avoiding: avoiding + [start.bounds], sides: joined.isStart ? [.right, .left, .below, .above] : [.left, .right, .below, .above])
+        else { return landed(index, CGRect(origin: CGPoint(x: start.bounds.maxX + PlacingStyle.pillReach, y: start.bounds.midY - size.height / 2), size: size), above: []) }
+        landed(index, found.rect, above: found.above)
+    }
+
+    /// A pill as a column takes it: the arrows the run joins it to the shape it is beside by, each with the label it will carry.
+    private func pill(_ index: Int, _ start: PillStart) -> ColumnPill {
+        let pill = items[index].record, through = edgesThrough[pill.id] ?? []
+        let arrows = through.compactMap { place -> ColumnPill.Arrow? in
+            let edge = edges[place], atStart = edge.standIn?.place == .to
+            guard (atStart ? edge.from : edge.to) == start.id else { return nil }
+            let row = (atStart ? edge.fromPart : edge.toPart).flatMap { start.rows.frame($0)?.rect }
+            return ColumnPill.Arrow(from: row ?? start.bounds, isRow: row != nil, label: labelSize(of: edge, pill: pill, start: start.id))
+        }
+        return ColumnPill(size: items[index].room, arrows: arrows, isShared: through.contains { edges[$0].edge.share != nil })
+    }
+
+    /// How large the label is that an arrow of the run will carry, its words on one line: as the arrow is laid out between two shapes
+    /// far apart, or `room` apart, where a longer one wraps. Nil for one with none.
+    private func labelSize(of edge: EdgeItem, pill: AnyShapeRecord, start: ShapeID, room: CGFloat = 4000) -> CGSize? {
+        guard let arrow = edge.provisional else { return nil }
+        // The pill again stands in for the shape it starts at, whose rows say nothing of the label.
+        var near = pill.copy(as: start), far = pill
+        near.box?.origin = .zero
+        far.box?.origin = CGPoint(x: (pill.box?.width ?? 0) + room, y: 0)
+        let records = [near, far, arrow]
+        return target.shapes.layingOut(with: records).over(CanvasDocument(shapes: records)).geometry(of: arrow.id)?.label?.size
+    }
+
+    /// The side of `start` the shape a pill stands for is on; nil where it is on another board, or above or below.
+    private func facing(_ index: Int, _ start: PillStart) -> Direction? {
+        guard let far = items[index].joined?.far, let rect = items.first(where: { $0.record.id == far })?.placed ?? target.shapes.geometry(of: far)?.bounds else { return nil }
+        return rect.minX >= start.bounds.maxX ? .right : rect.maxX <= start.bounds.minX ? .left : nil
+    }
+
+    private func sides(facing side: Direction?) -> [Direction] { side == .left ? [.left, .right] : [.right, .left] }
+
+    /// The pills the board has that arrows join to `near`, with the rows those leave: what a column is joined by.
+    private func standingPills(beside near: ShapeID, _ start: PillStart, excluding gone: Set<ShapeID>) -> [(rect: CGRect, pill: ColumnPill)] {
+        guard target.document[near] != nil, !gone.contains(near) else { return [] }
+        var found: [ShapeID: (rect: CGRect, pill: ColumnPill)] = [:], order: [ShapeID] = []
+        for connection in connectionsNow() where (connection.from == near || connection.to == near) && !deleted.contains(connection.record.id) {
+            let atStart = connection.from == near, other = atStart ? connection.to : connection.from
+            guard !gone.contains(other), let rect = target.shapes.geometry(of: other)?.bounds, rect.isFinite, !rect.isNull,
+                  StandInRoute.read(other, in: target.document, standIns) != nil else { continue }
+            let parts = edging?.parts(connection.record, registry) ?? (from: nil, to: nil)
+            let row = (atStart ? parts.from : parts.to).flatMap { start.rows.frame($0)?.rect }
+            let arrow = ColumnPill.Arrow(from: row ?? start.bounds, isRow: row != nil, label: target.shapes.geometry(of: connection.record.id)?.label?.size)
+            if found[other] == nil { order.append(other) }
+            found[other, default: (rect, ColumnPill(size: rect.size, arrows: []))].pill.arrows.append(arrow)
+        }
+        return order.compactMap { found[$0] }
+    }
+
+    /// The lines of the arrows the run leaves near `start`, and of those it draws straight from it, with their labels: what the pills'
+    /// own keep clear of where there is a choice.
+    private func linesAround(_ start: PillStart, excluding gone: Set<ShapeID>) -> (lines: [[CGPoint]], labels: [CGRect]) {
+        var lines: [[CGPoint]] = [], labels: [CGRect] = []
+        let reach = PlacingStyle.pillReach * CGFloat(PlacingStyle.pillSteps + 2)
+        let region = start.bounds.insetBy(dx: -reach, dy: -reach)
+        for connection in connectionsNow() where !deleted.contains(connection.record.id) && !gone.contains(connection.from) && !gone.contains(connection.to) {
+            guard let geometry = target.shapes.geometry(of: connection.record.id), !geometry.isHidden, geometry.bounds.intersects(region) else { continue }
+            lines.append(geometry.outline)
+            if let label = geometry.label { labels.append(label) }
+        }
+        for edge in edges where edge.standIn == nil && edge.from != edge.to && (edge.from == start.id || edge.to == start.id) {
+            let atStart = edge.from == start.id, other = atStart ? edge.to : edge.from
+            guard let far = items.first(where: { $0.record.id == other })?.placed ?? target.shapes.geometry(of: other)?.bounds, !deleted.contains(other) else { continue }
+            let row = (atStart ? edge.fromPart : edge.toPart).flatMap { start.rows.frame($0)?.rect } ?? start.bounds
+            let goesRight = far.midX >= start.bounds.midX
+            lines.append(Surroundings.level(from: CGPoint(x: goesRight ? start.bounds.maxX : start.bounds.minX, y: row.midY),
+                                            to: CGPoint(x: goesRight ? max(far.minX, start.bounds.maxX) : min(far.maxX, start.bounds.minX), y: far.midY)))
+        }
+        return (lines, labels)
+    }
+
+    /// Whether the pills the layout listed beside a shape joined as a whole stand where their arrows read clean: each arrow's label is
+    /// on one line, and neither it nor the arrow is on another pill or label.
+    private func stands(_ indices: [Int], _ start: PillStart) -> Bool {
+        let rects = indices.compactMap { items[$0].placed }
+        var labels: [CGRect] = []
+        for index in indices {
+            guard let rect = items[index].placed else { return false }
+            let side: Direction
+            if rect.minX >= start.bounds.maxX { side = .right } else if rect.maxX <= start.bounds.minX { side = .left } else { return false }
+            let pill = pill(index, start), paths = pill.arrows.map { Surroundings.path(of: $0, from: start.bounds, to: rect, side) }
+            if paths.contains(where: { path in rects.contains { $0 != rect && Surroundings.touches(path, $0) } }) { return false }
+            let room = side == .right ? rect.minX - start.bounds.maxX : start.bounds.minX - rect.maxX
+            for edge in (edgesThrough[items[index].record.id] ?? []).map({ edges[$0] }) {
+                let record = items[index].record
+                if let label = labelSize(of: edge, pill: record, start: start.id), label.width <= PlacingStyle.widestLabel,
+                   let there = labelSize(of: edge, pill: record, start: start.id, room: room), there.height > label.height + 0.5 { return false }
+            }
+            for label in pill.labels(along: paths, side) {
+                if labels.contains(where: label.intersects) { return false }
+                labels.append(label)
+            }
+        }
+        return true
+    }
+
+    /// A column on each side the pills' shapes are on; those whose shapes are on neither go with the column there, else the larger,
+    /// but one that several rows' arrows run into goes where they cross the fewest others.
+    private mutating func landColumns(_ indices: [Int], _ start: PillStart, standing: [(rect: CGRect, pill: ColumnPill)], excluding gone: Set<ShapeID>) {
+        var left = indices.filter { facing($0, start) == .left }, right = indices.filter { facing($0, start) == .right }
+        let neither = indices.filter { facing($0, start) == nil }
+        if !neither.isEmpty {
+            let there = (left: standing.filter { $0.rect.maxX <= start.bounds.minX }.count, right: standing.filter { $0.rect.minX >= start.bounds.maxX }.count)
+            let goesLeft = there.left != there.right ? there.left > there.right
+                : left.count != right.count ? left.count > right.count : neither.allSatisfy { items[$0].joined?.isStart == false }
+            var sides = (left: standing.filter { $0.rect.maxX <= start.bounds.minX }.map(\.pill) + left.map { pill($0, start) },
+                         right: standing.filter { $0.rect.minX >= start.bounds.maxX }.map(\.pill) + right.map { pill($0, start) })
+            for index in neither {
+                let pill = pill(index, start)
+                let crossed = (left: sides.left.map(pill.crossings).reduce(0, +), right: sides.right.map(pill.crossings).reduce(0, +))
+                if crossed.left != crossed.right ? crossed.left < crossed.right : goesLeft {
+                    left.append(index)
+                    sides.left.append(pill)
+                } else {
+                    right.append(index)
+                    sides.right.append(pill)
+                }
+            }
+            (left, right) = (left.sorted(), right.sorted())
+        }
+        let around = linesAround(start, excluding: gone)
+        for (column, side) in [(right, Direction.right), (left, .left)] where !column.isEmpty {
+            let pills = column.map { pill($0, start) }
+            guard let (surroundings, avoiding) = self.around(pills[0].size, start, but: indices.filter { !items[$0].landsWhereFree }, excluding: gone) else { continue }
+            if let found = surroundings.landing(ofColumn: pills, beside: start.id, bounds: start.bounds, sides: sides(facing: side), frame: start.frame?.rect,
+                                                mayEnter: start.frame?.mayEnter ?? true, standing: standing, avoiding: avoiding, lines: around.lines, labels: around.labels) {
+                for (place, index) in column.enumerated() { landed(index, found.rects[place], above: found.above[place]) }
+            } else {
+                for index in column { landAlone(index, start, excluding: gone) }
+            }
+        }
+    }
+
+    /// Says once of a shape in a frame that its pills are outside it, with the size that would hold them.
+    private mutating func sayOutside(_ indices: [Int], _ start: PillStart, standing: [(rect: CGRect, pill: ColumnPill)], excluding gone: Set<ShapeID>) {
+        guard let frame = start.frame, frame.mayEnter else { return }
+        let outside = indices.filter { items[$0].placed.map { !frame.rect.contains($0) } ?? false }
+        guard let first = outside.first else { return }
+        let name = named(frame.record)
+        let what = outside.count == 1 ? subject(of: items[first])
+            : "the \(outside.count) \(items[first].kind)s from \(items.first { $0.record.id == start.id }.map(subject(of:)) ?? target.document[start.id].map { named($0) } ?? "it")"
+        var hint = ""
+        // As they would land in it, grown right and down to hold them.
+        let pills = outside.map { pill($0, start) }
+        let wide = CGRect(x: frame.rect.minX, y: frame.rect.minY, width: frame.rect.width + 10_000, height: frame.rect.height + 10_000)
+        if let (surroundings, avoiding) = around(pills[0].size, start, but: indices, excluding: gone.union([frame.record.id])),
+           let found = surroundings.landing(ofColumn: pills, beside: start.id, bounds: start.bounds, sides: [.right], frame: wide, standing: standing,
+                                            avoiding: avoiding.filter { $0 != frame.rect }), found.isInside {
+            let held = found.rects.reduce(frame.rect) { $0.union($1.insetBy(dx: -PlacingStyle.columnInset, dy: -PlacingStyle.columnInset)) }
+            let size = { (length: CGFloat) in Int((length / 10).rounded(.up)) * 10 }
+            hint = " — \(frame.record.kind) \(name) \(LanguageKey.size.rawValue): \(size(held.width))x\(size(held.height)), above \(outside.count == 1 ? "its edge" : "their edges"), makes it"
+        }
+        notes.append(DrawWarning(line: items[first].statement.line,
+                                 "\(what) \(outside.count == 1 ? "is" : "are") outside \(name), which has no room for \(outside.count == 1 ? "it" : "them")\(hint)"))
+    }
+}

@@ -158,18 +158,24 @@ public struct ArrowGeometry: Sendable {
             }()
             // A nudge: how far out a fanned mark stands with no room to stagger, so two keys' bars into one row never stand end to end.
             var nudges: (start: CGFloat, end: CGFloat) = (0, 0)
-            if let fan = spread.startFan {
+            // Marked ends at a pill stand apart on its side, as at a row: within what is flat of it, or the outermost would end beside it.
+            // Unmarked ones come in level and join there: a pill stands close, and heads at angles of their own have no room to turn in.
+            func flat(_ shape: BoundShape?) -> CGRect? {
+                guard let shape, shape.entries.contains(where: { $0.normal.x == 0 }) else { return nil }
+                return shape.bounds.insetBy(dx: shape.bounds.width * ArrowStyle.pillEnd, dy: shape.bounds.height * ArrowStyle.pillEnd)
+            }
+            if let fan = spread.startFan, stubs.start > 0 || flat(startShape) == nil {
                 let fanned = Self.fanned(s, by: fan, count: spread.startFanCount, marked: stubs.start > 0, staggers: staggers,
-                                         column: spread.startFanColumn, turn: spread.startFanTurn, part: startPart)
+                                         column: spread.startFanColumn, turn: spread.startFanTurn, part: startPart ?? flat(startShape))
                 (s, turns.start) = (fanned.anchor, fanned.turn)
                 stubs.start += fanned.stagger + fanned.nudge + fanned.beyond
                 markOffset.start = fanned.stagger + fanned.nudge
                 nudges.start = fanned.nudge
                 markHalf.start = fanned.half
             }
-            if let fan = spread.endFan {
+            if let fan = spread.endFan, stubs.end > 0 || flat(endShape) == nil {
                 let fanned = Self.fanned(e, by: fan, count: spread.endFanCount, marked: stubs.end > 0, staggers: staggers,
-                                         column: spread.endFanColumn, turn: spread.endFanTurn, part: endPart)
+                                         column: spread.endFanColumn, turn: spread.endFanTurn, part: endPart ?? flat(endShape))
                 (e, turns.end) = (fanned.anchor, fanned.turn)
                 stubs.end += fanned.stagger + fanned.nudge + fanned.beyond
                 markOffset.end = fanned.stagger + fanned.nudge
@@ -465,11 +471,19 @@ public struct ArrowGeometry: Sendable {
     /// table's first row), else the side of its bounds a line from its anchor to `other` leaves by, at that side's middle (on
     /// the outline, for a shape that isn't a box), or for a precise or exact binding where that line leaves the outline.
     /// `preferring`: the way out an entry takes when the other end's row is sided with it (`ArrowGeometry.init`), if it has one.
+    /// A shape met on all four sides (a reference's pill) is met at its left or right where the other end is `levelSideRoom` beyond
+    /// that side, however far above or below: of several in a column beside a shape, an arrow would else run down over the others to
+    /// the top of one. An end aimed at the middle of one of those sides comes in by it.
     private static func levelAnchor(of terminal: ArrowTerminal, in shape: BoundShape?, handle: CGPoint,
                                     toward other: CGPoint, preferring: CGPoint? = nil) -> (point: CGPoint, normal: CGPoint?) {
         guard let shape, let binding = terminal.binding else { return (handle, nil) }
         let isAimed = binding.isPrecise || binding.isExact
-        if !isAimed, let entry = preferring.flatMap({ way in shape.entries.first { $0.normal == way } })
+        if shape.entries.contains(where: { $0.normal.x == 0 }) {
+            func ahead(_ entry: ShapeEntry) -> CGFloat { entry.normal.dot(other - entry.point) }
+            let beside = shape.entries.filter { $0.normal.y == 0 && ahead($0) >= ArrowStyle.levelSideRoom }
+            let met = isAimed ? shape.entries.first { $0.point.distance(to: handle) < 0.5 } : (beside.isEmpty ? shape.entries : beside).max { ahead($0) < ahead($1) }
+            if let met { return (met.point, met.normal) }
+        } else if !isAimed, let entry = preferring.flatMap({ way in shape.entries.first { $0.normal == way } })
             ?? shape.entries.max(by: { $0.normal.dot(other - $0.point) < $1.normal.dot(other - $1.point) }) {
             return (entry.point, entry.normal)
         }

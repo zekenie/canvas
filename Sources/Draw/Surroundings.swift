@@ -154,7 +154,7 @@ public enum PlacingStyle {
 @MainActor
 public struct Surroundings {
     public let reading: BoardReading
-    private let grid: ObstacleGrid
+    let grid: ObstacleGrid
     /// The moving shapes' size, all together: the free box's.
     private let size: CGSize
     /// What the shapes hold, by place in the document, on their own board; none on another.
@@ -494,8 +494,12 @@ public struct Surroundings {
     /// line never runs under another arrow's label and reads as labeled by it. `inView` false for a caller that puts shapes where
     /// the board is not shown, or where its move leaves them (a move's pills): a spot need not be in the view. A box of
     /// `avoiding` that holds `near` (a frame that moves with it) is a region the pill may sit on, as a shape of the board is.
+    ///
+    /// `within`, the box it is kept in (the frame `near` is in); `sides`, the order right and left of it are tried in, by default
+    /// right first, or left for a line between rows; `reach`, how far out it goes (farther for a wider label: `PlacingStyle.reach(forLabel:)`).
     public func landing(of size: CGSize, joinedFrom row: CGRect, of near: ShapeID, bounds nearBounds: CGRect? = nil,
-                        avoiding: [CGRect] = [], level: Bool = false, labels: [CGRect] = [], inView: Bool = true) -> Landing? {
+                        avoiding: [CGRect] = [], level: Bool = false, labels: [CGRect] = [], inView: Bool = true, within: CGRect? = nil,
+                        sides: [Direction]? = nil, reach: CGFloat = PlacingStyle.pillReach) -> Landing? {
         guard size.width.isFinite, size.height.isFinite, row.isFinite, !row.isNull,
               let bounds = nearBounds ?? reading.shapes.geometry(of: near)?.bounds, bounds.isFinite, !bounds.isNull else { return nil }
         let own = obstacle(near)
@@ -504,7 +508,7 @@ public struct Surroundings {
         func holds(_ obstacle: LayoutProblem.Obstacle) -> Bool { obstacle.id != own && obstacle.rect.contains(bounds) }
         func inWay(_ obstacle: LayoutProblem.Obstacle) -> Bool { obstacle.id != own && !holds(obstacle) }
         func straddles(_ obstacle: LayoutProblem.Obstacle, _ rect: CGRect) -> Bool { holds(obstacle) && obstacle.rect.intersects(rect) && !obstacle.rect.contains(rect) }
-        let reach = PlacingStyle.pillReach, width = size.width, height = size.height
+        let width = size.width, height = size.height
         // The rows of `near` under the one the arrow leaves: a line slid in under the shape must not cut across them.
         let below = CGRect(x: bounds.minX, y: row.maxY, width: bounds.width, height: max(0, bounds.maxY - row.maxY))
         var spots: [(rect: CGRect, from: CGPoint, to: CGPoint)] = []
@@ -514,7 +518,7 @@ public struct Surroundings {
             let slides: [(CGFloat, Bool)] = level ? [(room + width / 2, false), (room + width, false)]
                 : [(0, false), (width / 2, false), (-width / 2, true), (width, false)]
             for step in 1...PlacingStyle.pillSteps {
-                let out = reach * CGFloat(step)
+                let out = PlacingStyle.pillReach * CGFloat(step)
                 for end in [row.minX, row.maxX] {
                     let outward: CGFloat = end == row.minX ? -1 : 1
                     // Under the row's end, else slid out from under the shape, else in: the line still meets the top, steep as it is,
@@ -534,9 +538,9 @@ public struct Surroundings {
             }
         }
         func levelSpots() {
-            for side: CGFloat in level ? [-1, 1] : [1, -1] {
+            for side: CGFloat in (sides ?? (level ? [.left, .right] : [.right, .left])).map({ $0 == .left ? -1 : 1 }) {
                 for step in 1...PlacingStyle.pillSteps {
-                    let out = reach * CGFloat(step)
+                    let out = reach + PlacingStyle.pillReach * CGFloat(step - 1)
                     let x = side > 0 ? bounds.maxX + out : bounds.minX - out - width
                     let rect = CGRect(x: x, y: row.midY - height / 2, width: width, height: height)
                     spots.append((rect, CGPoint(x: side > 0 ? row.maxX : row.minX, y: row.midY), CGPoint(x: side > 0 ? rect.minX : rect.maxX, y: row.midY)))
@@ -556,6 +560,7 @@ public struct Surroundings {
         let planned = finite.filter { !($0.contains(bounds) && $0 != bounds) }
         for spot in spots {
             if inView, let view = reading.view, !view.contains(spot.rect) { continue }
+            if let within, !within.contains(spot.rect) { continue }
             let wanted = spot.rect.insetBy(dx: -LayoutProblem.horizontalClearance, dy: -LayoutProblem.verticalClearance)
             guard !grid.obstacles(in: wanted).contains(where: { ($0.rect.intersects(wanted) && inWay($0)) || straddles($0, spot.rect) }),
                   !planned.contains(where: { $0.intersects(wanted) }),
@@ -644,7 +649,7 @@ public struct Surroundings {
     }
 
     /// A shape's number as an obstacle, if it's one: its place in the document, where it has a solid.
-    private func obstacle(_ id: ShapeID) -> Int? {
+    func obstacle(_ id: ShapeID) -> Int? {
         reading.shapes.solidBounds(of: id) != nil ? reading.document.index(of: id) : nil
     }
 

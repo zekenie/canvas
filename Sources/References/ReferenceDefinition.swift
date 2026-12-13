@@ -28,11 +28,11 @@ extension ReferenceDefinition: ShapeDefinition {
 
     /// A pill's frame is its box; a mirror's, the pill and the mat it's laid out in (`LaidOutBox`). A mirror of a shape with parts
     /// (a table's columns) lends them where it draws them (`shownParts`), so an end bound to one of them (a key through the
-    /// pill for the table) meets the row drawn in the body, a pill listing none meets the pill whole.
+    /// pill for the table) meets the row drawn in the body, a pill listing none meets the pill whole, at the middle of a side.
     func geometry(of shape: ShapeRecord<Reference>, in context: ShapeContext) -> ShapeGeometry {
         let frame = context.frame(of: shape)
         let shown = Self.shownParts(of: shape, in: context)
-        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: shown.parts, entries: shown.entries)
+        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: shown.parts, entries: shown.entries.isEmpty ? ShapeEntry.around(frame) : shown.entries)
     }
 
     /// A pill's capsule; a mirror's laid-out frame, its corners the mat's.
