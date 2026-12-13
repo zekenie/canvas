@@ -88,14 +88,8 @@ extension ArrowDefinition {
         let own = labelWidth(of: shape, in: context)
         guard own > 0, slidToward(bundle, of: shape.props) == parting.end else { return PartingStack(end: parting.end, shift: shift, steps: steps, along: nil, stub: 0) }
         // The pills of those before it in the stack that are slid to the row too.
-        var before: CGFloat = 0
-        for id in bundle.parted {
-            if id == shape.id { break }
-            guard let record = context.shape(id), let other = record.typed(as: Arrow.self),
-                  let answer = context.layoutInput(ConnectionBundle.input, of: record), answer.lead == nil,
-                  answer.parting?.end == parting.end, slidToward(answer, of: other.props) == parting.end else { continue }
-            let width = labelWidth(of: other, in: context)
-            if width > 0 { before += width + ArrowStyle.partingLabelGap }
+        let before = pillsBefore(shape, in: bundle.parted, context) { other, answer in
+            answer.parting?.end == parting.end && slidToward(answer, of: other) == parting.end
         }
         let along = ArrowStyle.labelClearance + before + own / 2
         // Its pill stays inside the row as its line moves (its neighbors' pills are in theirs).
@@ -103,16 +97,34 @@ extension ArrowDefinition {
         return PartingStack(end: parting.end, shift: shift, steps: steps, along: along, stub: along + own / 2 + ArrowStyle.labelClearance, keep: keep)
     }
 
+    /// How far out the pills of those before `shape` in `stack` take, those `slidHere` (a bundle's member has none).
+    private static func pillsBefore(_ shape: ShapeRecord<Arrow>, in stack: [ShapeID], _ context: ShapeContext,
+                                    slidHere: (Arrow, ConnectionBundle) -> Bool) -> CGFloat {
+        var before: CGFloat = 0
+        for id in stack {
+            if id == shape.id { break }
+            guard let record = context.shape(id), let other = record.typed(as: Arrow.self),
+                  let answer = context.layoutInput(ConnectionBundle.input, of: record), answer.lead == nil, slidHere(other.props, answer) else { continue }
+            let width = labelWidth(of: other, in: context)
+            if width > 0 { before += width + ArrowStyle.partingLabelGap }
+        }
+        return before
+    }
+
     /// A pill slid to its row by a fan at its far end, with no other connection parting from that row: a stack of one, its line
     /// straight past it before it turns (UX walk 5 evolve-1: on a curve that had already turned toward a table far above or below, a
-    /// row's only pill sat a whole row off, beside a row without that relation). Only at a row its shape lists, with a label.
+    /// row's only pill sat a whole row off, beside a row without that relation). One of several on its path (an endpoint that reads
+    /// and writes one table) stacks past the pills of those before it there. Only at a row its shape lists, with a label.
     static func loneStack(of shape: ShapeRecord<Arrow>, bundle: ConnectionBundle, in context: ShapeContext) -> PartingStack? {
         guard let end = slidToward(bundle, of: shape.props) else { return nil }
         guard let binding = shape.props[end == .start ? ArrowEnd.start : .end].binding, let part = binding.part,
               context.geometry(of: binding.shapeID)?.parts.frame(part) != nil else { return nil }
         let own = labelWidth(of: shape, in: context)
         guard own > 0 else { return nil }
-        let along = ArrowStyle.labelClearance + own / 2
+        let before = pillsBefore(shape, in: bundle.sharing, context) { other, answer in
+            slidToward(answer, of: other).map { other[$0 == .start ? ArrowEnd.start : .end].binding?.part == part } ?? false
+        }
+        let along = ArrowStyle.labelClearance + before + own / 2
         return PartingStack(end: end, shift: 0, steps: 0, along: along, stub: along + own / 2 + ArrowStyle.labelClearance)
     }
 

@@ -370,6 +370,7 @@ final class RowBundles {
             for (slot, arrow) in shown.enumerated() {
                 answers[arrow]?.slot = reversed.contains(arrow) ? shown.count - 1 - slot : slot
                 answers[arrow]?.slots = shown.count
+                answers[arrow]?.sharing = shown
             }
         }
 

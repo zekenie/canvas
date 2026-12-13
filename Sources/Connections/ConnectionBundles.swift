@@ -52,6 +52,8 @@ public struct ConnectionBundle: Hashable, Sendable {
     /// by its slot, its pill on a line of its own. One slot for a connection that shares its ends with none.
     public var slot: Int
     public var slots: Int
+    /// Those connections, itself among them, in the board's order. Empty for one slot.
+    public var sharing: [ShapeID]
     /// The ends it shares with others from one shape, fanned.
     public var fans: [Fan]
     /// For an end bound to a shape written as lines as a whole: the row it comes in at, clear of the rows other lines end at
@@ -89,11 +91,12 @@ public struct ConnectionBundle: Hashable, Sendable {
         }
     }
 
-    public init(role: Role = .alone, slot: Int = 0, slots: Int = 1, fans: [Fan] = [], entries: [End: PartID] = [:], parting: Fan? = nil,
+    public init(role: Role = .alone, slot: Int = 0, slots: Int = 1, sharing: [ShapeID] = [], fans: [Fan] = [], entries: [End: PartID] = [:], parting: Fan? = nil,
                 parted: [ShapeID] = [], run: Fan? = nil, runMarks: [End: RunMarks] = [:]) {
         self.role = role
         self.slot = slot
         self.slots = slots
+        self.sharing = sharing
         self.fans = fans
         self.entries = entries
         self.parting = parting
