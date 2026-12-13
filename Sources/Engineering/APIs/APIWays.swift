@@ -75,7 +75,8 @@ enum APIWords {
         if words.contains(where: { $0 == EndpointGrammar.arrow || EndpointGrammar.isStatus($0.trimmingCharacters(in: .punctuationCharacters)) }) {
             return " (a line has one response; a JSON item takes more)"
         }
-        return " (a response of several words is quoted: \(EndpointGrammar.arrow) \(EndpointGrammar.written(type + " " + endpoint.unread)))"
+        let status = response.status.isEmpty ? "" : response.status + " "
+        return " (a response of several words is quoted: \(EndpointGrammar.arrow) \(status)\(EndpointGrammar.written(type + " " + endpoint.unread)))"
     }
 
     /// The server a script wrote: its line read, or its JSON as given.

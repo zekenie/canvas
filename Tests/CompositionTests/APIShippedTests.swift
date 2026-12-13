@@ -535,10 +535,11 @@ private let models = #"""
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
         @MainActor func said(_ result: JSON) -> [String] { result["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue } ?? [] }
-        let script = #"api "T" endpoints: "POST /a/{id}/messages (body) → id, student_visible_at\nPOST /b/{id}/sync → run id\nGET /c → list (removed: district admins)\nPOST /d → \"run id\"\nPOST /e (x) → 201 Thing""#
+        let script = #"api "T" endpoints: "POST /a/{id}/messages (body) → id, student_visible_at\nPOST /b/{id}/sync → run id\nGET /c → list (removed: district admins)\nPOST /g → 201 Order Item\nPOST /d → \"run id\"\nPOST /e (x) → 201 Thing""#
         let expected = [#""T": endpoints: POST /a/{id}/messages: "student_visible_at" isn't read (a response of several words is quoted: → "id, student_visible_at")"#,
                         #""T": endpoints: POST /b/{id}/sync: "id" isn't read (a response of several words is quoted: → "run id")"#,
-                        #""T": endpoints: GET /c: "(removed: district admins)" isn't read"#]
+                        #""T": endpoints: GET /c: "(removed: district admins)" isn't read"#,
+                        #""T": endpoints: POST /g: "Item" isn't read (a response of several words is quoted: → 201 "Order Item")"#]
         expectEqual(said(try drawnInProcess(script, on: editor, dryRun: true)), expected, "a dry run says them")
         expectEqual(said(try drawnInProcess(script, on: editor)), expected)
         expectEqual(apis(editor).first?.props.endpoints.map(\.endpoint?.responses.first?.type?.words).suffix(2).map { $0 ?? "" }, ["run id", "Thing"], "a quoted response is one")
