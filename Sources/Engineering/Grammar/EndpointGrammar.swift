@@ -374,6 +374,26 @@ public enum APIGroups {
         return (at, path)
     }
 
+    /// `rows` with a new `header`, and under it, in their order, the endpoints it covers that no header as long does, since a path
+    /// goes under the longest. Its group goes among the others where a column goes among its table's (`Rows.after`, by prefix): after
+    /// the header `after` names, else before the first of `before` there is, else after the group its first endpoint was in, else last.
+    public static func adding(_ header: PathHeader, to rows: [APIRow], after: String? = nil, before: [String] = []) -> [APIRow] {
+        // The endpoints under no header are the first group, which nothing goes before.
+        var groups: [(prefix: String?, rows: [APIRow])] = [(nil, [])], members: [APIRow] = [], from: Int?
+        for row in rows {
+            if let held = row.header { groups.append((held.prefix, [row])); continue }
+            let last = groups.count - 1, prefix = groups[last].prefix ?? ""
+            guard case .endpoint(var endpoint) = row, prefix.count < header.prefix.count,
+                  case let full = joined(prefix, endpoint.path), fits(full, under: header.prefix) else { groups[last].rows.append(row); continue }
+            endpoint.path = relative(full, under: header.prefix)
+            members.append(.endpoint(endpoint))
+            from = from ?? last + 1
+        }
+        let names = groups.dropFirst().compactMap(\.prefix), named = ([after].compactMap(\.self) + before).contains(where: names.contains)
+        groups.insert((header.prefix, [.header(header)] + members), at: named ? Rows.after(after, before: before, in: names) + 1 : from ?? groups.count)
+        return groups.flatMap(\.rows)
+    }
+
     /// The index of the endpoint of `method` and full path `path`; nil for none. What a writer of full paths joins by. One pass: each
     /// header's prefix carried along, never found again for each row.
     public static func index(of method: String, _ path: String, in rows: [APIRow]) -> Int? {

@@ -491,6 +491,19 @@ private let models = #"""
         _ = try drawnInProcess(#"api "A" endpoints: "GET /x\nGET /y\nGET /c""#, on: editor)
         expectEqual(lines(editor), ["GET /a", "GET /b", "GET /x", "GET /y", "GET /c", "GET /d"])
     },
+    test("draw: a header written over endpoints the API has takes in those it covers, the same rows, and goes where it's written; one deleted and written again, too") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"api "A" endpoints: "GET /orders/{id}\nGET /health\nPOST /orders\n/users\nGET /users""#, on: editor)
+        let ids = Set(try require(apis(editor).first).props.endpoints.map(\.id))
+        _ = try drawnInProcess(#"api "A" endpoints: "/orders\nGET /orders/{id}\nPOST /orders""#, on: editor)
+        expectEqual(lines(editor), ["GET /health", "/orders", "GET /{id}", "POST /", "/users", "GET /"])
+        expect(ids.isSubset(of: try require(apis(editor).first).props.endpoints.map(\.id)), "the rows it had")
+        _ = try drawnInProcess(#"api "A" endpoints: "/carts\nGET /carts\n/users""#, on: editor)
+        expectEqual(lines(editor), ["GET /health", "/orders", "GET /{id}", "POST /", "/carts", "GET /", "/users", "GET /"], "before the held one written after it")
+        _ = try drawnInProcess("delete \"A\".\"/orders\"\n" + #"api "A" endpoints: "/orders\nPATCH /orders/{id}""#, on: editor)
+        expectEqual(lines(editor), ["GET /health", "/orders", "GET /{id}", "POST /", "PATCH /{id}", "/carts", "GET /", "/users", "GET /"])
+    },
     test("draw: server: a line, endpoints: whole paths under the longest header, joined by method and full path; a run again unchanged; a type named is bound, a pill, no arrow") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

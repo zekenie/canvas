@@ -166,22 +166,25 @@ enum APIWords {
     }
 
     /// The rows `written` says (paths whole) joined onto `held` (paths under their headers): a header by its prefix, kept where it
-    /// is; an endpoint by its method and full path, read over the one held (a member it leaves out stays; its responses replace the
-    /// held ones in order, the rest kept, unless the item says `wholeResponses`), or put under the longest header its path starts with, at the end of that group, its path
-    /// written relative to it, else at the top. A new row whose id another holds is given one of its own.
+    /// is, a new one put among the headers as it is written, with the endpoints it covers (`APIGroups.adding`); an endpoint by its
+    /// method and full path, read over the one held (a member it leaves out stays; its responses replace the held ones in order, the
+    /// rest kept, unless the item says `wholeResponses`), or put under the longest header its path starts with, its path written
+    /// relative to it, else at the top (`APIGroups.place`). A new row whose id another holds is given one of its own.
     static func mergedEndpoints(_ written: JSONValue, onto held: JSONValue?) -> JSONValue {
         guard case .array(let items) = written else { return written }
         var rows = held.flatMap { try? $0.decode([APIRow].self) } ?? []
         let listed: [(method: String, path: String)] = items.compactMap { item in
             item.objectValue.flatMap { given in given["header"] == nil ? (given["method"]?.stringValue ?? "", given["path"]?.stringValue ?? "") : nil }
         }
-        var previous: (method: String, path: String)?
+        let headers = items.compactMap { $0.objectValue?["header"]?.stringValue }
+        var previous: (method: String, path: String)?, previousHeader: String?
         for case .object(let given) in items {
             if let prefix = given["header"]?.stringValue {
+                defer { previousHeader = prefix }
                 guard !rows.contains(where: { $0.header?.prefix == prefix }) else { continue }
                 var header = PathHeader(prefix: prefix)
                 if let id = given["id"].flatMap({ try? $0.decode(PartID.self) }), !rows.contains(where: { $0.id == id }) { header.id = id }
-                rows.append(.header(header))
+                rows = APIGroups.adding(header, to: rows, after: previousHeader, before: Array(headers.drop { $0 != prefix }.dropFirst()))
                 continue
             }
             let method = given["method"]?.stringValue ?? "", path = given["path"]?.stringValue ?? ""
