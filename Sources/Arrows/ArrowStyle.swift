@@ -49,6 +49,10 @@ enum ArrowStyle {
     /// Spread so, each place's marks stand this much further out than the one before, three columns round along its line: a bar's stroke and a gap, so two keys' bars
     /// into one row never stand in one column end to end, read as one long stroke (UX walk 5, tables-4-2's remainder).
     nonisolated static let fanMarkNudge: CGFloat = 6
+    /// Several marked ends at one row share its height: each one's bars stand `fanMarkClear` short of the next line (a stroke, and a
+    /// point and a half clear), at least `fanMarkLeastHalf` (half) tall.
+    nonisolated static let fanMarkClear: CGFloat = 3.5
+    nonisolated static let fanMarkLeastHalf: CGFloat = 4
     /// Connections parting from one row to different places (`ConnectionBundle.parting`) whose pills are slid to the row leave
     /// it `partingLineSpacing` apart along its side, top to bottom as their far ends are, within the row's band, so each line
     /// leaves on its own; their pills stack out from the row in that band, `partingLabelGap` apart, each on a straight stub of

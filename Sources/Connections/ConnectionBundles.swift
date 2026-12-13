@@ -31,16 +31,27 @@ public struct ConnectionBundle: Hashable, Sendable {
     }
 
     /// An end it shares with connections from the same shape, which come in at angles of their own: `index` of `count`, in the
-    /// order their other ends are along that shape (top to bottom).
+    /// order their other ends are along that shape (top to bottom). A marked end (a key's bars) at a row is placed among every
+    /// marked end at that side of the row, whatever shape it comes from, by the row's shape: `column` is how far out from the row
+    /// its mark stands (0 the nearest, the one whose line turns away first), `turn` the column its line turns after (its own, or
+    /// the last where several ends share a place).
     public struct Fan: Hashable, Sendable {
+        /// How many places a row's side has for marked ends, and how many columns their marks stand in: no two bars in one
+        /// column, and a 24-tall row holds no more lines with a mark each that a person can tell apart. More share a place by mark.
+        public static let mostPlaces = 3
+
         public let end: End
         public let index: Int
         public let count: Int
+        public let column: Int
+        public let turn: Int
 
-        public init(end: End, index: Int, count: Int) {
+        public init(end: End, index: Int, count: Int, column: Int = 0, turn: Int? = nil) {
             self.end = end
             self.index = index
             self.count = count
+            self.column = column
+            self.turn = turn ?? column
         }
 
         /// Where it is among the fan, from -1 (the first) to 1 (the last); 0 for the middle, or a fan of one.
@@ -52,12 +63,13 @@ public struct ConnectionBundle: Hashable, Sendable {
     /// by its slot, its pill on a line of its own. One slot for a connection that shares its ends with none.
     public var slot: Int
     public var slots: Int
-    /// The ends it shares with others from one shape, fanned.
+    /// The ends it shares with others from one shape, fanned; a marked end at a row is placed among all those at its side (`Fan`).
     public var fans: [Fan]
     /// For an end bound to a shape written as lines as a whole: the row it comes in at, clear of the rows other lines end at
     /// (nil: the kind's own entry).
     public var entries: [End: PartID]
-    /// An end at a row it shares with connections that go on to other places (one row's writes and reads, to two tables):
+    /// An unmarked end at one side of a row it shares with connections that go on to other places, or come back to the row's shape
+    /// (one row's writes and reads, to two tables):
     /// `index` of `count`, in the order their other ends are, top to bottom; the order their lines leave the row in, and what
     /// keeps their pills apart, each in the row's own band.
     public var parting: Fan?
@@ -79,10 +91,6 @@ public struct ConnectionBundle: Hashable, Sendable {
     public struct RunMarks: Hashable, Sendable {
         public var marks: Set<EndMark>
         public var nudges: Int
-        /// A fan's marks stand in this many columns, by their place among the fan modulo it: three, so no two bars within a bar's
-        /// length of each other along the row share one (a fan of three into one short row: places 0 and 2 stand 3 apart end to end).
-        public static let nudgeColumns = 3
-
         public init(marks: Set<EndMark>, nudges: Int = 0) {
             self.marks = marks
             self.nudges = nudges

@@ -37,9 +37,7 @@ extension ArrowDefinition {
         // How its connection's meaning says it looks (its ends' marks, its width), asked here, kept, never per frame.
         let look = look(of: shape, in: context)
         var spread = Self.spread(of: bundle, for: shape.props)
-        let mark = look?.mark(atStart: bundle?.parting?.end == .start)
-        let marked = mark != nil && mark != EndMark.none && mark != .arrowhead
-        let stack = line == nil ? bundle.flatMap { Self.partingStack(of: shape, bundle: $0, marked: marked, in: context) } : nil
+        let stack = line == nil ? bundle.flatMap { Self.partingStack(of: shape, bundle: $0, in: context) } : nil
         if let stack {
             var parted = spread ?? ArrowSpread()
             if stack.end == .start {
@@ -77,13 +75,13 @@ extension ArrowDefinition {
 
     /// Where a connection parting from a row with others (`ConnectionBundle.parting`) leaves it: moved along the row's side by
     /// where its far end is among theirs, top to bottom, (`shift`, steps from the middle one, `partingLineSpacing` a step or as many as the row's band holds), so each line leaves on its own; a marked end
-    /// stays (keys from different tables to one row lay their bars on each other: UX walk 2 structure new-2). Its pill, slid to the row, stacks
+    /// has no parting, it has a place of its own among the row's marked ends (`ConnectionBundle.fans`). Its pill, slid to the row, stacks
     /// past the pills of those before it in the stack whose pills are slid there too, on a straight stub of its line that turns
     /// after it, so it stays level with its row. A pill slid to its row alone there (no parting: one row's only relation in a fan
     /// into one table, or a closed header's bundle lead) is a stack of one, on the same stub (`loneStack`). Nil for any other.
-    static func partingStack(of shape: ShapeRecord<Arrow>, bundle: ConnectionBundle, marked: Bool, in context: ShapeContext) -> PartingStack? {
+    static func partingStack(of shape: ShapeRecord<Arrow>, bundle: ConnectionBundle, in context: ShapeContext) -> PartingStack? {
         guard let parting = bundle.parting, parting.count > 1 else { return loneStack(of: shape, bundle: bundle, in: context) }
-        let shift = marked ? 0 : CGFloat(parting.index) - CGFloat(parting.count - 1) / 2
+        let shift = CGFloat(parting.index) - CGFloat(parting.count - 1) / 2
         let steps = CGFloat(parting.count - 1)
         let own = labelWidth(of: shape, in: context)
         guard own > 0, slidToward(bundle, of: shape.props) == parting.end else { return PartingStack(end: parting.end, shift: shift, steps: steps, along: nil, stub: 0) }
@@ -93,7 +91,7 @@ extension ArrowDefinition {
             if id == shape.id { break }
             guard let record = context.shape(id), let other = record.typed(as: Arrow.self),
                   let answer = context.layoutInput(ConnectionBundle.input, of: record), answer.lead == nil,
-                  answer.parting?.end == parting.end, slidToward(answer, of: other.props) == parting.end else { continue }
+                  answer.parted == bundle.parted, slidToward(answer, of: other.props) == parting.end else { continue }
             let width = labelWidth(of: other, in: context)
             if width > 0 { before += width + ArrowStyle.partingLabelGap }
         }
@@ -130,7 +128,7 @@ extension ArrowDefinition {
             let answer = context.layoutInput(ConnectionBundle.input, of: record)
             if answer?.lead != nil { continue }
             // Only those parting beside it: a line further off in the row's order is kept from its pill by those between.
-            if let theirs = answer?.parting, theirs.end == parting.end, abs(theirs.index - parting.index) > ArrowStyle.partingNeighbors { continue }
+            if let theirs = answer?.parting, answer?.parted == bundle.parted, abs(theirs.index - parting.index) > ArrowStyle.partingNeighbors { continue }
             others.append(laidOut(other, bundle: answer, in: context).geometry)
         }
         func clear(_ frame: CGRect, by margin: CGFloat = ArrowStyle.partingLineClearance) -> Bool {

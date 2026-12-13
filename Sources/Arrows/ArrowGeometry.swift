@@ -46,6 +46,9 @@ public struct ArrowGeometry: Sendable {
     /// How much further out along the line than its own place each end's mark is drawn: a marked end fanned into a row too short
     /// to hold its neighbors' bars apart stands its marks past theirs (`ArrowStyle.fanMarkStagger`); 0 for any other.
     public private(set) var markOffset: (start: CGFloat, end: CGFloat) = (0, 0)
+    /// How tall each end's bars are, half: `ArrowMarks.barHalf`, shorter where several marked ends share a row too short to hold
+    /// them apart at full height.
+    public private(set) var markHalf: (start: CGFloat, end: CGFloat) = (ArrowMarks.barHalf, ArrowMarks.barHalf)
     /// How long each end's straight stub is, as drawn (after the container's and a narrow gap's cuts); 0 for any other arrow.
     public private(set) var stubLengths: (start: CGFloat, end: CGFloat) = (0, 0)
 
@@ -150,25 +153,28 @@ public struct ArrowGeometry: Sendable {
             let staggers: Bool = {
                 guard let a = s.normal, let b = e.normal, a.dot(b) < -0.5 else { return true }
                 let gap = a.dot(e.point - s.point)
-                let levels = CGFloat(min(ArrowStyle.fanMarkStaggerLevels, max(spread.startFanCount, spread.endFanCount) - 1))
+                let levels = CGFloat(min(ArrowStyle.fanMarkStaggerLevels, max(spread.startFanTurn, spread.endFanTurn)))
                 return gap >= stubs.start + stubs.end + levels * ArrowStyle.fanMarkStagger + ArrowStyle.levelMinReach * 2
             }()
-            let faraway = (start: e.point, end: s.point)
             // A nudge: how far out a fanned mark stands with no room to stagger, so two keys' bars into one row never stand end to end.
             var nudges: (start: CGFloat, end: CGFloat) = (0, 0)
             if let fan = spread.startFan {
-                let fanned = Self.fanned(s, by: fan, count: spread.startFanCount, marked: stubs.start > 0, staggers: staggers, toward: faraway.start, part: startPart)
+                let fanned = Self.fanned(s, by: fan, count: spread.startFanCount, marked: stubs.start > 0, staggers: staggers,
+                                         column: spread.startFanColumn, turn: spread.startFanTurn, part: startPart)
                 (s, turns.start) = (fanned.anchor, fanned.turn)
-                stubs.start += fanned.stagger + fanned.nudge
+                stubs.start += fanned.stagger + fanned.nudge + fanned.beyond
                 markOffset.start = fanned.stagger + fanned.nudge
                 nudges.start = fanned.nudge
+                markHalf.start = fanned.half
             }
             if let fan = spread.endFan {
-                let fanned = Self.fanned(e, by: fan, count: spread.endFanCount, marked: stubs.end > 0, staggers: staggers, toward: faraway.end, part: endPart)
+                let fanned = Self.fanned(e, by: fan, count: spread.endFanCount, marked: stubs.end > 0, staggers: staggers,
+                                         column: spread.endFanColumn, turn: spread.endFanTurn, part: endPart)
                 (e, turns.end) = (fanned.anchor, fanned.turn)
-                stubs.end += fanned.stagger + fanned.nudge
+                stubs.end += fanned.stagger + fanned.nudge + fanned.beyond
                 markOffset.end = fanned.stagger + fanned.nudge
                 nudges.end = fanned.nudge
+                markHalf.end = fanned.half
             }
             // A parted end (a row's connections to different places, their pills stacked out from the row): moved along its side within
             // its row's band, and straight for as far as its pill sits (`ArrowSpread.startStub`), so the pill stays level with its row.
@@ -399,35 +405,40 @@ public struct ArrowGeometry: Sendable {
     /// the first, 1 the last) of the fan's angle, the first coming in from above (or the left). A marked end keeps its way out
     /// level, its curve too (a turn after its stub made two keys' middles different shapes, and they crossed), and is moved along
     /// its side instead, `fanMarkSpacing` from the next (a bar's height and a gap), each in a slice of the row of its own at most
-    /// (`part`); where the row is too short for that, each one's stub is `fanMarkStagger` longer than its neighbor's on one side
-    /// (`stagger`), its marks with it, so they stand past it: the upper of two whose lines run on down to the far end (`toward`)
-    /// below is the longer, the lower of two that run up, so the one that turns first never crosses the longer stub (review U12-C2),
-    /// in at most `fanMarkStaggerLevels` steps. Where the line
-    /// has no room for that (`staggers` false), they spread across the row instead, the outermost `fanMarkEdge` in from its edges, and
-    /// each place's marks stand `fanMarkNudge` further out than the one before, three columns round (`nudge`), so their bars never line up end to end.
+    /// (`part`), and its bars shortened to what the slice holds (`half`); where the row is too short for that, each one's stub is
+    /// `fanMarkStagger` longer than its neighbor's (`stagger`: its `column`, which the row's side gives from the outside in, so the
+    /// line that turns away first has the nearest mark and never crosses a longer stub: review U12-C2), its marks with it, so they
+    /// stand past it, in at most `fanMarkStaggerLevels` steps; its line runs on level to the column it `turn`s after (`beyond`: past
+    /// a neighbor's marks, where several ends share a place). Where the line has no room for that (`staggers` false), they spread
+    /// across the row instead, the outermost `fanMarkEdge` in from its edges, and each place's marks stand `fanMarkNudge` further out
+    /// than the one before (`nudge`), so their bars never line up end to end.
     private static func fanned(_ anchor: (point: CGPoint, normal: CGPoint?), by spread: CGFloat, count: Int, marked: Bool, staggers: Bool = true,
-                               toward far: CGPoint? = nil, part: CGRect?) -> (anchor: (point: CGPoint, normal: CGPoint?), turn: CGPoint?, stagger: CGFloat, nudge: CGFloat) {
-        guard let normal = anchor.normal else { return (anchor, nil, 0, 0) }
+                               column: Int = 0, turn: Int = 0, part: CGRect?)
+        -> (anchor: (point: CGPoint, normal: CGPoint?), turn: CGPoint?, stagger: CGFloat, nudge: CGFloat, beyond: CGFloat, half: CGFloat) {
+        guard let normal = anchor.normal else { return (anchor, nil, 0, 0, 0, ArrowMarks.barHalf) }
         let across = abs(normal.x) >= abs(normal.y) ? CGPoint(x: 0, y: 1) : CGPoint(x: 1, y: 0)
         let half = min(ArrowStyle.fanSpread, CGFloat(max(count - 1, 0)) * ArrowStyle.fanStep) / 2
         let turned = (normal + across * tan(spread * half)).normalized
-        guard marked else { return ((anchor.point, turned), turned, 0, 0) }
+        guard marked else { return ((anchor.point, turned), turned, 0, 0, 0, ArrowMarks.barHalf) }
         // Each in a slice of the row of its own, at the slice's middle: the outermost a half slice in from the row's edges, never on
         // the line between two rows.
         let gaps = CGFloat(max(count - 1, 1)), wanted = gaps * ArrowStyle.fanMarkSpacing
         let size = part.map { abs(across.y) > 0 ? $0.height : $0.width }
         let room = size.map { staggers ? $0 * gaps / CGFloat(max(count, 2)) : max(0, $0 - 2 * ArrowStyle.fanMarkEdge) } ?? wanted
         let span = min(wanted, room)
-        // Its place among them, 0 the first.
-        let place = Int(((spread + 1) / 2 * gaps).rounded())
-        let down = far.map { ($0 - anchor.point).dot(across) > 0 } ?? false
-        let depth = min(down ? Int(gaps) - place : place, ArrowStyle.fanMarkStaggerLevels)
         let crowded = span < wanted - 0.5
-        let stagger = staggers && crowded ? CGFloat(depth) * ArrowStyle.fanMarkStagger : 0
-        // Spread across a row too short to hold their bars apart, with no room to stagger: every other one's marks a nudge out, so no
-        // two bars stand end to end in one column (UX walk 5 tables-4-2: 3 apart, they read as one long stroke).
-        let nudge = !staggers && crowded ? CGFloat(place % ConnectionBundle.RunMarks.nudgeColumns) * ArrowStyle.fanMarkNudge : 0
-        return ((anchor.point + across * (spread * span / 2), normal), normal, stagger, nudge)
+        let levels = ArrowStyle.fanMarkStaggerLevels
+        let stagger = staggers && crowded ? CGFloat(min(column, levels)) * ArrowStyle.fanMarkStagger : 0
+        // Its place among them, 0 the first. Spread across a row too short to hold their bars apart, with no room to stagger: each
+        // place's marks a nudge further out, so no two bars stand end to end in one column (UX walk 5 tables-4-2: 3 apart, they read as
+        // one long stroke); by place and not by column, since the turns across a narrow gap are ordered by place (`run`).
+        let place = Int(((spread + 1) / 2 * gaps).rounded())
+        let nudge = !staggers && crowded ? CGFloat(place) * ArrowStyle.fanMarkNudge : 0
+        // Past a neighbor's marks, where it shares a place with others.
+        let beyond: CGFloat = crowded && turn > column
+            ? (staggers ? CGFloat(min(turn, levels) - min(column, levels)) * ArrowStyle.fanMarkStagger : CGFloat(count - 1 - place) * ArrowStyle.fanMarkNudge) : 0
+        let bar = min(ArrowMarks.barHalf, max(ArrowStyle.fanMarkLeastHalf, span / gaps - ArrowStyle.fanMarkClear))
+        return ((anchor.point + across * (spread * span / 2), normal), normal, stagger, nudge, beyond, bar)
     }
 
     /// An end moved along its side to its place among `steps` + 1 (`place`, steps from the middle one, down or right positive),
@@ -764,8 +775,12 @@ public struct ArrowSpread: Hashable, Sendable {
     public var slotShift: CGFloat = 0
     public var startFan: CGFloat?
     public var startFanCount = 1
+    public var startFanColumn = 0
+    public var startFanTurn = 0
     public var endFan: CGFloat?
     public var endFanCount = 1
+    public var endFanColumn = 0
+    public var endFanTurn = 0
     public var startEntry: PartID?
     public var endEntry: PartID?
     /// A parted end's place among its row's connections to different places (steps from the middle one, down or right positive,
