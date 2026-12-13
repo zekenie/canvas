@@ -25,6 +25,8 @@ extension ShapeFaces: ExtensionPoint {
 @MainActor
 public struct ShapeFaceSource {
     let face: @MainActor (CanvasEditor, AnyShapeRecord, CGPoint) -> AnyHashable?
+    /// The face a part of what is drawn for the shape is, if it is one (`shapeFaces(atPart:click:)`).
+    let partFace: (@MainActor (CanvasEditor, AnyShapeRecord, AnyHashable) -> AnyHashable?)?
     let click: @MainActor (AnyHashable, CanvasEditor) -> Void
     let doubleClick: (@MainActor (AnyHashable, CanvasEditor) -> Void)?
     let hovering: (@MainActor (AnyHashable, CanvasEditor) -> ShapeID?)?
@@ -59,11 +61,25 @@ extension PluginRegistrar {
                 return hovering(face, editor)
             }
         }
-        contribute(ShapeFaceSource(face: { editor, shape, point in find(editor, shape, point).map(AnyHashable.init) },
+        contribute(ShapeFaceSource(face: { editor, shape, point in find(editor, shape, point).map(AnyHashable.init) }, partFace: nil,
                                    click: { face, editor in
                                        if let face = face.base as? Face { click(face, editor) }
                                    },
                                    doubleClick: erasedDoubleClick, hovering: erasedHovering),
+                   to: ShapeFaces.self)
+    }
+
+    /// Faces in what this plugin draws for shapes outside them (`DecorationHits`: a tab's value, a pill's), found by the part the pointer is on
+    /// in place of a point on the shape: `at` says which face the part is, as the plugin that drew it knows it, given the shape it is drawn for
+    /// (nil for none), and `click` runs as it does for `shapeFaces(at:click:doubleClick:hovering:)`, whose `at` is asked at no such point.
+    public mutating func shapeFaces<Part: Hashable & Sendable, Face: Hashable & Sendable>(
+        atPart find: @escaping @MainActor (CanvasEditor, AnyShapeRecord, Part) -> Face?, click: @escaping @MainActor (Face, CanvasEditor) -> Void) {
+        contribute(ShapeFaceSource(face: { _, _, _ in nil },
+                                   partFace: { editor, shape, part in (part.base as? Part).flatMap { find(editor, shape, $0) }.map(AnyHashable.init) },
+                                   click: { face, editor in
+                                       if let face = face.base as? Face { click(face, editor) }
+                                   },
+                                   doubleClick: nil, hovering: nil),
                    to: ShapeFaces.self)
     }
 }
@@ -79,13 +95,17 @@ struct FaceHit {
 
 extension CanvasEditor {
     /// The face under a world point on a shape (`ShapeFaces`), the last plugin's first. Only for a
-    /// point on the shape itself, not on something drawn for it (`SelectableHit.isOnShape`), and
-    /// only on a shape drawn in full: a skeleton shows no faces.
+    /// point on the shape itself, or on a part of something drawn for it that is one (`shapeFaces(atPart:click:)`),
+    /// and only on a shape drawn in full: a skeleton shows no faces.
     func faceHit(on hit: SelectableHit, at point: CGPoint) -> FaceHit? {
-        guard hit.isOnShape, let sources = selectionState?.faceSources, !sources.isEmpty, !drawsSkeleton(of: hit.id),
+        guard hit.isOnShape || hit.part != nil, let sources = selectionState?.faceSources, !sources.isEmpty, !drawsSkeleton(of: hit.id),
               let record = document[hit.id] else { return nil }
         for source in sources {
-            if let face = source.face(self, record, point) { return FaceHit(source: source, face: face) }
+            if let part = hit.part {
+                if let face = source.partFace?(self, record, part) { return FaceHit(source: source, face: face) }
+            } else if let face = source.face(self, record, point) {
+                return FaceHit(source: source, face: face)
+            }
         }
         return nil
     }

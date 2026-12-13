@@ -42,12 +42,6 @@ extension FieldValues {
         return FieldValues(Self.set(.object(values), steps: path.steps[...], to: value)?.objectValue ?? [:])
     }
 
-    /// The members of the root no field of `resolved` names, in key order: what the panel dims.
-    public func keys(unnamedBy resolved: Resolved) -> [String] {
-        let named = Set(resolved.fields.map(\.field.name))
-        return values.keys.filter { !named.contains($0) }.sorted()
-    }
-
     private static func set(_ current: JSONValue?, steps: ArraySlice<FieldPath.Step>, to value: JSONValue?) -> JSONValue? {
         guard let step = steps.first else { return value }
         let rest = steps.dropFirst()

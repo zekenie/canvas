@@ -5,6 +5,7 @@ import CanvasRPC
 import CanvasTesting
 @_spi(Host) import CanvasUI
 import CoreGraphics
+import Formulas
 import Foundation
 import Mentions
 import Selection
@@ -39,6 +40,11 @@ private let threeFields = #"{"type": "object", "properties": {"role": {"type": "
         expectEqual(pill(of: r.arrow, in: r.editor)?.label.note, "2021", "the only value filled")
         r.editor.fieldWriter?.set("engineer", at: FieldPath(field: "role"), of: r.arrow)
         expectEqual(pill(of: r.arrow, in: r.editor)?.label.note, "engineer", "the first field in the chain's order wins, whatever order they were filled in")
+        // The value is a part of the pill, which is a button: it is lit, pointed at and pressed apart from it.
+        let value = try require(pill(of: r.arrow, in: r.editor)?.parts.first)
+        expectEqual(value.id, AdornmentPartID(FormulaCell(r.arrow, "role")))
+        expectEqual(value.spoken, "role, engineer")
+        expect(try require(pill(of: r.arrow, in: r.editor)).rect.contains(value.rect), "inside the pill")
         let frames = r.editor.adornmentFrames(of: r.arrow)
         expect(frames.allSatisfy { $0.adornment == .of(RelationshipPill.self) }, "the pill alone: the other values are in the card, \(frames.map(\.adornment))")
         expect(frames.allSatisfy { $0.label.count == nil })

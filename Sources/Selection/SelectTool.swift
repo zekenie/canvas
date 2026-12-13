@@ -143,13 +143,13 @@ extension SelectTool: Tool {
             editor.place(placement, at: pointer.world)
             return
         }
-        // On a label (`LabeledShape`), a click edits and a drag moves the label: both wait for the
-        // threshold.
-        let onLabel = isReached && hit.isOnShape && editor.isOnLabel(id, at: pointer.world)
-        // A face waits for the drag threshold, even on a lone box: released within it, it clicks.
+        // On a label (`LabeledShape`), or what is drawn on it (an arrow's pill), a click edits and a drag moves the
+        // label: both wait for the threshold.
+        let onLabel = isReached && editor.isOnLabel(id, at: pointer.world)
+        // A face waits for the drag threshold, even on a lone box: released within it, it clicks; on a label, a drag is still the label's.
         if let face {
             editor.session = PointingShapeSession(shapeID: id, press: pointer.view, didSelectOnPress: !keepsSelection,
-                                                  brushesOnDrag: false, face: face)
+                                                  brushesOnDrag: false, face: face, onLabel: onLabel)
             return
         }
         // Its items, one level in (`ShapeItems`: a table's rows), as a group's parts are: on the only selected shape, a press on

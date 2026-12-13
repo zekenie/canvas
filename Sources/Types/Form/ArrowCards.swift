@@ -4,7 +4,7 @@ import CoreGraphics
 import Selection
 
 // The card of an arrow's relationship: what the chip of a relationship type that has fields opens, and the only place its
-// values are shown. It is the form every card is, over every field of the arrow's types (`FieldCardRequest.Target.shape`):
+// values are shown. It is the form every card is, over every value of the arrow's types and its own (`FieldCardRequest.Target.shape`):
 // type, Tab, Return, as in the card a note's row opens, each field its own undo step named for it (`Change Role`, the
 // fold's rule). It hangs 4 points under the pill that leads the arrow's label (`RelationshipPill`), widened about its middle to
 // the width an anchor has, else under the arrow's anchor (its label's frame, else the middle of its outline), and follows it as

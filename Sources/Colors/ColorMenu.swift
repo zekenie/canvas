@@ -10,6 +10,10 @@ extension ColorFileMenuGroup: MenuGroup {}
 enum ColorNoneMenuGroup {}
 extension ColorNoneMenuGroup: MenuGroup {}
 
+/// Formula… after None, where one shape's color may be given by one.
+enum ColorFormulaMenuGroup {}
+extension ColorFormulaMenuGroup: MenuGroup {}
+
 /// Edit Colors… under them all, as the submenu lists it last.
 enum ColorEditMenuGroup {}
 extension ColorEditMenuGroup: MenuGroup {}
@@ -49,6 +53,11 @@ func registerColorMenu(into scope: inout ScopedRegistrar) {
                     }
                     MenuItem(ColorsStyle.none, in: ColorNoneMenuGroup.self, id: "none", isChecked: { _ in common == .some(nil) },
                              stepName: ColorsStyle.changeColor) { ids, editor in editor.setColor(nil, of: ids) }
+                    if subject.shapes.count == 1, let only = subject.shapes.first, editor.canWriteColorFormula(of: only) {
+                        MenuItem(ColorsStyle.formula, in: ColorFormulaMenuGroup.self, id: "formula") { ids, editor in
+                            if let id = ids.first { editor.writeColorFormula(of: id) }
+                        }
+                    }
                     MenuItem(ColorsStyle.editColors, in: ColorEditMenuGroup.self, id: "edit-colors") { _, editor in
                         ColorListPanel.show(for: editor)
                     }

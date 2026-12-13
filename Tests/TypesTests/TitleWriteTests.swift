@@ -89,6 +89,45 @@ private struct BarePlugin: CanvasPlugin {
         try type(String(repeating: "a", count: 80), into: ann, of: editor)
         expectEqual(editor.title(ann)?.count, 80, "back to 80: written again")
     },
+    test("a formula over two fields titles as each changes and as both do in one step; one undo takes both and the title back") {
+        let editor = try typeEditor()
+        let car = editor.addType(#"{"type": "object", "properties": {"make": {"type": "string"}, "year": {"type": "integer"}, "$title": {"x-canvas-formula": "make & ' ' & year"}}}"#, title: "Car")
+        let note = editor.addNote(of: [car]), writer = try require(editor.fieldWriter)
+        let make = FieldPath(field: "make"), year = FieldPath(field: "year")
+        writer.set("Volvo", at: make, of: note)
+        expectEqual(editor.title(note), "Volvo")
+        writer.set(2005, at: year, of: note)
+        expectEqual(editor.title(note), "Volvo 2005")
+        editor.undoHistory.group("Both") {
+            writer.set("Saab", at: make, of: note)
+            writer.set(1987, at: year, of: note)
+        }
+        expectEqual(editor.title(note), "Saab 1987")
+        editor.undo()
+        expectEqual(editor.title(note), "Volvo 2005", "one step")
+        expectEqual(values(editor, note), FieldValues(["make": "Volvo", "year": 2005]))
+        editor.redo()
+        expectEqual(editor.title(note), "Saab 1987")
+        writer.set(nil, at: make, of: note)
+        writer.set(nil, at: year, of: note)
+        expectEqual(editor.title(note), nil, "every field it reads cleared")
+        // Typed over: it is a title set by hand, and the values leave it.
+        writer.set("Fiat", at: make, of: note)
+        editor.transact("Rename") { $0.update(note) { $0[TitleProperty.self] = "Mine" } }
+        writer.set(2001, at: year, of: note)
+        expectEqual(editor.title(note), "Mine")
+        // Emptied by hand: the next change titles it again.
+        editor.transact("Rename") { $0.update(note) { $0[TitleProperty.self] = nil } }
+        writer.set(2002, at: year, of: note)
+        expectEqual(editor.title(note), "Fiat 2002")
+        writer.set(.string(String(repeating: "a", count: 200)), at: make, of: note)
+        expectEqual(editor.title(note), nil, "words too long to be a title are none")
+        writer.set("Fiat", at: make, of: note)
+        expectEqual(editor.title(note), "Fiat 2002")
+        // The formula changed changes no title that is there: it was made from what it said then.
+        editor.transact("Own") { $0.update(car) { $0[TypeSchemaProperty.self] = SchemaText(#"{"type": "object", "properties": {"make": {"type": "string"}, "year": {"type": "integer"}, "$title": {"x-canvas-formula": "make"}}}"#) } }
+        expectEqual(editor.title(note), "Fiat 2002")
+    },
     test("a title set by hand is untouched, whatever is written; so is a title when another field is written") {
         let editor = try namedEditor()
         let boss = editor.addInstance("", of: [person], title: "The Boss")
@@ -122,7 +161,7 @@ private struct BarePlugin: CanvasPlugin {
         let bo = editor.addNote(of: [employee])
         try type("Bo Park", into: bo, of: editor)
         expectEqual(editor.title(bo), "Bo Park")
-        editor.transact("Own") { $0.update(employee) { $0[TypeSchemaProperty.self] = SchemaText(#"{"type": "object", "properties": {"role": {"type": "string"}, "$title": {"x-canvas-from": "role"}}}"#) } }
+        editor.transact("Own") { $0.update(employee) { $0[TypeSchemaProperty.self] = SchemaText(#"{"type": "object", "properties": {"role": {"type": "string"}, "$title": {"x-canvas-formula": "role"}}}"#) } }
         let cy = editor.addNote(of: [employee])
         try type("Cy", into: cy, of: editor)
         expectEqual(editor.title(cy), nil, "Employee's own `$title` names role")
@@ -131,7 +170,7 @@ private struct BarePlugin: CanvasPlugin {
     },
     test("a type with a bad `$title` titles nothing, and a kind that holds no title, a type's own note and a shape that isn't one are left alone") {
         let editor = try namedEditor(more: [BarePlugin()])
-        let broken = editor.addType(#"{"type": "object", "properties": {"nme": {"type": "string"}, "$title": {"x-canvas-from": "name"}}}"#, title: "Broken")
+        let broken = editor.addType(#"{"type": "object", "properties": {"nme": {"type": "string"}, "$title": {"x-canvas-formula": "name"}}}"#, title: "Broken")
         let note = editor.addNote(of: [broken])
         try type("x", into: note, of: editor, at: FieldPath(field: "nme"))
         expectEqual(editor.title(note), nil)
@@ -176,7 +215,7 @@ private struct BarePlugin: CanvasPlugin {
         expectEqual(editor.title(titled), "Anna")
         let writer = try require(editor.fieldWriter)
         editor.transact { $0.update(titled) { $0[FieldValuesProperty.self] = FieldValues(["name": "Anna", "ghost": "boo"]) } }
-        expect(writer.removeUnnamed("ghost", of: titled))
+        expect(writer.remove(at: FieldPath(field: "ghost"), of: titled))
         expectEqual(editor.title(titled), "Anna")
         expectEqual(editor.title(ann), nil, "values set another way title nothing")
     },

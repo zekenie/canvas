@@ -16,12 +16,13 @@ enum AdornmentStyle {
     static var successFill: NSColor { .systemGreen }
     /// Between a capsule's ends and its text, in the row.
     static let rowPadding: CGFloat = 7
+    static let rowFont = NSFont.systemFont(ofSize: 11, weight: .medium)
     /// Text in the row: one line, ending in "…" where it gives way.
     static let rowText: [NSAttributedString.Key: Any] = {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         return [
-            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+            .font: rowFont,
             .foregroundColor: NSColor.white,
             .paragraphStyle: paragraph,
         ]
@@ -128,7 +129,7 @@ enum AdornmentStyle {
 
     /// A label's number, set in its place's text at `countStrength` of the text's ink; nil for none.
     private static func countText(of label: AdornmentLabel, in placement: AdornmentPlacement) -> NSAttributedString? {
-        guard label.text != nil, let figure = label.note.map({ noteMark + " " + $0 }) ?? label.count.map(String.init) else { return nil }
+        guard label.text != nil, let figure = label.note.map({ $0 == AdornmentLabel.dotNote ? $0 : noteMark + " " + $0 }) ?? label.count.map(String.init) else { return nil }
         var attributes = textAttributes(of: label, isCorner: placement == .onTopRightCorner)
         if let ink = attributes[.foregroundColor] as? NSColor { attributes[.foregroundColor] = ink.withAlphaComponent(ink.alphaComponent * countStrength) }
         return NSAttributedString(string: figure, attributes: attributes)
@@ -187,7 +188,7 @@ enum AdornmentStyle {
     /// width; the text starts that and `symbolGap` past the padding) and before its number if it has one
     /// (`count`), or a symbol's image alone, with the width it takes.
     enum Face {
-        case text(NSAttributedString, size: CGSize, symbol: (image: NSImage?, place: CGFloat)?, count: NSAttributedString?, width: CGFloat)
+        case text(NSAttributedString, size: CGSize, symbol: (image: NSImage?, place: CGFloat)?, count: NSAttributedString?, width: CGFloat, parts: AdornmentPartsLine?)
         case symbol(NSImage?, width: CGFloat)
         /// A dot or a ghost: no text, no symbol.
         case blank(width: CGFloat, height: CGFloat)
@@ -198,8 +199,13 @@ enum AdornmentStyle {
 
         var width: CGFloat {
             switch self {
-            case .text(_, _, _, _, let width), .symbol(_, let width), .line(_, _, _, _, let width), .blank(let width, _): width
+            case .text(_, _, _, _, let width, _), .symbol(_, let width), .line(_, _, _, _, let width), .blank(let width, _): width
             }
+        }
+
+        /// How its parts are laid out in the room they get; nil for a face that says none.
+        var partsRoom: AdornmentLayout.PartsRoom? {
+            if case .text(_, _, _, _, _, let parts?) = self { parts.room } else { nil }
         }
 
         /// How tall it is drawn in its place.
@@ -252,11 +258,14 @@ enum AdornmentStyle {
         let isCorner = placement == .onTopRightCorner
         let string = NSAttributedString(string: text, attributes: textAttributes(of: label, isCorner: isCorner))
         let size = string.size()
+        let parts = label.valuesAfter.map { AdornmentPartsLine($0, set: .label, ink: partsInk(of: label)) }
         let mark = label.isMissing ? nil : label.systemImage.map { (image: leadingSymbol($0, in: placement, bright: label.hasBrightSymbol, tint: label.tint), place: isCorner ? cornerSymbolPlace : rowSymbolPlace) }
         let width = (size.width + lead(of: label, in: placement) + countRoom(of: label, in: placement)
                      + 2 * (isCorner ? cornerPadding : rowPadding)).rounded(.up)
+        // Parts are never cut to fit, so a pill that says some is as wide as they are.
+        if let parts { return .text(string, size: size, symbol: mark, count: countText(of: label, in: placement), width: width + parts.room.total, parts: parts) }
         return .text(string, size: size, symbol: mark, count: countText(of: label, in: placement),
-                     width: placement == .inLabelLead ? min(width, leadMaxWidth) : width)
+                     width: placement == .inLabelLead ? min(width, leadMaxWidth) : width, parts: nil)
     }
 
     private static func resolvedMissing(_ text: NSAttributedString) -> NSAttributedString {
@@ -406,15 +415,16 @@ enum AdornmentStyle {
     /// draws many in one frame asks it once.
     /// `turned`: a tab turned down its edge (`AdornmentLayout.Slot.isTurned`), its upright frame holding the
     /// face drawn a quarter turn clockwise, reading downward.
+    /// `parts`: how the label's parts are lit, and the one the pointer is on, where it has parts.
     static func draw(_ label: AdornmentLabel, in placement: AdornmentPlacement, face: Face, in frame: CGRect, from corner: CGPoint, scale: CGFloat, look: Look,
-                     isDark: Bool? = nil, turned: Bool = false, in cg: CGContext) {
+                     isDark: Bool? = nil, turned: Bool = false, parts: PartsDrawing? = nil, in cg: CGContext) {
         if turned {
             cg.saveGState()
             defer { cg.restoreGState() }
             cg.translateBy(x: corner.x + frame.maxX * scale, y: corner.y + frame.minY * scale)
             cg.rotate(by: .pi / 2)
             draw(label, in: placement, face: face, in: CGRect(x: 0, y: 0, width: frame.height, height: frame.width), from: .zero, scale: scale,
-                 look: look, isDark: isDark, in: cg)
+                 look: look, isDark: isDark, parts: nil, in: cg)
             return
         }
         let opacity = label.opacity
@@ -470,7 +480,7 @@ enum AdornmentStyle {
             cg.textPosition = CGPoint(x: frame.minX, y: frame.midY - size.height / 2 + ascent.rounded(.up))
             CTLineDraw(isDark ? dark : light, cg)
             cg.textMatrix = .identity
-        case .text(let laidOut, let size, let symbol, let count, _):
+        case .text(let laidOut, let size, let symbol, let count, _, let values):
             // A missing chip's ink is the canvas's label color, which the face was made before the
             // drawing's appearance was known: resolved now, as its dashes are.
             let text = label.isMissing ? resolvedMissing(laidOut) : laidOut
@@ -512,7 +522,8 @@ enum AdornmentStyle {
                 text.draw(with: CGRect(x: start + lead, y: frame.midY - size.height / 2, width: textRoom, height: size.height),
                           options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
             }
-            if let count {
+            // A number that is a part of its own is drawn with the parts.
+            if let count, label.ownPart == nil {
                 let x = isCorner ? start + lead + size.width + countGap : frame.maxX - rowPadding - countWidth
                 count.draw(at: CGPoint(x: x, y: frame.midY - size.height / 2))
             }
@@ -520,11 +531,21 @@ enum AdornmentStyle {
                 paintWave(from: start + lead, width: min(size.width, textRoom), at: frame.midY + size.height / 2 - waveHeight,
                           color: AdornmentLabel.wrongColor, unit: 1, in: cg)
             }
+            if values != nil || label.ownPart != nil {
+                AdornmentPartsLine.draw(placedParts(of: label, face: face, in: frame, turned: false), ink: partsInk(of: label), corner: AdornmentPartsSetting.label.corner,
+                                        hovered: parts?.hovered, look: { parts?.look($0) }, in: cg)
+            }
         }
         if opacity < 1 { cg.endTransparencyLayer() }
     }
 }
 
+
+/// How the parts of one label are drawn: how each is lit, and which the pointer is on.
+struct PartsDrawing {
+    let hovered: AdornmentPartID?
+    let look: (AdornmentPartID) -> AdornmentPartLook?
+}
 
 /// Every shape's adornments, above every shape, in one pass: a shape at a time, back to front, so
 /// a front shape's are over a back shape's. They go where their shape is drawn
@@ -568,6 +589,8 @@ struct AdornmentOverlay: CanvasOverlay {
         // The shape being edited, laid out beyond its box (a line typed longer, its waiting line), draws over what it overlaps: no
         // other shape's adornment is drawn across that room until the caret leaves, which would cover its outline and rows.
         let overflow = editing == nil ? nil : context.editor.editedShapeOverflow
+        // The part of a shape's label the pointer is on, lit lighter.
+        let onPart = context.editor.hoveredPart
         for record in records {
             let skeleton = context.drawsSkeleton(of: record.id), hasTab = tabs?.tabs[record.id] != nil
             // The area is the widest reach any shape has: nothing is made for a shape whose own does not reach the view.
@@ -579,6 +602,19 @@ struct AdornmentOverlay: CanvasOverlay {
             // Where the shape is drawn.
             let offset = context.worldDrawingOffset(of: record.id)
             let drawn = anchor.offsetBy(dx: offset.x, dy: offset.y)
+            // The board's dim, where it asks for them to go with their shape: a shape's chips in one layer, at its opacity.
+            let dimmed = context.dimmedOpacity(of: record.id)
+            if dimmed < 1 {
+                // A tab lies over the line of its shape's top edge, which would run through the words of a faint one.
+                for index in slots.indices where laidOut.shown[index].id.placement == .onTopEdge {
+                    guard let slot = slots[index] else { continue }
+                    let radius = AdornmentLayout.tabRadius * slot.unit(scale)
+                    context.fillGround(CGPath(roundedRect: slot.worldRect(in: drawn, scale: scale), cornerWidth: radius, cornerHeight: radius, transform: nil))
+                }
+                cg.saveGState()
+                cg.setAlpha(dimmed)
+                cg.beginTransparencyLayer(auxiliaryInfo: nil)
+            }
             for index in slots.indices {
                 guard let slot = slots[index] else { continue }
                 // A slot clear of the view draws nothing in it, and its text and symbol are what a frame spends here.
@@ -596,9 +632,19 @@ struct AdornmentOverlay: CanvasOverlay {
                     look = .hovered
                 }
                 let (label, face) = laidOut.look(of: index, in: slot)
+                var drawing: PartsDrawing?
+                if face.partsRoom != nil || label.ownPart != nil {
+                    let shape = record.id, ink = AdornmentStyle.partsInk(of: label)
+                    drawing = PartsDrawing(hovered: onPart?.shape == shape ? onPart.map { AdornmentPartID(base: $0.id) } : nil,
+                                           look: { state.partLook(for: $0, on: shape, ink: ink) })
+                }
                 AdornmentStyle.draw(label, in: adornment.id.placement, face: face, in: slot.frame,
                                     from: slot.lead == nil ? slot.corner(in: drawn) : placed.origin, scale: unit, look: look, isDark: isDark,
-                                    turned: slot.isTurned, in: cg)
+                                    turned: slot.isTurned, parts: drawing, in: cg)
+            }
+            if dimmed < 1 {
+                cg.endTransparencyLayer()
+                cg.restoreGState()
             }
         }
         // The shapes waiting to be placed (`editor.placeLater`) show theirs as they're drawn, faint, where they'd

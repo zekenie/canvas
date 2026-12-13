@@ -3,6 +3,8 @@ import Canvas
 import Clipboard
 import DecisionModels
 import EmbeddingModels
+import FormulaFaces
+import Formulas
 import LanguageModels
 import Neighbors
 import StickyNotes
@@ -12,9 +14,11 @@ import TestKit
 /// Package.swift's table, which the build puts in a test executable whose line ends `+ shipped`),
 /// each plugin made by its name, with a pasteboard and three models of the test's own in place of
 /// the four that reach outside the process (`OutwardPlugin`: the clipboard's, the language model's,
-/// the decision model's and the embedding model's), and Neighbors with settings of the test's own in
-/// place of the system's Reduce Motion (`reach`). So a test checks exactly what ships, and reaches neither
-/// the network nor the user's pasteboard, files or preferences.
+/// the decision model's and the embedding model's), and Neighbors and FormulaFaces with settings of the
+/// test's own in place of the system's Reduce Motion (`reach`, and what an answer lights fading in and
+/// out), and one day for the formulas that read `today` (`today`). So a test checks exactly what ships,
+/// comes out the same on any day, and reaches neither the network nor the user's pasteboard, files or
+/// preferences.
 ///
 /// `model` has no default, so no test asks the real model by leaving it out: every test passes a
 /// `ScriptedLanguageModel`, but the two live ones. The decision model is a `ScriptedDecisionModel`
@@ -47,6 +51,9 @@ public enum ShippedPlugins {
     /// `registry` and `makeEditor` take when a test passes none: so no test reads the system's setting.
     public static var reach: ReachSettings { ReachSettings(reducesMotion: { false }) }
 
+    /// The day it is for every formula of a test's: 12 December 2026.
+    public static let today = FormulaDay(year: 2026, month: 12, day: 12)
+
     /// The shipped list, its clipboard on `pasteboard`, its language model `model`, its decision
     /// model `decisionModel`, its embedding model `embeddingModel` and its reach's settings `reach`.
     public static func plugins(pasteboard: NSPasteboard = ShippedPlugins.pasteboard, model: any LanguageModel,
@@ -56,7 +63,8 @@ public enum ShippedPlugins {
         do {
             return try ShippedList.plugins(supplying: [ClipboardPlugin(pasteboard: pasteboard), LanguageModelsPlugin(model: model),
                                                        DecisionModelsPlugin(model: decisionModel),
-                                                       EmbeddingModelsPlugin(model: embeddingModel), NeighborsPlugin(reach: reach)])
+                                                       EmbeddingModelsPlugin(model: embeddingModel), NeighborsPlugin(reach: reach),
+                                                       FormulasPlugin(today: { today }), FormulaFacesPlugin(reducesMotion: { false })])
         } catch {
             fatalError("The shipped plugins don't load: \(error)")   // ShippedTests' first test says why
         }

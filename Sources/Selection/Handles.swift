@@ -50,7 +50,7 @@ extension HandleProviding {
 extension CanvasEditor {
     /// The only selected shape's handles, in view space, front to back: its kind's own
     /// (`HandleProviding`), then, for a shape that resizes (`resizeFrame(of:)`), those of its frame's
-    /// corners and sides that show there (`ResizeHandle`). A read-only shape (`registrar.readOnlyShapes`)
+    /// corners and sides that show there (`ResizeHandle`), but a side's whose place its own tab lies on. A read-only shape (`registrar.readOnlyShapes`)
     /// has none: a press there is a press on the shape. Nor does the shape being edited (an arrow's
     /// label), as in tldraw: its editing view is over them; nor one whose items are selected (its rows),
     /// which are what the selection is then (E6 panel 1's row, the API drawn bare around it); items held that the shape no longer lists (a row another writer deleted) are no selection, and the handles come back.
@@ -62,21 +62,46 @@ extension CanvasEditor {
         }
         if let box = resizeFrame(of: record) {
             let view = camera.toView(box)
-            handles += ResizeHandle.shown(on: view, axes: registry.resizedAxes(of: record)).map { (AnyHashable($0), $0.point(on: view)) }
+            for handle in ResizeHandle.shown(on: view, axes: registry.resizedAxes(of: record)) {
+                let point = handle.point(on: view)
+                // A side's under the shape's own tab would be drawn through its words, and take the press from them.
+                if handle.isSide, drawnForSelection(atViewPoint: point) != nil { continue }
+                handles.append((AnyHashable(handle), point))
+            }
         }
         return handles
     }
 
     /// The only selected shape's handle under a view point: the nearest within
     /// `SelectionStyle.handleHitRadius`, else, anywhere along a side of a resizable box, that
-    /// side's (`resizeSide(atViewPoint:)`).
+    /// side's (`resizeSide(atViewPoint:)`). What is drawn for the shape over its side (a frame's tab, `DecorationHits`) is
+    /// pressed itself, so the frame is dragged by it, selected or not. What answers a click there, a part of that (a value in the tab) or a
+    /// face of the shape (the last line of a note), is pressed up to the disc of a handle beside it, and as near the side as that.
     public func handle(atViewPoint viewPoint: CGPoint) -> AnyHashable? {
         let nearest = visibleHandles()
-            .map { ($0.handle, $0.point.distance(to: viewPoint)) }
-            .filter { $0.1 <= SelectionStyle.handleHitRadius }
-            .min { $0.1 < $1.1 }?
-            .0
-        return nearest ?? resizeSide(atViewPoint: viewPoint).map(AnyHashable.init)
+            .map { (handle: $0.handle, distance: $0.point.distance(to: viewPoint)) }
+            .filter { $0.distance <= SelectionStyle.handleHitRadius }
+            .min { $0.distance < $1.distance }
+        if let nearest {
+            let isOnDisc = nearest.distance <= SelectionStyle.handleRadius
+            return isOnDisc || (drawnForSelection(atViewPoint: viewPoint)?.part == nil && !isFaceOfSelection(atViewPoint: viewPoint)) ? nearest.handle : nil
+        }
+        guard let side = resizeSide(atViewPoint: viewPoint), drawnForSelection(atViewPoint: viewPoint) == nil, !isFaceOfSelection(atViewPoint: viewPoint) else { return nil }
+        return AnyHashable(side)
+    }
+
+    /// Whether a click at a view point is for a face of the only selected shape, further inside its box than a handle's disc reaches.
+    private func isFaceOfSelection(atViewPoint point: CGPoint) -> Bool {
+        guard let id = selection, let record = document[id], let box = resizeFrame(of: record),
+              camera.toView(box).insetBy(dx: SelectionStyle.handleRadius, dy: SelectionStyle.handleRadius).contains(point) else { return false }
+        return face(atViewPoint: point)?.shape == id
+    }
+
+    /// What is drawn for the only selected shape outside it under a view point (`DecorationHits`), whatever of other shapes lies over it.
+    private func drawnForSelection(atViewPoint point: CGPoint) -> DecorationHit? {
+        guard let state = selectionState, let id = selection else { return nil }
+        let world = camera.toWorld(point)
+        return state.decorationHits.lazy.compactMap { hit in hit(self, world, { $0.id == id }) }.first
     }
 
     /// A press on one of the only selected shape's handles: a resize handle's waits for a drag; one

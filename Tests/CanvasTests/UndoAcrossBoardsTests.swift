@@ -84,7 +84,165 @@ extension LeavingSaver: EditorService {
     }
 }
 
+/// A service that writes in answer to a commit, in its step: a box moved past 100 is made 200 wide, as the step closes.
+@MainActor private final class Stretcher {
+    private var past: Set<ShapeID> = []
+    /// The board each step was made on, as it closed.
+    private(set) var boards: [BoardID?] = []
+
+    fileprivate func stretch(in editor: CanvasEditor) {
+        let past = past
+        self.past = []
+        boards.append(editor.undoHistory.openBoard)
+        editor.transact(on: editor.undoHistory.openBoard ?? editor.board) { transaction in
+            for id in past { transaction.update(inFile: id, as: Box.self) { $0.props.frame.size.width = 200 } }
+        }
+    }
+}
+
+extension Stretcher: EditorService {
+    func documentDidSettle(_ changes: ChangeSet, in editor: CanvasEditor) {
+        guard !changes.restoredStep else { return }
+        past.formUnion(changes.changed.union(changes.elsewhere).filter { id in
+            editor.file.record(id)?.box.map { $0.minX >= 100 && $0.width != 200 } ?? false
+        })
+        if !past.isEmpty { editor.undoHistory.finishing("stretch") { [weak self] in self?.stretch(in: editor) } }
+    }
+}
+
+/// What asks to finish a step again whenever it has.
+@MainActor private final class Echo {
+    var count = 0
+
+    func ask(_ editor: CanvasEditor, _ id: ShapeID) {
+        editor.undoHistory.finishing("echo") { [weak self, weak editor] in
+            guard let self, let editor else { return }
+            count += 1
+            editor.transact { $0.update(id, as: Box.self) { $0.props.frame.origin.y += 1 } }
+            ask(editor, id)
+        }
+    }
+}
+
+@MainActor private func width(_ h: EditorHarness, _ id: ShapeID) -> CGFloat? { h.file.record(id)?.box?.width }
+
 @MainActor let undoAcrossBoardsTests = Suite("Undo across boards", [
+    test("what a service writes in answer to a commit, as its step closes, is in that step: a commit of its own, a run of them, and one on a board that isn't shown, made there") {
+        let tree = PocketTree()
+        let h = try harness(tree.file, [Contributor(id: "stretcher") { $0.service { _ in Stretcher() } }])
+        let stretcher = try require(h.editor.service(Stretcher.self))
+        h.editor.transact("Nudge") { $0.update(tree.a, as: Box.self) { $0.props.frame.origin.x = 100 } }
+        expectEqual(width(h, tree.a), 200)
+        let alone = h.file
+        h.editor.undo()
+        try expectFile(h, tree.file, "undone whole")
+        h.editor.redo()
+        try expectFile(h, alone, "redone whole")
+        h.editor.undo()
+
+        nudge(h, tree.a, to: 100)
+        nudge(h, tree.a, to: 110)
+        expectEqual(width(h, tree.a), 100, "not while the run goes on")
+        h.editor.undoHistory.seal()
+        expectEqual(width(h, tree.a), 200)
+        h.editor.undo()
+        try expectFile(h, tree.file, "the run and what followed")
+
+        // On P's board, with the root shown and a run open on it, which stays open.
+        nudge(h, tree.a, to: 10)
+        h.editor.transact(on: tree.pBoard, "Elsewhere") { $0.update(tree.b, as: Box.self) { $0.props.frame.origin.x = 100 } }
+        expectEqual(width(h, tree.b), 200)
+        nudge(h, tree.a, to: 20)
+        let both = h.file
+        expectEqual(h.editor.board, .root)
+        h.editor.undo()
+        expectEqual(x(h, tree.a), 0, "the root's run, whole")
+        h.editor.undo()
+        expectEqual(h.editor.board, tree.pBoard)
+        try expectFile(h, tree.file, "the other board's step, whole")
+        expect(!h.editor.canUndo)
+        h.editor.redo()
+        h.editor.redo()
+        try expectFile(h, both, "both again")
+        expectEqual(stretcher.boards, [.root, .root, tree.pBoard])
+        expectEqual(h.editor.undoHistory.openBoard, nil)
+    },
+    test("a sealed run goes on when it is resumed, in its one step, with what finishes it; not once anything else was committed, undone or saved, nor in an action") {
+        let tree = PocketTree()
+        let h = try harness(tree.file, [Contributor(id: "stretcher") { $0.service { _ in Stretcher() } }])
+        let history = h.editor.undoHistory
+        nudge(h, tree.a, to: 10)
+        history.seal()
+        history.group("Look") {}
+        expect(!history.resume("other"))
+        expect(history.resume("nudge") && history.resume("nudge"), "also while it is open")
+        nudge(h, tree.a, to: 100)
+        history.seal()
+        expectEqual(width(h, tree.a), 200)
+        expect(history.resume("nudge"), "after what finished it, too")
+        nudge(h, tree.a, to: 120)
+        h.editor.undo()
+        try expectFile(h, tree.file, "one step")
+        expect(!h.editor.canUndo)
+        expect(!history.resume("nudge"), "undone")
+        h.editor.redo()
+        expectEqual(x(h, tree.a), 120)
+        expect(!history.resume("nudge"))
+
+        for (what, happens) in [("committed", { h.editor.transact { $0.update(tree.a, as: Box.self) { $0.props.frame.origin.y += 1 } } }),
+                                ("committed on another board", { h.editor.transact(on: tree.pBoard) { $0.update(tree.b, as: Box.self) { $0.props.frame.origin.y += 1 } } }),
+                                ("undone and done again", { h.editor.undo(); h.editor.redo() }), ("saved", { history.breakStep() })] as [(String, () -> Void)] {
+            nudge(h, tree.a, to: try require(x(h, tree.a)) + 1)
+            history.seal()
+            happens()
+            expect(!history.resume("nudge"), what)
+        }
+        nudge(h, tree.a, to: 5)
+        history.seal()
+        history.group("Group") { expect(!history.resume("nudge"), "an action's commits are its own") }
+    },
+    test("what a step finishes with may ask for more as it commits, which is in the step too; two that answer each other without end stop, and the step closes") {
+        let tree = PocketTree()
+        let h = try harness(tree.file, [Contributor(id: "stretcher") { $0.service { _ in Stretcher() } }])
+        let stretcher = try require(h.editor.service(Stretcher.self))
+        h.editor.undoHistory.group("Push") {
+            nudge(h, tree.a, to: 50)
+            h.editor.undoHistory.finishing("push on") { [weak editor = h.editor] in
+                editor?.transact { $0.update(tree.a, as: Box.self) { $0.props.frame.origin.x = 100 } }
+            }
+        }
+        expectEqual(width(h, tree.a), 200)
+        expectEqual(stretcher.boards, [.root])
+        h.editor.undo()
+        try expectFile(h, tree.file, "one step")
+
+        let answers = Echo()
+        for board in [BoardID.root, tree.pBoard] {
+            answers.count = 0
+            h.editor.transact(on: board) { $0.update(inFile: tree.b, as: Box.self) { $0.props.frame.origin.y += 1 } }
+            h.editor.undoHistory.group {
+                h.editor.transact { $0.update(tree.a, as: Box.self) { $0.props.frame.origin.y += 1 } }
+                answers.ask(h.editor, tree.a)
+            }
+            expect(answers.count < 10)
+            expectEqual(h.editor.undoHistory.openBoard, nil)
+        }
+    },
+    test("a step open on the board shown that reached another finishes before a transaction on that one reads it, so neither writes over the other") {
+        let tree = PocketTree()
+        let h = try harness(tree.file, [Contributor(id: "stretcher") { $0.service { _ in Stretcher() } }])
+        h.editor.transact("Far", coalescing: "far") { $0.update(inFile: tree.b, as: Box.self) { $0.props.frame.origin.x = 100 } }
+        expectEqual(width(h, tree.b), 100)
+        h.editor.transact(on: tree.pBoard, "Elsewhere") { transaction in
+            expectEqual(transaction.document[tree.b]?.box?.width, 200)
+            transaction.update(tree.b, as: Box.self) { $0.props.frame.origin.y = 50 }
+        }
+        expectEqual(h.file.record(tree.b)?.box, CGRect(x: 100, y: 50, width: 200, height: 100))
+        h.editor.undo()
+        expectEqual(h.file.record(tree.b)?.box, CGRect(x: 100, y: 0, width: 200, height: 100))
+        h.editor.undo()
+        try expectFile(h, tree.file, "both undone")
+    },
     test("undoing a step made on the root, from a board inside it, shows the root first; redoing it from another board does too") {
         let tree = PocketTree()
         let h = try harness(tree.file)
@@ -340,5 +498,54 @@ extension LeavingSaver: EditorService {
         expect(h.file.revision(of: pBoard) > now)
         h.editor.undo()
         expect(h.file.revision(of: BoardID(owner: deep.q)) > qRevision, "every board it reached")
+    },
+    test("an action's commits on one board that isn't shown, one after another, are one step there") {
+        let tree = PocketTree()
+        let h = try harness(tree.file)
+        var heard: [UndoEvent] = []
+        h.editor.undoHistory.didChange = { heard.append($0) }
+        @MainActor func move(_ id: ShapeID, to x: CGFloat, on board: BoardID) {
+            h.editor.transact(on: board, "Move") { $0.update(id, as: Box.self) { $0.props.frame.origin.x = x } }
+        }
+        let before = h.file
+        h.editor.undoHistory.group("Place") {
+            move(tree.b, to: 10, on: tree.pBoard)
+            move(tree.b, to: 20, on: tree.pBoard)
+        }
+        let after = h.file
+        expectEqual(heard, [.began, .closed, .closed])
+        h.editor.undo()
+        try expectFile(h, before, "one undo takes back both")
+        expect(!h.editor.canUndo)
+        h.editor.redo()
+        try expectFile(h, after, "one redo puts both back")
+        h.editor.showBoard(.root)
+
+        h.editor.undoHistory.group("Place") {
+            move(tree.b, to: 30, on: tree.pBoard)
+            move(tree.c, to: 30, on: tree.qBoard)
+            move(tree.b, to: 40, on: tree.pBoard)
+        }
+        h.editor.undo()
+        expectEqual([x(h, tree.b), x(h, tree.c)], [30, 30], "another board's between them: a step each")
+        h.editor.undo()
+        h.editor.undo()
+        try expectFile(h, after, "and each comes back as it was")
+        h.editor.showBoard(.root)
+
+        move(tree.b, to: 50, on: tree.pBoard)
+        move(tree.b, to: 60, on: tree.pBoard)
+        h.editor.undo()
+        expectEqual(x(h, tree.b), 50, "with no action under way, a step each")
+        h.editor.undo()
+        h.editor.showBoard(.root)
+
+        heard = []
+        h.editor.undoHistory.group("Place") {
+            move(tree.b, to: 70, on: tree.pBoard)
+            move(tree.b, to: 20, on: tree.pBoard)
+        }
+        expectEqual(heard, [.began, .closed, .discarded], "and one that comes to nothing is none")
+        try expectFile(h, after, "as it was")
     },
 ])

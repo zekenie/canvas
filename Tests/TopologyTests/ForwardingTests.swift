@@ -401,6 +401,7 @@ private let views: [(name: String, view: EdgeView)] = [("resolved", .resolved), 
             expectEqual(far.6, [a, c])
             expectEqual(far.7, [r])
         }
+        expectEqual(views.map { h.topology.snapshot($0.view).carrierCount(at: a) }, views.map { $0.view == .literal ? 0 : 1 }, "the link into what stands for it is at it too, where edges are followed through")
         let held = h.topology.snapshot()
         h.editor.transact { $0.update(r, as: Proxy.self) { $0.props.stands = [] } }
         expectEqual(held.forwards(of: r), [a, c], "a snapshot held answers as then")

@@ -26,6 +26,16 @@ import TestKit
     }
 }
 
+/// A service that moves the card it is asked to, as it settles a commit: what a field does as it follows the shape it is on.
+@MainActor private final class CardMover: EditorService {
+    var target: CGRect?
+    func documentDidSettle(_ changes: ChangeSet, in editor: CanvasEditor) {
+        guard let target else { return }
+        self.target = nil
+        editor.moveCard(to: target)
+    }
+}
+
 private let anchor = CGRect(x: 100, y: 100, width: 120, height: 22)
 
 /// An editor of a root with two editable notes, a box and a pocket (which owns a board of one box), a
@@ -37,7 +47,7 @@ private let anchor = CGRect(x: 100, y: 100, width: 120, height: 22)
     let probe = CardProbe(frame: .zero)
     let log = ClosingLog()
 
-    init() throws {
+    init(plugins extra: [any CanvasPlugin] = []) throws {
         let root = CanvasDocument(shapes: [
             AnyShapeRecord(ShapeRecord(id: note, Card(CGRect(x: 0, y: 300, width: 100, height: 60)))),
             AnyShapeRecord(ShapeRecord(id: other, Card(CGRect(x: 300, y: 300, width: 100, height: 60)))),
@@ -45,7 +55,7 @@ private let anchor = CGRect(x: 100, y: 100, width: 120, height: 22)
             AnyShapeRecord(ShapeRecord(id: pocket, Pocket(CGRect(x: 600, y: 0, width: 100, height: 100)))),
         ])
         let inside = CanvasDocument(shapes: [AnyShapeRecord(ShapeRecord(Box(CGRect(x: 0, y: 0, width: 10, height: 10))))])
-        h = try EditorHarness(plugins: [FixturesPlugin(), CardsPlugin(), PocketsPlugin(), FreezingPlugin()],
+        h = try EditorHarness(plugins: [FixturesPlugin(), CardsPlugin(), PocketsPlugin(), FreezingPlugin()] + extra,
                               file: CanvasFile(root: root, children: [pocket: inside]))
         h.editor.delegate = host
         log.heard = { [unowned host] _ in host.order.append("closed") }
@@ -629,6 +639,65 @@ private let anchor = CGRect(x: 100, y: 100, width: 120, height: 22)
         t.undo()
         expectEqual(third.boxX, 400)
         expect(!t.canUndo)
+    },
+    test("a card a service moves out of the view as it settles a commit closes once the commit is delivered, so what it takes in as it closes may be written: two steps, the move and what the card took in") {
+        let mover = CardMover()
+        let rig = try Rig(plugins: [Contributor(id: "mover") { r in r.service { _ in mover } }])
+        let e = rig.h.editor
+        e.viewportDidResize(to: CGSize(width: 800, height: 600))
+        forget(rig)
+        rig.show(step: "Card")
+        rig.log.heard = { [unowned rig] _ in
+            // What a field takes in as it closes.
+            rig.h.editor.transact(nil, coalescing: "c") { $0.update(rig.box, as: Box.self) { $0.frame.origin.x += 10 } }
+        }
+        mover.target = CGRect(x: 5000, y: 5000, width: 10, height: 10)
+        rig.nudge(nil, "Move")
+        expectEqual(rig.log.closings, [.leftView])
+        expect(e.card == nil)
+        expectEqual(rig.boxX, 411, "the move, and what was taken in as the card closed")
+        e.undo()
+        expectEqual(rig.boxX, 401, "one Undo takes back what the card took in")
+        e.undo()
+        expectEqual(rig.boxX, 400, "and the next the move")
+        expect(!e.canUndo)
+        // Delivered with the card still in view: nothing closes.
+        let still = try Rig(plugins: [Contributor(id: "mover") { r in r.service { _ in mover } }])
+        still.h.editor.viewportDidResize(to: CGSize(width: 800, height: 600))
+        still.show(step: "Card")
+        mover.target = CGRect(x: 120, y: 120, width: 10, height: 10)
+        still.nudge(nil, "Move")
+        expectEqual(still.log.closings, [])
+        expectEqual(still.h.editor.card?.anchor, CGRect(x: 120, y: 120, width: 10, height: 10))
+    },
+    test("a card that adopts the press, whose press named nothing, is called by the card's name: the menu reads \"Undo Card\", and the step stays open past the release, with what the card commits under finishing") {
+        let rig = try Rig()
+        let e = rig.h.editor
+        forget(rig)
+        rig.h.press(at: CGPoint(x: 700, y: 500))
+        expect(e.showCard(rig.card("c", step: "Card", adoptsPress: true)))
+        // What a tried row is: a commit inside the press, put back as the step closes.
+        rig.nudge()
+        expect(e.undoHistory.finishing("c") { [unowned rig] in
+            rig.h.editor.transact(nil) { $0.update(rig.box, as: Box.self) { $0.frame.origin.x -= 1 } }
+        })
+        rig.h.release()
+        expectEqual(rig.boxX, 401, "still tried: the press's step has not closed")
+        expectEqual(e.undoHistory.undoName, "Card")
+        rig.nudge("c")
+        e.closeCard()
+        expectEqual(rig.boxX, 401, "put back as the card closed, what it committed kept")
+        e.undo()
+        expectEqual(rig.boxX, 400, "one Undo")
+        expect(!e.canUndo)
+        // A press that named its step keeps the name.
+        let named = try Rig()
+        forget(named)
+        named.h.press(at: CGPoint(x: 700, y: 500))
+        expect(named.h.editor.showCard(named.card("c", step: "Card", adoptsPress: true)))
+        named.nudge(nil, "Press")
+        named.h.release()
+        expectEqual(named.h.editor.undoHistory.undoName, "Press")
     },
     test("an adopted press's step splits as any kept step does: breakStep during the card, a commit from elsewhere, a new press; and the card's next commit is a step of its own by its name") {
         @MainActor func shown(_ rig: Rig) {

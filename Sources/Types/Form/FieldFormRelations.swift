@@ -31,13 +31,15 @@ extension FieldFormView {
     func relationLines(of relations: RelationCardRoot) -> [RelationLine] {
         guard let relationships = editor.relationships else { return [] }
         let row = self.row(of: relations) ?? relations.row
+        let fields = editor.fieldBook?.fields(types: [row.key.type]).fields ?? []
         var lines: [(line: RelationLine, sort: String)] = []
         for relation in relationships.relations(of: relations.note, in: row) {
             guard let record = editor.shape(inFile: relation.arrow) else { continue }
             let (target, label) = relationFace(of: relation.far.reading)
             let line = RelationLine(arrow: relation.arrow, other: target, label: label,
                                     values: record[FieldValuesProperty.self] ?? FieldValues(), check: effectiveCheck(of: relation.arrow),
-                                    isReadOnly: editor.isReadOnly(inFile: relation.arrow))
+                                    isReadOnly: editor.isReadOnly(inFile: relation.arrow), says: editor.fieldBook?.says(of: record, fields: fields) ?? [:],
+                                    typing: typing(on: relation.arrow))
             lines.append((line, label.lowercased()))
         }
         lines.sort { $0.sort == $1.sort ? $0.line.arrow.rawValue.uuidString < $1.line.arrow.rawValue.uuidString : $0.sort < $1.sort }

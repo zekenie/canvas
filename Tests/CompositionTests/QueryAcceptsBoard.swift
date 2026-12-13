@@ -44,12 +44,12 @@ enum QueryAcceptsBoard {
 
     static let taskSchema = """
         {"type": "object", "properties": {"name": {"type": "string"}, \
-        "status": {"type": "string", "enum": ["todo", "doing", "done"]}, "$title": {"x-canvas-from": "name"}}, "required": ["name"]}
+        "status": {"type": "string", "enum": ["todo", "doing", "done"]}, "$title": {"x-canvas-formula": "name"}}, "required": ["name"]}
         """
     static let bugSchema = taskSchema
     static let personSchema = """
         {"type": "object", "properties": {"name": {"type": "string"}, "email": {"type": "string"}, \
-        "$title": {"x-canvas-from": "name"}}, "required": ["name"]}
+        "$title": {"x-canvas-formula": "name"}}, "required": ["name"]}
         """
 
     /// The file: every shape on the top board, five to a row.

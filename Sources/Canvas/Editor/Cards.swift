@@ -22,8 +22,11 @@ public struct CanvasCard {
     /// The shape it hangs from, if one: it closes when that shape leaves the board or is drawn as a skeleton
     /// (unless it `showsZoomedOut`).
     public let shape: ShapeID?
-    /// The rect it is under, world units.
+    /// The rect it hangs from, world units: under it, or over it (`placement`).
     public internal(set) var anchor: CGRect
+    /// How it stands by that rect now: asked each time it is laid out, so what grows with the zoom can say so.
+    public var placement: Placement { place() }
+    private let place: @MainActor () -> Placement
     /// The plugin's view. The host frames it; it pads and scrolls itself.
     public let view: NSView
     /// What gets the keyboard as it shows. Nil: the keyboard stays where it is.
@@ -35,8 +38,9 @@ public struct CanvasCard {
     public internal(set) var stepName: String?
     /// Shown inside a press (or any action): the step that action made stays open when it ends, as the
     /// card's, so what the card commits is part of it, one Undo for both, after the card closes.
-    /// The step keeps the action's name. Needs a `stepName`; a card shown outside an action is as
-    /// any card.
+    /// The step keeps the action's name, or the card's where the action named nothing (the menu would read a bare "Undo"). A press
+    /// that commits something as the card opens (a list's first row tried on the board) needs it, or the step closes at the release,
+    /// taking what the card does back with it. Needs a `stepName`; a card shown outside an action is as any card.
     public let adoptsPress: Bool
     /// Not about what a shape draws (the command bar, which acts on the selection): it shows and stays
     /// at any zoom. False: refused, and closed `.skeleton`, while its shape is drawn as a skeleton (with
@@ -47,19 +51,36 @@ public struct CanvasCard {
     public internal(set) var accessibilityLabel: String?
     /// The size it wants, in view points, no larger than `room`. Asked each time it is laid out.
     public let size: @MainActor (_ room: CGSize) -> CGSize
+    /// Whether a press at a world point on the canvas, outside the card, is one its plugin takes (a click on the board that writes into a
+    /// field): the card stays up. Asked without side effects, as the press arrives.
+    public let claimsPress: (@MainActor (_ world: CGPoint) -> Bool)?
+    /// A press it claimed: what its plugin does with it. The press goes no further, so no tool hears it.
+    public let pressed: (@MainActor (_ world: CGPoint) -> Void)?
+    /// Where it is, beside the rect it hangs from.
+    public enum Placement: Equatable, Sendable {
+        /// Under it, left edges together, in the bubble every card has: over it where there is more room there.
+        case under
+        /// Laid over it, as a field over the words it changes: its left edge `leading` view points before the rect's, its first `line` view
+        /// points (a line of text with the box round it) centered on the rect, and whatever more there is of it below that. No bubble:
+        /// the view draws its own box, to its edges.
+        case over(leading: CGFloat, line: CGFloat)
+    }
+
     /// Called once, after it is taken down and the keyboard is back where it was. Closed because a commit took
     /// its shape (`.shapeGone`), it's called as that commit is delivered, so it may not change the file: a
     /// write in answer waits a turn (`editor.scheduler`).
     public let didClose: @MainActor (CanvasCardClosing) -> Void
 
-    public init<ID: Hashable & Sendable>(id: ID, about shape: ShapeID? = nil, anchor: CGRect, view: NSView,
+    public init<ID: Hashable & Sendable>(id: ID, about shape: ShapeID? = nil, anchor: CGRect, placement: @autoclosure @escaping @MainActor () -> Placement = .under, view: NSView,
                                          firstResponder: NSResponder? = nil, returnsKeyboardTo: NSResponder? = nil, stepName: String? = nil,
                                          adoptsPress: Bool = false, showsZoomedOut: Bool = false, accessibilityLabel: String? = nil,
                                          size: @escaping @MainActor (CGSize) -> CGSize,
+                                         claimsPress: (@MainActor (CGPoint) -> Bool)? = nil, pressed: (@MainActor (CGPoint) -> Void)? = nil,
                                          didClose: @escaping @MainActor (CanvasCardClosing) -> Void = { _ in }) {
         self.id = AnyHashable(id)
         self.shape = shape
         self.anchor = anchor
+        place = placement
         self.view = view
         self.firstResponder = firstResponder
         self.returnsKeyboardTo = returnsKeyboardTo
@@ -68,6 +89,8 @@ public struct CanvasCard {
         self.showsZoomedOut = showsZoomedOut
         self.accessibilityLabel = accessibilityLabel
         self.size = size
+        self.claimsPress = claimsPress
+        self.pressed = pressed
         self.didClose = didClose
     }
 }
@@ -188,13 +211,19 @@ extension CanvasEditor {
     /// ground, so the press doesn't close it, and the plugin that showed it hears its own click.
     func pressIsOnCard(_ world: CGPoint) -> Bool { shownCard?.anchor.contains(world) == true }
 
+    /// Whether the card takes a press at a world point outside it: its plugin says so (`claimsPress`).
+    @_spi(Host) public func cardClaimsPress(at world: CGPoint) -> Bool { shownCard?.claimsPress?(world) == true }
+
     /// The camera, the zoom level or the view moved, or the card's anchor did: the card closes when
     /// its shape is drawn as a skeleton (but one that `showsZoomedOut`), or its anchor is out of the view, as the caret list closes
     /// when its anchor leaves the visible text. An empty viewport (a test that gave no size) closes
     /// nothing. The anchor is judged where the camera is headed (`cameraTarget`), as a reveal judges the shapes it brings
-    /// into view: a card opened on a shape the camera is gliding to stays open through the glide.
+    /// into view: a card opened on a shape the camera is gliding to stays open through the glide. Asked while a change is
+    /// delivered (a service moved the card), it waits for the change to be over, since a card closing is a plugin writing what
+    /// it took in, which nothing may do then.
     func cardFollowsCamera() {
-        guard let card = shownCard else { return }
+        cardFollowAsked = isDelivering
+        guard !cardFollowAsked, let card = shownCard else { return }
         if !card.showsZoomedOut, card.shape.map(drawsSkeleton(of:)) ?? drawsSkeletons { return closeCard(.skeleton) }
         let view = unobscuredViewport
         if !view.isEmpty, !view.intersects(cameraTarget.toView(card.anchor)) { closeCard(.leftView) }

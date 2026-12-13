@@ -97,7 +97,8 @@ public enum SchemaFields {
     /// The key a typed name is written under, in the style the sync is asked to write: camelCase in plain
     /// ASCII letters and digits for a Latin script (accents dropped), a script's own letters otherwise, with no
     /// spaces or punctuation; `since`, `primaryOwner`. A word in capitals is lower case (`URL` is `url`), one
-    /// with capitals inside keeps them (`postalURL`). Nil for a name with no letter or digit in it.
+    /// with capitals inside keeps them (`postalURL`), and an apostrophe ends none (`owner's age` is `ownersAge`). Nil for a name with
+    /// no letter or digit in it.
     public static func key(forName name: String) -> String? {
         var words: [String] = [], current = ""
         for character in name {
@@ -105,7 +106,7 @@ public enum SchemaFields {
             let kept = plain.unicodeScalars.allSatisfy(\.isASCII) ? plain : String(character)
             if kept.allSatisfy({ $0.isLetter || $0.isNumber }) {
                 current += kept
-            } else if !current.isEmpty {
+            } else if !current.isEmpty, character != "'", character != "’" {
                 words.append(current)
                 current = ""
             }
@@ -136,31 +137,46 @@ public enum SchemaFields {
 
     /// Adds a field named `name` of `kind` after the last property, and the key it was written under. The key
     /// comes from the name (`key(forName:)`) and is unique in `properties` (`since2`); the name is the field's
-    /// `title` only when the key's own words don't already say it. Nil for a name with nothing to make a key of.
-    public static func adding(_ name: String, kind: DefinedKind, to root: SchemaValue) -> (schema: SchemaValue, key: String)? {
-        let name = tidy(name)
-        guard var members = root.members, let base = key(forName: name) else { return nil }
-        var properties: [SchemaMember]
-        var place = members.firstIndex { $0.key == "properties" }
-        if let at = place {
-            guard let held = members[at].value.members else { return nil }
-            properties = held
-        } else {
-            properties = []
-        }
+    /// `title` only when the key's own words don't already say it. Nil for a name with nothing to make a key of. A name that is a key
+    /// already, as code or a script writes one (`average_order`), is the key itself.
+    public static func adding(_ name: String, kind: DefinedKind, to root: SchemaValue, isKey: Bool = false) -> (schema: SchemaValue, key: String)? {
+        guard var members = root.members, let made = key(forName: name) else { return nil }
+        let base = isKey ? name : made
+        let name = isKey ? FieldName.words(of: ChainField(name: name, schema: .null)) : tidy(name)
+        guard var properties = properties(of: members) else { return nil }
         let key = unique(base, avoiding: Set(properties.map(\.key)))
         var field = kind.members
         if name != FieldName.words(of: ChainField(name: key, schema: .null)) {
             field.append(SchemaMember(key: "title", value: .string(name)))
         }
         properties.append(SchemaMember(key: key, value: .object(field)))
-        if let at = place {
-            members[at].value = .object(properties)
-        } else {
-            place = members.count
-            members.append(SchemaMember(key: "properties", value: .object(properties)))
-        }
+        set(properties, in: &members)
         return (.object(members), key)
+    }
+
+    /// Adds `field`, which a type this one builds on has, after the last property as that type says it, less its formula and its
+    /// draft: what this type then says of it is its own. Nil where the schema has one of the key.
+    static func repeating(_ field: ChainField, in root: SchemaValue) -> SchemaValue? {
+        guard var members = root.members, var properties = properties(of: members), !properties.contains(where: { $0.key == field.name }) else { return nil }
+        let kept = (field.schema.members ?? []).filter { $0.key != TypeFormulaBook.keyword && $0.key != TypeFormulaBook.draftKeyword }
+        properties.append(SchemaMember(key: field.name, value: .object(kept)))
+        set(properties, in: &members)
+        return .object(members)
+    }
+
+    /// The root's `properties`: none where it says none, nil where what it says is no object.
+    private static func properties(of root: [SchemaMember]) -> [SchemaMember]? {
+        guard let held = root.first(where: { $0.key == "properties" }) else { return [] }
+        return held.value.members
+    }
+
+    /// Puts `properties` in the root, last where it had none.
+    private static func set(_ properties: [SchemaMember], in root: inout [SchemaMember]) {
+        if let at = root.firstIndex(where: { $0.key == "properties" }) {
+            root[at].value = .object(properties)
+        } else {
+            root.append(SchemaMember(key: "properties", value: .object(properties)))
+        }
     }
 
     /// Gives the field `key` the name `name`: the key stays and the field's `title` says the name, or is taken
@@ -181,24 +197,29 @@ public enum SchemaFields {
         }
     }
 
-    /// Makes the field `key` a `kind`: its schema is the kind's, keeping its `title` and `description`. A
-    /// Choice that becomes another kind loses its options, and one that becomes a Choice starts with none. The
-    /// schema itself when the field is that kind already.
+    /// Makes the field `key` a `kind`: its schema is the kind's, keeping its `title` and `description` and its formula and
+    /// draft (every kind here takes one). A Choice that becomes another kind loses its options, and one that becomes a Choice
+    /// starts with none. The schema itself when the field is that kind already.
     public static func changing(_ key: String, to kind: DefinedKind, in root: SchemaValue) -> SchemaValue? {
         editing(key, in: root) { field in
             if DefinedKind(reading: field) == kind { return field }
-            let kept = (field.members ?? []).filter { $0.key == "title" || $0.key == "description" }
+            let kept = (field.members ?? []).filter { Self.keptByKind.contains($0.key) }
             return .object(kind.members + kept)
         }
     }
 
+    /// What a field keeps when it becomes another kind.
+    private static let keptByKind: Set<String> = ["title", "description", TypeFormulaBook.keyword, TypeFormulaBook.draftKeyword]
+
     /// Takes the field `key` out of `properties`, and its name out of `required` (the member goes when that
-    /// leaves it empty).
+    /// leaves it empty), and its formula's names out of `$formulas`.
     public static func removing(_ key: String, from root: SchemaValue) -> SchemaValue? {
         guard var members = root.members, let at = members.firstIndex(where: { $0.key == "properties" }),
               var properties = members[at].value.members, properties.contains(where: { $0.key == key }) else { return nil }
         properties.removeAll { $0.key == key }
         members[at].value = .object(properties)
+        let dropped = TypeFormulaBook.dropping(field: key, from: .object(members))
+        members = dropped.members ?? members
         if let place = members.firstIndex(where: { $0.key == "required" }), var names = members[place].value.elements,
            names.contains(.string(key)) {
             names.removeAll { $0 == .string(key) }

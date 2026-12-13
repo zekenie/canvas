@@ -208,4 +208,21 @@ private func lies(_ mark: CGRect, on row: ShownRow) -> Bool { row.rect.insetBy(d
         expectEqual(t.book.reached(by: try require(t.probe.last)), [])
         expectEqual(try t.search("leigh").results.map(\.id), [id], "and the value is read again")
     },
+    test("a number is found as its row writes it and as its digits: with separators where its field's numbers have them, a year as the year") {
+        let t = try Bench()
+        let type = t.editor.addSlipType(#"{"type": "object", "properties": {"lines": {"type": "number"}, "year": {"type": "number"}}}"#, title: "Module")
+        let big = t.note([type], ["lines": 28_649, "year": 2026])
+        let small = t.note([type], ["lines": 8_146, "year": 2026], at: CGPoint(x: 440, y: 600))
+        expectEqual(try t.row(big, "lines").content, .text("28,649"))
+        expectEqual(try t.search("28,649").results.map(\.id), [big], "as the row says it")
+        expectEqual(try t.search("28649").results.map(\.id), [big], "as it is kept")
+        expectEqual(try t.search("28649").texts(of: big), ["28,649", "28649", "2026"], "the digits are a text of their own, so the first text says the number once")
+        expectEqual(try t.search("8,146").results.map(\.id), [small], "the other shape's field is written the same way")
+        expectEqual(try t.search("2026").results.map(\.id).sorted { $0.rawValue.uuidString < $1.rawValue.uuidString },
+                    [big, small].sorted { $0.rawValue.uuidString < $1.rawValue.uuidString }, "a year has no separators")
+        t.set(big, ["lines": 9, "year": 2026])
+        let find = try t.search("2026")
+        expectEqual(find.texts(of: small), ["8146", "2026"], "no number of the field has five figures now: the texts are read again")
+        expectEqual(find.texts(of: big), ["9", "2026"])
+    },
 ])

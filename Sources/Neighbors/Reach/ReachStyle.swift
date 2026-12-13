@@ -26,6 +26,9 @@ enum ReachStyle {
     nonisolated static let rest: Duration = .milliseconds(150)
     /// How long nothing is hovered before the dim and the lights go.
     nonisolated static let release: Duration = .milliseconds(150)
+    /// How much longer they stay where the pointer is on a part of a shape that another plugin answers to: what that lights comes as
+    /// the release ends, from the dim there is, so the board isn't whole for a frame between the two.
+    nonisolated static let handOver: Duration = .milliseconds(50)
     /// Whether the rest of the reach comes in a hop at a time (the pulse) rather than all at once.
     nonisolated static let pulses = true
     /// The pulse: each hop past the first arrives this long after the one before, at its own strength,

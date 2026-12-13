@@ -1158,8 +1158,8 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
                     ProseMapPrompt.system(for: SchemaTarget.self) + "\n" + SchemaPrompts.highlightsReferences)
         expect(SchemaPrompts.toSchemaSystem.hasSuffix("\n\n") == false && SchemaPrompts.toSchemaReferences.hasPrefix("Other schemas\n"),
                "a blank line apart, as the prompts' own sections are")
-        for (text, heading) in [(SchemaPrompts.toSchemaTitle, "A title from a field\n"), (SchemaPrompts.toSchemaNewTitle, "A new type's title\n"),
-                                (SchemaPrompts.toPromptTitle, "A title from a field\n"), (SchemaPrompts.toSchemaReferences, "Other schemas\n"),
+        for (text, heading) in [(SchemaPrompts.toSchemaTitle, "A title from typed fields\n"), (SchemaPrompts.toSchemaNewTitle, "A new type's title\n"),
+                                (SchemaPrompts.toPromptTitle, "A title from typed fields\n"), (SchemaPrompts.toSchemaReferences, "Other schemas\n"),
                                 (SchemaPrompts.toPromptReferences, "Other schemas\n"), (SchemaPrompts.highlightsReferences, "Other schemas\n")] {
             expect(text.hasPrefix(heading) && text.hasSuffix(".\n") && !text.hasSuffix("\n\n"), heading)
         }
@@ -1241,7 +1241,7 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         expect(names.modelSchema(stored).contains(#"{"$ref": "@Customer"}"#), "and the model sees it as the prompt shows it")
     },
     test("the title's example is one the app reads: a setting among the properties, no field") {
-        let level = try require(ChainLevel(schema: #"{"type": "object", "properties": {"name": {"type": "string"}, "$title": {"x-canvas-from": "name"}}}"#))
+        let level = try require(ChainLevel(schema: #"{"type": "object", "properties": {"name": {"type": "string"}, "$title": {"x-canvas-formula": "name"}}}"#))
         expectEqual(level.fields.map(\.name), ["name"])
         expectEqual(level.directives.map(\.key), ["title"])
         // A `$title` added by hand is a change the words never said: the sync asks for them.
@@ -1249,7 +1249,7 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         let id = b.place()
         b.typeWords(id, "a pet in my household")
         b.sync(id, answer: petSchema)
-        let added = pet.replacingOccurrences(of: "\"birthYear\": {\n      \"type\": \"integer\"\n    }", with: "\"birthYear\": {\n      \"type\": \"integer\"\n    },\n    \"$title\": {\"x-canvas-from\": \"name\"}")
+        let added = pet.replacingOccurrences(of: "\"birthYear\": {\n      \"type\": \"integer\"\n    }", with: "\"birthYear\": {\n      \"type\": \"integer\"\n    },\n    \"$title\": {\"x-canvas-formula\": \"name\"}")
         expect(added != pet)
         b.typeSchema(id, added)
         b.sync(id, answer: "NO_CHANGE")
@@ -1259,7 +1259,7 @@ let pet = petSchema.replacingOccurrences(of: "  \"title\": \"Pet\",\n", with: ""
         let c = try SyncBench()
         let other = c.place()
         c.typeWords(other, "a pet in my household, called by its name")
-        c.sync(other, answer: petSchema.replacingOccurrences(of: "\"birthYear\": {\n      \"type\": \"integer\"\n    }", with: "\"birthYear\": {\n      \"type\": \"integer\"\n    },\n    \"$title\": {\"x-canvas-from\": \"name\"}"))
+        c.sync(other, answer: petSchema.replacingOccurrences(of: "\"birthYear\": {\n      \"type\": \"integer\"\n    }", with: "\"birthYear\": {\n      \"type\": \"integer\"\n    },\n    \"$title\": {\"x-canvas-formula\": \"name\"}"))
         expectEqual(c.schema(other), added)
         expectEqual(c.title(other), "Pet")
     },

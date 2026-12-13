@@ -123,7 +123,8 @@ public struct StickyNotesPlugin: ListedPlugin {
                 editor.service(NoteHops.self)?.editNote(.next, from: id) ?? false
             }
             note.typeable()                                    // and `/is-a` makes it an instance of one
-            note.typeRows(drawnIn: { NoteLayout($0, in: $1).block })   // and a type's rows go under its words
+            note.typeRows(drawnIn: { NoteLayout($0, in: $1).block },   // and a type's rows go under its words,
+                          starting: { shape, _, isEdited in NoteLayout.bare(shape, isEdited: isEdited) })   // and where they would start with none
             note.noteAccessibility()                           // VoiceOver reads its words as its value
         }
         registrar.channel(NoteLink.self)                       // which this plugin declares
@@ -543,7 +544,7 @@ final class NoteEditor: NSView, NSTextViewDelegate {
             self.textView.moveDown(nil)
             if self.textView.caretFrame?.minY == line {
                 self.textView.setSelectedRange(selection)
-                if !rows.focusFirstRow() { self.textView.moveDown(nil) }
+                if !rows.focusFirstRow(atValue: true) { self.textView.moveDown(nil) }
             }
             return true
         }

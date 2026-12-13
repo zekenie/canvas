@@ -75,24 +75,37 @@ extension FieldFormView {
         }
         switch cell.control {
         case .text, .oneOf:
-            return stopElement(reusing: old, role: .textField, label: label, value: cell.shown, rect: rect, help: help, press: press)
+            return stopElement(reusing: old, role: .textField, label: label, value: spoken(cell), rect: rect, help: help, press: press)
+        case .formula(let line):
+            if !cell.isEditable, let covered = cell.say?.covered {
+                return stopElement(reusing: old, role: .button, label: FieldWords.useFormula(covered), value: cell.shown, rect: rect, help: line.problem, press: press)
+            }
+            return stopElement(reusing: old, role: .textField, label: FieldWords.formulaOf(label), value: cell.shown, rect: rect, help: line.problem, press: press)
+        case .newValue:
+            return stopElement(reusing: old, role: .textField, label: FieldWords.addValue, value: cell.shown, rect: rect, press: press)
         case .json:
             return stopElement(reusing: old, role: .textArea, label: label, value: cell.shown, rect: rect, help: help, press: press)
         case .yesNo:
-            return stopElement(reusing: old, role: .checkBox, label: label, value: cell.value == .bool(true) ? 1 : 0, rect: rect, help: help, press: press)
+            let isOn = cell.value.map { $0 == .bool(true) } ?? cell.say?.box ?? false
+            return stopElement(reusing: old, role: .checkBox, label: label, value: isOn ? 1 : 0, rect: rect, help: help, press: press)
         case .choice:
-            return stopElement(reusing: old, role: .popUpButton, label: label, value: cell.shown, rect: rect, help: help, press: press)
+            return stopElement(reusing: old, role: .popUpButton, label: label, value: spoken(cell), rect: rect, help: help, press: press)
         case .more:
-            return stopElement(reusing: old, role: .button, label: label, value: cell.shown, rect: rect, help: help, press: press)
+            return stopElement(reusing: old, role: .button, label: label, value: spoken(cell), rect: rect, help: help, press: press)
         case .check(let on):
             return stopElement(reusing: old, role: .checkBox, label: cell.shown.isEmpty ? label : cell.shown, value: on ? 1 : 0, rect: rect, press: press)
         case .clear:
             return stopElement(reusing: old, role: .button, label: FieldWords.none, rect: rect, press: press)
         case .note:
             return stopElement(reusing: old, role: .button, label: label, value: cell.shown, rect: rect, help: help, press: press)
-        case .label:
+        case .label, .problem:
             return nil
         }
+    }
+
+    /// What a value says to VoiceOver: what is typed, else the answer a formula came to, said as the board says it.
+    private func spoken(_ cell: FieldCell) -> String {
+        cell.value == nil ? cell.say?.spokenAnswer ?? cell.shown : cell.shown
     }
 
     /// The editor over the stop with the keyboard is named for it, and VoiceOver is told the keyboard moved.

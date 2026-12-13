@@ -83,6 +83,10 @@ public final class ReferenceState {
     /// Whether every dynamic reference's answer may be out of date (a commit that changed something
     /// else than their own questions): asked of them all at the next batch.
     var everyDirty = false
+    /// Whether the engine says when values shapes show move, which no commit does (`hearShownValues`).
+    var hearsShownValues = false
+    /// How many waits such values have begun since the last commit.
+    var waitsForShownValues = 0
     /// The last answers of each reference, by key, newest last: kept past its deletion, for its undo,
     /// for at most `ReferenceStyle.memosKept` references, naming at most `ReferenceStyle.memoIDsKept`
     /// shapes between them (`remember(_:for:)`), which `memoIDs` counts.

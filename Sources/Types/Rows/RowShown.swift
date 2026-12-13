@@ -2,6 +2,7 @@ import Canvas
 import CanvasRPC
 import CoreGraphics
 import Foundation
+import Formulas
 import Mentions
 
 // The rows of a note that is one, as shown: each field's value as its row says it, and how the check
@@ -30,7 +31,7 @@ public enum RowLook: Equatable, Sendable {
         switch content {
         case .empty, .choice(nil):
             return mark == .needed ? .needed : .empty
-        case .gone, .kind, .relationType:
+        case .gone, .kind, .relationType, .formula, .worked, .draft:
             return .plain
         case .box, .text, .choice, .summary, .fold, .related:
             switch mark {
@@ -92,6 +93,9 @@ extension RowBook {
 
     private func buildShown(of record: AnyShapeRecord, subject: RowSubject, template: RowTemplate, width: CGFloat, hasLead: Bool) -> ShownRows {
         let values = record[FieldValuesProperty.self] ?? FieldValues()
+        let own = record[FormulasProperty.self]
+        // What formulas came to on the shape, asked once, and only where a field has one.
+        let answers = template.isWorked || own != nil ? editor?.formulas?.answers(of: record.id) ?? [:] : [:]
         let geometry = RowGeometry(block: CGRect(x: 0, y: 0, width: width, height: 0), hasLead: hasLead, template: template)
         var rows: [ShownRow] = [], marks: [[FieldPath]] = [], arrows: Set<ShapeID> = []
         rows.reserveCapacity(template.items.count)
@@ -99,9 +103,23 @@ extension RowBook {
             let rect = geometry.rect(row), name = geometry.nameRect(row), value = geometry.valueRect(row)
             switch item {
             case .field(let field):
-                let content = content(of: field, held: values.value(at: field.path), width: value.width, types: subject.list)
-                rows.append(ShownRow(path: field.path, name: field.name, content: content, isNeeded: false, tick: nil, isFaint: false,
-                                     rect: rect, nameRect: name, valueRect: value))
+                let held = values.value(at: field.path), typed = held.flatMap(FieldValues.pruned) != nil, kept = own?[field.slot]
+                let isTypedIn = self.typed?.shape == record.id && self.typed?.key == field.slot
+                // A value typed where a formula gives one shows as typed. Where none is, and none is being typed, the answer of the formula
+                // that fills it: the type's or the shape's own; else a draft.
+                let shown: ShownRow.Content
+                if !typed, !isTypedIn, field.isWorked || kept?.formula != nil {
+                    shown = .worked(worked(answers[field.slot], for: field))
+                } else if !typed, !isTypedIn, let draft = kept?.draft {
+                    shown = draftContent(draft, named: !field.isUnnamed, of: record)
+                } else {
+                    shown = content(of: field, held: held, width: value.width, types: subject.list)
+                }
+                // What the type's formula comes to stands beside what the shape says over it, typed or worked out by a formula of its own.
+                let isOver = field.isWorked && (typed || kept?.formula != nil)
+                rows.append(ShownRow(path: field.path, name: field.name, content: shown, isNeeded: false, tick: nil, isFaint: false,
+                                     rect: rect, nameRect: name, valueRect: value,
+                                     covered: isOver ? editor?.fieldBook?.covered(of: record.id, field: field.resolved) : nil, isTypedIn: isTypedIn))
                 marks.append([field.path])
             case .fold(let fold):
                 rows.append(ShownRow(path: nil, name: fold.name, content: .fold(fold.value), isNeeded: false,
@@ -116,6 +134,16 @@ extension RowBook {
             }
         }
         return ShownRows(width: width, hasLead: hasLead, renames: renames, rows: rows, marks: marks, arrows: arrows, ruleY: geometry.ruleY)
+    }
+
+    /// A formula left half written, as its row says it: where it is wrong, in characters, for one that has a name (a value without one
+    /// is words so far).
+    private func draftContent(_ draft: String, named: Bool, of record: AnyShapeRecord) -> ShownRow.Content {
+        let text = Self.oneLine(draft)
+        let wrong = named ? editor?.formulas.flatMap { formulas in
+            formulas.key(of: record).flatMap { formulas.problem(with: FormulaText(text, order: .labelsFirst), for: $0) }.map { $0.range ?? 0..<text.count }
+        } : nil
+        return .draft(text, equals: named, wrong: wrong)
     }
 
     /// What a note's relation row says: the pills of its relationships in that row (name order, as many as fit, `+N` for the
@@ -157,6 +185,9 @@ extension RowBook {
             break
         }
         guard let value else { return empty }
+        if case .plain(.number(_)) = field.kind, case .number(let number) = value {
+            return .text(clipped(FieldNumbers.text(of: number, grouped: editor.fieldNumbers?.isGrouped(field.resolved) == true)))
+        }
         let summary = FieldSummary.of(value, field: field.resolved, in: book, types: types)
         switch field.kind {
         case .plain, .either(.plain(_), .plain(_)):
@@ -272,14 +303,6 @@ extension RowBook {
         if FieldLines.width(of: text(items.count), .value) <= width { return text(items.count) }
         for count in stride(from: items.count - 1, through: 1, by: -1) where FieldLines.width(of: text(count), .value) <= width { return text(count) }
         return text(1)
-    }
-}
-
-extension FieldKind {
-    /// The plain kind a plain row is.
-    var plainKind: PlainKind? {
-        if case .plain(let kind) = self { return kind }
-        return nil
     }
 }
 

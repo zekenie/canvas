@@ -1,6 +1,7 @@
 import AppKit
 import Canvas
 import DetailPanel
+import Formulas
 import Observation
 import Palette
 import SwiftUI
@@ -68,6 +69,7 @@ struct ColorRow: View {
             // The system color panel floats on after the row shows another shape, or none.
             .onChange(of: record.id) { old, _ in ColorPanelTarget.release(old) }
             .onDisappear { ColorPanelTarget.release(record.id) }
+            if let formula = model.formula { FormulaCaption(formula) }
         }
     }
 }
@@ -110,6 +112,7 @@ public struct ColorGrid: View {
             (ColorsStyle.other, { choose(.other) }),
         ]
         if model.nameable != nil { rows.append((ColorsStyle.nameColor, { state.naming = .new })) }
+        if model.offersFormula { rows.append((ColorsStyle.formula, { choose(.formula) })) }
         return rows
     }
 

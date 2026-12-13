@@ -144,7 +144,8 @@ public func measure(document text: String, on target: String? = nil, program: St
                 case .edge(let found): index = found
                 }
             }
-            return DocumentError.Refusal(key: key, edge: index, reason: problem.reason, message: said(problem.message, ids), hint: problem.hint.map { said($0, ids) })
+            return DocumentError.Refusal(key: key, edge: index, reason: problem.reason, message: said(problem.message, ids), hint: problem.hint.map { said($0, ids) },
+                                         column: problem.column, length: problem.length)
         })
     }
     let (result, drawing, scratch) = measured

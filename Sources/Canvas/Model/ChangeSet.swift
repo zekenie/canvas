@@ -78,20 +78,26 @@ public struct ChangeSet: Equatable, Sendable {
     /// than keep a copy; one that keeps it per board passes over the shapes `added` there.
     public func before(_ id: ShapeID) -> AnyShapeRecord? { priors.record(id) }
 
+    /// The board the commit found a shape on, nil where `before(_:)` is: with the container its record named then, where
+    /// the shape was, for what follows from what is inside what (a count of a board's shapes loses the one that left it).
+    public func board(before id: ShapeID) -> BoardID? { priors.board(containing: id) }
+
     /// What a commit's shapes were before it: the boards it changed, as they were, or a file it replaced. No part of
     /// what a change set says, so any two are equal: a change set is compared by what it did.
     final class Priors: Sendable, Equatable {
+        typealias Board = (id: BoardID, document: CanvasDocument)
+
         /// What a change set that isn't a commit's holds: nothing.
         static let none = Priors(boards: [])
         static func == (a: Priors, b: Priors) -> Bool { true }
 
-        private let boards: [CanvasDocument]
+        private let boards: [Board]
         private let file: CanvasFile?
 
         /// Whether it holds what a commit found.
         var holdsRecords: Bool { file != nil || !boards.isEmpty }
 
-        init(boards: [CanvasDocument]) {
+        init(boards: [Board]) {
             self.boards = boards
             file = nil
         }
@@ -103,8 +109,13 @@ public struct ChangeSet: Equatable, Sendable {
 
         func record(_ id: ShapeID) -> AnyShapeRecord? {
             if let file { return file.record(id) }
-            for board in boards { if let record = board[id] { return record } }
+            for board in boards { if let record = board.document[id] { return record } }
             return nil
+        }
+
+        func board(containing id: ShapeID) -> BoardID? {
+            if let file { return file.board(containing: id) }
+            return boards.first { $0.document[id] != nil }?.id
         }
     }
 
@@ -125,11 +136,11 @@ public struct ChangeSet: Equatable, Sendable {
     }
 
     /// From one document to another, compared record by record (`replaceDocument`): the chunks of shapes the two
-    /// share are passed over, so one made from the other by a few changes costs those.
+    /// share are passed over, so one made from the other by a few changes costs those. What the shapes were before is
+    /// for whoever commits it to say (`priors`).
     init(from old: CanvasDocument, to new: CanvasDocument) {
         (added, changed, removed, reordered) = new.shapes.differences(from: old.shapes)
         replacedDocument = true
-        priors = Priors(boards: [old])
     }
 
     init() {}

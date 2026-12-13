@@ -18,7 +18,7 @@ extension SubboardDefinition: CustomSkeleton {
         guard !inside.isEmpty else { return }
         cg.setFillColor(colors?.surface ?? SubboardStyle.cardFill.cgColor)
         cg.fill(inside)
-        _ = context.drawBoardPreview(ofBoardOwnedBy: shape.id, in: SubboardStyle.preview(in: card), maxScale: SubboardStyle.previewMaxScale)
+        _ = context.drawBoardPreview(ofBoardOwnedBy: shape.id, in: SubboardStyle.preview(in: card, above: card), maxScale: SubboardStyle.previewMaxScale)
     }
 }
 

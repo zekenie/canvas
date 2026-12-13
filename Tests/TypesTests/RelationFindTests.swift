@@ -12,8 +12,8 @@ import TestKit
 import Titles
 import Types
 
-// ⌘F over a relationship: the values an arrow holds are found on the arrow, the hit marks the relationship's chip (the values are
-// shown nowhere on the board, and the chip opens them), and a row's pills are not searched (the note a pill names is found on its own).
+// ⌘F over a relationship: the values an arrow holds are found on the arrow, the hit marks the relationship's pill (it says the first
+// of them, and opens the rest), and a row's pills are not searched (the note a pill names is found on its own).
 
 private let employmentSchema = #"{"type": "object", "properties": {"role": {"type": "string"}, "since": {"type": "string", "format": "date"}}}"#
 
@@ -117,14 +117,15 @@ private struct Bench {
         expectEqual(try b.search("acme corp").results.map(\.id), [b.acme])
         expectEqual(try b.search("ann").results.map(\.id), [], "a note's name is no value of its arrow")
     },
-    test("a field added to the relationship type makes the values already on an arrow found, with no commit to the arrow") {
+    test("a value no field names is the arrow's own, and found; a field added to the relationship type has it read by its kind, with no commit to the arrow") {
         let b = try Bench()
-        b.set(b.job, ["role": "Staff engineer", "team": "Platform"])
-        var find = try b.search("platform")
-        expectEqual(find.results.map(\.id), [], "no field names a team yet")
-        let withTeam = #"{"type": "object", "properties": {"role": {"type": "string"}, "team": {"type": "string"}}}"#
-        b.editor.transact { $0.update(b.employment) { $0[TypeSchemaProperty.self] = SchemaText(withTeam) } }
-        find = try b.search("platform")
+        b.set(b.job, ["role": "Staff engineer", "desk": ["city": "Lisbon", "floor": 4071]])
+        let find = try b.search("lisbon")
         expectEqual(find.results.map(\.id), [b.job])
+        expectEqual(try b.search("4071").results.map(\.id), [], "nothing says what the number is")
+        let withDesk = #"{"type": "object", "properties": {"role": {"type": "string"}, "desk": {"type": "object", "properties": {"city": {"type": "string"}, "floor": {"type": "integer"}}}}}"#
+        b.editor.transact { $0.update(b.employment) { $0[TypeSchemaProperty.self] = SchemaText(withDesk) } }
+        expectEqual(try b.search("4071").results.map(\.id), [b.job])
+        expectEqual(find.texts(of: b.job), ["Staff engineer", "Lisbon\n4071"])
     },
 ])

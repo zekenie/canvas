@@ -161,6 +161,8 @@ public enum ColorsStyle {
     public static let colorArgument = "color"
     /// The system picker's row in the panel's grid.
     public static let other = "Other…"
+    /// Where a formula gives the color: last where one is picked.
+    public static let formula = "Formula…"
 }
 
 /// The plugin: the property, the book that says what every color looks like (`editor.colors`), and

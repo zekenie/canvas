@@ -114,6 +114,6 @@ public func kinds(named: String? = nil, schema: Bool = false, in registry: Regis
                            edges: sides.isEmpty ? nil : Dictionary(uniqueKeysWithValues: sides.map { ($0.key.rawValue, $0.value) }),
                            rows: rows.isEmpty ? nil : rows,
                            via: via.isEmpty ? nil : via,
-                           schema: schema ? .object(vocabulary.root) : nil)
+                           schema: schema ? (registry.schema(for: kind)?.json).map(JSONValue.object) : nil)
     }
 }

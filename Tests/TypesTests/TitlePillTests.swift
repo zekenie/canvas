@@ -130,7 +130,7 @@ private struct CountingLookPlugin: CanvasPlugin {
         expectEqual(t.pill(folded), nil, "the fold is a place rows show")
         // Person gains fields until Employee passes eight rows and folds Person's.
         let more = (1...7).map { "\"p\($0)\": { \"type\": \"string\" }" }.joined(separator: ", ")
-        let schema = "{ \"type\": \"object\", \"properties\": { \"name\": { \"type\": \"string\" }, \(more), \"$title\": { \"x-canvas-from\": \"name\" } } }"
+        let schema = "{ \"type\": \"object\", \"properties\": { \"name\": { \"type\": \"string\" }, \(more), \"$title\": { \"x-canvas-formula\": \"name\" } } }"
         t.editor.transact("More") { $0.update(person) { $0[TypeSchemaProperty.self] = SchemaText(schema) } }
         expectEqual(t.pill(bo), nil, "still no pill, though the rows moved")
         expectEqual(t.pill(folded), nil)
@@ -148,6 +148,19 @@ private struct CountingLookPlugin: CanvasPlugin {
         expectEqual(t.pill(ann)?.text, "Ann Lee", "no longer the field's value, so it shows as one set by hand")
         t.editor.undo()
         expectEqual(t.pill(ann), nil)
+    },
+    test("a title that joins several fields keeps its pill, and Find finds the joined text, since no row says it") {
+        let t = try Bench()
+        let car = t.editor.addSlipType(#"{"type": "object", "properties": {"make": {"type": "string"}, "year": {"type": "integer"}, "$title": {"x-canvas-formula": "make & ' ' & year"}}}"#, title: "Car", at: CGPoint(x: 1600, y: 40))
+        let note = t.slip(of: [car])
+        let writer = try require(t.editor.fieldWriter)
+        writer.set("Toyota", at: FieldPath(field: "make"), of: note)
+        writer.set(2019, at: FieldPath(field: "year"), of: note)
+        expectEqual(t.editor.title(note), "Toyota 2019")
+        expectEqual(t.pill(note)?.text, "Toyota 2019", "the rows say the parts, never the whole")
+        let find = try t.search("toyota 2019")
+        expectEqual(find.results.map(\.id), [note])
+        expect(find.texts(of: note).contains("Toyota 2019"), "\(find.texts(of: note))")
     },
     test("the cover zoomed out still says the name; the look is asked when the label is made, not again by a second draw") {
         let t = try Bench()
@@ -186,7 +199,7 @@ private struct CountingLookPlugin: CanvasPlugin {
         try t.type("Ann Lee", into: ann)
         let find = try t.search("lee")
         expectEqual(find.texts(of: ann), ["Ann Lee"])
-        let bare = try require(t.editor.schema(person)).replacingOccurrences(of: ",\n    \"$title\": { \"x-canvas-from\": \"name\" }", with: "")
+        let bare = try require(t.editor.schema(person)).replacingOccurrences(of: ",\n    \"$title\": { \"x-canvas-formula\": \"name\" }", with: "")
         expect(!bare.contains("$title"), "the schema is rewritten without it")
         t.editor.transact("Drop") { $0.update(person) { $0[TypeSchemaProperty.self] = SchemaText(bare) } }
         _ = try t.search("lee")

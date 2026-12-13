@@ -82,21 +82,22 @@ func query(_ params: QueryParams, in context: AutomationContext) async throws(Au
     let editor = try context.board()
     guard let queries = editor.queries else { throw .noQueries }
     try params.checkFields(against: queries.vocabulary)
+    let member = params.memberOnly(in: queries.vocabulary)
     switch asked {
     case .query(let text):
         var result = try await answer(text, with: queries, params)
         laidOut(&result, in: editor)
-        return await QueryOutput.json(consume result, countOnly: params.count)
+        return await QueryOutput.json(consume result, countOnly: params.count, onlyMember: member)
     case .question(let question):
         guard let translator = editor.queryTranslator else { throw AutomationError(QueryTranslationError.noModel) }
         var outcome: AskOutcome
         do throws(QueryTranslationError) {
-            outcome = try await translator.ask(question, limit: params.limit, countOnly: params.count, properties: params.listing)
+            outcome = try await translator.ask(question, limit: params.limit, countOnly: params.count, properties: params.listing(in: queries.vocabulary))
         } catch {
             throw AutomationError(error)
         }
         laidOut(&outcome.result, in: editor)
-        return await QueryOutput.json(consume outcome, countOnly: params.count)
+        return await QueryOutput.json(consume outcome, countOnly: params.count, onlyMember: member)
     }
 }
 
@@ -118,7 +119,7 @@ private func answer(_ text: String, with queries: QueryState, _ params: QueryPar
     do throws(QueryError) {
         // Answers still arriving settle first (a stand-in's edges; the verdicts a word like :warned reads, for a query that
         // holds one): once they have come, or `settleWait` has passed.
-        return try await queries.run(QueryRequest(text, limit: params.limit, countOnly: params.count, properties: params.listing,
+        return try await queries.run(QueryRequest(text, limit: params.limit, countOnly: params.count, properties: params.listing(in: queries.vocabulary),
                                                   settle: QueryBudget.settleWait, deadline: QueryBudget.commandDeadline))
     } catch {
         throw AutomationError(error, in: text)
@@ -151,7 +152,7 @@ extension AutomationError {
             self.init(error.message, reason: error.reason)
         case .unanswerable:
             self.init(error.message, reason: error.reason,
-                      hint: "Queries find shapes by what they are, what's inside what and what connects to what; not where they are, how they look, or sums.")
+                      hint: "Queries find shapes by what they are, what's inside what and what connects to what; not where they are or how they look. A sum, an average or any number worked out for each shape is `canvas calculate '<query>' '<formula>'` (the canvas skill's reference/formulas.md).")
         case .unusable(_, let query, let refusal):
             let place = refusal.flatMap { $0.located(in: query, quoting: QueryOutput.quoted) }
             self.init(error.message, reason: error.reason, hint: "Ask more specifically, or write the query yourself.",

@@ -97,7 +97,10 @@ public enum QueryVerdict: Sendable {
 }
 
 /// A shape a query tests, as the file was when the app took up the request: its record, the board
-/// it's on, and Topology as it was then.
+/// it's on, and Topology as it was then. A word that reads the file alone judges the shape by its own
+/// record, where it is (its board and the shapes it is inside), its edges, the records of the shapes at the
+/// ends of the edges it carries, and the facts its `prepare` took: what it reads of any other shape goes
+/// through a fact (`QueryFileFact`), or an answer kept by what it went by (`QueryReader`) is not told when it changes.
 public struct QueryShape: Sendable {
     public let record: AnyShapeRecord
     public let board: BoardID
@@ -148,22 +151,28 @@ public struct QueryPreparation {
 /// What a `reads: .file` word's or text format's `prepare` gets, on the main actor, in the turn the
 /// query takes up the file: Topology as it was taken up (its edges in the request's view, its
 /// containment, the records of every shape the app can show: `shape(_:)`, `forEachShape`) and the
-/// registry. Never the editor: code that reads the live editor, the selection, the camera or a
-/// service doesn't compile here. A request for several views at once prepares a word once, in the
-/// first request's view. What a plugin keeps of the file and is a function of its records alone
-/// reaches it only as a declared `QueryFileFact` (`fact(_:)`).
+/// registry. A `prepare` that reads `snapshot` may make its value of any shape, so a query kept
+/// current that has the word asks the whole file again after every commit, as for a fact that can't
+/// say. Never the editor: code that reads the live editor, the selection, the camera or a service
+/// doesn't compile here. A request for several views at once prepares a word once, in the first
+/// request's view. What a plugin keeps of the file and is a function of its records alone reaches it
+/// only as a declared `QueryFileFact` (`fact(_:)`).
 @MainActor
 public struct QueryFilePreparation {
-    public let snapshot: TopologySnapshot
+    public var snapshot: TopologySnapshot {
+        read?.noteSnapshot()
+        return taken
+    }
     public let registry: Registry
+    private let taken: TopologySnapshot
     /// Lent to facts alone: never to the word.
     private let editor: CanvasEditor
-    /// Where the facts taken are noted, with their revisions, for a standing query (`StandingQuery`):
-    /// what it compares after each commit. Nil for every other query.
-    private let read: FactsRead?
+    /// Where the facts taken are noted, with their revisions, for a standing query (`StandingQuery`),
+    /// which compares them after each commit, and a reader (`QueryFactMarks`). Nil for every other query.
+    private let read: QueryFactsRead?
 
-    init(snapshot: TopologySnapshot, registry: Registry, editor: CanvasEditor, read: FactsRead? = nil) {
-        self.snapshot = snapshot
+    init(snapshot: TopologySnapshot, registry: Registry, editor: CanvasEditor, read: QueryFactsRead? = nil) {
+        taken = snapshot
         self.registry = registry
         self.editor = editor
         self.read = read
@@ -201,10 +210,12 @@ extension QueryFileFact {
     @MainActor public static func revision(in editor: CanvasEditor) -> Int? { nil }
 }
 
-/// The facts a standing query's words took as it took up the file, each once, with its revision
-/// then and how to read it again (`QueryFileFact.revision(in:)`).
+/// The facts queries' words took as a query or a reader took up the file, each once, with its revision
+/// then and how to read it again (`QueryFileFact.revision(in:)`). What keeps answers from one reader to
+/// the next hands each the same one (`QueryState.reader(edges:noting:)`) and asks it, as the file
+/// changes, whether any fact has moved.
 @MainActor
-final class FactsRead {
+public final class QueryFactsRead {
     struct Taken {
         let revision: Int?
         let read: @MainActor (CanvasEditor) -> Int?
@@ -212,14 +223,24 @@ final class FactsRead {
 
     private(set) var taken: [ObjectIdentifier: Taken] = [:]
 
+    public init() {}
+
     func note<Fact: QueryFileFact>(_: Fact.Type, in editor: CanvasEditor) {
         let key = ObjectIdentifier(Fact.self)
         guard taken[key] == nil else { return }
         taken[key] = Taken(revision: Fact.revision(in: editor), read: { Fact.revision(in: $0) })
     }
 
+    /// Notes what another took, but for what is noted here already.
+    func add(_ other: QueryFactsRead) { taken.merge(other.taken) { first, _ in first } }
+
+    /// Notes that the file's shapes were read themselves, which may be any of them: counts as moved at every commit.
+    func noteSnapshot() {
+        taken[ObjectIdentifier(TopologySnapshot.self)] = Taken(revision: nil, read: { _ in nil })
+    }
+
     /// Whether any fact taken has moved since (or can't say).
-    func moved(in editor: CanvasEditor) -> Bool {
+    public func moved(in editor: CanvasEditor) -> Bool {
         taken.values.contains { taken in
             guard let then = taken.revision, let now = taken.read(editor) else { return true }
             return now != then
@@ -380,6 +401,8 @@ public struct QueryWordDeclaration: Sendable {
     /// The name of the one quoted text the word takes (`:drawn-by("name")`); nil for a word that takes none.
     /// Only a pseudo-class takes one.
     var argument: String?
+    /// Whether the word means something without its text too (`:typed-over`, `:typed-over("total")`).
+    var argumentIsOptional = false
     /// What its verdict reads.
     var reads: QueryReads {
         switch meaning {
@@ -413,7 +436,7 @@ extension QueryWords: KeyedExtensionPoint {
     }
     public static func summary(of declaration: QueryWordDeclaration, for _: ShapeTarget) -> String {
         var line = "query word :\(declaration.word)"
-        if declaration.argument != nil { line += "(\"…\")" }
+        if declaration.argument != nil { line += declaration.argumentIsOptional ? "[(\"…\")]" : "(\"…\")" }
         if case .pseudoClass(let behavior) = declaration.meaning, !behavior.memberNames.isEmpty {
             line += " members " + behavior.memberNames.joined(separator: ", ")
         }
@@ -773,6 +796,19 @@ extension PluginRegistrar {
                               makes: Self.givingText(makes))
     }
 
+    /// As the file form above, for a word that takes one quoted text or none, `:word` and `:word("…")`: `prepare` is given the text, nil
+    /// for none. Written with empty parentheses it is refused as a word that takes one is.
+    public mutating func queryPseudoClass<Prepared: Sendable>(
+        _ word: String, _ summary: String, example: String, optionalArgument: String, reads _: QueryFileReads,
+        prepare: @escaping @MainActor (QueryFilePreparation, String?) -> Prepared,
+        seeds: (@Sendable (Prepared) -> Set<ShapeID>)? = nil,
+        matches: @escaping @Sendable (QueryShape, Prepared) -> QueryVerdict
+    ) {
+        contributePseudoClass(word, summary, example: example, argument: optionalArgument, argumentIsOptional: true, reads: .file,
+                              prepare: { preparation, text in prepare(preparation.file, text) },
+                              seeds: seeds, matches: matches, onMain: nil, problems: nil, settles: false)
+    }
+
     /// A writer of a word that takes no text, as `contributePseudoClass` keeps it.
     private static func ignoringText(_ makes: (@MainActor (AnyShapeRecord, CanvasEditor) -> AnyShapeRecord?)?)
         -> (@MainActor (String?, AnyShapeRecord, CanvasEditor) -> AnyShapeRecord?)? {
@@ -788,7 +824,7 @@ extension PluginRegistrar {
     }
 
     private mutating func contributePseudoClass<Prepared: Sendable>(
-        _ word: String, _ summary: String, example: String, argument: String?, reads: QueryReads,
+        _ word: String, _ summary: String, example: String, argument: String?, argumentIsOptional: Bool = false, reads: QueryReads,
         prepare: @escaping @MainActor (QueryPreparation, String?) -> Prepared,
         seeds: (@Sendable (Prepared) -> Set<ShapeID>)?,
         matches: @escaping @Sendable (QueryShape, Prepared) -> QueryVerdict,
@@ -822,6 +858,7 @@ extension PluginRegistrar {
         pseudoClass.makes = makes
         var declaration = QueryWordDeclaration(word: word, summary: summary, example: example, meaning: .pseudoClass(pseudoClass))
         declaration.argument = argument
+        declaration.argumentIsOptional = argumentIsOptional
         contribute(declaration, to: QueryWords.self)
     }
 

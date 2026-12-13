@@ -25,8 +25,10 @@ import TestKit
 /// A caption on every box: a row of its own in full.
 @MainActor private let captioned = everyShape(Caption.self, id: "captions", where: { $0.kind == Box.kind }) { _ in AdornmentLabel("Name") }
 
-@MainActor private func scene(_ more: [Contributor], corral frame: CGRect, label: String = "Lobby", zoom: CGFloat = 0.1) throws -> (h: EditorHarness, corral: ShapeID) {
-    let h = try adornedHarness([CorralsPlugin(), everyShape(Banner.self, where: { $0.kind == Corral.kind }) { _ in AdornmentLabel(label) }] + more)
+@MainActor private func scene(_ more: [Contributor], corral frame: CGRect, label: String = "Lobby", saying values: AdornmentValues? = nil,
+                              zoom: CGFloat = 0.1) throws -> (h: EditorHarness, corral: ShapeID) {
+    let tab = values.map { AdornmentLabel(label).following($0) } ?? AdornmentLabel(label)
+    let h = try adornedHarness([CorralsPlugin(), everyShape(Banner.self, where: { $0.kind == Corral.kind }) { _ in tab }] + more)
     h.editor.viewportDidResize(to: CGSize(width: 400, height: 300))
     h.editor.camera = Camera(origin: .zero, zoom: zoom)
     return (h, h.add(Corral(frame)))
@@ -40,6 +42,15 @@ import TestKit
 @MainActor private func caption(_ h: EditorHarness, _ id: ShapeID) throws -> CGRect {
     _ = render(h)
     return try require(h.editor.adornmentFrames(of: id).first { $0.adornment == .of(Caption.self) }?.rect, "a caption")
+}
+
+/// Three values a tab says after its text.
+private let threeValues = AdornmentValues(["points", "capacity", "velocity"].enumerated().map { index, name in
+    AdornmentPart(AdornmentPartID(index), words: [.init(name, ink: .name), .init("24", ink: .value, gap: 5)], spoken: name)
+}, more: AdornmentPartID("more"))
+
+@MainActor private func tabFrame(_ h: EditorHarness, _ id: ShapeID) throws -> AdornmentFrame {
+    try require(h.editor.adornmentFrames(of: id).first { $0.adornment == .of(Banner.self) }, "a tab")
 }
 
 /// Whether two rects are closer than `gap`.
@@ -84,6 +95,41 @@ private func meet(_ a: CGRect, _ b: CGRect, within gap: CGFloat = 0) -> Bool { a
             expect(!meet(banner, a, within: AdornmentLayout.spacing / zoom - 0.01) && !meet(banner, b, within: AdornmentLayout.spacing / zoom - 0.01), "the tab clear of both at \(zoom): \(banner)")
             expect(banner.maxY <= min(a.minY, b.minY) - AdornmentLayout.spacing / zoom + 0.01, "its bottom a spacing above the rows at \(zoom): \(banner)")
         }
+    },
+    test("what a tab says after its text rises with it and moves it nowhere, at every zoom: all of it where there is room, less before another shape") {
+        for zoom in [0.7, 0.6, 0.45, 0.36] as [CGFloat] {
+            @MainActor func board(_ values: AdornmentValues?) throws -> (h: EditorHarness, corral: ShapeID) {
+                let (h, corral) = try scene([captioned], corral: CGRect(x: 100, y: 200, width: 1200, height: 240), saying: values, zoom: zoom)
+                h.editor.put([h.add(Box(CGRect(x: 110, y: 220, width: 260, height: 120)))], in: corral)
+                return (h, corral)
+            }
+            let (bareBoard, bareCorral) = try board(nil), (h, corral) = try board(threeValues)
+            let bare = try tabFrame(bareBoard, bareCorral).rect, valued = try tabFrame(h, corral)
+            expect(bare.maxY < 200, "it rose at \(zoom): \(bare)")
+            expectEqual(valued.textRect, bare, "its text where it would be at \(zoom)")
+            expectEqual(valued.parts.map(\.id), threeValues.parts.map(\.id), "all of them at \(zoom)")
+            // A shape in no container, where the last of them is.
+            let last = try require(valued.parts.last).rect
+            let other = h.add(Box(CGRect(x: last.minX, y: last.minY, width: 300, height: last.height)))
+            let less = try tabFrame(h, corral)
+            expectEqual(less.textRect, bare, "its text as it was at \(zoom)")
+            expect(less.parts.last?.isMore == true && less.parts.count < 4, "some, and the rest, at \(zoom): \(less.parts.map(\.spoken))")
+            expect(less.rect.maxX <= last.minX - AdornmentLayout.spacing / zoom + 0.01, "clear of it at \(zoom): \(less.rect)")
+            h.editor.transact { $0.delete([other]) }
+            expectEqual(try tabFrame(h, corral).parts.count, 3, "all again at \(zoom)")
+        }
+    },
+    test("on its edge, what a tab says after its text ends before the row of a shape it holds, which the text doesn't meet") {
+        let (h, corral) = try scene([captioned], corral: CGRect(x: 100, y: 100, width: 800, height: 240), saying: threeValues, zoom: 1)
+        let free = try tabFrame(h, corral)
+        expectEqual(free.parts.count, 3)
+        let box = h.add(Box(CGRect(x: free.parts[1].rect.midX, y: 122, width: 260, height: 120)))
+        h.editor.put([box], in: corral)
+        let kept = try tabFrame(h, corral), row = try caption(h, box)
+        expect(row.minY < free.rect.maxY && row.minX < free.rect.maxX, "the row is in its way: \(row) \(free.rect)")
+        expectEqual(kept.textRect, free.textRect, "on its edge, where it was")
+        expectEqual(kept.parts.map(\.isMore), [false, true], "the first, and the rest")
+        expect(kept.rect.maxX <= row.minX - AdornmentLayout.spacing + 0.01, "clear of the row: \(kept.rect) \(row)")
     },
     test("rows at different heights: the tab goes above the highest, and meets none") {
         let (h, corral) = try scene([captioned], corral: CGRect(x: 100, y: 100, width: 940, height: 400), zoom: 0.6)

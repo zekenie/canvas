@@ -556,26 +556,31 @@ public enum DetailNumberText {
 /// `onCommit`, Return calls it (the text is done: a plugin may act on it), ⇧↩ is a new line, and the
 /// keyboard leaving the box calls it too; without, Return is a new line and nothing else happens.
 /// `asTyped` is for a value, not words: no spelling check and no correction, no smart quotes or
-/// dashes, nothing changed as it is keyed (the panel's own font still). `label` is what assistive
-/// apps call the box (its placeholder, else nothing).
+/// dashes, nothing changed as it is keyed (the panel's own font still). `standing` is drawn where nothing is
+/// typed, in place of the placeholder and in inks of its own: an answer, which is no hint. The box
+/// takes the keyboard as `takesKeyboard` becomes true. `label` is what
+/// assistive apps call the box (its placeholder, else nothing).
 public struct DetailTextArea: View {
     @Binding var text: String
     let height: CGFloat
     let placeholder: String?
+    let standing: NSAttributedString?
+    let takesKeyboard: Bool
     let asTyped: Bool
     let label: String?
     let onCommit: (@MainActor () -> Void)?
     let draft: DetailDraft?
-    @State private var owner = UUID()
-    @Environment(\.detailDrafts) private var drafts
 
     /// `draft`: words typed that haven't landed, which Escape lets go of before it leaves the panel, as it clears a search field.
     public init(_ text: Binding<String>, height: CGFloat = DetailStyle.textAreaHeight, placeholder: String? = nil,
-                asTyped: Bool = false, label: String? = nil, onCommit: (@MainActor () -> Void)? = nil, draft: DetailDraft? = nil) {
+                standing: NSAttributedString? = nil, takesKeyboard: Bool = false, asTyped: Bool = false, label: String? = nil,
+                onCommit: (@MainActor () -> Void)? = nil, draft: DetailDraft? = nil) {
         self.draft = draft
         _text = text
         self.height = height
         self.placeholder = placeholder
+        self.standing = standing
+        self.takesKeyboard = takesKeyboard
         self.asTyped = asTyped
         self.label = label
         self.onCommit = onCommit
@@ -585,8 +590,25 @@ public struct DetailTextArea: View {
     /// draws the placeholder itself and checks spelling as the app does (SwiftUI's `TextEditor`
     /// can't be told to).
     public var body: some View {
-        DetailTextBox($text, height: height, placeholder: placeholder, label: label, onCommit: onCommit,
+        DetailTextBox($text, height: height, placeholder: placeholder, standing: standing, takesKeyboard: takesKeyboard, label: label, onCommit: onCommit,
                       make: asTyped ? PlainTextView.keyed : PlainTextView.prose)
+            .detailDraft(draft)
+    }
+}
+
+extension View {
+    /// What is typed in the view that hasn't landed, while there is some (`isHeld`): Escape lets go of it before it leaves the panel, as it
+    /// clears a search field. Nil for nothing.
+    public func detailDraft(_ draft: DetailDraft?) -> some View { modifier(DetailDraftHolder(draft: draft)) }
+}
+
+private struct DetailDraftHolder: ViewModifier {
+    let draft: DetailDraft?
+    @State private var owner = UUID()
+    @Environment(\.detailDrafts) private var drafts
+
+    func body(content: Content) -> some View {
+        content
             .onChange(of: draft?.isHeld ?? false, initial: true) { _, held in
                 guard let drafts else { return }
                 if held, let draft { drafts.hold(owner, shown: "") { draft.discard() } } else { drafts.release(owner) }
@@ -595,7 +617,7 @@ public struct DetailTextArea: View {
     }
 }
 
-/// What a text area has typed in it that isn't written yet, and what letting go of it does (`DetailTextArea.draft`).
+/// What a text area has typed in it that isn't written yet, and what letting go of it does (`DetailTextArea.draft`, `detailDraft(_:)`).
 public struct DetailDraft {
     public let isHeld: Bool
     public let discard: @MainActor () -> Void

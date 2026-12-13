@@ -22,8 +22,9 @@ import Types
 extension Budget {
     /// A pointer move over a type's note with 20 pills and 200 relationship types in the file, over the same move over a note
     /// that is no type: off a pill, and on one that names a type it is not yet related to (the whole offer is found: the
-    /// schema's bytes scanned, the file's relationship types asked). A proposal: 0.05 ms and 0.3 ms (the thread's CPU, release).
-    static let relateOfferMove = (off: 0.05, on: 0.3)
+    /// schema's bytes scanned, the file's relationship types asked). 0.05 ms off a pill until a type's formulas had places a
+    /// pointer may rest on: 0.043 ms before them and 0.054 with them (the thread's CPU, release).
+    static let relateOfferMove = (off: 0.08, on: 0.3)
 }
 
 /// A Feature type (or, `asType` false, a note that is not one) whose words mention 20 Layer types, in a file of 200

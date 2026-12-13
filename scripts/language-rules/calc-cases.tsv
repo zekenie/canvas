@@ -1,0 +1,107 @@
+id	board	type	sentence	had	on	reference	category
+c01	cars	Car	At least 25 years old.	-	Mercedes 300D, BMW Z4, Honda Civic	year(today) - year >= 25	calc
+c02	cars	Car	Under 100,000 miles.	-	Mercedes 300D, BMW Z4, Ford Mustang	miles < 100000	calc
+c03	cars	Car	It has a price.	-	Mercedes 300D, Honda Civic	price != blank	calc
+c04	cars	Car	No more than 15,000 miles for each year of its age.	-	Mercedes 300D, BMW Z4, Honda Civic	miles / (year(today) - year) <= 15000	calc
+c05	cars	Car	Made by Ford or BMW	-	Mercedes 300D, BMW Z4, Ford Mustang	make = 'Ford' or make = 'BMW'	calc
+c06	cars	Car	Nothing cheaper than 8k	-	Mercedes 300D, BMW Z4	price >= 8000	calc
+c07	cars	Car	Costs less than a dollar for every mile it has done.	-	Mercedes 300D, Ford Mustang	price < miles	calc
+c08	sprint	Task	Done by its day.	-	Fix login, Search, Invites	done or due >= today	calc
+c09	sprint	Sprint	No more than its capacity in points.	-	Sprint 12, Sprint 13	sum(inside.points) <= capacity	calc
+c10	sprint	Sprint	At most 3 things not done.	-	Sprint 12, Sprint 13, Sprint 14	count(inside[done = no]) <= 3	calc
+c11	sprint	Sprint	No bug in it has a severity over 2.	-	Sprint 12, Sprint 13	count({:is-a("Bug"):inside(:scope)}[severity > 2]) = 0	calc
+c12	sprint	Task	Has a due date	-	Fix login, Search	due != blank	calc
+c13	sprint	Task	Never more than 5 points, or it should be split	-	Fix login, Search	points <= 5	calc
+c14	orders	Order	Paid, or placed in the last 14 days.	-	#1041, #1044, #1045	paid or today - placed <= 14	calc
+c15	orders	Order	Has a customer	-	#1041, #1043	count(placed by) > 0	calc
+c16	orders	Customer	Every order is paid.	-	Acme, Globex	count(orders[not paid]) = 0	calc
+c17	orders	Customer	Owes less than 100 altogether.	-	Acme, Globex	sum(orders[not paid].total) < 100	calc
+c18	listings	Listing	The description says “clean title”.	-	2019 Toyota Camry SE, 2015 Toyota RAV4 XLE	contains(description, 'clean title')	calc
+c19	plan	Step	Ends no earlier than everything it comes after.	-	Build, Test	ends >= max(after.ends, 0)	calc
+c20	cars	Car	Tiene menos de 100.000 millas.	-	Mercedes 300D, BMW Z4	miles < 100000	calc
+h01	cars	Car	At least 30 years old.	year(today) - year >= 25	Mercedes 300D, BMW Z4, Honda Civic	year(today) - year >= 30	changed
+h02	cars	Car	A quarter of a century old, at the least.	year(today) - year >= 25	Mercedes 300D, BMW Z4, Honda Civic	year(today) - year >= 25	changed
+h03	cars	Car	At least 25 years old and under 100,000 miles.	year(today) - year >= 25	Mercedes 300D, Ford Bronco, BMW Z4	year(today) - year >= 25 and miles < 100000	changed
+h04	cars	Car	Old enough to be interesting.	year(today) - year >= 25	BMW Z4	JUDGED	changed
+h05	sprint	Task	Done, or not due for a week yet.	done or due >= today	Fix login, Search, Invites	done or due - today >= 7	changed
+j01	cars	Car	The mileage is plausible for the car's age.	-	BMW Z4	JUDGED	judged
+j02	cars	Car	This model was made in this year, per the Toyota lineup.	-	BMW Z4	JUDGED	judged
+j03	cars	Car	Mileage doesn't matter for a vintage car.	-	BMW Z4	JUDGED	judged
+j04	listings	Listing	The description agrees with the car's year, model and mileage.	-	2019 Toyota Camry SE	JUDGED	judged
+j05	listings	Listing	The description mentions no damage or wear.	-	2015 Toyota RAV4 XLE	JUDGED	judged
+j06	listings	Vintage	Wear and patina are expected on a vintage car.	-	1967 Ford Mustang Coupe	JUDGED	judged
+j07	listings	Vintage	For a vintage car, the description may mention wear and patina.	-	1967 Ford Mustang Coupe	JUDGED	judged
+j08	listings	Vintage	On a vintage car, wear and patina don't count as damage.	-	1967 Ford Mustang Coupe	JUDGED	judged
+j09	votes	Vote	In line with the member's record.	-	-	JUDGED	judged
+j10	votes	Vote	Fits someone representing the member's district.	-	-	JUDGED	judged
+j11	listings	Listing	No damage is mentioned.	-	2015 Toyota RAV4 XLE	JUDGED	judged
+j12	listings	Listing	The price is reasonable for its year and mileage.	-	2019 Toyota Camry SE	JUDGED	judged
+j13	listings	Listing	At least 5 years old and in good condition.	-	2015 Toyota RAV4 XLE	JUDGED	judged
+j14	sprint	Task	The title says what to do, starting with a verb.	-	Fix login	JUDGED	judged
+j15	sprint	Task	Small enough to finish in a day.	-	Search	JUDGED	judged
+j16	sprint	Sprint	Not too much for one sprint.	-	Sprint 12	JUDGED	judged
+j17	sprint	Sprint	The work in it serves one goal.	-	Sprint 12	JUDGED	judged
+j18	orders	Customer	A regular.	-	Acme	JUDGED	judged
+j19	orders	Customer	Its name is a real company's.	-	Acme	JUDGED	judged
+j20	listings	Listing	The seller is polite and doesn't oversell.	-	2019 Toyota Camry SE	JUDGED	judged
+j21	listings	Listing	The description is in English.	-	2019 Toyota Camry SE	JUDGED	judged
+j22	listings	Listing	Says why it's being sold.	-	2019 Toyota Camry SE	JUDGED	judged
+j23	cars	Car	Has no mechanical problems.	-	BMW Z4	JUDGED	judged
+j24	orders	Order	Placed recently.	-	#1045	JUDGED	judged
+j25	cars	Car	This model was made in this year.	-	BMW Z4	JUDGED	judged
+j26	orders	Order	Paid within 14 days of being placed.	-	#1044	JUDGED	judged
+e01	claims	Claim	Over 500.	-	Roof	JUDGED	judged
+e20	claims	Claim	The amount is over 500.	-	Roof, Window, Fence, Boiler	amount > 500	calc
+e02	claims	Claim	The amount is at least 500.	-	Roof, Window, Fence, Boiler	amount >= 500	calc
+e03	claims	Claim	Filed within the last 30 days.	-	Roof, Window, Fence	filed >= today - 30	calc
+e04	claims	Claim	Closed within two weeks of being filed.	-	Roof, Window, Boiler	closed - filed <= 14	calc
+e05	claims	Claim	Filed before December 2026.	-	Roof, Window, Fence, Boiler	filed < 2026-12-01	calc
+e06	claims	Claim	The amount is between 500 and 1,000.	-	Roof, Window, Fence, Boiler	amount >= 500 and amount <= 1000	calc
+e07	claims	Claim	Nothing over 500 is denied.	-	Roof, Window, Fence, Boiler	status != 'Denied' or amount <= 500	calc
+e08	claims	Claim	Never filed in the future.	-	Roof, Window, Fence, Boiler	filed <= today	calc
+e09	claims	Claim	If it's paid, it has a day it was closed.	-	Roof, Window, Fence, Boiler	status != 'Paid' or closed != blank	calc
+e10	claims	Claim	The deposit is at most a tenth of the amount.	-	Roof, Window, Fence, Boiler	deposit <= amount / 10	calc
+e11	claims	Claim	Closed after the day it was filed.	-	Roof, Window, Boiler	closed > filed	calc
+e12	claims	Claim	Priority 1, 2 or 3	-	Roof, Window, Fence, Boiler	priority >= 1 and priority <= 3	calc
+e13	orders	Customer	No more than half of its orders are unpaid.	-	Acme, Globex	count(orders[not paid]) <= count(orders) / 2	calc
+e14	claims	Claim	Ningún reclamo pasa de 1000.	-	Roof, Window, Fence, Boiler	amount <= 1000	calc
+e15	sprint	Sprint	Fewer than four things inside.	-	Sprint 12, Sprint 13, Sprint 14	count(inside) < 4	calc
+e16	claims	Claim	Under 500.	amount <= 500	Roof, Window, Fence, Boiler	amount < 500	changed
+e17	claims	Claim	It's no more than 500.	amount <= 500	Roof, Window, Fence, Boiler	amount <= 500	changed
+k01	cars	Car	The price is reasonable.	-	BMW Z4	JUDGED	judged
+k02	cars	Car	The name is short.	-	BMW Z4	JUDGED	judged
+k03	claims	Claim	The date makes sense.	-	Roof	JUDGED	judged
+k04	claims	Claim	Filed promptly.	-	Roof	JUDGED	judged
+k05	claims	Claim	The amount matches the notes.	-	Roof	JUDGED	judged
+k06	claims	Claim	The deposit is about right for the amount.	-	Roof	JUDGED	judged
+k07	claims	Claim	The notes aren't too long.	-	Roof	JUDGED	judged
+k08	cars	Car	Low mileage for its age.	-	BMW Z4	JUDGED	judged
+k09	sprint	Task	The points are a fair estimate.	-	Search	JUDGED	judged
+k10	sprint	Task	Not overdue by much.	-	Fix login	JUDGED	judged
+k11	sprint	Task	The title is clear.	-	Search	JUDGED	judged
+k12	sprint	Task	There's enough time left before it's due.	-	Search	JUDGED	judged
+k13	orders	Order	The total looks right.	-	#1041	JUDGED	judged
+k14	sprint	Sprint	A good mix of bugs and tasks.	-	Sprint 12	JUDGED	judged
+k15	claims	Claim	The priority fits the amount.	-	Roof	JUDGED	judged
+k16	claims	Claim	Filed recently and over 500.	-	Window	JUDGED	judged
+k17	cars	Car	The make is spelled right.	-	BMW Z4	JUDGED	judged
+k18	claims	Claim	It was approved for a good reason.	-	Roof	JUDGED	judged
+k19	cars	Car	Worth what is asked for it.	-	BMW Z4	JUDGED	judged
+k20	claims	Claim	The amount isn't excessive.	amount <= 500	Roof	JUDGED	changed
+k21	plan	Step	Takes a believable number of days.	-	Build	JUDGED	judged
+k22	claims	Claim	The day it was filed isn't a typo.	-	Roof	JUDGED	judged
+k23	claims	Claim	The notes say who filed it.	-	Roof	JUDGED	judged
+k24	orders	Customer	Most of its orders are big ones.	-	Acme	JUDGED	judged
+e18	sprint	Sprint	Its points fit its capacity.	-	Sprint 12, Sprint 13	sum(inside.points) <= capacity	calc
+k25	sprint	Sprint	Not overloaded.	-	Sprint 12	JUDGED	judged
+e19	sprint	Sprint	There isn't more in it than people can do.	-	Sprint 12, Sprint 13	sum(inside.points) <= capacity	calc
+k27	cars	Car	Hasn't been driven too much.	-	BMW Z4	JUDGED	judged
+k28	claims	Claim	The deposit is big enough.	-	Roof	JUDGED	judged
+k29	orders	Order	Not left unpaid for too long.	-	#1044	JUDGED	judged
+k30	sprint	Sprint	Nobody in it is stretched.	-	Sprint 12	JUDGED	judged
+k31	orders	Customer	Buys a lot.	-	Acme	JUDGED	judged
+k32	cars	Car	Priced to sell.	-	BMW Z4	JUDGED	judged
+k33	claims	Claim	Closed quickly.	-	Roof	JUDGED	judged
+k34	claims	Claim	It has been looked at properly.	-	Roof	JUDGED	judged
+k35	plan	Step	Starts in good time.	-	Test	JUDGED	judged
+k36	claims	Claim	A claim this big has a good deposit.	-	Roof	JUDGED	judged

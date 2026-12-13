@@ -135,6 +135,18 @@ extension Budget {
     /// And their asks off the main actor, all three: the three notes each, walking no other shape, so the same at any size:
     /// some 0.19 ms at both (the same run), held at five times that.
     static let standingCommitOffMain = SizedBudget(thousand: 1, tenThousand: 1)
+    /// What a plugin that keeps answers for many shapes asks, off the main actor, in one batch (`matches`, a request bound to each
+    /// shape): `:start-of(arrow:is-a("Placed by"):ends-at(:scope))` of each of 1,000 customers over 10,000 orders, each arrow
+    /// found from its customer's edges, not from every arrow of its type (2,906 ms when the word that lists every arrow of the
+    /// type started the compound); and what is in each of 1,000 frames of ten notes (`:scope > sticky-note`,
+    /// `sticky-note:inside(:scope)`), listed from the tree, not tested of every shape (5,600 ms). Held at 60 ms each.
+    static let queryScopeBatchOffMain = 60.0
+    /// The same asked one customer at a time of a reader (`QueryState.reader`), on the thread that holds it: what a batch costs, and a fifth
+    /// more, with what each answer went by kept; and the reader taking up the file, on the main actor, and a customer asked again of a
+    /// reader taken after one of its orders changed, and that order asked alone (`QueryReader.recheck`).
+    static let queryReaderScopes = queryScopeBatchOffMain * 1.2
+    static let queryReaderTakeUpMain = 0.3
+    static let queryReaderAskedAgain = SizedBudget(thousand: 0.5, tenThousand: 0.5)
     /// And off it: 20 queries' evaluation over the one snapshot, names read once.
     static let referenceBatchOffMain = SizedBudget(thousand: 20, tenThousand: 100)
     /// `--ask`'s request without the model, on a board looked at: on the main actor (at least
@@ -175,6 +187,50 @@ extension Budget {
 }
 
 /// The median of some values.
+/// A note of `text`, `x` and `y` in units of a note and its gap.
+func queryNote(_ text: String, x: Int, y: Int) -> AnyShapeRecord {
+    AnyShapeRecord(ShapeRecord(id: ShapeID(), StickyNote(frame: CGRect(x: x * 220, y: y * 220, width: 200, height: 200), text: MentionText(plain: text))))
+}
+
+/// The shapes of a file of customers (notes of the type "Customer") and the orders they placed (notes of the type "Order"), each order
+/// joined to its customer by an arrow of the relationship type "Placed by": the customers, the orders, the arrows and the relationship
+/// type, in order (order `k` is of customer `k % customers`).
+func customersOverOrders(customerCount: Int, orderCount: Int) -> (shapes: [AnyShapeRecord], customers: [ShapeID], orders: [ShapeID], arrows: [ShapeID], placed: ShapeID) {
+    func bound(_ id: ShapeID) -> ArrowTerminal {
+        .bound(ArrowBinding(shapeID: id, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false))
+    }
+    var shapes: [AnyShapeRecord] = []
+    func type(_ title: String, _ x: Int, relationship: Bool = false) -> ShapeID {
+        var made = queryNote(title, x: x, y: -10)
+        made[TypeSchemaProperty.self] = SchemaText(#"{"type": "object", "properties": {"total": {"type": "number"}}}"#)
+        made[TitleProperty.self] = title
+        if relationship { made[RelationshipProperty.self] = true }
+        shapes.append(made)
+        return made.id
+    }
+    let customer = type("Customer", 0), order = type("Order", 1), placed = type("Placed by", 2, relationship: true)
+    var customers: [ShapeID] = [], orders: [ShapeID] = [], arrows: [ShapeID] = []
+    for index in 0..<customerCount {
+        var made = queryNote("customer \(index)", x: index % 100, y: index / 100)
+        made[IsAProperty.self] = [TypeLink(customer)]
+        customers.append(made.id)
+        shapes.append(made)
+    }
+    for index in 0..<orderCount {
+        var made = queryNote("order \(index)", x: index % 100, y: 200 + index / 100)
+        made[IsAProperty.self] = [TypeLink(order)]
+        orders.append(made.id)
+        shapes.append(made)
+    }
+    for index in 0..<orderCount {
+        var arrow = AnyShapeRecord(ShapeRecord(id: ShapeID(), Arrow(start: bound(orders[index]), end: bound(customers[index % customerCount]))))
+        arrow[IsAProperty.self] = [TypeLink(placed)]
+        arrows.append(arrow.id)
+        shapes.append(arrow)
+    }
+    return (shapes, customers, orders, arrows, placed)
+}
+
 func middle(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
 
 /// Runs `body` on the main actor to its end, turning the main run loop only when something is to
@@ -567,6 +623,164 @@ let rowsListed = 10_000
             }
         }
     },
+    test("a batch of requests, each bound to a shape, starts each from the shape: 1,000 customers over 10,000 orders, and 1,000 frames of ten notes") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let registry = try Registry(plugins: shippedPlugins(pasteboard))
+        #if DEBUG
+        let (customerCount, orderCount, frameCount) = (50, 500, 50)
+        #else
+        let (customerCount, orderCount, frameCount) = (1_000, 10_000, 1_000)
+        #endif
+        @MainActor func batch(_ text: String, of scopes: [ShapeID], on queries: QueryState) throws -> (answers: [Result<QueryMatches, QueryError>], off: Double) {
+            let requests = scopes.map { QueryMatchRequest(text, scope: $0) }
+            var offs: [Double] = [], answers: [Result<QueryMatches, QueryError>] = []
+            for _ in 0..<5 {
+                let (value, _, off) = try cpu { await queries.matches(requests) }
+                offs.append(off)
+                answers = value
+            }
+            return (answers, middle(offs))
+        }
+        do {
+            let (shapes, customers, _, _, _) = customersOverOrders(customerCount: customerCount, orderCount: orderCount)
+            let editor = CanvasEditor(registry: registry, document: CanvasDocument(shapes: shapes), scheduler: ManualScheduler())
+            let queries = try require(editor.queries)
+            _ = queries.vocabulary
+            let (answers, off) = try batch(#":start-of(arrow:is-a("Placed by"):ends-at(:scope))"#, of: customers, on: queries)
+            for (index, answer) in answers.enumerated() {
+                guard case .success(let matches) = answer else {
+                    expect(false, "customer \(index) was refused: \(answer)")
+                    continue
+                }
+                expectEqual(matches.count, orderCount / customerCount, "the orders customer \(index) placed")
+            }
+            report(String(format: "%6d customers over %d orders, the orders each placed, one batch, off the main actor: %6.2f ms (budget %.0f)",
+                          customerCount, orderCount, off, Budget.queryScopeBatchOffMain))
+            if holdsToBudgets {
+                expect(off < Budget.queryScopeBatchOffMain, "\(customerCount) customers' orders took \(off) ms off the main actor")
+            }
+        }
+        do {
+            var shapes: [AnyShapeRecord] = [], frames: [ShapeID] = [], held: [[ShapeID]] = []
+            for index in 0..<frameCount {
+                let origin = CGPoint(x: CGFloat(index % 50) * 3_000, y: CGFloat(index / 50) * 1_000)
+                let frame = AnyShapeRecord(ShapeRecord(id: ShapeID(), Frame(frame: CGRect(origin: origin, size: CGSize(width: 2_800, height: 800)))))
+                frames.append(frame.id)
+                shapes.append(frame)
+                held.append([])
+                for column in 0..<10 {
+                    let inner = AnyShapeRecord(ShapeRecord(id: ShapeID(), StickyNote(frame: CGRect(x: origin.x + CGFloat(column) * 220 + 10, y: origin.y + 50, width: 200, height: 200),
+                                                                                    text: "note")))
+                    held[index].append(inner.id)
+                    shapes.append(inner)
+                }
+            }
+            let editor = CanvasEditor(registry: registry, document: CanvasDocument(shapes: shapes), scheduler: ManualScheduler())
+            editor.transact { transaction in
+                for (frame, inside) in zip(frames, held) { transaction.setContainer(inside, to: frame) }
+            }
+            let queries = try require(editor.queries)
+            _ = queries.vocabulary
+            for text in [":scope > sticky-note", "sticky-note:inside(:scope)"] {
+                let (answers, off) = try batch(text, of: frames, on: queries)
+                for (frame, (inside, answer)) in zip(frames, zip(held, answers)) {
+                    guard case .success(let matches) = answer else {
+                        expect(false, "\(text) of \(frame) was refused: \(answer)")
+                        continue
+                    }
+                    expectEqual(Set(matches.ids), Set(inside), "\(text) of a frame")
+                }
+                report(String(format: "%6d frames of ten notes, %@ of each, one batch, off the main actor: %6.2f ms (budget %.0f)",
+                              frameCount, text, off, Budget.queryScopeBatchOffMain))
+                if holdsToBudgets {
+                    expect(off < Budget.queryScopeBatchOffMain, "\(text) of \(frameCount) frames took \(off) ms off the main actor")
+                }
+            }
+        }
+    },
+    test("a reader asked one customer at a time costs what a batch does, 1,000 customers over 10,000 orders, and one customer asked again after one order changed") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let registry = try Registry(plugins: shippedPlugins(pasteboard))
+        #if DEBUG
+        let (customerCount, orderCount) = (50, 500)
+        #else
+        let (customerCount, orderCount) = (1_000, 10_000)
+        #endif
+        let (shapes, customers, orders, _, placed) = customersOverOrders(customerCount: customerCount, orderCount: orderCount)
+        let editor = CanvasEditor(registry: registry, document: CanvasDocument(shapes: shapes), scheduler: ManualScheduler())
+        let queries = try require(editor.queries)
+        _ = queries.vocabulary
+        for (how, text) in [("by its title", #":start-of(arrow:is-a("Placed by"):ends-at(:scope))"#),
+                            ("by its id", ":start-of(arrow:is-a(#\(placed.description)):ends-at(:scope))")] {
+            var batches: [Double] = []
+            for _ in 0..<5 {
+                let requests = customers.map { QueryMatchRequest(text, scope: $0) }
+                let (answers, _, off) = try cpu { await queries.matches(requests) }
+                batches.append(off)
+                for answer in answers {
+                    guard case .success(let matches) = answer else { expect(false, "refused: \(answer)"); continue }
+                    expectEqual(matches.count, orderCount / customerCount)
+                }
+            }
+            var reads: [Double] = [], takeUps: [Double] = [], last: [QueryTerms] = []
+            for _ in 0..<5 {
+                var reader: QueryReader?
+                let takeUp = try threadCPUTime { reader = try queries.reader() }.milliseconds
+                let taken = try require(reader)
+                let plan = try require(try? taken.plan(text, binding: .scope).get())
+                var answered: [QueryTerms] = []
+                let read = threadCPUTime {
+                    for customer in customers {
+                        do throws(QueryReaderStop) { answered.append(try taken.terms(of: plan, scope: customer)) } catch { expect(false, "\(error)") }
+                    }
+                }.milliseconds
+                takeUps.append(takeUp)
+                reads.append(read)
+                last = answered
+            }
+            let batch = middle(batches), read = middle(reads), takeUp = middle(takeUps)
+            let answered = last
+            for terms in answered {
+                expectEqual(terms.ids.count, orderCount / customerCount)
+                expect(!terms.isWide, "a customer's orders are not wide")
+            }
+            report(String(format: "%6d customers over %d orders %@, one at a time of a reader: %6.2f ms (budget %.0f; a batch: %6.2f), the reader taking up the file, main: %6.3f (budget %.1f)",
+                          customerCount, orderCount, how, read, Budget.queryReaderScopes, batch, takeUp, Budget.queryReaderTakeUpMain))
+            if holdsToBudgets {
+                expect(read < Budget.queryReaderScopes, "\(customerCount) customers' orders, one at a time of a reader, \(how), took \(read) ms")
+                expect(takeUp < Budget.queryReaderTakeUpMain, "a reader took \(takeUp) ms of the main actor to take up the file")
+            }
+
+            // One order is written: the reader of the file after it, and the customer asked again.
+            let was = answered[0]
+            let written = try require(orders.first)
+            expect(was.met.contains(written), "the first customer's answer met its first order")
+            editor.transact("Rename order") { $0.update(written) { $0[TitleProperty.self] = "renamed" } }
+            var asked: [Double] = [], rechecked: [Double] = []
+            for _ in 0..<7 {
+                var reader: QueryReader?
+                reader = try queries.reader()
+                let taken = try require(reader)
+                let planned = try require(try? taken.plan(text, binding: .scope).get())
+                var again: QueryTerms?
+                asked.append(threadCPUTime { again = try? taken.terms(of: planned, scope: customers[0]) }.milliseconds)
+                expectEqual(again?.ids, was.ids, "the customer's orders are as they were")
+                var kept: Set<ShapeID>?
+                rechecked.append(threadCPUTime { kept = try? taken.recheck([written], of: planned, scope: customers[0], since: was) }.milliseconds)
+                expectEqual(kept, Set([written]), "the order that was written is one of the customer's still")
+            }
+            let again = Budget.queryReaderAskedAgain.at(orderCount)
+            // By a title, the new reader reads every name once, which no budget holds here.
+            let held = how == "by its id" ? String(format: "budget %.1f", again) : "every name read, no budget"
+            report(String(format: "%6d customers over %d orders %@, one customer asked again of a reader taken after one order changed: %6.3f ms (%@), the order rechecked alone: %6.3f",
+                          customerCount, orderCount, how, middle(asked), held, middle(rechecked)))
+            if holdsToBudgets, how == "by its id" {
+                expect(middle(asked) < again, "a customer asked again of a new reader, \(how), took \(middle(asked)) ms")
+            }
+        }
+    },
     test("traversals cost what they reach: downstream along a chain through every shape, and one component of them all") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
@@ -767,6 +981,10 @@ let rowsListed = 10_000
             var plain: [Double] = [], during: [Double] = []
             for _ in 0..<21 {
                 plain.append(threadCPUTime { _ = add() }.milliseconds)
+                #if DEBUG
+                // Formulas take the file up too, for what the commit may have moved, and let it go when they are done.
+                expect(spinRunLoop(until: { queries.liveSnapshots == 0 }, timeout: 5), "nothing holds the file before the query")
+                #endif
                 held.during = {
                     #if DEBUG
                     expectEqual(queries.liveSnapshots, 1, "the query holds the file")

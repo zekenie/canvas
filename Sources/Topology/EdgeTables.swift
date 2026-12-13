@@ -73,6 +73,14 @@ struct EdgeTables: Sendable {
         !visit(id, direction, filter, types, view) { !predicate($0) }
     }
 
+    /// How many shapes carry an edge filed at `id`, or at a stand-in for it, of whatever type: what `edges(of:_:types:in:view:)`
+    /// goes over.
+    func carrierCount(at id: ShapeID, view: EdgeView = .resolved) -> Int {
+        let here = byNode[id]?.count ?? 0
+        guard view != .literal, let through = standIns[id] else { return here }
+        return through.reduce(here) { $0 + (byNode[$1]?.count ?? 0) }
+    }
+
     /// The shapes at the other end of `id`'s edges, by each edge's type, each once per type, in the
     /// order its first edge comes.
     func neighbors(of id: ShapeID, _ direction: EdgeDirection, types filter: EdgeTypeFilter, in types: EdgeTypeTree,
@@ -532,6 +540,9 @@ struct EdgeGroup: Sendable {
     private var entries: [ShapeID: Entry] = [:]
 
     var isEmpty: Bool { entries.isEmpty }
+
+    /// How many carriers it holds.
+    var count: Int { entries.count }
 
     /// The carriers it holds, in the order they came.
     var carriers: [ShapeID] {

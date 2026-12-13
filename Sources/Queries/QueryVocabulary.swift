@@ -53,6 +53,8 @@ public struct QueryVocabulary: Sendable {
         public let reads: String?
         /// The media type of its text (its items', for a list), when a text format reads it.
         public let mediaType: String?
+        /// What reads it, where it isn't read as it is kept.
+        let reading: QueryReading?
     }
 
     /// An edge type, in the tree's order.
@@ -104,6 +106,12 @@ public struct QueryVocabulary: Sendable {
     let textFormats: [String: QueryTextFormatting]
     /// Plugins' words, by word.
     let contributedWords: [String: QueryWordDeclaration]
+    /// What says the values shapes show beyond those they hold, if a plugin does.
+    let shown: QueryShownValues?
+    /// The properties whose value shapes show where they hold none, by attribute, with the name their moves are told under.
+    let shownProperties: [String: String]
+    /// The object attributes a plugin knows the members of (`registrar.queryPathCheck`), by name.
+    let memberOwners: [String]
     /// The edge types installed plugins declare, as a tree.
     let edgeTree: EdgeTypeTree
 
@@ -119,6 +127,7 @@ public struct QueryVocabulary: Sendable {
         let boardNaming = registry.queryBoardNaming
         let formats = Dictionary(registry.contributions(to: QueryTextFormats.self).map { ($0.value.mediaType, $0.value) },
                                  uniquingKeysWith: { first, _ in first })
+        let readings = Dictionary(registry.contributions(to: QueryReadings.self).map { ($0.value.attribute, $0.value) }, uniquingKeysWith: { first, _ in first })
         let containers = registry.containerKinds
         var kinds: [KindEntry] = []
         for kind in registry.kinds {
@@ -132,13 +141,14 @@ public struct QueryVocabulary: Sendable {
                 guard let shape = schema.shape(of: name) else { continue }
                 let mediaType = shape.mediaType.flatMap { formats[$0] == nil ? nil : $0 }
                 attributes.append(AttributeEntry(name: name, shape: shape, compactType: schema.compactType(of: name), isName: false,
-                                                 reads: mediaType.flatMap { formats[$0]?.describes }, mediaType: mediaType))
+                                                 reads: mediaType.flatMap { formats[$0]?.describes }, mediaType: mediaType,
+                                                 reading: readings[name]))
             }
             if names != .none, let naming {
                 let own = schema.properties[naming.attribute] != nil
                 attributes.append(AttributeEntry(name: naming.attribute, shape: .string(format: nil, mediaType: nil, choices: nil),
                                                  compactType: own ? schema.compactType(of: naming.attribute) : "text", isName: true,
-                                                 reads: nil, mediaType: nil))
+                                                 reads: nil, mediaType: nil, reading: nil))
             }
             attributes.sort { $0.name < $1.name }
             let boardName = holdsBoard ? boardNaming?.placeholder(kind, registry) ?? label : nil
@@ -171,7 +181,10 @@ public struct QueryVocabulary: Sendable {
             if case .kind(let kind) = naming.target { byKind[kind] = naming.value.name }
         }
         textFormats = formats
+        shown = registry.contributions(to: QueryShown.self).first?.value
+        shownProperties = shown?.properties(registry) ?? [:]
         contributedWords = contributed
+        memberOwners = registry.contributions(to: QueryPathChecks.self).map(\.value.attribute).sorted()
         edgeTree = tree
         containerKinds = containers
         kindIndex = Dictionary(kinds.enumerated().map { ($1.kind, $0) }, uniquingKeysWith: { first, _ in first })
@@ -250,7 +263,7 @@ extension QueryWordDeclaration {
     /// `:word` for a pseudo-class, `:word(S)` for a relation.
     var form: String {
         switch meaning {
-        case .pseudoClass: argument == nil ? ":\(word)" : ":\(word)(\"…\")"
+        case .pseudoClass: ":\(word)" + (argument == nil ? "" : argumentIsOptional ? "[(\"…\")]" : "(\"…\")")
         case .relation, .fileRelation: ":\(word)(S)"
         }
     }
@@ -258,7 +271,7 @@ extension QueryWordDeclaration {
     /// What its parentheses take, as the language says it of its own words of the same signature.
     var takes: String {
         switch meaning {
-        case .pseudoClass: argument ?? Word.Signature.none.takes
+        case .pseudoClass: argument.map { argumentIsOptional ? "\($0), or \(Word.Signature.none.takes)" : $0 } ?? Word.Signature.none.takes
         case .relation, .fileRelation: Word.Signature.selectors.takes
         }
     }

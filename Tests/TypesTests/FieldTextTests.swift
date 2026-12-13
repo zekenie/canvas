@@ -33,6 +33,27 @@ private func number(_ typed: String) -> JSONValue? { FieldText.value(from: typed
         expectEqual(FieldText.value(from: "2.5", as: .number(integer: true), locale: us), 2.5, "2.5 in an integer field is stored as typed, and wrong")
         expectEqual(FieldText.value(from: "abc", as: .number(integer: true), locale: us), "abc")
     },
+    test("a number set out as people write them is that number: a currency's sign, thousands apart, a share of one") {
+        let numbers: [(String, JSONValue)] = [
+            ("$1,480", 1480), ("$1480", 1480), ("$ 12.50", 12.5), ("-$20", -20), ("$-20", -20), ("\u{2212}$20", -20), ("€9", 9), ("1,480", 1480), ("1,234,567.89", 1_234_567.89),
+            ("8%", 0.08), ("7.5 %", 0.075), ("100%", 1), ("-3%", -0.03), ("0.1%", 0.001),
+        ]
+        for (typed, value) in numbers { expectEqual(number(typed), value, typed) }
+        for typed in ["1,48", "1,4800", ",480", "1480,", "$", "%", "$$5", "--5", "5%%", "$1.480,50", "12 $", "$abc", "1,480 ", "--$5"] {
+            expectEqual(number(typed), .string(typed), "\(typed) stays text")
+        }
+        expectEqual(FieldText.value(from: "$1,480", as: .text, locale: us), "$1,480", "in a text field it is the text")
+        expectEqual(FieldText.value(from: "8%", as: .number(integer: true), locale: us), 0.08)
+    },
+    test("a value of no kind is a number where it is one, a day where it is one, with no year this year's, and else what is typed") {
+        let today = try require(ISO8601DateFormatter().date(from: "2026-06-15T12:00:00Z"))
+        let typed: [(String, JSONValue?)] = [
+            ("1480", 1480), ("$1,480", 1480), ("8%", 0.08), ("Dec 12", "2026-12-12"), ("12 December", "2026-12-12"), ("Dec 12, 2027", "2027-12-12"), ("2026-12-12", "2026-12-12"),
+            ("Dana", "Dana"), ("yes", "yes"), ("Room 12", "Room 12"), ("02134", "02134"), ("Feb 30", "Feb 30"), ("", nil), ("12 eggs", "12 eggs"),
+        ]
+        for (text, value) in typed { expectEqual(FieldText.value(from: text, locale: us, today: today), value, text) }
+        expectEqual(FieldText.value(from: "12 Dec", locale: gb, today: today), "2026-12-12")
+    },
     test("a date is a full date however it is written, stored as 2026-03-03; a part of a date stays text") {
         let written = ["2026-03-03", "Mar 3, 2026", "March 3, 2026", "3 Mar 2026", "3 March 2026", "3/3/26", "3/3/2026", " 2026-03-03 "]
         for typed in written { expectEqual(FieldText.value(from: typed, as: .date, locale: us), "2026-03-03", "\(typed) in en_US") }

@@ -4,6 +4,7 @@ import Arrows
 import CanvasTesting
 import CanvasUI
 import CoreGraphics
+import Formulas
 import Geometry
 import LanguageModels
 import Selection
@@ -31,13 +32,15 @@ import TestKit
 // it out (`zoomIndicator`, hidden), and CanvasUITests hold it. A fourth: a selected note has
 // resize handles, which the POC's notes had none of, so "zoomed" leaves out the discs where its
 // eight are drawn (`ignoring:`), and every other pixel, the outline under them up to their edge
-// included, matches; SelectionTests and StickyNotesTests hold the handles. The goldens stay as the
-// POC recorded them.
+// included, matches; SelectionTests and StickyNotesTests hold the handles. A fifth: a selected note
+// says faintly where a value is added to it, which the POC's notes held none of, so "zoomed" leaves
+// out that line too (`over:`); FormulaFacesTests and OwnRowsShippedTests hold it. The goldens stay
+// as the POC recorded them.
 
 /// Compares a snapshot of `view` with Fixtures/poc-<name>.png, but for the discs `ignoring`
-/// centers (view points) on what the POC never drew; on a difference, writes the snapshot to
-/// build/parity-<name>.png.
-@MainActor func expectMatchesPOC(_ view: NSView, _ name: String, ignoring discs: [CGPoint] = [],
+/// centers and the lines `over` (view points) on what the POC never drew; on a difference, writes
+/// the snapshot to build/parity-<name>.png.
+@MainActor func expectMatchesPOC(_ view: NSView, _ name: String, ignoring discs: [CGPoint] = [], over lines: [CGRect] = [],
                                  file: StaticString = #fileID, line: UInt = #line) throws {
     (view as? CanvasView)?.zoomIndicator.isHidden = true
     let rep = snapshot(view)
@@ -50,7 +53,8 @@ import TestKit
     // A resize handle's disc, 4 view points, its stroke and its anti-aliasing, at the snapshot's 2×.
     let scale = CGFloat(rep.pixelsWide) / view.bounds.width, reach = 7 * scale
     func ignored(_ x: Int, _ y: Int) -> Bool {
-        discs.contains { hypot(CGFloat(x) + 0.5 - $0.x * scale, CGFloat(y) + 0.5 - $0.y * scale) <= reach }
+        let at = CGPoint(x: (CGFloat(x) + 0.5) / scale, y: (CGFloat(y) + 0.5) / scale)
+        return discs.contains { hypot(at.x - $0.x, at.y - $0.y) * scale <= reach } || lines.contains { $0.contains(at) }
     }
     // Byte-identical buffers are the usual case, and quick to check. (A PNG loads unpremultiplied,
     // which only matters for pixels that aren't opaque, and the canvas has none.)
@@ -99,7 +103,9 @@ let pocWelcomeTexts = [
         let paper = editor.camera.toView(try require(editor.shapeContext.frame(of: notes[1])))
         let handles = [paper.minX, paper.midX, paper.maxX].flatMap { x in [paper.minY, paper.midY, paper.maxY].map { CGPoint(x: x, y: $0) } }
             .filter { $0 != CGPoint(x: paper.midX, y: paper.midY) }
-        try expectMatchesPOC(canvas, "zoomed", ignoring: handles)
+        // And the line that adds a value to it (above).
+        let next = try require(editor.formulaPlaces(of: try require(editor.document[notes[1]])).first { $0.content == .new }, "a note can be given a value")
+        try expectMatchesPOC(canvas, "zoomed", ignoring: handles, over: [next.rect, next.rule].compactMap { $0.map { editor.camera.toView($0.insetBy(dx: 0, dy: -1)) } })
     },
     // Target outlines, binding hints, handles and halos, reached with the same NSEvents as in the POC.
     test("arrow interactions render identically mid-gesture: outlines, hints, handles and halos") {

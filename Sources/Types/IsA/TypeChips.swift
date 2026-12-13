@@ -80,6 +80,15 @@ extension TypeChips {
         return AdornmentTint(NSColor(look.swatch.solid.light), ink: NSColor(look.swatch.ink.light), style: .light)
     }
 
+    /// The chip that says what the shape's color formula gave it: the color, and the type whose chip it stands on. Nil where none does, and
+    /// where the shape's own formula gives it (that is said after its title).
+    @MainActor
+    static func coloredChip(of shape: AnyShapeRecord, among links: [TypeLink], in context: AdornmentContext) -> (given: ColorDots.Given, chip: ShapeID)? {
+        guard let book = context.service(FieldBook.self), let editor = book.editor, let given = ColorDots.given(to: shape.id, in: editor),
+              let chip = ColorDots.chip(for: given, among: links, in: book) else { return nil }
+        return (given, chip)
+    }
+
     /// The chip for one type a shape is.
     @MainActor
     static func label(for link: TypeLink, in types: TypeIndex) -> AdornmentLabel {
@@ -108,8 +117,15 @@ func registerTypeChips(into registrar: inout PluginRegistrar) {
             let book = relationships != nil ? context.service(FieldBook.self) : nil
             // The first relationship type of an arrow is its pill, in the lead of its label (`RelationshipPill`), not a chip.
             let leads = relationships.flatMap { _ in RelationshipPill.link(of: shape, in: context) }?.shape
+            // The chip of the type whose formula gives the shape its color says it, a dot of it after the type's name.
+            let colored = links.count > 0 ? TypeChips.coloredChip(of: shape, among: links, in: context) : nil
             return links.filter { $0.shape != leads }.map { link in
-                let label = TypeChips.label(for: link, in: types)
+                var label = TypeChips.label(for: link, in: types)
+                if let colored, colored.chip == link.shape {
+                    let dot = ColorDots.dot(of: shape.id, given: colored.given)
+                    label = label.noted(AdornmentLabel.dotNote, part: dot.part, spoken: dot.spoken)
+                        .spoken("\(TypesStyle.menuName(types.name(of: link))), \(ColorDots.spoken(colored.given))")
+                }
                 guard let relationships, relationships.graph.isRelationshipType(link.shape) else { return label }
                 let counted = label.counted(book.flatMap { TypeChips.fieldCount(of: link.shape, in: $0) })
                 return isWrong ? counted.wrong() : counted

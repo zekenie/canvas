@@ -146,6 +146,9 @@ extension FieldFormView: NSTextViewDelegate {
         // A pill goes to its note; the blank line lists the notes it may name.
         case .note(let target?): return editor.mentions?.follow(target) ?? ()
         case .note: return startNotePicking(at: stop)
+        case .newValue: return addTypedValue(at: stop)
+        case .formula where cell.isEditable: if !finishFormula(in: cell) { return }
+        case .formula: return useFormula(at: cell)
         default: break
         }
         if sheet.layout == .rows && held.list == nil {
@@ -204,14 +207,15 @@ extension FieldFormView: NSTextViewDelegate {
         focus(stop)
         if held.disclosure != nil { return toggleNode(held) }
         switch cell.control {
-        case .text, .oneOf, .json: break
+        case .text, .oneOf, .json, .newValue: break
+        case .formula: if !cell.isEditable { useFormula(at: cell) }
         case .yesNo: toggleBox(cell, line: held)
         case .choice: showChoices(cell, line: held, stop: stop)
         case .more: open(cell, from: stop)
         case .check: toggleCheck(cell)
         case .clear: clearChecks(cell)
         case .note: startNotePicking(at: stop)
-        case .label: break
+        case .label, .problem: break
         }
     }
 

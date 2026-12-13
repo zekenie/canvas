@@ -102,6 +102,10 @@ public protocol EditorService: AnyObject {
     /// what the rehearsal decides of the shapes it doesn't write is what the source would. Read the source, never keep
     /// it past what it is read for; nothing is written. By default nothing.
     func rehearsalDidBegin(from source: CanvasEditor, in editor: CanvasEditor)
+    /// Escape was pressed (`editor.cancel()`), before the session or the tool is asked: a service that shows something only while
+    /// the pointer rests (a light the rest of a pointer brought) lets it go and answers true, which uses the key up; any other
+    /// answers false, which is the default, and Escape goes on to the session, the tool and what the selection goes out of.
+    func cancelWasPressed(in editor: CanvasEditor) -> Bool
 }
 
 extension EditorService {
@@ -120,4 +124,5 @@ extension EditorService {
     public func viewValuesDidChange(in editor: CanvasEditor) {}
     public func shapesDidChangeLayout(_ ids: Set<ShapeID>, in editor: CanvasEditor) {}
     public func rehearsalDidBegin(from source: CanvasEditor, in editor: CanvasEditor) {}
+    public func cancelWasPressed(in editor: CanvasEditor) -> Bool { false }
 }

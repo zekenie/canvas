@@ -46,7 +46,7 @@ extension AdornmentLabel {
 
     /// The attributes its text is set in, in the row.
     @MainActor private var attributes: [NSAttributedString.Key: Any] {
-        guard case .text(let string, _, _, _, _) = AdornmentStyle.face(of: self, in: .aboveTopLeft), string.length > 0 else { return AdornmentStyle.rowText }
+        guard case .text(let string, _, _, _, _, _) = AdornmentStyle.face(of: self, in: .aboveTopLeft), string.length > 0 else { return AdornmentStyle.rowText }
         return string.attributes(at: 0, effectiveRange: nil)
     }
 
@@ -79,8 +79,8 @@ extension AdornmentLabel {
     @MainActor public func drawChip(width: CGFloat, at origin: CGPoint, scale: CGFloat, in cg: CGContext) {
         let blank = AdornmentLabel(" ", systemImage: systemImage)
         let label = tint.map { blank.tinted($0) } ?? blank
-        guard case .text(_, let size, let symbol, _, _) = AdornmentStyle.face(of: label, in: .aboveTopLeft) else { return }
-        let face = AdornmentStyle.Face.text(NSAttributedString(), size: size, symbol: symbol, count: nil, width: width)
+        guard case .text(_, let size, let symbol, _, _, _) = AdornmentStyle.face(of: label, in: .aboveTopLeft) else { return }
+        let face = AdornmentStyle.Face.text(NSAttributedString(), size: size, symbol: symbol, count: nil, width: width, parts: nil)
         let frame = CGRect(x: 0, y: 0, width: width, height: AdornmentLayout.rowHeight)
         AdornmentStyle.draw(label, in: .aboveTopLeft, face: face, in: frame, from: origin, scale: scale, look: .normal, in: cg)
     }

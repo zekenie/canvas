@@ -9,6 +9,7 @@ import ContextMenus
 import DetailPanel
 import Frames
 import Keyboard
+import LanguageRules
 import Mentions
 import Selection
 import SlashCommands
@@ -26,7 +27,7 @@ import Types
 /// read-only shapes (a locked frame, without Locking).
 @MainActor func framePlugins(_ refusals: RefusalLog = RefusalLog()) -> [any CanvasPlugin] {
     [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), FixturesPlugin(), FramesPlugin(), ColorsPlugin(), ConstraintsPlugin(), DetailPanelPlugin(), ContextMenusPlugin(),
-     SlashCommandsPlugin(), TableOfContentsPlugin(), AdornmentsPlugin(), PortsPlugin(), TitlesPlugin(), MentionsPlugin(), TransformPlugin(), TypesPlugin(),
+     SlashCommandsPlugin(), TableOfContentsPlugin(), AdornmentsPlugin(), PortsPlugin(), TitlesPlugin(), MentionsPlugin(), TransformPlugin(), TypesPlugin(), LanguageRulesPlugin(),
      FreezingPlugin(log: refusals)]
 }
 

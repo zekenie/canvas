@@ -34,6 +34,9 @@ final class RowField: EditingTextView {
     /// The field has the keyboard, or lost it.
     var onFocus: (() -> Void)?
     var onBlur: (() -> Void)?
+    /// `=` typed where it would be the first character of the value: the row hands over to the field that writes a formula. True where
+    /// it was taken.
+    var onEquals: (() -> Bool)?
     /// The list of notes a relation row's field finds in while it is typed in, and its window: the keys are the list's first.
     var picking: (picker: any NotePicking, window: CaretListWindow)?
 
@@ -165,6 +168,13 @@ final class RowField: EditingTextView {
     }
 
     // MARK: Keys
+
+    /// A `=` typed first, or over all the text, is a formula's start (`onEquals`): it is not a character of the value.
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        let range = selectedRange(), length = textStorage?.length ?? 0
+        if (string as? String) == "=", range.location == 0, range.length == 0 || range.length == length, onEquals?() == true { return }
+        super.insertText(string, replacementRange: replacementRange)
+    }
 
     /// The keys of the table: Tab and ⇧Tab, ↑ and ↓, Return and Escape are the rows'. Everything else is a text
     /// view's.

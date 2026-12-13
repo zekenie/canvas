@@ -624,10 +624,10 @@ struct NotePill: Hashable, Sendable {
         expectEqual(menu.outline.last, "Delete")
         expectEqual(editor.selectedShapeIDs, [subboard])
         expect(canvas.menu(for: window.mouse(.leftMouseDown, at: card, modifiers: .control, time: 4)) != nil)
-        // An arrow's menu is its heads', the clipboard's (nothing to paste yet), Lock, its colors and Delete: Arrange
-        // leaves out what's painted by anchor.
+        // An arrow's menu is its heads', the line that gives it a value, the clipboard's (nothing to paste yet), Lock, its colors and
+        // Delete: Arrange leaves out what's painted by anchor.
         expectEqual(try require(canvas.menu(for: window.mouse(.rightMouseDown, at: arrow, time: 5))).outline,
-                    ["Toggle Start Arrowhead", "Toggle End Arrowhead", "—", "Cut", "Copy", "Duplicate", "—", "Lock", "Color ▸", "  Gray", "  Red", "  Orange", "  Yellow", "  Green", "  Teal", "  Blue", "  Indigo", "  Purple", "  Pink", "  —", "  ✓ None", "  —", "  Edit Colors…", "—", "Delete"])
+                    ["Toggle Start Arrowhead", "Toggle End Arrowhead", "Add Value", "—", "Cut", "Copy", "Duplicate", "—", "Lock", "Color ▸", "  Gray", "  Red", "  Orange", "  Yellow", "  Green", "  Teal", "  Blue", "  Indigo", "  Purple", "  Pink", "  —", "  ✓ None", "  —", "  Formula…", "  —", "  Edit Colors…", "—", "Delete"])
         // Asked with some other event (the accessibility Show Menu action), there's no click: the selection's menu.
         let key = try require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 5, windowNumber: window.windowNumber,
                                                context: nil, characters: "m", charactersIgnoringModifiers: "m", isARepeat: false, keyCode: 46))

@@ -522,7 +522,9 @@ public final class TypeIndex {
         // A type given another color has it written in its schema too (its `$color`): that alone is a color
         // change, which moves no revision (`TypeColorDirective`); so is a type told whether its shapes fill (its
         // `$autofill`), which nothing keeps but its entry.
-        let sameSchema = kept.map { registry.heldDirectives.sameButHeld($0.schema, schema.text) } ?? false
+        // The names a type's formulas hold and a formula left half written are held aside from what the model is shown, and are
+        // read through the chain, a field's formula with them: a change to them moves it.
+        let sameSchema = kept.map { registry.heldDirectives.sameButHeld($0.schema, schema.text) && !TypeFormulaBook.heldDiffers($0.schema, schema.text) } ?? false
         let same = sameSchema && kept?.name == name
         if var kept, same, kept.isRelationship == mark {
             guard kept.color != color || kept.schema != schema.text || kept.autofill != autofill else { return }
@@ -543,7 +545,7 @@ public final class TypeIndex {
         if sameSchema, let kept, kept.schema != schema.text { heard.held.insert(record.id) }
         if kept?.autofill != autofill { heard.autofills = true }
         if kept == nil || kept?.name != name || kept?.color != color { heard.renamed.insert(record.id) }
-        if kept?.color != color { recolor(record.id, heard: &heard) }
+        if kept?.color != color || kept.map({ TypeFormulaBook.colorFormulaDiffers($0.schema, schema.text) }) == true { recolor(record.id, heard: &heard) }
         if let name { lastNames[record.id] = name }
         if !sameSchema { chainRevision &+= 1 }
         if (kept?.isRelationship ?? false) != mark { heard.marks.insert(record.id) }

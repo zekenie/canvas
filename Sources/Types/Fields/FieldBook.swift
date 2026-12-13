@@ -11,7 +11,7 @@ import Topology
 /// edit costs the lists asked after it, not all of them.
 @MainActor
 public final class FieldBook {
-    private weak var editor: CanvasEditor?
+    weak var editor: CanvasEditor?
     private var book: ChainBook?
     private var kept: [[ShapeID]: Resolved] = [:]
     private var keptTitleSources: [[ShapeID]: TitleSource?] = [:]
@@ -21,7 +21,11 @@ public final class FieldBook {
     private var readLevels: [ShapeID: (text: String, level: ChainLevel)] = [:]
     /// The file's types' members, kept until the chain moves (`fileFields`).
     var fileFieldsKept: (stamp: Int, revision: Int, fields: FileFields)?
+    /// The file's types as values, kept until the chain moves (`typesAsValues`).
+    private var typesKept: (stamp: Int, types: TypesAsValues)?
     var editorForFileFields: CanvasEditor? { scope == nil ? editor : nil }
+    /// Whether this book reads the file as a transaction or a run has it, which holds no answers of formulas.
+    var isReading: Bool { scope != nil }
     /// What a book over a reading reads types through, and the editor's book it shares levels with; nil
     /// for the editor's own.
     private let scope: (types: ReadingTypes, shared: FieldBook)?
@@ -78,6 +82,17 @@ public final class FieldBook {
         return resolved
     }
 
+    /// The file's types as they are now, for a list of them to be resolved off the main actor: read once, and again only once a type
+    /// changed.
+    func typesAsValues() -> TypesAsValues {
+        guard let index = editor?.types else { return TypesAsValues() }
+        if let typesKept, typesKept.stamp == index.chainRevision { return typesKept.types }
+        let book = ChainBook(index: index)
+        let types = TypesAsValues(nodes: Dictionary(index.types.compactMap { id in book.node(id).map { (id, $0) } }, uniquingKeysWith: { first, _ in first }))
+        typesKept = (index.chainRevision, types)
+        return types
+    }
+
     /// The same for a record: its `is` list; a type's own note asks `fields(types: [itsID])`.
     public func fields(of record: AnyShapeRecord) -> Resolved {
         fields(types: record[IsAProperty.self]?.map(\.shape) ?? [])
@@ -100,10 +115,11 @@ public final class FieldBook {
     }
 
     /// The field the record's title was copied from: its title is that field's value as shown. Nil for a title
-    /// set by hand, for a type's own note and for a note whose types title from nothing. `title` is the note's
-    /// title as the pill has it (folded).
+    /// set by hand, for a type's own note, for a note whose types title from nothing and for one titled by a
+    /// formula of more than one field's name, which no row says. `title` is the note's title as the pill has it
+    /// (folded).
     public func fieldTitled(_ record: AnyShapeRecord, title: String) -> TitleSource? {
-        guard let source = titleSource(of: record),
+        guard let source = titleSource(of: record), source.bare != nil,
               FieldTitling.shown(record[FieldValuesProperty.self] ?? FieldValues(), source) == title else { return nil }
         return source
     }
@@ -173,6 +189,11 @@ public final class FieldBook {
     public func item(of field: Resolved.Field) -> Resolved.Field? {
         guard let items = field.field.schema["items"], items.isObject else { return nil }
         return inner(ChainField(name: "", schema: items, holdsItself: field.field.holdsItself), of: field)
+    }
+
+    /// The file's types whose own schema colors their shapes by a formula: what a change to the file's colors says again.
+    func colorFormulaTypes() -> Set<ShapeID> {
+        (editor?.types?.types ?? []).filter { level(of: $0)?.directiveFormulas[TypeColorDirective.key] != nil }
     }
 
     /// The level the file's type `id` is read as, as the chain reads it: the schema read once by its text,

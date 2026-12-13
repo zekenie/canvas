@@ -195,6 +195,39 @@ final class RuleResizer: ResizeAdjuster {
             }
         }
     },
+    test("what is drawn for the shape over its side takes its press before the side does, and shows no disc under it; a part of that, up to the disc beside it") {
+        // A tab on the box's top side, its title from 110 to 160 and a value on to `end`, 18 tall.
+        @MainActor func tabbed(to end: CGFloat) throws -> (EditorHarness, ShapeID) {
+            try resizeHarness([Contributor(id: "tab") { r in
+                r.decorationHits(withParts: { editor, point, include in
+                    for record in editor.paintOrder().reversed() where include(record) {
+                        guard let box = record.box, CGRect(x: box.minX + 10, y: box.minY - 9, width: end - 110, height: 18).contains(point) else { continue }
+                        return DecorationHit(shape: record.id, part: point.x < box.minX + 60 ? nil : "value")
+                    }
+                    return nil
+                })
+            }])
+        }
+        var (h, box) = try tabbed(to: 230)                      // over the top side's middle, 200
+        for x: CGFloat in [113, 130, 180, 200, 228] {              // past the corner's reach
+            expectEqual(h.editor.handle(atViewPoint: CGPoint(x: x, y: 100)), nil, "\(x) along the top, the tab's")
+        }
+        expectEqual(h.editor.handle(atViewPoint: CGPoint(x: 250, y: 100)), AnyHashable(ResizeHandle.top), "past its end, the side's")
+        expectEqual(h.editor.handle(atViewPoint: CGPoint(x: 100, y: 100)), AnyHashable(ResizeHandle.topLeft), "the corner's")
+        expectEqual(h.editor.handle(atViewPoint: CGPoint(x: 200, y: 200)), AnyHashable(ResizeHandle.bottom), "the other sides are as they were")
+        h.press(at: CGPoint(x: 130, y: 100))
+        h.drag(to: CGPoint(x: 150, y: 130))
+        h.release()
+        expectEqual(h.frame(of: box), resizeFrame.offsetBy(dx: 20, dy: 30), "selected, it is moved by its tab")
+
+        (h, box) = try tabbed(to: 194)                          // ending 6 short of the middle
+        let disc = AnyHashable(ResizeHandle.top)
+        expectEqual(h.editor.handle(atViewPoint: CGPoint(x: 200, y: 100)), disc, "its disc shows")
+        expectEqual(h.editor.handle(atViewPoint: CGPoint(x: 190, y: 100)), nil, "within the disc's reach, the value is pressed")
+        expectEqual(h.editor.handle(atViewPoint: CGPoint(x: 196.5, y: 100)), disc, "on the disc, the handle")
+        (h, box) = try tabbed(to: 156)                          // the title alone
+        expectEqual(h.editor.handle(atViewPoint: CGPoint(x: 110, y: 100)), AnyHashable(ResizeHandle.topLeft), "a title gives a handle all its reach")
+    },
     test("a side is pressed anywhere along it, from 6 points inside its edge to 6 past the outline drawn off it, the corners' handles first") {
         let (h, box) = try resizeHarness()
         h.editor.outlineStandoff = Style.outlineStandoff                          // 4, as the app draws it

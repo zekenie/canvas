@@ -75,6 +75,16 @@ enum QueryPrompt {
         #":edge-to("Auth", note-link)"#, #"[title="…" i]"#, #":contains("X")"#, ":selected",
     ]
 
+    /// Every `canvas calculate` command the prompt writes, each verbatim in `system`: what `--ask` says of a question for a number. Their
+    /// types are none of the story's or the evaluation's, whose questions are not answered by the prompt.
+    static let calculations: [String] = [
+        #"canvas calculate 'avg({:is-a("Ticket")}.hours)'"#, #"canvas calculate 'sum({:is-a("Ticket")[fieldValues.state="open"]}.hours)'"#,
+        #"canvas calculate '"Ann"' 'sum(tickets.hours)'"#, #"canvas calculate ':is-a("Person")' 'count(tickets)'"#,
+        #"canvas calculate ':is-a("Crate")' 'limit - sum(inside.weight)'"#, #"canvas calculate '"Ann"' 'sum(tickets[state = "open"].hours)'"#,
+        #"canvas calculate '"Crate 4"' 'count(inside[not packed])'"#, #"canvas calculate '"Ann"' 'sum(tickets.hours) / sum({:is-a("Ticket")}.hours)'"#,
+        #"canvas calculate 'avg({:is-a("Person")}.(count(tickets)))'"#,
+    ]
+
     /// Every query-like example the prompt writes that's refused on the story file, each verbatim in
     /// `system`, with the reason it's refused there: its made-up attributes (`[rank>3]`: no shipped
     /// kind has rank, status, tags or due), its placeholders (`:edge-to(ANCHOR)` and `:not(S)`, read
@@ -107,6 +117,8 @@ enum QueryPrompt {
         (#"table:edge-to("customers", foreign-key)"#, .unknownTitle), (#":edge-from("orders", foreign-key)"#, .unknownTitle),
         (#":edge-to("refunds", writes)"#, .unknownTitle), (#"arrow[channel=writes]:ends-at("refunds")"#, .unknownTitle), (#"table:edge-from("orders API", reads)"#, .unknownTitle),
         (#":edge-to("billing API", calls)"#, .unknownTitle), (#""shop" table"#, .unknownTitle),
+        // Worked-out values: the story has no Customer.
+        (#"sticky-note:is-a("Customer")[fieldValues.averageOrder>50]"#, .unknownTitle),
         // Combining.
         (":not(S)", .unknownKind), (":is(S1, S2)", .unknownKind),
         // Rules: the words not to invent.

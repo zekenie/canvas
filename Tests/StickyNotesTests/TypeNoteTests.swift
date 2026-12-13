@@ -147,7 +147,7 @@ private func isFieldTinted(_ pixel: [Int]) -> Bool { pixel[2] >= 128 && pixel[0]
             let key = b.editor.camera.toView(try b.line(of: "key", on: id))
             expect(isFieldTinted(pixel(drawn, at: CGPoint(x: key.minX + 1, y: key.minY + 1), scale: scale)), "at \(scale)×, zoom \(zoom): drawn")
             expect(b.editor.beginEditing(id))
-            let edited = renderBitmap(b.editor, size: size, scale: scale, editing: try require(b.editor.makeEditingView()))
+            let edited = renderBitmap(b.editor, size: size, scale: scale, editing: withoutAddLine(try require(b.editor.makeEditingView())))
             let difference = largestDifference(drawn, edited, in: inView, excluding: [], scale: scale)
             expect(difference <= antiAliasing, "at \(scale)×, zoom \(zoom): a pixel differs by \(difference)")
             b.editor.endEditing()

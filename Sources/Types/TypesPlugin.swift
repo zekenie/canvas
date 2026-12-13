@@ -1,5 +1,6 @@
 import AppKit
 import Canvas
+import Colors
 import DetailPanel
 import ProseMaps
 import Selection
@@ -30,6 +31,8 @@ public struct TypesPlugin: ListedPlugin {
         // holds for their fields.
         registrar.declare(IsAProperty.self)
         registrar.declare(FieldValuesProperty.self)
+        // The order of the ones no type of it names.
+        registrar.declare(FieldOrderProperty.self)
         // Whether a shape of a type fills its fields from its words (`FieldFill`), and on a type, whether its shapes do.
         registrar.declare(AutofillProperty.self)
         // A type that says what an arrow between two notes holds (the mark), and an arrow's rule for the end
@@ -73,6 +76,10 @@ public struct TypesPlugin: ListedPlugin {
                               openCard: { [weak editor] id in editor?.openRelationshipCard(for: id) ?? false },
                               openDefinition: { [weak editor] id in editor?.definitionCards?.open(id, enteredByKey: true) ?? false })
         }
+        // Which shapes go by each name of their own; and how the numbers of a field are written, by the biggest of them: before
+        // the rows, which ask it.
+        registrar.service { OwnNames(editor: $0) }
+        registrar.service { FieldNumbers(editor: $0) }
         // What a shape's rows are made of and the room they take, announced as a type changes: last, so it
         // hears each commit after the index, the field book and the sync.
         registrar.service { RowBook(editor: $0) }
@@ -213,8 +220,10 @@ public struct TypeValidationPlugin: ListedPlugin {
                 }
             }
         }
-        // A type's own warnings, not the notes' of either: a type it refers to that is gone, and a `$title` that
-        // titles nothing (only the type that wrote it: an Employee inheriting Person's says nothing).
+        // A type's own warnings, not the notes' of either: a type it refers to that is gone, a `$title` that
+        // titles nothing (only the type that wrote it: an Employee inheriting Person's says nothing), and a field
+        // whose formula it can't have, or that it writes again without the one a type it builds on gives it, and a color its
+        // formula names that the file has not.
         // Without an editor (a run's check) it says the same over the reading; the types a run's writes reach are named
         // by the rule above (a type that refers to one written, or builds on one).
         registrar.forShapes(holding: TypeSchemaProperty.self) { typeKinds in
@@ -225,9 +234,10 @@ public struct TypeValidationPlugin: ListedPlugin {
                     return checks.typeWarnings(of: shape, reading: reading).map { ValidationIssue.warning($0, field: "schema") }
                 }
                 var issues = checks.goneReferences(of: shape.id).map { ValidationIssue.warning(FieldCheckWords.refersToGone($0), field: "schema") }
-                if let book = context.service(FieldBook.self),
-                   let problem = TitleSource.problem(book.fields(types: [shape.id]), writtenBy: shape.id) {
-                    issues.append(.warning(FieldCheckWords.title(problem), field: "schema"))
+                if let book = context.service(FieldBook.self) {
+                    let fields = book.fields(types: [shape.id])
+                    if let problem = TitleSource.problem(fields, writtenBy: shape.id) { issues.append(.warning(FieldCheckWords.title(problem), field: "schema")) }
+                    issues += FormulaIssues.warnings(of: shape.id, in: fields, book: book, colors: context.service(ColorBook.self)).map { ValidationIssue.warning($0, field: "schema") }
                 }
                 return issues
             }

@@ -107,7 +107,7 @@ private let stickyNoteSchema = #"""
       "type" : "string"
     },
     "types.field-values" : {
-      "description" : "The values of the fields of the shape's types, by field name.",
+      "description" : "The shape's values, by name.",
       "type" : "object"
     },
     "types.type-link" : {
@@ -136,10 +136,42 @@ private let stickyNoteSchema = #"""
       "type" : "string",
       "x-canvas-owner" : "colors"
     },
+    "fieldOrder" : {
+      "description" : "The order of the values no type of the shape names, by name. One it leaves out comes after these, by name.",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array",
+      "x-canvas-owner" : "types",
+      "x-canvas-unlisted" : true
+    },
     "fieldValues" : {
       "$ref" : "#/$defs/types.field-values",
-      "description" : "The values of the fields of the shape's types, by field name, as JSON. A value that is empty is not kept.",
+      "description" : "The shape's values, by name, as JSON: its types' fields' by the field's name, and any others. One that is empty is not kept.",
       "x-canvas-owner" : "types"
+    },
+    "formulas" : {
+      "additionalProperties" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "draft" : {
+            "type" : "string"
+          },
+          "formula" : {
+            "type" : "string"
+          },
+          "names" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      },
+      "description" : "What works out the shape's own values, by name.",
+      "type" : "object",
+      "x-canvas-owner" : "formulas"
     },
     "frame" : {
       "$ref" : "#/$defs/core.rect"

@@ -74,6 +74,7 @@ Called Frame, placed by the Frame tool
 |---|---|
 | `color` | text (a color's name or #RRGGBB) |
 | `fieldValues` | JSON {…} |
+| `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
 | `is` | JSON [text] (<Title> of a type or shape) |
 | `locked` | true\|false |
 | `private` | true\|false |
@@ -115,10 +116,12 @@ Called Sticky note, placed by the Note tool
 | `autofill` | true\|false |
 | `color` | text (a color's name or #RRGGBB) |
 | `fieldValues` | JSON {…} |
+| `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
 | `is` | JSON [text] (<Title> of a type or shape) |
 | `locked` | true\|false |
 | `private` | true\|false |
 | `relationship` | true\|false |
+| `rules` | JSON {…} (what must be true of a type's shapes, and the formula that checks it) |
 | `schema` | text |
 | `text` | text (@[Title] mentions) |
 
@@ -145,6 +148,7 @@ Called Subboard, placed by the Subboard tool
 | `color` | text (a color's name or #RRGGBB) |
 | `description` | text (@[Title] mentions) |
 | `fieldValues` | JSON {…} |
+| `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
 | `is` | JSON [text] (<Title> of a type or shape) |
 | `locked` | true\|false |
 | `private` | true\|false |
@@ -192,6 +196,7 @@ Not drawn on its own: it joins two shapes: write edge "A" -> "B".
 | `endArrowhead` | true\|false |
 | `endRule` | JSON {needed, onlyOne} |
 | `fieldValues` | JSON {…} |
+| `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
 | `is` | JSON [text] (<Title> of a type or shape) |
 | `labelPosition` | number 0…1 |
 | `locked` | true\|false |

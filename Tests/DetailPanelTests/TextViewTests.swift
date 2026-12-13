@@ -119,6 +119,27 @@ extension PanelWindow {
 }
 
 @MainActor let textViewTests = Suite("Text boxes", [
+    test("text changed from outside leaves the caret where it was in the text: what changed before it moves it along, what changed after it doesn't") {
+        let editor = try gadgetEditor([CodeBoxesPlugin()], scheduler: TaskScheduler())
+        let panel = PanelWindow(editor)
+        var gadget = Gadget(gadgetFrame)
+        gadget.remark = "one two three"
+        let id = try panel.showCode(gadget)
+        let code = try require(panel.code)
+        panel.focus(code)
+        @MainActor func caret(at place: Int, after remark: String) -> Int {
+            code.setSelectedRange(NSRange(location: place, length: 0))
+            editor.transact { $0.update(id, as: Gadget.self) { $0.props.remark = remark } }
+            panel.window.spin { code.string == remark }
+            return code.selectedRange().location
+        }
+        expectEqual(caret(at: 7, after: "zero one two three"), 12, "put in before it")
+        expectEqual(caret(at: 12, after: "zero one two"), 12, "taken out after it")
+        expectEqual(caret(at: 4, after: "zero one two 🍒"), 4)
+        expectEqual(caret(at: 15, after: "one two 🍒"), 10, "at the end, past two letters of one sign")
+        expectEqual(caret(at: 5, after: "one 🍒"), 4, "in what went")
+        expectEqual(caret(at: 6, after: ""), 0)
+    },
     test("a code editor types exactly what's keyed: monospaced, no substitutions; ⌥Tab is two spaces, Return keeps the indentation") {
         let editor = try gadgetEditor([CodeBoxesPlugin()], scheduler: TaskScheduler())
         let panel = PanelWindow(editor)

@@ -25,8 +25,9 @@ extension Budget {
     /// at once, the few that can be either read: some 5 ms (the sync beside it costs next to nothing).
     static let typeIndex10k = 10.0
     /// What renaming a type that 1,000 notes are instances of adds to the commit, over renaming one
-    /// that none are: the instances' chips made again (a set of ids forgotten, one redraw).
-    static let renameType = 1.0
+    /// that none are: the instances' chips made again (a set of ids forgotten, one redraw), and what of the formula engine's first
+    /// millisecond the new name takes (a formula may read a type by its title): 0.33 ms before formulas and 1.06 with them.
+    static let renameType = 1.5
     /// What a frame of 1,000 instances in view at 40%, with their chips, costs after a drag of all of them over the
     /// same frame still: the chips are laid out where the shapes are, never made again for a move (the thread's CPU;
     /// release, 0.5 ms more, against 6.7 when a move made each shape's chips again).
@@ -93,7 +94,7 @@ extension Budget {
     var schema = FieldFixtures.wide(6).schema
     if let field {
         // `$title` beside the fields, in the root's `properties`.
-        schema = schema.replacingOccurrences(of: "\"f6\": { \"type\": \"string\" }", with: "\"f6\": { \"type\": \"string\" }, \"$title\": { \"x-canvas-from\": \"\(field)\" }")
+        schema = schema.replacingOccurrences(of: "\"f6\": { \"type\": \"string\" }", with: "\"f6\": { \"type\": \"string\" }, \"$title\": { \"x-canvas-formula\": \"\(field)\" }")
     }
     note[TypeSchemaProperty.self] = SchemaText(schema)
     note[TitleProperty.self] = "Person"
@@ -380,8 +381,9 @@ extension Budget {
                 write(first, text(11, prefix: "f", extra: group, note: note))
             }, onThread: true) { ask() }
             #if DEBUG
-            let made = book.resolutionsMade
             write(first, text(11, prefix: "f", extra: group, note: note + 1))
+            // What hears the edit may ask for lists of its own (the names formulas read): only what is asked after it is counted.
+            let made = book.resolutionsMade
             ask()
             expectEqual(book.resolutionsMade - made, lists.count, "one resolution for each distinct list after an edit")
             ask()

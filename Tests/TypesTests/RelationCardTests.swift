@@ -4,10 +4,13 @@ import CanvasRPC
 import CanvasTesting
 @_spi(Host) import CanvasUI
 import CoreGraphics
+import Formulas
 import Foundation
 import Mentions
+import Queries
 import Selection
 import TestKit
+import Titles
 import Types
 
 // The card a relation row holding a relationship opens: a line for each relationship in the row (the note at the other end,
@@ -256,5 +259,61 @@ final class RowCardRig {
         r.editor.removeTypeLink(r.s.feature, from: r.s.note)
         r.advance()
         expect(r.cards.openTarget == nil, "the note is not a Feature any more: no row")
+    },
+    test("an = in a cell of an arrow's line begins a formula of the arrow's own in the cell: it says its answer once it is left, and one that doesn't read stays to be seen") {
+        let schema = #"{"type": "object", "properties": {"share": {"type": "number"}, "half": {"type": "number"}}}"#
+        let r = try RowCardRig(fields: schema, more: [QueriesPlugin(), TitleQueriesPlugin(), TypeQueriesPlugin(), FormulasPlugin(), TypeFormulasPlugin()])
+        defer { r.close() }
+        let arrow = r.s.relate(r.s.note, r.s.layerNote)
+        r.editor.fieldWriter?.set(8, at: FieldPath(field: "share"), of: arrow)
+        @MainActor func landed() {
+            r.advance()
+            spinRunLoop(until: { r.s.harness.scheduler.advance(by: .milliseconds(200)); return r.editor.formulas?.isBusy != true }, timeout: 5)
+        }
+        landed()
+        expect(try r.open())
+        let form = try require(r.form)
+        form.focus(r.stop(0, 2))
+        r.window.type("=")
+        expectEqual(form.sheet.lines[0].cells[2].control, .formula(FormulaSay.Line(text: "", isOwn: true)))
+        expectEqual(form.focus, r.stop(0, 2))
+        r.window.type("share / 2")
+        expectEqual(r.editor.fieldWriter?.held("half", of: arrow), HeldValue(formula: KeptFormula(FormulaText("share / 2"))))
+        r.window.pressReturn()
+        landed()
+        let cell = form.sheet.lines[0].cells[2]
+        expectEqual(cell.control, .text(.number(integer: false)))
+        expectEqual(cell.say?.answer, .value("4"))
+
+        form.focus(r.stop(0, 2))
+        r.window.type("=")
+        expectEqual(form.cellEditor.string, "share / 2", "the formula it has")
+        r.window.type(" +")
+        r.window.pressReturn()
+        expectEqual(form.focus, r.stop(0, 2))
+        form.focus(r.stop(0, 1))
+        guard case .formula(let line) = form.sheet.lines[0].cells[2].control else { return expect(false, "\(form.sheet.lines[0].cells[2])") }
+        expect(line.isDraft && line.wrong != nil, "a draft is in its cell")
+        r.editor.undo()
+        expect(r.editor.fieldWriter?.held("half", of: arrow) == HeldValue(), "all the card wrote is its one step")
+    },
+    test("what a typed value in a table stands over is before it where the numbers are at the right, and a press there goes back to it") {
+        let schema = #"{"type": "object", "properties": {"share": {"type": "number"}, "half": {"type": "number", "x-canvas-formula": "share / 2"}}}"#
+        let r = try RowCardRig(fields: schema, more: [QueriesPlugin(), TitleQueriesPlugin(), TypeQueriesPlugin(), FormulasPlugin(), TypeFormulasPlugin()])
+        defer { r.close() }
+        let arrow = r.s.relate(r.s.note, r.s.layerNote)
+        r.editor.fieldWriter?.set(8, at: FieldPath(field: "share"), of: arrow)
+        r.editor.fieldWriter?.set(50, at: FieldPath(field: "half"), of: arrow)
+        r.advance()
+        spinRunLoop(until: { r.s.harness.scheduler.advance(by: .milliseconds(200)); return r.editor.formulas?.isBusy != true }, timeout: 5)
+        expect(try r.open())
+        let form = try require(r.form)
+        expectEqual(form.sheet.lines[0].cells[2].say?.covered, "4")
+        let cell = form.rect(of: r.stop(0, 2))
+        form.press(at: CGPoint(x: cell.maxX - 4, y: cell.midY))
+        expectEqual(r.editor.fieldWriter?.held("half", of: arrow).typed, 50, "a press on the value is the value's")
+        let width = NSAttributedString(string: "50", attributes: [.font: try require(form.cellEditor.font)]).size().width
+        form.press(at: CGPoint(x: cell.maxX - width - 11, y: cell.midY))
+        expect(r.editor.fieldWriter?.held("half", of: arrow) == HeldValue())
     },
 ])

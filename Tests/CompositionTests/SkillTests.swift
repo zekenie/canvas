@@ -26,7 +26,10 @@ import Topology
 // lists, in order (an untitled one by its kind in brackets, nothing after the colon for none), or
 // `/* count: N */`; one tagged `query-error` must be refused with the reason its first line names
 // (`/* reason: <reason> */`). A query block leaves the board as it was: the same file, no more
-// edited, and no step to undo. A page's leading comment lines may also say `<!-- setup: take-out-endpoint -->` (`skillSetups`: a state
+// edited, and no step to undo. A block tagged `calculate` is a formula, run as `canvas calculate` runs one (`-`, the block's lines after its
+// comments on standard input): its leading comments may say which shapes (`/* query: "Acme" */`), and what it answers, `/* answer: 48.5 */`
+// for a formula that reads no shape, or `/* answers: "Acme" 48.5, "Globex" 80 */`, each shape's title and its answer; one tagged
+// `calculate-error` must be refused with `/* reason: <reason> */`. A calculate block, like a query, changes nothing. A page's leading comment lines may also say `<!-- setup: take-out-endpoint -->` (`skillSetups`: a state
 // no statement draws, made on its fresh board first). A page whose first line is `<!-- ids: <sample>, <sample> -->` writes ids as a reader
 // sees them in its blocks, ids a block cannot know before the board is drawn (a shape with no title is named by its
 // id): each sample stands for the id of the same row of the last query that answered that many (`SampleIDs`).
@@ -41,6 +44,7 @@ struct SkillExample {
     enum Command: String {
         case draw
         case query
+        case calculate
     }
 
     let file: String
@@ -50,22 +54,47 @@ struct SkillExample {
     let fails: Bool
     let script: String
 
-    /// What its first line says as `name: value`, in a comment (`// name: value` for a script,
-    /// `/* name: value */` for a query); nil when it says nothing by that name.
+    /// What its leading comments say as `name: value` (`// name: value` for a script, `/* name: value */` for a query or a formula); nil
+    /// when none says anything by that name.
     func directive(_ name: String) -> String? {
-        guard let first = script.split(separator: "\n", omittingEmptySubsequences: false).first else { return nil }
-        var said = first.trimmingCharacters(in: .whitespaces)
-        switch command {
-        case .draw:
-            guard said.hasPrefix("//") else { return nil }
-            said = String(said.dropFirst(2))
-        case .query:
-            guard said.hasPrefix("/*"), said.hasSuffix("*/") else { return nil }
-            said = String(said.dropFirst(2).dropLast(2))
+        for line in script.split(separator: "\n", omittingEmptySubsequences: false) {
+            var said = line.trimmingCharacters(in: .whitespaces)
+            switch command {
+            case .draw:
+                guard said.hasPrefix("//") else { return nil }
+                said = String(said.dropFirst(2))
+            case .query, .calculate:
+                guard said.hasPrefix("/*"), said.hasSuffix("*/") else { return nil }
+                said = String(said.dropFirst(2).dropLast(2))
+            }
+            said = said.trimmingCharacters(in: .whitespaces)
+            if said.hasPrefix(name + ":") { return said.dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces) }
         }
-        said = said.trimmingCharacters(in: .whitespaces)
-        guard said.hasPrefix(name + ":") else { return nil }
-        return said.dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces)
+        return nil
+    }
+
+    /// What a formula's block works out: the lines after its comments.
+    var formula: String {
+        var lines = script.split(separator: "\n", omittingEmptySubsequences: false)[...]
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).hasPrefix("/*") { lines = lines.dropFirst() }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The shapes and answers a formula's block says it comes to, by title: `"Acme" 48.5, "Globex" 80`.
+    var answers: [(title: String, answer: JSON)]? {
+        guard let said = directive("answers") else { return nil }
+        var rest = Substring(said), found: [(title: String, answer: JSON)] = []
+        while let quote = rest.firstIndex(of: "\"") {
+            let after = rest.index(after: quote)
+            guard let close = rest[after...].firstIndex(of: "\"") else { return [("?", .null)] }
+            let title = String(rest[after..<close])
+            rest = rest[rest.index(after: close)...].drop { $0 == " " }
+            let end = rest.range(of: ", \"")?.lowerBound ?? rest.endIndex
+            guard let answer = try? JSON(text: String(rest[..<end])) else { return [("?", .null)] }
+            found.append((title, answer))
+            rest = rest[end...].drop { $0 == "," || $0 == " " }
+        }
+        return found
     }
 
     /// The reason a failing one names.
@@ -111,7 +140,7 @@ func skillFiles() throws -> [String] {
     return ["\(skillFolder)/SKILL.md"] + references.map { "\(skillFolder)/reference/\($0)" }
 }
 
-/// A file's ```draw, ```draw-error, ```query and ```query-error blocks, in order.
+/// A file's ```draw, ```query and ```calculate blocks and their -error ones, in order.
 func skillExamples(in path: String) throws -> [SkillExample] {
     let lines = try String(contentsOfFile: path, encoding: .utf8).components(separatedBy: "\n")
     var examples: [SkillExample] = []
@@ -249,6 +278,38 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
     return ((try? JSON(text: result.output))?["rows"]?.arrayValue ?? []).compactMap { $0["id"]?.stringValue }
 }
 
+/// Runs a skill file's formula example on `board`, as `canvas calculate` runs a formula, and holds it to what it says it answers, or the
+/// reason it says it's refused, and to changing nothing.
+@MainActor func runCalculateExample(_ example: SkillExample, on board: BoardDocument, _ server: CommandServer) throws {
+    let file = board.editor.file, edited = board.isDocumentEdited
+    let undo = (board.editor.undoHistory.canUndo, board.editor.undoHistory.undoName, board.editor.undoHistory.canRedo)
+    let which = example.directive("query").map { [$0] } ?? []
+    let result = try canvas(server, ["calculate"] + which + ["-", "--board", "\(board.number)"], input: example.formula)
+    if dumpsExamples { print("== \(example.place)\n\(example.script)\n\(result.output)\(result.error)") }
+    if example.fails {
+        expectEqual(result.status, 1, "\(example.place) should be refused: \(result.output)\(result.error)")
+        expect(example.reason != nil, "\(example.place) says the reason it's refused: /* reason: … */")
+        expectEqual((try? JSON(text: result.error))?["error"]?["reason"]?.stringValue, example.reason, "\(example.place): \(result.error)")
+    } else {
+        expectEqual(result.status, 0, "\(example.place) should answer: \(result.error)")
+        let answer = (try? JSON(text: result.output)) ?? .null
+        switch (example.directive("answer"), example.answers) {
+        case (let said?, nil):
+            expectEqual(answer["answer"], try? JSON(text: said), "\(example.place) answers")
+        case (nil, let said?):
+            let rows = answer["rows"]?.arrayValue ?? []
+            expectEqual(rows.map { $0["title"]?.stringValue }, said.map(\.title), "\(example.place) is worked out for")
+            expectEqual(rows.map { $0["answer"] ?? .null }, said.map(\.answer), "\(example.place) answers")
+        default:
+            expect(false, "\(example.place) says what it answers, on its first line: /* answer: … */ or /* answers: … */")
+        }
+    }
+    expectEqual(board.editor.file, file, "\(example.place) changed nothing")
+    expectEqual(board.isDocumentEdited, edited, "\(example.place) edited nothing")
+    expect(board.editor.undoHistory.canUndo == undo.0 && board.editor.undoHistory.undoName == undo.1 && board.editor.undoHistory.canRedo == undo.2,
+           "\(example.place) made no step to undo")
+}
+
 @MainActor let skillTests = Suite("The canvas skill", [
     test("the skill's room under a table, an enum or an API is the room the kit keeps below them") {
         let skill = try String(contentsOfFile: "\(skillFolder)/SKILL.md", encoding: .utf8)
@@ -289,8 +350,12 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
                 // A page's sample ids stand for the shapes its last query found, wherever the blocks write them.
                 let example = samples.resolved(written)
                 guard example.command == .draw else {
-                    let found = try runQueryExample(example, on: board, server)
-                    samples.found(found, by: written)
+                    if example.command == .calculate {
+                        try runCalculateExample(example, on: board, server)
+                    } else {
+                        let found = try runQueryExample(example, on: board, server)
+                        samples.found(found, by: written)
+                    }
                     continue
                 }
                 let before = board.editor.document
@@ -324,7 +389,7 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         expectEqual((filesOnStory["query-story"] ?? []).map { ($0 as NSString).lastPathComponent }, ["query.md"], "reference/query.md runs on the story")
         expectEqual((filesOnStory["reference-story"] ?? []).map { ($0 as NSString).lastPathComponent }, ["references.md"], "reference/references.md runs on its story")
     },
-    test("SKILL.md's description fits the frontmatter's 1,024 characters, and says both what draws and what reads") {
+    test("SKILL.md's description fits the frontmatter's 1,024 characters, says both what draws and what reads, and names both ways of asking a formula") {
         let skill = try String(contentsOfFile: "\(skillFolder)/SKILL.md", encoding: .utf8)
         let lines = skill.components(separatedBy: "\n")
         expectEqual(lines.first, "---")
@@ -333,6 +398,7 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
             .dropFirst("description: ".count)
         expect(description.count <= 1_024, "\(description.count) characters")
         expect(description.contains("`canvas draw`") && description.contains("`canvas query`"), String(description))
+        expect(description.contains("\"total these\"") && description.contains("\"make the late ones red\""), "both ways of asking a formula: \(description)")
     },
     test("every skill the app carries for agents keeps to the Agent Skills spec (agentskills.io): the name is the folder's, lowercase letters, digits and hyphens, at most 64; the description at most 1,024 characters; SKILL.md under 500 lines; and no page of one says build/canvas but the one sentence that says where canvas is") {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SkillSpec-\(UUID().uuidString)")
@@ -459,7 +525,7 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         let words = try require(tables.first { $0.first == ["pseudo-class", "from", "means"] }, "the reference's table of plugins' words")
         let listed = words.dropFirst().map { row -> [String] in
             let form = backticked(row[0]).first ?? row[0]
-            let word = form.drop { $0 == ":" }.prefix { $0 != "(" }
+            let word = form.drop { $0 == ":" }.prefix { !"([".contains($0) }
             return [String(word), backticked(row[1]).first ?? row[1], row[2]]
         }
         let added = (vocabulary["words"]?.arrayValue ?? []).filter { $0["from"] != "queries" }.map { word in

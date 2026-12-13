@@ -19,7 +19,7 @@ extension KeyboardShortcuts: KeyedExtensionPoint {
     public typealias Contribution = Shortcut
     public static var owner: PluginID { .keyboard }
 
-    public static func uniqueKeys(of shortcut: Shortcut, for _: ShapeTarget) -> [AnyHashable] { [ChordKey(chord: shortcut.chord)] }
+    public static func uniqueKeys(of shortcut: Shortcut, for _: ShapeTarget) -> [AnyHashable] { shortcut.joins ? [] : [ChordKey(chord: shortcut.chord)] }
 
     public static func summary(of shortcut: Shortcut, for _: ShapeTarget) -> String { "shortcut \(shortcut.chord) → \(shortcut.action)" }
 
@@ -28,6 +28,9 @@ extension KeyboardShortcuts: KeyedExtensionPoint {
     public static func check(_ registry: Registry) throws(RegistryError) {
         let tools = Set(registry.tools.map(\.id))
         for shortcut in registry.shortcuts {
+            if shortcut.joins, !registry.shortcuts.contains(where: { !$0.joins && $0.chord == shortcut.chord && !$0.commands.isEmpty }) {
+                throw .invalid(point: "KeyboardShortcuts", reason: "\(shortcut.chord) joins a key that runs no command")
+            }
             if case .tool(let id) = shortcut.action, !tools.contains(id) {
                 throw .invalid(point: "KeyboardShortcuts", reason: "\(shortcut.chord) switches to tool \(id), which no plugin registers")
             }
@@ -52,6 +55,14 @@ struct ChordKey: Hashable, CustomStringConvertible {
 public struct Shortcut {
     public let chord: KeyChord
     let effect: Effect
+    /// It joins the commands another plugin's key of the same chord runs, before them, rather than claiming the chord.
+    let joins: Bool
+
+    init(chord: KeyChord, effect: Effect, joins: Bool = false) {
+        self.chord = chord
+        self.effect = effect
+        self.joins = joins
+    }
 
     enum Effect {
         case tool(ToolID)
@@ -182,6 +193,14 @@ extension PluginRegistrar {
     public mutating func shortcut(_ chord: KeyChord, _ title: String, forCommands commands: [CanvasCommand]) {
         precondition(!commands.isEmpty, "a key that runs commands names one")
         contribute(Shortcut(chord: chord, effect: .commands(commands, title: title, repeats: false)), to: KeyboardShortcuts.self)
+    }
+
+    /// A key that another plugin's command key shares: `commands` run before the ones the key runs already, the first that can, and
+    /// when none can the key goes on to them (`=` zooms in, but adds a value while one shape that takes one is selected). The key
+    /// must run commands already, or the registry refuses it.
+    public mutating func shortcut(_ chord: KeyChord, _ title: String, joining commands: [CanvasCommand]) {
+        precondition(!commands.isEmpty, "a key that runs commands names one")
+        contribute(Shortcut(chord: chord, effect: .commands(commands, title: title, repeats: false), joins: true), to: KeyboardShortcuts.self)
     }
 
     /// What Space presses (see `PressFocused`): `press` presses what has the keyboard on the canvas and says
@@ -348,7 +367,14 @@ final class KeyboardState {
 
     /// The shortcuts by chord of the plugins on in the editor's file.
     private static func shortcuts(of editor: CanvasEditor) -> [KeyChord: Shortcut] {
-        Dictionary(editor.contributions(to: KeyboardShortcuts.self).map { ($0.value.chord, $0.value) }, uniquingKeysWith: { first, _ in first })
+        let all = editor.contributions(to: KeyboardShortcuts.self).map(\.value)
+        var byChord = Dictionary(all.filter { !$0.joins }.map { ($0.chord, $0) }, uniquingKeysWith: { first, _ in first })
+        // Commands that join a key run before the key's own, the last plugin's first.
+        for joining in all where joining.joins {
+            guard let key = byChord[joining.chord], case .commands(let own, let title, let repeats) = key.effect else { continue }
+            byChord[joining.chord] = Shortcut(chord: key.chord, effect: .commands(joining.commands + own, title: title, repeats: repeats))
+        }
+        return byChord
     }
 
     /// The shortcuts by chord of the plugins on in the file now.

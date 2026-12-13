@@ -42,9 +42,9 @@ SWIFT = os.path.join(SOURCES, "Types", "Sync", "SchemaPrompts.swift")
 # `swift_settings` fills in the values, and MODEL and EFFORT, from the Swift.
 CONFIG = {
     "to_schema": {"system": "toSchemaSystem", "titles": ["toSchemaTitle", "toSchemaNewTitle"], "references": "toSchemaReferences",
-                  "relationship": "toSchemaRelationshipType", "max_tokens_name": "toSchemaMaxTokens"},
+                  "relationship": "toSchemaRelationshipType", "formulas": "toSchemaFormulas", "max_tokens_name": "toSchemaMaxTokens"},
     "to_prompt": {"system": "toPromptSystem", "titles": ["toPromptTitle"], "references": "toPromptReferences",
-                  "max_tokens_name": "toPromptMaxTokens"},
+                  "formulas": "toPromptFormulas", "max_tokens_name": "toPromptMaxTokens"},
 }
 MODEL = None
 EFFORT = None
@@ -60,9 +60,9 @@ PREAMBLES = ("here's ", "here’s ", "here is ", "here are ", "updated prompt", 
              "sure,", "sure!", "sure.", "certainly,", "certainly!", "certainly.")
 
 
-def user_message(direction, prompt="", schema="", previous_prompt="", previous_schema="", schemas=""):
+def user_message(direction, prompt="", schema="", previous_prompt="", previous_schema="", schemas="", reads=""):
     if direction == "to_schema":
-        parts = [block("schemas", schemas), block("previous_prompt", previous_prompt), block("prompt", prompt), block("schema", schema)]
+        parts = [block("schemas", schemas), block("reads", reads), block("previous_prompt", previous_prompt), block("prompt", prompt), block("schema", schema)]
     else:
         parts = [block("schemas", schemas), block("prompt", prompt), block("previous_schema", previous_schema), block("schema", schema)]
     return "\n\n".join(p for p in parts if p)
@@ -249,14 +249,17 @@ def literal(name):
     return SYSTEMS[name]
 
 
-def system_prompt(direction, schemas="", relationship=False):
+def system_prompt(direction, schemas="", relationship=False, formulas=False):
     """The direction's system prompt, what it says of titles after it on every request, for the words of a
-    relationship type (to-schema only) what it says of such a type, and, for a request that names other schemas,
-    what it says of them after that, each a blank line apart (SchemaPrompts.system(_:schemas:relationship:))."""
+    relationship type (to-schema only) what it says of such a type, for a request with formulas (`--formulas`: the
+    app sends them where formulas are worked out) what it says of those, and, for a request that names other
+    schemas, what it says of them after that, each a blank line apart (SchemaPrompts.system(_:schemas:relationship:formulas:))."""
     cfg = CONFIG[direction]
     text = literal(cfg["system"]) + "".join("\n" + literal(name) for name in cfg["titles"])
     if relationship and cfg.get("relationship"):
         text += "\n" + literal(cfg["relationship"])
+    if formulas:
+        text += "\n" + literal(cfg["formulas"])
     return text + "\n" + literal(cfg["references"]) if (schemas or "").strip() else text
 
 
@@ -294,9 +297,25 @@ def swift_settings():
     JSON_WORDS_OVER = over.pop()
 
 
-def call(key, direction, user, schemas="", relationship=False):
+def reads_for(schema_text):
+    """`--formulas`: what FormulaReads says of a type with these fields and no rows: each field by its title or its key."""
+    try:
+        fields = json.loads(schema_text).get("properties", {})
+    except (ValueError, AttributeError):
+        return ""
+    kinds = {"string": "text", "integer": "number", "number": "number", "boolean": "yes or no"}
+    lines = ["Values:"]
+    for key, field in fields.items():
+        if key.startswith("$") or not isinstance(field, dict):
+            continue
+        kind = "day" if field.get("format") in ("date", "date-time") else kinds.get(field.get("type"), "")
+        lines.append(f"- {field.get('title') or key}" + (f" ({kind})" if kind else ""))
+    return "\n".join(lines + (["- none"] if len(lines) == 1 else []) + ["Rows:", "- none"])
+
+
+def call(key, direction, user, schemas="", relationship=False, formulas=False):
     cfg = CONFIG[direction]
-    return kit_call(key, MODEL, cfg["max_tokens"], system_prompt(direction, schemas, relationship), user,
+    return kit_call(key, MODEL, cfg["max_tokens"], system_prompt(direction, schemas, relationship, formulas), user,
                     effort=os.environ.get("EVAL_EFFORT") or EFFORT)
 
 
@@ -577,7 +596,7 @@ def run_check(check, direction, kind, out_text, out_obj, case):
             return None if count == int(n) else f"{count} bare $ref {word}"
         if name == "titlefrom":
             got = (obj.get("properties") or {}).get("$title") if isinstance(obj.get("properties"), dict) else None
-            return None if got == {"x-canvas-from": arg} else f"$title {json.dumps(got)}"
+            return None if got == {"x-canvas-formula": arg} else f"$title {json.dumps(got)}"
         if name == "notitle":
             props = obj.get("properties")
             return None if not (isinstance(props, dict) and "$title" in props) else f"$title {json.dumps(props['$title'])}"
@@ -680,7 +699,7 @@ def selftest():
         return o
 
     pet = props(name={"type": "string"}, age={"type": "integer"})
-    pet_title = props(name={"type": "string"}, age={"type": "integer"}, **{"$title": {"x-canvas-from": "name"}})
+    pet_title = props(name={"type": "string"}, age={"type": "integer"}, **{"$title": {"x-canvas-formula": "name"}})
     when = {"if": {"properties": {"gift": {"const": True}}}, "then": {"required": ["giftNote"]}}
     rows = [
         # (check, the input the case holds, answers it passes, answers it fails)
@@ -688,11 +707,11 @@ def selftest():
         ("titleis:/properties/phone=cell|mobile|", contact, [with_phone(title="cell"), contact], [with_phone(title="work")]),
         ("titleis:/properties/phone=", contact, [contact], [with_phone(title="phone")]),
         ("noprop:/properties=layer|layers", {}, [pet, props(purpose={"type": "string"})], [props(layer={"type": "string"}), props(purpose={}, layers={})]),
-        ("noprop:/properties=layer", {}, [props(**{"$title": {"x-canvas-from": "name"}, "name": {}})], [props(name={}, layer={})]),
+        ("noprop:/properties=layer", {}, [props(**{"$title": {"x-canvas-formula": "name"}, "name": {}})], [props(name={}, layer={})]),
         ("plainref:@Customer=1", {}, [props(customer={"$ref": "@Customer"})], [props(customer=pointer), props(a={"$ref": "@Customer"}, b={"$ref": "@Customer"})]),
-        ("titlefrom:name", {}, [pet_title], [pet, props(name={"type": "string"}, **{"$title": {"x-canvas-from": "age"}})]),
+        ("titlefrom:name", {}, [pet_title], [pet, props(name={"type": "string"}, **{"$title": {"x-canvas-formula": "age"}})]),
         ("notitle", {}, [pet], [pet_title]),
-        ("lastkey:/properties=$title", {}, [pet_title], [props(**{"$title": {"x-canvas-from": "name"}, "name": {"type": "string"}}), pet]),
+        ("lastkey:/properties=$title", {}, [pet_title], [props(**{"$title": {"x-canvas-formula": "name"}, "name": {"type": "string"}}), pet]),
         ("onlydiff:/properties/phone/title", contact, [with_phone(title="mobile"), contact],
          [with_phone(title="mobile", pattern="^y$"), dict(contact, required=["email"]),
           with_phone(title="mobile", maxLength=5)]),
@@ -1176,6 +1195,8 @@ def main():
     ap.add_argument("--no-chains", action="store_true")
     ap.add_argument("--chains-only", action="store_true")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--formulas", action="store_true",
+                    help="send what the app sends where formulas are worked out: to-schema requests get <reads> and toSchemaFormulas")
     args = ap.parse_args()
 
     swift_settings()
@@ -1216,9 +1237,11 @@ def main():
     def work(job):
         c, run = job
         c = prepare(c)
+        formulas = args.formulas and c["direction"] == "to_schema"
         user = user_message(c["direction"], prompt=c["prompt"], schema=c["schema"],
-                            previous_prompt=c["previous_prompt"], previous_schema=c["previous_schema"], schemas=c.get("schemas", ""))
-        r = call(key, c["direction"], user, c.get("schemas", ""), c.get("relationship") == "1")
+                            previous_prompt=c["previous_prompt"], previous_schema=c["previous_schema"], schemas=c.get("schemas", ""),
+                            reads=reads_for(c["schema"]) if formulas else "")
+        r = call(key, c["direction"], user, c.get("schemas", ""), c.get("relationship") == "1", formulas)
         kind, value, failed, warn = evaluate(c, r)
         return c, run, r, kind, value, failed, warn
 

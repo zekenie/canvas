@@ -51,6 +51,7 @@ private func keys(_ root: SchemaValue?) -> [String] { root?["properties"]?.membe
         expectEqual(SchemaFields.key(forName: "since"), "since")
         expectEqual(SchemaFields.key(forName: "  Primary   owner "), "primaryOwner")
         expectEqual(SchemaFields.key(forName: "Date of birth!"), "dateOfBirth")
+        expectEqual(SchemaFields.key(forName: "Owner's age"), "ownersAge")
         expectEqual(SchemaFields.key(forName: "URL"), "url")
         expectEqual(SchemaFields.key(forName: "postal URL"), "postalUrl")
         expectEqual(SchemaFields.key(forName: "postalURL"), "postalURL", "capitals inside a word stay")

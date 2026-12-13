@@ -8,7 +8,7 @@ A small TypeScript monorepo, set up for `ingest` as a team sets theirs up: its s
 - `services/billing`: two Lambdas, declared in `serverless.yml`, their handlers in `src/handlers/`.
 - `db/migrations/`: the tables, `customers`, `orders`, `payments` and `refunds`, and a column added to `orders` later.
 
-The lens draws the root with the services as cards, a frame of the tables (Database) and a frame of the types. Each service's board has a frame of its workflows, then its activities, then its Lambdas, then its files, and each of those frames is of the type Collection, with a field `holds` that says what it holds (a frame can be of a type, as a note is). The types are Workflow, Activity, Lambda, Table, File and Collection, and the relationship types `runs` (a workflow runs an activity), `reads` and `writes` (an activity or a Lambda reads or writes a table) and `declared in` (a workflow, an activity or a Lambda's handler is in a file). Each decision is a named rule at the top of the lens, with its reason. Every node is keyed by the code (`workflow:services/orders/src/workflows/checkout.ts#checkoutWorkflow`, `table:orders`, `lambda:services/billing/serverless.yml#paymentWebhook`, `file:<path>`) and titled by its bare name: a name two services share (a `syncWorkflow` in each, or the frame `Workflows`) is the bare name in both, and the keys tell the two apart. The app keeps the drawing by its key, so drawing the next commit moves nothing that is still in the code.
+The lens draws the root with the services as cards, a frame of the tables (Database) and a frame of the types. Each service's board has a frame of its workflows, then its activities, then its Lambdas, then its files, and each of those frames is of the type Collection, with a field `holds` that says what it holds (a frame can be of a type, as a note is). The types are Workflow, Activity, Lambda, Table (red, by a formula, where nothing reads it), File and Collection, and the relationship types `runs` (a workflow runs an activity), `reads` and `writes` (an activity or a Lambda reads or writes a table) and `declared in` (a workflow, an activity or a Lambda's handler is in a file). Each decision is a named rule at the top of the lens, with its reason. Every node is keyed by the code (`workflow:services/orders/src/workflows/checkout.ts#checkoutWorkflow`, `table:orders`, `lambda:services/billing/serverless.yml#paymentWebhook`, `file:<path>`) and titled by its bare name: a name two services share (a `syncWorkflow` in each, or the frame `Workflows`) is the bare name in both, and the keys tell the two apart. The app keeps the drawing by its key, so drawing the next commit moves nothing that is still in the code.
 
 For a repository whose picture is its modules and files, without things of its own like these, start from [the bookshelf example](../bookshelf/README.md) instead.
 
@@ -87,6 +87,13 @@ The activity no workflow runs, since `run by` is Needed (the rule "every-activit
 ```query
 /* matches: "sendReceipt" */
 :incomplete
+```
+
+The tables nothing reads. The type Table has a formula for its color, `if(count(readBy) = 0, 'red')`, so a table that loses its last reader turns red by itself, and a query finds what is seen (none here: every table has a reader):
+
+```query
+/* count: 0 */
+:is-a("Table")[color="red"]
 ```
 
 How many arrows say who reads a table:

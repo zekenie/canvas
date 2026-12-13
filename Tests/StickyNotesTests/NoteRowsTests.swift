@@ -400,7 +400,8 @@ private let petFields = #"{"type": "object", "properties": {"name": {"type": "st
         b.editor.transact { $0.update(id) { $0[TypeSchemaProperty.self] = SchemaText(petFields.replacingOccurrences(of: #""species""#, with: #""kind": {"type": "string"}, "species""#)) } }
         let after = try require(canvas.descendants(RowsView.self).first).frame
         expectEqual(after.height, before.height + TypesStyle.rowHeight, "one more row, one more row of view")
-        expect(b.editor.rowBook?.rowsRect(of: id)?.height == after.height)
+        expectEqual(after.height, try require(b.book.viewRect(of: id)).height)
+        expect(after.height > (try require(b.book.rowsRect(of: id)).height), "with the line that adds a field under them")
     },
     test("zoomed out at 30%: a bar for each row's name, as wide as the name; a fold is three dots; the words' bars stay above the rows; `No fields` and the reading state are bars") {
         let b = try Bench([], zoom: 0.3)

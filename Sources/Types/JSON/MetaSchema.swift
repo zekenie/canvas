@@ -23,6 +23,9 @@
 /// - One annotation isn't JSON Schema's: `"x-canvas-when": {"type": ["string"]}` on a keyword says
 ///   it matters only in an object whose member `type` is, or lists, one of those (`minLength` on a
 ///   string). A keyword without one matters whatever the type.
+/// - Two keywords aren't JSON Schema's: a field's formula and the draft of one beside it
+///   (`x-canvas-formula`, `x-canvas-draft`, in `TypeFormulaBook`), which matter in a field that holds a
+///   single value, so a schema holding one that isn't text is held to it.
 public enum MetaSchema {
     /// The document, as JSON.
     public static let text = ##"""
@@ -262,6 +265,16 @@ public enum MetaSchema {
           "description": "Schema for the string's decoded contents",
           "x-canvas-when": { "type": ["string"] },
           "$ref": "#"
+        },
+        "x-canvas-formula": {
+          "description": "Works the value out from other shapes",
+          "x-canvas-when": { "type": ["string", "number", "integer", "boolean"] },
+          "type": "string"
+        },
+        "x-canvas-draft": {
+          "description": "A formula left half written",
+          "x-canvas-when": { "type": ["string", "number", "integer", "boolean"] },
+          "type": "string"
         },
         "$id": {
           "description": "URI that identifies this schema",

@@ -21,7 +21,7 @@ extension PluginID {
     public static let drawEngine: PluginID = "draw-engine"
 }
 
-/// The draw engine's plugin: it owns the nine points the plugins that own a concern fill with this
+/// The draw engine's plugin: it owns the points the plugins that own a concern fill with this
 /// app's words (DrawPoints.swift), and contributes the engine's mark. A plugin that isn't a language
 /// runs the engine through the free functions `draw` (here), `measure` (Measure.swift) and `kinds`
 /// (Kinds.swift); the command line's commands over it are Automation's.
@@ -72,6 +72,9 @@ public struct DrawResult: Encodable, Sendable {
     var changes: [DrawChange]
     var warnings: [DrawWarning]
     var dryRun: Bool?
+    /// Present, true, when the file's answers were still arriving after the wait for them (`QueryBudget.settleWait`): what the rows
+    /// and warnings say of them may change.
+    var pending: Bool?
     /// The board it drew on (the board shown, unless what the script names is on another).
     var on: DrawBoard?
     /// What settling nudged into or out of containers, by how far (world units), for the glide;
@@ -89,9 +92,14 @@ public struct DrawResult: Encodable, Sendable {
     var outOfView: Int?
     /// `--brief`: only the counts, and the rows to look at (`isToLookAt`); set once the run is done, so what `laterIssues` adds is in it.
     public var brief = false
+    /// Whether the rows have more to say once the file has answered (`reportLate(in:)`), the arrows the run's edges are, and what its
+    /// statements wrote through attributes that write part of a property, for a document's run to write again after its edges: never said.
+    var reportsLate = false
+    var arrows: [AnyShapeRecord] = []
+    var attributes: [AttributeWriting] = []
 
     enum CodingKeys: String, CodingKey {
-        case changes, warnings, dryRun, on, moved, outOfView, counts
+        case changes, warnings, dryRun, pending, on, moved, outOfView, counts
     }
 
     /// Each row's `inView` as `view` has it (where the camera is headed), when it has one, and `outOfView` as the rows then say it.
@@ -123,6 +131,7 @@ public struct DrawResult: Encodable, Sendable {
             try container.encode(warnings, forKey: .warnings)
         }
         try container.encodeIfPresent(dryRun, forKey: .dryRun)
+        try container.encodeIfPresent(pending, forKey: .pending)
         try container.encodeIfPresent(on, forKey: .on)
         try container.encodeIfPresent(outOfView, forKey: .outOfView)
         if !moved.isEmpty { try container.encode(moved, forKey: .moved) }
@@ -217,6 +226,8 @@ struct DrawChange: Sendable {
     var standIn: ShapeID?
     /// A shape the run put where it is (a placement, not a restatement that stays): `DrawResult.outOfView` counts those out of view.
     var landed = false
+    /// What a warning calls the shape or the edge: never said in the row, whose other members say which it is.
+    var called = ""
 }
 
 extension DrawChange: Encodable {
@@ -274,6 +285,8 @@ struct DrawWarning: Encodable, Sendable {
     var severity: Severity
     /// The property it's about, if one.
     var attribute: String?
+    /// What was meant, or what to do, where there is something to offer.
+    var hint: String?
     /// It counts the shapes past those said that a run brought issues to (`Drawing.brought`): never said by a document's run, whose
     /// phases bring what a later one mends.
     var countsMore = false
@@ -284,13 +297,14 @@ struct DrawWarning: Encodable, Sendable {
     enum Severity: String, Encodable, Sendable { case error, warning, incomplete }
 
     /// What a warning says: `countsMore` and `about` are the engine's own.
-    enum CodingKeys: String, CodingKey { case line, message, severity, attribute }
+    enum CodingKeys: String, CodingKey { case line, message, severity, attribute, hint }
 
-    init(line: Int?, _ message: String, severity: Severity = .warning, attribute: String? = nil) {
+    init(line: Int?, _ message: String, severity: Severity = .warning, attribute: String? = nil, hint: String? = nil) {
         self.line = line
         self.message = message
         self.severity = severity
         self.attribute = attribute
+        self.hint = hint
     }
 
     /// An issue of the shape called `name`, at the level it has; `about` the shape.
@@ -300,7 +314,7 @@ struct DrawWarning: Encodable, Sendable {
         case .error: .error
         case .incomplete: .incomplete
         }
-        self.init(line: line, "\(name): \(issue.message)", severity: severity, attribute: issue.field)
+        self.init(line: line, "\(name): \(issue.message)", severity: severity, attribute: issue.field, hint: issue.hint)
         self.about = about
     }
 }
@@ -332,7 +346,7 @@ enum DrawStyle {
 /// `<program> kinds`.
 @MainActor
 public func draw(script text: String, dryRun: Bool, reveal shouldReveal: Bool, program: String, in editor: CanvasEditor) throws(DrawError) -> DrawResult {
-    try draw(script: text, dryRun: dryRun, reveal: shouldReveal, program: program, options: DrawOptions(), in: editor)
+    try draw(script: text, dryRun: dryRun, reveal: shouldReveal, program: program, drawing: nil, in: editor)
 }
 
 /// As `draw`, and, with `drawing`, the run joins that drawing (`canvas draw --drawing NAME`): every shape its statements name,
@@ -351,7 +365,10 @@ public func draw(script text: String, dryRun: Bool, reveal shouldReveal: Bool, p
         }
         options.drawing = drawing
     }
-    return try draw(script: text, dryRun: dryRun, reveal: shouldReveal, program: program, options: options, in: editor)
+    let result = try draw(script: text, dryRun: dryRun, reveal: shouldReveal, program: program, options: options, in: editor)
+    // What the file comes to with the run in it is there to be read only where the run is drawn: on a copy, for a dry run.
+    guard dryRun, result.reportsLate || !result.attributes.isEmpty else { return result }
+    return try Rehearsal(of: editor, program: program).run(text, reveal: shouldReveal)
 }
 
 /// What a program's run asks of the engine besides its script, none of which a script an agent types can say (a document's
@@ -453,7 +470,7 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
             drawing = try worked()
         }
     }
-    var result = try apply(drawing, to: editor, dryRun: dryRun, joining: options.drawing)
+    var result = try drawn(drawing, on: editor, dryRun: dryRun, joining: options.drawing)
     // What was nudged into or out of a container glides there, as one put down by hand does (on
     // the board shown).
     if !dryRun {
@@ -476,6 +493,45 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
     result.judge(against: view)
     result.on = DrawBoard(board, in: editor)
     return result
+}
+
+/// Applies a placed script (`apply`), and, in a real run, writes again the attributes that write part of a property, once all it
+/// drew is in the file (`settle`): in one step with it.
+@MainActor
+private func drawn(_ drawing: Drawing, on editor: CanvasEditor, dryRun: Bool, joining name: String?) throws(DrawError) -> DrawResult {
+    let board = drawing.target.board
+    func applied() throws(DrawError) -> DrawResult {
+        var result = try apply(drawing, to: editor, dryRun: dryRun, joining: name)
+        result.reportsLate = editor.registry.drawLateReporting?.applies(drawing.items.map(\.record) + result.arrows, editor) ?? false
+        return result
+    }
+    guard !dryRun, !drawing.attributeWritings.isEmpty || drawing.edges.contains(where: { !$0.given.isEmpty }) else { return try applied() }
+    let outcome: Result<DrawResult, DrawError> = editor.undoHistory.group(DrawStyle.stepName) {
+        do throws(DrawError) {
+            var result = try applied()
+            let settled = settle(result.attributes, in: editor) { changed, transaction in
+                guard let name, let records = editor.registry.drawRecording else { return }
+                join(name, result, on: board, records: records, file: editor.file, registry: editor.registry, in: &transaction)
+            }
+            result.took(settled)
+            return .success(result)
+        } catch {
+            return .failure(error)
+        }
+    }
+    return try outcome.get()
+}
+
+extension DrawResult {
+    /// Takes in what writing the attributes again came to: the warnings, in line order, and a row whose shape only that changed.
+    mutating func took(_ settled: AttributesSettled) {
+        for index in changes.indices where changes[index].did == .unchanged {
+            if let id = changes[index].id, settled.changed.contains(where: { $0.description == id }) { changes[index].did = .updated }
+            if let arrow = changes[index].arrow, settled.changed.contains(arrow) { changes[index].did = .reconnected }
+        }
+        guard !settled.warnings.isEmpty else { return }
+        warnings = (warnings + settled.warnings).enumerated().sorted { ($0.element.line ?? .max, $0.offset) < ($1.element.line ?? .max, $1.offset) }.map(\.element)
+    }
 }
 
 /// Applies a placed script in one transaction on its board, one undo step called Draw (Edit › Undo
@@ -505,7 +561,9 @@ private func apply(_ drawing: Drawing, to editor: CanvasEditor, dryRun: Bool, jo
                     if row.did == .created { row.id = nil }
                     return row
                 }
-                throw DryRun(result: DrawResult(changes: rows, warnings: result.warnings, dryRun: true, moved: result.moved))
+                var dry = DrawResult(changes: rows, warnings: result.warnings, dryRun: true, moved: result.moved)
+                (dry.arrows, dry.attributes) = (result.arrows, result.attributes)
+                throw DryRun(result: dry)
             }
             return result
         }
@@ -556,8 +614,12 @@ public struct DrawError: Error, Equatable, CustomStringConvertible {
     public let hint: String?
     /// The line of the script it's about, from 1.
     public let line: Int?
-    /// That line as it's written (its comment left out, trimmed).
+    /// That line as it's written (its comment left out, trimmed), or the text in it that `column` counts in.
     public let statement: String?
+    /// Where in a text the line writes (a formula: `statement` is that text) it is, in characters from 1, and how many it is about;
+    /// nil for one of the whole line.
+    public let column: Int?
+    public let length: Int?
     /// Every problem found, this one first; empty when it's the only one.
     public let errors: [DrawError]
     /// Whether it says a name a text writes (a title in a script's value) found no shape, or several, or one the
@@ -566,12 +628,15 @@ public struct DrawError: Error, Equatable, CustomStringConvertible {
     /// The name it was looked up by, when it is from the name lookup (`lookedFor`).
     var lookedForName: String?
 
-    public init(_ message: String, reason: String, hint: String? = nil, line: Int? = nil, statement: String? = nil, errors: [DrawError] = []) {
+    public init(_ message: String, reason: String, hint: String? = nil, line: Int? = nil, statement: String? = nil, column: Int? = nil,
+                length: Int? = nil, errors: [DrawError] = []) {
         self.message = message
         self.reason = reason
         self.hint = hint
         self.line = line
         self.statement = statement
+        self.column = column
+        self.length = length
         self.errors = errors
     }
 
@@ -579,7 +644,7 @@ public struct DrawError: Error, Equatable, CustomStringConvertible {
 
     /// This error with another hint, and everything else of it (where the name was looked up, for one).
     public func with(hint: String?) -> DrawError {
-        var changed = DrawError(message, reason: reason, hint: hint, line: line, statement: statement, errors: errors)
+        var changed = DrawError(message, reason: reason, hint: hint, line: line, statement: statement, column: column, length: length, errors: errors)
         changed.fromNameLookup = fromNameLookup
         changed.lookedForName = lookedForName
         return changed
@@ -601,12 +666,13 @@ extension DrawError {
 /// Every problem found, in line order, up to `ScriptErrors.limit`: the first as the error, and
 /// all of them in `errors` when there's more than one.
 func collected(_ errors: [DrawError]) -> DrawError {
-    let sorted = errors.enumerated().sorted { ($0.element.line ?? 0, $0.offset) < ($1.element.line ?? 0, $1.offset) }.map(\.element)
+    let sorted = errors.flatMap { $0.errors.isEmpty ? [$0] : $0.errors }.enumerated().sorted { ($0.element.line ?? 0, $0.offset) < ($1.element.line ?? 0, $1.offset) }.map(\.element)
     let kept = Array(sorted.prefix(ScriptErrors.limit))
     // One problem is itself, with what it knows of the name it looked up.
     if kept.count == 1 { return kept[0] }
     let first = kept[0]
-    return DrawError(first.message, reason: first.reason, hint: first.hint, line: first.line, statement: first.statement, errors: kept)
+    return DrawError(first.message, reason: first.reason, hint: first.hint, line: first.line, statement: first.statement,
+                     column: first.column, length: first.length, errors: kept)
 }
 
 /// A run's shapes kept in the drawing it joins (`draw --drawing`): each row's shape the run leaves on the board, and each arrow

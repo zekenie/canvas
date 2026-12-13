@@ -77,17 +77,17 @@ enum QuerySchoolBoard {
 
     static let teacherSchema = """
         {"type": "object", "properties": {"name": {"type": "string"}, \
-        "subject": {"type": "string", "enum": ["math", "science", "art"]}, "$title": {"x-canvas-from": "name"}}, \
+        "subject": {"type": "string", "enum": ["math", "science", "art"]}, "$title": {"x-canvas-formula": "name"}}, \
         "required": ["name"]}
         """
     static let studentSchema = """
         {"type": "object", "properties": {"name": {"type": "string"}, "grade": {"type": "number"}, \
-        "$title": {"x-canvas-from": "name"}}, "required": ["name"]}
+        "$title": {"x-canvas-formula": "name"}}, "required": ["name"]}
         """
     static let petSchema = """
         {"type": "object", "properties": {"name": {"type": "string"}, \
         "species": {"type": "string", "enum": ["dog", "cat", "beta fish", "goldfish", "lizard", "hamster"]}, \
-        "color": {"type": "string"}, "$title": {"x-canvas-from": "name"}}, "required": ["name"]}
+        "color": {"type": "string"}, "$title": {"x-canvas-formula": "name"}}, "required": ["name"]}
         """
     static let teachesSchema = """
         {"type": "object", "properties": {"period": {"type": "number"}}}

@@ -5,6 +5,8 @@ import CanvasTesting
 import DecisionModels
 import DetailPanel
 import Draw
+import FormulaFaces
+import Formulas
 import LanguageModels
 import LanguageRules
 import Mentions
@@ -125,7 +127,82 @@ private let listingAnswers: [String: [String: Double]] = [
     return (walk, try require(ids["2021 Toyota Corolla LE"]))
 }
 
+/// The Vintage board with its two rules, one judged and one worked out, as they are on the board's type.
+@MainActor private func vintage(_ stage: GalleryStage) throws -> [String: ShapeID] {
+    let decisions = try require(stage.editor.decisionModel as? ScriptedDecisionModel)
+    decisions.fallback = { request in
+        .success(DecisionAnswers(model: "scripted", yes: Dictionary(uniqueKeysWithValues: request.questions.map { ($0.id, $0.id == "all" ? 0.9 : 0.1) })))
+    }
+    for script in [vintageBoard, #"sticky-note "Vintage" rules: {"No damage is mentioned.": true, "At least 25 years old.": "year(today) - year >= 25"}"#] {
+        _ = try draw(script: script, dryRun: false, reveal: false, program: "gallery", in: stage.editor)
+    }
+    stage.scheduler.advance(by: RuleChecks.quiet)
+    spinRunLoop(until: {
+        stage.scheduler.advance(by: .milliseconds(20))
+        return stage.editor.ruleChecks?.isBusy == false && stage.editor.formulas?.isBusy == false
+    }, timeout: 20)
+    stage.editor.selection = nil
+    return Dictionary(uniqueKeysWithValues: stage.editor.document.shapes.compactMap { shape in shape[TitleProperty.self].map { ($0, shape.id) } })
+}
+
+/// A board with its panel beside it, as the window has them.
+@MainActor private func beside(_ board: NSBitmapImageRep, _ panel: NSBitmapImageRep, on stage: GalleryStage) -> NSBitmapImageRep {
+    let size = CGSize(width: board.size.width + panel.size.width, height: board.size.height)
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    rep.size = size
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    board.draw(in: CGRect(origin: .zero, size: board.size))
+    panel.draw(in: CGRect(origin: CGPoint(x: board.size.width, y: size.height - panel.size.height), size: panel.size))
+    NSGraphicsContext.restoreGraphicsState()
+    return rep
+}
+
 @MainActor let languageRuleStates: [GalleryState] = [
+    GalleryState("Rules14-formula", answers: "d-rule", "Vintage's Rules tab beside its board: a rule the model judges and one worked out, its formula under its sentence and 1 flagged; the pointer over the formula, every car's year lit; the BMW from 2005 ringed orange",
+                 size: CGSize(width: 900, height: 540)) { stage in
+        let ids = try vintage(stage), type = try require(ids["Vintage"])
+        let bounds = stage.editor.document.shapes.compactMap(\.box).reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -40, dy: -60)
+        stage.look(at: bounds.origin, zoom: min(900 / bounds.width, 540 / bounds.height))
+        let rule = try require(RuleBook.rules(of: type, in: stage.editor).last)
+        // The panel's picture is of a panel of its own, which lets go of the light as it goes.
+        let panel = try stage.panelPicture(of: type, tab: .of(RulesTab.self), size: CGSize(width: 320, height: 540))
+        stage.editor.selection = nil
+        stage.spin(0.3)
+        stage.editor.formulaLight?.focused = FormulaCell(type, RuleFormulas.slot(of: rule), .formula)
+        for _ in 0..<60 {
+            stage.scheduler.advance(by: .milliseconds(20))
+            spinRunLoop(until: { stage.editor.formulaFaces?.isWorking != true }, timeout: 10)
+        }
+        expectEqual(stage.editor.formulaLight?.marks.filter { $0.value.part == .read }.count, 4, "each car's year is lit")
+        return .image(beside(stage.picture(), panel, on: stage))
+    },
+    GalleryState("Rules15-formula-flagged", "the BMW's Issues tab: the line with the sentence, Ignore and Show Rule, and its rules, the one worked out with its formula under it",
+                 size: CGSize(width: 320, height: 420)) { stage in
+        let ids = try vintage(stage)
+        return .image(try stage.panelPicture(of: try require(ids["BMW Z4"]), tab: .of(IssuesTab.self), size: CGSize(width: 320, height: 420)))
+    },
+    GalleryState("Rules16-formula-wrong", "a rule whose formula doesn't read: what is wrong underlined, and said under the box",
+                 size: CGSize(width: 320, height: 300)) { stage in
+        let ids = try vintage(stage), type = try require(ids["Vintage"])
+        expect(stage.editor.ruleWriter?.setRules([Rule(says: "At least 25 years old.", formula: FormulaText("year(today) - year >= 25"), draft: "year(today) - yaer >= 25")], of: type) == true)
+        stage.spin(0.1)
+        return .image(try stage.panelPicture(of: type, tab: .of(RulesTab.self), size: CGSize(width: 320, height: 300)))
+    },
+    GalleryState("Rules17-formula-kept", "a sentence changed while Claude couldn't be reached: checked by the formula it had, and the line that says so, with Retry",
+                 size: CGSize(width: 320, height: 300)) { stage in
+        let ids = try vintage(stage), type = try require(ids["Vintage"]), chips = try require(stage.editor.ruleChips)
+        let rules = RuleBook.rules(of: type, in: stage.editor), box = RuleBox(type: type, index: rules.count - 1)
+        let answer = stage.model.fallback
+        stage.model.fallback = { _ in .failure(.network("offline")) }
+        defer { stage.model.fallback = answer }
+        chips.typed("At least 30 years old.", in: box, stored: rules.last)
+        chips.commit(box)
+        spinRunLoop(until: { stage.editor.ruleFormulaWriter?.isAsking == false })
+        stage.spin(0.1)
+        return .image(try stage.panelPicture(of: type, tab: .of(RulesTab.self), size: CGSize(width: 320, height: 300)))
+    },
     GalleryState("Rules1-type-tab", answers: "F1", "Listing's Rules tab: its two rules, each with the count of listings it flags (1 and 1, the Mustang's ignored), and add rule",
                  size: CGSize(width: 320, height: 300)) { stage in
         let ids = try listings(stage)

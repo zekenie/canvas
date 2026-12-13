@@ -10,6 +10,10 @@ import Colors
 /// and one written in its JSON (by hand, by draw's `schema:`, by words that are JSON) is its color;
 /// taking the member out takes the color away. The type's own: a type built on it is drawn in its own
 /// color, and no note of the type holds anything for it. One of two such members (`HeldDirective`).
+///
+/// The member may say a formula as well, `"$color": {"const": "blue", "x-canvas-formula": "if(due < today, 'red')"}`: both, either or
+/// neither. The `const` is the type's own color; the formula is never (`TypeFormulaBook.kept(inDirective:)`), and taking the color
+/// away leaves it. A member with a formula alone says no color, and is none the less a color's.
 public enum TypeColorDirective {
     /// The member's key in the root's `properties`, and its one keyword: the color.
     public static let name = "color"
@@ -35,6 +39,9 @@ public enum TypeColorDirective {
     /// What a schema's root says (the last `$color` of the last `properties`, as JSON is read).
     public static func reading(of root: JSONNode) -> Reading {
         guard let member = directive.member(in: root) else { return .none }
+        // What a formula alone says (or nothing at all) is no color, and not a wrong one; a key that is none of the three is a slip.
+        if let members = member.members, member[keyword] == nil,
+           members.isEmpty || members.contains(where: { $0.key == TypeFormulaBook.keyword || $0.key == TypeFormulaBook.draftKeyword }) { return .none }
         guard let literal = member[keyword]?.string, let color = ShapeColor(literal) else { return .notAColor }
         return .color(color)
     }
@@ -54,11 +61,11 @@ public enum TypeColorDirective {
 
     /// `text` saying `color` as its type's: the `const` of its `$color` replaced (the member's value
     /// made `{"const": …}` if it was something else), else the member put in first in the root's
-    /// `properties` (and a `properties` put in the root, first, if it has none); with nil, every
-    /// `$color` taken out. Nil when the text isn't a JSON object or its `properties` isn't one. The rest
+    /// `properties` (and a `properties` put in the root, first, if it has none); with nil, the `const` of
+    /// every `$color` taken out, and the member where nothing else is in it (a formula stays). Nil when the text isn't a JSON object or its `properties` isn't one. The rest
     /// of the text stays as typed.
     public static func text(_ text: String, saying color: ShapeColor?) -> String? {
-        guard let color else { return directive.removed(from: text) }
+        guard let color else { return directive.clearing(text) }
         return directive.text(text, saying: JSONReader.literal(color.text), isSaid: { $0.string == color.text })
     }
 

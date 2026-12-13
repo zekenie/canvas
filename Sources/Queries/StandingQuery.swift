@@ -21,7 +21,8 @@ import Topology
 // reads a value as the name of the shape it names, containment for a plan that
 // reads it (a container or a board's owner put in another container, moved across boards or gone;
 // a board come or gone with its owner), a shape gone that an anchor matched or that `:dangling` may
-// have pointed at, or a document or file put in place.
+// have pointed at, or a document or file put in place. Values shapes show that a plugin works out land with no commit
+// (`QueryState.shownValuesMoved`): the shapes whose values the plan tests are asked as a commit's are.
 
 /// What a standing query says after answers land: the shapes that flipped (match now, or no longer)
 /// and whether it is settled (no ask out).
@@ -61,13 +62,14 @@ public final class StandingQuery {
     private weak var state: QueryState?
     private let plan: QueryPlan
     private let places: [StandingAnchor]
-    let reads: StandingReads
+    let reads: QueryPlanReads
+    private let judged: JudgedKinds
 
     /// What each anchor matched among every shape, as of the whole answer numbered `anchorsAt`.
     private var anchors: [PlanNodeID: Set<ShapeID>] = [:]
     private var anchorsAt = -1
     /// The facts the last ask's words took, with their revisions then.
-    private var factsRead = FactsRead()
+    private var factsRead = QueryFactsRead()
     private var nextAsk = 0
     /// The whole file's ask out, if one is.
     private var whole: Ask?
@@ -96,7 +98,8 @@ public final class StandingQuery {
         self.plan = plan
         self.state = state
         places = plan.standingAnchors
-        reads = plan.standingReads
+        reads = plan.reads
+        judged = plan.judgedKinds
     }
 
     isolated deinit {
@@ -209,8 +212,9 @@ public final class StandingQuery {
                 wholeFile = true
             }
         }
+        if !wholeFile, !judged.isEmpty { named.formUnion(judgedFromAfar(by: touched.subtracting(gone), in: editor)) }
         if !wholeFile, reads.presence { wholeFile = !changes.removed.isEmpty || !changes.elsewhere.isEmpty || !changes.boardsReached.isEmpty }
-        if !wholeFile, reads.names { wholeFile = state.map { Self.namesMoved(changes, touched: touched, file: file, vocabulary: $0.vocabulary, registry: editor.registry) } ?? true }
+        if !wholeFile, reads.namesInValues { wholeFile = state.map { Self.namesMoved(changes, touched: touched, file: file, vocabulary: $0.vocabulary, registry: editor.registry) } ?? true }
         if !wholeFile, !gone.isEmpty { wholeFile = anchors.values.contains { !$0.isDisjoint(with: gone) } }
         if wholeFile {
             askWholeFile()
@@ -220,6 +224,32 @@ public final class StandingQuery {
             ask(named)
         }
         tell(flipped)
+    }
+
+    /// The shapes, of a kind a word of the plan judges, that carry an edge to or from one of `shapes`, whose record a word may
+    /// have judged them by: asked with them.
+    private func judgedFromAfar(by shapes: Set<ShapeID>, in editor: CanvasEditor) -> Set<ShapeID> {
+        guard let topology = editor.topology else { return [] }
+        var found: Set<ShapeID> = []
+        editor.withoutObservingDocument {
+            for shape in shapes {
+                for edge in topology.edges(of: shape) where !shapes.contains(edge.carrier) {
+                    if let carrier = editor.file.record(edge.carrier), judged.contains(carrier.kind) { found.insert(edge.carrier) }
+                }
+            }
+        }
+        return found
+    }
+
+    /// Values shapes show moved, with no commit: those whose values the plan tests are asked again.
+    func heardShown(_ moved: [ShapeID: Set<String>], of attribute: String, properties: [String: String]) {
+        let tested = plan.shownNames(of: attribute, properties: properties)
+        guard !isStopped, !tested.isEmpty, let editor = state?.editor else { return }
+        let file = editor.withoutObservingDocument { editor.file }
+        let named = Set(moved.lazy.filter { !$0.value.isDisjoint(with: tested) && file.record($0.key) != nil }.map(\.key))
+        guard !named.isEmpty else { return }
+        if whole != nil || !isAnswered { owed.formUnion(named) } else { ask(named) }
+        tell([])
     }
 
     /// A whole file put in place.
@@ -292,7 +322,7 @@ public final class StandingQuery {
         return found.subtracting(touched)
     }
 
-    /// For a plan that reads shapes' values as the names of the shapes they name (`StandingReads.names`): whether a shape the
+    /// For a plan that reads shapes' values as the names of the shapes they name (`QueryPlanReads.namesInValues`): whether a shape the
     /// commit named is called another name now, or is there, or gone, with one. O(the shapes it named).
     static func namesMoved(_ changes: ChangeSet, touched: Set<ShapeID>, file: CanvasFile, vocabulary: QueryVocabulary, registry: Registry) -> Bool {
         guard let naming = vocabulary.naming else { return false }
@@ -347,7 +377,7 @@ public final class StandingQuery {
         } else {
             whole = out
         }
-        let read = FactsRead()
+        let read = QueryFactsRead()
         factsRead = read
         let question = StandingAsk(plan: plan, anchorPlaces: places, shapes: shapes, checked: checked, anchors: shapes == nil ? [:] : anchors)
         out.handle = state.ask(standing: question, noting: read) { [weak self] result in self?.land(number, result) }

@@ -1,6 +1,8 @@
 import Adornments
 import Canvas
 import CanvasRPC
+import Colors
+import Formulas
 import Foundation
 import Mentions
 import Observation
@@ -19,11 +21,17 @@ public struct DrawnFields: Sendable {
     public var check: FieldCheck
     public var unnamed: [UnnamedMember]
     public var typeNames: [String]
+    /// The members written that a formula of its types gives: the value stands in the answer's place.
+    public var workedOut: [String]
+    /// The properties a formula of its types gives, by slot (`$color`).
+    public var propertiesGiven: Set<String>
 
-    public init(check: FieldCheck, unnamed: [UnnamedMember], typeNames: [String]) {
+    public init(check: FieldCheck, unnamed: [UnnamedMember], typeNames: [String], workedOut: [String] = [], propertiesGiven: Set<String> = []) {
         self.check = check
         self.unnamed = unnamed
         self.typeNames = typeNames
+        self.workedOut = workedOut
+        self.propertiesGiven = propertiesGiven
     }
 }
 
@@ -143,6 +151,11 @@ public final class FieldChecks {
         }
         // After the types': the ends are current when this hears, and an arrow it names is checked again.
         editor.relationships?.onChange { [weak self] change in self?.relationshipsChanged(change) }
+        // A color a type's formula names came to the file or went, with no commit to the type.
+        editor.colors?.onChange { [weak self] in
+            guard let self, let colored = book?.colorFormulaTypes(), !colored.isEmpty else { return }
+            self.editor?.validation?.recheck(colored)
+        }
     }
 
     // MARK: Answering
@@ -480,14 +493,16 @@ public final class FieldChecks {
     }
 
     /// A type's own warnings as a reading that hasn't committed has the file (the rule's third part, for a run): each
-    /// type its JSON refers to that the reading no longer has as a type, named as the committed file knows it, and a
-    /// `$title` that titles nothing, over the fields the type has in the reading.
+    /// type its JSON refers to that the reading no longer has as a type, named as the committed file knows it, a
+    /// `$title` that titles nothing, and the trouble with its formulas (`FormulaIssues`), over the fields the type has in the
+    /// reading.
     public func typeWarnings(of record: AnyShapeRecord, reading: LayoutReading) -> [String] {
         guard let book, let index, let text = record[TypeSchemaProperty.self]?.text else { return [] }
         if reading.isCommitted {
             var said = goneReferences(of: record.id).map(FieldCheckWords.refersToGone)
-            if let problem = TitleSource.problem(book.fields(types: [record.id]), writtenBy: record.id) { said.append(FieldCheckWords.title(problem)) }
-            return said
+            let fields = book.fields(types: [record.id])
+            if let problem = TitleSource.problem(fields, writtenBy: record.id) { said.append(FieldCheckWords.title(problem)) }
+            return said + FormulaIssues.warnings(of: record.id, in: fields, book: book, colors: editor?.colors)
         }
         func isType(_ id: ShapeID) -> Bool {
             guard reading.isChanged(id) else { return index.isType(id) }
@@ -504,10 +519,11 @@ public final class FieldChecks {
             return (.missing(lastKnown: title), title?.lowercased() ?? "\u{10FFFF}", target.rawValue.uuidString)
         }.sorted { ($0.key, $0.id) < ($1.key, $1.id) }.map(\.name)
         var said = gone.map(FieldCheckWords.refersToGone)
-        let fields = closure(of: [record.id], index: index).contains(where: { differs($0, in: reading, index: index) }) || reading.isChanged(record.id)
-            ? FieldBook(reading: reading, record: record, shared: book).fields(types: [record.id]) : book.fields(types: [record.id])
+        let readBook = closure(of: [record.id], index: index).contains(where: { differs($0, in: reading, index: index) }) || reading.isChanged(record.id)
+            ? FieldBook(reading: reading, record: record, shared: book) : book
+        let fields = readBook.fields(types: [record.id])
         if let problem = TitleSource.problem(fields, writtenBy: record.id) { said.append(FieldCheckWords.title(problem)) }
-        return said
+        return said + FormulaIssues.warnings(of: record.id, in: fields, book: readBook, colors: editor?.colors)
     }
 
     // MARK: What a run reaches
@@ -546,10 +562,12 @@ public final class FieldChecks {
               let found = checkAndBook(of: record, reading: reading) else { return DrawnFields(check: .clean, unnamed: [], typeNames: []) }
         let types = links.map(\.shape)
         let names = types.map { found.book.name(of: $0) ?? "Untitled" }
-        guard let written, !written.isEmpty, found.book.fields(types: types).gone.isEmpty else {
-            return DrawnFields(check: found.check, unnamed: [], typeNames: names)
-        }
-        return DrawnFields(check: found.check, unnamed: found.book.unnamed(in: written, types: types), typeNames: names)
+        let fields = found.book.fields(types: types)
+        let given = Set(fields.directiveFormulas.filter { $0.value.kept.formula != nil }.keys).intersection(reading.registry.formulaTargetSlots)
+        guard let written, !written.isEmpty else { return DrawnFields(check: found.check, unnamed: [], typeNames: names, propertiesGiven: given) }
+        let workedOut = fields.fields.filter { $0.field.formula != nil && (written[$0.field.name].map { $0 != .null } ?? false) }.map(\.field.name)
+        return DrawnFields(check: found.check, unnamed: fields.gone.isEmpty ? found.book.unnamed(in: written, types: types) : [], typeNames: names,
+                           workedOut: workedOut, propertiesGiven: given)
     }
 
     /// The check, and the book it read types through: the editor's for the committed file and for types the run

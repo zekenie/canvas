@@ -126,9 +126,49 @@ extension View {
     func detailTextBox(height: CGFloat?, baseline: CGFloat) -> some View {
         padding(DetailStyle.fieldPadding)
             .frame(height: height)
+            .modifier(DetailBoxLook())
+            .alignmentGuide(.firstTextBaseline) { _ in baseline }
+    }
+}
+
+/// The ground and the border of a text box: none of its own inside a `DetailBoxGroup`, whose they are.
+private struct DetailBoxLook: ViewModifier {
+    @Environment(\.detailBoxIsGrouped) private var isGrouped
+
+    func body(content: Content) -> some View {
+        if isGrouped { content } else { content.modifier(DetailBoxGround()) }
+    }
+}
+
+private struct DetailBoxGround: ViewModifier {
+    func body(content: Content) -> some View {
+        content
             .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: DetailStyle.fieldCorner))
             .overlay(RoundedRectangle(cornerRadius: DetailStyle.fieldCorner).strokeBorder(.separator))
-            .alignmentGuide(.firstTextBaseline) { _ in baseline }
+    }
+}
+
+private struct DetailBoxIsGroupedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    fileprivate var detailBoxIsGrouped: Bool {
+        get { self[DetailBoxIsGroupedKey.self] }
+        set { self[DetailBoxIsGroupedKey.self] = newValue }
+    }
+}
+
+/// Text boxes that are parts of one thing, a line under another, in one border: what one typed under the other says of it.
+public struct DetailBoxGroup<Content: View>: View {
+    let content: Content
+
+    public init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .environment(\.detailBoxIsGrouped, true)
+            .modifier(DetailBoxGround())
     }
 }
 
@@ -218,8 +258,8 @@ public protocol DetailTextContent: EditingTextView {
     /// What the text is now: what its box writes to the binding after every change.
     var value: Value { get }
     /// Shows `value` in place of the text, as something other than typing does: the model writing
-    /// it, an undo of the board. It changes only the text's storage (the caret stays where it was,
-    /// as far as the new text reaches), and never calls `didChangeText`, so nothing is written
+    /// it, an undo of the board. It changes only the text's storage (the caret stays where it was
+    /// in the text), and never calls `didChangeText`, so nothing is written
     /// back: its box calls it while the board may be applying a step, when nothing may commit.
     /// The box drops what typing registered with its undo after it.
     func show(_ value: Value)
@@ -241,6 +281,8 @@ public struct DetailTextBox<Content: DetailTextContent>: View {
     @Binding var value: Content.Value
     let height: CGFloat?
     let placeholder: String?
+    let standing: NSAttributedString?
+    let takesKeyboard: Bool
     let isEditable: Bool
     let commitsOnReturn: Bool
     let label: String?
@@ -252,21 +294,26 @@ public struct DetailTextBox<Content: DetailTextContent>: View {
     let baseline: CGFloat
     @Environment(\.isEnabled) private var isEnabled
 
-    public init(_ value: Binding<Content.Value>, height: CGFloat = DetailStyle.textAreaHeight, placeholder: String? = nil,
-                label: String? = nil, onCommit: (@MainActor () -> Void)? = nil, make: @escaping @MainActor () -> Content) {
-        self.init(value, height: height, placeholder: placeholder, commitsOnReturn: onCommit != nil, label: label, onCommit: onCommit, make: make)
+    /// `standing` is drawn where nothing is typed, in place of `placeholder` and in inks of its own (`EditingTextView.standing`). The box
+    /// takes the keyboard as `takesKeyboard` becomes true, or as it is made with it: one a press or a key puts there to be typed in.
+    public init(_ value: Binding<Content.Value>, height: CGFloat = DetailStyle.textAreaHeight, placeholder: String? = nil, standing: NSAttributedString? = nil,
+                takesKeyboard: Bool = false, label: String? = nil, onCommit: (@MainActor () -> Void)? = nil, make: @escaping @MainActor () -> Content) {
+        self.init(value, height: height, placeholder: placeholder, standing: standing, takesKeyboard: takesKeyboard, commitsOnReturn: onCommit != nil, label: label, onCommit: onCommit, make: make)
     }
 
     /// `height` nil: as tall as it's made. `prepare` sets up the view and its scroll view once
     /// made (the box's own settings made first), and `update` sets it up again on every update of
     /// the box (before it's shown enabled or not).
-    init(_ value: Binding<Content.Value>, height: CGFloat?, placeholder: String? = nil, isEditable: Bool = true, commitsOnReturn: Bool,
+    init(_ value: Binding<Content.Value>, height: CGFloat?, placeholder: String? = nil, standing: NSAttributedString? = nil, takesKeyboard: Bool = false,
+         isEditable: Bool = true, commitsOnReturn: Bool,
          label: String? = nil, onCommit: (@MainActor () -> Void)?, make: @escaping @MainActor () -> Content,
          prepare: (@MainActor (Content, NSScrollView) -> Void)? = nil, update: (@MainActor (Content) -> Void)? = nil,
          baseline: CGFloat = DetailStyle.textBaseline) {
         _value = value
         self.height = height
         self.placeholder = placeholder
+        self.standing = standing
+        self.takesKeyboard = takesKeyboard
         self.isEditable = isEditable
         self.commitsOnReturn = commitsOnReturn
         self.label = label
@@ -280,7 +327,7 @@ public struct DetailTextBox<Content: DetailTextContent>: View {
     public var body: some View {
         // Disabled, SwiftUI would take every click over the view, so none reached the text: the
         // view is told (not editable, dimmed), and SwiftUI sees it enabled.
-        DetailTextHost(value: $value, placeholder: placeholder, isEditable: isEditable, isEnabled: isEnabled,
+        DetailTextHost(value: $value, placeholder: placeholder, standing: standing, takesKeyboard: takesKeyboard, isEditable: isEditable, isEnabled: isEnabled,
                        commitsOnReturn: commitsOnReturn, label: label, onCommit: onCommit, make: make, prepare: prepare, update: update)
             .environment(\.isEnabled, true)
             .detailTextBox(height: height, baseline: baseline)
@@ -292,6 +339,8 @@ public struct DetailTextBox<Content: DetailTextContent>: View {
 struct DetailTextHost<Content: DetailTextContent>: NSViewRepresentable {
     @Binding var value: Content.Value
     let placeholder: String?
+    let standing: NSAttributedString?
+    let takesKeyboard: Bool
     let isEditable: Bool
     /// The box's, where it is: false, it's read-only and dimmed. (The host's own environment says
     /// it's enabled, so it answers clicks.)
@@ -359,8 +408,13 @@ struct DetailTextHost<Content: DetailTextContent>: NSViewRepresentable {
             view.onKeyDown = nil
         }
         view.placeholder = placeholder
+        view.standing = standing
         let spoken = label ?? placeholder
         if view.accessibilityLabel() != spoken { view.setAccessibilityLabel(spoken) }
+        if takesKeyboard != coordinator.hasTakenKeyboard {
+            coordinator.hasTakenKeyboard = takesKeyboard
+            if takesKeyboard { view.takeKeyboard() }
+        }
         // Changed from outside: show it. (Typing changes the text view first, then the binding.)
         if value != coordinator.shown {
             coordinator.shown = value
@@ -379,6 +433,8 @@ struct DetailTextHost<Content: DetailTextContent>: NSViewRepresentable {
         var shown: Content.Value
         /// The box's own, so text shown from outside can drop what typing registered.
         let undo = UndoManager()
+        /// What `takesKeyboard` was when last heard.
+        var hasTakenKeyboard = false
         /// Whether the box's `onKeyDown` is its own (⌘↩ leaves), rather than the content's.
         var hooksKeys = false
 
@@ -448,7 +504,7 @@ final class PlainTextView: EditingTextView, DetailTextContent {
         let view = PlainTextView(usingTextLayoutManager: false)
         view.plain(font: DetailStyle.codeFont)
         view.isCode = true
-        view.typedAsKeyed()
+        view.typeAsKeyed()
         return view
     }
 
@@ -458,26 +514,8 @@ final class PlainTextView: EditingTextView, DetailTextContent {
     static func keyed() -> PlainTextView {
         let view = PlainTextView(usingTextLayoutManager: false)
         view.plain(font: DetailStyle.textFont)
-        view.typedAsKeyed()
+        view.typeAsKeyed()
         return view
-    }
-
-    private func typedAsKeyed() {
-        inlinePredictionType = .no
-        if #available(macOS 15.0, *) {
-            mathExpressionCompletionType = .no
-            writingToolsBehavior = .none
-        }
-        isAutomaticQuoteSubstitutionEnabled = false
-        isAutomaticDashSubstitutionEnabled = false
-        isAutomaticTextReplacementEnabled = false
-        isAutomaticSpellingCorrectionEnabled = false
-        isContinuousSpellCheckingEnabled = false
-        isGrammarCheckingEnabled = false
-        isAutomaticLinkDetectionEnabled = false
-        isAutomaticDataDetectionEnabled = false
-        isAutomaticTextCompletionEnabled = false
-        smartInsertDeleteEnabled = false
     }
 
     /// No wrapping: the text is as wide as its longest line, and scrolls sideways.
@@ -501,14 +539,26 @@ final class PlainTextView: EditingTextView, DetailTextContent {
 
     var value: String { string }
 
-    /// The caret stays where it was, as far as the new text reaches; the list closes.
+    /// The caret stays where it was in the text, which what changed before it moves along; the list closes.
     func show(_ value: String) {
         closeCompletions()
-        let caret = selectedRange().location
+        let caret = Self.place(selectedRange().location, of: string as NSString, in: value as NSString)
         string = value
-        setSelectedRange(NSRange(location: min(caret, (value as NSString).length), length: 0))
+        setSelectedRange(NSRange(location: caret, length: 0))
         recolor()
         needsDisplay = true
+    }
+
+    /// Where a place in a text is in what the text became: as far from the start where nothing before it changed, as far from the end
+    /// where nothing after it did, and in what changed as far from its start as that reaches.
+    static func place(_ place: Int, of old: NSString, in new: NSString) -> Int {
+        let shorter = min(old.length, new.length)
+        var start = 0
+        while start < shorter, old.character(at: start) == new.character(at: start) { start += 1 }
+        guard place > start else { return place }
+        var end = 0
+        while end < shorter - start, old.character(at: old.length - 1 - end) == new.character(at: new.length - 1 - end) { end += 1 }
+        return place >= old.length - end ? new.length - (old.length - place) : min(place, new.length - end)
     }
 
     override func showEnabled(_ isEnabled: Bool) {

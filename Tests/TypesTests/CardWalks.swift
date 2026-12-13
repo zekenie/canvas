@@ -27,6 +27,7 @@ func definitionStopName(_ stop: DefinitionStop, ends: (ShapeID) -> String) -> St
     case .option(let key, let place): "option:\(key):\(place)"
     case .newOption(let key): "newOption:\(key)"
     case .addField: "addField"
+    case .fieldFormula(let key): "formula:\(key)"
     case .endName(let end): "name:\(ends(end))"
     case .needed(let end): "needed:\(ends(end))"
     case .onlyOne(let end): "onlyOne:\(ends(end))"

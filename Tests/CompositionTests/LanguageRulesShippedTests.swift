@@ -228,8 +228,8 @@ private func drawnSchema(_ rules: [String]) -> String {
         editor.detailPanel?.choose(.of(RulesTab.self), for: listing.kind)
         editor.selectedShapeIDs = [listing.id]
         w.window.spin { !w.buttons.isEmpty }
-        // The one button of the type's Rules tab: the count.
-        try require(w.buttons.first).performClick(nil)
+        // The count is the button farthest right on the type's Rules tab: the `=` that begins a formula is in the rule's box.
+        try require(w.buttons.max { $0.convert(.zero, to: w.host).x < $1.convert(.zero, to: w.host).x }).performClick(nil)
         w.window.spin { walk.isRunning && band.count == 4 }
         let label = try require(walk.scope?.label(editor))
         expectEqual(label.title, "Rule 1")

@@ -306,6 +306,15 @@ public struct AdornmentLabel: Hashable, Sendable {
     /// The faces the label's place may take instead, widest first (`narrowing(to:)`): at the lead of an
     /// open shape's label, where the room may be less than the whole. Never a face's own.
     private var narrower: [AdornmentLabel] = []
+    /// What follows its text, each value a part of its own (`following(_:)`, `saying(_:)`): a frame's tab says its values, an arrow's pill its first.
+    public internal(set) var valuesAfter: AdornmentValues? = nil
+    /// The note as a part of its own (`noted(_:part:spoken:)`), or a label with no text that stands for one (`standing(for:spoken:)`): its id
+    /// and what VoiceOver calls it.
+    public internal(set) var ownPart: AdornmentPart? = nil
+
+    /// A note that is a dot, which stands after the text with no mark before it: what a plugin that inks the note's part (`adornmentPartLooks`) says a
+    /// color by.
+    public static let dotNote = "\u{25CF}"
 
     /// What a label with no text is.
     public enum Mark: Hashable, Sendable {
@@ -493,7 +502,7 @@ public struct AdornmentLabel: Hashable, Sendable {
     public var compactFace: AdornmentLabel? { compactFaces.first }
 
     /// Whether it says anything: text that isn't blank, or a symbol.
-    var showsSomething: Bool { mark != nil || (text.map { !$0.isEmpty } ?? (systemImage != nil)) }
+    var showsSomething: Bool { mark != nil || valuesAfter != nil || (text.map { !$0.isEmpty } ?? (systemImage != nil)) }
 }
 
 /// What an open shape's geometry reads to leave room for the pill that leads its label (`AdornmentPlacement.inLabelLead`):
@@ -724,8 +733,34 @@ public struct AdornmentFrame: Equatable {
     /// In world units, at the current zoom, where the shape is (not where a shake draws it), as
     /// hit testing goes.
     public let rect: CGRect
+    /// The same without the values that follow its text (`AdornmentLabel.following(_:)`): all of it where none do.
+    public let textRect: CGRect
     /// It is a group's "+N" chip, its `label` the "+N" itself.
     public let isOverflow: Bool
+    /// The parts of the label, as many as it has room for and the part for the others (`AdornmentLabel.following(_:)`), where each stands.
+    public let parts: [Part]
+
+    /// A part of a label where it stands now.
+    public struct Part: Equatable {
+        public let id: AdornmentPartID
+        public let spoken: String
+        /// The box round what it says (its value and its `=`), in world units: what is lit and pointed at.
+        public let rect: CGRect
+        /// It stands for the values the label has no room for.
+        public let isMore: Bool
+        /// How large its words are, in world units, and how far inside their boxes they begin.
+        public let wordsSize: CGFloat
+        public let wordsInset: CGFloat
+        public let words: [Word]
+    }
+
+    /// A word of a part: the box round it, and the id it is a place by if it is one of its own (a name, an answer struck out).
+    public struct Word: Equatable {
+        public let id: AdornmentPartID?
+        public let ink: AdornmentPart.Ink
+        public let text: String
+        public let rect: CGRect
+    }
 
     /// Which of its adornment's labels: nil for an untagged one, and for the "+N" chip.
     public var tag: AdornmentTag? { isOverflow ? nil : label.tag }
@@ -823,6 +858,9 @@ public struct AdornmentsPlugin: ListedPlugin {
                                 help: { button, editor in editor.adornmentState?.help(of: button) })
         // Any other adornment is its shape's: a press, a hover or a double-click on it is on the
         // shape. Every one, a button too, is its shape's for a right-click.
-        registrar.decorationHits { editor, point, include in editor.adornmentState?.shape(at: point, where: include) }
+        // A part of a label (a tab's value) is the part of what is drawn for the shape that the point is on.
+        registrar.decorationHits(withParts: { editor, point, include in
+            editor.adornmentState?.decorationHit(at: point, where: include).map { DecorationHit(shape: $0.shape, part: $0.part?.base) }
+        })
     }
 }

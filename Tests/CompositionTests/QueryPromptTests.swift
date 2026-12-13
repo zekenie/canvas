@@ -1,6 +1,7 @@
 import AppKit
 import Canvas
 import CanvasTesting
+import Formulas
 import Foundation
 import LanguageModels
 import Queries
@@ -100,6 +101,15 @@ private func groups(of pattern: String, in text: String) -> [String]? {
         }
     },
 
+    test("each command it writes is in it as written, and is one canvas calculate takes: a query and a formula that read") {
+        for command in QueryPrompt.calculations {
+            expect(holds(QueryPrompt.system, command), "not in the prompt as written: \(command)")
+            let written = try require(WrittenCalculation(in: command), command)
+            if let query = written.query { expect((try? SelectorList(parsing: query)) != nil, command) }
+            expect((try? FormulaTree(reading: written.formula)) != nil, command)
+        }
+    },
+
     test("each runnable example is answered on the story file") {
         let story = try storyQueries()
         defer { story.pasteboard.releaseGlobally() }
@@ -171,7 +181,7 @@ private func groups(of pattern: String, in text: String) -> [String]? {
     },
 
     test("nothing it writes as a query is left out of the lists") {
-        // Without its examples, each taken out only where it stands on its own (longest first, so a
+        // Without its examples and the commands it writes, each taken out only where it stands on its own (longest first, so a
         // longer one goes whole; a listed `sticky-note` leaves an unlisted `sticky-note:top-level`
         // whole), the prompt holds nothing that reads as a query: no brackets, ids, words with
         // parentheses, a kind or * written with what follows one in a query, a word on its own where
@@ -180,7 +190,7 @@ private func groups(of pattern: String, in text: String) -> [String]? {
         // its own.
         var rest = QueryPrompt.system.split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.hasPrefix("The examples assume") }.joined(separator: "\n")
-        for example in everyExample.sorted(by: { $0.count > $1.count }) {
+        for example in (everyExample + QueryPrompt.calculations).sorted(by: { $0.count > $1.count }) {
             let alone = #"(?<!\S)"# + NSRegularExpression.escapedPattern(for: example) + #"(?![^\s.,)])"#
             rest = rest.replacingOccurrences(of: alone, with: " ", options: .regularExpression)
         }
@@ -202,7 +212,7 @@ private func groups(of pattern: String, in text: String) -> [String]? {
         defer { story.pasteboard.releaseGlobally() }
         let language = Set(Word.allCases.map(\.rawValue))
         let plugins = Set(story.queries.vocabulary.words.filter { $0.from != .queries }.map(\.word))
-        expectEqual(plugins, ["mentions", "mentioned-by", "invalid", "warned", "incomplete", "is-a", "misfit", "grouped-with", "selected", "drawn-by", "changed", "route"], "the shipped plugins' words")
+        expectEqual(plugins, ["mentions", "mentioned-by", "invalid", "warned", "incomplete", "is-a", "misfit", "grouped-with", "selected", "typed-over", "drawn-by", "changed", "route"], "the shipped plugins' words")
         // Those it says not to invent are illustrative examples on their own, each refused with its reason.
         let invented = Set(QueryPrompt.illustrativeExamples.map(\.query).filter { $0.hasPrefix(":") && !$0.contains("(") }.map { String($0.dropFirst()) })
             .subtracting(language)

@@ -24,36 +24,72 @@ enum StandingAnchor: Sendable {
     }
 }
 
-/// What a standing query's plan reads beyond each shape's own record, worked out once as it stands.
-struct StandingReads: Sendable, Equatable {
+/// What a plan reads of a file beyond the shape it is asked about, worked out once from the plan alone: what a standing
+/// query keeps its answer current by, and what a reader's answers are kept by. A change reaches a plan's answer for a
+/// shape only by what it names here, or by a shape the answer went by (`QueryTerms.met`): a shape's own record, its
+/// place in the containment tree, its edges, what the words' facts say, and what the plan's anchors match among every
+/// shape.
+public struct QueryPlanReads: Sendable, Equatable {
     /// The edge types it reads, each with those under it: nil for none, `everyType` for any.
-    var edgeTypes: Set<EdgeTypeID>?
+    public internal(set) var edgeTypes: Set<EdgeTypeID>?
     /// Whether it reads edges of every type (an edge word with no types, a word of a plugin's, which
     /// is handed the shape's edges).
-    var everyType = false
+    public internal(set) var everyType = false
     /// Containment: `:inside`, a space, `>`, `:has`, `:top-level`, and a plugin's word, which is
     /// handed the shape's place.
-    var containment = false
+    public internal(set) var containment = false
     /// Whether a shape's answer reads what's inside it: `:has`. A shape that holds nothing changing
     /// place changes the answers of the shapes it was inside and is inside now, which are asked with
     /// it. (A plugin's word is taken to judge a shape by its own place, as `containment` says.)
-    var descendants = false
+    public internal(set) var descendants = false
     /// Whether a shape being there at all is read of shapes other than it: `:dangling`, whose far
     /// ends may go without the carrier changing.
-    var presence = false
-    /// Whether a shape's answer may read the name of a shape its own values name: a test inside an attribute that reads as
-    /// that shape's name now (`PathTest.namedBy`: a column's type, the enum's title). A rename changes answers of shapes the
-    /// commit doesn't name.
-    var names = false
+    public internal(set) var presence = false
     /// Whether where a shape is may be read: a plugin's word, which is handed the record, box and
     /// all. A shape that only moved is asked again for such a plan.
-    var box = false
+    public internal(set) var box = false
+    /// Whether a shape's own record, beyond its kind and the container it is in, is read: an
+    /// attribute, `:contains`, a plugin's word, a relation of the file (a fact says what others say of a
+    /// shape, and may be silent of what only that shape does: a note that lists a type moves none of the types').
+    public internal(set) var records = false
+    /// Whether the name of a shape it tests is read (`[title=…]`, `:contains`): a derived name moves
+    /// with what its plugin works it out of, which the shape's own record doesn't show.
+    public internal(set) var names = false
+    /// Whether the name of a shape the values of one it tests name is read: a test inside an attribute that reads as that shape's
+    /// name now (`PathTest.namedBy`: a column's type, the enum's title). A rename changes the answers of shapes the commit doesn't
+    /// name.
+    public internal(set) var namesInValues = false
+    /// The names, folded, it looks shapes up by (`"Acme"`, `:edge-to("Acme")`): what a title goes by is the
+    /// names of every shape, so an answer that reads one is changed by a shape named so coming or going, or
+    /// another's name moving to or from it, which no shape the answer met says. A plan that names none of
+    /// them is not told by a rename.
+    public internal(set) var titles: Set<String> = []
+    /// The shapes it names by id (`#id`): a shape with one of these ids being added or removed changes
+    /// the answer, or whether there is one.
+    public internal(set) var ids: Set<ShapeID> = []
+    /// The words, as the plan keys them (a word with a text is one for each text), and the media types of
+    /// the text formats, whose prepared values it reads. What each prepared value is made of, the facts of
+    /// the file (`QueryFileFact`), moves with a revision that a reader says (`QueryReader.factMarks(of:)`):
+    /// a type built on another, which `:is-a` follows, is a fact and no shape a plan met.
+    public internal(set) var facts: Set<String> = []
+    /// Whether some part of it starts from nothing but a walk of every shape (a kind or an attribute with
+    /// no id, title, scope word, edge word, containment word or word of a plugin's beside it, whose
+    /// seeds a plugin may give), whatever shape it is asked about: its answers are wide, unless the rest of
+    /// a compound leaves that part nothing to say. A plan that says no may still read many, as an edge word does of a shape with many edges.
+    public internal(set) var everyShape = false
+
+    public init() {}
 
     /// Whether a change to the edges of these types (by type, with what each touched) reaches it.
-    func reads(_ touchedByType: [EdgeTypeID: Set<ShapeID>]) -> Bool {
+    public func reads(_ touchedByType: [EdgeTypeID: Set<ShapeID>]) -> Bool {
         if everyType { return !touchedByType.isEmpty }
         guard let edgeTypes else { return false }
         return touchedByType.keys.contains(where: edgeTypes.contains)
+    }
+
+    /// Whether it reads edges of this type.
+    public func reads(_ type: EdgeTypeID) -> Bool {
+        everyType || edgeTypes?.contains(type) == true
     }
 }
 
@@ -65,9 +101,9 @@ extension QueryPlan {
         return found
     }
 
-    /// What it reads beyond each shape's own record.
-    var standingReads: StandingReads {
-        var reads = StandingReads()
+    /// What it reads beyond the shape it is asked about.
+    public var reads: QueryPlanReads {
+        var reads = QueryPlanReads()
         func note(_ types: PlanEdgeTypes) {
             guard let types = types.types else { return reads.everyType = true }
             reads.edgeTypes = (reads.edgeTypes ?? []).union(types)
@@ -90,15 +126,107 @@ extension QueryPlan {
                 reads.everyType = true
                 reads.containment = true
                 reads.box = true
+                reads.records = true
+            case .fileRelation:
+                reads.records = true
+            case .title(let folded, _):
+                reads.titles.insert(folded)
+            case .id(let id):
+                reads.ids.insert(id)
             case .attribute(_, let readers):
                 for reader in readers {
-                    if case .path(let path) = reader.test.comparison, path.namedBy != nil { reads.names = true }
+                    switch reader.source {
+                    case .property: reads.records = true
+                    case .names: reads.names = true
+                    }
+                    if case .path(let path) = reader.test.comparison, path.namedBy != nil { reads.namesInValues = true }
                 }
+            case .contains:
+                reads.records = true
+                reads.names = true
             default:
                 break
             }
         }
+        reads.facts = uses.pseudoClasses.union(uses.textFormats)
+        reads.everyShape = root.walksEveryShape || standingAnchors.contains { anchor in
+            switch anchor {
+            case .list(let list): list.walksEveryShape
+            case .node(let node): node.walksEveryShape
+            }
+        }
         return reads
+    }
+}
+
+/// The kinds of the shapes a plan's words of a plugin's judge, as far as the plan says: a word beside a kind judges shapes of
+/// that kind alone.
+struct JudgedKinds: Sendable {
+    /// Nil for any kind.
+    private(set) var kinds: Set<ShapeKind>? = []
+
+    mutating func add(_ more: Set<ShapeKind>?) {
+        guard let known = kinds, let more else { return kinds = nil }
+        kinds = known.union(more)
+    }
+
+    func contains(_ kind: ShapeKind) -> Bool { kinds?.contains(kind) ?? true }
+    var isEmpty: Bool { kinds?.isEmpty == true }
+}
+
+extension QueryPlan {
+    /// The kinds its words of a plugin's judge, in its anchors too.
+    var judgedKinds: JudgedKinds {
+        var judged = JudgedKinds()
+        for item in root.items { item.collectJudged(within: nil, into: &judged) }
+        return judged
+    }
+}
+
+extension PlanNode {
+    /// Adds the kinds its words judge, where the nodes beside it leave shapes of `kinds` alone (nil: any).
+    fileprivate func collectJudged(within kinds: Set<ShapeKind>?, into judged: inout JudgedKinds) {
+        func visit(_ list: PlanList, _ kinds: Set<ShapeKind>?) {
+            for item in list.items { item.collectJudged(within: kinds, into: &judged) }
+        }
+        switch op {
+        case .pseudo, .textPseudo:
+            judged.add(kinds)
+        case .and(let nodes):
+            var own = kinds
+            for case .kinds(let wanted) in nodes.lazy.map(\.op) { own = own.map(wanted.intersection) ?? wanted }
+            for node in nodes { node.collectJudged(within: own, into: &judged) }
+        case .not(let list), .is(let list):
+            visit(list, kinds)
+        case .inside(let list), .parentIn(let list), .ancestorIn(let list), .relation(_, let list, _, _), .fileRelation(_, let list):
+            visit(list, nil)
+        case .has(let items):
+            for item in items { item.node.collectJudged(within: nil, into: &judged) }
+        case .edges(_, let first, let second, _, _):
+            visit(first, nil)
+            if let second { visit(second, nil) }
+        case .all, .kinds, .title, .id, .attribute, .contains, .topLevel, .currentBoard, .scope, .dangling:
+            break
+        }
+    }
+}
+
+extension PlanList {
+    /// Whether it, asked among every shape, starts from a walk of them all.
+    fileprivate var walksEveryShape: Bool { items.contains { $0.walksEveryShape } }
+}
+
+extension PlanNode {
+    /// Whether it, asked among every shape, starts from a walk of them all: a kind, an attribute, text, what is not
+    /// something, the top level, every shape; a compound unless one of its nodes finds shapes by something else (an id,
+    /// a title, a word bound per request, an edge or containment word, a word of a plugin's: its seeds are its own).
+    fileprivate var walksEveryShape: Bool {
+        switch op {
+        case .all, .kinds, .attribute, .contains, .not, .topLevel, .currentBoard: true
+        case .id, .title, .scope, .edges, .relation, .fileRelation, .inside, .parentIn, .ancestorIn, .has, .dangling, .pseudo, .textPseudo: false
+        case .is(let list): list.walksEveryShape
+        case .and(let nodes): nodes.allSatisfy(\.walksEveryShape)
+        }
     }
 }
 

@@ -44,6 +44,22 @@ struct TitleHeads {
         return list
     }
 
+    /// `list` with each title head `names` has a shape for written by that shape's id, while it is there to be found.
+    func bound(_ list: SelectorList, by names: [String: ShapeID], whileThere isThere: (ShapeID) -> Bool) -> SelectorList {
+        rewrite(list) { head in
+            guard let key = Self.key(of: head), let id = names[key], isThere(id) else { return nil }
+            return .id(id.rawValue, Self.span(of: head))
+        }
+    }
+
+    static func span(of head: Head) -> QuerySpan {
+        switch head {
+        case .title(_, let span), .id(_, let span), .kind(_, let span): span
+        case .kindTitle(_, let span, _, _): span
+        case .any: QuerySpan(offset: 0, length: 0)
+        }
+    }
+
     func rewrite(_ selector: ComplexSelector, _ change: (Head) -> Head?) -> ComplexSelector {
         var selector = selector
         for index in selector.compounds.indices { selector.compounds[index] = rewrite(selector.compounds[index], change) }
@@ -80,15 +96,24 @@ struct TitleHeads {
     }
 }
 
-extension QueryState {
-    /// The words whose argument is shapes: the plugins' relations, edge-based or answered from a fact of the file.
-    private var titleHeads: TitleHeads {
-        TitleHeads(relations: Set(vocabulary.contributedWords.values.compactMap { declared in
+extension QueryVocabulary {
+    /// Finds title heads where this vocabulary has them: the words whose argument is shapes are the plugins' relations,
+    /// edge-based or answered from a fact of the file.
+    var titleHeads: TitleHeads {
+        TitleHeads(relations: Set(contributedWords.values.compactMap { declared in
             switch declared.meaning {
             case .relation, .fileRelation: declared.word
             case .pseudoClass: nil
             }
         }))
+    }
+}
+
+extension QueryState {
+    /// What a shape is called, as queries match titles (the names point's, folded, named or derived): nil for none, and
+    /// for a shape no query ranges over. Observes nothing: whoever shows it and must follow a rename observes the shape.
+    public func title(of shape: ShapeID) -> String? {
+        editor?.withoutObservingDocument { visibleRecord(of: shape).flatMap(name) }
     }
 
     /// What `text` names by title, bound now: each title head it holds (see above for where; each key once) mapped to
@@ -100,7 +125,7 @@ extension QueryState {
     public func bindNames(in text: String, keeping kept: [String: ShapeID] = [:]) -> [String: ShapeID] {
         guard let editor, let naming = vocabulary.naming, let list = try? SelectorList(parsing: text) else { return [:] }
         var wanted: [String: [(key: String, kind: ShapeKind?)]] = [:]
-        _ = titleHeads.rewrite(list) { head in
+        _ = vocabulary.titleHeads.rewrite(list) { head in
             switch head {
             case .title(let title, _):
                 wanted[naming.fold(title) ?? title, default: []].append((title, nil))
@@ -117,14 +142,7 @@ extension QueryState {
             let file = editor.file
             for board in file.showableBoards(boardOwningKinds: registry.boardOwningKinds) {
                 for record in file[board].shapes where !record.isOpaque {
-                    guard let entry = vocabulary.kind(record.kind) else { continue }
-                    let name: String?
-                    switch entry.names {
-                    case .named: name = naming.named(record)
-                    case .derived: name = naming.derived(record, registry)
-                    case .none: name = nil
-                    }
-                    guard let name, let heads = wanted[name] else { continue }
+                    guard let name = name(of: record), let heads = wanted[name] else { continue }
                     for head in heads where head.kind == nil || head.kind == record.kind {
                         if let first = found[head.key], first != record.id { several.insert(head.key) } else { found[head.key] = record.id }
                     }
@@ -135,7 +153,7 @@ extension QueryState {
         // A head the caller says is the shape it named (a title the person didn't touch) stays that shape, whatever else is
         // called the same now, while the shape is in the file.
         for key in kept.keys where wanted.values.contains(where: { $0.contains { $0.key == key } }) {
-            if let id = kept[key], editor.withoutObservingDocument({ visibleKind(of: id) }) != nil { found[key] = id }
+            if let id = kept[key], isVisible(id) { found[key] = id }
         }
         return found
     }
@@ -159,54 +177,36 @@ extension QueryState {
     }
 
     private func written(_ list: SelectorList, by names: [String: ShapeID], as form: QueryNameForm) -> (list: SelectorList, keys: [String: String]) {
-        guard let editor else { return (list, [:]) }
-        let naming = vocabulary.naming
+        guard editor != nil else { return (list, [:]) }
+        if form == .ids { return (vocabulary.titleHeads.bound(list, by: names, whileThere: isVisible), [:]) }
         var keys: [String: String] = [:]
-        let written = titleHeads.rewrite(list) { head in
-            guard let key = TitleHeads.key(of: head), let id = names[key] else { return nil }
-            switch form {
-            case .ids:
-                guard editor.withoutObservingDocument({ visibleKind(of: id) }) != nil else { return nil }
-                return .id(id.rawValue, headSpan(head))
-            case .titles:
-                // Reads the file without observing it: a caller that must follow a rename observes the shapes it names itself.
-                guard let title = editor.withoutObservingDocument({ () -> String? in
-                    guard let kind = visibleKind(of: id), let naming, let title = Self.title(of: id, kind: kind, editor: editor, naming: naming, vocabulary: vocabulary, registry: registry) else { return nil }
-                    return title
-                }) else { return nil }
-                let changed: Head
-                switch head {
-                case .kindTitle(let kind, let kindSpan, _, let titleSpan): changed = .kindTitle(kind, kindSpan, title: title, titleSpan)
-                default: changed = .title(title, headSpan(head))
-                }
-                keys[key] = TitleHeads.key(of: changed)
-                return changed
+        let written = vocabulary.titleHeads.rewrite(list) { head in
+            guard let key = TitleHeads.key(of: head), let id = names[key], let title = title(of: id) else { return nil }
+            let changed: Head
+            switch head {
+            case .kindTitle(let kind, let kindSpan, _, let titleSpan): changed = .kindTitle(kind, kindSpan, title: title, titleSpan)
+            default: changed = .title(title, TitleHeads.span(of: head))
             }
+            keys[key] = TitleHeads.key(of: changed)
+            return changed
         }
         return (written, keys)
     }
 
-    private func headSpan(_ head: Head) -> QuerySpan {
-        switch head {
-        case .title(_, let span), .id(_, let span), .kind(_, let span): span
-        case .kindTitle(_, let span, _, _): span
-        case .any: QuerySpan(offset: 0, length: 0)
-        }
-    }
+    private func isVisible(_ id: ShapeID) -> Bool { editor?.withoutObservingDocument { visibleRecord(of: id) } != nil }
 
-    /// The kind of a shape the engine ranges over, by id; nil for one it doesn't.
-    private func visibleKind(of id: ShapeID) -> ShapeKind? {
+    /// A shape the engine ranges over, by id; nil for one it doesn't.
+    private func visibleRecord(of id: ShapeID) -> AnyShapeRecord? {
         guard let editor else { return nil }
         let file = editor.file
         guard let board = file.board(containing: id), editor.canShow(board), let record = file.record(id), !record.isOpaque,
               vocabulary.kind(record.kind) != nil else { return nil }
-        return record.kind
+        return record
     }
 
     /// A shape's name as the names point has it; nil for none.
-    private static func title(of id: ShapeID, kind: ShapeKind, editor: CanvasEditor, naming: QueryNaming, vocabulary: QueryVocabulary,
-                              registry: Registry) -> String? {
-        guard let record = editor.file.record(id), let entry = vocabulary.kind(kind) else { return nil }
+    private func name(of record: AnyShapeRecord) -> String? {
+        guard let naming = vocabulary.naming, let entry = vocabulary.kind(record.kind) else { return nil }
         switch entry.names {
         case .named: return naming.named(record)
         case .derived: return naming.derived(record, registry)

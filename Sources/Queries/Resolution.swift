@@ -336,13 +336,20 @@ private struct Resolver {
             attributes = Set(vocabulary.kinds.flatMap { $0.attributes.map(\.name) }).sorted()
             message = "No kind has an attribute \(name)."
         }
+        // A bare name that is a member of an attribute a plugin knows the members of: what is meant is the path, once some shape has it.
+        var premise: HintPremise?
+        if test.path.isEmpty, isIdentifier(name), let owner = vocabulary.memberOwners.first(where: vocabulary.isAttribute) {
+            var path = test
+            (path.name, path.path) = (owner, [name])
+            premise = HintPremise(.hasMember(attribute: owner, member: name), hint: "\(name) is a member of \(owner): \(path.canonical).")
+        }
         let guess = didYouMean(Suggestions.closest(to: name, among: attributes, limit: 1))
         let listing: String? = if case .known = kinds {
             attributes.isEmpty ? "It has no attributes." : "Its attributes: \(attributes.joined(separator: ", "))."
         } else {
             nil
         }
-        return QueryError(.unknownAttribute, message, hint: sentences(guess, listing), span: span)
+        return QueryError(.unknownAttribute, message, hint: sentences(guess, listing), premise: premise, span: span)
     }
 
     /// The words people write in brackets for what a query says otherwise: `[kind=chore]` for the
@@ -726,7 +733,7 @@ private struct Resolver {
         switch declared.meaning {
         case .pseudoClass(let behavior):
             var key = declared.word, text: String?
-            if let argument = declared.argument {
+            if let argument = declared.argument, !(declared.argumentIsOptional && pseudo.argument == .none) {
                 do throws(QueryError) {
                     text = try pseudo.text(argument: argument, example: declared.example)
                     if let text, let why = behavior.refusing?(text) {

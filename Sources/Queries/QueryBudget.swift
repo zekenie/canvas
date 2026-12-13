@@ -47,10 +47,16 @@ public enum QueryBudget {
     /// A compound with a one-step edge word whose anchors are fewer than this starts from their
     /// edges' far ends, never a walk of every shape.
     public static let seedFromAnchors = 1_024
+    /// A compound with a containment word (a space, `>`, `:inside()`) whose places are fewer than
+    /// `seedFromAnchors` starts from what they hold, listed from the tree, only while that is fewer
+    /// than one in this many of the file's shapes.
+    public static let seedListsOneIn = 2
     /// A file relation (`:is-a(S)`) asked of fewer candidates than this, before it has been read
     /// backward from its anchors, follows each candidate forward instead, reading no other shape's
     /// relatives (a standing query's ask of a commit's shapes).
     public static let relatedForward = 64
+    /// The most shapes a reader's answer says it went by (`QueryTerms.met`): an answer that met more is wide, and says no shape.
+    public static let met = 4_096
     /// Text in a listed attribute is cut past this many characters, unless the request names it.
     public static let cut = 500
     /// Rows listed when the request doesn't say. No request is held to a most: a board of any size

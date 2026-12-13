@@ -191,6 +191,11 @@ extension SelectionState {
     func escape() {
         // A focus whose part went with no commit (left out as the zoom changed) shows nothing: let it go and go on.
         let partShown = editor.hasFocusedPart
+        // A part that follows another goes back to it first.
+        if partShown, let focus = partFocus, let part = editor.focusedPart, let anchor = part.follows,
+           let back = editor.shapeParts(of: focus.shape).first(where: { $0.id == anchor }) {
+            return focusPart(back, of: focus.shape)
+        }
         if clearPartFocus(), partShown { return }
         // Items selected inside the shape: back to the shape, still selected.
         if editor.selectedItems != nil {

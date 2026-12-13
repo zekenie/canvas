@@ -1,5 +1,6 @@
 import Canvas
 import CanvasRPC
+import Formulas
 import Foundation
 import Types
 
@@ -7,21 +8,38 @@ import Types
 // chain, most general first.
 
 /// A rule a type carries: a sentence in English that should hold of every shape of the type, and the phrases in it
-/// that find shapes (chips: `find`), each with the query it was turned into.
+/// that find shapes (chips: `find`), each with the query it was turned into. One with a formula, which says when it holds,
+/// is worked out as a value is and never asked of a model; it may have no sentence, and is called by its formula then.
 public struct Rule: Hashable, Sendable {
-    /// The sentence, as written.
+    /// The sentence, as written; empty for a rule that is a formula alone.
     public var says: String
     /// The phrases in it that find shapes, in the order written.
     public var find: [RuleChip]
+    /// What says whether it holds of a shape, yes or no, as it is kept (`FormulaIndex.bound`); nil for a rule a model judges.
+    public var formula: FormulaText?
+    /// A formula left half written, which checks nothing; nil for none.
+    public var draft: String?
 
-    public init(says: String, find: [RuleChip] = []) {
+    public init(says: String, find: [RuleChip] = [], formula: FormulaText? = nil, draft: String? = nil) {
         self.says = says
         self.find = find
+        self.formula = formula
+        self.draft = draft
     }
+
+    /// What the rule goes by, in what a shape ignores and in what its warnings come from: its sentence, else its formula as kept,
+    /// which no rename changes.
+    public var key: String { !says.isEmpty ? says : formula?.text ?? draft ?? "" }
+
+    /// Whether a model judges it: a sentence with no formula.
+    public var isJudged: Bool { formula == nil && !says.isEmpty }
+
+    /// Whether it says nothing at all.
+    var isEmpty: Bool { key.isEmpty }
 
     /// The rule with these words: the chips whose phrase is still in them, as words of their own, kept; the rest let go of.
     public func saying(_ words: String) -> Rule {
-        Rule(says: words, find: find.filter { Self.range(of: $0.phrase, in: words) != nil })
+        Rule(says: words, find: find.filter { Self.range(of: $0.phrase, in: words) != nil }, formula: formula, draft: draft)
     }
 
     /// Where each chip's phrase is in the sentence, in the order written: each phrase found after the one before it, else
@@ -90,14 +108,15 @@ public struct ChainedRule: Hashable, Sendable {
 }
 
 /// Where a type keeps its rules, and reading them: `"$rules": {"const": [{"says": "…", "find": [{"phrase": "…",
-/// "query": "…"}]}]}` in the root's `properties`, a directive Types holds aside (`registrar.typeDirective`), so the
+/// "query": "…"}]}]}` in the root's `properties`, a rule with a formula `{"says": "…", "formula": "…", "names": {"orders":
+/// "7C1E…"}, "draft": "…"}` (what its names mean, by id, and one left half written, each while there is one), a directive Types holds aside (`registrar.typeDirective`), so the
 /// model that keeps a type's words and schema in step never sees it and a schema written whole keeps it.
 public enum RuleBook {
     /// The directive's name: `$rules`.
     public static let directive = "rules"
 
     /// A type's rules, as its schema's text says them, in order; none for text that isn't JSON, a schema without the
-    /// member, or a member that isn't a list. A rule with no words, or that isn't an object, is passed over, and so is a
+    /// member, or a member that isn't a list. A rule with neither words nor a formula, or that isn't an object, is passed over, and so is a
     /// chip without a phrase; a chip with no query (or an empty one) is words not interpreted yet.
     public static func rules(inSchema text: String) -> [Rule] {
         guard text.contains("$" + directive), let schema = try? JSON(text: text) else { return [] }
@@ -107,30 +126,32 @@ public enum RuleBook {
     /// A type's rules, as its schema says them.
     public static func rules(inSchema schema: JSONValue) -> [Rule] {
         guard let list = schema["properties"]?["$" + directive]?["const"]?.arrayValue else { return [] }
-        return list.compactMap { item -> Rule? in
-            guard let says = item["says"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !says.isEmpty else { return nil }
+        return distinct(list.compactMap { item -> Rule? in
+            guard item.objectValue != nil else { return nil }
+            func text(_ key: String) -> String? {
+                item[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+            }
             let find = (item["find"]?.arrayValue ?? []).compactMap { chip -> RuleChip? in
                 guard let phrase = chip["phrase"]?.stringValue, !phrase.isEmpty else { return nil }
                 let query = chip["query"]?.stringValue.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
                 return RuleChip(phrase: phrase, query: query)
             }
-            return Rule(says: says, find: find)
-        }
+            let names = (item["names"]?.objectValue ?? [:]).compactMapValues { $0.stringValue.flatMap(UUID.init(uuidString:)).map { ShapeID($0) } }
+            let rule = Rule(says: text("says") ?? "", find: find, formula: text("formula").map { FormulaText($0, names: names) }, draft: text("draft"))
+            return rule.isEmpty ? nil : rule
+        })
+    }
+
+    /// Each rule once, the first that goes by its words: a rule is known by them in its type (its count, its walk, who ignores it, what
+    /// the engine keeps its answers under), so two that say one thing are one.
+    static func distinct(_ rules: [Rule]) -> [Rule] {
+        var seen: Set<String> = []
+        return rules.filter { seen.insert($0.key).inserted }
     }
 
     /// `rules` as a schema's member says them: what `RuleWriter` writes.
     public static func member(_ rules: [Rule]) -> JSONValue {
-        .object(["const": .array(rules.map { rule -> JSONValue in
-            var object: [String: JSONValue] = ["says": .string(rule.says)]
-            if !rule.find.isEmpty {
-                object["find"] = .array(rule.find.map { chip -> JSONValue in
-                    var item: [String: JSONValue] = ["phrase": .string(chip.phrase)]
-                    if let query = chip.query { item["query"] = .string(query) }
-                    return .object(item)
-                })
-            }
-            return .object(object)
-        })])
+        (try? JSON(text: "{\"const\": \(literal(rules))}")) ?? .null
     }
 
     /// A type's rules, by its id, as the file has them now: none for a shape that is no type.
@@ -174,4 +195,9 @@ public enum RuleBook {
 
     /// A type's name as a noun in a sentence (Types' `TypeNoun`).
     public static func noun(of name: String) -> String { TypeNoun.of(name) }
+}
+
+extension String {
+    /// Nil for an empty one.
+    fileprivate var nonEmpty: String? { isEmpty ? nil : self }
 }

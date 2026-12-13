@@ -844,7 +844,7 @@ case("p_ref_kept", "to_prompt", [
 S_ORDER = {"title": "Order", "type": "object", "properties": {"number": {"type": "string"}, "total": {"type": "number"}}}
 PERSON = {"title": "Person", "type": "object",
           "properties": {"name": {"type": "string"}, "email": {"type": "string", "format": "email"}}}
-PERSON_TITLED = with_props(PERSON, add={"$title": {"x-canvas-from": "name"}})
+PERSON_TITLED = with_props(PERSON, add={"$title": {"x-canvas-formula": "name"}})
 FEATURE = {"title": "Feature", "type": "object", "properties": {"purpose": {"type": "string"}}}
 FEATURE_PRIORITY = with_props(FEATURE, add={"priority": {"type": "integer", "minimum": 1, "maximum": 5}})
 
@@ -963,7 +963,7 @@ case("p_rel_no_previous", "to_prompt", [
 
 case("p_rel_nochange", "to_prompt", ["nochange_or_same"],
      prompt="A feature: a purpose, and is in a @Layer", previous_schema=FEATURE,
-     schema=with_props(FEATURE, add={"$title": {"x-canvas-from": "purpose"}}), schemas="@Layer",
+     schema=with_props(FEATURE, add={"$title": {"x-canvas-formula": "purpose"}}), schemas="@Layer",
      note="a change that is not a field: the words are left alone")
 
 case("p_bare_words", "to_prompt", [
@@ -996,6 +996,14 @@ case("s_title_other_field", "to_schema", ["changed", "titlefrom:title"],
      prompt="a book: isbn, title, author, called by its title", schema=STARTER,
      note="the first field is not the name; the words say which")
 
+case("s_title_two_fields", "to_schema", ["changed", "titlefrom:make & ' ' & year", "lastkey:/properties=$title"],
+     prompt="a car: make, model, year, mileage, called by its make and year", schema=STARTER,
+     note="two fields, joined with a space")
+
+case("s_title_to_two_fields", "to_schema", ["changed", "titlefrom:name & ' ' & email", "onlydiff:/properties/$title"],
+     previous_prompt="a person: name, email, called by its name", prompt="a person: name, email, called by its name and email",
+     schema=PERSON_TITLED, note="the words name another field too: the formula, and nothing else")
+
 case("s_title_removed", "to_schema", ["changed", "notitle", "onlydiff:/properties/$title"],
      previous_prompt="a person: name, email, called by its name", prompt="a person: name, email", schema=PERSON_TITLED,
      note="the words stop saying it: the $title goes")
@@ -1012,6 +1020,11 @@ case("s_title_field_gone", "to_schema", ["changed", "absent:/properties/name", "
 case("p_title_said", "to_prompt", ["changed", "lacks:called by", "contains:email"],
      prompt="a person: name, email, called by its name", previous_schema=PERSON_TITLED, schema=PERSON,
      note="the $title was taken out by hand: the words that said it go")
+
+case("p_title_two_fields", "to_prompt", ["changed", "contains:name", "lacks:x-canvas-formula", "lacks:$title", "lacks:&"],
+     prompt="a person: name, email, called by its name", previous_schema=PERSON_TITLED,
+     schema=with_props(PERSON, add={"$title": {"x-canvas-formula": "name & ' ' & email"}}),
+     note="another field in the formula: said in plain words, never the formula")
 
 case("p_title_silent", "to_prompt", ["nochange_or_same"],
      prompt="a person: name, email", previous_schema=PERSON, schema=PERSON_TITLED,

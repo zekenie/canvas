@@ -331,9 +331,25 @@ private func warnings(_ run: DigestRun) -> String {
         defer { try? FileManager.default.removeItem(at: folder) }
         let top = try boardWithHome(server, board)
 
-        let run = try runDigest("all", fixture("typed"), server: server, target: ["--board", "\(board.number)", "--on", "Home"], out: folder)
+        // with a formula on a card and one on an arrow, which pass through as any prop does
+        var graph = try require(JSON(text: String(contentsOf: fixture("typed"), encoding: .utf8)).objectValue), nodes = graph["nodes"]?.arrayValue ?? [], edges = graph["edges"]?.arrayValue ?? []
+        @MainActor func give(_ formulas: JSON, to entry: inout JSON) throws {
+            var held = try require(entry.objectValue), props = held["props"]?.objectValue ?? [:]
+            props["formulas"] = formulas
+            held["props"] = .object(props)
+            entry = .object(held)
+        }
+        try give(["workflows": "count({:is-a('Workflow'):inside(:scope)})"], to: &nodes[try require(nodes.firstIndex { $0["key"] == "Checkout" })])
+        try give(["big": "to.rows > 1000"], to: &edges[try require(edges.firstIndex { $0["from"] == "OrderWorkflow" && $0["to"] == "orders" })])
+        (graph["nodes"], graph["edges"]) = (.array(nodes), .array(edges))
+        let given = folder.appendingPathComponent("given.graph.json")
+        try JSON.object(graph).compactText.write(to: given, atomically: true, encoding: .utf8)
+
+        let run = try runDigest("all", given, server: server, target: ["--board", "\(board.number)", "--on", "Home"], out: folder)
         expectEqual(run.process.status, 0, run.said)
         _ = try expectDrawn(run, in: board, top: top, "typed")
+        let worked = try require(JSON(text: canvas(server, ["query", "--board", "\(board.number)", "--brief", "[fieldValues.workflows], [fieldValues.big]"]).output)["rows"]?.arrayValue)
+        expectEqual(worked.compactMap { $0["computed"] }, [["workflows": 2], ["big": true]])
         // the types are found by the app: a note of a type answers for it
         let types = try require(JSON(text: canvas(server, ["query", "--board", "\(board.number)", "--brief", "--limit", "10000", ":is-a(*)"]).output)["rows"]?.arrayValue)
         expect(!types.isEmpty, "notes of a type, as the app reads is: by key")

@@ -98,10 +98,15 @@ public struct ShapePart {
     /// Shapes the part stands for, outlined as the selection is while it has the focus, besides its ring (a connection's
     /// arrow, drawn whole in the focus color, so the ring at its end is read as the arrow's).
     public var lights: [ShapeID]
+    /// The part this one comes right after, wherever it is drawn, and goes back to on Escape (one level out) instead of leaving
+    /// the shape: what a part opens out (the pill that says an answer's formula).
+    public var follows: AnyHashable?
 
     public init<ID: Hashable & Sendable>(id: ID, title: String, role: PartRole = .button, rect: CGRect, lights: [ShapeID] = [],
+                                         follows: AnyHashable? = nil,
                                          press: @escaping @MainActor (CanvasEditor) -> Void,
                                          adjust: (@MainActor (CanvasEditor, PartStep) -> Bool)? = nil) {
+        self.follows = follows
         self.id = AnyHashable(id)
         self.title = title
         self.role = role
@@ -182,7 +187,14 @@ extension CanvasEditor {
             let range = max(1, (parts.map(\.rect.height).min() ?? 0) / 2)
             return StopOrder.reading(parts, rowRange: range) { CGPoint(x: $0.rect.midX, y: $0.rect.midY) }
         }
-        return reading(listed.filter { $0.role != .connection }) + reading(listed.filter { $0.role == .connection })
+        var ordered = reading(listed.filter { $0.role != .connection }) + reading(listed.filter { $0.role == .connection })
+        // A part that follows another stands right after it, where its rect would put it.
+        for follower in ordered where follower.follows != nil {
+            guard let from = ordered.firstIndex(where: { $0.id == follower.id }), let anchor = ordered.firstIndex(where: { $0.id == follower.follows }) else { continue }
+            ordered.remove(at: from)
+            ordered.insert(follower, at: anchor < from ? anchor + 1 : anchor)
+        }
+        return ordered
     }
 
     /// The focused part of the only selected shape (⌥Tab), as listed now; nil when none is.

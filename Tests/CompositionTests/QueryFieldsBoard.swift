@@ -72,7 +72,7 @@ enum QueryFieldsBoard {
 
     static let personSchema = """
         {"type": "object", "properties": {"name": {"type": "string"}, "email": {"type": "string"}, \
-        "dob": {"type": "string", "format": "date", "title": "birthday"}, "$title": {"x-canvas-from": "name"}}, \
+        "dob": {"type": "string", "format": "date", "title": "birthday"}, "$title": {"x-canvas-formula": "name"}}, \
         "required": ["name"]}
         """
 

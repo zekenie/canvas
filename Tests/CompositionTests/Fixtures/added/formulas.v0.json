@@ -1,0 +1,15 @@
+{
+  "cost" : {
+    "draft" : "sum(inside.cost",
+    "formula" : "sum(inside.cost) * 1.2"
+  },
+  "free" : {
+    "draft" : "if(orders"
+  },
+  "owed" : {
+    "formula" : "avg({\"Acme\"}.averageOrder)",
+    "names" : {
+      "Acme" : "7C1E0B8A-2F4D-4A6B-9C3E-5D2F1A0B9C8D"
+    }
+  }
+}

@@ -49,13 +49,13 @@ private struct Random {
         let level = try level("""
         {"type": "object", "required": ["name", "ghost"], "properties": {
           "name": {"type": "string"}, "age": {"type": "integer"},
-          "$title": {"x-canvas-from": "name"}, "$": {"default": 1}, "$odd": 5, "city": {"type": "string"}
+          "$title": {"x-canvas-formula": "name"}, "$": {"default": 1}, "$odd": 5, "city": {"type": "string"}
         }}
         """)
         expectEqual(level.fields.map(\.name), ["name", "age", "city"])
         expectEqual(level.fields.map(\.isRequired), [true, false, false], "a required name with no property names no field")
         expectEqual(level.directives.map(\.key), ["title", "odd"])
-        expectEqual(level.directives.first?.value, try read(#"{"x-canvas-from": "name"}"#), "kept as written")
+        expectEqual(level.directives.first?.value, try read(#"{"x-canvas-formula": "name"}"#), "kept as written")
         expectEqual(level.directives.last?.value, .number(5))
         expect(level.rules.isEmpty)
         expectEqual(ChainLevel(schema: "[1]"), nil, "a root that isn't an object says nothing")

@@ -119,6 +119,14 @@ extension PlainKind {
     }
 }
 
+extension FieldKind {
+    /// What a value of a shape's own is while nothing is typed there and a formula fills it: an answer with more in it (another shape's
+    /// group) is words to type over.
+    var typedOver: FieldKind {
+        if case .plain = self { self } else { .plain(.text) }
+    }
+}
+
 extension FieldBook {
     /// The kind of a field's row: the first of the rules in `FieldKindReader` that fits. A pure function
     /// of the field's schema (it reads no other type); a reader that wants it often keeps it.
@@ -132,7 +140,14 @@ extension FieldBook {
     /// names), and for the root.
     @MainActor
     public func field(at path: FieldPath, types: [ShapeID]) -> Resolved.Field? {
-        guard case .key(let first)? = path.steps.first, var current = fields(types: types).field(named: first) else { return nil }
+        guard case .key(let first)? = path.steps.first, let field = fields(types: types).field(named: first) else { return nil }
+        return self.field(at: path, from: field)
+    }
+
+    /// The same, with the field its first step names.
+    @MainActor
+    func field(at path: FieldPath, from field: Resolved.Field) -> Resolved.Field? {
+        var current = field
         for step in path.steps.dropFirst() {
             guard let next = descend(from: current, by: step) else { return nil }
             current = next

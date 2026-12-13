@@ -1,4 +1,5 @@
 import AppKit
+import Palette
 
 public enum OverlaySpace: Sendable {
     /// Drawn with the camera transform, after the shapes and their outlines. Sizes meant as view
@@ -56,26 +57,60 @@ public struct Outlines: Equatable {
 /// strength, faintest first, a layer each; then the kept shapes at 1. No shape is dimmed twice, and a kept frame stays behind
 /// what it holds, dimmed or not.
 ///
-/// Several plugins' dims are one: the union of what they keep, each shape at the strongest strength any of them gives it.
+/// Several plugins' dims are one: the union of what they keep, each shape at the strongest strength any of them gives it, and the
+/// rest as quiet as the quietest of them has it, so a dim on its way out (`rest`) gives way to one that is there.
+///
+/// What overlays draw for a shape (its chips and pills, Adornments') is left as it is, unless the dim asks for it to go with the
+/// shape (`dimsAdornments`): a dim that is about the shapes alone (a hover's reach) keeps the board's chips as they were, and one
+/// that makes the rest of the board recede (what an answer came from) takes them along.
 public struct Dimming: Equatable {
     /// The shapes drawn as they are or nearly, each with its strength, 0 to 1. A strength that isn't a number or is infinite is 0
     /// (set here, in `init` and `joined(with:)`, and read as 0 by the frame whatever a plugin writes to it later).
     public var focus: [ShapeID: CGFloat]
-    public init(focus: [ShapeID: CGFloat]) {
+    /// How much of the way from dimmed to drawn as it is every other shape is drawn at, 0 to 1: 0, as quiet as a dim makes a shape,
+    /// but while the dim comes or goes, which a plugin fades by this and the strengths of what it keeps, naming no other shape.
+    public var rest: CGFloat
+    /// Whether the chips and pills of a dimmed shape are drawn at the opacity the shape is (`OverlayContext.dimmedOpacity(of:)`).
+    public var dimsAdornments: Bool
+    public init(focus: [ShapeID: CGFloat], rest: CGFloat = 0, dimsAdornments: Bool = false) {
         self.focus = Self.sanitized(focus)
+        self.rest = rest.isFinite ? min(max(rest, 0), 1) : 0
+        self.dimsAdornments = dimsAdornments
     }
 
-    /// The union of two dims: each shape at the stronger of its strengths.
+    /// The union of two dims: each shape either keeps at the stronger of its strengths, the rest at the fainter of theirs.
     func joined(with other: Dimming) -> Dimming {
         guard !other.focus.isEmpty else { return self }
         guard !focus.isEmpty else { return other }
         var joined = Self.sanitized(focus)
         for (id, strength) in Self.sanitized(other.focus) where strength > joined[id] ?? -1 { joined[id] = strength }
-        return Dimming(finite: joined)
+        return Dimming(finite: joined, rest: min(rest, other.rest), dimsAdornments: dimsAdornments || other.dimsAdornments)
     }
 
-    private init(finite focus: [ShapeID: CGFloat]) {
+    private init(finite focus: [ShapeID: CGFloat], rest: CGFloat, dimsAdornments: Bool) {
         self.focus = focus
+        self.rest = rest
+        self.dimsAdornments = dimsAdornments
+    }
+
+    /// The opacity a shape is drawn at under this dim, 1 for one drawn as it is: a kept shape's strength in one of `Style.dimBands`
+    /// steps between `floor`, the dimmed opacity, and 1; that of one that isn't kept, `rest` of the way.
+    @MainActor
+    func opacity(of id: ShapeID, floor: CGFloat) -> CGFloat {
+        guard let kept = focus[id] else { return restOpacity(floor: floor) }
+        return Self.opacity(ofStrength: kept, floor: floor) ?? 1
+    }
+
+    /// The opacity every shape that isn't kept is drawn at: `floor`, or on its way to 1 (`rest`).
+    func restOpacity(floor: CGFloat) -> CGFloat { floor + (1 - floor) * rest }
+
+    /// The opacity a kept shape's strength is drawn at, nil for one drawn as it is; a strength that isn't a number is 0.
+    @MainActor
+    static func opacity(ofStrength strength: CGFloat, floor: CGFloat) -> CGFloat? {
+        let kept = strength.isFinite ? min(max(strength, 0), 1) : 0
+        guard kept < Style.dimFullStrength else { return nil }
+        let steps = Style.dimBands
+        return floor + (1 - floor) * (CGFloat(min(steps - 1, Int(kept * CGFloat(steps)))) + 0.5) / CGFloat(steps)
     }
 
     /// `focus` with every strength that isn't finite made 0: one pass over the strengths, and nothing copied when all are finite.
@@ -103,7 +138,18 @@ public struct TintedOutlines: Equatable {
     /// more than others draws a thicker line for the stronger (Neighbors' reach). Where a ring stands is the ring's, whatever
     /// the width: a line and a gap further out for each, so a wide line in ring 0 lies over the gap before ring 1.
     public var width: CGFloat?
-    public init(color: NSColor, shapes: [ShapeID], ring: Int = 0, width: CGFloat? = nil) {
+    /// Drawn in dashes (`Style.dashOn` on, `Style.dashOff` off, view points whatever the zoom), along the same path and in the same
+    /// ring as a full line: a closed shape's dashes go round it evenly, and zoomed out its ring on the frame is dashed too. An
+    /// open shape's (an arrow's) are in place of its own line: what the shape draws along the path isn't drawn, so there is no
+    /// full line between the dashes, and the rest of it (an arrow's words) is as it was.
+    public var dashed: Bool
+    /// Only the line of a shape drawn as one, not what its outline has besides (`StrokedShape.linePath`): an arrow lights as a line
+    /// to follow, with no frame round its words. Dashes are always the line's alone; a closed shape, and a skeleton, are outlined
+    /// as they are either way.
+    public var linesAlone: Bool
+    public init(color: NSColor, shapes: [ShapeID], ring: Int = 0, width: CGFloat? = nil, dashed: Bool = false, linesAlone: Bool = false) {
+        self.dashed = dashed
+        self.linesAlone = linesAlone
         self.color = color
         self.shapes = shapes
         self.ring = ring
@@ -136,6 +182,8 @@ public struct OverlayContext {
     public let drawsSkeletons: Bool
     /// The frame's tinted outlines, if it has any: what `tintedOutset(of:)` reads.
     let tintedRings: TintedRings?
+    /// The dim this frame draws (`Outlines.dim`), nil where it draws none: the camera is moving, or no plugin dims the board.
+    let dim: Dimming?
     /// The shapes waiting to be placed (`editor.placeLater`), where this frame draws them (faint, over the
     /// board's shapes): an overlay that decorates shapes from what they hold (a title's pill) decorates
     /// these too, in `drawingPending`, laid out in `pendingContext`. Empty while none wait.
@@ -144,6 +192,24 @@ public struct OverlayContext {
     /// by id); the frame's own (`shapes`) while none wait.
     public let pendingContext: ShapeContext
     public var zoom: CGFloat { shapes.zoom }
+
+    /// The opacity the frame draws a shape at, for what an overlay draws about it to go with it: a shape the board's dim recedes is
+    /// drawn at the core's opacity for one, a kept shape between that and 1 by its strength. 1 for every shape where the frame has no
+    /// dim, or the dim doesn't ask for it (`Dimming.dimsAdornments`). Adornments' chips follow it.
+    public func dimmedOpacity(of id: ShapeID) -> CGFloat {
+        guard let dim, dim.dimsAdornments else { return 1 }
+        return dim.opacity(of: id, floor: NSAppearance.currentDrawing().isDark ? Style.dimmedOpacityDark : Style.dimmedOpacityLight)
+    }
+
+    /// Paints the canvas's own ground in a path, opaque, with no dots: under what an overlay draws faint (`dimmedOpacity(of:)`) over its
+    /// shape's outline, which would run through it. What is drawn on it then comes to the color the faint shape has beside it.
+    public func fillGround(_ path: CGPath) {
+        cg.saveGState()
+        cg.addPath(path)
+        cg.setFillColor(Style.canvasBackground.cgColor)
+        cg.fillPath()
+        cg.restoreGState()
+    }
 
     /// Draws as the shapes waiting to be placed are drawn: faint (the core's opacity for them), as one
     /// layer. What an overlay draws for `pendingShapes` goes in here.

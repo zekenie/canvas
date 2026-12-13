@@ -204,6 +204,7 @@ extension ReferenceState {
     func hearDynamic(_ changes: ChangeSet, touched: [ShapeID: AnyShapeRecord?]) {
         if changes.replacedDocument { return rebuildDynamic() }
         noteColorSources(changes)
+        waitsForShownValues = 0
         var own: Set<ShapeID> = []
         for (id, record) in touched where noteDynamic(id, record) { own.insert(id) }
         // Each shape the commit names, as often as it names it, that isn't a reference whose own
@@ -282,6 +283,20 @@ extension ReferenceState {
         }
     }
 
+    /// Asks again, as after a commit, the references whose questions test a value that moved with none (what a formula came to).
+    private func hearShownValues(of queries: QueryState) {
+        guard !hearsShownValues else { return }
+        hearsShownValues = true
+        queries.onShownValuesMoved { [weak self] reads in
+            guard let self else { return }
+            let moved = dynamic.keys.filter { id in self.editor.shape(inFile: id)?.typed(as: Reference.self)?.props.query.map(reads) ?? false }
+            for id in moved { dynamic[id]?.dirty = true }
+            guard !moved.isEmpty else { return }
+            if debounce == nil { waitsForShownValues += 1 }
+            if waitsForShownValues <= ReferenceStyle.asksForShownValues { armDebounce() }
+        }
+    }
+
     /// A hop of the scheduler, then asks: never while a commit is being heard (Topology takes no
     /// answer then). Kept answers are shown first, in the hop.
     private func answerSoon() {
@@ -331,6 +346,7 @@ extension ReferenceState {
             settled()
             return
         }
+        hearShownValues(of: queries)
         let editing = editor.editingShapeID
         var asked: [(id: ShapeID, key: ForwardingKey)] = [], requests: [QueryMatchRequest] = []
         var refusals: [ShapeID: Landed] = [:]

@@ -63,6 +63,23 @@ import Topology
         let pockets = try answered(["query", "pocket", "--fields", "estimate", "--fields", "caption"], on: h)
         expect(pockets["rows"]?.arrayValue?.allSatisfy { $0["properties"] == [:] } == true, "\(pockets)")
     },
+    test("--fields computed alone lists each row's id, title and what shapes show that they don't hold, and no more; with an attribute beside it the rows are as they are; without anything that shows such values it is no attribute") {
+        let h = try shelfHarness(commandPlugins() + [shownPlugin()])
+        let only = try answered(["query", "chore", "--fields", "computed"], on: h)
+        expectEqual(rowIDs(only), rowIDs(try answered(["query", "chore", "--brief"], on: h)))
+        for row in only["rows"]?.arrayValue ?? [] { expect(row.objectValue?["kind"] == nil && row.objectValue?["board"] == nil, "no more than the id, title and computed: \(row)") }
+        let first = try require(only["rows"]?.arrayValue?.first)
+        expectEqual(first["id"], .string(uuid(1)))
+        expectEqual(first["title"], "Alpha")
+        expectEqual(first["computed"], ["words": 1])
+        expectEqual(only["count"], 4)
+        let mixed = try answered(["query", "chore", "--fields", "computed", "--fields", "note"], on: h)
+        expect(mixed["rows"]?.arrayValue?.first?["kind"] != nil && mixed["rows"]?.arrayValue?.first?["computed"] != nil, "the rest of the row stays")
+        expectEqual(try refused(["query", "chore", "--fields", "computed", "--fields", "zzzqqq"], on: h).reason, "unknown_attribute")
+        let plain = try shelfHarness()
+        let none = try refused(["query", "chore", "--fields", "computed"], on: plain)
+        expectEqual(none.reason, "unknown_attribute", "no plugin gives rows such a member")
+    },
     test("exactly one of a query and a question; --brief or --fields, not both: the params' fault, said in its words") {
         let h = try shelfHarness()
         for line in [["query"], ["query", "chore", "--ask", "which chores?"], ["query", "--ask", "   "], ["query", "chore", "--ask", "  "]] {

@@ -1,6 +1,7 @@
 import Canvas
 import CanvasRPC
 import DetailPanel
+import Formulas
 import Foundation
 import Selection
 import Types
@@ -20,19 +21,33 @@ public final class RuleWriter {
     /// otherwise. False when nothing was written: a shape that holds no schema, a schema that isn't a JSON object, the
     /// rules as they are, or a type that can't change (refused).
     @discardableResult
-    public func setRules(_ rules: [Rule], of type: ShapeID, step: String = RulesStyle.changeRules) -> Bool {
+    public func setRules(_ rules: [Rule], of type: ShapeID, step: String = RulesStyle.changeRules) -> Bool { setRules(rules, of: type, step: step, coalescing: nil) }
+
+    /// The same, in the run of commits under `key` (`CanvasEditor.transact(_:coalescing:_:)`), where there is one.
+    @discardableResult
+    func setRules(_ rules: [Rule], of type: ShapeID, step: String = RulesStyle.changeRules, coalescing key: AnyHashable?) -> Bool {
         guard let editor, let text = editor.shape(inFile: type)?[TypeSchemaProperty.self]?.text else { return false }
-        let kept = rules.filter { !$0.says.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let kept = RuleBook.distinct(rules.filter { !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
         guard kept != RuleBook.rules(inSchema: text) else { return false }
         guard let written = directive.text(text, setting: kept.isEmpty ? nil : RuleBook.literal(kept)), written != text else { return false }
         guard !editor.isReadOnly(inFile: type) else {
             editor.refuseChanges(to: [type])
             return false
         }
-        editor.transact(step) { transaction in
+        editor.transact(step, coalescing: key) { transaction in
             transaction.update(inFile: type) { $0[TypeSchemaProperty.self] = SchemaText(written) }
         }
         return true
+    }
+
+    /// Writes the same rules with their formulas as they are kept, as the last commit of the step that wrote them.
+    func keep(_ rules: [Rule], of type: ShapeID, byAgent: Bool) {
+        guard let editor, !editor.isReadOnly(inFile: type), let text = editor.shape(inFile: type)?[TypeSchemaProperty.self]?.text,
+              let written = directive.text(text, setting: RuleBook.literal(rules)), written != text else { return }
+        editor.transact(on: editor.undoHistory.openBoard ?? editor.board) { transaction in
+            transaction.byAgent = byAgent
+            transaction.update(inFile: type) { $0[TypeSchemaProperty.self] = SchemaText(written) }
+        }
     }
 
     /// Gives the chip `phrase` of the rule that says `says` on `type` its query (nil lets it go: words again), one step
@@ -108,13 +123,19 @@ extension RuleBook {
     public static func literal(_ rules: [Rule]) -> String {
         func quoted(_ text: String) -> String { JSONValue.string(text).compactText }
         let items = rules.map { rule -> String in
-            var members = ["\"says\": \(quoted(rule.says))"]
+            var members = rule.says.isEmpty ? [] : ["\"says\": \(quoted(rule.says))"]
             if !rule.find.isEmpty {
                 let chips = rule.find.map { chip in
                     chip.query.map { "{\"phrase\": \(quoted(chip.phrase)), \"query\": \(quoted($0))}" } ?? "{\"phrase\": \(quoted(chip.phrase))}"
                 }
                 members.append("\"find\": [\(chips.joined(separator: ", "))]")
             }
+            if let formula = rule.formula {
+                members.append("\"formula\": \(quoted(formula.text))")
+                let names = formula.names.sorted { $0.key < $1.key }.map { "\(quoted($0.key)): \(quoted($0.value.rawValue.uuidString))" }
+                if !names.isEmpty { members.append("\"names\": {\(names.joined(separator: ", "))}") }
+            }
+            if let draft = rule.draft { members.append("\"draft\": \(quoted(draft))") }
             return "{\(members.joined(separator: ", "))}"
         }
         return "[\(items.joined(separator: ", "))]"

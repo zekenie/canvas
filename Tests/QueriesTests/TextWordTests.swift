@@ -71,6 +71,12 @@ func tagsPlugin(_ texts: Texts = Texts(), taggedMembers: [String] = ["tag", "cou
                                        fact.marked.contains(shape.record.id) ? ["tag": .string("marked"), "mark": .bool(true)] : [:]
                                    },
                                    absent: { _ in [QueryAbsent(id: "old", members: ["why": .string("marked")])] })
+        registrar.queryPseudoClass("labeled", "it carries a tag; a name, for that one alone", example: #":labeled("red")"#, optionalArgument: "tag", reads: .file,
+                                   prepare: { file, text -> Set<ShapeID> in
+                                       let shapes = file.fact(TagsFact.self).shapes
+                                       return Set(text.map { shapes[$0] ?? [] } ?? shapes.values.flatMap { $0 })
+                                   },
+                                   matches: { shape, labeled in labeled.contains(shape.record.id) ? .yes : .no })
     }
 }
 
@@ -139,6 +145,20 @@ private func text(_ json: JSON?) -> String? {
         expectEqual(none.reason, .badArgument)
         expect(none.message.contains(":marked takes no argument"), none.message)
         expectEqual(try matched(#":tagged("")"#, on: h), [], "the empty string is a text")
+    },
+    test("a word whose text is optional means something without it, each use its own; empty parentheses and two texts are refused as another's are") {
+        let h = try tagged()
+        expectEqual(try matched(":labeled", on: h), [id(1), id(2), id(3), id(4)])
+        expectEqual(try matched(#":labeled("red")"#, on: h), [id(1), id(3)])
+        expectEqual(try matched(#":labeled:not(:labeled("red"))"#, on: h), [id(2), id(4)])
+        expectEqual(try answer("chore:labeled", on: h).query, "chore:labeled")
+        expectEqual(try answer("chore:labeled( 'red' )", on: h).query, #"chore:labeled("red")"#)
+        for query in [":labeled()", #":labeled("red", "blue")"#, ":labeled(red)"] {
+            expectEqual(try require(try refusedAnswer(query, on: h), query).reason, .badArgument, query)
+        }
+        let word = try require(QueryVocabulary(registry: h.editor.registry).words.first { $0.word == "labeled" })
+        expectEqual([word.form, word.takes], [#":labeled[("…")]"#, "tag, or no argument"])
+        expect(h.editor.registry.report.contains(#"query word :labeled[("…")]"#), h.editor.registry.report)
     },
     test("the plan holds the text, and the vocabulary says the form and the argument's name") {
         let h = try tagged()

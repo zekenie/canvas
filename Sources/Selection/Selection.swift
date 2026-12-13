@@ -68,11 +68,26 @@ public enum DoubleClickPlacement: KeyedExtensionPoint, KitSwitched {
 /// menu, take a point on it as a point on its shape. Asked before shapes, since such drawing is
 /// above every shape, the last plugin's first. Each finds the front-most shape, of those `include`
 /// accepts, with its drawing under a world point. A canvas button is still asked first.
+///
+/// What is drawn may have parts the pointer can be on (a tab's value, a pill's): the part found is `editor.hoveredPart`, for the plugin that
+/// draws it, a point on it may be a spot of the shape (`ShapeSpots`), and a press on it a face's (`shapeFaces(atPart:click:)`), so it is lit,
+/// clicked and dragged as the content of a shape is.
 public enum DecorationHits {}
 
 extension DecorationHits: ExtensionPoint {
-    public typealias Contribution = @MainActor (CanvasEditor, CGPoint, (AnyShapeRecord) -> Bool) -> ShapeID?
+    public typealias Contribution = @MainActor (CanvasEditor, CGPoint, (AnyShapeRecord) -> Bool) -> DecorationHit?
     public static var owner: PluginID { .selection }
+}
+
+/// A shape's drawing under a point, outside the shape: whose it is, and which part of it, as its plugin knows it, if it has parts.
+public struct DecorationHit {
+    public let shape: ShapeID
+    public let part: AnyHashable?
+
+    public init(shape: ShapeID, part: AnyHashable? = nil) {
+        self.shape = shape
+        self.part = part
+    }
 }
 
 /// What dragging the selection with ⌥ held moves: copies of it, put down in place when the drag
@@ -133,6 +148,12 @@ extension PluginRegistrar {
     /// returns the front-most shape `include` accepts whose drawing is under a world point, or nil.
     /// The select tool asks it as the pointer moves, so keep it cheap.
     public mutating func decorationHits(_ find: @escaping @MainActor (CanvasEditor, CGPoint, (AnyShapeRecord) -> Bool) -> ShapeID?) {
+        contribute({ editor, point, include in find(editor, point, include).map { DecorationHit(shape: $0) } }, to: DecorationHits.self)
+    }
+
+    /// What this plugin draws for shapes outside them, as those shapes and the part of it a point is on: as `decorationHits(_:)`, for a
+    /// drawing that has parts.
+    public mutating func decorationHits(withParts find: @escaping @MainActor (CanvasEditor, CGPoint, (AnyShapeRecord) -> Bool) -> DecorationHit?) {
         contribute(find, to: DecorationHits.self)
     }
 }

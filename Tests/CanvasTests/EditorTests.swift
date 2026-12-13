@@ -81,6 +81,21 @@ import TestKit
         expectEqual(h.editor.document[disc.id]?.box, CGRect(origin: placed.origin, size: CGSize(width: placed.width + 40, height: placed.height)))
         expect(h.editor.session == nil)
     },
+    test("a service may take Escape before a session or the tool is asked, and the key is used up; one that doesn't leaves it as it was") {
+        let log = ServiceLog()
+        let h = try EditorHarness(plugins: [discTools(), Contributor(id: "takes") { r in r.service { _ in EscapeTaker(log: log) } }])
+        let id = h.add(Disc(CGRect(x: 80, y: 80, width: 40, height: 40)))
+        h.editor.session = TranslatingSession(ids: [id], from: CGPoint(x: 100, y: 100), in: h.editor)
+        h.editor.cancel()
+        expect(h.editor.session != nil, "the service took it: the session runs on")
+        log.events = []
+        h.editor.cancel()
+        expectEqual(log.events, ["escape"])
+        EscapeTaker.takes = false
+        h.editor.cancel()
+        expect(h.editor.session == nil, "not taken: the session was cancelled as it always was")
+        EscapeTaker.takes = true
+    },
     test("services hear of a placed shape once the default tool is back, before it's edited or starts following the pointer") {
         let log = ServiceLog()
         let h = try EditorHarness(plugins: [CardsPlugin(), discTools(), Contributor(id: "log") { r in r.service { _ in LoggingService(log: log) } }])
@@ -422,6 +437,20 @@ extension LoggingService: EditorService {
     func didPlace(_ ids: [ShapeID], in editor: CanvasEditor) {
         log.events.append("placed \(ids.map(\.description).joined(separator: ", ")) in \(editor.currentToolID), editing \(editor.editingShapeID.map(\.description) ?? "nil"), "
                           + "session \(editor.session == nil ? "none" : "running")")
+    }
+}
+
+/// A service that takes Escape, or leaves it.
+final class EscapeTaker {
+    nonisolated(unsafe) static var takes = true
+    let log: ServiceLog
+    init(log: ServiceLog) { self.log = log }
+}
+
+extension EscapeTaker: EditorService {
+    func cancelWasPressed(in editor: CanvasEditor) -> Bool {
+        MainActor.assumeIsolated { log.events.append("escape") }
+        return Self.takes
     }
 }
 

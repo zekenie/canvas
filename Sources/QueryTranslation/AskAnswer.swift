@@ -87,9 +87,9 @@ public enum AskAnswer: Equatable, Sendable {
         return rest.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    /// Ends with a period, unless it ends a sentence already.
+    /// Ends with a period, unless it ends a sentence already, or a command's last word, which a period would be part of once pasted.
     static func sentence(_ text: String) -> String {
-        guard let last = text.last, !".!?".contains(last) else { return text }
+        guard let last = text.last, !".!?'".contains(last) else { return text }
         return text + "."
     }
 }

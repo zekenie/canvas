@@ -1,5 +1,6 @@
 import Canvas
 import CanvasRPC
+import Formulas
 import Foundation
 
 // The chain: what an instance's types say to it, in the one order they are read in. Pure: it reads a
@@ -18,16 +19,32 @@ public struct ChainField: Equatable, Sendable {
     public var name: String
     /// The property's schema as the type wrote it, its `#` references written out.
     public var schema: SchemaValue
-    /// Whether the type's own root `required` names it.
+    /// Whether the type's own root `required` names it, and it has no formula: what a formula fills is never needed.
     public var isRequired: Bool
     /// A reference was dropped because it led back into itself (or was followed too deep).
     public var holdsItself: Bool
+    /// What works the field's value out, on every shape of the type, with the shapes its names mean. Nil for none, and for a field
+    /// of a kind that takes none (`FormulaKinds`): the keyword does nothing there.
+    public var formula: FormulaText?
+    /// A formula left half written, which works nothing out; nil for none, and as for `formula`.
+    public var draft: String?
 
-    public init(name: String, schema: SchemaValue, isRequired: Bool = false, holdsItself: Bool = false) {
+    public init(name: String, schema: SchemaValue, isRequired: Bool = false, holdsItself: Bool = false, formula: FormulaText? = nil,
+                draft: String? = nil) {
         self.name = name
         self.schema = schema
-        self.isRequired = isRequired
+        self.isRequired = isRequired && formula == nil
         self.holdsItself = holdsItself
+        self.formula = formula
+        self.draft = draft
+    }
+
+    /// The field as a type's root says it: its formula and draft are what its schema says where its kind takes one, with the
+    /// shapes `names` has for it (the type's `$formulas`).
+    init(reading schema: SchemaValue, named name: String, isRequired: Bool, holdsItself: Bool, names: [String: ShapeID]) {
+        let formula = FormulaKinds.written(in: schema, holdsItself: holdsItself)
+        self.init(name: name, schema: schema, isRequired: isRequired, holdsItself: holdsItself,
+                  formula: formula.text.map { FormulaText($0, names: names) }, draft: formula.draft)
     }
 }
 
@@ -45,12 +62,16 @@ public struct ChainLevel: Equatable, Sendable {
     /// The root `properties` whose key starts `$` and has more after it (`$title`), the key without the
     /// `$`, the value as written. `TitleSource` reads `title`.
     public var directives: [SchemaMember]
+    /// What the root's directives say of a formula (`$color`, `$title`: `x-canvas-formula` and `x-canvas-draft` in the member), by the
+    /// member's key, with the shapes its names mean (the type's `$formulas`, under that key). A directive that says none is not here.
+    public var directiveFormulas: [String: KeptFormula]
 
     /// Says nothing.
-    public init(fields: [ChainField] = [], rules: [SchemaMember] = [], directives: [SchemaMember] = []) {
+    public init(fields: [ChainField] = [], rules: [SchemaMember] = [], directives: [SchemaMember] = [], directiveFormulas: [String: KeptFormula] = [:]) {
         self.fields = fields
         self.rules = rules
         self.directives = directives
+        self.directiveFormulas = directiveFormulas
     }
 
     /// What a type's schema text says; nil for text that isn't a JSON object.
@@ -66,15 +87,18 @@ public struct ChainLevel: Equatable, Sendable {
             return
         }
         let required = Set((root["required"]?.elements ?? []).compactMap(\.string))
-        var fields: [ChainField] = [], directives: [SchemaMember] = []
+        var fields: [ChainField] = [], directives: [SchemaMember] = [], directiveFormulas: [String: KeptFormula] = [:]
         let properties = root["properties"].map { SchemaValue($0) }?.members ?? []
+        let names = TypeFormulaBook.names(in: root)
         for member in properties {
             var inliner = SchemaInliner(root: root)
             let schema = inliner.written(member.value)
             if let name = SchemaDirectives.name(member.key) {
                 directives.append(SchemaMember(key: name, value: schema))
+                if let kept = TypeFormulaBook.kept(inDirective: schema, names: names[member.key] ?? [:]) { directiveFormulas[member.key] = kept }
             } else if SchemaDirectives.isField(member.key) {
-                fields.append(ChainField(name: member.key, schema: schema, isRequired: required.contains(member.key), holdsItself: inliner.holdsItself))
+                fields.append(ChainField(reading: schema, named: member.key, isRequired: required.contains(member.key), holdsItself: inliner.holdsItself,
+                                         names: names[member.key] ?? [:]))
             }
         }
         var rules: [SchemaMember] = []
@@ -84,7 +108,7 @@ public struct ChainLevel: Equatable, Sendable {
             let written = inliner.written(.object([member])).members?.first?.value
             rules.append(SchemaMember(key: member.key, value: written ?? member.value))
         }
-        self.init(fields: fields, rules: rules, directives: directives)
+        self.init(fields: fields, rules: rules, directives: directives, directiveFormulas: directiveFormulas)
     }
 
     private static let ruleKeywords: Set<String> = ["allOf", "anyOf", "oneOf", "not", "if", "then", "else", "dependentRequired", "dependentSchemas"]
@@ -106,6 +130,15 @@ public struct ChainNode: Equatable, Sendable {
 /// ends there.
 public protocol ChainCatalog {
     func node(_ id: ShapeID) -> ChainNode?
+}
+
+/// Types as values, by their shape.
+struct TypesAsValues: Sendable {
+    var nodes: [ShapeID: ChainNode] = [:]
+}
+
+extension TypesAsValues: ChainCatalog {
+    func node(_ id: ShapeID) -> ChainNode? { nodes[id] }
 }
 
 /// What the types of an instance give it: its fields, in the order rows show them, and where each came from.
@@ -156,10 +189,27 @@ public struct Resolved: Equatable, Sendable {
     /// more specific type restates staying where the more general one put it, with the winner's whole
     /// definition.
     public var fields: [Field] = []
+    /// What the types name them, as the chain was resolved.
+    public fileprivate(set) var names: Set<String> = []
     /// Every type's, in row order of their types.
     public var rules: [Rule] = []
     /// One per name, the winner's (first in `order`), in `order`.
     public var directives: [Directive] = []
+    /// What a directive's formula is (`$color`: its key), the first in `order` that says one: a formula and the one left half written
+    /// are the winner's together. Apart from `directives`, whose winner takes all of a member: a type that sets a color and a type it is
+    /// built on that gives the formula each give what they say.
+    public var directiveFormulas: [String: DirectiveFormula] = [:]
+
+    /// A directive's formula, and the type whose it is.
+    public struct DirectiveFormula: Equatable, Sendable {
+        public var kept: KeptFormula
+        public var source: ShapeID
+
+        public init(_ kept: KeptFormula, source: ShapeID) {
+            self.kept = kept
+            self.source = source
+        }
+    }
     /// One object schema over the fields and the rules, as written, for the check: `properties`,
     /// `required` (the winners'), `allOf` of each type's rules; a part with nothing in it is left out.
     public var schema: JSONObject = ["type": "object"]
@@ -204,10 +254,16 @@ public enum Chain {
             }
             if !level.rules.isEmpty { resolved.rules.append(.init(source: type, members: level.rules)) }
         }
+        resolved.names = placed
         var directed: Set<String> = []
         for type in resolved.order {
             for directive in node(type)?.level.directives ?? [] where directed.insert(directive.key).inserted {
                 resolved.directives.append(.init(name: directive.key, value: directive.value, source: type))
+            }
+        }
+        for type in resolved.order {
+            for (key, kept) in node(type)?.level.directiveFormulas ?? [:] where resolved.directiveFormulas[key] == nil {
+                resolved.directiveFormulas[key] = .init(kept, source: type)
             }
         }
         resolved.schema = schema(of: resolved)

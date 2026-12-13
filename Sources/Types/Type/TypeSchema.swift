@@ -43,6 +43,14 @@ enum TypeWordsSchema {
         guard !text.isEmpty, let root = try? JSONReader.read(text), root.members != nil else { return nil }
         return text
     }
+
+    /// Whether `text` is the schema `words` are, with properties added after its own: what a shape whose words are a schema is made a
+    /// type with when it holds values of its own besides.
+    static func isAdded(to words: MentionText, in text: String) -> Bool {
+        guard let said = schema(fromWords: words), let own = try? JSONReader.read(said), let root = try? JSONReader.read(text) else { return false }
+        let first: [SchemaMember] = SchemaValue(own)["properties"]?.members ?? [], all: [SchemaMember] = SchemaValue(root)["properties"]?.members ?? []
+        return first.count < all.count && Array(all.prefix(first.count)) == first
+    }
 }
 
 /// A type's name in its schema's text, which holds none of its own: put in as the root `"title"`

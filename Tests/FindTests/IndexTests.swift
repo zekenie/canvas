@@ -50,6 +50,11 @@ import TestKit
     },
 ])
 
+/// Words shapes show that none of them holds, as a value worked out elsewhere.
+@MainActor private final class HeldWords {
+    var words: [ShapeID: String] = [:]
+}
+
 @MainActor let indexTests = Suite("Find's index", [
     test("before the first ⌘F it reads nothing, a commit costing one test") {
         let plugin = MemosPlugin()
@@ -117,5 +122,35 @@ import TestKit
         h.editor.transact { $0.update(target, as: Memo.self) { $0.props.body = "zebra" } }
         try settle(find, h)
         expectEqual(find.found, [target, echo], "the echo shows the target's new text")
+    },
+    test("texts that changed with no commit are read again as they are said to, on any board: a shape gone or never there is left out, and nothing is read before the first ⌘F") {
+        let held = HeldWords()
+        let pockets = PocketFile(root: ["root", "other"], inA: ["a"], inA1: [], inB: [])
+        let h = try findHarness(pockets.file, more: [Contributor(id: "held") { registrar in
+            registrar.forShapes(adopting: ShapeCapability("that is a memo") { $0.kind == Memo.kind }) { memos in
+                memos.findableTexts("held", texts: { record, _ in held.words[record.id].map { [FindableText(field: "held", text: $0)] } ?? [] },
+                                    rects: { _, _, ranges, _ in ranges.map { _ in [] } })
+            }
+        }])
+        let root = pockets.root[0].id, deep = pockets.inA[0].id
+        let first = try require(h.editor.find)
+        first.textsDidChange(of: [root, deep])
+        expectEqual(first.recordsRead, 0)
+        let find = try search("zebra", in: h)
+        expectEqual(find.found, [])
+        let read = find.recordsRead
+        held.words = [root: "a zebra", deep: "zebra too"]
+        find.textsDidChange(of: [root, deep, ShapeID()])
+        expectEqual(find.recordsRead, read + 2, "those two and no other")
+        try settle(find, h)
+        expectEqual(Set(find.found), [root, deep])
+        held.words = [deep: "zebra too"]
+        find.textsDidChange(of: [root])
+        try settle(find, h)
+        expectEqual(find.found, [deep])
+        h.editor.transact { $0.delete([root]) }
+        find.textsDidChange(of: [root])
+        try settle(find, h)
+        expectEqual(find.found, [deep])
     },
 ])

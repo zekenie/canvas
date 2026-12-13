@@ -581,6 +581,22 @@ private struct Tail {
                    "a snapshot held through commits")
     },
 
+    test("how many shapes carry an edge at a shape is said without reading the edges: of any type, either way, one carrier of several once") {
+        let hub = ShapeID(), other = ShapeID(), lone = ShapeID()
+        let links = (0 ..< 40).map { n in n.isMultiple(of: 2) ? link(ShapeID(), other, hub) : link(ShapeID(), hub, other) }
+        let h = try graph(CanvasFile(root: CanvasDocument(shapes: [box(hub), box(other), box(lone)] + links)))
+        let snapshot = h.topology.snapshot(), read = h.topology.recordsRead
+        expectEqual([hub, other, lone].map(snapshot.carrierCount), [40, 40, 0])
+        expectEqual(snapshot.carrierCount(at: links[0].id), 0, "what carries an edge is at neither of its ends")
+        expectEqual(h.topology.recordsRead, read)
+        h.editor.transact { $0.delete(Set(links[0 ..< 10].map(\.id))) }
+        expectEqual(h.topology.snapshot().carrierCount(at: hub), 30)
+        expectEqual(snapshot.carrierCount(at: hub), 40, "a snapshot held says what it said")
+        // Every edge is at its two ends, whoever else carries one there.
+        let tree = Nest(), nest = try graph(tree.file), nested = nest.topology.snapshot()
+        for id in [tree.a, tree.b, tree.c, tree.d] { expectEqual(nested.carrierCount(at: id), Set(nested.edges(of: id).map(\.carrier)).count) }
+    },
+
     test("a snapshot answers off the main actor as the index does on it") {
         let tail = Tail(), tree = tail.tree
         let h = try graph(tail.file)

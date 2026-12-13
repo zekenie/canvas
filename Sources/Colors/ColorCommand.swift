@@ -10,6 +10,8 @@ enum ColorCommandRows {
     static let noneID = ""
     /// The row of Edit Colors…: no name has a line break, so it is none's.
     static let editID = "\n"
+    /// The row of Formula…, likewise.
+    static let formulaID = "\t"
 
     /// A color's chip: its line color, following the appearance it's drawn in.
     static func chip(_ swatch: Swatch) -> NSColor { NSColor(swatch.solid) }
@@ -27,7 +29,10 @@ enum ColorCommandRows {
         if owners.contains(where: { editor.document[$0]?.ownColor != nil }) {
             rows.append(SlashChoice(noneID, title: ColorsStyle.none, group: 2))
         }
-        rows.append(SlashChoice(editID, title: ColorsStyle.editColors, group: 3))
+        if owners.count == 1, let only = owners.first, editor.canWriteColorFormula(of: only) {
+            rows.append(SlashChoice(formulaID, title: ColorsStyle.formula, group: 3))
+        }
+        rows.append(SlashChoice(editID, title: ColorsStyle.editColors, group: 4))
         return rows
     }
 
@@ -55,6 +60,8 @@ func registerColorCommand(into scope: inout ScopedRegistrar) {
                               step: ColorsStyle.changeColor) { owners, choice, editor in
             if choice.id == ColorCommandRows.editID {
                 ColorListPanel.show(for: editor)
+            } else if choice.id == ColorCommandRows.formulaID {
+                if let only = owners.first { editor.writeColorFormula(of: only) }
             } else {
                 editor.setColor(ShapeColor(choice.id), of: owners)
             }

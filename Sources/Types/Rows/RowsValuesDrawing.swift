@@ -2,6 +2,8 @@ import Adornments
 import AppKit
 import Canvas
 import CoreGraphics
+import CoreText
+import Formulas
 import Mentions
 
 // The values of a note that is one, drawn in its rows: each field's name muted at the left and its value in
@@ -60,6 +62,9 @@ extension RowBook {
         defer { cg.restoreGState() }
         cg.translateBy(x: block.minX, y: block.minY)
         if let y = kept.ruleY { drawRule(at: y, from: 0, to: kept.width, in: cg) }
+        // What is lit, and what is being written over: nothing at rest, so a row asks no more than a dictionary that is empty.
+        let marks = editor?.formulaLight?.marks ?? [:]
+        let written = editor?.formulaLight?.writing.flatMap { $0.cell.shape == record.id ? $0.cell : nil }
         for (index, row) in kept.rows.enumerated() {
             // A relation row is marked by what the note's check says of that row (amber while a Needed row is empty, red while an
             // Only one row holds more than one), a field's by the paths under it.
@@ -70,17 +75,50 @@ extension RowBook {
                 drawFold(row, mark: mark, midY: midY, to: cg)
                 continue
             }
-            FieldLines.draw(FieldLines.line(row.name, .muted, cutTo: row.nameRect.width), at: row.nameRect.minX, midY: midY, in: cg)
+            let content = written.flatMap { $0.slot == row.slot ? $0.content : nil }
+            if content != .name {
+                if !marks.isEmpty, let slot = row.slot, let mark = marks[FormulaCell(record.id, slot, .name)] {
+                    FormulaMarkLook(mark).draw(around: namePlace(of: row), in: cg)
+                }
+                drawName(of: row, midY: midY, to: cg)
+            }
             // The row being typed in draws its own text, and so does one being picked in.
-            if let typed, row.path?.field == typed { continue }
+            if let typed, row.path?.field == typed {
+                drawCovered(of: row, lit: marks[FormulaCell(record.id, typed, .covered)], midY: midY, to: cg)
+                continue
+            }
+            // What is written over is the field's, all of the value's column.
+            if content == .value { continue }
             if let picking, picking.shape == record.id, row.isRow(picking.row) { continue }
             if filling, row.relation == nil, let words = row.emptyWords {
                 drawFilling(words, in: row.valueRect, midY: midY, to: cg)
                 continue
             }
-            drawValue(row, look: RowLook.of(content: row.content, mark: mark), context: context)
+            let lit = marks.isEmpty ? nil : row.slot.flatMap { marks[FormulaCell(record.id, $0)] }
+            drawValue(row, look: RowLook.of(content: row.content, mark: mark), lit: lit, context: context)
+            if row.covered != nil { drawCovered(of: row, lit: row.slot.flatMap { marks[FormulaCell(record.id, $0, .covered)] }, midY: midY, to: cg) }
         }
         if !isEditing { drawOpenOutline(of: record, rows: kept.rows, template: template, to: cg) }
+    }
+
+    /// A row's name, muted; a value that has none says `name` in amber, underlined with dots, since nothing counts it until it has one.
+    private func drawName(of row: ShownRow, midY: CGFloat, to cg: CGContext) {
+        guard row.isUnnamed else {
+            FieldLines.draw(FieldLines.line(row.name, .muted, cutTo: row.nameRect.width), at: row.nameRect.minX, midY: midY, in: cg)
+            return
+        }
+        let line = FieldLines.line(row.name, .needed, cutTo: row.nameRect.width)
+        FieldLines.draw(line, at: row.nameRect.minX, midY: midY, in: cg)
+        cg.saveGState()
+        defer { cg.restoreGState() }
+        cg.setStrokeColor(TypesStyle.neededTextInk.cgColor)
+        cg.setLineWidth(TypesStyle.neededUnderline)
+        cg.setLineCap(.round)
+        cg.setLineDash(phase: 0, lengths: [0, 2 * TypesStyle.neededUnderline])
+        let y = midY + TypesStyle.neededUnderlineDrop
+        cg.move(to: CGPoint(x: row.nameRect.minX, y: y))
+        cg.addLine(to: CGPoint(x: row.nameRect.minX + line.width, y: y))
+        cg.strokePath()
     }
 
     private func drawFold(_ row: ShownRow, mark: FieldClass?, midY: CGFloat, to cg: CGContext) {
@@ -108,24 +146,39 @@ extension RowBook {
     }
 
     /// A value, left-aligned in its column.
-    private func drawValue(_ row: ShownRow, look: RowLook, context: RenderContext) {
+    private func drawValue(_ row: ShownRow, look: RowLook, lit mark: FormulaMark?, context: RenderContext) {
         let cg = context.cg
         let value = row.valueRect, midY = row.rect.midY
+        // What an answer looked at read, and the answer, are drawn in a box of their own look; a note's paper is never dark.
+        var lit: FormulaMarkLook?
+        if let mark {
+            var isBlank = false
+            if case .worked(.nothing) = row.content { isBlank = true }
+            let look = FormulaMarkLook(mark, isBlank: isBlank, onDark: false)
+            if let place = place(of: row) { look.draw(around: place, in: cg) }
+            lit = look
+        }
         switch row.content {
         case .text(let text):
-            drawText(text, look: look, in: value, midY: midY, to: cg)
+            drawText(text, look: look, ink: lit?.ink, in: value, midY: midY, to: cg)
+        case .worked(let worked):
+            drawWorked(worked, in: value, midY: midY, lit: lit, to: cg)
+        case .draft(let text, let equals, let wrong):
+            drawDraft(text, equals: equals, wrong: wrong, in: value, midY: midY, lit: lit, to: cg)
+        case .formula:
+            break
         case .empty(let words):
             FieldLines.draw(FieldLines.line(words, look.style, cutTo: value.width), at: value.minX, midY: midY, in: cg)
         case .choice(let label):
             if let label {
-                drawText(label, look: look, in: value, midY: midY, to: cg)
+                drawText(label, look: look, ink: lit?.ink, in: value, midY: midY, to: cg)
             } else {
                 FieldLines.draw(FieldLines.line(FieldWords.add(row.name), look.style, cutTo: value.width), at: value.minX, midY: midY, in: cg)
             }
         case .box(let ticked):
             drawBox(ticked, look: look, at: CGPoint(x: value.minX, y: midY), to: cg)
         case .summary(let text):
-            let line = FieldLines.line(text, look.style, cutTo: max(0, value.width - Self.chevronRoom))
+            let line = FieldLines.line(text, look.style, cutTo: max(0, value.width - Self.chevronRoom), ink: lit?.ink)
             FieldLines.draw(line, at: value.minX, midY: midY, in: cg)
             if look == .wrong { drawWave(from: value.minX, to: value.minX + line.width, midY: midY, to: cg) }
             FieldLines.draw(FieldLines.line("›", .kind), at: value.minX + line.width + TypesStyle.partGap, midY: midY, in: cg)
@@ -151,33 +204,81 @@ extension RowBook {
         }
     }
 
-    private func drawText(_ text: String, look: RowLook, in value: CGRect, midY: CGFloat, to cg: CGContext) {
-        let line = FieldLines.line(text, look.style, cutTo: value.width)
+    /// What the type's formula comes to, where what the shape says stands over it: struck out, after the value, in half the ink. The value
+    /// is never cut for it: it takes what is left, and goes when there is too little. One that is lit has its box, as a value has.
+    private func drawCovered(of row: ShownRow, lit mark: FormulaMark?, midY: CGFloat, to cg: CGContext) {
+        guard let text = row.covered, let place = coveredPlace(of: row) else { return }
+        let look = mark.map { FormulaMarkLook($0) }
+        look?.draw(around: place.box, in: cg)
+        let line = FieldLines.line(text, .covered, cutTo: place.words.width, ink: look?.quietInk)
+        FieldLines.draw(line, at: place.words.minX, midY: midY, in: cg)
+        cg.saveGState()
+        defer { cg.restoreGState() }
+        cg.setStrokeColor(look?.quietInk ?? TypesStyle.rowInk.withAlphaComponent(TypesStyle.coveredStrength).cgColor)
+        cg.setLineWidth(1)
+        let y = (midY + TypesStyle.strikeDrop).rounded() + 0.5
+        cg.move(to: CGPoint(x: place.words.minX, y: y))
+        cg.addLine(to: CGPoint(x: place.words.minX + line.width, y: y))
+        cg.strokePath()
+    }
+
+    /// A formula left half written: `=` marked as a draft's is on a type's row, then its words, quiet; with no name yet, the words as
+    /// a value's.
+    private func drawDraft(_ text: String, equals: Bool, wrong: Range<Int>?, in value: CGRect, midY: CGFloat, lit: FormulaMarkLook?, to cg: CGContext) {
+        guard equals else {
+            FieldLines.draw(FieldLines.line(text, .value, cutTo: value.width, ink: lit?.ink), at: value.minX, midY: midY, in: cg)
+            return
+        }
+        let face = FormulaRows.face(of: text, wrong: wrong, isDraft: true)
+        let line = face.line, shown = face.line(cutTo: value.width)
+        FieldLines.draw(shown, at: value.minX, midY: midY, in: cg)
+        cg.saveGState()
+        cg.clip(to: CGRect(x: value.minX, y: value.minY, width: shown.width, height: value.height))
+        for range in face.wrong {
+            let from = CTLineGetOffsetForStringIndex(line.line, range.location, nil), to = CTLineGetOffsetForStringIndex(line.line, range.location + range.length, nil)
+            FormulaRows.wave(from: value.minX + from, to: value.minX + max(to, from + 1), midY: midY, to: cg)
+        }
+        cg.restoreGState()
+    }
+
+    /// A worked-out value: a quiet `=`, then the value in the note's ink; trouble, in words of its own, with no `=`.
+    private func drawWorked(_ worked: Worked, in value: CGRect, midY: CGFloat, lit: FormulaMarkLook?, to cg: CGContext) {
+        let quiet = lit?.quietInk ?? TypesStyle.quietInk
+        func drawEquals() -> CGFloat {
+            let equals = FieldLines.line("=", .kind, ink: quiet)
+            FieldLines.draw(equals, at: value.minX, midY: midY, in: cg)
+            return value.minX + equals.width + TypesStyle.answerGap
+        }
+        switch worked {
+        case .value(let text):
+            let x = drawEquals()
+            FieldLines.draw(FieldLines.line(text, .value, cutTo: max(0, value.maxX - x), ink: lit?.ink), at: x, midY: midY, in: cg)
+        case .box(let ticked):
+            let x = drawEquals()
+            drawBox(ticked, look: .plain, at: CGPoint(x: x, y: midY), border: lit?.ink, to: cg)
+        case .nothing(let words):
+            let x = drawEquals()
+            FieldLines.draw(FieldLines.line(words, .kind, cutTo: max(0, value.maxX - x), ink: lit?.quietInk), at: x, midY: midY, in: cg)
+        case .trouble(let short, _, let waits):
+            FieldLines.draw(FieldLines.line(short, waits ? .faint : .wrong, cutTo: value.width, ink: lit?.ink), at: value.minX, midY: midY, in: cg)
+        case .coming:
+            break
+        }
+    }
+
+    private func drawText(_ text: String, look: RowLook, ink: CGColor? = nil, in value: CGRect, midY: CGFloat, to cg: CGContext) {
+        let line = FieldLines.line(text, look.style, cutTo: value.width, ink: ink)
         FieldLines.draw(line, at: value.minX, midY: midY, in: cg)
         if look == .wrong { drawWave(from: value.minX, to: value.minX + line.width, midY: midY, to: cg) }
     }
 
     /// A wrong value's wavy line, under its text.
     private func drawWave(from start: CGFloat, to end: CGFloat, midY: CGFloat, to cg: CGContext) {
-        guard end > start else { return }
-        let y = midY + TypesStyle.waveDrop
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: start, y: y))
-        var x = start
-        while x < end {
-            x = min(end, x + 1)
-            path.addLine(to: CGPoint(x: x, y: y + TypesStyle.waveAmplitude * sin((x - start) / TypesStyle.wavePeriod * 2 * .pi)))
-        }
-        cg.saveGState()
-        cg.addPath(path)
-        cg.setStrokeColor(TypesStyle.wrongInk.cgColor)
-        cg.setLineWidth(1)
-        cg.strokePath()
-        cg.restoreGState()
+        FormulaRows.wave(from: start, to: end, midY: midY, to: cg)
     }
 
     /// A yes or no's box: outlined, and ticked in the accent blue with a white check.
-    private func drawBox(_ ticked: Bool, look: RowLook, at left: CGPoint, to cg: CGContext) {
+    private func drawBox(_ ticked: Bool, look: RowLook, at left: CGPoint, border: CGColor? = nil, to cg: CGContext) {
         let size = TypesStyle.boxSize
         let box = CGRect(x: left.x, y: left.y - size / 2, width: size, height: size).insetBy(dx: 0.5, dy: 0.5)
         let path = CGPath(roundedRect: box, cornerWidth: TypesStyle.boxCorner, cornerHeight: TypesStyle.boxCorner, transform: nil)
@@ -200,10 +301,31 @@ extension RowBook {
             cg.strokePath()
         } else {
             cg.addPath(path)
-            cg.setStrokeColor(look == .wrong ? TypesStyle.wrongInk.cgColor : TypesStyle.rowInk.withAlphaComponent(TypesStyle.mutedStrength).cgColor)
+            cg.setStrokeColor(look == .wrong ? TypesStyle.wrongInk.cgColor : border ?? TypesStyle.rowInk.withAlphaComponent(TypesStyle.mutedStrength).cgColor)
             cg.setLineWidth(1)
             cg.strokePath()
         }
+    }
+
+    // MARK: The line that adds a value
+
+    /// The line that adds a value, as the rows view of a shape being edited draws it, from the block's top-left: its faint words, unless it
+    /// is being written over, and under a note's words the hairline that opens its first row, which the render draws once there are rows.
+    func drawAdding(of edited: EditedRows, to cg: CGContext) {
+        guard let stop = edited.stops.last, stop.cell.content == .new else { return }
+        if rowsRect(of: edited.record) == nil, let rule = newLine(of: edited.record, rows: nil)?.rule {
+            cg.setFillColor(TypesStyle.rowsRule)
+            cg.fill(rule.offsetBy(dx: -edited.block.minX, dy: -edited.block.minY))
+        }
+        guard editor?.formulaLight?.writing?.cell != stop.cell else { return }
+        FieldLines.draw(FieldLines.line(stop.title, .empty), at: stop.rect.minX, midY: stop.rect.midY, in: cg)
+    }
+
+    /// What the outline of a stop that has the keyboard goes round: the words of the line that adds a value, else its box.
+    func outline(of stop: FormulaStop) -> CGRect {
+        guard stop.cell.content == .new else { return stop.rect }
+        let outset = TypesStyle.fieldFocusOutset, width = FieldLines.width(of: stop.title, .empty)
+        return CGRect(x: stop.rect.minX - outset, y: stop.rect.minY + 1, width: max(width + 2 * outset, TypesStyle.fieldFocusMinimum), height: stop.rect.height - 2)
     }
 
     // MARK: The outline
@@ -220,6 +342,8 @@ extension RowBook {
         case .choice(let label):
             width = FieldLines.width(of: label ?? FieldWords.add(row.name), label == nil ? .empty : .value) + (focused ? Self.choiceMarkRoom : 0)
         case .box: width = TypesStyle.boxSize
+        case .worked(let worked): width = self.width(of: worked) ?? 0
+        case .draft(let text, let equals, _): width = draftWidth(text, equals: equals)
         case .summary(let text): width = FieldLines.width(of: text, .value) + Self.chevronRoom
         case .gone(let target):
             width = editor?.types.map { TypeChips.label(for: TypeLink(target), in: $0).contentSize.width } ?? 0
@@ -230,7 +354,7 @@ extension RowBook {
             } else {
                 width = 0
             }
-        case .kind, .fold, .relationType: width = value.width
+        case .kind, .fold, .relationType, .formula: width = value.width
         }
         width = min(value.width, max(width, 0))
         let outset = TypesStyle.fieldFocusOutset

@@ -1,0 +1,16 @@
+This time <words> is a rule: a sentence that should be true of every shape of the type <fills> names. Write the formula that says whether it is true of one: yes where the rule is met, no where it is broken, and the app warns of each shape the formula says no of. <had>, where it is there, is the formula that checked the rule before its sentence was changed.
+
+A person who means the rule to be judged, and gets a formula that checks something else, isn't told. So write one only when names in <names> settle every part of the rule: their numbers and days compared with the numbers and days the rule gives, choices, yes or no, how many there are, whether something is there at all. Answer CANNOT, then a few words on why, when any part of it, however small, is one of these:
+- What words say or mean, in a description, a title, a note or any text: that it mentions damage, agrees with the year, is polite, is about the right thing. Never look for words with contains in place of reading them: "no damage is mentioned" is broken by "a dent in the door". Only words the rule itself puts in quotes are there to be looked for.
+- What is plausible, reasonable, usual, normal, clear, good, enough, too much, recent, old, big or cheap, where the rule gives no number or day. Never make the number up.
+- A limit the rule doesn't speak of. That a name in <names> would do for one doesn't settle it: "not overbooked", "not too many aboard" and "nobody is left standing", of a flight with passengers and seats, are CANNOT, though passengers <= seats is likely what is meant: the rule says nothing of seats, and whoever wrote it may go by something else. "No more passengers than seats" says it, and is a formula.
+- What somebody knows and the board doesn't say: whether a model was made in its year ("this year", of a shape with a year of its own, is that year and not today's), what a price should be, whether a name is a real person's.
+- A sentence that checks nothing by itself: one that allows something ("wear is expected"), says what doesn't matter, or explains another rule.
+- A value or a row no name in <names> is for.
+One half settled and one half judged is CANNOT: "at least 25 years old and in good condition".
+
+Writing it
+- The sentence says what should be true, so the formula does: "no more than 3 open bugs" is count(bugs[not done]) <= 3, "nothing late" is count(inside[due < today and not done]) = 0, "it has an owner" is owner != blank, "done by its day" is done or due >= today.
+- Compare what the rule compares, with its own numbers: "at least" and "no less than" are >=, "at most", "no more than" and "up to" are <=, "over" and "more than" are >, "under", "less than" and "before" are <. An age in years from a year is year(today) - year; from a day it is today less the day, in days.
+- A shape the formula is blank for has no warning. A value not typed yet makes a comparison with it blank, which is right unless the rule is that the value is there.
+- Where <had> is there, answer it as it is when the sentence still means what it checks, and change of it what the sentence changed and no more. Where the sentence has to be judged now, answer CANNOT.

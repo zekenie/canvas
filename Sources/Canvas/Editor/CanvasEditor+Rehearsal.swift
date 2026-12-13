@@ -48,7 +48,7 @@ extension CanvasEditor {
         document.apply(delta)
         var changes = ChangeSet(delta)
         changes.byAgent = byAgent
-        changes.priors = ChangeSet.Priors(boards: [storedDocument] + delta.boards.keys.map { storedFile[$0] })
+        changes.priors = ChangeSet.Priors(boards: [(board, storedDocument)] + delta.boards.keys.map { ($0, storedFile[$0]) })
         undoHistory.willCommit(changes, from: storedFile, name: name, coalescing: nil, origin: .ordinary)
         commit(document, changes: changes, applying: delta)
         undoHistory.didCommit()

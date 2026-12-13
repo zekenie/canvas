@@ -159,6 +159,21 @@ extension Bench {
     return count
 }
 
+/// Whether the rows view draws anything over what the canvas draws in a world rect.
+@MainActor private func draws(_ rows: RowsView, over rect: CGRect, in canvas: CanvasView) throws -> Bool {
+    let rep = try require(rows.bitmapImageRepForCachingDisplay(in: rows.bounds)), box = rows.convert(canvas.editor.camera.toView(rect), from: canvas)
+    rows.cacheDisplay(in: rows.bounds, to: rep)
+    let scale = CGFloat(rep.pixelsWide) / rows.bounds.width
+    var found = [0, 0, 0, 0]
+    for y in max(0, Int(box.minY * scale))..<min(rep.pixelsHigh, Int(box.maxY * scale)) {
+        for x in max(0, Int(box.minX * scale))..<min(rep.pixelsWide, Int(box.maxX * scale)) {
+            rep.getPixel(&found, atX: x, y: y)
+            if found[3] != 0 { return true }
+        }
+    }
+    return false
+}
+
 @MainActor let noteRowEditingTests = Suite("Typing in a row", [
     test("a press on a value begins editing in that row, the caret at the character pressed; on the words it begins in the words; on a name too") {
         let b = try Bench()
@@ -338,7 +353,7 @@ extension Bench {
         expect(b.words_ != nil && b.focused == nil, "at its words")
         b.editor.endEditing()
         expect(try b.begin(id, on: "price"))
-        for _ in 0..<3 { b.backtab() }
+        for _ in 0..<2 { b.backtab() }
         expectEqual(b.focused, nil, "⇧Tab from the first row goes back to the words")
         let words = try require(b.words_, "the words have the keyboard")
         expectEqual(words.selectedRange().location, words.string.count, "the caret at the end of the words")
@@ -625,10 +640,12 @@ extension Bench {
     test("a row's field lies over its render: its ink is where the render's is, to a pixel, and about as much of it, at 1× and 2×, zoomed in and out") {
         // Core Text (the render's kept lines) and TextKit 2 (the field) set a glyph's pixels a little differently, so what is held is where
         // the ink is: its box to a device pixel, and its weight to a quarter (TextKit sets a heavier stem at 1×).
-        for (scale, zoom) in [(1, 1), (2, 1), (1, 2), (2, 0.6)] as [(CGFloat, CGFloat)] {
+        for (scale, zoom, types) in [(1, 1, [FieldFixtures.personID]), (2, 1, [FieldFixtures.personID]), (1, 2, [FieldFixtures.personID]), (2, 0.6, [FieldFixtures.personID]),
+                                     (1, 1, []), (2, 1, []), (2, 0.6, [])] as [(CGFloat, CGFloat, [ShapeID])] {
             let b = try Bench()
             b.editor.camera.setZoom(zoom, around: .zero)
-            let id = b.note(of: [FieldFixtures.personID], ["name": "Ann Lee, Mugs", "email": "ann@example.com"])
+            // A note of no type has the same two as values of its own.
+            let id = b.note(of: types, ["name": "Ann Lee, Mugs", "email": "ann@example.com"])
             let size = CGSize(width: 400 * zoom, height: 340 * zoom)
             let plain = renderBitmap(b.editor, size: size, scale: scale)
             // The caret at the text's end, past what is compared: it is the one thing the render does not draw.
@@ -653,6 +670,23 @@ extension Bench {
             expect(zip(a.box, b2.box).allSatisfy { abs($0 - $1) <= 1 }, "at \(scale)×, zoom \(zoom): the ink is in \(b2.box), the render's in \(a.box)")
             expect(Double(abs(a.weight - b2.weight)) <= Double(a.weight) * 0.25, "at \(scale)×, zoom \(zoom): as much ink: \(b2.weight) against \(a.weight)")
             b.editor.endEditing()
+        }
+    },
+    test("nothing is drawn over the rows of a note of no type while it is edited, but for what shows the keyboard on one, and the line that adds one under them") {
+        let b = try Bench()
+        for words in ["Ann Lee, staff engineer.", ""] {
+            let id = b.note(of: [], ["name": "Ann Lee, Mugs", "email": "ann@example.com"], words: words)
+            expect(b.editor.beginEditing(id))
+            let rows = try require(b.rowsView), box = try require(b.book.rowsRect(of: id))
+            let under = CGRect(x: box.minX, y: box.maxY, width: box.width, height: TypesStyle.rowHeight)
+            expect(!(try draws(rows, over: box, in: b.canvas)), "the canvas draws them")
+            expect(try draws(rows, over: under, in: b.canvas), "the line that adds one")
+            b.tab()
+            let focus = TypesStyle.fieldFocusOutset + 2
+            expect(try draws(rows, over: try b.row(id, "email").rect, in: b.canvas), "the keyboard is shown on the first name")
+            expect(!(try draws(rows, over: try b.row(id, "name").rect.insetBy(dx: 0, dy: focus), in: b.canvas)), "and nowhere else")
+            b.editor.endEditing()
+            b.editor.transact { $0.delete([id]) }
         }
     },
     test("the words' lines still fall on the render's with the rows view in place, and a line typed into the words moves the rows view down") {

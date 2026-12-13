@@ -158,4 +158,36 @@ extension ChangeRecorder: EditorService {
         expectEqual(log.changes.last?.shapeIDs.contains(a), false)
         expectEqual(log.changes.suffix(2).map(\.replacedDocument), [true, true], "a replacement says so, so a sync can tell it from an edit")
     },
+    test("a commit says which board it found each shape on, wherever that was: moved, deleted with its owner's board, put back, on a board not shown") {
+        let log = ChangeLog()
+        let p = ShapeID(), q = ShapeID(), a = ShapeID(), b = ShapeID(), pBoard = BoardID(owner: p), qBoard = BoardID(owner: q)
+        func shape(_ id: ShapeID, _ props: some ShapeProps) -> AnyShapeRecord { AnyShapeRecord(ShapeRecord(id: id, props)) }
+        let box = Box(CGRect(x: 0, y: 0, width: 10, height: 10)), pocket = Pocket(CGRect(x: 100, y: 0, width: 100, height: 100))
+        let h = try EditorHarness(plugins: [FixturesPlugin(), PocketsPlugin(), recordingChanges(log)],
+                                  file: CanvasFile(root: CanvasDocument(shapes: [shape(p, pocket), shape(a, box)]),
+                                                   children: [p: CanvasDocument(shapes: [shape(q, pocket)]), q: CanvasDocument(shapes: [shape(b, box)])]))
+        @MainActor func found(_ id: ShapeID) -> BoardID? { log.changes.last?.board(before: id) }
+
+        h.editor.transact("Move") { _ = $0.move([a], to: qBoard) }
+        expectEqual(h.file.board(containing: a), qBoard)
+        expectEqual(found(a), .root, "moved off the board shown")
+        expectEqual(found(b), qBoard, "and one that was on the board it went to already")
+        h.editor.undo()
+        expectEqual(found(a), qBoard, "put back from where it went")
+        h.editor.redo()
+        expectEqual(found(a), .root)
+
+        h.editor.transact(on: qBoard, "Recolor") { $0.update(b, as: Box.self) { $0.frame.size.width = 20 } }
+        expectEqual(found(b), qBoard, "changed on a board that isn't shown")
+        h.editor.transact("Delete") { $0.delete([p]) }
+        expectEqual([p, q, a, b].map(found), [.root, pBoard, qBoard, qBoard], "deleted, with every board under it")
+        h.editor.undo()
+        expectEqual([p, q, a, b].map(found), [nil, nil, nil, nil], "brought back: they were on none")
+
+        let new = h.add(box)
+        expectEqual(found(new), nil, "one it drew")
+        h.editor.replaceFile(with: CanvasFile(root: CanvasDocument(shapes: [shape(b, box)])))
+        expectEqual([p, b, new].map(found), [.root, qBoard, .root], "another file put in place: as the file before it had them")
+        expectEqual(ChangeSet(elsewhere: [a]).board(before: a), nil, "no commit's")
+    },
 ])

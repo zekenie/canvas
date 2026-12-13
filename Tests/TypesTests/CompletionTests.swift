@@ -263,7 +263,9 @@ private let shapeKeys = ["name", "kind", "size", "radius", "side", "visible", "o
     // MARK: A type's
     test("a type: a schema's keys in the meta-schema's order, each with its description; none deprecated, none there already") {
         let keywords = try require(MetaSchema.root["properties"]?.members)
-        let offered = keywords.filter { $0.value["deprecated"]?.bool != true }
+        // (A formula's draft is the app's to write, and a formula is a field's alone: neither is offered in an element's schema.)
+        let formulas = [TypeFormulaBook.keyword, TypeFormulaBook.draftKeyword]
+        let offered = keywords.filter { $0.value["deprecated"]?.bool != true && !formulas.contains($0.key) }
         let c = try require(complete(#"{"items": {|}}"#))
         expectEqual(labels(c), offered.map(\.key).filter { $0 != "$schema" && $0 != "$vocabulary" })
         expectEqual(c.items.map(\.detail), offered.filter { $0.key != "$schema" && $0.key != "$vocabulary" }.map { $0.value["description"]?.string ?? "?" })
@@ -282,11 +284,13 @@ private let shapeKeys = ["name", "kind", "size", "radius", "side", "visible", "o
         let root = labels(complete("{|}"))
         expectEqual(root.suffix(2), ["$schema", "$vocabulary"])
         // $vocabulary never goes in a subschema, and $schema only in one with an $id (core §8.1.1, §8.1.2);
-        // a subschema has a title, which the root has none of.
+        // a subschema has a title, which the root has none of. A field's own schema, and one a field may refer to, has a formula.
         let nested = ["title"] + root.filter { $0 != "$schema" && $0 != "$vocabulary" }
         for marked in [#"{"properties": {"a": {|}}}"#, #"{"items": {|}}"#, #"{"allOf": [{|}]}"#, #"{"$defs": {"x": {|}}}"#,
                        #"{"additionalProperties": {|}}"#, #"{"properties": {"a": {"items": {"not": {|}}}}}"#] {
-            expectEqual(labels(complete(marked)), nested, marked)
+            let labels = labels(complete(marked)), isField = marked.hasPrefix(#"{"properties": {"a": {|"#) || marked.hasPrefix(#"{"$defs""#)
+            expectEqual(labels.filter { $0 != TypeFormulaBook.keyword }, nested, marked)
+            expectEqual(labels.contains(TypeFormulaBook.keyword), isField, marked)
         }
         expectEqual(labels(complete(#"{"$defs": {"x": {"$id": "x.json", |}}}"#)).suffix(1), ["$schema"])
         expect(!labels(complete(#"{"items": {"$voc|"#)).contains("$vocabulary"), "not even typed")
@@ -344,7 +348,7 @@ private let shapeKeys = ["name", "kind", "size", "radius", "side", "visible", "o
         // Nested: the names of the object that holds the list.
         expectEqual(labels(complete(#"{"properties": {"a": {"properties": {"x": {}}, "required": [|]}}}"#)), ["x"])
         // At the root a `$` key (`$title`) is a directive, not a field a list can name; in a group it is a property.
-        expectEqual(labels(complete(#"{"properties": {"a": {}, "$title": {"x-canvas-from": "a"}}, "required": [|]}"#)), ["a"])
+        expectEqual(labels(complete(#"{"properties": {"a": {}, "$title": {"x-canvas-formula": "a"}}, "required": [|]}"#)), ["a"])
         expectEqual(labels(complete(#"{"properties": {"g": {"properties": {"$title": {}, "x": {}}, "required": [|]}}}"#)), ["$title", "x"])
         // A dependentRequired list isn't a required one.
         expectEqual(complete(#"{"properties": {"a": {}}, "dependentRequired": {"required": [|]}}"#), nil)
@@ -356,9 +360,9 @@ private let shapeKeys = ["name", "kind", "size", "radius", "side", "visible", "o
         let marked = #"{"type": "object", "properties": {"name": {"type": "string"}, |}}"#
         let c = try require(complete(marked))
         expectEqual(labels(c), ["$title", "$color", "$autofill"])
-        expectEqual(try item("$title", in: c).detail, "Titles a note from a field")
+        expectEqual(try item("$title", in: c).detail, "Titles a note from its typed fields")
         expect(try item("$title", in: c).reopens)
-        expectEqual(try picking("$title", at: marked), #"{"type": "object", "properties": {"name": {"type": "string"}, "$title": {"x-canvas-from": "|"}}}"#)
+        expectEqual(try picking("$title", at: marked), #"{"type": "object", "properties": {"name": {"type": "string"}, "$title": {"x-canvas-formula": "|"}}}"#)
         expectEqual(try picking("$title", at: #"{"properties": {"$ti|": 1}}"#), #"{"properties": {"$title"|: 1}}"#, "the colon is there")
         expectEqual(labels(complete(#"{"properties": {"$title": {}, |}}"#)), ["$color", "$autofill"], "once")
         expectEqual(complete(#"{"properties": {"g": {"properties": {|}}}}"#), nil, "not in a group's properties")
@@ -401,23 +405,23 @@ private let shapeKeys = ["name", "kind", "size", "radius", "side", "visible", "o
         expectEqual(try picking("true", at: #"{"properties": {"$autofill": {"const": |}}}"#), #"{"properties": {"$autofill": {"const": true|}}}"#)
         expect(!labels(complete(#"{"properties": {"g": {"properties": {"$autofill": {"const": |}}}}}"#)).contains("true"), "not in a group's $autofill")
     },
-    test("a type: in `$title`, `x-canvas-from` alone, written with its value in quotes and asking for the field") {
+    test("a type: in `$title`, `x-canvas-formula` alone, written with its value in quotes and asking for the field") {
         let marked = #"{"properties": {"name": {"type": "string"}, "$title": {|}}}"#
         let c = try require(complete(marked))
-        expectEqual(labels(c), ["x-canvas-from"], "no keyword of a property's schema")
-        expectEqual(try item("x-canvas-from", in: c).detail, "The field")
-        expect(try item("x-canvas-from", in: c).reopens)
-        expectEqual(try picking("x-canvas-from", at: marked), #"{"properties": {"name": {"type": "string"}, "$title": {"x-canvas-from": "|"}}}"#)
-        expectEqual(complete(#"{"properties": {"$title": {"x-canvas-from": "a", |}}}"#), nil, "once")
-        expect(!labels(complete(#"{"properties": {"g": {"properties": {"$title": {|}}}}}"#)).contains("x-canvas-from"), "not in a group's $title")
+        expectEqual(labels(c), ["x-canvas-formula"], "no keyword of a property's schema")
+        expectEqual(try item("x-canvas-formula", in: c).detail, "Works the value out from other shapes")
+        expect(try item("x-canvas-formula", in: c).reopens)
+        expectEqual(try picking("x-canvas-formula", at: marked), #"{"properties": {"name": {"type": "string"}, "$title": {"x-canvas-formula": "|"}}}"#)
+        expectEqual(complete(#"{"properties": {"$title": {"x-canvas-formula": "a", |}}}"#), nil, "once")
+        expect(!labels(complete(#"{"properties": {"g": {"properties": {"$title": {|}}}}}"#)).contains("x-canvas-formula"), "not in a group's $title")
     },
-    test("a type: the value of `x-canvas-from` is the root's fields that can title, each with its type; a `#` reference is read through") {
-        let marked = ##"{"$defs": {"when": {"type": "string", "format": "date"}, "flag": {"type": "boolean"}}, "properties": {"name": {"type": "string"}, "age": {"type": "integer"}, "born": {"$ref": "#/$defs/when"}, "done": {"$ref": "#/$defs/flag"}, "ok": {"type": "boolean"}, "tags": {"type": "array", "items": {"type": "string"}}, "address": {"type": "object", "properties": {"city": {}}}, "size": {"enum": ["S", "M"]}, "boss": {"$ref": "urn:uuid:0e5b1a01-0000-4000-8000-0000000000a1"}, "$title": {"x-canvas-from": "|"}}}"##
+    test("a type: the value of `x-canvas-formula` is the root's fields that can title, each with its type; a `#` reference is read through") {
+        let marked = ##"{"$defs": {"when": {"type": "string", "format": "date"}, "flag": {"type": "boolean"}}, "properties": {"name": {"type": "string"}, "age": {"type": "integer"}, "born": {"$ref": "#/$defs/when"}, "done": {"$ref": "#/$defs/flag"}, "ok": {"type": "boolean"}, "tags": {"type": "array", "items": {"type": "string"}}, "address": {"type": "object", "properties": {"city": {}}}, "size": {"enum": ["S", "M"]}, "boss": {"$ref": "urn:uuid:0e5b1a01-0000-4000-8000-0000000000a1"}, "$title": {"x-canvas-formula": "|"}}}"##
         let c = try require(complete(marked))
         expectEqual(labels(c), ["name", "age", "born", "size"], "text, a number, a date and a choice; no yes or no, list, group or pointer")
         expectEqual(c.items.first?.detail, "string")
-        expect(try picking("name", at: marked).contains(##""x-canvas-from": "name""##))
-        expectEqual(complete(#"{"properties": {"name": {"type": "string"}, "g": {"properties": {"$title": {"x-canvas-from": "|"}}}}}"#), nil, "not in a group")
+        expect(try picking("name", at: marked).contains(##""x-canvas-formula": "name""##))
+        expectEqual(complete(#"{"properties": {"name": {"type": "string"}, "g": {"properties": {"$title": {"x-canvas-formula": "|"}}}}}"#), nil, "not in a group")
     },
     test("a type: a $ref offers the whole schema and the root's definitions") {
         let marked = ##"{"$defs": {"money": {"type": "number"}, "a/b": {}}, "definitions": {"old": {"type": "string"}}, "properties": {"price": {"$ref": "|"}}}"##

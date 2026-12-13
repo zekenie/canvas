@@ -145,6 +145,23 @@ private func hash(_ n: Int) -> String { "#" + uuid(n).uppercased() }
         expectEqual(try read(query, names, .titles, on: h), #":not("A \"quote\"")"#, "escaped again")
     },
 
+    test("a shape's title is said as titles are matched, and for none there is none") {
+        let h = try shelved()
+        let queries = try require(h.editor.queries)
+        expectEqual(queries.title(of: id(1)), "Alpha")
+        expectEqual(queries.title(of: id(11)), "Beta", "on a board not shown")
+        expectEqual(queries.title(of: id(22)), "Tiled", "one the names point derives")
+        rename(1, to: " Al\npha ", on: h)
+        expectEqual(queries.title(of: id(1)), "Al pha", "folded")
+        expectEqual(queries.title(of: id(12)), nil, "a pocket with no caption")
+        expectEqual(queries.title(of: id(3)), nil, "a kind with no names")
+        expectEqual(queries.title(of: id(99)), nil, "no such shape")
+        let hidden = try EditorHarness(plugins: queryPlugins(), file: CanvasFile(root: CanvasDocument(shapes: [chore(id(1), caption: "Alpha")]),
+                                                                                 children: [id(50): CanvasDocument(shapes: [chore(id(51), caption: "Far")])]))
+        expectEqual(try require(hidden.editor.queries).title(of: id(51)), nil, "on a board the app can't show: nothing owns it")
+        expectEqual(try require(try hiddenShelf().editor.queries).title(of: id(10)), nil, "kept aside")
+    },
+
     test("a shape the engine can't see isn't bound by id") {
         let h = try hiddenShelf()
         expectEqual(try require(h.editor.queries).named(#":not("Alpha")"#, by: ["Alpha": id(11)], as: .ids), #":not("Alpha")"#, "a shape on a board the app can't show")

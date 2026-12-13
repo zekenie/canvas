@@ -33,15 +33,15 @@ private func add(_ values: JSONObject, words: String = "", title: String? = nil,
 }
 
 @MainActor let noteNameByValuesTests = Suite("A note named by its values", [
-    test("a note with values and no title or words is named by them, in key order, joined by ` · `; the first-minute Layer reads as board 1 draws it") {
+    test("a note with values and no title or words is named by them with their names, in key order, joined by ` · `") {
         let editor = try editorWithNotes()
         let layer = add(["order": 1, "purpose": "expose foobar", "title": "foundation"], to: editor)
         let name = try require(label(of: layer, in: editor))
-        expectEqual(name.label, "1 · expose foobar · foundation")
+        expectEqual(name.label, "order 1 · purpose expose foobar · title foundation")
         expect(!name.isPlaceholder, "a name, not the placeholder")
         // Key order, not the order a type's rows are in: `zeta` is the first row of a type that lists it first.
         let unsorted = add(["zeta": "last", "alpha": "first", "mid": 7.5], to: editor)
-        expectEqual(label(of: unsorted, in: editor)?.label, "first · 7.5 · last")
+        expectEqual(label(of: unsorted, in: editor)?.label, "alpha first · mid 7.5 · zeta last")
     },
     test("a ticked box is named by its field, a clear one and nested values by nothing; a long name is cut") {
         let editor = try editorWithNotes()
@@ -54,7 +54,7 @@ private func add(_ values: JSONObject, words: String = "", title: String? = nil,
         expectEqual(cut.count, FieldValues.nameLength)
         expect(cut.hasSuffix("…"))
         let lines = add(["a": "first line\nsecond"], to: editor)
-        expectEqual(label(of: lines, in: editor)?.label, "first line", "a value of several lines says its first")
+        expectEqual(label(of: lines, in: editor)?.label, "a first line", "a value of several lines says its first")
     },
     test("a title, then the words' first line, come before the values; a type's own note and a note with none are the placeholder") {
         let editor = try editorWithNotes()
@@ -84,10 +84,10 @@ private func add(_ values: JSONObject, words: String = "", title: String? = nil,
         expect(!listed.all.contains { $0.id == blank }, "a note with nothing in it is still left out of `@`")
         let found = mentions.candidates(matching: "foobar", in: AnyMentionable.self, for: nil)
         expectEqual(found.all.map(\.id), [layer])
-        expectEqual(found.all.first?.appearance.label, "1 · expose foobar · foundation")
+        expectEqual(found.all.first?.appearance.label, "order 1 · purpose expose foobar · title foundation")
         editor.transact { $0.update(layer) { $0[FieldValuesProperty.self] = FieldValues(["order": 2, "purpose": "stream"]) } }
         expectEqual(mentions.candidates(matching: "foobar", in: AnyMentionable.self, for: nil).all.map(\.id), [])
-        expectEqual(mentions.candidates(matching: "stream", in: AnyMentionable.self, for: nil).all.first?.appearance.label, "2 · stream")
+        expectEqual(mentions.candidates(matching: "stream", in: AnyMentionable.self, for: nil).all.first?.appearance.label, "order 2 · purpose stream")
         expectEqual(editor.mentions?.resolve(layer), .live(try require(label(of: layer, in: editor))))
     },
 ])

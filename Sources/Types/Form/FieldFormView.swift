@@ -100,6 +100,14 @@ public final class FieldFormView: NSView {
     public internal(set) var owners: Set<ShapeID> = []
     /// Whose values the cell with the caret is, when not the shape's own (an arrow's).
     var typingOwner: ShapeID?
+    /// The formula the keyboard is in, whose it is, and what the value held before: what one emptied and left goes back to.
+    var formula: (owner: ShapeID, typing: FormulaCaret, before: HeldValue)?
+    /// The value of the shape's own that is typed in, which keeps its row though it is emptied.
+    var ownValue: OwnValueTyping?
+    /// What the cell with the keyboard is, which it stays on as lines come and go around it.
+    private var focusPlace: CellPlace?
+    /// What the line that adds a value says is wrong with its name, until it is typed in again.
+    var newValueProblem: String?
 
     public init(editor: CanvasEditor, shape: ShapeID, root: FieldFormRoot, mode: FieldFormMode, isReadOnly: Bool,
                 presentation: FieldFormContext.Presentation, cardKey: AnyHashable? = nil,
@@ -202,8 +210,8 @@ public final class FieldFormView: NSView {
     var relations: RelationCardRoot? { if case .relations(let root) = root { root } else { nil } }
     var types: [ShapeID] {
         if let relations { return [relations.row.key.type] }
-        // An arrow's card is its relationship types' fields; a plain type beside them is not the relationship's.
-        if isShape { return (editor.document[shape]?[IsAProperty.self] ?? []).map(\.shape).filter { editor.relationships?.graph.isRelationshipType($0) == true } }
+        // A shape's card is its relationship types' fields, where it has any; a plain type beside them is not the relationship's.
+        if isShape { return FieldCards.cardTypes(of: shape, in: editor) }
         return mode == .kinds ? [shape] : editor.document[shape]?[IsAProperty.self]?.map(\.shape) ?? []
     }
 
@@ -229,7 +237,9 @@ public final class FieldFormView: NSView {
         if let relations, depth == 0 {
             made = relationSheet(relations, book: book)
         } else if isFold, depth == 0 {
-            made = FieldSheets.foldSheet(foldFields, values: values, check: check, book: book, types: types, mode: mode, isReadOnly: isReadOnly)
+            let says = mode == .values ? editor.shape(inFile: at).map { book.says(of: $0, fields: foldFields) } ?? [:] : [:]
+            made = FieldSheets.foldSheet(foldFields, values: values, check: check, book: book, types: types, mode: mode, isReadOnly: isReadOnly, says: says,
+                                         typing: typing(on: at), adds: isShape, refusal: newValueProblem)
         } else {
             let at = level
             made = FieldSheets.sheet(path: at.path, field: at.field, kind: at.kind, values: values, check: check, book: book, types: types, mode: mode,
@@ -241,6 +251,9 @@ public final class FieldFormView: NSView {
         }
         return made
     }
+
+    /// The formula the keyboard is in, if it is this shape's.
+    func typing(on owner: ShapeID) -> FormulaCaret? { formula?.owner == owner ? formula?.typing : nil }
 
     /// The panel's open nodes, kept for the session by shape and path (`FieldCards.panelOpen`).
     var openNodes: [FieldPath: Bool] {
@@ -305,9 +318,10 @@ public final class FieldFormView: NSView {
             onReadOnly?()
         }
         if isFold {
-            let fresh = book.fields(types: types)
-            // A fold keeps the rows it hid that are still the types'; the shape's are all of them, as the types have them now.
-            let kept = isShape ? fresh.fields : foldFields.compactMap { fresh.field(named: $0.field.name) }
+            let given = book.fields(types: types)
+            // A fold keeps the rows it hid that are still the types' or the shape's own; the shape's are all of them, as it has them now.
+            var kept = isShape ? FieldCards.cardFields(of: shape, in: editor) : foldFields.compactMap { given.field(named: $0.field.name) ?? ownField($0.field.name) }
+            if let ownValue, foldFields.contains(where: { $0.field.name == ownValue.key }) { kept = ownValue.among(kept) }
             if kept.isEmpty { onGone?() }
             foldFields = kept
         }
@@ -337,14 +351,27 @@ public final class FieldFormView: NSView {
         if keep < levels.count {
             levels.removeSubrange(keep...)
             focus = levels.last?.from
+            focusPlace = nil
         }
         if !flat, !hasForm(levels[0].kind) { onGone?() }
         return true
     }
 
-    /// The field a path names at a level, through the root field's own path.
-    private func resolve(_ path: FieldPath, book: FieldBook) -> Resolved.Field? {
-        book.field(at: path, types: types)
+    /// The field a path names at a level, through the root field's own path: a type's, else the shape's own.
+    func resolve(_ path: FieldPath, book: FieldBook) -> Resolved.Field? {
+        if let given = book.field(at: path, types: types) { return given }
+        if let held = ownField(path.field) { return book.field(at: path, from: held) }
+        return book.field(at: path, of: level.owner ?? shape, types: types)
+    }
+
+    /// One of the shape's own values this form opened on, as it was then: nothing says what one is but what it holds, and a line
+    /// emptied or half typed would make it another under the hand that types.
+    private func ownField(_ name: String?) -> Resolved.Field? {
+        switch root {
+        case .field(_, let field, _): field.isOwn && field.field.name == name ? field : nil
+        case .fold(let fields): fields.first { $0.isOwn && $0.field.name == name }
+        case .shape, .relations: nil
+        }
     }
 
     private func hasForm(_ kind: FieldKind) -> Bool {
@@ -366,7 +393,12 @@ public final class FieldFormView: NSView {
         clearSizes()
         bookRevision = editor.fieldBook?.revision ?? 0
         checkRevision = editor.fieldChecks?.revision ?? 0
-        if let held = focus, !sheet.stops.contains(held) { focus = nearestStop(to: held) }
+        if let held = focus, let now = stop(after: held) {
+            // The caret goes on in its cell, wherever its line is now.
+            if now != held, editorStop == held, place(of: now) == focusPlace { editorStop = now }
+            focus = now
+        }
+        focusPlace = focus.flatMap(place(of:))
         metrics = computeMetrics(width: bounds.width > 0 ? bounds.width : preferredWidth())
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -378,6 +410,31 @@ public final class FieldFormView: NSView {
         grid.needsDisplay = true
         header.needsDisplay = true
         onResize?()
+    }
+
+    /// What tells a cell from the others wherever its line is: whose value it is, and whether it is the value, its formula or the line that
+    /// adds one. Nil for a line of a list, which is known by its slot.
+    private struct CellPlace: Equatable {
+        enum Part { case value, formula, newValue }
+        var owner: ShapeID
+        var path: FieldPath
+        var part: Part
+    }
+
+    private func place(of stop: FieldStop) -> CellPlace? {
+        guard let held = line(at: stop), held.list == nil, let cell = cell(at: stop) else { return nil }
+        let part: CellPlace.Part = switch cell.control {
+        case .formula where held.cells.count == 1: .formula
+        case .newValue: .newValue
+        default: .value
+        }
+        return CellPlace(owner: owner(of: cell), path: cell.path, part: part)
+    }
+
+    /// Where the keyboard is after the lines changed: in the cell it was in, else at the stop it was at, else the nearest.
+    private func stop(after held: FieldStop) -> FieldStop? {
+        if let focusPlace, place(of: held) != focusPlace, let moved = sheet.stops.first(where: { place(of: $0) == focusPlace }) { return moved }
+        return sheet.stops.contains(held) ? held : nearestStop(to: held)
     }
 
     /// Where a stop that is gone left the keyboard: its line's other stop, else the nearest line before it.
@@ -400,7 +457,7 @@ public final class FieldFormView: NSView {
 
     func isTypedControl(_ control: FieldCell.Control) -> Bool {
         switch control {
-        case .text, .oneOf: true
+        case .text, .oneOf, .formula, .newValue: true
         default: false
         }
     }
@@ -408,6 +465,8 @@ public final class FieldFormView: NSView {
     /// What the stored value of a text cell is for the text in the editor.
     func typedValue(_ text: String, for cell: FieldCell) -> JSONValue? {
         switch cell.control {
+        // One of the shape's own is what it looks like, as in its row.
+        case .text where cell.field.isOwn, .oneOf where cell.field.isOwn: FieldText.value(from: text)
         case .text(let kind): FieldText.value(from: text, as: kind)
         case .oneOf(let kinds): FieldText.value(from: text, asOneOf: kinds)
         default: nil
@@ -444,7 +503,8 @@ public final class FieldFormView: NSView {
             loadEditor(cell, at: stop)
             return
         }
-        // Its text stays, unless its own cell's stored value was written by something else.
+        // Its text stays, unless its own cell's stored value was written by something else. A formula's line and the line that adds a
+        // value hold no stored value: what is typed in them is their own.
         let typed = typedValue(cellEditor.string, for: cell)
         if typed != cell.value, cellEditor.string != cell.shown, conflict != stop { setEditorText(cell.shown) }
         if cellEditor.frame.height != rect.height { cellEditor.frame.size.height = rect.height }
@@ -464,7 +524,10 @@ public final class FieldFormView: NSView {
         cellEditor.textColor = TypesStyle.formValueInk
         cellEditor.typingAttributes = [.font: font, .foregroundColor: TypesStyle.formValueInk]
         cellEditor.string = cell.shown
-        cellEditor.setSelectedRange(NSRange(location: 0, length: (cell.shown as NSString).length))
+        let isFormula = cell.control.isFormula
+        if isFormula, let key = cell.path.field, formula?.owner != owner(of: cell) || formula?.typing.key != key { holdFormula(key, of: owner(of: cell)) }
+        // A formula's caret is at its end, a value's selects it whole.
+        cellEditor.setSelectedRange(NSRange(location: isFormula ? (cell.shown as NSString).length : 0, length: isFormula ? 0 : (cell.shown as NSString).length))
         cellEditor.frame = NSRect(origin: .zero, size: cellClip.frame.size)
         cellClip.isHidden = false
         isLoadingEditor = false
@@ -490,6 +553,15 @@ public final class FieldFormView: NSView {
     /// The caret left the editor, for another stop or out of the form.
     private func editorLeft() {
         stopTyping()
+        ownValue = nil
+        if formula != nil {
+            letGoOfFormula()
+            // Once the keyboard is where it is going: the line may be going too.
+            _ = editor.scheduler.schedule(after: .zero) { [weak self] in
+                guard let self, formula == nil, self.window != nil else { return }
+                reload()
+            }
+        }
     }
 
     /// Tells the check the caret is not in a cell any more, if this form told it that it was, and shows the
@@ -547,10 +619,13 @@ public final class FieldFormView: NSView {
 
     /// Moves the keyboard to a stop (nil: to the form itself, no stop).
     public func focus(_ stop: FieldStop?) {
-        if let stop, !sheet.stops.contains(stop) { return }
+        var stop = stop
+        if let held = stop, !sheet.stops.contains(held) { return }
+        stop = leavingTyped(for: stop)
         if let picking = picking, stop != picking.stop { endNotePicking() }
         let old = focus
         focus = stop
+        focusPlace = stop.flatMap(place(of:))
         syncEditor()
         // The keyboard is where the focus is, if it was somewhere else (a click on a control beside the form, and back).
         if let window {
@@ -565,6 +640,40 @@ public final class FieldFormView: NSView {
         grid.needsDisplay = true
         needsDisplay = true
         announceFocus(from: old)
+    }
+
+    /// The keyboard goes from the value or the formula it is in to `stop`: a value of the shape's own that was emptied, and a formula that says
+    /// nothing, have no line from here on. Where `stop` is then.
+    private func leavingTyped(for stop: FieldStop?) -> FieldStop? {
+        let next = stop.flatMap(place(of:))
+        let leavesValue = ownValue.map { next != CellPlace(owner: $0.shape, path: FieldPath(field: $0.key), part: .value) } ?? false
+        let leavesFormula = formula.map { held in next.map { $0.owner != held.owner || $0.path != FieldPath(field: held.typing.key) || cell(at: stop!)?.control.isFormula != true } ?? true } ?? false
+        guard leavesValue || leavesFormula else { return stop }
+        if leavesValue { ownValue = nil }
+        if leavesFormula { letGoOfFormula() }
+        // The editor stands down first, so that the lines made again don't find it over a cell that is gone.
+        editorStop = nil
+        focus = nil
+        focusPlace = nil
+        reload()
+        guard let next else { return stop.flatMap { sheet.stops.contains($0) ? $0 : nearestStop(to: $0) } }
+        return sheet.stops.first { place(of: $0) == next } ?? stop.flatMap(nearestStop)
+    }
+
+    /// The keyboard is in a formula: what its value holds now is what it goes back to when the formula is emptied and left.
+    func holdFormula(_ key: String, of owner: ShapeID, isBegun: Bool = false) {
+        sealStep()
+        formula = (owner, FormulaCaret(key: key, isBegun: isBegun), editor.fieldWriter?.held(key, of: owner) ?? HeldValue())
+    }
+
+    func letGoOfFormula() {
+        if formula != nil { sealStep() }
+        formula = nil
+    }
+
+    /// A value and its formula are typed in steps of their own, but in a card whose writes are all one.
+    private func sealStep() {
+        if case .ownRun = step { editor.undoHistory.seal() }
     }
 
     /// Scrolls the grid so the stop is in view, under what stays put.

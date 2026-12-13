@@ -67,6 +67,11 @@ import TestKit
         h.release()
         expectEqual(h.editor.box(frame)?.origin, frameRect.origin + CGPoint(x: 60, y: 80), "dragged by its tab")
         expectEqual(h.editor.box(box)?.origin, CGPoint(x: 210, y: 230), "and what it holds with it")
+        let selected = try require(h.editor.adornmentFrames(of: frame).first?.rect)
+        h.press(at: CGPoint(x: selected.midX, y: selected.midY))
+        h.drag(to: CGPoint(x: selected.midX - 30, y: selected.midY - 40))
+        h.release()
+        expectEqual(h.editor.box(frame), frameRect.offsetBy(dx: 30, dy: 40), "selected, its tab is its own still, not the side it lies on")
     },
     test("a press on its empty inside is the canvas: a click deselects, and a drag is a marquee that selects what it holds, not the frame") {
         let h = try frameHarness()

@@ -74,6 +74,21 @@ let scripted = CommandSpec(
         expectEqual(try parse(["--at", "[1, 2]", "note"]), ["kind": "note", "at": [1, 2]])
         expectEqual(try parse(["--kind", "note"]), ["kind": "note"])
     },
+    test("an optional positional before a required one takes a word only when there is one to spare") {
+        let command = CommandSpec(name: "calculate", summary: "Calculate.", scope: .board,
+                                  params: ["type": "object", "properties": ["query": ["type": "string"], "formula": ["type": "string"]], "required": ["formula"]],
+                                  positionals: ["query", "formula"])
+        expectEqual(try command.params(from: ["1 + 1"]), ["formula": "1 + 1"])
+        expectEqual(try command.params(from: ["chore", "1 + 1"]), ["query": "chore", "formula": "1 + 1"])
+        expectEqual(try command.params(from: ["--formula", "1", "chore"]), ["query": "chore", "formula": "1"], "one named leaves the word to the other")
+        expectEqual(command.usage(), "canvas calculate [<query>] <formula> [--board <board>]")
+        do throws(ArgumentError) {
+            _ = try command.params(from: ["a", "b", "c"])
+            expect(false, "a third word is refused")
+        } catch {
+            expectEqual(error.message, "calculate doesn't take c")
+        }
+    },
     test("-- ends the options, so a value may start with them") {
         expectEqual(try parse(["--", "--odd"]), ["kind": "--odd"])
     },
@@ -94,6 +109,17 @@ let scripted = CommandSpec(
             expect(false, "it read nothing")
         } catch {
             expect(error.message.hasPrefix("<script>: standard input couldn't be read"), error.message)
+        }
+    },
+    test("standard input is read by one argument: a second - is refused, and not read as nothing") {
+        let schema: JSON = ["type": "object", "properties": ["query": ["type": "string", "x-stdin": true], "formula": ["type": "string", "x-stdin": true]], "required": ["formula"]]
+        let two = CommandSpec(name: "calculate", summary: "Work a formula out.", scope: .board, params: schema, positionals: ["query", "formula"])
+        expectEqual(try two.params(from: ["-", "a"], standardInput: { "note" }), ["query": "note", "formula": "a"])
+        do throws(ArgumentError) {
+            _ = try two.params(from: ["-", "-"], standardInput: { "note" })
+            expect(false, "both read it")
+        } catch {
+            expectEqual(error.message, "<formula>: standard input couldn't be read: another argument has read it")
         }
     },
     test("help writes a value standard input can give as <name>|-, and says so") {

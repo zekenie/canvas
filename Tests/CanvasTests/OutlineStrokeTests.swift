@@ -114,6 +114,82 @@ private let widthRed = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
         }
         expect(abs(across - 6) < 0.2, "a ring 6 wide on the right edge: \(across)")
     },
+    test("a dashed group has gaps along its line, a few view points long whatever the zoom, and a full one has none") {
+        for zoom: CGFloat in [1, 2, 0.5] {
+            let outlined = Outlined()
+            let h = try outlineHarness(outlined)
+            h.editor.camera = Camera(origin: .zero, zoom: zoom)
+            let box = h.add(Box(CGRect(x: 40, y: 80, width: 120, height: 40)))
+            let row = 80 * zoom - 4                                   // the top side's line, 4 off the edge
+            /// The runs of red along the line between the corners: how many gaps, and the longest gap, in view points.
+            @MainActor func gaps(dashed: Bool) -> (count: Int, longest: Int, shortest: Int) {
+                outlined.tinted = [TintedOutlines(color: widthRed, shapes: [box], dashed: dashed)]
+                let rep = renderBitmap(h.editor, size: strokeCanvas)
+                var count = 0, run = 0, longest = 0, shortest = Int.max
+                for x in Int(40 * zoom + 8)..<Int(160 * zoom - 8) {
+                    let p = pixel(rep, at: CGPoint(x: CGFloat(x), y: row))
+                    if p[0] > 200 && p[1] < 80 {
+                        if run > 0 { count += 1; longest = max(longest, run); shortest = min(shortest, run) }
+                        run = 0
+                    } else {
+                        run += 1
+                    }
+                }
+                return (count, longest, shortest == .max ? 0 : shortest)
+            }
+            let full = gaps(dashed: false), dashed = gaps(dashed: true)
+            expectEqual(full.count, 0, "a full line has no gap, at \(zoom * 100)%")
+            expect(dashed.count >= 3, "a dashed line has gaps, at \(zoom * 100)%: \(dashed.count)")
+            expect(dashed.longest <= 5 && dashed.shortest >= 2, "its gaps are a few view points long at \(zoom * 100)%: \(dashed.shortest) to \(dashed.longest)")
+        }
+    },
+    test("a dashed group is dashed along an arrow's line and on a skeleton's ring, and is part of what makes two groups equal") {
+        let outlined = Outlined()
+        let h = try outlineHarness(outlined)
+        let cable = h.add(Cable(from: CGPoint(x: 20, y: 60), to: CGPoint(x: 300, y: 60)))
+        outlined.tinted = [TintedOutlines(color: widthRed, shapes: [cable], dashed: true)]
+        let line = renderBitmap(h.editor, size: strokeCanvas)
+        var redRuns = 0, inRed = false
+        for x in 30..<290 {
+            let p = pixel(line, at: CGPoint(x: CGFloat(x), y: 60))
+            let red = p[0] > 200 && p[1] < 80
+            if red && !inRed { redRuns += 1 }
+            inRed = red
+        }
+        expect(redRuns > 20, "the arrow's line is cut into dashes: \(redRuns)")
+        // Between the dashes is the canvas and not the cable's own line, 6 wide, at 100% and where it is its skeleton.
+        for zoom: CGFloat in [1, 0.2] {
+            h.editor.camera = Camera(origin: .zero, zoom: zoom)
+            let span = CGRect(x: 20 * zoom + 6, y: 60 * zoom - 5, width: 280 * zoom - 12, height: 10)
+            outlined.tinted = []
+            let own = renderBitmap(h.editor, size: strokeCanvas)
+            outlined.tinted = [TintedOutlines(color: widthRed, shapes: [cable], dashed: true)]
+            let dashes = renderBitmap(h.editor, size: strokeCanvas)
+            outlined.tinted = [TintedOutlines(color: .clear, shapes: [cable], dashed: true)]
+            let bare = renderBitmap(h.editor, size: strokeCanvas)
+            h.editor.transact("Delete") { $0.delete([cable]) }
+            let empty = renderBitmap(h.editor, size: strokeCanvas)
+            expectEqual(changedPixels(bare, empty, in: span), 0, "nothing of the line is left under the dashes at \(zoom * 100)%")
+            expect(changedPixels(own, empty, in: span) > 20 && changedPixels(dashes, empty, in: span) > 20, "there is a line, and there are dashes, at \(zoom * 100)%")
+            h.editor.undo()
+        }
+        h.editor.camera = Camera(origin: .zero, zoom: 1)
+        let box = h.add(Box(CGRect(x: 200, y: 200, width: 500, height: 300)))
+        h.editor.camera = Camera(origin: .zero, zoom: 0.2)
+        expect(h.editor.drawsSkeletons)
+        outlined.tinted = [TintedOutlines(color: widthRed, shapes: [box], width: 2, dashed: true)]
+        let ring = renderBitmap(h.editor, size: strokeCanvas)
+        var runs = 0, inRun = false
+        for y in 40..<100 {
+            let p = pixel(ring, at: CGPoint(x: 40, y: CGFloat(y)))
+            let red = p[0] > 200 && p[1] < 80
+            if red && !inRun { runs += 1 }
+            inRun = red
+        }
+        expect(runs >= 3, "the ring on the frame is dashed: \(runs) dashes down its left side")
+        let id = ShapeID()
+        expect(TintedOutlines(color: widthRed, shapes: [id]) != TintedOutlines(color: widthRed, shapes: [id], dashed: true))
+    },
     test("a group's width is part of what makes two groups equal, so a plugin that keeps what it hands the core sees a change") {
         let box = ShapeID()
         expect(TintedOutlines(color: widthRed, shapes: [box]) == TintedOutlines(color: widthRed, shapes: [box], width: nil))

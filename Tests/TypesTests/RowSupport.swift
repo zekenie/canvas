@@ -52,7 +52,7 @@ extension ShapeRecord where Props == RowSlip {
     /// Where the rows go: under the stored box, at its width less the padding.
     @MainActor func rowsBlock(in context: ShapeContext) -> CGRect? {
         guard let extent = context.layoutInput(TypeRows.extent, of: self) else { return nil }
-        return CGRect(x: frame.minX + RowSlipStyle.padding, y: frame.maxY, width: frame.width - 2 * RowSlipStyle.padding, height: extent.height)
+        return CGRect(x: frame.minX + RowSlipStyle.padding, y: frame.maxY, width: frame.width - 2 * RowSlipStyle.padding, height: extent.height(at: frame.width - 2 * RowSlipStyle.padding))
     }
 }
 
@@ -70,7 +70,7 @@ struct RowSlipDefinition: ShapeDefinition, LaidOutBox {
     /// The stored width (rows never widen a shape), the stored height and the rows' under it.
     func laidOutSize(of shape: ShapeRecord<RowSlip>, in context: ShapeContext) -> CGSize {
         guard let extent = context.layoutInput(TypeRows.extent, of: shape) else { return shape.frame.size }
-        return CGSize(width: shape.frame.width, height: shape.frame.height + extent.height)
+        return CGSize(width: shape.frame.width, height: shape.frame.height + extent.height(at: shape.frame.width - 2 * RowSlipStyle.padding))
     }
 }
 
@@ -85,7 +85,11 @@ struct RowSlipsPlugin: CanvasPlugin {
             slip.canBeType()
             slip.canBeRelationshipType()
             slip.typeable()
-            slip.typeRows(drawnIn: { shape, context in shape.rowsBlock(in: context) })
+            slip.typeRows(drawnIn: { shape, context in shape.rowsBlock(in: context) },
+                          starting: { shape, _, _ in
+                              BareRows(paper: shape.frame, block: CGRect(x: shape.frame.minX + RowSlipStyle.padding, y: shape.frame.maxY,
+                                                                          width: shape.frame.width - 2 * RowSlipStyle.padding, height: 0))
+                          })
         }
     }
 }

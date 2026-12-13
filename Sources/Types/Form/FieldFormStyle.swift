@@ -6,6 +6,42 @@ import DetailPanel
 // they follow the appearance; the needed amber and the wrong red are shared by every surface that marks a
 // field.
 
+/// What every card draws alike of what is wrong and of formulas.
+@MainActor
+public enum FormMarks {
+    /// The wave under what is wrong, in a view with y down.
+    public static func wave(from start: CGFloat, to end: CGFloat, at y: CGFloat) {
+        let path = NSBezierPath()
+        path.lineWidth = 1
+        var x = start, up = false
+        path.move(to: CGPoint(x: x, y: y))
+        while x < end {
+            x = min(x + TypesStyle.formWaveStep, end)
+            up.toggle()
+            path.line(to: CGPoint(x: x, y: y + (up ? TypesStyle.formWaveHeight : 0)))
+        }
+        TypesStyle.wrongInk.setStroke()
+        path.stroke()
+    }
+
+    /// The wave under a part of a line of text (in characters), which starts at the rect's left, or `scrolled` before it.
+    static func wave(under wrong: Range<Int>, of text: String, in rect: CGRect, font: NSFont, scrolled: CGFloat = 0) {
+        let characters = Array(text)
+        func width(_ count: Int) -> CGFloat {
+            ceil(NSAttributedString(string: String(characters[..<min(count, characters.count)]), attributes: [.font: font]).size().width)
+        }
+        let start = max(rect.minX + width(wrong.lowerBound) - scrolled, rect.minX), end = min(rect.minX + width(wrong.upperBound) - scrolled, rect.maxX)
+        guard start < end else { return }
+        let height = ceil(font.ascender - font.descender + font.leading)
+        wave(from: start, to: end, at: rect.minY + (rect.height - height) / 2 + height - 1)
+    }
+
+    /// The width of a formula's `=` and the space after it.
+    static func equalsWidth(in font: NSFont) -> CGFloat {
+        ceil(NSAttributedString(string: "= ", attributes: [.font: font]).size().width) + TypesStyle.formEqualsGap
+    }
+}
+
 extension TypesStyle {
     /// What VoiceOver calls a card and a form of a shape's fields: `Fields of Checkout`, else `Fields`.
     static func fieldsAccessibilityLabel(of name: String?) -> String {
@@ -53,6 +89,12 @@ extension TypesStyle {
     static let formChipPad: CGFloat = 7
     static let formChipFill: CGFloat = 0.14
     static let formChipStroke: CGFloat = 0.45
+    /// What VoiceOver says of a value a formula gives.
+    static let workedOut = FieldWords.workedOut
+    /// Between a formula's `=` and the words, beyond the space, so the focus's outline round them leaves the `=` clear.
+    static let formEqualsGap: CGFloat = 4
+    /// Between a value typed over a type's formula and the answer struck out after it.
+    static let formCoveredGap: CGFloat = 8
     /// The needed dot after a name on a type's note.
     static let formDot: CGFloat = 5
     /// The check, the wavy underline's wave.
@@ -74,7 +116,7 @@ extension TypesStyle {
 
     /// A note's paper is light in both appearances, so the rows' inks are fixed colors, as the highlights
     /// are: the note's ink.
-    static let rowInk = NSColor(white: 0.12, alpha: 1)
+    public static let rowInk = NSColor(white: 0.12, alpha: 1)
     /// A needed field's dot: the same amber as a rule's highlight and a warning.
     static let neededInk = NSColor(srgbRed: 0.96, green: 0.62, blue: 0.04, alpha: 1)
     /// A wrong value's red: as dark as it takes to read at 4.5 to 1 on a note's yellow and on white.

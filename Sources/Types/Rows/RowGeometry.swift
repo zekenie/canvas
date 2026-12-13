@@ -42,12 +42,22 @@ struct RowGeometry {
     /// The name column's width: the longest shown name's, at most `nameShare` of the block, or all of it but the widest value
     /// where the template knows that (a type's kinds' words).
     let nameColumn: CGFloat
-    /// The row the dashed line comes before: the first relation row, when a field or a fold is above it; nil with
-    /// no line. Every row from it down is `relationRuleHeight` lower.
+    /// Where each row is and how tall, when a row says a formula, which takes the lines its words need at the block's width; nil
+    /// while every row is one line, which is every note but a type's that works something out.
+    private let tall: Tall?
+    /// The row the dashed line comes before: the first relation row, when a field or a fold is above it; nil with no line. Every row
+    /// from it down is `relationRuleHeight` lower.
     private let ruleBefore: Int?
 
-    /// The geometry of a template's rows in `block`: the template carries the dashed line's place, so no site that
-    /// places a row can forget it.
+    private struct Tall {
+        /// How far each row's top is under `top`, and how tall each is, the dashed line counted.
+        var offsets: [CGFloat], heights: [CGFloat]
+        /// Where the next row would start: the foot's.
+        var end: CGFloat
+    }
+
+    /// The geometry of a template's rows in `block`: the template carries the dashed line's place and what each row says, so no
+    /// site that places a row can forget either.
     init(block: CGRect, hasLead: Bool, template: RowTemplate) {
         self.block = block
         top = block.minY + (hasLead ? TypesStyle.rowsLead : 0)
@@ -55,22 +65,52 @@ struct RowGeometry {
         let room = template.valueColumn.map { max(0, block.width - $0 - TypesStyle.nameGap) } ?? 0
         nameColumn = min(template.nameColumn, max(TypesStyle.nameShare * block.width, room))
         ruleBefore = template.hasRule ? template.relationStart : nil
+        guard template.hasFormulas else {
+            tall = nil
+            return
+        }
+        var offsets: [CGFloat] = [], heights: [CGFloat] = [], down: CGFloat = 0
+        for (row, item) in template.items.enumerated() {
+            if row == ruleBefore { down += TypesStyle.relationRuleHeight }
+            let height: CGFloat
+            if case .field(let field) = item, let words = field.formula {
+                height = FormulaRows.layout(of: words, at: block.width).height
+            } else {
+                height = TypesStyle.rowHeight
+            }
+            offsets.append(down)
+            heights.append(height)
+            down += height
+        }
+        tall = Tall(offsets: offsets, heights: heights, end: down)
     }
 
+    /// Where a row's own line is: its name and its value stand on it.
     func rect(_ row: Int) -> CGRect {
-        CGRect(x: block.minX, y: top + CGFloat(row) * TypesStyle.rowHeight + offset(of: row), width: block.width, height: TypesStyle.rowHeight)
+        CGRect(x: block.minX, y: top + offset(of: row), width: block.width, height: TypesStyle.rowHeight)
     }
 
-    /// How far the dashed line pushes a row down.
+    /// How far a row's top is under `top`.
     private func offset(of row: Int) -> CGFloat {
-        if let ruleBefore, row >= ruleBefore { TypesStyle.relationRuleHeight } else { 0 }
+        guard let tall else {
+            if let ruleBefore, row >= ruleBefore { return CGFloat(row) * TypesStyle.rowHeight + TypesStyle.relationRuleHeight }
+            return CGFloat(row) * TypesStyle.rowHeight
+        }
+        return row < tall.offsets.count ? tall.offsets[max(row, 0)] : tall.end + CGFloat(row - tall.offsets.count) * TypesStyle.rowHeight
     }
 
-    /// The row at a height (an index that may be past the rows there are), nil above the first row and on the dashed
-    /// line: the inverse of `rect(_:)`.
+    /// The row at a height, its own line and the lines of the formula it says under it (an index that may be past the rows there are), nil above
+    /// the first row and on the dashed line.
     func row(at y: CGFloat) -> Int? {
         let down = y - top
         guard down >= 0 else { return nil }
+        if let tall {
+            for row in tall.offsets.indices where down < tall.offsets[row] + tall.heights[row] {
+                // Between the end of the row before and the start of this one: the dashed line.
+                return down >= tall.offsets[row] ? row : nil
+            }
+            return tall.offsets.count + Int(((down - tall.end) / TypesStyle.rowHeight).rounded(.down))
+        }
         guard let ruleBefore else { return Int((down / TypesStyle.rowHeight).rounded(.down)) }
         let ruleTop = CGFloat(ruleBefore) * TypesStyle.rowHeight
         if down < ruleTop { return Int((down / TypesStyle.rowHeight).rounded(.down)) }
@@ -80,7 +120,7 @@ struct RowGeometry {
 
     /// Where the dashed line goes (its middle), when there is one.
     var ruleY: CGFloat? {
-        ruleBefore.map { top + CGFloat($0) * TypesStyle.rowHeight + TypesStyle.relationRuleHeight / 2 }
+        ruleBefore.map { top + offset(of: $0) - TypesStyle.relationRuleHeight / 2 }
     }
 
     func nameRect(_ row: Int) -> CGRect {

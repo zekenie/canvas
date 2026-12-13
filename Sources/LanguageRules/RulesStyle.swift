@@ -34,6 +34,14 @@ public enum RulesStyle {
     /// An inherited rule, as VoiceOver hears it.
     static func inherited(_ says: String, from type: String) -> String { "\(says), \(from(type))" }
 
+    /// A rule's formula, as VoiceOver names its line: "Rule 1 formula"; what begins one; and what stands where a rule has no sentence.
+    static func formulaOf(_ number: Int) -> String { "\(rule(number)) formula" }
+    static func checkWithFormula(_ number: Int) -> String { "Check rule \(number) with a formula" }
+    static let inWords = "in words"
+
+    /// What is wrong with a rule's formula that comes to anything else.
+    public static let yesOrNo = "A rule is yes or no."
+
     // MARK: The Issues tab
 
     /// The line's actions, and the steps they are.
@@ -53,6 +61,7 @@ public enum RulesStyle {
         case .unsure: "unsure"
         case .ignored: "ignored"
         case .checking: "checking"
+        case .unanswered(let why): why ?? "blank"
         }
     }
     /// A line of Shown for a shape that's gone since, and a type with no title.

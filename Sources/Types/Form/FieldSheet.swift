@@ -42,6 +42,12 @@ public struct FieldCell: Equatable {
         case label(String)
         /// The panel's box of JSON.
         case json
+        /// The formula that fills the value above it, or stands under what is typed there: typed over where it is the shape's own.
+        case formula(FormulaSay.Line)
+        /// The line that adds a value to the shape, typed as it will read.
+        case newValue
+        /// What is wrong with what the line above it says, in words.
+        case problem(String)
     }
 
     /// Where its value is; for a line that is not stored, where the item would go (`isStored`).
@@ -63,9 +69,12 @@ public struct FieldCell: Equatable {
     /// The shape whose values the cell is, when it is not the form's own: a relationship's arrow, on a line of a row's card. Nil:
     /// the form's shape (every sheet but a row's card).
     public var owner: ShapeID?
+    /// What a formula says of the value: its answer where nothing is typed, and what is struck out beside what is typed over it.
+    public var say: FormulaSay?
 
     public init(path: FieldPath, field: Resolved.Field, control: Control, value: JSONValue? = nil, shown: String = "", placeholder: String = "",
-                mark: FieldClass? = nil, isStored: Bool = true, isEditable: Bool = false, alignsRight: Bool = false, owner: ShapeID? = nil) {
+                mark: FieldClass? = nil, isStored: Bool = true, isEditable: Bool = false, alignsRight: Bool = false, owner: ShapeID? = nil,
+                say: FormulaSay? = nil) {
         self.path = path
         self.field = field
         self.control = control
@@ -77,6 +86,21 @@ public struct FieldCell: Equatable {
         self.isEditable = isEditable
         self.alignsRight = alignsRight
         self.owner = owner
+        self.say = say
+    }
+}
+
+/// The formula the keyboard is in, on a form: the value it fills, and where the caret is in it, in characters, while it is typed (nil: it is
+/// done, and what is wrong with it is said). One that is being begun has its place before it says anything.
+public struct FormulaCaret: Equatable {
+    public var key: String
+    public var caret: Int?
+    public var isBegun: Bool
+
+    public init(key: String, caret: Int? = nil, isBegun: Bool = false) {
+        self.key = key
+        self.caret = caret
+        self.isBegun = isBegun
     }
 }
 
@@ -281,14 +305,20 @@ public struct RelationLine {
     public var check: FieldCheck
     /// The arrow cannot change.
     public var isReadOnly: Bool
+    /// What formulas say of its values, by the field's key, and the one of them the keyboard is in.
+    public var says: [String: FormulaSay]
+    public var typing: FormulaCaret?
 
-    public init(arrow: ShapeID, other: ShapeID?, label: String, values: FieldValues, check: FieldCheck, isReadOnly: Bool = false) {
+    public init(arrow: ShapeID, other: ShapeID?, label: String, values: FieldValues, check: FieldCheck, isReadOnly: Bool = false,
+                says: [String: FormulaSay] = [:], typing: FormulaCaret? = nil) {
         self.arrow = arrow
         self.other = other
         self.label = label
         self.values = values
         self.check = check
         self.isReadOnly = isReadOnly
+        self.says = says
+        self.typing = typing
     }
 }
 
@@ -322,7 +352,7 @@ public enum FieldSheets {
     }
 
     /// A row's card: a table, the note at the other end in the first column and a column for each field of the relationship type,
-    /// a line for each relationship (every cell of it the arrow's, `owner`), and, unless the card is to be read, a blank line last
+    /// a line for each relationship (every cell of it the arrow's, `owner`; a formula is typed in its cell), and, unless the card is to be read, a blank line last
     /// whose first cell picks a note and whose others wait for it. Under the relationship type's chip; no line back. `noteColumn`
     /// heads the first column and `rowName` names the made-up field it is.
     @MainActor
@@ -340,13 +370,15 @@ public enum FieldSheets {
             fields.enumerated().map { column, field in
                 let path = FieldPath(field: field.field.name)
                 var cell = maker.memberCell(field, kind: kinds[column], path: path, value: stored ? values.value(at: path) : nil, stored: stored, inTable: true)
+                if stored, let formula = maker.formulaInPlace(of: cell) { cell = formula }
                 cell.owner = owner
                 return cell
             }
         }
         for line in lines {
             let maker = SheetMaker(values: line.values, check: line.check, book: book, types: [type], mode: .values,
-                                   isReadOnly: isReadOnly || line.isReadOnly, presentation: .card, drafts: [:], open: [:], locale: locale)
+                                   isReadOnly: isReadOnly || line.isReadOnly, presentation: .card, drafts: [:], open: [:], locale: locale, says: line.says,
+                                   typing: line.typing)
             let pill = FieldCell(path: FieldPath(), field: noteField, control: .note(line.other), shown: line.label, mark: line.check.isMisfit ? .wrong : nil,
                                  isStored: true, isEditable: false, owner: line.arrow)
             sheet.lines.append(FieldLine(cells: [pill] + cells(for: maker, owner: line.arrow, values: line.values, stored: true), owner: line.arrow))
@@ -366,14 +398,24 @@ public enum FieldSheets {
     }
 
     /// The rows a fold hides, as rows; under their type's chip when one type introduced every one.
+    ///
+    /// `says` is what formulas say of each value, by key: an answer after a quiet `=`, the formula on a line under it, what is wrong with
+    /// it under that, and what a typed value stands over struck out. `typing` is the formula the keyboard is in. `adds` ends the lines with
+    /// the one that adds a value (never in a card that is read), with why what is typed there was not added (`refusal`).
     @MainActor
     public static func foldSheet(_ folded: [Resolved.Field], values: FieldValues, check: FieldCheck, book: FieldBook, types: [ShapeID],
-                                 mode: FieldFormMode, isReadOnly: Bool, locale: Locale = .autoupdatingCurrent) -> FieldSheet {
+                                 mode: FieldFormMode, isReadOnly: Bool, says: [String: FormulaSay] = [:], typing: FormulaCaret? = nil, adds: Bool = false, refusal: String? = nil,
+                                 locale: Locale = .autoupdatingCurrent) -> FieldSheet {
         let maker = SheetMaker(values: values, check: check, book: book, types: types, mode: mode, isReadOnly: isReadOnly,
-                               presentation: .card, drafts: [:], open: [:], locale: locale)
+                               presentation: .card, drafts: [:], open: [:], locale: locale, says: says, typing: typing)
         var sheet = FieldSheet()
-        if let first = folded.first, folded.allSatisfy({ $0.introducedBy == first.introducedBy }) { sheet.chip = first.introducedBy }
+        if let first = folded.first, folded.allSatisfy({ !$0.isOwn && $0.introducedBy == first.introducedBy }) { sheet.chip = first.introducedBy }
         sheet.lines = folded.flatMap { maker.memberLines($0, under: FieldPath(), depth: 0) }
+        if adds, !isReadOnly {
+            let line = maker.newValueLine()
+            sheet.lines.append(line)
+            if let refusal, let field = line.cells.first?.field { sheet.lines.append(SheetMaker.problemLine(refusal, of: field)) }
+        }
         sheet.stops = SheetMaker.stops(of: sheet)
         return sheet
     }
@@ -391,10 +433,13 @@ private struct SheetMaker {
     let drafts: [FieldPath: FieldDraft]
     let open: [FieldPath: Bool]
     let locale: Locale
+    /// What formulas say of the values at the root, by key, and the one of them the keyboard is in.
+    var says: [String: FormulaSay] = [:]
+    var typing: FormulaCaret?
 
     private func withValues(_ values: FieldValues) -> SheetMaker {
         SheetMaker(values: values, check: check, book: book, types: types, mode: mode, isReadOnly: isReadOnly, presentation: presentation,
-                   drafts: drafts, open: open, locale: locale)
+                   drafts: drafts, open: open, locale: locale, says: says, typing: typing)
     }
 
     // MARK: A level
@@ -485,22 +530,35 @@ private struct SheetMaker {
     /// The line of a member and, in the panel, what is open under it.
     func memberLines(_ field: Resolved.Field, under parent: FieldPath, depth: Int) -> [FieldLine] {
         let path = parent.key(field.field.name)
-        let kind = book.kind(of: field)
         let name = FieldName.words(of: field.field)
+        // A value of the shape's own is whatever is typed: one a formula fills with a group is words to type over.
+        let kind = field.isOwn && parent.steps.isEmpty && values.value(at: path) == nil ? book.kind(of: field).typedOver : book.kind(of: field)
         if mode == .kinds { return [kindsLine(field, kind: kind, path: path, depth: depth)] }
         let value = values.value(at: path)
         let cell = memberCell(field, kind: kind, path: path, value: value, stored: true)
         guard presentation == .panel, kind.opensInPanel else {
-            return [FieldLine(name: name, cells: [cell], depth: depth)]
+            return [FieldLine(name: name, cells: [cell], depth: depth)] + formulaLines(of: field, under: parent)
         }
         let isOpen = isOpen(path)
         let line = FieldLine(name: name, cells: [cell], depth: depth, disclosure: isOpen)
         return isOpen ? [line] + content(of: field, kind: kind, path: path, depth: depth + 1) : [line]
     }
 
-    /// The cell of a field's value: by its kind. A summary and `›` for what has more in it.
+    /// The cell of a field's value: by its kind. A summary and `›` for what has more in it. A value at the root says what a formula
+    /// makes of it.
     fileprivate func memberCell(_ field: Resolved.Field, kind: FieldKind, path: FieldPath, value: JSONValue?, stored: Bool, placeholder: String? = nil,
-                            inTable: Bool = false) -> FieldCell {
+                                inTable: Bool = false) -> FieldCell {
+        var cell = baseCell(field, kind: kind, path: path, value: value, stored: stored, placeholder: placeholder, inTable: inTable)
+        guard stored, path.steps.count == 1, let say = says[field.field.name] else { return cell }
+        switch cell.control {
+        case .text, .oneOf, .yesNo, .choice, .more: cell.say = say
+        default: break
+        }
+        return cell
+    }
+
+    private func baseCell(_ field: Resolved.Field, kind: FieldKind, path: FieldPath, value: JSONValue?, stored: Bool, placeholder: String?,
+                          inTable: Bool) -> FieldCell {
         let words = placeholder ?? FieldWords.add(FieldName.words(of: field.field))
         let mark = stored ? check.mark(at: path) : nil
         switch kind {
@@ -538,6 +596,50 @@ private struct SheetMaker {
         let hint = value == nil && mark == .needed && placeholder.isEmpty ? FieldWords.addLine : placeholder
         return FieldCell(path: path, field: field, control: control, value: value, shown: shown, placeholder: plain == .yesNo ? "" : hint, mark: mark,
                          isStored: stored, isEditable: !isReadOnly, alignsRight: inTable && isNumber)
+    }
+
+    // MARK: Formulas
+
+    /// The line under a root value that has a formula, or has one being begun: the shape's own is typed where it stands, a type's is
+    /// said quietly.
+    private func formulaLines(of field: Resolved.Field, under parent: FieldPath) -> [FieldLine] {
+        let key = field.field.name
+        guard parent.steps.isEmpty, mode == .values else { return [] }
+        var lines: [FieldLine] = []
+        if let line = formula(of: key) {
+            // A type's formula under a value typed over it is where the keyboard goes back to it: Return there uses it again.
+            lines.append(FieldLine(cells: [FieldCell(path: FieldPath(field: key), field: field, control: .formula(line), shown: line.text,
+                                                     mark: line.wrong == nil ? nil : .wrong, isEditable: line.isOwn && !isReadOnly, say: line.isOwn ? nil : says[key])]))
+        }
+        if let said = says[key]?.problem(whileTypedAt: caret(in: key)) { lines.append(Self.problemLine(said, of: field)) }
+        return lines
+    }
+
+    /// The formula of a value as it is said now: one the keyboard is in says nothing of what is being written, and one begun over a type's
+    /// is the shape's own.
+    private func formula(of key: String) -> FormulaSay.Line? {
+        let line = says[key]?.line?.said(whileTypedAt: caret(in: key))
+        if typing?.isBegun == true, typing?.key == key, line?.isOwn != true { return FormulaSay.Line(text: "", isOwn: true) }
+        return line
+    }
+
+    private func caret(in key: String) -> Int? { typing?.key == key ? typing?.caret : nil }
+
+    /// A table has no line to say a formula on: one that is being typed, and one left half written, is in its value's own cell.
+    func formulaInPlace(of cell: FieldCell) -> FieldCell? {
+        guard let key = cell.path.field, let line = formula(of: key), line.isOwn, line.isDraft || typing?.key == key else { return nil }
+        return FieldCell(path: cell.path, field: cell.field, control: .formula(line), shown: line.text, mark: line.wrong == nil ? nil : .wrong, isEditable: !isReadOnly)
+    }
+
+    static func problemLine(_ said: String, of field: Resolved.Field) -> FieldLine {
+        FieldLine(cells: [FieldCell(path: FieldPath(), field: field, control: .problem(said), shown: said, mark: .wrong, isStored: false)])
+    }
+
+    /// The line that adds a value: its name and value are typed as one line.
+    func newValueLine() -> FieldLine {
+        let field = Resolved.Field(field: ChainField(name: "", schema: Self.textSchema), source: Resolved.Field.itself, introducedBy: Resolved.Field.itself)
+        return FieldLine(cells: [FieldCell(path: FieldPath(), field: field, control: .newValue, placeholder: FieldWords.addValue, isStored: false,
+                                           isEditable: !isReadOnly)])
     }
 
     // MARK: Lists, tables, pairs, checks
@@ -757,8 +859,9 @@ private struct SheetMaker {
                 switch cell.control {
                 case .check, .clear: stops.append(FieldStop(line: place, column: -1))
                 case .more: stops.append(FieldStop(line: place, column: line.cells.count == 1 ? -1 : column))
-                case .label: break
-                case .text, .oneOf, .yesNo, .choice, .json: stops.append(FieldStop(line: place, column: column))
+                case .label, .problem: break
+                case .text, .oneOf, .yesNo, .choice, .json, .newValue: stops.append(FieldStop(line: place, column: column))
+                case .formula: if cell.isEditable || cell.say?.covered != nil { stops.append(FieldStop(line: place, column: column)) }
                 // A note's pill takes the keyboard (Return goes to the note, Backspace takes its line out), as a blank line's cell does;
                 // a stored line's pill does though the note is gone (dashed), for Backspace.
                 case .note(let note): if cell.isEditable || note != nil || cell.isStored { stops.append(FieldStop(line: place, column: column)) }

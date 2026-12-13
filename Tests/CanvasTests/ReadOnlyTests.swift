@@ -192,4 +192,20 @@ import TestKit
         h.editor.setDrawingOffset(CGPoint(x: 30, y: 0), for: id)
         expectEqual(h.editor.drawingOffset(of: id), .zero, "a shape that isn't there has none")
     },
+    test("a transaction goes on writing what its step made read-only (`continuing`), and no other read-only shape") {
+        let log = RefusalLog()
+        let h = try EditorHarness(plugins: [FixturesPlugin(), FreezingPlugin(log: log)])
+        let made = h.add(Box(CGRect(x: 0, y: 0, width: 100, height: 100))), other = h.add(Box(CGRect(x: 200, y: 0, width: 100, height: 100)))
+        h.editor.freeze([made, other])
+        h.editor.transact { tx in
+            tx.continuing = [made]
+            for id in [made, other] { tx.update(id) { $0.box = CGRect(x: 0, y: 50, width: 10, height: 10) } }
+        }
+        expectEqual(h.editor.document[made]?.box, CGRect(x: 0, y: 50, width: 10, height: 10))
+        expect(h.editor.isReadOnly(made), "as read-only as it was")
+        expectEqual(h.editor.document[other]?.box, CGRect(x: 200, y: 0, width: 100, height: 100))
+        expectEqual(log.refusals, [[other]])
+        h.editor.transact { $0.update(made) { $0.box = CGRect(x: 5, y: 5, width: 10, height: 10) } }
+        expectEqual(h.editor.document[made]?.box?.minX, 0, "the next holds it")
+    },
 ])

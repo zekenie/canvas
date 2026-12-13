@@ -88,8 +88,13 @@ open class EditingTextView: NSTextView {
     public var placeholder: String? {
         didSet { if placeholder != oldValue { needsDisplay = true } }
     }
-    /// Whether the box is enabled: its placeholder is drawn dimmer when it isn't, as its text is (`showEnabled(_:)`), so an empty
-    /// box that can't be typed in doesn't look like one that can. The panel's box says it on every update.
+    /// Drawn in the placeholder's place, in inks of its own, and the placeholder not: what stands where nothing is typed (a value that is
+    /// worked out), which is no hint of what to type.
+    public var standing: NSAttributedString? {
+        didSet { if standing != oldValue { needsDisplay = true } }
+    }
+    /// Whether the box is enabled: its placeholder, and what stands in it, is drawn dimmer when it isn't, as its text is
+    /// (`showEnabled(_:)`), so an empty box that can't be typed in doesn't look like one that can. The panel's box says it on every update.
     public var placeholderIsEnabled = true {
         didSet { if placeholderIsEnabled != oldValue { needsDisplay = true } }
     }
@@ -280,6 +285,28 @@ open class EditingTextView: NSTextView {
         return Thread.isMainThread && MainActor.assumeIsolated { caretListWindow != nil }
     }
 
+    // MARK: Text typed as keyed
+
+    /// Nothing typed is changed or marked: every substitution, correction, completion, prediction, spelling mark and Writing Tools off. For
+    /// text that is a value, a name or code, not words.
+    public func typeAsKeyed() {
+        inlinePredictionType = .no
+        if #available(macOS 15.0, *) {
+            mathExpressionCompletionType = .no
+            writingToolsBehavior = .none
+        }
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
+        isAutomaticTextReplacementEnabled = false
+        isAutomaticSpellingCorrectionEnabled = false
+        isContinuousSpellCheckingEnabled = false
+        isGrammarCheckingEnabled = false
+        isAutomaticLinkDetectionEnabled = false
+        isAutomaticDataDetectionEnabled = false
+        isAutomaticTextCompletionEnabled = false
+        smartInsertDeleteEnabled = false
+    }
+
     // MARK: Committing when the keyboard leaves
 
     /// The keyboard leaving commits, closes the list at the caret, and tells `onLeave`. The words it
@@ -288,6 +315,30 @@ open class EditingTextView: NSTextView {
         let became = super.becomeFirstResponder()
         if became, let onEnter { onEnter(window?.keyViewSelectionDirection ?? .directSelection) }
         return became
+    }
+
+    private var wantsKeyboard = false
+
+    /// Takes the keyboard, the caret at the end of the text: for a box a press or a key makes. Once the update it is asked in is over, and
+    /// once the view is in a window.
+    public func takeKeyboard() {
+        wantsKeyboard = true
+        takeWantedKeyboard()
+    }
+
+    private func takeWantedKeyboard() {
+        guard wantsKeyboard, window != nil else { return }
+        Task { @MainActor [weak self] in
+            guard let self, wantsKeyboard, let window else { return }
+            wantsKeyboard = false
+            if window.firstResponder !== self { window.makeFirstResponder(self) }
+            setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
+        }
+    }
+
+    open override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        takeWantedKeyboard()
     }
 
     open override func resignFirstResponder() -> Bool {
@@ -378,7 +429,7 @@ open class EditingTextView: NSTextView {
     open override func didChangeText() {
         super.didChangeText()
         refreshHighlights()
-        if placeholder != nil { needsDisplay = true }
+        if placeholder != nil || standing != nil { needsDisplay = true }
     }
 
     /// Derives the highlights from the text again (`highlighting`): what a subclass calls after showing text it was
@@ -401,10 +452,19 @@ open class EditingTextView: NSTextView {
     open override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         drawHighlights(in: rect)
-        guard let placeholder, string.isEmpty else { return }
+        guard string.isEmpty, let shown = standing.map(whenEnabled) ?? placeholder.map({
+            NSAttributedString(string: $0, attributes: [.font: font ?? TextEditingStyle.placeholderFont, .foregroundColor: placeholderIsEnabled ? NSColor.placeholderTextColor : NSColor.disabledControlTextColor])
+        }) else { return }
         let origin = textContainerOrigin, padding = textContainer?.lineFragmentPadding ?? 0
-        NSAttributedString(string: placeholder, attributes: [.font: font ?? TextEditingStyle.placeholderFont, .foregroundColor: placeholderIsEnabled ? NSColor.placeholderTextColor : NSColor.disabledControlTextColor])
-            .draw(with: NSRect(x: origin.x + padding, y: origin.y, width: bounds.width - origin.x - padding * 2, height: bounds.height - origin.y),
-                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        shown.draw(with: NSRect(x: origin.x + padding, y: origin.y, width: bounds.width - origin.x - padding * 2, height: bounds.height - origin.y),
+                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
+    /// What stands in the box, in the one dim ink of a box that can't be typed in while it is that.
+    private func whenEnabled(_ standing: NSAttributedString) -> NSAttributedString {
+        guard !placeholderIsEnabled else { return standing }
+        let dimmed = NSMutableAttributedString(attributedString: standing)
+        dimmed.addAttribute(.foregroundColor, value: NSColor.disabledControlTextColor, range: NSRange(location: 0, length: dimmed.length))
+        return dimmed
     }
 }

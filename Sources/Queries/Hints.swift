@@ -62,6 +62,10 @@ extension QueryVocabulary {
         kinds.contains { $0.attribute(name) != nil }
     }
 
+    /// The member of every row that says the values shapes show and don't hold, apart from those they hold (`registrar.queryShownValues`):
+    /// a word `--fields` takes beside the attributes. Nil where no plugin says them.
+    public var shownMember: String? { shown?.member }
+
     /// The attribute some kind has that a name no kind has was probably meant as; nil for none like
     /// it.
     public func attribute(like name: String) -> String? {
@@ -93,9 +97,11 @@ extension QueryVocabulary {
     /// the kinds, the shapes the app has now by id (`kindOf`) and, once read, the titles (`titled`:
     /// the kinds of the shapes each folded title names; nil before they're read) say. A `:has()`
     /// combinator's form, whose shapes can hold none, leaves its hint to the kinds that can.
-    func settled(_ error: QueryError, kindOf: (ShapeID) -> ShapeKind?, titled: [String: Set<ShapeKind>]?, typed: [String: Set<ShapeKind>]?) -> QueryError {
+    /// `has` says whether an attribute has a member of the name, where the app can tell (`HintPremise.Claim.hasMember`).
+    func settled(_ error: QueryError, kindOf: (ShapeID) -> ShapeKind?, titled: [String: Set<ShapeKind>]?, typed: [String: Set<ShapeKind>]?,
+                 has: ((String, String) -> Bool?)? = nil) -> QueryError {
         func one(_ problem: QueryError) -> QueryError {
-            guard let premise = problem.premise, let verdict = holds(premise.claim, kindOf: kindOf, titled: titled, typed: typed) else { return problem }
+            guard let premise = problem.premise, let verdict = holds(premise.claim, kindOf: kindOf, titled: titled, typed: typed, has: has) else { return problem }
             var settled = problem.settled { _ in verdict }
             if verdict, case .typeWord(let name) = premise.claim, let word = typeWord { settled.hint = ":\(word)(\(quoted(name)))" }
             if verdict, case .titledArgument(let word, let anchors, let title) = premise.claim, let hint = typeArgumentHint(word: word, anchors: anchors, title: title) {
@@ -122,7 +128,7 @@ extension QueryVocabulary {
                 titles.insert(fold(name))
             case .titledArgument(_, _, let title)? where typeWord != nil && naming != nil:
                 titles.insert(fold(title))
-            case .typeWord?, .titledArgument?, .namedKind?, nil:
+            case .typeWord?, .titledArgument?, .namedKind?, .hasMember?, nil:
                 break
             }
         }
@@ -130,8 +136,11 @@ extension QueryVocabulary {
     }
 
     /// Whether a claim holds: nil where only what isn't known yet could say.
-    private func holds(_ claim: HintPremise.Claim, kindOf: (ShapeID) -> ShapeKind?, titled: [String: Set<ShapeKind>]?, typed: [String: Set<ShapeKind>]?) -> Bool? {
+    private func holds(_ claim: HintPremise.Claim, kindOf: (ShapeID) -> ShapeKind?, titled: [String: Set<ShapeKind>]?, typed: [String: Set<ShapeKind>]?,
+                       has: ((String, String) -> Bool?)?) -> Bool? {
         switch claim {
+        case .hasMember(let attribute, let member):
+            return has?(attribute, member)
         case .titled(let title):
             return titled.map { !($0[fold(title)] ?? []).isEmpty }
         case .holdShapes(let compounds):

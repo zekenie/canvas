@@ -1,7 +1,9 @@
 import Adornments
 import AppKit
 import Canvas
+import CanvasRPC
 import Connections
+import Formulas
 import Foundation
 import Selection
 
@@ -45,38 +47,43 @@ extension RelationshipPill {
         return shape[IsAProperty.self]?.first { relationships.graph.isRelationshipType($0.shape) }
     }
 
-    /// The pill an arrow has: its type's name in the type's tint, after it the first value the arrow holds for the
-    /// fields of its types, in their order, as a row reads it; red with a wave while the check calls an end a misfit.
+    /// The pill an arrow has: its type's name in the type's tint, after it the first value the arrow holds, typed or worked
+    /// out (`firstValue(of:in:)`); red with a wave while the check calls an end a misfit.
     /// The faces it may take instead, widest first: the name alone, then a dot.
     @MainActor
     static func label(of shape: AnyShapeRecord, in context: AdornmentContext) -> AdornmentLabel? {
         guard let link = link(of: shape, in: context), let types = context.service(TypeIndex.self) else { return nil }
         let tag = AdornmentTag(link.shape)
         let isWrong = context.service(RelationshipHooks.self)?.tone(shape.id) == .wrong
-        let name = isWrong ? TypeChips.label(for: link, in: types).wrong() : TypeChips.label(for: link, in: types)
-        var dot = AdornmentLabel.mark(.dot).tinted(types.look(of: link.shape).light).tagged(tag)
+        let plain = isWrong ? TypeChips.label(for: link, in: types).wrong() : TypeChips.label(for: link, in: types)
+        // The dot of the color a formula gave the arrow, its type's or its own: the pill is its type's chip.
+        let given = context.service(FieldBook.self)?.editor.flatMap { ColorDots.given(to: shape.id, in: $0) }
+        let name = given.map { plain.spoken("\(TypesStyle.menuName(types.name(of: link))), \(ColorDots.spoken($0))") } ?? plain
+        var dot = AdornmentLabel.mark(.dot).tinted(types.look(of: link.shape).light).tagged(tag).spoken(name.spokenName ?? TypesStyle.menuName(types.name(of: link)))
         if isWrong { dot = dot.wrong() }
-        guard let value = context.service(FieldBook.self).flatMap({ firstValue(of: shape, in: $0) }) else {
-            return name.narrowing(to: [dot])
+        let value = context.service(FieldBook.self).flatMap { firstValue(of: shape, in: $0) }
+        guard let value else {
+            guard let given else { return name.narrowing(to: [dot]) }
+            let color = ColorDots.dot(of: shape.id, given: given)
+            return name.noted(ColorDots.glyph, part: color.part, spoken: color.spoken).narrowing(to: [name, dot])
         }
-        return name.noted(value).narrowing(to: [name, dot])
+        // The value is a part of its own: it is lit, pointed at and pressed apart from the pill, which is a button.
+        let saying = name.noted(ElsewhereWords.short(value), part: AdornmentPartID(FormulaCell(shape.id, value.key)), spoken: ElsewhereWords.spoken(of: value))
+        guard let given else { return saying.narrowing(to: [name, dot]) }
+        let parts = AdornmentValues([ColorDots.part(of: shape.id, spoken: ColorDots.spoken(given), gap: ElsewhereWords.Gaps.label.name),
+                                     ElsewhereWords.part(saying: value, on: shape.id, gap: ElsewhereWords.Gaps.label.name)],
+                                    more: AdornmentPartID(MoreValues(shape: shape.id)))
+        return name.following(parts).narrowing(to: [saying, name, dot])
     }
 
-    /// The first value the arrow holds, as its row says it, for the fields its types give it in their order; nil when
-    /// none is filled. Cut to `TypesStyle.pillValueLimit` characters.
+    /// The first of an arrow's values with something in it, as its rows have them: those of its types' fields, then its own. An answer that is
+    /// nothing is passed over.
     @MainActor
-    static func firstValue(of shape: AnyShapeRecord, in book: FieldBook) -> String? {
-        guard let values = shape[FieldValuesProperty.self], !values.isEmpty else { return nil }
-        let types = shape[IsAProperty.self]?.map(\.shape) ?? []
-        for field in book.fields(types: types).fields {
-            guard let value = values[field.field.name] else { continue }
-            let summary = FieldSummary.of(value, field: field, in: book, types: types)
-            if case .empty = summary { continue }
-            let text = summary.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            guard !text.isEmpty else { continue }
-            return text.count > TypesStyle.pillValueLimit ? String(text.prefix(TypesStyle.pillValueLimit - 1)) + "…" : text
+    static func firstValue(of shape: AnyShapeRecord, in book: FieldBook) -> SaidValue? {
+        book.said(of: shape).first { value in
+            if case .worked(.nothing) = value.words { return false }
+            return value.isWorthALine
         }
-        return nil
     }
 }
 
@@ -85,8 +92,9 @@ public enum RelationshipOfferPill {}
 
 extension RelationshipOfferPill: Adornment {
     public static var placement: AdornmentPlacement { .inLabelLead }
-    /// After the pill of a relationship type, which takes the lead where both would show.
-    public static var order: Order<Self> { .after(RelationshipPill.self) }
+    /// After the pills that say something of the arrow (its relationship, its values, its channel), any of which takes the lead where both
+    /// would show.
+    public static var order: Order<Self> { .after(ChannelPill.self) }
 }
 
 extension RelationshipOfferPill: ClickableAdornment {

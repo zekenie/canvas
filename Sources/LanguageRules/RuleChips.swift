@@ -42,7 +42,7 @@ public final class RuleChips {
     @ObservationIgnored private weak var editor: CanvasEditor?
     /// The rules being typed, by their box: the sentence and its chips as they are.
     @ObservationIgnored private var drafts: [RuleBox: Rule] = [:]
-    /// The sentence each draft started from (nil for the box that adds one): the rule a commit replaces, wherever it is
+    /// What the rule each draft started from went by (`Rule.key`; nil for the box that adds one): the rule a commit replaces, wherever it is
     /// by then (a rule above it gone, an undo), so a draft never writes over another rule.
     @ObservationIgnored private var bases: [RuleBox: String?] = [:]
     /// Where each box's caret was as Tab went from its sentence to its first chip: where ⇧Tab from that chip puts it back.
@@ -105,7 +105,7 @@ public final class RuleChips {
     /// A box's draft, begun from what the type holds there if it has none yet.
     private func draft(_ box: RuleBox, stored: Rule?) -> Rule {
         if let draft = drafts[box] { return draft }
-        bases[box] = .some(stored?.says)
+        bases[box] = .some(stored?.key)
         return stored ?? Rule(says: "")
     }
 
@@ -166,14 +166,15 @@ public final class RuleChips {
         return others == 0 ? Self.quoted(title) : "#" + id.description
     }
 
-    /// Writes a box's draft as its rule (emptied, the rule goes): its chips' answers that came while it was typed go with
-    /// it, in the same step, "Change Rules"; words still asked about land later, as "Interpret".
+    /// Writes a box's draft as its rule (emptied, a rule with no formula goes): its chips' answers that came while it was typed go with
+    /// it, in the same step, "Change Rules"; words still asked about land later, as "Interpret". A line of it that starts with `=` is
+    /// the rule's formula.
     public func commit(_ box: RuleBox) {
         guard let editor, var rule = drafts.removeValue(forKey: box) else { return }
         let base = bases.removeValue(forKey: box) ?? nil
         defer { tell(box.type) }
-        rule.says = rule.says.trimmingCharacters(in: .whitespacesAndNewlines)
-        rule = rule.saying(rule.says)
+        let typed = RuleTyped(rule.says), formula = editor.ruleFormulas == nil ? nil : typed.formula
+        rule = rule.saying(formula == nil ? rule.says.trimmingCharacters(in: .whitespacesAndNewlines) : typed.says)
         for i in rule.find.indices {
             let key = Self.key(box.type, rule.find[i].phrase)
             if rule.find[i].query == nil, let query = editor.interpretations?.draftQuery(at: key, words: rule.find[i].phrase) {
@@ -184,16 +185,30 @@ public final class RuleChips {
         var rules = RuleBook.rules(of: box.type, in: editor)
         // The rule the draft began from, where it is now: its place if it's still there, else wherever it went; one gone
         // (or the box that adds one) is added, so what was typed is never lost nor written over another rule.
-        let at: Int? = if let i = box.index, let base, rules.indices.contains(i), rules[i].says == base { i }
-            else if let base { rules.firstIndex { $0.says == base } } else { nil }
+        let at: Int? = if let i = box.index, let base, rules.indices.contains(i), rules[i].key == base { i }
+            else if let base { rules.firstIndex { $0.key == base } } else { nil }
+        // The sentence alone was typed here: the formula is as it is now.
+        (rule.formula, rule.draft) = at.map { (rules[$0].formula, rules[$0].draft) } ?? (nil, nil)
+        if let formula, !formula.isEmpty { rule = editor.ruleFormulas?.rule(rule, checkedBy: formula, in: box.type) ?? rule }
+        let before = at.map { rules[$0] }
+        // A phrase that finds shapes is there to be judged by: the formula the sentence had before it says nothing of them.
+        if formula?.isEmpty ?? true, let before, rule.find.contains(where: { chip in !before.find.contains { $0.phrase == chip.phrase } }) {
+            (rule.formula, rule.draft) = (nil, nil)
+        }
+        // Words given to a rule that was a formula alone say what it checks already.
+        let asks = !rule.says.isEmpty && rule.says != before?.says && (before?.formula == nil || before?.says.isEmpty == false)
         if let at {
             guard rule != rules[at] else { return }
-            if rule.says.isEmpty { rules.remove(at: at) } else { rules[at] = rule }
+            if rule.isEmpty { rules.remove(at: at) } else { rules[at] = rule }
         } else {
-            guard !rule.says.isEmpty else { return }
+            guard !rule.isEmpty else { return }
             rules.append(rule)
         }
-        editor.ruleWriter?.setRules(rules, of: box.type)
+        if asks, formula?.isEmpty ?? true, let writer = editor.ruleFormulaWriter {
+            writer.write(rules, of: box.type, asking: at ?? rules.count - 1)
+        } else {
+            editor.ruleWriter?.setRules(rules, of: box.type)
+        }
         // What's still asked about lands once it comes: the words aren't typed now.
         for chip in rule.find where chip.query == nil { editor.interpretations?.editingEnded(at: Self.key(box.type, chip.phrase)) }
     }
@@ -302,7 +317,7 @@ public final class RuleChips {
 
     /// The type's shapes in file order: the samples its lines step through. Kept until a commit that writes anything, so
     /// drawing the tab again sorts nothing.
-    private func samples(of type: ShapeID) -> [ShapeID] {
+    func samples(of type: ShapeID) -> [ShapeID] {
         if let kept = sampled[type] { return kept }
         guard let editor, let types = editor.types, let snapshot = editor.topology?.snapshot() else { return [] }
         let instances = types.allInstances(of: type)

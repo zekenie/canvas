@@ -372,6 +372,12 @@ public final class BoardDocument: NSDocument {
         showLoadReportIfNeeded()
     }
 
+    /// Asked before its window closes: a card still showing is closed first, so that what was typed in it is in the file this asks about.
+    public override func canClose(withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
+        editor.closeCard(.asked)
+        super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
+    }
+
     public override func close() {
         saving.withLock { $0 = nil }
         rememberView()

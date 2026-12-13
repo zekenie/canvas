@@ -35,7 +35,7 @@ A lens imports `lenskit`, which is in the skill's folder (`ingest` puts it on th
       return default.digest(scan, repo, bands=[("Apps", ["web", "api"]), ("Libraries", ["core"])])
   ```
 
-  Its files are plain notes. Usually they are notes of the type File: `default.build` with the same arguments, and its file notes (`file:<path>`) typed before it is finished ([Files as a type](#files-as-a-type)). The bookshelf example is one.
+  Its files are notes of the type File and its cards are Modules, which say how many files and lines they hold by formulas ([Files as a type](#files-as-a-type)); `default.build` with the same arguments gives the graph before it is finished, to change the picture. The bookshelf example is one.
 
 - **A lens of its own**, built with `lenskit.Graph`. For a repository whose picture is its things: services, workflows, Lambdas, tables, and usually the files they are declared in. Find each by the repository's convention through `repo` and the scan, make the kinds types, and connect them with relationships. The orders example is one.
 
@@ -93,7 +93,7 @@ return g.finish()
 |---|---|
 | `Graph(drawing=None, **layout)` | an empty document. `drawing` is the drawing's name (the app keeps a record by it); leave it out and the runner gives it: `--drawing`, the settings' `drawing`, else the repository's folder name. `layout` (and `g.layout`) are the render layer's options for the whole: `ranks`, and `placement` (the settings give `ranks` too, and win) |
 | `g.node(key, kind, props=None, *, in_=None, layout=None, **more)` | a node. `key`: a non-empty string no other node has. `kind`: any kind `canvas kinds` lists, as a string. `in_`: the node (or key) of the frame or subboard that holds it. `props`: a dict of the app's attributes for the kind, with `more` (keywords) added to it. `layout`: hints for the layout. Returns the node, a plain dict you may still change (`node["props"]["text"] = ...`) before `finish()` |
-| `g.edge(source, target, props=None, *, key=None, layout=None, **more)` | an edge from one node to another (each the node or its key). `props`: the arrow's attributes (`text`, `is`, `fieldValues`, `endRule`, ...). `key`: optional, an edge is told apart by its ends and its `is`. `layout`: `weight`, `direct` |
+| `g.edge(source, target, props=None, *, key=None, layout=None, **more)` | an edge from one node to another (each the node or its key). `props`: the arrow's attributes (`text`, `is`, `fieldValues`, `formulas`, `endRule`, ...). `key`: optional, an edge is told apart by its ends and its `is`. `layout`: `weight`, `direct` |
 | `g.get(key)` | the node with that key, or None |
 | `g.warn(message)` | a warning, said by `ingest` as `lens: <message>`; never stops the run |
 | `g.nodes`, `g.edges`, `g.layout` | the lists and the dict, in the order they were made |
@@ -145,10 +145,12 @@ Any other keyword is a `TypeError` listing these. Past 4,000 file notes it draws
 | a frame | `dir:<path>` (a group of your own: `group:...`) | the folder's name; the board's own files in a frame titled by the board's folder, or the module's name |
 | a file's note | `file:<path>` | the file name |
 | a collapsed folder's note | `files:<path>` | the folder's name and `/` |
+| a type | `type:File`, `type:Folder`, `type:Module` | File, Folder, Module |
+| the frame of the types | `frame:Code types` (`default.TYPES_FRAME`), under every band | Code types |
 
 A key two things come to gets `#2` after it. A card's description mentions other cards by key (`@[module:Core]`).
 
-To change the picture (move a card into a frame of the lens's own, type the files) use `lenskit.default.build(scan, repo, **arguments)`, which returns the `Graph` before `finish()`: find a node with `g.get(key)`, change its `props` or its `in`, add nodes, and call `g.finish()` yourself.
+To change the picture (move a card into a frame of the lens's own, add types and things of its own) use `lenskit.default.build(scan, repo, **arguments)`, which returns the `Graph` before `finish()`: find a node with `g.get(key)`, change its `props` or its `in`, add nodes, and call `g.finish()` yourself.
 
 ## Reading YAML
 
@@ -202,7 +204,7 @@ A `Table` has `name`, `schema` (`app` in `app.users`; `public.` is no schema), `
 
 ## Types in a document
 
-A document can say what its things are, so a question about them is a `canvas query`. The attributes are the app's (`canvas kinds`: `schema`, `relationship`, `is`, `fieldValues`, `endRule`); the render layer draws the types first, then what is of them. What a lens writes:
+A document can say what its things are, so a question about them is a `canvas query`. The attributes are the app's (`canvas kinds`: `schema`, `relationship`, `is`, `fieldValues`, `formulas`, `endRule`); the render layer draws the types first, then what is of them. What a lens writes:
 
 ```python
 TABLE = {"type": "object", "properties": {"name": {"type": "string"}, "columns": {"type": "array", "items": {"type": "string"}}}, "required": ["name"]}
@@ -223,41 +225,34 @@ g.edge("activity:src/a.ts#createOrder", "table:orders", {"is": ["type:writes"], 
 
 - `is` is a list of type keys. A type's `text` and its `schema` say the same thing, in words and as JSON Schema. Its title is its name: no `"title"` in the schema.
 - A type with `is` builds on those types (a relationship type on relationship types): its notes have their fields too, with its own, and its schema holds only what it adds or restates. A note of Local activity is an Activity, so `:is-a("Activity")` finds it, an end at Activity gives it its row, and a relationship whose end is an Activity fits it. What a type builds on may be on any board.
-- A frame or a subboard can be of a type too (`"is": ["type:Collection"]` and `"fieldValues"` on the frame's node): its type's chips are on the canvas, its values in its panel's Types tab, and `canvas query ':is-a("Collection")'` finds it. A note is the only kind that can be a type.
+- A frame or a subboard can be of a type too (`"is": ["type:Collection"]` and `"fieldValues"` on the frame's node): its type's chips and its values are on the canvas, and `canvas query ':is-a("Collection")'` finds it. A note is the only kind that can be a type.
 - A relationship type and the types at its ends are on one board (a frame on the root is the usual place). Notes of a type can be on any board; a relationship to a note on another board is drawn into a pill.
 - Values are held to the schema's `type`, `properties`, `required`, `enum` and `items`, and the app says when one isn't. Leave an empty value out (None counts as none). Lists of strings read well in a note's row.
 - `endRule` `{"needed": true}` makes every note at that end need such a relationship, and one without is `:incomplete`, said by the drawing as a warning by design. Use it for what the team wants found (an activity no workflow runs).
+- What the code's own values add up to is a formula, not a number the lens counts: the app works it out from what is drawn, and it is right for whatever the board comes to hold. `"formulas"` on a type's node is for every shape of it, on any other for that shape alone ([the canvas skill's formulas](../../canvas/reference/formulas.md)). A module's card of a type Module, `"formulas": {"files": "count({:is-a('File'):inside(:scope)})", "lines": "sum({:is-a('File'):inside(:scope)}.lines)"}`, says how big it is on the card, and `canvas query ':is-a("Module")[fieldValues.lines>5000]'` finds the big ones. The default lens's cards are Modules already, so a lens built on it adds nothing, and puts no total in a description or a note's words. A sum reads what is under the card: give every shape it adds up the value it reads (a File's `lines`), and a note that stands for several (a folder drawn as one note) the sum of theirs, or the total comes out low. A formula is text in a node's `props`; the lens never works one out, and `canvas measure` sizes a card with its values in its foot.
+- A color that follows from what is drawn is a formula too, under `$color`, never worked out by the lens: `"formulas": {"$color": "if(count(readBy) = 0, 'red')"}` on the type Table makes every table nothing reads red, on the day it loses its last reader, and `canvas query ':is-a("Table")[color="red"]'` finds it ([examples/orders](../examples/orders/README.md), rule unread-tables-are-red). Where the formula comes to nothing the shape keeps its type's color, or its kind's. A color all of a type have is the type's own (`"color"` on its node).
 - Title the types as people say them, and the things queries name (tables, workflows) as the code says them. A type is named by its key in `is`, so two types may share a title, though a query by title finds both.
 
 Then: `canvas query ':is-a("Table")'` lists the tables, `arrow:is-a("writes")` the writes, `:start-of(arrow:is-a("writes"):ends-at("orders"))` who writes orders, and `:start-of(arrow:is-a("runs"):ends-at(:start-of(arrow:is-a("writes"):ends-at("orders"))))` the workflows that run them ([the canvas skill's query reference](../../canvas/reference/query.md)).
 
 ## Files as a type
 
-Most repositories draw their files as notes of a type File, and setup recommends it ([SKILL.md](../SKILL.md), round one): `:is-a("File")` lists them, a file's panel shows it as one, and its values answer queries (`:is-a("File")[fieldValues.lines>500]`, `:is-a("File")[fieldValues.path^="src/api/"]`). The default lens draws files as plain notes; a lens types them.
+Most repositories draw their files as notes of a type File, and setup recommends it ([SKILL.md](../SKILL.md), round one): `:is-a("File")` lists them, a file's panel shows it as one, and its values answer queries (`:is-a("File")[fieldValues.lines>500]`, `:is-a("File")[fieldValues.path^="src/api/"]`). The default lens draws them so, and its module cards as Modules, in a frame of types at the bottom of the root (`frame:Code types`, keys `type:File`, `type:Folder` and `type:Module`).
 
-**Few fields.** Each is a row on every file's note, so each makes every note taller. `path` and `lines` are the usual two, and the note's words are its doc and what it declares, `file_text(f, language, length=False)`, which leaves out the length the note now holds as a value. Leave File no color of its own (no `$color`), so files stay the notes' yellow and the types that have one stand out.
+**Few fields.** Each is a row on every file's note, so each makes every note taller. `path` and `lines` are the usual two, and the note's words are its doc and what it declares, `file_text(f, language, length=False)`, which leaves out the length the note holds as a value. File has no color of its own (no `$color`), so files stay the notes' yellow and the types that have one stand out.
 
-**On the default lens**, type its file notes before it is finished. A file's note is keyed `file:<path>`; a folder the default lens draws as one note (past 4,000 files) has another key (`files:<path>`), which is no file's, and stays plain. The whole of it, as [the bookshelf example](../examples/bookshelf/.canvas/lens.py) has it:
+**The default lens's totals.** A card of the type Module says `files` and `lines` by two formulas that count and add up the Files under it, at any depth, and the Folders drawn as one note (past 4,000 files; its own `files` and `lines` are values, since no File is inside). A lens built on the default lens changes none of it, and adds its own types to the same frame (`g.get(default.TYPES_FRAME)`). One that makes `type:File`, `type:Folder`, `type:Module` or the frame itself is refused (`two nodes have the key 'type:File'`). To say something of its own (a color, another value), it changes the nodes of `type:Module` (`g.get("type:Module")`) before it finishes. Each package says how many of its files are long, beside its `files` and `lines`:
 
 ```python
 from lenskit import default
-from lenskit.text import as_text, file_text
-
-FILE = {"type": "object", "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}}, "required": ["path"]}
-BANDS = [("Apps", ["web", "api"]), ("Libraries", ["core"])]
 
 def digest(scan, repo):
-    g = default.build(scan, repo, bands=BANDS)
-    below = 1 + max(n.get("layout", {}).get("rank", -1) for n in g.nodes if n["kind"] == "frame" and "in" not in n)   # under every band, an "Other modules" too
-    types = g.node("frame:Types", "frame", {"title": "Types"}, layout={"rank": below})
-    g.node("type:File", "sticky-note", {"title": "File", "text": "A file of the code: its path and how many lines it has.", "schema": FILE}, in_=types)
-    for f in scan.files.values():
-        note = g.get(f"file:{f['path']}")
-        if note is not None:
-            note["props"].update({"text": as_text(file_text(f, scan.language, length=False)), "is": ["type:File"],
-                                  "fieldValues": {"path": f["path"], "lines": f["lines"]}})
+    g = default.build(scan, repo)
+    g.get("type:Module")["props"]["formulas"]["longFiles"] = "count({:is-a('File'):inside(:scope)}[lines > 600])"
     return g.finish()
 ```
+
+Test what the query finds after the braces (`[lines > 600]`), where a value reads as it shows, typed or worked out; in them a query reads only what is typed.
 
 **In a lens of its own**, make a File note (`file:<path>`) for each file it draws, in a frame of their own on the thing's board, titled by its file name, and join each thing to the file it is declared in with a relationship type, `declared in`, its end at each kind of thing Only one. Without that line a board holds two pictures, the things and the files, that nothing joins. [The orders example](../examples/orders/.canvas/lens.py) does it (its rules "files-are-typed" and "things-in-their-files").
 
@@ -265,7 +260,7 @@ def digest(scan, repo):
 
 **When not to recommend it.** Where the code says the files aren't what the team reads:
 
-- a repository past 4,000 files, where the default lens draws folders as one note each: `:is-a("File")` would quietly miss every file in them, so leave the files plain;
+- a repository past 4,000 files, where the default lens draws folders as one note each: `:is-a("File")` misses every file in them, though the totals count them (a Folder holds its own `files` and `lines`), so ask for those as `:is-a("Folder")`;
 - a repository whose things each fill a file of their own name (a Lambda a handler file): a File beside each would say each thing twice, so give the thing a `path` instead;
 - a repository of configuration or data (infrastructure modules, a schema's migrations), read by what it declares, not by the files that hold it.
 

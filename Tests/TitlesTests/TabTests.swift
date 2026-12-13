@@ -22,6 +22,10 @@ private let edge = NSColor(white: 0, alpha: 0.12)
     }
 }
 
+@MainActor private final class Asked {
+    var shapes: [ShapeID] = []
+}
+
 @MainActor private func frames(_ editor: CanvasEditor, _ id: ShapeID) -> [AdornmentFrame] { editor.adornmentFrames(of: id) }
 
 /// A color as it resolves in an appearance.
@@ -70,6 +74,34 @@ private func resolved(_ color: NSColor, in name: NSAppearance.Name) -> NSColor {
         expect(label.isPlaceholder, "dimmed")
         editor.camera = Camera(origin: .zero, zoom: 0.3)
         expectEqual(frames(editor, corral).count, 0, "none zoomed out")
+    },
+    test("what follows the title in the tab is said by whoever knows it: its words are parts after the title's, and Titles knows no value") {
+        let words = AdornmentPart(AdornmentPartID("cost"), words: [.init("cost", ink: .name), .init("1480", ink: .value, gap: 5)], spoken: "cost, 1480")
+        let asked = Asked()
+        let followers = Contributor(id: "followers") { r in
+            r.forShapes(holding: TitleProperty.self) { named in
+                named.titleTabFollowers { shape, _ in
+                    asked.shapes.append(shape.id)
+                    return AdornmentValues([words], more: AdornmentPartID("more"))
+                }
+            }
+        }
+        let editor = try titleEditor([CorralsPlugin(), tabbedCorrals(placeholder: "Pen"), followers])
+        let corral = editor.add(Corral(plaqueFrame))
+        let plaque = editor.add(Plaque(plaqueFrame.offsetBy(dx: 0, dy: 300)), named: "Hall")
+        editor.rename(corral, "Lobby")
+        let tab = try require(frames(editor, corral).first)
+        expectEqual(tab.label.text, "Lobby")
+        expectEqual(tab.parts.map(\.id), [AdornmentPartID("cost")])
+        expectEqual(tab.parts.first?.spoken, "cost, 1480")
+        expect(editor.registry.titleTabIsFollowed(Corral.kind), "a kind with a tab and a follower")
+        expect(!editor.registry.titleTabIsFollowed(Plaque.kind), "a kind with a pill has no tab to follow a title in")
+        expectEqual(frames(editor, plaque).map(\.parts.count), [0], "and its pill says its title alone")
+        expect(!asked.shapes.contains(plaque), "never asked for a shape that has no tab")
+        let untitled = editor.add(Corral(plaqueFrame.offsetBy(dx: 0, dy: 600)))
+        expectEqual(frames(editor, untitled).first?.label.isPlaceholder, true)
+        expectEqual(frames(editor, untitled).first?.parts.count, 1, "an untitled shape's placeholder is followed too")
+        expect(editor.registry.report.contains("title tab followers → every shape holding title"), "the report says it")
     },
     test("a look's tint wins over the tab's colors") {
         let red = AdornmentTint(.systemRed, style: .solid)

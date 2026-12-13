@@ -17,7 +17,10 @@
    "kind": "subboard",
    "props": {
     "title": "app",
-    "description": "app: level 2\nAbout \\@[nothing] here.\n\n1 files, 10 lines"
+    "description": "app: level 2\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -26,7 +29,10 @@
    "kind": "subboard",
    "props": {
     "title": "Big",
-    "description": "Big: level 2\nAbout \\@[nothing] here.\n\n63 files, 630 lines\nIts folders are subboards here."
+    "description": "Big: level 2\nAbout \\@[nothing] here.\n\nIts folders are subboards here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -45,7 +51,10 @@
    "kind": "subboard",
    "props": {
     "title": "[locale]",
-    "description": "[locale]: level 1\nAbout \\@[nothing] here.\n\n1 files, 10 lines"
+    "description": "[locale]: level 1\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -54,7 +63,10 @@
    "kind": "subboard",
    "props": {
     "title": "Level 1",
-    "description": "Level 1: level 1\nAbout \\@[nothing] here.\n\n1 files, 10 lines"
+    "description": "Level 1: level 1\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -63,7 +75,10 @@
    "kind": "subboard",
    "props": {
     "title": "@my-company/very-long-package-name-very-long-package-name-very-long-package-name-very-long-package-name-x",
-    "description": "@my-company/very-long-package-name-very-long-package-name-very-long-package-name-very-long-package-name-x: level 1\nAbout \\@[nothing] here.\n\n1 files, 10 lines"
+    "description": "@my-company/very-long-package-name-very-long-package-name-very-long-package-name-very-long-package-name-x: level 1\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -72,7 +87,10 @@
    "kind": "subboard",
    "props": {
     "title": "C",
-    "description": "C: level 1\nAbout \\@[nothing] here.\n\n4 files, 40 lines"
+    "description": "C: level 1\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -81,7 +99,10 @@
    "kind": "subboard",
    "props": {
     "title": "back\\slash",
-    "description": "back\\slash: level 1\nAbout \\@[nothing] here.\n\n1 files, 10 lines"
+    "description": "back\\slash: level 1\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -90,7 +111,10 @@
    "kind": "subboard",
    "props": {
     "title": "Big/x",
-    "description": "Big/x: level 1\nAbout \\@[nothing] here.\n\n1 files, 10 lines"
+    "description": "Big/x: level 1\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -99,7 +123,10 @@
    "kind": "subboard",
    "props": {
     "title": "Utils",
-    "description": "Big/Utils: a folder of @[module:Big]\n\n\nUses nothing else of its module\n30 files, 300 lines"
+    "description": "Big/Utils: a folder of @[module:Big]\n\n\nUses nothing else of its module",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -108,7 +135,10 @@
    "kind": "subboard",
    "props": {
     "title": "utils",
-    "description": "Big/utils: a folder of @[module:Big]\n\n\nUses nothing else of its module\n30 files, 300 lines"
+    "description": "Big/utils: a folder of @[module:Big]\n\n\nUses nothing else of its module",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -181,7 +211,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "index.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/@my-company/very-long-package-name-very-long-package-name-very-long-package-name-very-long-package-name-x/src/components/Select/index.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -190,7 +226,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u0.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u0.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -199,7 +241,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u1.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u1.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -208,7 +256,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u10.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u10.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -217,7 +271,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u11.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u11.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -226,7 +286,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u12.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u12.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -235,7 +301,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u13.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u13.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -244,7 +316,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u14.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u14.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -253,7 +331,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u15.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u15.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -262,7 +346,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u16.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u16.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -271,7 +361,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u17.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u17.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -280,7 +376,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u18.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u18.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -289,7 +391,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u19.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u19.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -298,7 +406,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u2.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u2.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -307,7 +421,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u20.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u20.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -316,7 +436,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u21.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u21.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -325,7 +451,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u22.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u22.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -334,7 +466,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u23.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u23.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -343,7 +481,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u24.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u24.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -352,7 +496,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u25.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u25.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -361,7 +511,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u26.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u26.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -370,7 +526,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u27.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u27.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -379,7 +541,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u28.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u28.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -388,7 +556,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u29.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u29.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -397,7 +571,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u3.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u3.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -406,7 +586,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u4.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u4.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -415,7 +601,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u5.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u5.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -424,7 +616,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u6.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u6.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -433,7 +631,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u7.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u7.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -442,7 +646,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u8.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u8.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -451,7 +661,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "u9.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/Utils/u9.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -460,7 +676,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "top.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/top.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -469,7 +691,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v0.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v0.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -478,7 +706,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v1.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v1.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -487,7 +721,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v10.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v10.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -496,7 +736,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v11.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v11.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -505,7 +751,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v12.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v12.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -514,7 +766,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v13.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v13.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -523,7 +781,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v14.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v14.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -532,7 +796,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v15.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v15.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -541,7 +811,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v16.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v16.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -550,7 +826,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v17.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v17.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -559,7 +841,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v18.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v18.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -568,7 +856,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v19.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v19.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -577,7 +871,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v2.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v2.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -586,7 +886,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v20.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v20.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -595,7 +901,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v21.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v21.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -604,7 +916,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v22.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v22.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -613,7 +931,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v23.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v23.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -622,7 +946,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v24.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v24.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -631,7 +961,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v25.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v25.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -640,7 +976,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v26.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v26.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -649,7 +991,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v27.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v27.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -658,7 +1006,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v28.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v28.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -667,7 +1021,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v29.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v29.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -676,7 +1036,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v3.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v3.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -685,7 +1051,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v4.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v4.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -694,7 +1066,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v5.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v5.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -703,7 +1081,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v6.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v6.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -712,7 +1096,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v7.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v7.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -721,7 +1111,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v8.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v8.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -730,7 +1126,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "v9.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/utils/v9.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -739,7 +1141,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "one.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/x/one.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -748,7 +1156,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "two.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/x/two.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -757,7 +1171,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "its.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Big/x/its.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -766,7 +1186,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "main.swift",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/C/a/c/main.swift",
+     "lines": 10
+    }
    }
   },
   {
@@ -775,7 +1201,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "main.swift",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/C/b/main.swift",
+     "lines": 10
+    }
    }
   },
   {
@@ -784,7 +1216,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "half\ufffd.swift",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/C/half\ufffd.swift",
+     "lines": 10
+    }
    }
   },
   {
@@ -793,7 +1231,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "main.swift",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/C/main.swift",
+     "lines": 10
+    }
    }
   },
   {
@@ -802,7 +1246,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "one.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Level 1/one.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -811,7 +1261,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "page.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/[locale]/page.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -820,7 +1276,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "index.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/app/index.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -829,7 +1291,87 @@
    "kind": "sticky-note",
    "props": {
     "title": "b.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/back\\slash/b.ts",
+     "lines": 10
+    }
+   }
+  },
+  {
+   "key": "frame:Code types",
+   "kind": "frame",
+   "props": {
+    "title": "Code types"
+   },
+   "layout": {
+    "rank": 2
+   }
+  },
+  {
+   "key": "type:File",
+   "in": "frame:Code types",
+   "kind": "sticky-note",
+   "props": {
+    "title": "File",
+    "text": "A file of the code: its path and how many lines it has.",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string"
+      },
+      "lines": {
+       "type": "integer"
+      }
+     }
+    }
+   }
+  },
+  {
+   "key": "type:Folder",
+   "in": "frame:Code types",
+   "kind": "sticky-note",
+   "props": {
+    "title": "Folder",
+    "text": "A folder of the code drawn as one note: its path, how many files it has and how many lines they come to.",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string"
+      },
+      "files": {
+       "type": "integer"
+      },
+      "lines": {
+       "type": "integer"
+      }
+     }
+    }
+   }
+  },
+  {
+   "key": "type:Module",
+   "in": "frame:Code types",
+   "kind": "sticky-note",
+   "props": {
+    "title": "Module",
+    "text": "A module of the code, or a folder of one that has a board of its own: how many files it has and how many lines they come to.",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "$color": {
+       "const": "indigo"
+      }
+     }
+    },
+    "formulas": {
+     "files": "count({:is-a('File'):inside(:scope)}) + sum({:is-a('Folder'):inside(:scope)}.files)",
+     "lines": "sum({:is-a('File'):inside(:scope)}.lines) + sum({:is-a('Folder'):inside(:scope)}.lines)"
+    }
    }
   }
  ],

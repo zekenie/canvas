@@ -203,6 +203,41 @@ import TestKit
             expectEqual(showing, 0, "no dark pixel of the arrow, at \(zoom * 100)%")
         }
     },
+    test("lit as a line to follow, an arrow's words have no frame round them, and in dashes neither; lit as it is outlined, they have") {
+        let tint = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
+        let tinted = TintedOutlinesBox()
+        let h = try EditorHarness(plugins: arrowsPlugins(more: [Contributor(id: "lights") { r in r.outlines { _ in Outlines(tinted: tinted.groups) } }]))
+        let id = h.add(Arrow(start: .free(CGPoint(x: 20, y: 60)), end: .free(CGPoint(x: 300, y: 60)), endArrowhead: true, text: "scall"))
+        let label = try require(h.editor.shapeContext.geometry(of: id)?.label)
+        let size = CGSize(width: 320, height: 120)
+        /// How much red there is over the label's top edge, where the line never is, and along the line short of the label.
+        @MainActor func red() -> (edge: Int, line: Int) {
+            let drawn = renderBitmap(h.editor, size: size)
+            func count(_ rect: CGRect) -> Int {
+                var found = 0
+                for y in Int(rect.minY.rounded(.down))..<Int(rect.maxY.rounded(.up)) {
+                    for x in Int(rect.minX)..<Int(rect.maxX) where pixel(drawn, at: CGPoint(x: x, y: y))[0] > 200 && pixel(drawn, at: CGPoint(x: x, y: y))[1] < 80 { found += 1 }
+                }
+                return found
+            }
+            return (count(CGRect(x: label.minX + 4, y: label.minY - 4, width: label.width - 8, height: 8)), count(CGRect(x: 40, y: 56, width: label.minX - 60, height: 8)))
+        }
+        tinted.groups = [TintedOutlines(color: tint, shapes: [id])]
+        expect(red().edge > 0, "as it is outlined: the frame round its words")
+        tinted.groups = [TintedOutlines(color: tint, shapes: [id], linesAlone: true)]
+        expectEqual(red().edge, 0, "its line alone")
+        expect(red().line > 0, "which is lit")
+        tinted.groups = [TintedOutlines(color: tint, shapes: [id], width: 3, dashed: true)]
+        expectEqual(red().edge, 0, "dashes stand in for the line alone")
+        expect(red().line > 0)
+        // What the dashes take out is the line's: the label's own edge is drawn as it was.
+        tinted.groups = []
+        let own = renderBitmap(h.editor, size: size)
+        tinted.groups = [TintedOutlines(color: .clear, shapes: [id], dashed: true)]
+        let bare = renderBitmap(h.editor, size: size)
+        expectEqual(changedPixels(own, bare, in: label.insetBy(dx: 4, dy: -3)), 0)
+        expect(TintedOutlines(color: tint, shapes: [id]) != TintedOutlines(color: tint, shapes: [id], linesAlone: true))
+    },
     test("the hit margin is 3 view points beyond the stroke, at any zoom") {
         for zoom: CGFloat in [1, 4] {
             let board = try Board(arrow: 0)

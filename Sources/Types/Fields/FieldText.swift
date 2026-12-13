@@ -11,8 +11,8 @@ public enum FieldText {
     /// What `typed` is stored as in a field of this plain kind. Nil: empty, which clears the field.
     ///
     /// - text: the string as typed (spaces are a value; a line break pasted in is kept).
-    /// - number: a number only when it reads back as typed (`9.50` stores 9.5, `12.00` stores 12), else
-    ///   the text typed (`02134`, `1e3`, `1.`, `-`, a 17-digit id).
+    /// - number: a number only when it reads back as typed (`9.50` stores 9.5, `12.00` stores 12), or is one set out as people write
+    ///   them (`1,480`, `$1,480`, and `8%`, a share of one: 0.08), else the text typed (`02134`, `1e3`, `1.`, `-`, a 17-digit id).
     /// - date: a full date as `2026-03-03` (however it is usually written), else the text typed (a part
     ///   of a date, `Jan 2024`, included).
     /// - date-time: a full date as UTC midnight, `2026-03-03T00:00:00Z`, which a date-time format accepts.
@@ -20,6 +20,14 @@ public enum FieldText {
     public static func value(from typed: String, as kind: PlainKind, locale: Locale = .autoupdatingCurrent) -> JSONValue? {
         guard !typed.isEmpty else { return nil }
         return reading(typed, as: kind, locale: locale) ?? .string(typed)
+    }
+
+    /// What `typed` is stored as where nothing says what it should be (a value of the shape's own): a number, however it is set out; a day,
+    /// one with no year (`Dec 12`) in this one; else the text typed. Nil: empty.
+    public static func value(from typed: String, locale: Locale = .autoupdatingCurrent, today: Date = Date()) -> JSONValue? {
+        guard !typed.isEmpty else { return nil }
+        if let number = number(typed.trimmingCharacters(in: .whitespaces)) { return .number(number) }
+        return (date(from: typed, locale: locale) ?? day(withNoYear: typed, locale: locale, today: today)).map { .string($0) } ?? .string(typed)
     }
 
     /// How the row shows a stored value: a date `Mar 3, 2026`, a number `9.5`, a choice its label. A
@@ -101,10 +109,47 @@ public enum FieldText {
         }
     }
 
+    /// A number as it is typed, bare or set out.
+    private static func number(_ typed: String) -> Double? { bareNumber(typed) ?? numberSetOut(typed) }
+
+    /// A number set out as people write them: a currency's sign before it, its thousands apart by commas, `%` after it (a share of one). Nil
+    /// for one with none of these, and for commas that set no thousands apart (`1,5`).
+    private static func numberSetOut(_ typed: String) -> Double? {
+        var rest = typed[...], isNegative = false, isDressed = false
+        func dropSpaces() { while rest.first == " " { rest.removeFirst() } }
+        func dropSign() {
+            guard !isNegative, rest.first == "-" || rest.first == "\u{2212}" else { return }
+            isNegative = true
+            rest.removeFirst()
+        }
+        dropSign()
+        dropSpaces()
+        if let first = rest.first, "$€£¥".contains(first) {
+            isDressed = true
+            rest.removeFirst()
+            dropSpaces()
+            dropSign()
+        }
+        let isShare = rest.last == "%"
+        if isShare {
+            isDressed = true
+            rest.removeLast()
+            while rest.last == " " { rest.removeLast() }
+        }
+        let whole = rest.prefix { $0 != "." }, groups = whole.split(separator: ",", omittingEmptySubsequences: false)
+        if groups.count > 1 {
+            guard (1...3).contains(groups[0].count), groups.dropFirst().allSatisfy({ $0.count == 3 }) else { return nil }
+            isDressed = true
+        }
+        guard isDressed, rest.first?.isNumber == true || rest.first == ".", let number = bareNumber(groups.joined() + rest.dropFirst(whole.count)) else { return nil }
+        let value = isShare ? Double(String(format: "%.15g", number / 100)) ?? number / 100 : number
+        return isNegative ? -value : value
+    }
+
     /// A number when `typed` reads back as it was typed: the form is a sign, digits and optionally a point
     /// and more digits, and dropping a leading `+` and trailing zeros after a point leaves what the number
     /// itself prints as. A decimal comma is text.
-    private static func number(_ typed: String) -> Double? {
+    private static func bareNumber(_ typed: String) -> Double? {
         let characters = Array(typed.unicodeScalars)
         var place = 0
         if place < characters.count, characters[place] == "+" || characters[place] == "-" { place += 1 }
@@ -214,6 +259,15 @@ public enum FieldText {
             }
         }
         return nil
+    }
+
+    /// `Dec 12`, `12 December`: a day written with its month's name and no year is this year's.
+    private static func day(withNoYear typed: String, locale: Locale, today: Date) -> String? {
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count <= 20, text.contains(where: \.isLetter), text.contains(where: \.isNumber) else { return nil }
+        let year = Calendar(identifier: .gregorian).component(.year, from: today)
+        return (written("\(text), \(year)", locale: locale) ?? written("\(text) \(year)", locale: locale))
+            .map { String(format: "%04d-%02d-%02d", $0.year, $0.month, $0.day) }
     }
 
     /// `3/3/26`, `3.3.2026`: three numbers, in the order the locale writes them.

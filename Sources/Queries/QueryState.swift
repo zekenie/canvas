@@ -29,9 +29,13 @@ public final class QueryState {
     private(set) weak var editor: CanvasEditor?
     let registry: Registry
     /// The snapshots alive.
-    private let live = LiveCount()
+    let live = LiveCount()
     /// The standing queries held (`stand`), weakly.
     let standing = StandingQueries()
+    /// Who is told as values shapes show move (`onShownValuesMoved`).
+    var shownListeners: [@MainActor (_ reads: (String) -> Bool) -> Void] = []
+    /// Which of those values each text they asked of tests: they are told a few milliseconds of answers at a time, so each text is read once.
+    var shownTested: [String: Set<String>] = [:]
 
     init(editor: CanvasEditor) {
         self.editor = editor
@@ -71,6 +75,8 @@ public final class QueryState {
     public private(set) var universeWalks = 0
     /// How many compounds started from their anchors' edges.
     public private(set) var seededFromAnchors = 0
+    /// How many compounds started from what the places a containment word names hold.
+    public private(set) var seededFromPlaces = 0
     /// How many steps reaches evaluated: one for each shape a reach stepped from.
     public private(set) var reachSteps = 0
     /// How many times standing queries have asked the whole file, and asked a commit's shapes, and how
@@ -79,6 +85,13 @@ public final class QueryState {
     public private(set) var standingShapeAsks = 0
     public private(set) var standingShapesAsked = 0
     #endif
+
+    /// Counts the file being taken up (debug builds).
+    func countCapture() {
+        #if DEBUG
+        captures += 1
+        #endif
+    }
 
     // MARK: Standing
 
@@ -152,8 +165,14 @@ public final class QueryState {
             let list = try SelectorList(parsing: text)
             return try QueryPlan(resolving: list, text: text, vocabulary: vocabulary, presentEdgeTypes: present, kindOf: kind(of:))
         } catch {
-            throw vocabulary.settled(error, kindOf: kind(of:), titled: nil, typed: nil)
+            throw vocabulary.settled(error, kindOf: kind(of:), titled: nil, typed: nil, has: hasMember)
         }
+    }
+
+    /// Whether some shape of the file has a member of an attribute, as the plugin that knows its members says; nil where none does.
+    private func hasMember(_ attribute: String, _ member: String) -> Bool? {
+        guard let editor, let checking = registry.contributions(to: QueryPathChecks.self).first(where: { $0.value.attribute == attribute })?.value else { return nil }
+        return checking.check([member], editor) == nil
     }
 
     /// `check` for a batch, as a result: the edge types the file has are read once, into `present`,
@@ -203,23 +222,48 @@ public final class QueryState {
         let clock = try startClock(cappedAt: request.deadline)
         defer { clock.stop() }
         // Before the file is taken up, so a query that waits holds no snapshot.
-        // A plan of edges alone waits for edges alone, never for a verdict still being worked out.
-        let settling: SettleWait? = request.settle == nil || !plan.waitsForAnswers ? nil : plan.uses.settles ? .everything : .edges
-        if let settle = request.settle, let settling { await waitForSettled(min(settle, clock.allowed), for: settling) }
         let limit = max(request.limit, 1)
         let countOnly = request.countOnly, properties = request.properties
+        // A plan of edges alone waits for edges alone, never for a verdict still being worked out; one that goes by the values shapes
+        // show waits while those are.
+        let goesByShown = goesByShownValues(plan, listsRows: !countOnly)
+        let waitsForShown = goesByShown && (vocabulary.shown.flatMap { shown in editor.map(shown.isArriving) } ?? false)
+        let settling: SettleWait? = request.settle == nil ? nil : plan.uses.settles || waitsForShown ? .everything : plan.waitsForAnswers ? .edges : nil
+        if let settle = request.settle, let settling { await waitForSettled(min(settle, clock.allowed), for: settling) }
         // Rows that list attributes read text through every format; else only those the query tests.
         let lists = !countOnly && properties != .none
         let formats = lists ? Set(vocabulary.textFormats.keys) : plan.uses.textFormats
         var (result, timings, pending) = try await perform(words: plan.uses.pseudoClasses, formats: formats, edges: [request.edges],
-                                                           settling: settling, clock: clock) { (evaluation: Evaluation) async throws(QueryError) -> QueryResult in
-            try await evaluation.answer(plan, limit: limit, countOnly: countOnly, properties: properties)
+                                                           shown: goesByShown, settling: settling, clock: clock) { (evaluation: Evaluation) throws(EvaluationStop) -> QueryResult in
+            try evaluation.answer(plan, limit: limit, countOnly: countOnly, properties: properties)
         }
         timings.main += .cpu(checked)
         result.timings = timings
         result.warnings += unknownFields(in: plan)
         if let pending { result.warnings.append(.pending(pending, ofEdges: settling == .edges)) }
         return result
+    }
+
+    #if DEBUG
+    /// `run`'s answer worked out wholly in this turn of the main actor (debug builds, for tests): what only the main
+    /// actor can say is asked at once, a slice after a slice with nothing between them, and nothing waits. It has
+    /// neither `run`'s timings, nor its wait for answers still arriving, nor the warnings of paths.
+    public func runAtOnce(_ request: QueryRequest) throws(QueryError) -> QueryResult {
+        let plan = try check(request.text)
+        let countOnly = request.countOnly, properties = request.properties, limit = max(request.limit, 1)
+        let lists = !countOnly && properties != .none
+        let formats = lists ? Set(vocabulary.textFormats.keys) : plan.uses.textFormats
+        return try performNow(words: plan.uses.pseudoClasses, formats: formats, edges: [request.edges],
+                              shown: goesByShownValues(plan, listsRows: !countOnly)) { (evaluation: Evaluation) throws(EvaluationStop) -> QueryResult in
+            try evaluation.answer(plan, limit: limit, countOnly: countOnly, properties: properties)
+        }
+    }
+    #endif
+
+    /// Whether a query goes by the values shapes show (`registrar.queryShownValues`): its rows say them, and a path into their
+    /// attribute reads them.
+    private func goesByShownValues(_ plan: QueryPlan, listsRows: Bool = false) -> Bool {
+        vocabulary.shown.map { listsRows || !plan.shownNames(of: $0.attribute, properties: vocabulary.shownProperties).isEmpty } ?? false
     }
 
     /// What the plugins that know an attribute's members say of the paths the plan tests into it: a path
@@ -295,8 +339,9 @@ public final class QueryState {
             if views.contains(.resolved), !views.contains(.literal) { views.append(.literal) }
             let batch = asked
             do throws(QueryError) {
-                let performed = try await perform(words: words, formats: formats, edges: views) { (evaluation: Evaluation) async throws(QueryError) -> [Result<QueryMatches, QueryError>] in
-                    try await evaluation.admitted(batch)
+                let shown = batch.contains { goesByShownValues($0.plan) }
+                let performed = try await perform(words: words, formats: formats, edges: views, shown: shown) { (evaluation: Evaluation) throws(EvaluationStop) -> [Result<QueryMatches, QueryError>] in
+                    try evaluation.admitted(batch)
                 }
                 for (query, answer) in zip(asked, performed.answer) { results[query.index] = answer }
             } catch {
@@ -353,8 +398,9 @@ public final class QueryState {
             if views.contains(.resolved), !views.contains(.literal) { views.append(.literal) }
             let batch = asked
             do throws(QueryError) {
-                let performed = try await perform(words: words, formats: formats, edges: views) { (evaluation: Evaluation) async throws(QueryError) -> [Result<QueryReach, QueryError>] in
-                    try await evaluation.reaches(batch)
+                let shown = batch.contains { goesByShownValues($0.step) || ($0.between.map { goesByShownValues($0) } ?? false) }
+                let performed = try await perform(words: words, formats: formats, edges: views, shown: shown) { (evaluation: Evaluation) throws(EvaluationStop) -> [Result<QueryReach, QueryError>] in
+                    try evaluation.reaches(batch)
                 }
                 for (query, answer) in zip(asked, performed.answer) { results[query.index] = answer }
             } catch {
@@ -372,8 +418,8 @@ public final class QueryState {
     public func checkNames(_ plan: QueryPlan) async -> QueryError? {
         guard plan.namesShapes else { return nil }
         do throws(QueryError) {
-            _ = try await perform(words: [], formats: [], edges: [.resolved]) { (evaluation: Evaluation) async throws(QueryError) -> Bool in
-                try await evaluation.checkNames(of: plan)
+            _ = try await perform(words: [], formats: [], edges: [.resolved]) { (evaluation: Evaluation) throws(EvaluationStop) -> Bool in
+                try evaluation.checkNames(of: plan)
                 return true
             }
             return nil
@@ -399,8 +445,8 @@ public final class QueryState {
     /// and place once; first those whose names share a word of 3 letters or more with the question,
     /// then those on the board shown, then the rest, each in file order. Run as a query is.
     public func titles(for question: String, limit: Int) async throws(QueryError) -> [QueryTitle] {
-        try await perform(words: [], formats: []) { (evaluation: Evaluation) async throws(QueryError) -> [QueryTitle] in
-            try await evaluation.titles(for: question, limit: limit)
+        try await perform(words: [], formats: []) { (evaluation: Evaluation) throws(EvaluationStop) -> [QueryTitle] in
+            try evaluation.titles(for: question, limit: limit)
         }.answer
     }
 
@@ -409,8 +455,8 @@ public final class QueryState {
     /// `registrar.querySelection`), up to `selectedLimit`. Run as a query is.
     public func whereThePersonIs(selectedLimit: Int) async throws(QueryError) -> QueryWhere {
         let word = selectionWord
-        return try await perform(words: word.map { [$0] } ?? [], formats: []) { (evaluation: Evaluation) async throws(QueryError) -> QueryWhere in
-            try await evaluation.whereThePersonIs(selectionWord: word, limit: selectedLimit)
+        return try await perform(words: word.map { [$0] } ?? [], formats: []) { (evaluation: Evaluation) throws(EvaluationStop) -> QueryWhere in
+            try evaluation.whereThePersonIs(selectionWord: word, limit: selectedLimit)
         }.answer
     }
 
@@ -421,8 +467,8 @@ public final class QueryState {
         let titles = vocabulary.titlesAwaited(by: error)
         guard !titles.isEmpty else { return error }
         do throws(QueryError) {
-            let (titled, typed) = try await perform(words: vocabulary.typeWord.map { [$0] } ?? [], formats: []) { (evaluation: Evaluation) async throws(QueryError) -> ([String: Set<ShapeKind>], [String: Set<ShapeKind>]) in
-                (try await evaluation.kinds(named: titles), try await evaluation.kinds(namedAsTypes: titles))
+            let (titled, typed) = try await perform(words: vocabulary.typeWord.map { [$0] } ?? [], formats: []) { (evaluation: Evaluation) throws(EvaluationStop) -> ([String: Set<ShapeKind>], [String: Set<ShapeKind>]) in
+                (try evaluation.kinds(named: titles), try evaluation.kinds(namedAsTypes: titles))
             }.answer
             return vocabulary.settled(error, kindOf: kind(of:), titled: titled, typed: typed)
         } catch {
@@ -446,20 +492,21 @@ public final class QueryState {
     /// the deadline and the caller's cancellation, whatever other queries are running; returns what
     /// it answered, and what it cost. The deadline runs from `clock`, started by a caller that spent
     /// time before this (a wait for answers), else from here. `edges` are the views of Topology the
-    /// evaluation reads, the first for what the words prepare; `settling` asks, as the file is taken
+    /// evaluation reads, the first for what the words prepare; `shown` takes the values shapes show too; `settling` asks, as the file is taken
     /// up, whether answers are still arriving (`pending`: how many stand-ins are asked and
     /// unanswered when only edges are waited for, else 0, a count that would leave out what words wait
     /// on; nil if none are).
-    private func perform<Answer: Sendable>(words: Set<String>, formats: Set<String>, edges: [EdgeView] = [.resolved], settling: SettleWait? = nil,
+    private func perform<Answer: Sendable>(words: Set<String>, formats: Set<String>, edges: [EdgeView] = [.resolved], shown: Bool = false,
+                                           settling: SettleWait? = nil,
                                            clock started: QueryRun? = nil,
-                                           _ work: @escaping @Sendable (Evaluation) async throws(QueryError) -> Answer)
+                                           _ work: @escaping @Sendable (Evaluation) throws(EvaluationStop) -> Answer)
         async throws(QueryError) -> (answer: Answer, timings: QueryTimings, pending: Int?) {
         let run: QueryRun
         if let started { run = started } else { run = try startClock() }
         defer { run.stop() }
         guard !run.timedOut else { throw .tooSlow(after: run.expired) }
         guard !Task.isCancelled else { throw .cancelledQuery }
-        let (handover, facts, captured, pending) = try takeUp(words: words, formats: formats, edges: edges, settling: settling)
+        let (handover, facts, captured, pending) = try takeUp(words: words, formats: formats, edges: edges, shown: shown, settling: settling)
         // A slice the main actor answers is a sign the query is alive: its time to the deadline starts over.
         facts.onSlice = { [run] in run.answered() }
         let vocabulary = vocabulary
@@ -483,6 +530,19 @@ public final class QueryState {
         }
     }
 
+    /// `perform` wholly in this turn of the main actor: takes up the file and runs `work` over it here, answering
+    /// at once what it stops for (`Evaluation.driveNow`), so it holds the main actor from take-up to answer. No
+    /// deadline runs: nothing in it waits.
+    func performNow<Answer: Sendable>(words: Set<String>, formats: Set<String>, edges: [EdgeView] = [.resolved], shown: Bool = false,
+                                      _ work: (Evaluation) throws(EvaluationStop) -> Answer) throws(QueryError) -> Answer {
+        guard !Task.isCancelled else { throw .cancelledQuery }
+        let (handover, facts, _, _) = try takeUp(words: words, formats: formats, edges: edges, shown: shown, settling: nil)
+        guard let snapshot = handover.take() else { throw .cancelledQuery }
+        let performed = Evaluation.performNow(snapshot, vocabulary: vocabulary, facts: facts, work)
+        tally(facts, performed.stats)
+        return try performed.outcome.get()
+    }
+
     /// Counts what a query cost (debug builds).
     private func tally(_ facts: MainFacts, _ stats: Evaluation.Stats) {
         #if DEBUG
@@ -493,6 +553,7 @@ public final class QueryState {
         problemsAsked += facts.problemsAsked
         universeWalks += stats.universeWalks
         seededFromAnchors += stats.seeded
+        seededFromPlaces += stats.seededFromPlaces
         reachSteps += stats.reachSteps
         #endif
     }
@@ -502,14 +563,14 @@ public final class QueryState {
     /// the file's deadline; `done` hears the answer on the main actor (never once `cancel` has been
     /// called: `cancelled` instead, which `done` is not told). A file that can't be taken up (the editor
     /// gone, no Topology) is `done`'s refusal at once.
-    func ask(standing ask: StandingAsk, noting read: FactsRead,
+    func ask(standing ask: StandingAsk, noting read: QueryFactsRead,
              done: @escaping @MainActor (Result<StandingAnswer, QueryError>) -> Void) -> StandingAskHandle? {
         let run: QueryRun
         let handover: Handover<QuerySnapshot>, facts: MainFacts
         do throws(QueryError) {
             run = try startClock()
             (handover, facts, _, _) = try takeUp(words: ask.plan.uses.pseudoClasses, formats: ask.plan.uses.textFormats, edges: [.resolved],
-                                                 settling: nil, noting: read)
+                                                 shown: goesByShownValues(ask.plan), settling: nil, noting: read)
         } catch {
             done(.failure(error))
             return nil
@@ -525,8 +586,8 @@ public final class QueryState {
         facts.onSlice = { [run] in run.answered() }
         let vocabulary = vocabulary
         let task = Task.detached(priority: Task.currentPriority) {
-            await Evaluation.perform(handover, vocabulary: vocabulary, facts: facts) { (evaluation: Evaluation) async throws(QueryError) -> StandingAnswer in
-                try await evaluation.standing(ask)
+            await Evaluation.perform(handover, vocabulary: vocabulary, facts: facts) { (evaluation: Evaluation) throws(EvaluationStop) -> StandingAnswer in
+                try evaluation.standing(ask)
             }
         }
         run.cancel = { task.cancel() }
@@ -546,8 +607,8 @@ public final class QueryState {
     }
 
     /// Takes up the file (`capture`), and what that cost the main actor.
-    private func takeUp(words: Set<String>, formats: Set<String>, edges: [EdgeView], settling: SettleWait?,
-                        noting read: FactsRead? = nil) throws(QueryError) -> (Handover<QuerySnapshot>, MainFacts, UInt64, Int?) {
+    private func takeUp(words: Set<String>, formats: Set<String>, edges: [EdgeView], shown: Bool, settling: SettleWait?,
+                        noting read: QueryFactsRead? = nil) throws(QueryError) -> (Handover<QuerySnapshot>, MainFacts, UInt64, Int?) {
         guard let editor, let topology = editor.topology else { throw .boardClosed }
         let start = threadCPU()
         let pending: Int? = switch settling {
@@ -555,7 +616,7 @@ public final class QueryState {
         case .everything?: topology.isSettling ? 0 : nil
         case nil: nil
         }
-        let (handover, facts) = capture(editor, topology: topology, words: words, formats: formats, edges: edges, noting: read)
+        let (handover, facts) = capture(editor, topology: topology, words: words, formats: formats, edges: edges, shown: shown, noting: read)
         return (handover, facts, threadCPU() - start, pending)
     }
 
@@ -564,7 +625,7 @@ public final class QueryState {
     /// typed into, and then what each word and text format the query uses takes (`prepare`, in
     /// word order); and what asks the main actor, holding the editor weakly.
     private func capture(_ editor: CanvasEditor, topology: TopologyIndex, words: Set<String>, formats: Set<String>,
-                         edges: [EdgeView], noting read: FactsRead?) -> (Handover<QuerySnapshot>, MainFacts) {
+                         edges: [EdgeView], shown takesShown: Bool, noting read: QueryFactsRead?) -> (Handover<QuerySnapshot>, MainFacts) {
         let file = editor.withoutObservingDocument { editor.file }
         // One snapshot in each view asked for (each O(1), sharing the tables); the first is what the words prepare over.
         var views: [EdgeView: TopologySnapshot] = [:]
@@ -594,7 +655,7 @@ public final class QueryState {
         captures += 1
         #endif
         let snapshot = QuerySnapshot(file: file, topology: graph, topologies: views, shown: shown, shownPath: path, revision: revision, editing: editing,
-                                     words: prepared, formats: read, token: live.token())
+                                     words: prepared, formats: read, shownValues: takesShown ? vocabulary.shown?.prepare(editor) : nil, token: live.token())
         let facts = MainFacts(editor: editor, revision: revision, derived: vocabulary.naming?.derived, verdicts: verdicts, problemers: problemers)
         return (Handover(snapshot), facts)
     }

@@ -14,9 +14,8 @@ import Titles
 import Types
 
 // What the data of a relationship costs where it is read and written (`RelationCardBenchmarks.swift`): the chips of 450 arrows in
-// a frame, each saying how many fields its relationship type gives the arrow (the values are shown nowhere on the board), a keystroke
-// in an arrow's card (the commit and the chip made again), and a keystroke in one relationship's cell at a hub of 1,000
-// relationships. The figures are the design's. Run them alone with `TEST_FILTER="Relationship data benchmarks" ./build.sh bench`
+// a frame, each pill saying the first of its arrow's values, a keystroke in an arrow's card (the commit and the
+// pill made again), and a keystroke in one relationship's cell at a hub of 1,000 relationships. The figures are the design's. Run them alone with `TEST_FILTER="Relationship data benchmarks" ./build.sh bench`
 // (release, the thread's CPU).
 
 extension Budget {

@@ -41,7 +41,17 @@ struct NoteLayout {
         let height = NoteLayout.wordsHeight(of: shape.props.text, width: inner, rows: rows)
         frame = CGRect(origin: shape.frame.origin, size: size)
         words = CGRect(x: frame.minX + p, y: frame.minY + p, width: inner, height: height)
-        block = CGRect(x: frame.minX + p, y: frame.minY + NoteLayout.blockTop(of: shape.props.text, width: inner, rows: rows), width: inner, height: rows.height)
+        block = CGRect(x: frame.minX + p, y: frame.minY + NoteLayout.blockTop(of: shape.props.text, width: inner, rows: rows), width: inner, height: rows.height(at: inner))
+    }
+
+    /// A note with no rows: its paper, and where its rows would start, as wide as they would be, which is where the line that adds a
+    /// value goes (Types'). Its words keep a line while they are edited.
+    static func bare(_ shape: ShapeRecord<StickyNote>, isEdited: Bool) -> BareRows {
+        let inner = shape.frame.width - NoteStyle.padding * 2
+        let measured = NoteWords.height(of: shape.props.text, width: inner)
+        let height = isEdited ? max(measured, NoteStyle.oneLineHeight) : measured
+        let top = NoteStyle.padding + height + (height > 0 ? NoteStyle.blockGap : 0)
+        return BareRows(paper: shape.frame, block: CGRect(x: shape.frame.minX + NoteStyle.padding, y: shape.frame.minY + top, width: inner, height: 0))
     }
 
     /// What Types says a relationship type is drawn as. A pill has no rows (it is the case of none), so this is asked only
@@ -75,14 +85,14 @@ struct NoteLayout {
 
     /// The paper's size: the stored one, no rows. With rows, as wide as it stores (rows never widen
     /// a note, so a type given to one moves nothing beside it) and as tall as the padding, the words,
-    /// the gap, the rows and the padding, never under its least height (the height it was given, else
-    /// a new note's) nor what it stores.
+    /// the gap, the rows (as tall as they are at this width: a formula takes the lines it needs) and the padding, never under its
+    /// least height (the height it was given, else a new note's) nor what it stores.
     static func size(of note: StickyNote, rows: RowsExtent?) -> CGSize {
         guard let rows else { return note.frame.size }
         let p = NoteStyle.padding
         let width = note.frame.width
         let words = wordsHeight(of: note.text, width: width - p * 2, rows: rows)
-        let needed = max(note.leastHeight, p + words + (words > 0 ? NoteStyle.blockGap : 0) + rows.height + p)
+        let needed = max(note.leastHeight, p + words + (words > 0 ? NoteStyle.blockGap : 0) + rows.height(at: width - p * 2) + p)
         return CGSize(width: width, height: max(note.frame.height, needed))
     }
 }

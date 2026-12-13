@@ -207,6 +207,35 @@ private let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
         expectEqual(registry.properties(for: Disc.kind), ["stars"])
         expectEqual(registry.properties(for: Tag.kind), [], "tags are anchored")
     },
+    test("an opt-in for the kinds that hold a property goes by what each holds, however it came to, once a kind, and one such opt-in may lead to another") {
+        let registry = try Registry(plugins: [
+            FixturesPlugin(),
+            // Before any of what it goes by.
+            Contributor(id: "first") { r in r.forShapes(holding: Sticker.self) { $0.optIn(to: Ribbons.self) } },
+            ratings { $0.declare(Temper.self) },
+            Contributor(id: "more") { r in
+                r.forShapes(holding: Stars.self) { $0.optIn(to: Temper.self) }
+                r.optIn(Disc.self, to: Temper.self)
+                r.forShapes(holding: Temper.self) { $0.optIn(to: Sticker.self) }
+                r.forShapes(holding: Stars.self) { $0.optIn(to: Sticker.self) }
+            },
+        ])
+        expectEqual(registry.properties(for: Box.kind), ["stars", "sticker", "ribbons", "temper"], "its own, then what they lead to")
+        expectEqual(registry.properties(for: Disc.kind), ["temper", "sticker", "ribbons"], "round again for what came to be held last")
+        expectEqual(registry.properties(for: Tag.kind), [])
+        expect(registry.report.contains("more          property temper → every shape holding stars · property temper → disc"))
+        let editor = CanvasEditor(registry: registry, scheduler: ManualScheduler()), disc = ShapeID()
+        editor.transact { $0.insert(ShapeRecord(id: disc, Disc(frame))) }
+        editor.transact { $0.update(disc) { $0[Sticker.self] = "gold" } }
+        expectEqual(editor.document[disc]?[Sticker.self], "gold")
+        expectEqual(editor.document[disc]?[Ribbons.self], [], "with its default")
+
+        expectEqual(refusal([FixturesPlugin(), ratings(), Contributor(id: "more") { r in r.forEveryShape { $0.optIn(to: Stars.self) } }]),
+                    "PropertyOptIns: more opts every shape into property stars; an opt-in is for a kind, for the kinds holding a property, or for every kind")
+        expectEqual(refusal([FixturesPlugin(), ratings { $0.shape(PlainDefinition<Rated>()) { rated in rated.optIn(to: Sticker.self) } },
+                             Contributor(id: "more") { r in r.forShapes(holding: Sticker.self) { $0.optIn(to: Stars.self) } }]),
+                    "PropertyOptIns: rated has a property of its own named stars, so it can't opt into the one ratings declares; hand the member over to it (PropsMigration.handOver), or rename one")
+    },
     test("the registry refuses an undeclared property, two declarations of one, a kind opting in twice, and a kind's own property of the same name") {
         expectEqual(refusal([FixturesPlugin(), Contributor(id: "ratings") { $0.optIn(Box.self, to: Stars.self) }]),
                     "PropertyOptIns: ratings opts box into property stars, which no installed plugin declares")

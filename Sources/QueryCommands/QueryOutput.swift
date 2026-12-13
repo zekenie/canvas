@@ -30,17 +30,17 @@ public enum QueryOutput {
     /// A query's answer, built off the main actor, where `result`, handed over whole, is let go of
     /// too: however many rows, the main actor neither builds nor frees them.
     @concurrent
-    public nonisolated static func json(_ result: consuming QueryResult, countOnly: Bool) async -> JSON {
-        build(result, countOnly: countOnly, asked: nil)
+    public nonisolated static func json(_ result: consuming QueryResult, countOnly: Bool, onlyMember: String? = nil) async -> JSON {
+        build(result, countOnly: countOnly, onlyMember: onlyMember, asked: nil)
     }
 
     /// `--ask`'s answer: its query's, and the question asked.
     @concurrent
-    public nonisolated static func json(_ outcome: consuming AskOutcome, countOnly: Bool) async -> JSON {
-        build(outcome.result, countOnly: countOnly, asked: outcome.question)
+    public nonisolated static func json(_ outcome: consuming AskOutcome, countOnly: Bool, onlyMember: String? = nil) async -> JSON {
+        build(outcome.result, countOnly: countOnly, onlyMember: onlyMember, asked: outcome.question)
     }
 
-    private nonisolated static func build(_ result: borrowing QueryResult, countOnly: Bool, asked: String?) -> JSON {
+    private nonisolated static func build(_ result: borrowing QueryResult, countOnly: Bool, onlyMember: String?, asked: String?) -> JSON {
         #if DEBUG
         builtOnMain.withLock { $0 = pthread_main_np() != 0 }
         #endif
@@ -48,7 +48,9 @@ public enum QueryOutput {
         answer[RPC.boardParam] = .object(["shows": .string(result.shown.description),
                                           "showsPath": .array(result.shownPath.map { .string($0.description) })])
         if let asked { answer["asked"] = .string(asked) }
-        if !countOnly { answer["rows"] = .array(result.rows.map(row)) }
+        if !countOnly { answer["rows"] = .array(result.rows.map { listed in onlyMember.map { only($0, of: listed) } ?? row(listed) }) }
+        // Answers the query went by (an edge's, a formula's) were still arriving when the wait for them ran out.
+        if result.warnings.contains(where: { $0.reason == .pending }) { answer["pending"] = .bool(true) }
         if !result.warnings.isEmpty {
             answer["warnings"] = .array(result.warnings.map { .object(["reason": .string($0.reason.rawValue), "message": .string($0.message)]) })
         }
@@ -93,6 +95,14 @@ public enum QueryOutput {
         if let problems = row.problems { object["problems"] = .array(problems.map(problem)) }
         // A word's members, flat beside the row's own (the registry keeps their names from being one of those).
         if let members = row.members { for (key, value) in members where object[key] == nil { object[key] = value } }
+        return .object(object)
+    }
+
+    /// A row that says only the shape's id and title and one member a word adds (`--fields computed`).
+    public nonisolated static func only(_ member: String, of row: QueryRow) -> JSON {
+        var object: [String: JSON] = ["id": .string(row.id.description)]
+        if let title = row.title { object["title"] = .string(title) }
+        if let value = row.members?[member] { object[member] = value }
         return .object(object)
     }
 

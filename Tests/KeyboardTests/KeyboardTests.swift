@@ -550,6 +550,37 @@ import TestKit
             }])
         }
     },
+    test("a key another plugin's command key shares runs the commands that join it first, and goes on to the key's own when none can") {
+        let log = KeyLog()
+        let h = try EditorHarness(plugins: [KeyboardPlugin(), Contributor(id: "base") { r in
+            r.command("grow", title: "Grow") { _ in log.events.append("grow") }
+            r.shortcut(KeyChord("g", .shift), forCommand: "grow")
+        }, Contributor(id: "joiner") { r in
+            r.command("add", title: "Add", isEnabled: { _ in log.armed }) { _ in log.events.append("add") }
+            r.shortcut(KeyChord("g", .shift), "Add", joining: ["add"])
+        }])
+        h.hold(.shift)
+        expect(h.key("G"))
+        log.armed = true
+        expect(h.key("G"))
+        expect(h.key("G"))
+        expectEqual(log.events, ["grow", "add", "add"], "the joining command first while it can run, the key's own when it can't")
+        h.hold([])
+        expectEqual(h.editor.registry.shortcut(forCommand: "add")?.chord, KeyChord("g", .shift), "its items show the key")
+        expectThrows(RegistryError.invalid(point: "KeyboardShortcuts", reason: "⇧G joins a key that runs no command")) {
+            _ = try Registry(plugins: [KeyboardPlugin(), Contributor(id: "x") { r in
+                r.command("add", title: "Add") { _ in }
+                r.shortcut(KeyChord("g", .shift), "Add", joining: ["add"])
+            }])
+        }
+        expectThrows(RegistryError.invalid(point: "KeyboardShortcuts", reason: "⇧G joins a key that runs no command")) {
+            _ = try Registry(plugins: [KeyboardPlugin(), Contributor(id: "x") { r in
+                r.command("add", title: "Add") { _ in }
+                r.shortcut(KeyChord("g", .shift), "Custom") { _ in }
+                r.shortcut(KeyChord("g", .shift), "Add", joining: ["add"])
+            }])
+        }
+    },
     test("a chord is its key, lowercased, and its modifiers; it describes itself as menus show it") {
         expectEqual(KeyChord("V"), "v")
         expect(KeyChord("v") != KeyChord("v", .shift))

@@ -26,7 +26,7 @@ final class RuleFollow {
     /// The rule's key now.
     var key: RuleKey { RuleKey(type: type, says: says) }
 
-    private func sentences(in editor: CanvasEditor) -> [String] { editor.ruleChecks?.rules(ofType: type).map(\.says) ?? [] }
+    private func sentences(in editor: CanvasEditor) -> [String] { editor.ruleChecks?.rules(ofType: type).map(\.key) ?? [] }
 
     /// Where the rule is now, nil once it is gone. The rule is the one with its sentence, wherever the type has moved it;
     /// failing that, a rule reworded in place: the type has as many rules as it had, and the one at its old place is new.
@@ -57,7 +57,7 @@ extension RuleValidationPlugin {
     @MainActor
     static func walkScope(of key: RuleKey, in editor: CanvasEditor) -> IssueScope? {
         guard let checks = editor.ruleChecks else { return nil }
-        let rules = checks.rules(ofType: key.type).map(\.says)
+        let rules = checks.rules(ofType: key.type).map(\.key)
         guard rules.contains(key.says) else { return nil }
         let follow = RuleFollow(type: key.type, says: key.says, seen: rules)
         return IssueScope(

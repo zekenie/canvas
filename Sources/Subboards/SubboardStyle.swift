@@ -68,9 +68,11 @@ enum SubboardStyle {
         }
     }
 
-    /// Where the board's preview is fitted: the card, inset.
-    static func preview(in card: CGRect) -> CGRect {
-        card.insetBy(dx: previewInset, dy: previewInset)
+    /// Where the board's preview is fitted: the card, inset, and no lower than `above`, what is left of it above the foot its values stand along.
+    static func preview(in card: CGRect, above: CGRect) -> CGRect {
+        var area = card.insetBy(dx: previewInset, dy: previewInset)
+        area.size.height = max(0, min(area.maxY, above.maxY) - area.minY)
+        return area
     }
 
     static func path(_ rect: CGRect, radius: CGFloat = cornerRadius) -> CGPath {

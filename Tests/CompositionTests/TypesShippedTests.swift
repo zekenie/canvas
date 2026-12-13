@@ -75,7 +75,7 @@ private let petAnswer = """
         editor.endEditing()
         scheduler.advance(by: .zero)
         spinRunLoop(until: { editor.typeSync?.status(of: note) == .idle && model.requests.count == 1 })
-        expectEqual(model.lastRequest?.messages, [.user("<prompt>\na pet in my household\n</prompt>\n\n<schema>\n\(TypeSchemaProperty.starter)\n</schema>")])
+        expectEqual(model.lastRequest?.messages, [.user("<reads>\nValues:\n- none\nRows:\n- none\n</reads>\n\n<prompt>\na pet in my household\n</prompt>\n\n<schema>\n\(TypeSchemaProperty.starter)\n</schema>")])
         let schema = try require(editor.document[note]?[TypeSchemaProperty.self]?.text)
         expect(!schema.contains("\"title\""), "its name is the note's: \(schema)")
         expectEqual(editor.document[note]?[TitleProperty.self], "Pet", "an untitled note named by the model's title")
@@ -187,8 +187,9 @@ private let petAnswer = """
         window.appearance = NSAppearance(named: .aqua)
         editor.selection = arrow
         window.spin { host.descendants(NSTextView.self).contains { !$0.isFieldEditor } }
-        let boxes = host.descendants(NSTextView.self).filter { !$0.isFieldEditor }
+        let boxes = host.descendants(NSTextView.self).filter { !$0.isFieldEditor && $0.accessibilityLabel() != FieldWords.addValue }
         expectEqual(boxes.count, 1, "since")
+        expectEqual(host.descendants(NSTextView.self).filter { $0.accessibilityLabel() == FieldWords.addValue }.count, 1, "and the line that adds a value")
         expect(host.descendants(NSButton.self).contains { $0.className.contains("FocusRing") }, "close")
     },
     test("@ typed on /is-a's line is a letter: no picker, and the choice list stays") {

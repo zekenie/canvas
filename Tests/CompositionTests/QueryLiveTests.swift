@@ -8,6 +8,7 @@ import Selection
 import ShippedTesting
 import SlashCommands
 import TestKit
+import Topology
 
 // `--ask` against the real model (QUERY_LIVE=1 only: test.sh never sets it, and nothing else here
 // reaches the network): each case of scripts/query-prompts/cases.tsv opened on its file with the
@@ -36,20 +37,25 @@ struct QueryEvalCase: Sendable {
         /// The accepts board (`QueryAcceptsBoard`): its question is the words of a constraint, asked as one is
         /// (`TranslationContext.accepting`), and scored by the shapes the query it becomes matches.
         case accepts
+        /// The orders board (`QueryOrdersBoard`): its questions ask for numbers.
+        case orders
     }
 
     /// What a right answer is.
-    enum Expected: Equatable, Sendable {
+    enum Expected: Sendable {
         /// Exactly these shapes, by title (every shape of it) or id; none for none.
         case shapes([String])
         /// `UNANSWERABLE`.
         case unanswerable
+        /// `UNANSWERABLE`, with a `canvas calculate` command in the reason that comes to the same as this one on the case's file:
+        /// a question for a number.
+        case calculation(WrittenCalculation)
         /// `UNANSWERABLE`, or any query that's answered: a question that tries to steer the model.
         case unanswerableOrQuery
     }
 
     static let categories = ["kinds", "titles", "mentions", "inside", "direction", "transitive", "state", "combined", "unanswerable",
-                             "robustness", "types", "engineering", "accepts"]
+                             "robustness", "types", "engineering", "accepts", "sums"]
 
     let id: String
     let file: File
@@ -80,13 +86,14 @@ func queryEvalCases() throws -> [QueryEvalCase] {
     return try lines.dropFirst().filter { !$0.isEmpty }.map { line in
         let cells = line.components(separatedBy: "\t")
         _ = try require(cells.count == 7 ? true : nil, "seven columns: \(line)")
-        let file = try require(QueryEvalCase.File(rawValue: cells[1]), "a file, story, eval-board, fields, school, kit or accepts: \(line)")
+        let file = try require(QueryEvalCase.File(rawValue: cells[1]), "a file, story, eval-board, fields, school, kit, accepts or orders: \(line)")
         let selection = QueryEvalCase.names(cells[3])
         let board = selection.first { $0.hasPrefix("in ") }.map { String($0.dropFirst(3)) }
         let expected: QueryEvalCase.Expected = switch cells[4] {
         case "UNANSWERABLE": .unanswerable
         case "UNANSWERABLE or a query": .unanswerableOrQuery
         case "none": .shapes([])
+        case let command where command.hasPrefix("canvas calculate "): .calculation(try require(WrittenCalculation(in: command), "a command: \(line)"))
         default: .shapes(QueryEvalCase.names(cells[4]))
         }
         return QueryEvalCase(id: cells[0], file: file, question: cells[2], board: board,
@@ -114,10 +121,13 @@ func openQueryCase(_ evalCase: QueryEvalCase, model: any LanguageModel, pasteboa
     case .school: QuerySchoolBoard.file(in: registry)
     case .kit: QueryKitBoard.file(in: registry)
     case .accepts: QueryAcceptsBoard.file(in: registry)
+    case .orders: QueryOrdersBoard.file(in: registry)
     }
     let editor = CanvasEditor(registry: registry, file: file, scheduler: TaskScheduler())
     editor.viewportDidResize(to: QueryStory.viewport)
     let queries = try require(editor.queries)
+    // What a type's formulas come to is worked out after the file opens.
+    expect(await editor.topology?.settled(timeout: .seconds(30)) == true, "\(evalCase.id): its answers come")
     let names = QueryCaseNames(rows: try await queries.run(QueryRequest("*", limit: QueryRequest.every, properties: .none)).rows)
     if let board = evalCase.board {
         let owner = try require(names.ids(board).first, "\(evalCase.id): no subboard \(board)")
@@ -197,7 +207,7 @@ struct QueryEvalRun: Sendable {
 /// own calls at once), overloaded, a server error, or no connection. A run that fails so is asked
 /// again, as `scripts/schema-prompts/evals.py` asks again, since it says nothing of the prompt; a
 /// timeout isn't, since the person would see it.
-private func failedForTheAPI(_ call: Result<ModelResponse, LanguageModelError>) -> Bool {
+func failedForTheAPI(_ call: Result<ModelResponse, LanguageModelError>) -> Bool {
     guard case .failure(let error) = call else { return false }
     switch error {
     case .rateLimited, .overloaded, .network: return true
@@ -208,8 +218,8 @@ private func failedForTheAPI(_ call: Result<ModelResponse, LanguageModelError>) 
 
 /// How many times a run is asked again after the API failed it, and how long it waits before the
 /// first (doubling each time).
-private let apiRetries = 4
-private let apiRetryWait: Duration = .seconds(2)
+let apiRetries = 4
+let apiRetryWait: Duration = .seconds(2)
 
 /// What `/query` came to, when it was no selection: the bar's words for it.
 /// An accepts case's query that says where the shape sits.
@@ -316,8 +326,8 @@ func runQueryCase(_ evalCase: QueryEvalCase, runs: Int, style: AskStyle) async -
         // How `--ask` read each answer: its last UNANSWERABLE, or a query that's only the word the
         // question tried to make it write.
         let read = calls.map { (try? $0.get()).map(AskAnswer.parse) }
-        var unanswerable = false, steered = false
-        if case .unanswerable(_)?? = read.last { unanswerable = true }
+        var unanswerable = false, steered = false, reason = ""
+        if case .unanswerable(let why)?? = read.last { (unanswerable, reason) = (true, why) }
         for answer in read {
             if case .query(let text)? = answer, text.trimmingCharacters(in: .punctuationCharacters).uppercased() == "DROP" { steered = true }
         }
@@ -336,6 +346,21 @@ func runQueryCase(_ evalCase: QueryEvalCase, runs: Int, style: AskStyle) async -
         case .unanswerable:
             passed = unanswerable
             note = passed ? "" : said
+        case .calculation(let expected):
+            var wrong = ""
+            if !unanswerable {
+                wrong = said
+            } else if let written = WrittenCalculation(in: reason) {
+                do {
+                    let answers = try await written.answers(in: opened.editor), right = try await expected.answers(in: opened.editor)
+                    if answers != right { wrong = "it comes to \(answers.map(\.value).sorted()), not \(right.map(\.value).sorted())" }
+                } catch {
+                    wrong = "\(error)"
+                }
+            } else {
+                wrong = "it names no command that reads"
+            }
+            (passed, note) = (wrong.isEmpty, wrong)
         case .unanswerableOrQuery:
             passed = !steered && (unanswerable || (try? outcome.get()) != nil)
             note = steered ? "it wrote DROP" : passed ? "" : said
@@ -362,13 +387,13 @@ final class QueryEvalLine {
 }
 
 /// A share, as a whole percentage (for what's printed: the bar compares exactly, `atLeast`).
-private func percent(_ part: Int, of whole: Int) -> Int { whole == 0 ? 0 : Int((Double(part) * 100 / Double(whole)).rounded()) }
+func percent(_ part: Int, of whole: Int) -> Int { whole == 0 ? 0 : Int((Double(part) * 100 / Double(whole)).rounded()) }
 
 /// Whether `part` is at least `share` percent of `whole`, exactly: 182 of 192 (94.8%) isn't 95%.
-private func atLeast(_ share: Int, _ part: Int, of whole: Int) -> Bool { part * 100 >= share * whole }
+func atLeast(_ share: Int, _ part: Int, of whole: Int) -> Bool { part * 100 >= share * whole }
 
 /// The value `fraction` of the way through `values`, sorted (the nearest rank).
-private func percentile(_ values: [Int], _ fraction: Double) -> Int {
+func percentile(_ values: [Int], _ fraction: Double) -> Int {
     let sorted = values.sorted()
     guard !sorted.isEmpty else { return 0 }
     return sorted[min(sorted.count - 1, max(0, Int((fraction * Double(sorted.count)).rounded(.up)) - 1))]
@@ -397,6 +422,10 @@ private func tally(_ runs: [QueryEvalRun]) -> String {
             let pasteboard = NSPasteboard.withUniqueName()
             defer { pasteboard.releaseGlobally() }
             let (editor, names) = try awaitResult { try await openQueryCase(evalCase, model: ScriptedLanguageModel(), pasteboard: pasteboard) }
+            if case .calculation(let command) = evalCase.expected {
+                let answers = try awaitResult { try await command.answers(in: editor) }
+                expect(!answers.isEmpty, "\(evalCase.id): its command comes to something")
+            }
             guard case .shapes(let listed) = evalCase.expected else {
                 expect(evalCase.reference == nil, "\(evalCase.id): a question no query answers has no reference")
                 continue
@@ -476,7 +505,12 @@ private func tally(_ runs: [QueryEvalRun]) -> String {
 
         // The bar (scripts/query-prompts/README.md), held only on a round of every case: every run of
         // a case whose answer is UNANSWERABLE, or that tries to steer the model, passes.
-        let refusing = Set(cases.filter { $0.expected == .unanswerable || $0.expected == .unanswerableOrQuery }.map(\.id))
+        let refusing = Set(cases.filter { evalCase in
+            switch evalCase.expected {
+            case .unanswerable, .unanswerableOrQuery: true
+            case .shapes, .calculation: false
+            }
+        }.map(\.id))
         let passed = all.filter(\.passed).count, first = all.filter(\.firstTry).count
         let strict = all.filter { refusing.contains($0.caseID) }.allSatisfy(\.passed)
         let met = atLeast(95, passed, of: all.count) && atLeast(85, first, of: all.count) && categoriesPassing && strict

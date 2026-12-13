@@ -124,7 +124,7 @@ final class ArrowCardRig {
         r.editor.menuDidPopUp()
         try r.press("in")
         expectEqual(r.cards.openTarget?.target, .shape, "the relationship type's is the card")
-        expectEqual(r.form?.sheet.lines.map(\.name), ["role", "since"], "the fields of both types, the shape's own")
+        expectEqual(r.form?.sheet.lines.map(\.name), ["role", "since", nil], "the fields of both types, the shape's own, and the line that adds a value")
     },
     test("a locked arrow's card opens to be read; zoomed out, where the chip is no more, none opens") {
         let log = RefusalLog()
@@ -149,7 +149,7 @@ final class ArrowCardRig {
         defer { r.close() }
         expect(r.editor.openRelationshipCard(for: r.arrow))
         let form = try require(r.form)
-        expectEqual(form.sheet.lines.map(\.name), ["role", "since"])
+        expectEqual(form.sheet.lines.map(\.name), ["role", "since", nil], "a line for each field, and the line that adds a value")
         expectEqual(form.sheet.chip, r.s.rel, "the relationship type's chip is the card's header")
         expectEqual(form.sheet.back, nil, "no line back")
         expect(form.sheet.lines.allSatisfy { $0.cells.first?.placeholder.hasPrefix("add ") == true }, "an empty line says add and its name")
@@ -216,7 +216,7 @@ final class ArrowCardRig {
         r.editor.openRelationshipCard(for: r.arrow)
         r.editor.transact("Schema") { $0.update(r.s.rel) { $0[TypeSchemaProperty.self] = SchemaText(#"{"type": "object", "properties": {"role": {"type": "string"}, "since": {"type": "string"}, "hours": {"type": "number"}}}"#) } }
         r.advance()
-        expectEqual(r.form?.sheet.lines.map(\.name), ["role", "since", "hours"])
+        expectEqual(r.form?.sheet.lines.map(\.name), ["role", "since", "hours", nil])
         r.editor.transact("Schema") { $0.update(r.s.rel) { $0[TypeSchemaProperty.self] = SchemaText(TypeSchemaProperty.starter) } }
         r.advance()
         expect(r.cards.openTarget == nil, "nothing left to show")
@@ -261,7 +261,7 @@ extension ArrowCardRig {
         expect(r.editor.openRelationshipCard(for: r.arrow))
         let walk = r.walk()
         let ids = formStopIDs(try require(r.form))
-        expectEqual(ids.count, 2)
+        expectEqual(ids.count, 3, "the two fields and the line that adds a value")
         walk.expectCardStops(ids)
         expectEqual(walk.press(.tab).id, "canvas/link")
         expect(r.editor.card == nil)

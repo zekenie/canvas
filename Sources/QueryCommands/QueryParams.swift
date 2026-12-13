@@ -19,7 +19,7 @@ struct QueryParams: SchemaDefined {
         Property("count", \.count).description("Only how many match.")
         Property("brief", \.brief).description("Rows without their properties.")
         Property("fields", \.fields).keywords(["x-value-name": "attribute"])
-            .description("Only these attributes in each row, whole.")
+            .description("Only these attributes in each row, whole. `computed` alone: each row's id, title and what formulas came to.")
     }
 
     /// The longest question `--ask` takes, in characters.
@@ -57,15 +57,21 @@ struct QueryParams: SchemaDefined {
     }
 
     /// Which attributes each row lists: none (`--brief`), those `--fields` names, whole, or all.
-    var listing: QueryRequest.Properties {
-        brief ? .none : fields.isEmpty ? .all : .only(fields)
+    func listing(in vocabulary: QueryVocabulary) -> QueryRequest.Properties {
+        brief || memberOnly(in: vocabulary) != nil ? .none : fields.isEmpty ? .all : .only(fields)
+    }
+
+    /// The member of every row that says what formulas came to (`computed`, no attribute of a kind) when `--fields` asks for it alone:
+    /// rows then say their id, title and that. Nil otherwise.
+    func memberOnly(in vocabulary: QueryVocabulary) -> String? {
+        vocabulary.shownMember.flatMap { fields == [$0] ? $0 : nil }
     }
 
     /// Refuses a field no kind of the vocabulary's has as an attribute (`unknown_attribute`), the
     /// params' fault, with the attribute like it: a shape of a kind without one lists none, but one no
-    /// kind has is a mistake, which would list nothing anywhere.
+    /// kind has is a mistake, which would list nothing anywhere. The member of rows that says what formulas came to is allowed.
     func checkFields(against vocabulary: QueryVocabulary) throws(AutomationError) {
-        guard let unknown = fields.first(where: { !vocabulary.isAttribute($0) }) else { return }
+        guard let unknown = fields.first(where: { !vocabulary.isAttribute($0) && $0 != vocabulary.shownMember }) else { return }
         throw AutomationError("No kind has an attribute \(unknown) for --fields to list.", reason: QueryError.Reason.unknownAttribute.rawValue,
                               hint: vocabulary.attribute(like: unknown).map { "Did you mean \($0)?" }
                                   ?? "`\(RPC.commandName) query-vocabulary` lists each kind's attributes.",

@@ -3421,7 +3421,7 @@ p_rel_nochange,to_prompt,1,Feature,@Layer,,"A feature: a purpose, and is in a @L
       ""type"": ""string""
     },
     ""$title"": {
-      ""x-canvas-from"": ""purpose""
+      ""x-canvas-formula"": ""purpose""
     }
   }
 }","{
@@ -3491,6 +3491,29 @@ s_title_other_field,to_schema,1,,,,"a book: isbn, title, author, called by its t
   ""properties"": {}
 }",,"changed
 titlefrom:title",the first field is not the name; the words say which
+s_title_two_fields,to_schema,1,,,,"a car: make, model, year, mileage, called by its make and year",,"{
+  ""type"": ""object"",
+  ""properties"": {}
+}",,"changed
+titlefrom:make & ' ' & year
+lastkey:/properties=$title","two fields, joined with a space"
+s_title_to_two_fields,to_schema,1,Person,,,"a person: name, email, called by its name and email","a person: name, email, called by its name","{
+  ""type"": ""object"",
+  ""properties"": {
+    ""name"": {
+      ""type"": ""string""
+    },
+    ""email"": {
+      ""type"": ""string"",
+      ""format"": ""email""
+    },
+    ""$title"": {
+      ""x-canvas-formula"": ""name""
+    }
+  }
+}",,"changed
+titlefrom:name & ' ' & email
+onlydiff:/properties/$title","the words name another field too: the formula, and nothing else"
 s_title_removed,to_schema,1,Person,,,"a person: name, email","a person: name, email, called by its name","{
   ""type"": ""object"",
   ""properties"": {
@@ -3502,7 +3525,7 @@ s_title_removed,to_schema,1,Person,,,"a person: name, email","a person: name, em
       ""format"": ""email""
     },
     ""$title"": {
-      ""x-canvas-from"": ""name""
+      ""x-canvas-formula"": ""name""
     }
   }
 }",,"changed
@@ -3519,7 +3542,7 @@ s_title_stays,to_schema,1,Person,,,"a person: name, email, phone, called by its 
       ""format"": ""email""
     },
     ""$title"": {
-      ""x-canvas-from"": ""name""
+      ""x-canvas-formula"": ""name""
     }
   }
 }",,"changed
@@ -3537,7 +3560,7 @@ s_title_field_gone,to_schema,1,Person,,,a person: email,"a person: name, email, 
       ""format"": ""email""
     },
     ""$title"": {
-      ""x-canvas-from"": ""name""
+      ""x-canvas-formula"": ""name""
     }
   }
 }",,"changed
@@ -3565,12 +3588,45 @@ p_title_said,to_prompt,1,Person,,,"a person: name, email, called by its name",,"
       ""format"": ""email""
     },
     ""$title"": {
-      ""x-canvas-from"": ""name""
+      ""x-canvas-formula"": ""name""
     }
   }
 }","changed
 lacks:called by
 contains:email",the $title was taken out by hand: the words that said it go
+p_title_two_fields,to_prompt,1,Person,,,"a person: name, email, called by its name",,"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""name"": {
+      ""type"": ""string""
+    },
+    ""email"": {
+      ""type"": ""string"",
+      ""format"": ""email""
+    },
+    ""$title"": {
+      ""x-canvas-formula"": ""name & ' ' & email""
+    }
+  }
+}","{
+  ""type"": ""object"",
+  ""properties"": {
+    ""name"": {
+      ""type"": ""string""
+    },
+    ""email"": {
+      ""type"": ""string"",
+      ""format"": ""email""
+    },
+    ""$title"": {
+      ""x-canvas-formula"": ""name""
+    }
+  }
+}","changed
+contains:name
+lacks:x-canvas-formula
+lacks:$title
+lacks:&","another field in the formula: said in plain words, never the formula"
 p_title_silent,to_prompt,1,Person,,,"a person: name, email",,"{
   ""type"": ""object"",
   ""properties"": {
@@ -3582,7 +3638,7 @@ p_title_silent,to_prompt,1,Person,,,"a person: name, email",,"{
       ""format"": ""email""
     },
     ""$title"": {
-      ""x-canvas-from"": ""name""
+      ""x-canvas-formula"": ""name""
     }
   }
 }","{

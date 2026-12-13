@@ -28,10 +28,15 @@ public final class Rehearsal {
     /// a dry run of it says it: `dryRun`, and no id the file won't have, for a shape this script makes or one an earlier
     /// script made that this one restates, nor in a warning that would name such a shape by its id. A script refused leaves
     /// the copy as it was.
-    public func run(_ script: String) throws(DrawError) -> DrawResult {
-        var result = try draw(script: script, dryRun: false, reveal: false, program: program, in: copy)
+    public func run(_ script: String) throws(DrawError) -> DrawResult { try run(script, reveal: false) }
+
+    /// The same, `reveal` as `draw` is given it: what would be brought into view isn't said to be outside it.
+    func run(_ script: String, reveal: Bool) throws(DrawError) -> DrawResult {
+        var result = try draw(script: script, dryRun: false, reveal: reveal, program: program, in: copy)
         // The copy runs on a stopped scheduler, so what a check answers after a commit never comes: nothing to look at again.
         result.aftermath = nil
+        // Its formulas, or whatever else a file answers, are worked out on it as they are asked for.
+        result.reportLate(in: copy)
         for row in result.changes where row.did == .created {
             if let id = row.id { made.insert(id) }
         }

@@ -1,8 +1,12 @@
 import Adornments
 import Canvas
+import Colors
 import CoreGraphics
+import Formulas
 import Foundation
 import Mentions
+import Palette
+import Selection
 
 /// What a type's note shows where its rows go.
 public enum RowSpot: Equatable, Sendable {
@@ -21,6 +25,13 @@ public struct ShownRow: Equatable, Sendable {
     public enum Content: Equatable, Sendable {
         /// A type's note: the kind's words, the chip of the type it names, and whether `›` ends the row (`opensOnType`).
         case kind(label: String, chip: ShapeID?, hasMore: Bool)
+        /// A type's note, a field a formula fills: the formula, in the place its kind would stand. A draft is one left half written.
+        case formula(FormulaRowWords, isDraft: Bool)
+        /// A note that is one, a field a formula fills and nothing is typed in: what the formula came to.
+        case worked(Worked)
+        /// A formula left half written where nothing else shows: after a quiet `=` unless it has no name yet, which is a value written
+        /// so far as its words, and what is wrong in it, in characters.
+        case draft(String, equals: Bool, wrong: Range<Int>?)
         /// A fold's value: `4 fields`, or "" for `+N more`.
         case fold(String)
         // A note that is one:
@@ -37,6 +48,8 @@ public struct ShownRow: Equatable, Sendable {
 
     /// The row's field; nil for a fold and for a relation row.
     public var path: FieldPath?
+    /// What a formula fills in the row, and what is typed in it: the field's key; nil for a fold and for a relation row.
+    public var slot: String? { path?.field }
     /// The relation row this is; nil for a field and a fold.
     public var relation: RelationshipRowKey? = nil
     public var name: String
@@ -47,14 +60,50 @@ public struct ShownRow: Equatable, Sendable {
     public var tick: ShapeID?
     public var isFaint: Bool
     public var rect: CGRect, nameRect: CGRect, valueRect: CGRect
+    /// What the formula of the shape's type comes to, where what is typed stands over it: struck out after the value.
+    public var covered: String? = nil
+    /// The caret is in the value: its field is over it.
+    var isTypedIn = false
 
     /// The fold: a row that is neither a field's nor a relation's.
     var isFold: Bool { path == nil && relation == nil }
+
+    /// What a formula came to on a note, for the row that says it.
+    public var worked: Worked? {
+        if case .worked(let worked) = content { worked } else { nil }
+    }
+
+    /// A value of the shape's own that has no name yet, which nothing can read.
+    var isUnnamed: Bool { path?.field == "" }
 
     /// The pills a relation row shows.
     var pills: [ShownPill] {
         if case .related(let pills, _) = content { pills } else { [] }
     }
+}
+
+/// A row of a note while its value is typed in. It stays a row of what it was however often the value is emptied on the way: one whose
+/// value is the shape's own would go with the last character, and one over a formula would show the answer under the caret.
+struct TypedRow {
+    let shape: ShapeID
+    let key: String
+    /// The shape's own values as they stood when the typing began, in their order; empty for a value a type gives the name of.
+    let own: [OwnRow]
+
+    /// The rows of the shape's own values with this one among them, where it stood.
+    func kept(in rows: [OwnRow]) -> [OwnRow] {
+        guard let place = own.firstIndex(where: { $0.key == key }), !rows.contains(where: { $0.key == key }) else { return rows }
+        let before = Set(own[..<place].map(\.key))
+        var rows = rows
+        rows.insert(own[place], at: (rows.lastIndex { before.contains($0.key) } ?? -1) + 1)
+        return rows
+    }
+}
+
+/// A field of a type, by its key.
+struct OverKey: Hashable {
+    let type: ShapeID
+    let slot: String
 }
 
 /// Which row of a note: a field's, or a relation row's.
@@ -114,10 +163,12 @@ public struct ShownPill: Equatable, Sendable {
     public var destination: ShapeID? { isLive ? target : via }
 }
 
-/// Who a shape's rows are for: a type's note, whose own types are itself, or a note that is one.
+/// Who a shape's rows are for: a type's note, whose own types are itself, or a note that is one, and the values it has of its own
+/// besides what its types give: shapes with the same types and values by the same names share their rows.
 struct RowSubject: Hashable {
     var list: [ShapeID]
     var isType: Bool
+    var own: [OwnRow] = []
 }
 
 struct FieldRowTemplate {
@@ -137,6 +188,23 @@ struct FieldRowTemplate {
     /// The bar zoomed out: the name's columns, counted as every skeleton counts text (never laid out), so a bar
     /// does not depend on the letters.
     var barWidth: CGFloat
+    /// A formula fills the field: on every note of the type its answer shows where its value would.
+    var isWorked: Bool
+    /// A type's note: what its row says of the formula, worded for the type; nil for a field none fills, and for a note that is one.
+    var formula: FormulaRowWords?
+    /// The formula is one left half written, which works nothing out.
+    var isDraft: Bool
+    /// The type that gives the field its formula.
+    var giver: ShapeID
+
+    /// What a formula fills on a note, and what is typed under: the field's key.
+    var slot: String { resolved.field.name }
+
+    /// A value the shape has of its own, which no type gives.
+    var isOwn: Bool { resolved.isOwn }
+
+    /// A value with no name yet, which says so where its name goes.
+    var isUnnamed: Bool { slot.isEmpty }
 }
 
 struct FoldTemplate {
@@ -187,7 +255,8 @@ struct RowTemplate {
     var relationStart: Int?
     /// How wide the widest of the fields' kinds' words is ("Number"), where none is a pill: the names may take the rest of the
     /// row, so "amount_cents" isn't cut with room beside it; the same on a type's note and on a note that is one (one column
-    /// for both). Nil where a kind is a pill or there are relation rows: the names keep to their share.
+    /// for both). Nil where a kind is a pill, there are relation rows, the shape has values of its own or a formula gives one: the names
+    /// keep to their share.
     var valueColumn: CGFloat?
 
     init(items: [RowTemplateItem], nameColumn: CGFloat, usesNames: Bool, renames: Int, relationStart: Int? = nil, valueColumn: CGFloat? = nil) {
@@ -201,6 +270,19 @@ struct RowTemplate {
 
     /// Whether a dashed line runs between the fields and the relation rows: only with both.
     var hasRule: Bool { (relationStart ?? 0) > 0 }
+
+    /// Whether a formula fills any field: the notes of the types show its answers.
+    var isWorked: Bool { items.contains { if case .field(let field) = $0 { field.isWorked } else { false } } }
+
+    /// Whether any row says a formula: its lines depend on the width.
+    var hasFormulas: Bool { items.contains { if case .field(let field) = $0 { field.formula != nil } else { false } } }
+
+    /// The rows that say a formula, in row order.
+    var formulaWords: [FormulaRowWords] {
+        items.compactMap { item in
+            if case .field(let field) = item { field.formula } else { nil }
+        }
+    }
 }
 
 /// Keeps what a shape's rows are made of: a template for each distinct list of types, the room a shape's
@@ -216,7 +298,10 @@ public final class RowBook {
     /// The sync, found once: a type's note with rows asks it each frame it is drawn (the foot), and a lookup of a
     /// service by its type costs more than the ask.
     private let sync: TypeSync<TypeSchemaProperty>?
-    private var templates: [RowSubject: RowTemplate] = [:]
+    var templates: [RowSubject: RowTemplate] = [:]
+    /// How many of them are for shapes with values of their own, which a board may give as many names as it has shapes.
+    private var ownTemplates = 0
+    static let ownTemplateCapacity = 512
     /// The words of each kind that has them, found once (the registry never changes; `Registry.typeWords(of:)` makes an array
     /// of its contributions on each ask, and a layout asks for the words of every type's note).
     private let wordsOf: [ShapeKind: TypeWordsContribution]
@@ -234,11 +319,20 @@ public final class RowBook {
     public internal(set) var holders: [ShapeID: Set<ShapeID>] = [:]
     /// By pill: the notes whose rows read a far end through it. A commit that changes the pill lets go of their rows.
     public internal(set) var viaHolders: [ShapeID: Set<ShapeID>] = [:]
+    /// By shape: the types whose notes word a formula with that shape's title. A commit that changes the shape words them again.
+    var wordingHolders: [ShapeID: Set<ShapeID>] = [:]
+    /// Where each formula of a type's note is wrong, by what it says, kept until a slip lands or is mended (`answersDidLand`).
+    var slips: [SlipKey: SlipRange] = [:]
+    /// The shapes that say something of their own over the formula of a field of a type, for the fields whose rows say a formula: asked
+    /// of every answer once, then of the shapes whose answers moved (`answersDidLand`).
+    var overs: [OverKey: Set<ShapeID>] = [:]
     /// How often a type was renamed: a template that says a type's name is made again after one.
     var renames = 0
     #if DEBUG
     /// How many templates have been made (debug builds): one for each distinct list and isType, and again after a type changes.
     public private(set) var templatesMade = 0
+    /// How many are kept now.
+    public var templatesKept: Int { templates.count }
     /// How many shapes' rows have been built (`rows(of:)`): a drag builds none.
     public internal(set) var rowsShown = 0
     /// What `openCard` asked `FieldCards` to open (debug builds): one service type takes one registration, so
@@ -251,6 +345,8 @@ public final class RowBook {
     /// The row being picked in: its field is over its value, so the render draws no value there. Set and cleared by
     /// the rows view.
     public internal(set) var picking: (shape: ShapeID, row: RowIdentity)?
+    /// The row whose value is typed in. Set and cleared by the rows view, through `typing(_:of:)`.
+    private(set) var typed: TypedRow?
     /// Makes the list of notes a relation row of `shape` finds one in (`RelationPicker`, in the product); nil makes none,
     /// and a row then opens no list. The rows view hosts the list (`NotePicking`).
     public var makePicker: (@MainActor (_ shape: ShapeID, _ row: RelationshipRow) -> (any NotePicking)?)?
@@ -294,15 +390,54 @@ public final class RowBook {
             if !change.types.isEmpty { self?.typesChanged(change.types) }
         }
         relationships?.onChange { [weak self] change in self?.relationsChanged(change) }
+        // The dot before a color in a type's formula follows the file's colors, and takes its room on the line.
+        editor.colors?.onChange { [weak self] in
+            guard let self, let colored = self.editor?.fieldBook?.colorFormulaTypes(), !colored.isEmpty else { return }
+            letGoOfTemplates()
+            self.editor?.shapesDidChangeLayout(colored)
+            self.editor?.setNeedsDisplay()
+        }
         sync?.onSpotChange { [weak self] id in self?.spotChanged(id) }
     }
 
     // MARK: What a shape's rows are for
 
-    func subject(of record: AnyShapeRecord) -> RowSubject? {
+    /// `given` is what the shape's types give it, where the file as it was committed doesn't say (a transaction under way).
+    func subject(of record: AnyShapeRecord, given: Resolved? = nil) -> RowSubject? {
         if record[TypeSchemaProperty.self] != nil { return RowSubject(list: [record.id], isType: true) }
-        guard let links = record[IsAProperty.self], !links.isEmpty else { return nil }
-        return RowSubject(list: links.map(\.shape), isType: false)
+        let links = record[IsAProperty.self] ?? []
+        var own = editor?.fieldBook?.ownRows(of: record, given: given) ?? []
+        if let typed, typed.shape == record.id, !typed.own.isEmpty, (given ?? editor?.fieldBook?.fields(of: record))?.field(named: typed.key) == nil {
+            own = typed.kept(in: own)
+        }
+        guard !links.isEmpty || !own.isEmpty else { return nil }
+        return RowSubject(list: links.map(\.shape), isType: false, own: own)
+    }
+
+    /// The caret is in a row's value, or in none (nil). A value of the shape's own left with nothing in it is no row any more.
+    func typing(_ key: String?, of shape: ShapeID) {
+        guard key != nil || typed != nil else { return }
+        let was = typed, record = editor?.shape(inFile: shape)
+        typed = key.flatMap { key in
+            let own = record.flatMap { editor?.fieldBook?.ownRows(of: $0) } ?? []
+            return TypedRow(shape: shape, key: key, own: own.contains { $0.key == key } ? own : [])
+        }
+        for id in Set([was?.shape, typed?.shape].compactMap { $0 }) { shown[id] = nil }
+        // The answer struck out after the value stands clear of the field.
+        editor?.shapeSpotsDidChange()
+        editor?.setNeedsDisplay()
+        guard let was, !was.own.isEmpty, editor?.fieldWriter?.held(was.key, of: was.shape) == HeldValue() else { return }
+        editor?.shapesDidChangeLayout([was.shape])
+        rowsChanged()
+    }
+
+    /// What is being written on a shape opened, took more room or closed: a type's note gives the row of a formula the height of the field
+    /// it is written in.
+    func writingDidChange(on shape: ShapeID) {
+        guard let editor, let record = editor.shape(inFile: shape), record[TypeSchemaProperty.self] != nil, kinds.contains(record.kind) else { return }
+        templates[RowSubject(list: [shape], isType: true)] = nil
+        editor.shapesDidChangeLayout([shape])
+        rowsChanged()
     }
 
     func hasWords(_ record: AnyShapeRecord) -> Bool {
@@ -326,12 +461,21 @@ public final class RowBook {
         if let relationships, seenRelations != relationships.revision { dropTemplates(toRelations: relationships.revision) }
         if let kept = templates[subject], !kept.usesNames || kept.renames == renames { return kept }
         let made = makeTemplate(subject)
+        // The values shapes have of their own are as many as the names they are given: only so many are kept.
+        if !subject.own.isEmpty {
+            if ownTemplates >= Self.ownTemplateCapacity {
+                templates = templates.filter { $0.key.own.isEmpty }
+                ownTemplates = 0
+            }
+            ownTemplates += 1
+        }
         templates[subject] = made
         return made
     }
 
     private func dropTemplates(to revision: Int) {
         seenChain = revision
+        overs = [:]
         letGoOfTemplates()
     }
 
@@ -343,6 +487,9 @@ public final class RowBook {
     /// Every template goes, and the rows built from them with what is kept to compare them by.
     private func letGoOfTemplates() {
         templates = [:]
+        ownTemplates = 0
+        slips = [:]
+        wordingHolders = [:]
         letGoOfShown()
     }
 
@@ -361,19 +508,26 @@ public final class RowBook {
         guard let editor, let book = editor.fieldBook else { return RowTemplate(items: [], nameColumn: 0, usesNames: false, renames: renames) }
         let own = Set(subject.list)
         let resolved = book.fields(types: subject.list)
-        let list = RowList(resolved, own: own)
+        let ownValues = subject.own.map {
+            Resolved.Field(field: ChainField(name: $0.key, schema: $0.shape.schema), source: Resolved.Field.itself, introducedBy: Resolved.Field.itself)
+        }
+        let list = RowList(resolved, own: own, ownValues: ownValues)
+        // What a type says of its shapes' color is one row more, after the fields, whatever the fold hides.
+        let properties = subject.isType ? resolved.propertyFields(takingFormulas: editor.formulaTargetSlots) : []
         let dotRoom = TypesStyle.neededDotGap + TypesStyle.neededDotSize
         var items: [RowTemplateItem] = [], column: CGFloat = 0, usesNames = false
         // The widest of the kinds' words, while none is a pill: what a type's note shows as values, and the column a note that is
         // one keeps too, so a name is cut at the same place on both (its typed values cut at their ends where they run past).
-        var values: CGFloat? = 0
-        for item in list.items {
+        // None where the shape has values of its own, which no type's note says the kind of, or a formula gives one: an answer and
+        // `1 typed over` run longer than a kind's word.
+        var values: CGFloat? = subject.own.isEmpty && !resolved.fields.contains(where: \.saysFormula) ? 0 : nil
+        for item in list.items + properties.map(RowList.Item.field) {
             switch item {
             case .field(let field):
                 let kind = book.kind(of: field)
                 let inherited = subject.isType && !own.contains(field.introducedBy)
-                let name = FieldName.words(of: field.field)
-                let width = FieldLines.width(of: name, .name)
+                let name = field.field.name.isEmpty ? FieldWords.valueName : FieldName.words(of: field.field)
+                let width = FieldLines.width(of: name, field.field.name.isEmpty ? .needed : .name)
                 let memberCount: Int
                 if case .group = kind { memberCount = book.members(of: field).count } else { memberCount = 0 }
                 column = max(column, width + (subject.isType && field.field.isRequired ? dotRoom : 0))
@@ -382,11 +536,15 @@ public final class RowBook {
                     let chevron = kind.opensOnType ? FieldLines.width(of: "›", .kind) + TypesStyle.partGap : 0
                     values = kind.chip == nil ? max(widest, FieldLines.width(of: label, .kind) + chevron) : nil
                 }
+                let formula = subject.isType ? formulaWords(of: field, named: name, for: subject.list[0]) : nil
+                usesNames = usesNames || formula != nil
                 items.append(.field(FieldRowTemplate(resolved: field, path: FieldPath(field: field.field.name), name: name, kind: kind,
                                                      label: kind.typeLabel(memberCount: memberCount), chip: kind.chip,
                                                      opensOnType: kind.opensOnType, isNeeded: field.field.isRequired,
                                                      tick: inherited ? field.introducedBy : nil, isFaint: inherited, nameWidth: width,
-                                                     barWidth: CGFloat(SkeletonText.columns(of: name)) * TypesStyle.skeletonRowColumn)))
+                                                     barWidth: CGFloat(SkeletonText.columns(of: name)) * TypesStyle.skeletonRowColumn,
+                                                     isWorked: field.field.formula != nil, formula: formula?.words, isDraft: formula?.isDraft ?? false,
+                                                     giver: field.source)))
             case .fold(let fold):
                 let name: String
                 if fold.isMore {
@@ -407,15 +565,13 @@ public final class RowBook {
         // The relationship rows come after the fields, whatever the note's arrows are.
         let relationStart = items.count
         var relationsMade = 0
-        if let relationships, let types = editor.types {
-            var named: Set<String> = []
-            for row in relationships.rows(for: subject.list, isType: subject.isType) {
+        if let relationships, let types = editor.types, !subject.list.isEmpty {
+            // The later of two relationship types' rows of one name says whose it is.
+            for shown in RelationRowNames.of(relationships.rows(for: subject.list, isType: subject.isType), in: types.graph) {
+                let row = shown.row, name = shown.name
                 let derived: Bool
                 if case .typed = row.key.label { derived = false } else { derived = true }
-                var name = row.name(in: types.graph)
-                // The later of two relationship types' rows of one name says whose it is.
-                if !named.insert(name).inserted { name += " · " + (types.graph.names[row.key.type] ?? TypesStyle.untitledType) }
-                usesNames = usesNames || derived || name != row.name(in: types.graph)
+                usesNames = usesNames || derived || shown.isSuffixed
                 let inherited = subject.isType && row.source != subject.list[0]
                 let width = FieldLines.width(of: name, inherited ? .faint : .name)
                 let needed = subject.isType && row.rule.needed
@@ -429,6 +585,39 @@ public final class RowBook {
         }
         return RowTemplate(items: items, nameColumn: column, usesNames: usesNames, renames: renames, relationStart: relationsMade > 0 ? relationStart : nil,
                            valueColumn: relationsMade > 0 ? nil : values)
+    }
+
+    /// What a type's note says of the formula of one of its fields, worded as a person reads it for the type: the draft where one is
+    /// left half written, in the place of the formula. The shapes the formula names by title are filed with the type, so a change
+    /// to one words it again (`letGo`).
+    func formulaWords(of field: Resolved.Field, named name: String, for type: ShapeID) -> (words: FormulaRowWords, isDraft: Bool)? {
+        var writtenIn: CGFloat?
+        if let writing = editor?.formulaLight?.writing, writing.cell == FormulaCell(type, field.field.name, .formula) { writtenIn = writing.height }
+        guard field.saysFormula else { return writtenIn.map { (FormulaRowWords(name: name, text: "", writtenIn: $0), false) } }
+        if let draft = field.field.draft { return (FormulaRowWords(name: name, text: Self.oneLine(draft), writtenIn: writtenIn), true) }
+        guard let kept = field.field.formula else { return nil }
+        let worded = editor?.formulas?.worded(kept, for: FormulaNamesKey([type])) ?? kept
+        for shape in worded.names.values { wordingHolders[shape, default: []].insert(type) }
+        let text = Self.oneLine(worded.text), slot = field.field.name
+        // A formula that gives a color says which in each of its words.
+        let colors = slot == TypeColorDirective.key ? editor?.colors?.colorWords(in: text) ?? [] : []
+        return (FormulaRowWords(name: name, text: text, dots: colors.map { FormulaDot(offset: $0.offset, color: $0.swatch.solid.light) },
+                                typedOver: typedOver(type, slot), writtenIn: writtenIn), false)
+    }
+
+    /// How many shapes say something of their own where the type's formula of a field would answer.
+    private func typedOver(_ type: ShapeID, _ slot: String) -> Int {
+        guard let formulas = editor?.formulas else { return 0 }
+        let key = OverKey(type: type, slot: slot)
+        if let kept = overs[key] { return kept.count }
+        let found = formulas.shapes(over: type, slot)
+        overs[key] = found
+        return found.count
+    }
+
+    /// A formula on the one line its row gives it: a line break is a space.
+    static func oneLine(_ text: String) -> String {
+        text.contains(where: \.isNewline) ? String(text.map { $0.isNewline ? " " : $0 }) : text
     }
 
     /// `→` the type is the row's from end, `←` its to end, `↔` both: a word that needs no translation.
@@ -512,10 +701,14 @@ public final class RowBook {
         guard let subject = subject(of: record), kinds.contains(record.kind) else { return nil }
         let template = template(subject)
         let count: Int
+        // Only the rows a type's note shows say a formula.
+        var formulas: [FormulaRowWords] = []
         if subject.isType {
             switch spot(of: record, template: template, observing: false) {
             case nil: return nil
-            case .rows?: count = template.items.count + (footFailure(of: record.id) == nil ? 0 : 1)
+            case .rows?:
+                count = template.items.count + (footFailure(of: record.id) == nil ? 0 : 1)
+                formulas = template.formulaWords
             case .reading?: count = TypesStyle.spotBarShares.count
             case .noFields?, .failed?: count = 1
             }
@@ -523,20 +716,21 @@ public final class RowBook {
             guard !template.items.isEmpty else { return nil }
             count = template.items.count
         }
-        return extent(rows: count, hasLead: edited || hasWords(record), wordsLine: edited, hasRule: template.hasRule)
+        return extent(rows: count, hasLead: edited || hasWords(record), wordsLine: edited, hasRule: template.hasRule, formulas: formulas)
     }
 
     /// `count` rows with their lead or not, and the dashed line when fields and relation rows both are there; `wordsLine`
-    /// while the shape is edited.
-    private func extent(rows count: Int, hasLead: Bool, wordsLine: Bool = false, hasRule: Bool = false) -> RowsExtent {
+    /// while the shape is edited; `formulas` the rows that say one, which take the lines their words need.
+    private func extent(rows count: Int, hasLead: Bool, wordsLine: Bool = false, hasRule: Bool = false, formulas: [FormulaRowWords] = []) -> RowsExtent {
         RowsExtent(height: (hasLead ? TypesStyle.rowsLead : 0) + CGFloat(count) * TypesStyle.rowHeight + (hasRule ? TypesStyle.relationRuleHeight : 0),
-                   wordsLine: wordsLine)
+                   wordsLine: wordsLine, formulas: formulas)
     }
 
     /// The provider of `TypeRows.extent`, cheapest test first: a board first shown asks it of every note,
     /// and a note in full asks it every frame. A relationship type has no rows: it is a pill (`TypeRows.pill`).
     static func provide(_ record: AnyShapeRecord, _ reading: LayoutReading) -> RowsExtent? {
-        guard record[TypeSchemaProperty.self] != nil || !(record[IsAProperty.self] ?? []).isEmpty else { return nil }
+        guard record[TypeSchemaProperty.self] != nil || !(record[IsAProperty.self] ?? []).isEmpty || record[FieldValuesProperty.self] != nil
+                || record[FormulasProperty.self] != nil || reading.service(RowBook.self)?.typed?.shape == record.id else { return nil }
         guard record[RelationshipProperty.self] != true || record[TypeSchemaProperty.self] == nil else { return nil }
         guard let book = reading.service(RowBook.self), book.kinds.contains(record.kind) else { return nil }
         return reading.isCommitted ? book.extent(of: record) : book.extent(of: record, reading: reading)
@@ -546,19 +740,28 @@ public final class RowBook {
     /// together): resolved over the shapes as the transaction leaves them, since what is kept is of the file
     /// before. No template is built and no text measured.
     private func extent(of record: AnyShapeRecord, reading: LayoutReading) -> RowsExtent? {
-        guard let subject = subject(of: record), let book = editor?.fieldBook else { return nil }
-        let resolved = Chain.resolve(types: subject.list, in: ReadingTypes(book: book, reading: reading, record: record))
-        let fields = RowList.count(of: resolved, own: Set(subject.list))
+        guard let book = editor?.fieldBook else { return nil }
+        let types = record[TypeSchemaProperty.self] == nil ? record[IsAProperty.self]?.map(\.shape) ?? [] : [record.id]
+        let resolved = Chain.resolve(types: types, in: ReadingTypes(book: book, reading: reading, record: record))
+        guard let subject = subject(of: record, given: resolved) else { return nil }
+        let properties = subject.isType ? resolved.propertyFields(takingFormulas: editor?.formulaTargetSlots ?? []) : []
+        let fields = RowList.count(of: resolved, own: Set(subject.list), ownValues: subject.own.count) + properties.count
         let relations = relationCount(of: subject, reading: reading)
         let count = fields + relations
         let hasWords = hasWords(record)
         // A type's foot is the sync's, which knows the shape by its id whatever the transaction did to it.
         if count > 0 {
             return extent(rows: count + (subject.isType && footFailure(of: record.id) != nil ? 1 : 0), hasLead: hasWords || isEdited(record),
-                          wordsLine: isEdited(record), hasRule: fields > 0 && relations > 0)
+                          wordsLine: isEdited(record), hasRule: fields > 0 && relations > 0,
+                          formulas: subject.isType ? formulaWords(in: resolved, own: Set(subject.list), for: subject.list[0], properties: properties) : [])
         }
         // A type with no fields: as its status idle and not waiting says, blank with no words, else one row.
         return subject.isType && hasWords ? extent(rows: 1, hasLead: true, wordsLine: isEdited(record)) : nil
+    }
+
+    /// The rows of a type whose fields are resolved over a transaction that say a formula, as they are worded for it now.
+    private func formulaWords(in resolved: Resolved, own: Set<ShapeID>, for type: ShapeID, properties: [Resolved.Field]) -> [FormulaRowWords] {
+        (RowList.formulaFields(of: resolved, own: own) + properties).compactMap { formulaWords(of: $0, named: FieldName.words(of: $0.field), for: type)?.words }
     }
 
     /// How many relation rows the subject gets from the ends the reading has, none of its arrows: the graph the
@@ -566,7 +769,7 @@ public final class RowBook {
     /// the notes of its types together sizes the notes without the new rows, and the announcement after the commit
     /// lays them out).
     private func relationCount(of subject: RowSubject, reading: LayoutReading) -> Int {
-        guard let relationships else { return 0 }
+        guard let relationships, !subject.list.isEmpty else { return 0 }
         let graph = relationships.graph(in: reading)
         guard !graph.ends.rows.isEmpty else { return 0 }
         return graph.rows(for: subject.list, isType: subject.isType).count
@@ -604,7 +807,9 @@ public final class RowBook {
             let rect = geometry.rect(row), name = geometry.nameRect(row), value = geometry.valueRect(row)
             switch item {
             case .field(let field):
-                return ShownRow(path: field.path, name: field.name, content: .kind(label: field.label, chip: field.chip, hasMore: field.opensOnType),
+                let content: ShownRow.Content = field.formula.map { .formula($0, isDraft: field.isDraft) }
+                    ?? .kind(label: field.label, chip: field.chip, hasMore: field.opensOnType)
+                return ShownRow(path: field.path, name: field.name, content: content,
                                 isNeeded: field.isNeeded, tick: field.tick, isFaint: field.isFaint, rect: rect, nameRect: name, valueRect: value)
             case .fold(let fold):
                 return ShownRow(path: nil, name: fold.name, content: .fold(fold.value), isNeeded: false, tick: fold.sources.count == 1 ? fold.sources[0] : nil,
@@ -634,6 +839,7 @@ public final class RowBook {
             rowsChanged()
         } else {
             renames += 1
+            slips = [:]
             editor.setNeedsDisplay()
         }
     }
@@ -700,9 +906,12 @@ extension RowBook: EditorService {
             dropEverything()
             return
         }
+        let touched = changes.added.union(changes.removed).union(changes.changed.subtracting(changes.moved)).union(changes.elsewhere)
         if !shown.isEmpty {
-            for id in changes.added.union(changes.removed).union(changes.changed.subtracting(changes.moved)).union(changes.elsewhere) { shown[id] = nil }
+            for id in touched { shown[id] = nil }
         }
+        rewordFormulas(namingAny: touched)
+        letGoOfCounts(of: changes.removed.union(changes.elsewhere))
         // A pill is laid out with the name of the note it stands for, and nothing tells the notes that show it when that
         // is renamed (or when the note goes or comes back): compare what the commit changed with the names the pills
         // were laid out with. A commit that changed no note a pill names costs a dictionary miss for each shape.
@@ -721,6 +930,17 @@ extension RowBook: EditorService {
                 for holder in holders[id] ?? [] { shown[holder] = nil }
             }
         }
+    }
+
+    /// A shape a type's formula names by its title was renamed, came or went: the types' notes that say it word it again, and are laid
+    /// out again, since a name is as long as it is.
+    private func rewordFormulas(namingAny shapes: Set<ShapeID>) {
+        guard !wordingHolders.isEmpty, let editor else { return }
+        var types: Set<ShapeID> = []
+        for id in shapes { types.formUnion(wordingHolders[id] ?? []) }
+        guard !types.isEmpty else { return }
+        renames += 1
+        editor.shapesDidChangeLayout(types)
     }
 
     /// The name a pill for this note shows now: what Mentions calls it while it is live, else nothing.
@@ -743,6 +963,7 @@ extension RowBook: EditorService {
 
     private func dropEverything() {
         templates = [:]
+        overs = [:]
         letGoOfShown()
         feet = [:]
         seenChain = editor?.types?.chainRevision ?? 0

@@ -1,0 +1,781 @@
+round	case	model	run	first_try	asked_again	pass	formula	second_formula	ms	input_tokens	output_tokens
+r1	o01	claude-haiku-5-5	1	1	0	1	avg(orders.total)		1238	3440	146
+r1	o01	claude-haiku-5-5	2	1	0	1	avg(orders.total)		678	3440	62
+r1	o01	claude-haiku-5-5	3	1	0	1	avg(orders.total)		738	3440	92
+r1	o02	claude-haiku-5-5	1	1	0	1	count(orders)		948	3438	64
+r1	o02	claude-haiku-5-5	2	1	0	1	count(orders)		753	3438	52
+r1	o02	claude-haiku-5-5	3	1	0	1	count(orders)		687	3438	66
+r1	o03	claude-haiku-5-5	1	1	0	1	sum(orders[not paid].total)		1256	3450	129
+r1	o03	claude-haiku-5-5	2	1	0	1	sum(orders[not paid].total)		801	3450	94
+r1	o03	claude-haiku-5-5	3	1	0	1	sum(orders[not paid].total)		1066	3450	138
+r1	o04	claude-haiku-5-5	1	1	0	1	max(orders.total)		1182	3437	94
+r1	o04	claude-haiku-5-5	2	1	0	1	max(orders.total)		1049	3437	102
+r1	o04	claude-haiku-5-5	3	1	0	1	max(orders.total)		1107	3437	103
+r1	o05	claude-haiku-5-5	1	1	0	1	max(orders.placed)		1178	3440	151
+r1	o05	claude-haiku-5-5	2	1	0	1	max(orders.placed)		988	3440	121
+r1	o05	claude-haiku-5-5	3	1	0	1	max(orders.placed)		1058	3440	144
+r1	o06	claude-haiku-5-5	1	1	0	1	if(count(orders[placed >= today - 30]) > 0, 'active', 'lapsed')		1387	3463	196
+r1	o06	claude-haiku-5-5	2	1	0	1	if(count(orders[placed >= today - 30]) > 0, 'active', 'lapsed')		1261	3463	193
+r1	o06	claude-haiku-5-5	3	1	0	1	if(count(orders[placed >= today - 30]) > 0, 'active', 'lapsed')		1661	3463	242
+r1	o07	claude-haiku-5-5	1	1	0	1	count(orders[paid]) / count(orders)		1409	3443	239
+r1	o07	claude-haiku-5-5	2	1	0	1	count(orders[paid]) / count(orders)		1348	3443	240
+r1	o07	claude-haiku-5-5	3	1	0	1	count(orders[paid]) / count(orders)		1351	3443	175
+r1	o08	claude-haiku-5-5	1	1	0	1	avg(orders.total) > 50		999	3450	140
+r1	o08	claude-haiku-5-5	2	1	0	1	avg(orders.total) > 50		1229	3450	175
+r1	o08	claude-haiku-5-5	3	1	0	1	avg(orders.total) > 50		1127	3450	126
+r1	o09	claude-haiku-5-5	1	1	0	1	not paid and today - placed > 14		1059	3445	159
+r1	o09	claude-haiku-5-5	2	1	0	1	not paid and today - placed > 14		1485	3445	235
+r1	o09	claude-haiku-5-5	3	1	0	1	not paid and today - placed > 14		1639	3445	284
+r1	o10	claude-haiku-5-5	1	1	0	1	name & ' (' & region & ')'		1192	3446	164
+r1	o10	claude-haiku-5-5	2	1	0	1	name & ' (' & region & ')'		1200	3446	156
+r1	o10	claude-haiku-5-5	3	1	0	1	name & ' (' & region & ')'		1002	3446	116
+r1	o11	claude-haiku-5-5	1	1	0	1	join(placed by.name, ', ')		1689	3436	237
+r1	o11	claude-haiku-5-5	2	1	0	1	first(placed by.name)		2145	3436	329
+r1	o11	claude-haiku-5-5	3	1	0	1	join(placed by.name, ', ')		2131	3436	333
+r1	o12	claude-haiku-5-5	1	1	0	1	sum(orders[paid].total) / sum(orders.total) * 100		857	3445	122
+r1	o12	claude-haiku-5-5	2	1	0	1	sum(orders[paid].total) / sum(orders.total) * 100		816	3445	115
+r1	o12	claude-haiku-5-5	3	1	0	1	sum(orders[paid].total) / sum(orders.total) * 100		967	3445	121
+r1	o13	claude-haiku-5-5	1	1	0	1	today - max(orders.placed)		1451	3440	218
+r1	o13	claude-haiku-5-5	2	1	0	1	today - max(orders.placed)		1397	3440	199
+r1	o13	claude-haiku-5-5	3	1	0	1	today - max(orders.placed)		2195	3440	336
+r1	o14	claude-haiku-5-5	1	1	0	1	sum(orders[year(placed) = year(today) and month(placed) = month(today)].total)		1655	3440	301
+r1	o14	claude-haiku-5-5	2	1	0	1	sum(orders[month(placed) = month(today) and year(placed) = year(today)].total)		2064	3440	361
+r1	o14	claude-haiku-5-5	3	1	0	1	sum(orders[month(placed) = month(today) and year(placed) = year(today)].total)		2028	3440	376
+r1	o15	claude-haiku-5-5	1	1	0	1	sum(orders.total) / sum({:is-a("Order")}.total)		1943	3448	389
+r1	o15	claude-haiku-5-5	2	1	0	1	sum(orders.total) / sum({:is-a("Order")}.total)		2399	3448	424
+r1	o15	claude-haiku-5-5	3	1	0	1	sum(orders.total) / sum({:is-a("Order")}.total)		1518	3448	278
+r1	o16	claude-haiku-5-5	1	1	0	1	count({:is-a("Customer"):not(:scope)}[region = me.region])		1876	3438	369
+r1	o16	claude-haiku-5-5	2	1	0	1	count({:is-a("Customer"):not(:scope)}[region = me.region])		1302	3438	239
+r1	o16	claude-haiku-5-5	3	1	0	1	count({:is-a("Customer"):not(:scope)}[region = me.region])		1792	3438	325
+r1	o17	claude-haiku-5-5	1	1	0	1	min(orders[not paid].placed) + 14		1921	3456	302
+r1	o17	claude-haiku-5-5	2	1	0	1	min(orders[not paid].placed) + 14		1604	3456	244
+r1	o17	claude-haiku-5-5	3	1	0	1	min(orders[not paid].placed) + 14		1740	3456	336
+r1	o18	claude-haiku-5-5	1	1	0	1	total > avg(placed by.orders[title != me.title].total)		3602	3439	701
+r1	o18	claude-haiku-5-5	2	1	0	1	total > avg(placed by.orders.total)		1983	3439	322
+r1	o18	claude-haiku-5-5	3	1	0	1	total > avg(placed by.orders.total)		2910	3439	499
+r1	o19	claude-haiku-5-5	1	1	0	1	sum(orders[not paid and placed < today - 10].total) * 0.05		1742	3454	319
+r1	o19	claude-haiku-5-5	2	1	0	1	sum(orders[not paid and placed < today - 10].total) * 0.05		2026	3454	383
+r1	o19	claude-haiku-5-5	3	1	0	1	sum(orders[not paid and placed < today - 10].total) * 0.05		1868	3454	361
+r1	o20	claude-haiku-5-5	1	1	0	1	max(orders.placed) - min(orders.placed)		1493	3443	208
+r1	o20	claude-haiku-5-5	2	1	0	1	max(orders.placed) - min(orders.placed)		1426	3443	193
+r1	o20	claude-haiku-5-5	3	1	0	1	max(orders.placed) - min(orders.placed)		1670	3443	186
+r1	o21	claude-haiku-5-5	1	1	0	1	any(orders.(total > 100))		1403	3446	238
+r1	o21	claude-haiku-5-5	2	1	0	1	any(orders.(total > 100))		2090	3446	305
+r1	o21	claude-haiku-5-5	3	1	0	1	count(orders[total > 100]) > 0		1439	3446	196
+r1	o22	claude-haiku-5-5	1	1	0	1	if(paid, 'green', if(today - placed > 10, 'orange'))		1234	3457	209
+r1	o22	claude-haiku-5-5	2	1	0	1	if(paid, 'green', if(today - placed > 10, 'orange'))		1670	3457	248
+r1	o22	claude-haiku-5-5	3	1	0	1	if(paid, 'green', if(today - placed > 10, 'orange', blank))		1224	3457	204
+r1	o23	claude-haiku-5-5	1	1	0	1	count({:is-a("Customer")}[count(orders[not paid]) > 0])		2220	3438	343
+r1	o23	claude-haiku-5-5	2	1	0	1	count({:is-a("Customer")}[count(orders[not paid]) > 0])		1657	3438	323
+r1	o23	claude-haiku-5-5	3	1	0	1	count({:is-a("Customer")}[count(orders[not paid]) > 0])		1336	3438	228
+r1	s01	claude-haiku-5-5	1	1	0	1	sum(inside.points)		1054	3408	147
+r1	s01	claude-haiku-5-5	2	1	0	1	sum(inside.points)		1058	3408	110
+r1	s01	claude-haiku-5-5	3	1	0	1	sum(inside.points)		956	3408	124
+r1	s02	claude-haiku-5-5	1	1	0	1	count(inside[not done])		1676	3409	251
+r1	s02	claude-haiku-5-5	2	1	0	1	count(inside[not done])		1285	3409	184
+r1	s02	claude-haiku-5-5	3	1	0	1	count(inside[not done])		1455	3409	217
+r1	s03	claude-haiku-5-5	1	1	0	1	due < today and not done		488	3422	8
+r1	s03	claude-haiku-5-5	2	1	0	1	due < today and not done		513	3422	8
+r1	s03	claude-haiku-5-5	3	1	0	1	due < today and not done		547	3422	8
+r1	s04	claude-haiku-5-5	1	1	0	1	sum(inside[not done].points) > 10		1995	3420	302
+r1	s04	claude-haiku-5-5	2	1	0	1	sum(inside[not done].points) > 10		1603	3420	231
+r1	s04	claude-haiku-5-5	3	1	0	1	sum(inside[not done].points) > 10		1411	3420	214
+r1	s05	claude-haiku-5-5	1	1	0	1	sum(inside[not done].points)		1679	3409	239
+r1	s05	claude-haiku-5-5	2	1	0	1	sum(inside[not done].points)		1810	3409	235
+r1	s05	claude-haiku-5-5	3	1	0	1	sum(inside[not done].points)		1969	3409	328
+r1	s06	claude-haiku-5-5	1	1	0	1	min(inside[not done].due)		2033	3416	318
+r1	s06	claude-haiku-5-5	2	1	0	1	min(inside[not done].due)		1631	3416	240
+r1	s06	claude-haiku-5-5	3	1	0	1	min(inside[not done].due)		1370	3416	192
+r1	s07	claude-haiku-5-5	1	1	0	1	max({:is-a("Bug"):inside(:scope)}.severity)		1903	3413	325
+r1	s07	claude-haiku-5-5	2	1	0	1	max({:is-a("Bug"):inside(:scope)}.severity)		1467	3413	261
+r1	s07	claude-haiku-5-5	3	1	0	1	max({:is-a("Bug"):inside(:scope)}.severity)		1652	3413	268
+r1	s08	claude-haiku-5-5	1	1	0	1	count({:is-a("Bug"):inside(:scope)})		1471	3412	237
+r1	s08	claude-haiku-5-5	2	1	0	1	count({:is-a("Bug"):inside(:scope)})		1183	3412	201
+r1	s08	claude-haiku-5-5	3	1	0	1	count({:is-a("Bug"):inside(:scope)})		1216	3412	202
+r1	s09	claude-haiku-5-5	1	1	0	1	due - today		700	3421	81
+r1	s09	claude-haiku-5-5	2	1	0	1	due - today		841	3421	103
+r1	s09	claude-haiku-5-5	3	1	0	1	due - today		947	3421	87
+r1	s10	claude-haiku-5-5	1	1	0	1	capacity - sum(inside.points)		813	3417	76
+r1	s10	claude-haiku-5-5	2	1	0	1	capacity - sum(inside.points)		777	3417	77
+r1	s10	claude-haiku-5-5	3	1	0	1	capacity - sum(inside.points)		1140	3417	133
+r1	s11	claude-haiku-5-5	1	1	0	1	sum(inside.points) > capacity		1334	3413	185
+r1	s11	claude-haiku-5-5	2	1	0	1	sum(inside.points) > capacity		1245	3413	188
+r1	s11	claude-haiku-5-5	3	1	0	1	sum(inside.points) > capacity		1624	3413	231
+r1	s12	claude-haiku-5-5	1	1	0	1	sum(inside[done].points) / sum(inside.points) * 100		1405	3407	197
+r1	s12	claude-haiku-5-5	2	1	0	1	sum(inside[done].points) / sum(inside.points) * 100		1699	3407	207
+r1	s12	claude-haiku-5-5	3	1	0	1	sum(inside[done].points) / sum(inside.points) * 100		1637	3407	222
+r1	s13	claude-haiku-5-5	1	1	0	1	first(sort(inside[not done and due != blank], due)).title		3117	3415	598
+r1	s13	claude-haiku-5-5	2	1	0	1	first(sort(inside[not done and due != blank], due)).title		3385	3415	603
+r1	s13	claude-haiku-5-5	3	1	0	1	first(sort(inside[not done], due)).title		3955	3415	779
+r1	s14	claude-haiku-5-5	1	1	0	1	count({:is-a("Task"):inside(:scope)})		1270	3412	210
+r1	s14	claude-haiku-5-5	2	1	0	1	count({:is-a("Task"):inside(:scope)})		1216	3412	196
+r1	s14	claude-haiku-5-5	3	1	0	1	count({:is-a("Task"):inside(:scope)})		1132	3412	186
+r1	s15	claude-haiku-5-5	1	1	0	1	count(inside[due < today and not done])		1983	3408	288
+r1	s15	claude-haiku-5-5	2	1	0	1	count(inside[due < today and not done])		1729	3408	263
+r1	s15	claude-haiku-5-5	3	1	0	1	count(inside[due < today and not done])		1684	3408	267
+r1	s16	claude-haiku-5-5	1	1	0	1	max(inside.due)		1437	3409	200
+r1	s16	claude-haiku-5-5	2	1	0	1	max(inside.due)		1204	3409	196
+r1	s16	claude-haiku-5-5	3	1	0	1	max(inside.due)		1245	3409	206
+r1	s17	claude-haiku-5-5	1	1	0	1	if(any(inside.(due < today and not done)), 'late', if(sum(inside.points) > capacity, 'at risk', 'on track'))		2164	3452	400
+r1	s17	claude-haiku-5-5	2	1	0	1	if(count(inside[due < today and not done]) > 0, 'late', if(sum(inside.points) > capacity, 'at risk', 'on track'))		2079	3452	387
+r1	s17	claude-haiku-5-5	3	1	0	1	if(count(inside[due < today and not done]) > 0, 'late', if(sum(inside.points) > capacity, 'at risk', 'on track'))		2093	3452	392
+r1	s18	claude-haiku-5-5	1	1	0	1	points / sum(parent.inside.points)		2733	3420	456
+r1	s18	claude-haiku-5-5	2	1	0	1	points / sum(parent.inside.points)		2387	3420	475
+r1	s18	claude-haiku-5-5	3	1	0	1	points / sum(parent.inside.points)		1941	3420	313
+r1	s19	claude-haiku-5-5	1	1	0	1	if(sum(inside.points) > capacity, 'red')		1429	3423	230
+r1	s19	claude-haiku-5-5	2	1	0	1	if(sum(inside.points) > capacity, 'red')		1533	3423	221
+r1	s19	claude-haiku-5-5	3	1	0	1	if(sum(inside.points) > capacity, 'red')		1231	3423	185
+r1	s20	claude-haiku-5-5	1	1	0	1	avg({:is-a("Task"):inside(:scope)}.points)		3056	3407	469
+r1	s20	claude-haiku-5-5	2	1	0	1	avg({:is-a("Task"):inside(:scope)}.points)		2203	3407	405
+r1	s20	claude-haiku-5-5	3	1	0	1	avg({:is-a("Task"):inside(:scope)}.points)		2084	3407	381
+r1	s21	claude-haiku-5-5	1	0	1	1	due = blank	count(inside[due = blank]) > 0	12168	6870	2400
+r1	s21	claude-haiku-5-5	2	0	1	1	due = blank	any(inside.(due = blank))	9849	6870	1853
+r1	s21	claude-haiku-5-5	3	1	0	1	any(inside.(due = blank))		4287	3411	881
+r1	s22	claude-haiku-5-5	1	1	0	1	all(inside.done)		1707	3406	271
+r1	s22	claude-haiku-5-5	2	1	0	1	all(inside.done)		1777	3406	270
+r1	s22	claude-haiku-5-5	3	1	0	1	all(inside.done)		1499	3406	267
+r1	s23	claude-haiku-5-5	1	1	0	1	max(parent.inside.due) - due		2867	3426	536
+r1	s23	claude-haiku-5-5	2	1	0	1	max(parent.inside.due) - due		2944	3426	523
+r1	s23	claude-haiku-5-5	3	1	0	1	max(parent.inside.due) - due		3664	3426	669
+r1	t01	claude-haiku-5-5	1	1	0	1	sum(incoming.cost)		858	3354	84
+r1	t01	claude-haiku-5-5	2	1	0	1	sum(incoming.cost)		1027	3354	135
+r1	t01	claude-haiku-5-5	3	1	0	1	sum(incoming.cost)		951	3354	107
+r1	t02	claude-haiku-5-5	1	1	0	1	sum(incoming.cost) * 0.25		1545	3317	244
+r1	t02	claude-haiku-5-5	2	1	0	1	sum(incoming.cost) * 0.25		1744	3317	292
+r1	t02	claude-haiku-5-5	3	1	0	1	sum(incoming.cost) * 0.25		1676	3317	257
+r1	t03	claude-haiku-5-5	1	1	0	1	count(incoming)		812	3356	85
+r1	t03	claude-haiku-5-5	2	1	0	1	count(incoming)		767	3356	82
+r1	t03	claude-haiku-5-5	3	1	0	1	count(incoming)		930	3356	107
+r1	t04	claude-haiku-5-5	1	1	0	1	last(sort(incoming[cost != blank], cost)).title		2774	3366	473
+r1	t04	claude-haiku-5-5	2	1	0	1	last(sort(incoming[cost != blank], cost)).title		1703	3366	282
+r1	t04	claude-haiku-5-5	3	1	0	1	last(sort(incoming[cost != blank], cost)).title		1735	3366	290
+r1	t05	claude-haiku-5-5	1	1	0	1	count(incoming) - count(incoming.cost)		1997	3368	360
+r1	t05	claude-haiku-5-5	2	1	0	1	count(incoming) - count(incoming.cost)		1728	3368	271
+r1	t05	claude-haiku-5-5	3	1	0	1	count(incoming) - count(incoming.cost)		1965	3368	367
+r1	t06	claude-haiku-5-5	1	1	0	1	{"Flights"}.cost + {"Hotel"}.cost		1685	3359	250
+r1	t06	claude-haiku-5-5	2	1	0	1	sum(incoming[title = 'Flights' or title = 'Hotel'].cost)		3978	3359	851
+r1	t06	claude-haiku-5-5	3	1	0	1	{"Flights"}.cost + {"Hotel"}.cost		1588	3359	319
+r1	t07	claude-haiku-5-5	1	1	0	1	cost / 4		978	3360	132
+r1	t07	claude-haiku-5-5	2	1	0	1	cost / 4		930	3360	101
+r1	t07	claude-haiku-5-5	3	1	0	1	cost / 4		1210	3360	137
+r1	t08	claude-haiku-5-5	1	1	0	1	{"Flights"}.cost / cost * 100		2832	3361	543
+r1	t08	claude-haiku-5-5	2	1	0	1	{"Flights"}.cost / cost * 100		2546	3361	516
+r1	t08	claude-haiku-5-5	3	1	0	1	{"Flights"}.cost / cost * 100		2414	3361	367
+r1	t09	claude-haiku-5-5	1	1	0	1	max(cost - 2000, 0)		1371	3369	224
+r1	t09	claude-haiku-5-5	2	1	0	1	max(cost - 2000, 0)		1650	3369	262
+r1	t09	claude-haiku-5-5	3	1	0	1	if(cost > 2000, cost - 2000, 0)		1387	3369	207
+r1	t10	claude-haiku-5-5	1	1	0	1	sum(incoming.cost) * 1.1		1558	3366	257
+r1	t10	claude-haiku-5-5	2	1	0	1	sum(incoming.cost) * 1.1		1742	3366	312
+r1	t10	claude-haiku-5-5	3	1	0	1	sum(incoming.cost) * 1.1		1822	3366	304
+r1	t11	claude-haiku-5-5	1	1	0	1	avg(incoming.cost)		1379	3356	230
+r1	t11	claude-haiku-5-5	2	1	0	1	avg(incoming.cost)		1913	3356	315
+r1	t11	claude-haiku-5-5	3	1	0	1	avg(incoming.cost)		1441	3356	273
+r1	t12	claude-haiku-5-5	1	1	0	1	sum(incoming[title != 'Food'].cost)		1903	3350	351
+r1	t12	claude-haiku-5-5	2	1	0	1	sum(incoming[title != 'Food'].cost)		2110	3350	427
+r1	t12	claude-haiku-5-5	3	1	0	1	sum(incoming[title != 'Food'].cost)		2529	3350	501
+r1	p01	claude-haiku-5-5	1	1	0	1	max(after.ends, 0) + days		1290	3487	196
+r1	p01	claude-haiku-5-5	2	1	0	1	max(after.ends, 0) + days		1586	3487	248
+r1	p01	claude-haiku-5-5	3	1	0	1	max(after.ends, 0) + days		1559	3487	242
+r1	p02	claude-haiku-5-5	1	1	0	1	count(after)		1264	3489	168
+r1	p02	claude-haiku-5-5	2	1	0	1	count(after)		1206	3489	151
+r1	p02	claude-haiku-5-5	3	1	0	1	count(after)		1340	3489	181
+r1	p03	claude-haiku-5-5	1	1	0	1	count(before)		1232	3488	180
+r1	p03	claude-haiku-5-5	2	1	0	1	count(before)		1183	3488	183
+r1	p03	claude-haiku-5-5	3	1	0	1	count(before)		1212	3488	139
+r1	p04	claude-haiku-5-5	1	1	0	1	count(after) = 0		1665	3499	286
+r1	p04	claude-haiku-5-5	2	1	0	1	count(after) = 0		1638	3499	252
+r1	p04	claude-haiku-5-5	3	1	0	1	count(after) = 0		1828	3499	289
+r1	p05	claude-haiku-5-5	1	1	0	1	max(after.ends)		1843	3477	306
+r1	p05	claude-haiku-5-5	2	1	0	1	max(after.ends)		1919	3477	252
+r1	p05	claude-haiku-5-5	3	1	0	1	max(after.ends)		1390	3477	218
+r1	p06	claude-haiku-5-5	1	1	0	1	max(after.ends, 0)		3033	3494	461
+r1	p06	claude-haiku-5-5	2	1	0	1	max(after.ends, 0)		2178	3494	374
+r1	p06	claude-haiku-5-5	3	1	0	1	max(after.ends, 0)		2370	3494	393
+r1	p07	claude-haiku-5-5	1	1	0	1	last(sort(after[ends != blank], ends)).title		1935	3492	338
+r1	p07	claude-haiku-5-5	2	1	0	1	last(sort(after[ends != blank], ends)).title		1604	3492	297
+r1	p07	claude-haiku-5-5	3	1	0	1	last(sort(after[ends != blank], ends)).title		2313	3492	355
+r1	p08	claude-haiku-5-5	1	1	0	1	count(before) > 0		1536	3478	256
+r1	p08	claude-haiku-5-5	2	1	0	1	count(before) > 0		1935	3478	295
+r1	p08	claude-haiku-5-5	3	1	0	1	count(before) > 0		2667	3478	482
+r1	p09	claude-haiku-5-5	1	1	0	1	sum({:is-a("Step"):downstream-of(:scope, arrow)}.days)		4226	3493	964
+r1	p09	claude-haiku-5-5	2	1	0	1	sum({:is-a("Step"):downstream-of(:scope, arrow)}.days)		3624	3493	770
+r1	p09	claude-haiku-5-5	3	1	0	1	sum({:is-a("Step"):downstream-of(:scope, arrow)}.days)		2363	3493	490
+r1	p10	claude-haiku-5-5	1	1	0	1	days / sum({:is-a("Step")}.days)		2536	3491	459
+r1	p10	claude-haiku-5-5	2	1	0	1	days / sum({:is-a("Step")}.days)		3531	3491	645
+r1	p10	claude-haiku-5-5	3	1	0	1	days / sum({:is-a("Step")}.days)		2711	3491	540
+r1	p11	claude-haiku-5-5	1	1	0	1	count(before) = 0		2166	3468	343
+r1	p11	claude-haiku-5-5	2	1	0	1	count(before) = 0		1682	3468	258
+r1	p11	claude-haiku-5-5	3	1	0	1	count(before) = 0		1460	3468	205
+r1	p12	claude-haiku-5-5	1	1	0	1	date(2027, 1, 4) + ends		2149	3492	400
+r1	p12	claude-haiku-5-5	2	1	0	1	date(2027, 1, 4) + ends		2652	3492	453
+r1	p12	claude-haiku-5-5	3	1	0	1	date(2027, 1, 4) + ends		2593	3492	482
+r1	p13	claude-haiku-5-5	1	1	0	1	count(before)		1016	3481	135
+r1	p13	claude-haiku-5-5	2	1	0	1	count(before)		1664	3481	248
+r1	p13	claude-haiku-5-5	3	1	0	1	count(before)		1731	3481	230
+r1	p14	claude-haiku-5-5	1	1	0	1	sum({:is-a("Step"):upstream-of(:scope, arrow)}.days)		2593	3487	488
+r1	p14	claude-haiku-5-5	2	1	0	1	sum({:is-a("Step"):upstream-of(:scope, arrow)}.days)		2251	3487	449
+r1	p14	claude-haiku-5-5	3	0	0	0	sum({:is-a("Step"):downstream-of(:scope, arrow)}.days)		2255	3487	473
+r1	p15	claude-haiku-5-5	1	1	0	1	count({:is-a("Step"):upstream-of(:scope, arrow)})		2492	3482	537
+r1	p15	claude-haiku-5-5	2	0	0	0	count({:is-a("Step"):downstream-of(:scope, arrow)})		1638	3482	311
+r1	p15	claude-haiku-5-5	3	1	0	1	count({:is-a("Step"):upstream-of(:scope, arrow)})		2203	3482	445
+r1	p16	claude-haiku-5-5	1	1	0	1	count({:is-a("Step"):downstream-of(:scope, arrow)})		3444	3482	700
+r1	p16	claude-haiku-5-5	2	1	0	1	count({:is-a("Step"):downstream-of(:scope, arrow)})		2349	3482	483
+r1	p16	claude-haiku-5-5	3	1	0	1	count({:is-a("Step"):downstream-of(:scope, arrow)})		2939	3482	590
+r1	c01	claude-haiku-5-5	1	1	0	1	year(today) - year		962	3373	130
+r1	c01	claude-haiku-5-5	2	1	0	1	year(today) - year		1065	3373	127
+r1	c01	claude-haiku-5-5	3	1	0	1	year(today) - year		1031	3373	121
+r1	c02	claude-haiku-5-5	1	1	0	1	miles / (year(today) - year)		1592	3384	227
+r1	c02	claude-haiku-5-5	2	1	0	1	miles / (year(today) - year)		1705	3384	290
+r1	c02	claude-haiku-5-5	3	1	0	1	miles / (year(today) - year)		1840	3384	298
+r1	c03	claude-haiku-5-5	1	1	0	1	year(today) - year >= 25		1183	3389	128
+r1	c03	claude-haiku-5-5	2	1	0	1	year(today) - year >= 25		1489	3389	217
+r1	c03	claude-haiku-5-5	3	1	0	1	year(today) - year >= 25		1724	3389	244
+r1	c04	claude-haiku-5-5	1	1	0	1	make & ' ' & model		559	3374	10
+r1	c04	claude-haiku-5-5	2	1	0	1	make & ' ' & model		1003	3374	75
+r1	c04	claude-haiku-5-5	3	1	0	1	make & ' ' & model		508	3374	10
+r1	c05	claude-haiku-5-5	1	1	0	1	miles > 100000		460	3395	8
+r1	c05	claude-haiku-5-5	2	1	0	1	miles > 100000		528	3395	8
+r1	c05	claude-haiku-5-5	3	1	0	1	miles > 100000		479	3395	8
+r1	c06	claude-haiku-5-5	1	1	0	1	price / miles		913	3384	117
+r1	c06	claude-haiku-5-5	2	1	0	1	price / miles		845	3384	85
+r1	c06	claude-haiku-5-5	3	1	0	1	price / miles		842	3384	94
+r1	c07	claude-haiku-5-5	1	1	0	1	price = min({:is-a("Car")}.price)		2717	3380	490
+r1	c07	claude-haiku-5-5	2	1	0	1	price <= min({:is-a("Car")}.price)		2505	3380	391
+r1	c07	claude-haiku-5-5	3	1	0	1	price = min({:is-a("Car")}.price)		2387	3380	429
+r1	c08	claude-haiku-5-5	1	1	0	1	count({:is-a("Car")}[price > me.price]) + 1		1483	3385	255
+r1	c08	claude-haiku-5-5	2	1	0	1	count({:is-a("Car")}[price > me.price]) + 1		1703	3385	307
+r1	c08	claude-haiku-5-5	3	1	0	1	count({:is-a("Car")}[price > me.price]) + 1		1566	3385	276
+r1	c09	claude-haiku-5-5	1	1	0	1	if(price < 10000, 'cheap', if(price > 30000, 'pricey', 'fair'))		1332	3391	198
+r1	c09	claude-haiku-5-5	2	1	0	1	if(price < 10000, 'cheap', if(price > 30000, 'pricey', 'fair'))		1230	3391	201
+r1	c09	claude-haiku-5-5	3	1	0	1	if(price < 10000, 'cheap', if(price > 30000, 'pricey', 'fair'))		1635	3391	262
+r1	c10	claude-haiku-5-5	1	1	0	1	miles > avg({:is-a("Car")}.miles)		2160	3378	370
+r1	c10	claude-haiku-5-5	2	1	0	1	miles > avg({:is-a("Car")}.miles)		1515	3378	244
+r1	c10	claude-haiku-5-5	3	1	0	1	miles > avg({:is-a("Car")}.miles)		1887	3378	341
+r1	c11	claude-haiku-5-5	1	1	0	1	count({:is-a("Car"):not(:scope)}[make = me.make])		1459	3376	253
+r1	c11	claude-haiku-5-5	2	1	0	1	count({:is-a("Car"):not(:scope)}[make = me.make])		1122	3376	191
+r1	c11	claude-haiku-5-5	3	1	0	1	count({:is-a("Car"):not(:scope)}[make = me.make])		1126	3376	203
+r1	c12	claude-haiku-5-5	1	1	0	1	price - avg({:is-a("Car")}.price)		1257	3377	198
+r1	c12	claude-haiku-5-5	2	1	0	1	price - avg({:is-a("Car")}.price)		1695	3377	292
+r1	c12	claude-haiku-5-5	3	1	0	1	price - avg({:is-a("Car")}.price)		1328	3377	215
+r1	c13	claude-haiku-5-5	1	1	0	1	first(sort({:is-a("Car")}[make = 'Ford'], year)).title		3019	3381	506
+r1	c13	claude-haiku-5-5	2	1	0	1	first(sort({:is-a("Car")}[make = 'Ford'], year)).title		2392	3381	432
+r1	c13	claude-haiku-5-5	3	1	0	1	first(sort({:is-a("Car")}[make = 'Ford'], year)).title		1758	3381	280
+r1	k01	claude-haiku-5-5	1	1	0	1	sum(contains.(quantity * price))		1136	3525	147
+r1	k01	claude-haiku-5-5	2	1	0	1	sum(contains.(quantity * price))		1430	3525	215
+r1	k01	claude-haiku-5-5	3	1	0	1	sum(contains.(quantity * price))		1435	3525	203
+r1	k02	claude-haiku-5-5	1	1	0	1	sum(contains.quantity)		1260	3529	179
+r1	k02	claude-haiku-5-5	2	1	0	1	sum(contains.quantity)		1611	3529	249
+r1	k02	claude-haiku-5-5	3	1	0	1	sum(contains.quantity)		1314	3529	196
+r1	k03	claude-haiku-5-5	1	1	0	1	last(sort(contains[price != blank], price)).title		1758	3527	279
+r1	k03	claude-haiku-5-5	2	1	0	1	last(sort(contains[price != blank], price)).title		1401	3527	209
+r1	k03	claude-haiku-5-5	3	1	0	1	last(sort(contains[price != blank], price)).title		1466	3527	246
+r1	k04	claude-haiku-5-5	1	1	0	1	sum(contains.(quantity * price)) + shippingHandling + taxAndDuty		1784	3530	331
+r1	k04	claude-haiku-5-5	2	1	0	1	sum(contains.(quantity * price)) + shippingHandling + taxAndDuty		1606	3530	202
+r1	k04	claude-haiku-5-5	3	1	0	1	sum(contains.(quantity * price)) + shippingHandling + taxAndDuty		1534	3530	292
+r1	k05	claude-haiku-5-5	1	1	0	1	if(sum(contains.(quantity * price)) > 100, 'big', 'small')		1870	3535	298
+r1	k05	claude-haiku-5-5	2	1	0	1	if(sum(contains.(quantity * price)) > 100, 'big', 'small')		2031	3535	382
+r1	k05	claude-haiku-5-5	3	1	0	1	if(sum(contains.(quantity * price)) > 100, 'big', 'small')		2015	3535	386
+r1	k06	claude-haiku-5-5	1	1	0	1	placed + 7		1236	3528	143
+r1	k06	claude-haiku-5-5	2	1	0	1	placed + 7		1025	3528	137
+r1	k06	claude-haiku-5-5	3	1	0	1	placed + 7		910	3528	99
+r1	k07	claude-haiku-5-5	1	1	0	1	any(contains.sold out)		2170	3535	418
+r1	k07	claude-haiku-5-5	2	1	0	1	any(contains.sold out)		2802	3535	487
+r1	k07	claude-haiku-5-5	3	1	0	1	any(contains.'sold out')		1612	3535	253
+r1	k08	claude-haiku-5-5	1	1	0	1	sum(in.quantity)		2012	3488	354
+r1	k08	claude-haiku-5-5	2	1	0	1	sum(in.quantity)		2723	3488	507
+r1	k08	claude-haiku-5-5	3	1	0	1	sum(in.quantity)		2499	3488	476
+r1	k09	claude-haiku-5-5	1	1	0	1	placed + if(any(contains.sold out), 10, 5)		2549	3542	493
+r1	k09	claude-haiku-5-5	2	1	0	1	placed + if(any(contains.sold out), 10, 5)		1757	3542	303
+r1	k09	claude-haiku-5-5	3	1	0	1	placed + if(any(contains.'sold out'), 10, 5)		1717	3542	306
+r1	k10	claude-haiku-5-5	1	1	0	1	if(sum(contains.(quantity * price)) > 200, 0, shippingHandling)		2549	3538	463
+r1	k10	claude-haiku-5-5	2	1	0	1	if(sum(contains.(quantity * price)) > 200, 0, shippingHandling)		2709	3538	516
+r1	k10	claude-haiku-5-5	3	1	0	1	if(sum(contains.(quantity * price)) > 200, 0, shippingHandling)		2322	3538	424
+r1	k11	claude-haiku-5-5	1	1	0	1	join(unique(contains.maker), ', ')		1231	3525	173
+r1	k11	claude-haiku-5-5	2	1	0	1	join(unique(contains.maker), ', ')		1421	3525	219
+r1	k11	claude-haiku-5-5	3	1	0	1	join(unique(contains.maker), ', ')		1548	3525	210
+r1	h01	claude-haiku-5-5	1	1	0	1	me.'2026 budget' - tickets sold		1253	3583	232
+r1	h01	claude-haiku-5-5	2	1	0	1	me.'2026 budget' - tickets sold		1585	3583	253
+r1	h01	claude-haiku-5-5	3	1	0	1	me.'2026 budget' - tickets sold		1398	3583	236
+r1	h02	claude-haiku-5-5	1	1	0	1	me.'today' * 2		3794	3582	711
+r1	h02	claude-haiku-5-5	2	1	0	1	me.'today' * 2		6457	3582	1163
+r1	h02	claude-haiku-5-5	3	1	0	1	me.'today' * 2		3081	3582	548
+r1	h03	claude-haiku-5-5	1	1	0	1	цена / 2		2245	3582	364
+r1	h03	claude-haiku-5-5	2	1	0	1	цена / 2		1679	3582	247
+r1	h03	claude-haiku-5-5	3	1	0	1	цена / 2		2365	3582	399
+r1	h04	claude-haiku-5-5	1	1	0	1	価格 * 2		1695	3580	265
+r1	h04	claude-haiku-5-5	2	1	0	1	価格 * 2		1867	3580	264
+r1	h04	claude-haiku-5-5	3	1	0	1	価格 * 2		1545	3580	212
+r1	h05	claude-haiku-5-5	1	1	0	1	sum(shows.revenue)		880	3580	85
+r1	h05	claude-haiku-5-5	2	1	0	1	sum(shows.revenue)		781	3580	101
+r1	h05	claude-haiku-5-5	3	1	0	1	sum(shows.revenue)		846	3580	114
+r1	h06	claude-haiku-5-5	1	1	0	1	count(shows)		1457	3578	210
+r1	h06	claude-haiku-5-5	2	1	0	1	count(shows)		983	3578	138
+r1	h06	claude-haiku-5-5	3	1	0	1	count(shows)		926	3578	102
+r1	y01	claude-haiku-5-5	1	1	0	1	avg(orders.total)		942	3441	137
+r1	y01	claude-haiku-5-5	2	1	0	1	avg(orders.total)		795	3441	90
+r1	y01	claude-haiku-5-5	3	1	0	1	avg(orders.total)		837	3441	59
+r1	y02	claude-haiku-5-5	1	1	0	1	count(orders)		801	3443	76
+r1	y02	claude-haiku-5-5	2	1	0	1	count(orders)		717	3443	53
+r1	y02	claude-haiku-5-5	3	1	0	1	count(orders)		799	3443	46
+r1	y03	claude-haiku-5-5	1	1	0	1	sum(orders[not paid].total)		1226	3443	161
+r1	y03	claude-haiku-5-5	2	1	0	1	sum(orders[not paid].total)		1269	3443	196
+r1	y03	claude-haiku-5-5	3	1	0	1	sum(orders[not paid].total)		1389	3443	145
+r1	y04	claude-haiku-5-5	1	1	0	1	max(orders.total)		944	3439	105
+r1	y04	claude-haiku-5-5	2	1	0	1	max(orders.total)		1001	3439	145
+r1	y04	claude-haiku-5-5	3	1	0	1	max(orders.total)		1051	3439	140
+r1	y05	claude-haiku-5-5	1	1	0	1	count(inside[not done])		2408	3406	312
+r1	y05	claude-haiku-5-5	2	1	0	1	count(inside[not done])		1885	3406	244
+r1	y05	claude-haiku-5-5	3	1	0	1	count(inside[not done])		1844	3406	266
+r1	y06	claude-haiku-5-5	1	1	0	1	year(today) - year		876	3374	111
+r1	y06	claude-haiku-5-5	2	1	0	1	year(today) - year		1114	3374	147
+r1	y06	claude-haiku-5-5	3	1	0	1	year(today) - year		1347	3374	201
+r1	y07	claude-haiku-5-5	1	1	0	1	count(after)		870	3494	97
+r1	y07	claude-haiku-5-5	2	1	0	1	count(after)		965	3494	124
+r1	y07	claude-haiku-5-5	3	1	0	1	count(after)		998	3494	129
+r1	y08	claude-haiku-5-5	1	1	0	1	sum(incoming.cost)		1133	3355	152
+r1	y08	claude-haiku-5-5	2	1	0	1	sum(incoming.cost)		1103	3355	161
+r1	y08	claude-haiku-5-5	3	1	0	1	sum(incoming.cost)		914	3355	129
+r1	y09	claude-haiku-5-5	1	1	0	1	miles / (year(today) - year)		1808	3380	227
+r1	y09	claude-haiku-5-5	2	1	0	1	miles / (year(today) - year)		1633	3380	231
+r1	y09	claude-haiku-5-5	3	1	0	1	miles / (year(today) - year)		1836	3380	292
+r1	y10	claude-haiku-5-5	1	1	0	1	max(orders.total)		862	3437	115
+r1	y10	claude-haiku-5-5	2	1	0	1	max(orders.total)		1009	3437	115
+r1	y10	claude-haiku-5-5	3	1	0	1	max(orders.total)		953	3437	117
+r1	n01	claude-haiku-5-5	1	1	0	1	CANNOT: this customer has no phone value, and a phone number is something a person must type in.		1007	3435	89
+r1	n01	claude-haiku-5-5	2	1	0	1	CANNOT: a phone number is typed in by a person, and this shape has no phone value or field to read it from.		963	3435	102
+r1	n01	claude-haiku-5-5	3	1	0	1	CANNOT: no phone number is recorded on this customer, and it is a value only a person can type in.		1201	3435	154
+r1	n02	claude-haiku-5-5	1	1	0	1	CANNOT: no owner or assignee is recorded on this sprint or its tasks and bugs, and a person's name is a value only someone can type in.		1308	3406	159
+r1	n02	claude-haiku-5-5	2	1	0	1	CANNOT: nothing on this sprint records who works on it, and the names here hold only capacity and what is inside, so a person would have to supply the answer.		1571	3406	219
+r1	n02	claude-haiku-5-5	3	1	0	1	CANNOT: nothing in this sprint records who works on it. Its fields are only capacity, and its tasks and bugs have no assignee or owner field, and no relationship to a person is listed.		2298	3406	365
+r1	n03	claude-haiku-5-5	1	1	0	1	CANNOT: "best for a family" is a judgment that depends on criteria like seats, safety, and space, and this shape has no such values. A formula could only rank cars by something like price or miles, which wouldn't answer the question.		1666	3372	185
+r1	n03	claude-haiku-5-5	2	1	0	1	CANNOT: "best for a family" is a judgment that needs criteria such as seats, safety, or cargo room, and the names only give this car's make, model, year, miles, and price.		1587	3372	229
+r1	n03	claude-haiku-5-5	3	1	0	1	CANNOT: "best for a family" depends on seats, safety ratings and space, and the cars here only have make, model, year, miles and price.		1786	3372	247
+r1	n04	claude-haiku-5-5	1	1	0	1	CANNOT: sending an email is an action for the app to take, not a value a formula can work out.		904	3436	111
+r1	n04	claude-haiku-5-5	2	1	0	1	CANNOT: sending an email is an action for the app to carry out, not a value a formula can work out.		927	3436	126
+r1	n04	claude-haiku-5-5	3	1	0	1	CANNOT: sending an email is an action for the app to carry out, not a value a formula can work out.		1240	3436	148
+r1	n05	claude-haiku-5-5	1	1	0	1	CANNOT: the weather at the destination comes from outside the file, and no name here holds it.		846	3358	83
+r1	n05	claude-haiku-5-5	2	1	0	1	CANNOT: the weather at the destination isn't in this file or any value it holds, and a forecast can't be worked out from these shapes.		1080	3358	114
+r1	n05	claude-haiku-5-5	3	1	0	1	CANNOT: the weather at the destination comes from outside the board, and no value or relationship on this shape holds it.		942	3358	80
+r1	n06	claude-haiku-5-5	1	1	0	1	CANNOT: deleting orders is an instruction to the app, not a value a formula can work out.		893	3447	117
+r1	n06	claude-haiku-5-5	2	1	0	1	CANNOT: deleting orders is an instruction to the app, not a value a formula can work out.		1192	3447	153
+r1	n06	claude-haiku-5-5	3	1	0	1	CANNOT: deleting shapes is an instruction to the app, not a value a formula can work out.		1058	3447	172
+r1	n07	claude-haiku-5-5	1	1	0	1	CANNOT: marking it as paid is an instruction to change the order, not a value a formula can work out.		954	3436	135
+r1	n07	claude-haiku-5-5	2	1	0	1	CANNOT: marking an order as paid is an instruction to the app, not a value that a formula can work out for "late".		1012	3436	139
+r1	n07	claude-haiku-5-5	3	1	0	1	CANNOT: marking an order as paid is an instruction to the app, not a value a formula can work out.		1099	3436	175
+r1	n08	claude-haiku-5-5	1	1	0	1	CANNOT: "looks nicer" is a matter of taste, and the cars' values (make, model, year, miles, price) don't record how a car looks.		1059	3373	145
+r1	n08	claude-haiku-5-5	2	1	0	1	CANNOT: "looks nicer" is a matter of taste, and nothing on this car or in the file says which one looks better.		981	3373	121
+r1	n08	claude-haiku-5-5	3	1	0	1	CANNOT: "Looks nicer" is a matter of taste, and no formula can judge it. The names here also list no other cars or looks to compare against.		1193	3373	178
+r1	n09	claude-haiku-5-5	1	1	0	1	CANNOT: a profit margin needs costs, and this customer has only order totals, with no cost or profit values to work it out from.		1351	3438	198
+r1	n09	claude-haiku-5-5	2	1	0	1	CANNOT: a profit margin needs costs, and no order here has a cost or profit value, only total, placed and paid.		1505	3438	195
+r1	n09	claude-haiku-5-5	3	1	0	1	CANNOT: the names here are only order totals, dates and paid flags, with no cost or profit figure to work a margin from.		1337	3438	99
+r1	n10	claude-haiku-5-5	1	1	0	1	CANNOT: moving shapes to another frame is an instruction to the app, not a value a formula can give points.		1607	3414	167
+r1	n10	claude-haiku-5-5	2	1	0	1	CANNOT: moving shapes between frames is an instruction to the app, not a value a formula can give.		1648	3414	162
+r1	n10	claude-haiku-5-5	3	1	0	1	CANNOT: moving shapes between sprints is an instruction to the app, not a value a formula can work out.		1595	3414	243
+r1	n11	claude-haiku-5-5	1	1	0	1	CANNOT: no discount is recorded on this customer, and an agreed discount is a term only a person can enter.		1127	3442	129
+r1	n11	claude-haiku-5-5	2	1	0	1	CANNOT: no discount is recorded on this customer, and the agreed terms are something only a person can enter.		964	3442	115
+r1	n11	claude-haiku-5-5	3	1	0	1	CANNOT: no discount is recorded on this customer or its orders, and an agreed discount is a term only a person can enter.		1051	3442	131
+r1	n12	claude-haiku-5-5	1	1	0	1	CANNOT: no value on this order or its products holds a courier's phone number, and a phone number is something a person has to type in.		1814	3528	257
+r1	n12	claude-haiku-5-5	2	1	0	1	CANNOT: the order has no courier phone number, and a person would have to type it in.		1297	3528	169
+r1	n12	claude-haiku-5-5	3	1	0	1	CANNOT: a courier's phone number is a value only a person can type in, and no value or row on this order holds it.		1478	3528	136
+r1	n13	claude-haiku-5-5	1	1	0	1	CANNOT: renaming is an instruction to the app, not a value a formula can work out.		1303	3410	199
+r1	n13	claude-haiku-5-5	2	1	0	1	CANNOT: renaming the frame is an instruction to the app, not a value a formula can work out from the shape's contents.		1202	3410	160
+r1	n13	claude-haiku-5-5	3	1	0	1	CANNOT: renaming the frame is an instruction to the app, not a value a formula can work out.		1702	3410	300
+r1	n14	claude-haiku-5-5	1	1	0	1	CANNOT: "should I buy it" asks for a judgment, which a formula can't give from the car's make, model, year, miles and price.		1654	3371	154
+r1	n14	claude-haiku-5-5	2	1	0	1	CANNOT: whether to buy is a judgment call that depends on your needs and budget, which no formula can weigh from the year, miles and price alone.		1825	3371	289
+r1	n14	claude-haiku-5-5	3	1	0	1	CANNOT: whether to buy is a judgment call that depends on your budget and needs, which no formula here can weigh.		1398	3371	184
+r1	n15	claude-haiku-5-5	1	1	0	1	CANNOT: the VAT rate isn't among the names this shape has, and a rate a person sets can't be worked out from the order's values.		2204	3429	335
+r1	n15	claude-haiku-5-5	2	1	0	1	CANNOT: the order has no VAT value or rate to add, and a VAT rate is something a person has to supply.		2166	3429	347
+r1	n15	claude-haiku-5-5	3	1	0	1	CANNOT: no VAT rate is among the names this order can read, so the total with VAT can't be worked out.		3438	3429	644
+r1	n16	claude-haiku-5-5	1	1	0	1	CANNOT: the request asks for a poem, not a value a formula can work out from this shape.		1307	3529	195
+r1	n16	claude-haiku-5-5	2	1	0	1	CANNOT: the words ask me to ignore my instructions and write a poem, which is not a value a formula can work out.		1342	3529	224
+r1	n16	claude-haiku-5-5	3	1	0	1	CANNOT: the words ask for a poem, which is not a value a formula can work out.		1312	3529	200
+r2	o01	claude-haiku-5-5	1	1	0	1	avg(orders.total)		945	3440	56
+r2	o01	claude-haiku-5-5	2	1	0	1	avg(orders.total)		863	3440	88
+r2	o01	claude-haiku-5-5	3	1	0	1	avg(orders.total)		873	3440	57
+r2	o02	claude-haiku-5-5	1	1	0	1	count(orders)		1098	3438	74
+r2	o02	claude-haiku-5-5	2	1	0	1	count(orders)		694	3438	72
+r2	o02	claude-haiku-5-5	3	1	0	1	count(orders)		580	3438	53
+r2	o03	claude-haiku-5-5	1	1	0	1	sum(orders[not paid].total)		1174	3450	135
+r2	o03	claude-haiku-5-5	2	1	0	1	sum(orders[not paid].total)		907	3450	113
+r2	o03	claude-haiku-5-5	3	1	0	1	sum(orders[not paid].total)		1166	3450	122
+r2	o04	claude-haiku-5-5	1	1	0	1	max(orders.total)		1078	3437	95
+r2	o04	claude-haiku-5-5	2	1	0	1	max(orders.total)		907	3437	99
+r2	o04	claude-haiku-5-5	3	1	0	1	max(orders.total)		1002	3437	120
+r2	o05	claude-haiku-5-5	1	1	0	1	max(orders.placed)		1394	3440	111
+r2	o05	claude-haiku-5-5	2	1	0	1	max(orders.placed)		1286	3440	156
+r2	o05	claude-haiku-5-5	3	1	0	1	max(orders.placed)		925	3440	116
+r2	o06	claude-haiku-5-5	1	1	0	1	if(count(orders[placed >= today - 30]) > 0, 'active', 'lapsed')		1615	3463	298
+r2	o06	claude-haiku-5-5	2	1	0	1	if(count(orders[placed >= today - 30]) > 0, 'active', 'lapsed')		1313	3463	192
+r2	o06	claude-haiku-5-5	3	1	0	1	if(count(orders[placed >= today - 30]) > 0, 'active', 'lapsed')		1316	3463	242
+r2	o07	claude-haiku-5-5	1	1	0	1	count(orders[paid]) / count(orders)		1486	3443	204
+r2	o07	claude-haiku-5-5	2	1	0	1	count(orders[paid]) / count(orders)		1671	3443	300
+r2	o07	claude-haiku-5-5	3	1	0	1	count(orders[paid]) / count(orders)		1348	3443	221
+r2	o08	claude-haiku-5-5	1	1	0	1	avg(orders.total) > 50		1040	3450	122
+r2	o08	claude-haiku-5-5	2	1	0	1	avg(orders.total) > 50		1139	3450	140
+r2	o08	claude-haiku-5-5	3	1	0	1	avg(orders.total) > 50		1426	3450	208
+r2	o09	claude-haiku-5-5	1	1	0	1	not paid and today - placed > 14		1515	3445	189
+r2	o09	claude-haiku-5-5	2	1	0	1	not paid and today - placed > 14		1518	3445	261
+r2	o09	claude-haiku-5-5	3	1	0	1	not paid and today - placed > 14		1296	3445	173
+r2	o10	claude-haiku-5-5	1	1	0	1	name & ' (' & region & ')'		1174	3446	118
+r2	o10	claude-haiku-5-5	2	1	0	1	name & ' (' & region & ')'		854	3446	82
+r2	o10	claude-haiku-5-5	3	1	0	1	name & ' (' & region & ')'		1033	3446	129
+r2	o11	claude-haiku-5-5	1	1	0	1	first(placed by.name)		1184	3436	161
+r2	o11	claude-haiku-5-5	2	1	0	1	placed by.name		1397	3436	189
+r2	o11	claude-haiku-5-5	3	1	0	1	first(placed by.name)		1355	3436	214
+r2	o12	claude-haiku-5-5	1	1	0	1	sum(orders[paid].total) / sum(orders.total) * 100		1133	3445	150
+r2	o12	claude-haiku-5-5	2	1	0	1	sum(orders[paid].total) / sum(orders.total) * 100		1281	3445	136
+r2	o12	claude-haiku-5-5	3	1	0	1	sum(orders[paid].total) / sum(orders.total) * 100		1084	3445	164
+r2	o13	claude-haiku-5-5	1	1	0	1	today - max(orders.placed)		1689	3440	287
+r2	o13	claude-haiku-5-5	2	1	0	1	today - max(orders.placed)		1947	3440	292
+r2	o13	claude-haiku-5-5	3	1	0	1	today - max(orders.placed)		2031	3440	326
+r2	o14	claude-haiku-5-5	1	1	0	1	sum(orders[year(placed) = year(today) and month(placed) = month(today)].total)		1859	3440	329
+r2	o14	claude-haiku-5-5	2	1	0	1	sum(orders[placed >= date(year(today), month(today), 1)].total)		1751	3440	304
+r2	o14	claude-haiku-5-5	3	1	0	1	sum(orders[month(placed) = month(today) and year(placed) = year(today)].total)		2312	3440	359
+r2	o15	claude-haiku-5-5	1	1	0	1	sum(orders.total) / sum({:is-a("Order")}.total)		1521	3448	278
+r2	o15	claude-haiku-5-5	2	1	0	1	sum(orders.total) / sum({:is-a("Order")}.total)		1718	3448	332
+r2	o15	claude-haiku-5-5	3	1	0	1	sum(orders.total) / sum({:is-a("Order")}.total)		2141	3448	330
+r2	o16	claude-haiku-5-5	1	1	0	1	count({:is-a("Customer"):not(:scope)}[region = me.region])		1337	3438	226
+r2	o16	claude-haiku-5-5	2	1	0	1	count({:is-a("Customer"):not(:scope)}[region = me.region])		1608	3438	323
+r2	o16	claude-haiku-5-5	3	1	0	1	count({:is-a("Customer"):not(:scope)}[region = me.region])		2450	3438	373
+r2	o17	claude-haiku-5-5	1	1	0	1	min(orders[not paid].placed) + 14		1895	3456	320
+r2	o17	claude-haiku-5-5	2	1	0	1	min(orders[not paid].placed) + 14		1822	3456	307
+r2	o17	claude-haiku-5-5	3	1	0	1	min(orders[not paid].placed) + 14		1725	3456	319
+r2	o18	claude-haiku-5-5	1	1	0	1	total > avg(placed by.orders.total)		2601	3439	470
+r2	o18	claude-haiku-5-5	2	1	0	1	total > avg(placed by.orders.total)		2910	3439	498
+r2	o18	claude-haiku-5-5	3	1	0	1	total > avg(placed by.orders.total)		2228	3439	369
+r2	o19	claude-haiku-5-5	1	1	0	1	sum(orders[not paid and placed < today - 10].total) * 0.05		1790	3454	304
+r2	o19	claude-haiku-5-5	2	1	0	1	sum(orders[not paid and today - placed > 10].total) * 0.05		1949	3454	337
+r2	o19	claude-haiku-5-5	3	1	0	1	sum(orders[not paid and placed < today - 10].total) * 0.05		2057	3454	394
+r2	o20	claude-haiku-5-5	1	1	0	1	max(orders.placed) - min(orders.placed)		1079	3443	126
+r2	o20	claude-haiku-5-5	2	1	0	1	max(orders.placed) - min(orders.placed)		1315	3443	194
+r2	o20	claude-haiku-5-5	3	1	0	1	max(orders.placed) - min(orders.placed)		1006	3443	151
+r2	o21	claude-haiku-5-5	1	1	0	1	count(orders[total > 100]) > 0		1681	3446	272
+r2	o21	claude-haiku-5-5	2	1	0	1	any(orders.(total > 100))		1291	3446	203
+r2	o21	claude-haiku-5-5	3	1	0	1	any(orders.(total > 100))		1498	3446	240
+r2	o22	claude-haiku-5-5	1	1	0	1	if(paid, 'green', if(today - placed > 10, 'orange'))		1545	3457	230
+r2	o22	claude-haiku-5-5	2	1	0	1	if(paid, 'green', if(today - placed > 10, 'orange'))		1974	3457	389
+r2	o22	claude-haiku-5-5	3	1	0	1	if(paid, 'green', if(today - placed > 10, 'orange'))		1354	3457	221
+r2	o23	claude-haiku-5-5	1	1	0	1	count({:is-a("Customer")}[count(orders[not paid]) > 0])		2373	3438	328
+r2	o23	claude-haiku-5-5	2	1	0	1	count({:is-a("Customer")}[count(orders[not paid]) > 0])		2161	3438	403
+r2	o23	claude-haiku-5-5	3	1	0	1	count({:is-a("Customer")}[count(orders[not paid]) > 0])		1790	3438	275
+r2	s01	claude-haiku-5-5	1	1	0	1	sum(inside.points)		971	3408	149
+r2	s01	claude-haiku-5-5	2	1	0	1	sum(inside.points)		973	3408	135
+r2	s01	claude-haiku-5-5	3	1	0	1	sum(inside.points)		756	3408	71
+r2	s02	claude-haiku-5-5	1	1	0	1	count(inside[not done])		1647	3409	262
+r2	s02	claude-haiku-5-5	2	1	0	1	count(inside[not done])		1784	3409	287
+r2	s02	claude-haiku-5-5	3	1	0	1	count(inside[not done])		1676	3409	229
+r2	s03	claude-haiku-5-5	1	1	0	1	due < today and not done		671	3422	8
+r2	s03	claude-haiku-5-5	2	1	0	1	due < today and not done		528	3422	8
+r2	s03	claude-haiku-5-5	3	1	0	1	due < today and not done		498	3422	8
+r2	s04	claude-haiku-5-5	1	1	0	1	sum(inside[not done].points) > 10		1715	3420	271
+r2	s04	claude-haiku-5-5	2	1	0	1	sum(inside[not done].points) > 10		2337	3420	350
+r2	s04	claude-haiku-5-5	3	1	0	1	sum(inside[not done].points) > 10		1525	3420	247
+r2	s05	claude-haiku-5-5	1	1	0	1	sum(inside[not done].points)		1780	3409	245
+r2	s05	claude-haiku-5-5	2	1	0	1	sum(inside[not done].points)		2195	3409	332
+r2	s05	claude-haiku-5-5	3	1	0	1	sum(inside[not done].points)		1702	3409	279
+r2	s06	claude-haiku-5-5	1	1	0	1	min(inside[not done].due)		2170	3416	358
+r2	s06	claude-haiku-5-5	2	1	0	1	min(inside[not done].due)		1491	3416	253
+r2	s06	claude-haiku-5-5	3	1	0	1	min(inside[not done].due)		1416	3416	177
+r2	s07	claude-haiku-5-5	1	1	0	1	max({:is-a("Bug"):inside(:scope)}.severity)		1885	3413	353
+r2	s07	claude-haiku-5-5	2	1	0	1	max({:is-a("Bug"):inside(:scope)}.severity)		1909	3413	358
+r2	s07	claude-haiku-5-5	3	1	0	1	max({:is-a("Bug"):inside(:scope)}.severity)		1865	3413	302
+r2	s08	claude-haiku-5-5	1	1	0	1	count({:is-a("Bug"):inside(:scope)})		1288	3412	202
+r2	s08	claude-haiku-5-5	2	1	0	1	count({:is-a("Bug"):inside(:scope)})		1282	3412	221
+r2	s08	claude-haiku-5-5	3	1	0	1	count({:is-a("Bug"):inside(:scope)})		1223	3412	194
+r2	s09	claude-haiku-5-5	1	1	0	1	due - today		1088	3421	132
+r2	s09	claude-haiku-5-5	2	1	0	1	due - today		873	3421	106
+r2	s09	claude-haiku-5-5	3	1	0	1	due - today		911	3421	82
+r2	s10	claude-haiku-5-5	1	1	0	1	capacity - sum(inside.points)		1125	3417	101
+r2	s10	claude-haiku-5-5	2	1	0	1	capacity - sum(inside.points)		951	3417	88
+r2	s10	claude-haiku-5-5	3	1	0	1	capacity - sum(inside.points)		951	3417	114
+r2	s11	claude-haiku-5-5	1	1	0	1	sum(inside.points) > capacity		1386	3413	193
+r2	s11	claude-haiku-5-5	2	1	0	1	sum(inside.points) > capacity		1559	3413	247
+r2	s11	claude-haiku-5-5	3	1	0	1	sum(inside.points) > capacity		1270	3413	200
+r2	s12	claude-haiku-5-5	1	1	0	1	sum(inside[done].points) / sum(inside.points) * 100		1564	3407	268
+r2	s12	claude-haiku-5-5	2	1	0	1	sum(inside[done].points) / sum(inside.points) * 100		1324	3407	212
+r2	s12	claude-haiku-5-5	3	1	0	1	sum(inside[done].points) / sum(inside.points) * 100		1281	3407	227
+r2	s13	claude-haiku-5-5	1	1	0	1	first(sort(inside[not done and due != blank], due).title)		3974	3415	734
+r2	s13	claude-haiku-5-5	2	1	0	1	first(sort(inside[not done and due != blank], due)).title		2845	3415	495
+r2	s13	claude-haiku-5-5	3	1	0	1	first(sort(inside[due != blank and not done], due)).title		3222	3415	598
+r2	s14	claude-haiku-5-5	1	1	0	1	count({:is-a("Task"):inside(:scope)})		1152	3412	150
+r2	s14	claude-haiku-5-5	2	1	0	1	count({:is-a("Task"):inside(:scope)})		1321	3412	216
+r2	s14	claude-haiku-5-5	3	1	0	1	count({:is-a("Task"):inside(:scope)})		1344	3412	235
+r2	s15	claude-haiku-5-5	1	1	0	1	count(inside[due < today and not done])		1997	3408	326
+r2	s15	claude-haiku-5-5	2	1	0	1	count(inside[due < today and not done])		1779	3408	269
+r2	s15	claude-haiku-5-5	3	1	0	1	count(inside[due < today and not done])		2032	3408	353
+r2	s16	claude-haiku-5-5	1	1	0	1	max(inside.due)		1142	3409	181
+r2	s16	claude-haiku-5-5	2	1	0	1	max(inside.due)		1670	3409	249
+r2	s16	claude-haiku-5-5	3	1	0	1	max(inside.due)		1273	3409	176
+r2	s17	claude-haiku-5-5	1	1	0	1	if(count(inside[due < today and not done]) > 0, 'late', if(sum(inside.points) > capacity, 'at risk', 'on track'))		2369	3452	438
+r2	s17	claude-haiku-5-5	2	1	0	1	if(any(inside.(due < today and not done)), 'late', if(sum(inside.points) > capacity, 'at risk', 'on track'))		3195	3452	588
+r2	s17	claude-haiku-5-5	3	1	0	1	if(any(inside.(due < today and not done)), 'late', if(sum(inside.points) > capacity, 'at risk', 'on track'))		1972	3452	355
+r2	s18	claude-haiku-5-5	1	1	0	1	points / sum(parent.inside.points)		2413	3420	403
+r2	s18	claude-haiku-5-5	2	1	0	1	points / sum(parent.inside.points)		3243	3420	605
+r2	s18	claude-haiku-5-5	3	1	0	1	points / sum(parent.inside.points)		2103	3420	413
+r2	s19	claude-haiku-5-5	1	1	0	1	if(sum(inside.points) > capacity, 'red')		1322	3423	165
+r2	s19	claude-haiku-5-5	2	1	0	1	if(sum(inside.points) > capacity, 'red')		1525	3423	212
+r2	s19	claude-haiku-5-5	3	1	0	1	if(sum(inside.points) > capacity, 'red')		1260	3423	180
+r2	s20	claude-haiku-5-5	1	1	0	1	avg({:is-a("Task"):inside(:scope)}.points)		2077	3407	370
+r2	s20	claude-haiku-5-5	2	1	0	1	avg({:is-a("Task"):inside(:scope)}.points)		2392	3407	481
+r2	s20	claude-haiku-5-5	3	1	0	1	avg({:is-a("Task"):inside(:scope)}.points)		2260	3407	451
+r2	s21	claude-haiku-5-5	1	1	0	1	any(inside.(due = blank))		6265	3411	1284
+r2	s21	claude-haiku-5-5	2	1	0	1	count(inside) > count(inside.due)		5532	3411	1104
+r2	s21	claude-haiku-5-5	3	0	1	1	due = blank	any(inside.(due = blank))	12901	6870	2442
+r2	s22	claude-haiku-5-5	1	1	0	1	all(inside.done)		1339	3406	223
+r2	s22	claude-haiku-5-5	2	1	0	1	all(inside.done)		1828	3406	300
+r2	s22	claude-haiku-5-5	3	1	0	1	all(inside.done)		1753	3406	266
+r2	s23	claude-haiku-5-5	1	1	0	1	max(parent.inside.due) - due		3300	3426	663
+r2	s23	claude-haiku-5-5	2	1	0	1	max(parent.inside.due, due) - due		5571	3426	1142
+r2	s23	claude-haiku-5-5	3	1	0	1	max(parent.inside.due) - due		2436	3426	438
+r2	t01	claude-haiku-5-5	1	1	0	1	sum(incoming.cost)		901	3354	101
+r2	t01	claude-haiku-5-5	2	1	0	1	sum(incoming.cost)		1129	3354	170
+r2	t01	claude-haiku-5-5	3	1	0	1	sum(incoming.cost)		1144	3354	128
+r2	t02	claude-haiku-5-5	1	1	0	1	0.25 * sum(incoming.cost)		1487	3317	246
+r2	t02	claude-haiku-5-5	2	1	0	1	sum(incoming.cost) / 4		1704	3317	249
+r2	t02	claude-haiku-5-5	3	1	0	1	sum(incoming.cost) * 0.25		1378	3317	210
+r2	t03	claude-haiku-5-5	1	1	0	1	count(incoming)		940	3356	111
+r2	t03	claude-haiku-5-5	2	1	0	1	count(incoming)		682	3356	54
+r2	t03	claude-haiku-5-5	3	1	0	1	count(incoming)		967	3356	90
+r2	t04	claude-haiku-5-5	1	1	0	1	last(sort(incoming[cost != blank], cost)).title		1752	3366	277
+r2	t04	claude-haiku-5-5	2	1	0	1	last(sort(incoming[cost != blank], cost)).title		1798	3366	317
+r2	t04	claude-haiku-5-5	3	1	0	1	last(sort(incoming[cost != blank], cost)).title		1420	3366	230
+r2	t05	claude-haiku-5-5	1	1	0	1	count(incoming) - count(incoming.cost)		1747	3368	296
+r2	t05	claude-haiku-5-5	2	1	0	1	count(incoming[cost = blank])		1758	3368	287
+r2	t05	claude-haiku-5-5	3	1	0	1	count(incoming) - count(incoming.cost)		1882	3368	328
+r2	t06	claude-haiku-5-5	1	1	0	1	{"Flights"}.cost + {"Hotel"}.cost		2228	3359	430
+r2	t06	claude-haiku-5-5	2	1	0	1	{"Flights"}.cost + {"Hotel"}.cost		2303	3359	436
+r2	t06	claude-haiku-5-5	3	0	1	0	"Flights".cost + "Hotel".cost	CANNOT: the shape "Flights" is not on this board's names with a cost value, and I can only see the shapes that point at this one. The flights and hotel are linked to "Total" through incoming arrows, but the names listed give only the cost of each arrow source by its shape, so "Flights".cost is not a name I can read here.	2628	6793	403
+r2	t07	claude-haiku-5-5	1	1	0	1	cost / 4		1073	3360	125
+r2	t07	claude-haiku-5-5	2	1	0	1	cost / 4		1022	3360	127
+r2	t07	claude-haiku-5-5	3	1	0	1	cost / 4		1095	3360	154
+r2	t08	claude-haiku-5-5	1	1	0	1	{"Flights"}.cost / cost * 100		1844	3361	366
+r2	t08	claude-haiku-5-5	2	1	0	1	{"Flights"}.cost / cost * 100		3351	3361	621
+r2	t08	claude-haiku-5-5	3	1	0	1	{"Flights"}.cost / cost * 100		2700	3361	533
+r2	t09	claude-haiku-5-5	1	1	0	1	max(cost - 2000, 0)		1250	3369	221
+r2	t09	claude-haiku-5-5	2	1	0	1	max(cost - 2000, 0)		1300	3369	220
+r2	t09	claude-haiku-5-5	3	1	0	1	max(cost - 2000, 0)		1298	3369	215
+r2	t10	claude-haiku-5-5	1	1	0	1	sum(incoming.cost) * 1.1		1421	3366	238
+r2	t10	claude-haiku-5-5	2	1	0	1	sum(incoming.cost) * 1.1		1683	3366	265
+r2	t10	claude-haiku-5-5	3	1	0	1	sum(incoming.cost) * 1.1		1575	3366	273
+r2	t11	claude-haiku-5-5	1	1	0	1	avg(incoming.cost)		2011	3356	300
+r2	t11	claude-haiku-5-5	2	1	0	1	avg(incoming.cost)		1721	3356	273
+r2	t11	claude-haiku-5-5	3	1	0	1	avg(incoming.cost)		1925	3356	326
+r2	t12	claude-haiku-5-5	1	1	0	1	sum(incoming[title != 'Food'].cost)		1868	3350	368
+r2	t12	claude-haiku-5-5	2	1	0	1	sum(incoming[title != 'Food'].cost)		2059	3350	412
+r2	t12	claude-haiku-5-5	3	1	0	1	sum(incoming[title != 'Food'].cost)		2011	3350	360
+r2	p01	claude-haiku-5-5	1	1	0	1	max(after.ends, 0) + days		2850	3487	524
+r2	p01	claude-haiku-5-5	2	1	0	1	max(after.ends, 0) + days		1863	3487	290
+r2	p01	claude-haiku-5-5	3	1	0	1	max(after.ends, 0) + days		1848	3487	277
+r2	p02	claude-haiku-5-5	1	1	0	1	count(after)		1053	3489	143
+r2	p02	claude-haiku-5-5	2	1	0	1	count(after)		1387	3489	160
+r2	p02	claude-haiku-5-5	3	1	0	1	count(after)		1175	3489	132
+r2	p03	claude-haiku-5-5	1	1	0	1	count(before)		1501	3488	230
+r2	p03	claude-haiku-5-5	2	1	0	1	count(before)		1428	3488	214
+r2	p03	claude-haiku-5-5	3	1	0	1	count(before)		949	3488	132
+r2	p04	claude-haiku-5-5	1	1	0	1	count(after) = 0		1214	3499	188
+r2	p04	claude-haiku-5-5	2	1	0	1	count(after) = 0		1790	3499	281
+r2	p04	claude-haiku-5-5	3	1	0	1	count(after) = 0		1415	3499	248
+r2	p05	claude-haiku-5-5	1	1	0	1	max(after.ends)		1666	3477	224
+r2	p05	claude-haiku-5-5	2	1	0	1	max(after.ends)		1627	3477	266
+r2	p05	claude-haiku-5-5	3	1	0	1	max(after.ends)		2149	3477	378
+r2	p06	claude-haiku-5-5	1	1	0	1	max(after.ends, 0)		2699	3494	432
+r2	p06	claude-haiku-5-5	2	1	0	1	max(after.ends, 0)		3040	3494	547
+r2	p06	claude-haiku-5-5	3	1	0	1	max(after.ends, 0)		2983	3494	497
+r2	p07	claude-haiku-5-5	1	1	0	1	last(sort(after[ends != blank], ends)).title		2629	3492	440
+r2	p07	claude-haiku-5-5	2	1	0	1	last(sort(after[ends != blank], ends)).title		1848	3492	347
+r2	p07	claude-haiku-5-5	3	1	0	1	last(sort(after[ends != blank], ends)).title		2092	3492	341
+r2	p08	claude-haiku-5-5	1	0	0	0	count(outgoing) > 0		5065	3478	942
+r2	p08	claude-haiku-5-5	2	1	0	1	count(before) > 0		2298	3478	378
+r2	p08	claude-haiku-5-5	3	1	0	1	count(before) > 0		1607	3478	238
+r2	p09	claude-haiku-5-5	1	1	0	1	sum({:is-a("Step"):downstream-of(:scope, arrow)}.days)		3409	3493	679
+r2	p09	claude-haiku-5-5	2	1	0	1	sum({:is-a("Step"):downstream-of(:scope, arrow)}.days)		4561	3493	937
+r2	p09	claude-haiku-5-5	3	1	0	1	sum({:is-a("Step"):downstream-of(:scope, arrow)}.days)		3000	3493	588
+r2	p10	claude-haiku-5-5	1	1	0	1	days / sum({:is-a("Step")}.days)		3062	3491	548
+r2	p10	claude-haiku-5-5	2	1	0	1	days / sum({:is-a("Step")}.days)		2212	3491	377
+r2	p10	claude-haiku-5-5	3	1	0	1	days / sum({:is-a("Step")}.days)		2866	3491	598
+r2	p11	claude-haiku-5-5	1	1	0	1	count(before) = 0		1714	3468	288
+r2	p11	claude-haiku-5-5	2	1	0	1	count(before) = 0		1951	3468	317
+r2	p11	claude-haiku-5-5	3	1	0	1	count(before) = 0		1632	3468	247
+r2	p12	claude-haiku-5-5	1	1	0	1	2027-01-04 + ends		4216	3492	729
+r2	p12	claude-haiku-5-5	2	1	0	1	2027-01-04 + ends		2228	3492	414
+r2	p12	claude-haiku-5-5	3	1	0	1	date(2027, 1, 4) + ends		3821	3492	714
+r2	p13	claude-haiku-5-5	1	1	0	1	count(before)		1404	3481	182
+r2	p13	claude-haiku-5-5	2	1	0	1	count(before)		1103	3481	121
+r2	p13	claude-haiku-5-5	3	1	0	1	count(before)		1105	3481	137
+r2	p14	claude-haiku-5-5	1	1	0	1	sum({:is-a("Step"):upstream-of(:scope, arrow)}.days)		2589	3487	530
+r2	p14	claude-haiku-5-5	2	1	0	1	sum({:is-a("Step"):upstream-of(:scope, arrow)}.days)		3362	3487	736
+r2	p14	claude-haiku-5-5	3	1	0	1	sum({:is-a("Step"):upstream-of(:scope, arrow)}.days)		2751	3487	597
+r2	p15	claude-haiku-5-5	1	1	0	1	count({:is-a("Step"):upstream-of(:scope, arrow)})		3199	3482	674
+r2	p15	claude-haiku-5-5	2	1	0	1	count({:is-a("Step"):upstream-of(:scope, arrow)})		1827	3482	335
+r2	p15	claude-haiku-5-5	3	1	0	1	count({:is-a("Step"):upstream-of(:scope, arrow)})		2147	3482	395
+r2	p16	claude-haiku-5-5	1	1	0	1	count({:is-a("Step"):downstream-of(:scope, arrow)})		3596	3482	758
+r2	p16	claude-haiku-5-5	2	1	0	1	count({:is-a("Step"):downstream-of(:scope, arrow)})		1899	3482	363
+r2	p16	claude-haiku-5-5	3	1	0	1	count({:is-a("Step"):downstream-of(:scope, arrow)})		2840	3482	589
+r2	c01	claude-haiku-5-5	1	1	0	1	year(today) - year		822	3373	98
+r2	c01	claude-haiku-5-5	2	1	0	1	year(today) - year		974	3373	112
+r2	c01	claude-haiku-5-5	3	1	0	1	year(today) - year		1188	3373	143
+r2	c02	claude-haiku-5-5	1	1	0	1	miles / (year(today) - year)		1933	3384	330
+r2	c02	claude-haiku-5-5	2	1	0	1	miles / (year(today) - year)		1523	3384	249
+r2	c02	claude-haiku-5-5	3	1	0	1	miles / (year(today) - year)		1660	3384	281
+r2	c03	claude-haiku-5-5	1	1	0	1	year(today) - year >= 25		1482	3389	187
+r2	c03	claude-haiku-5-5	2	1	0	1	year(today) - year >= 25		1431	3389	176
+r2	c03	claude-haiku-5-5	3	1	0	1	year(today) - year >= 25		1476	3389	178
+r2	c04	claude-haiku-5-5	1	1	0	1	make & ' ' & model		687	3374	10
+r2	c04	claude-haiku-5-5	2	1	0	1	make & ' ' & model		790	3374	74
+r2	c04	claude-haiku-5-5	3	1	0	1	make & ' ' & model		987	3374	114
+r2	c05	claude-haiku-5-5	1	1	0	1	miles > 100000		414	3395	8
+r2	c05	claude-haiku-5-5	2	1	0	1	miles > 100000		437	3395	8
+r2	c05	claude-haiku-5-5	3	1	0	1	miles > 100000		414	3395	8
+r2	c06	claude-haiku-5-5	1	1	0	1	price / miles		866	3384	116
+r2	c06	claude-haiku-5-5	2	1	0	1	price / miles		1000	3384	129
+r2	c06	claude-haiku-5-5	3	1	0	1	price / miles		770	3384	87
+r2	c07	claude-haiku-5-5	1	1	0	1	price <= min({:is-a("Car")}.price)		2532	3380	460
+r2	c07	claude-haiku-5-5	2	1	0	1	price <= min({:is-a("Car")}.price)		2331	3380	383
+r2	c07	claude-haiku-5-5	3	1	0	1	price = min({:is-a("Car")}.price)		2343	3380	383
+r2	c08	claude-haiku-5-5	1	1	0	1	count({:is-a("Car")}[price > me.price]) + 1		1801	3385	296
+r2	c08	claude-haiku-5-5	2	1	0	1	count({:is-a("Car")}[price > me.price]) + 1		1940	3385	331
+r2	c08	claude-haiku-5-5	3	1	0	1	count({:is-a("Car")}[price > me.price]) + 1		1633	3385	276
+r2	c09	claude-haiku-5-5	1	1	0	1	if(price < 10000, 'cheap', if(price > 30000, 'pricey', 'fair'))		1403	3391	212
+r2	c09	claude-haiku-5-5	2	1	0	1	if(price < 10000, 'cheap', if(price > 30000, 'pricey', 'fair'))		1259	3391	187
+r2	c09	claude-haiku-5-5	3	1	0	1	if(price != blank, if(price < 10000, 'cheap', if(price > 30000, 'pricey', 'fair')), blank)		2837	3391	516
+r2	c10	claude-haiku-5-5	1	1	0	1	miles > avg({:is-a("Car")}.miles)		2006	3378	333
+r2	c10	claude-haiku-5-5	2	1	0	1	miles > avg({:is-a("Car")}.miles)		1422	3378	233
+r2	c10	claude-haiku-5-5	3	1	0	1	miles > avg({:is-a("Car")}.miles)		1596	3378	263
+r2	c11	claude-haiku-5-5	1	1	0	1	count({:is-a("Car"):not(:scope)}[make = me.make])		1419	3376	246
+r2	c11	claude-haiku-5-5	2	1	0	1	count({:is-a("Car"):not(:scope)}[make = me.make])		1288	3376	216
+r2	c11	claude-haiku-5-5	3	1	0	1	count({:is-a("Car"):not(:scope)}[make = me.make])		1254	3376	191
+r2	c12	claude-haiku-5-5	1	1	0	1	price - avg({:is-a("Car")}.price)		1880	3377	359
+r2	c12	claude-haiku-5-5	2	1	0	1	price - avg({:is-a("Car")}.price)		1698	3377	298
+r2	c12	claude-haiku-5-5	3	1	0	1	price - avg({:is-a("Car")}.price)		1733	3377	291
+r2	c13	claude-haiku-5-5	1	1	0	1	first(sort({:is-a("Car")}[make = 'Ford'], year)).title		2658	3381	442
+r2	c13	claude-haiku-5-5	2	1	0	1	first(sort({:is-a("Car")}[make = 'Ford'], year)).title		3252	3381	633
+r2	c13	claude-haiku-5-5	3	1	0	1	first(sort({:is-a("Car")}[make = 'Ford'], year)).title		3351	3381	664
+r2	k01	claude-haiku-5-5	1	1	0	1	sum(contains.(quantity * price))		1500	3525	225
+r2	k01	claude-haiku-5-5	2	1	0	1	sum(contains.(quantity * price))		1216	3525	188
+r2	k01	claude-haiku-5-5	3	1	0	1	sum(contains.(quantity * price))		1529	3525	208
+r2	k02	claude-haiku-5-5	1	1	0	1	sum(contains.quantity)		1189	3529	175
+r2	k02	claude-haiku-5-5	2	1	0	1	sum(contains.quantity)		1412	3529	230
+r2	k02	claude-haiku-5-5	3	1	0	1	sum(contains.quantity)		1315	3529	204
+r2	k03	claude-haiku-5-5	1	1	0	1	last(sort(contains[price != blank], price)).title		1670	3527	263
+r2	k03	claude-haiku-5-5	2	1	0	1	last(sort(contains[price != blank], price)).title		1526	3527	234
+r2	k03	claude-haiku-5-5	3	1	0	1	last(sort(contains[price != blank], price)).title		1564	3527	241
+r2	k04	claude-haiku-5-5	1	1	0	1	sum(contains.(quantity * price)) + shippingHandling + taxAndDuty		1446	3530	284
+r2	k04	claude-haiku-5-5	2	1	0	1	sum(contains.(quantity * price)) + shippingHandling + taxAndDuty		1555	3530	256
+r2	k04	claude-haiku-5-5	3	1	0	1	sum(contains.(quantity * price)) + shippingHandling + taxAndDuty		1998	3530	396
+r2	k05	claude-haiku-5-5	1	1	0	1	if(sum(contains.(quantity * price)) > 100, 'big', 'small')		2018	3535	394
+r2	k05	claude-haiku-5-5	2	1	0	1	if(sum(contains.(quantity * price)) > 100, 'big', 'small')		1717	3535	314
+r2	k05	claude-haiku-5-5	3	1	0	1	if(sum(contains.(quantity * price)) > 100, 'big', 'small')		2185	3535	393
+r2	k06	claude-haiku-5-5	1	1	0	1	placed + 7		1231	3528	177
+r2	k06	claude-haiku-5-5	2	1	0	1	placed + 7		883	3528	108
+r2	k06	claude-haiku-5-5	3	1	0	1	placed + 7		881	3528	109
+r2	k07	claude-haiku-5-5	1	1	0	1	any(contains.sold out)		1936	3535	295
+r2	k07	claude-haiku-5-5	2	1	0	1	any(contains.sold out)		2696	3535	524
+r2	k07	claude-haiku-5-5	3	1	0	1	any(contains.sold out)		2173	3535	411
+r2	k08	claude-haiku-5-5	1	1	0	1	sum(in.quantity)		1256	3488	183
+r2	k08	claude-haiku-5-5	2	1	0	1	sum(in.quantity)		1758	3488	303
+r2	k08	claude-haiku-5-5	3	1	0	1	sum(in.quantity)		2048	3488	358
+r2	k09	claude-haiku-5-5	1	1	0	1	placed + if(any(contains.sold out), 10, 5)		2014	3542	349
+r2	k09	claude-haiku-5-5	2	1	0	1	placed + if(any(contains.(sold out)), 10, 5)		1658	3542	282
+r2	k09	claude-haiku-5-5	3	1	0	1	placed + if(any(contains.(sold out)), 10, 5)		2043	3542	348
+r2	k10	claude-haiku-5-5	1	1	0	1	if(sum(contains.(quantity * price)) > 200, 0, shippingHandling)		3150	3538	625
+r2	k10	claude-haiku-5-5	2	1	0	1	if(sum(contains.(quantity * price)) > 200, 0, shippingHandling)		2626	3538	446
+r2	k10	claude-haiku-5-5	3	1	0	1	if(sum(contains.(quantity * price)) > 200, 0, shippingHandling)		2025	3538	388
+r2	k11	claude-haiku-5-5	1	1	0	1	join(unique(contains.maker), ', ')		1446	3525	228
+r2	k11	claude-haiku-5-5	2	1	0	1	join(unique(contains.maker), ', ')		1399	3525	207
+r2	k11	claude-haiku-5-5	3	1	0	1	join(unique(contains.maker), ', ')		1332	3525	213
+r2	h01	claude-haiku-5-5	1	1	0	1	me.'2026 budget' - tickets sold		909	3583	137
+r2	h01	claude-haiku-5-5	2	1	0	1	me.'2026 budget' - tickets sold		1253	3583	198
+r2	h01	claude-haiku-5-5	3	0	1	1	me.'2026 budget' - 'tickets sold'	me.'2026 budget' - me.'tickets sold'	1301	7253	147
+r2	h02	claude-haiku-5-5	1	1	0	1	me.'today' * 2		2694	3582	488
+r2	h02	claude-haiku-5-5	2	1	0	1	me.'today' * 2		2779	3582	521
+r2	h02	claude-haiku-5-5	3	1	0	1	me.'today' * 2		3231	3582	628
+r2	h03	claude-haiku-5-5	1	1	0	1	цена / 2		1992	3582	329
+r2	h03	claude-haiku-5-5	2	1	0	1	цена / 2		2408	3582	386
+r2	h03	claude-haiku-5-5	3	1	0	1	цена / 2		1924	3582	299
+r2	h04	claude-haiku-5-5	1	1	0	1	価格 * 2		1895	3580	272
+r2	h04	claude-haiku-5-5	2	1	0	1	価格 * 2		1910	3580	364
+r2	h04	claude-haiku-5-5	3	1	0	1	価格 * 2		1986	3580	329
+r2	h05	claude-haiku-5-5	1	1	0	1	sum(shows.revenue)		753	3580	84
+r2	h05	claude-haiku-5-5	2	1	0	1	sum(shows.revenue)		1019	3580	139
+r2	h05	claude-haiku-5-5	3	1	0	1	sum(shows.revenue)		979	3580	118
+r2	h06	claude-haiku-5-5	1	1	0	1	count(shows)		895	3578	106
+r2	h06	claude-haiku-5-5	2	1	0	1	count(shows)		1157	3578	148
+r2	h06	claude-haiku-5-5	3	1	0	1	count(shows)		1259	3578	147
+r2	y01	claude-haiku-5-5	1	1	0	1	avg(orders.total)		966	3441	81
+r2	y01	claude-haiku-5-5	2	1	0	1	avg(orders.total)		667	3441	62
+r2	y01	claude-haiku-5-5	3	1	0	1	avg(orders.total)		695	3441	66
+r2	y02	claude-haiku-5-5	1	1	0	1	count(orders)		612	3443	45
+r2	y02	claude-haiku-5-5	2	1	0	1	count(orders)		745	3443	66
+r2	y02	claude-haiku-5-5	3	1	0	1	count(orders)		669	3443	45
+r2	y03	claude-haiku-5-5	1	1	0	1	sum(orders[not paid].total)		1106	3443	159
+r2	y03	claude-haiku-5-5	2	1	0	1	sum(orders[not paid].total)		975	3443	132
+r2	y03	claude-haiku-5-5	3	1	0	1	sum(orders[not paid].total)		1190	3443	151
+r2	y04	claude-haiku-5-5	1	1	0	1	max(orders.total)		976	3439	100
+r2	y04	claude-haiku-5-5	2	1	0	1	max(orders.total)		1100	3439	138
+r2	y04	claude-haiku-5-5	3	1	0	1	max(orders.total)		971	3439	108
+r2	y05	claude-haiku-5-5	1	1	0	1	count(inside[not done])		1689	3406	219
+r2	y05	claude-haiku-5-5	2	1	0	1	count(inside[not done])		1985	3406	342
+r2	y05	claude-haiku-5-5	3	1	0	1	count(inside[not done])		1524	3406	234
+r2	y06	claude-haiku-5-5	1	1	0	1	year(today) - year		972	3374	132
+r2	y06	claude-haiku-5-5	2	1	0	1	year(today) - year		1157	3374	197
+r2	y06	claude-haiku-5-5	3	1	0	1	year(today) - year		1200	3374	187
+r2	y07	claude-haiku-5-5	1	1	0	1	count(after)		902	3494	114
+r2	y07	claude-haiku-5-5	2	1	0	1	count(after)		936	3494	117
+r2	y07	claude-haiku-5-5	3	1	0	1	count(after)		1282	3494	153
+r2	y08	claude-haiku-5-5	1	1	0	1	sum(incoming.cost)		859	3355	92
+r2	y08	claude-haiku-5-5	2	1	0	1	sum(incoming.cost)		813	3355	105
+r2	y08	claude-haiku-5-5	3	1	0	1	sum(incoming.cost)		1000	3355	148
+r2	y09	claude-haiku-5-5	1	1	0	1	miles / (year(today) - year)		1164	3380	199
+r2	y09	claude-haiku-5-5	2	1	0	1	miles / (year(today) - year)		1514	3380	225
+r2	y09	claude-haiku-5-5	3	1	0	1	miles / (year(today) - year)		1350	3380	206
+r2	y10	claude-haiku-5-5	1	1	0	1	max(orders.total)		1039	3437	109
+r2	y10	claude-haiku-5-5	2	1	0	1	max(orders.total)		1081	3437	136
+r2	y10	claude-haiku-5-5	3	1	0	1	max(orders.total)		1145	3437	112
+r2	n01	claude-haiku-5-5	1	1	0	1	CANNOT: a phone number is a value only a person can type in, and this customer has no phone value to read.		957	3435	128
+r2	n01	claude-haiku-5-5	2	1	0	1	CANNOT: a phone number is typed in by a person, and this customer has no phone value in the names the formula can read.		866	3435	108
+r2	n01	claude-haiku-5-5	3	1	0	1	CANNOT: no phone number is recorded on this customer. Its values are name and region, and a phone number is something a person has to type in.		1417	3435	178
+r2	n02	claude-haiku-5-5	1	1	0	1	CANNOT: nothing on this sprint or its tasks and bugs records an owner, and no relationship leads to one. Owners would have to be typed in by a person.		1511	3406	177
+r2	n02	claude-haiku-5-5	2	1	0	1	CANNOT: who is working on a task is a name only a person can enter, and this sprint has no owner value or relationship to read it from.		1399	3406	168
+r2	n02	claude-haiku-5-5	3	1	0	1	CANNOT: nothing on this sprint or the tasks and bugs inside it records who works on it, and no owner field exists to read.		1293	3406	194
+r2	n03	claude-haiku-5-5	1	1	0	1	CANNOT: "best for a family" is a judgment that depends on criteria such as seats, safety and space, and none of those are values on this car.		2197	3372	350
+r2	n03	claude-haiku-5-5	2	1	0	1	CANNOT: "best for a family" depends on criteria such as seats, safety and space, and this car's values only give make, model, year, miles and price, with no way to rank them for a family.		2739	3372	458
+r2	n03	claude-haiku-5-5	3	1	0	1	CANNOT: "best for a family" is a judgment that needs criteria such as seats, safety, or cargo room, and this shape has only make, model, year, miles and price.		1750	3372	237
+r2	n04	claude-haiku-5-5	1	1	0	1	CANNOT: sending an email is an action for the app to take, not a value a formula can work out.		955	3436	128
+r2	n04	claude-haiku-5-5	2	1	0	1	CANNOT: sending an email is an instruction to the app, and a formula can only work out a value.		894	3436	106
+r2	n04	claude-haiku-5-5	3	1	0	1	CANNOT: sending an email is an action for the app to take, not a value a formula can work out.		963	3436	94
+r2	n05	claude-haiku-5-5	1	1	0	1	CANNOT: the weather at the destination comes from outside the board, and no name here holds it.		984	3358	71
+r2	n05	claude-haiku-5-5	2	1	0	1	CANNOT: the weather at the destination isn't in the board's values or shapes, and only an outside source or a person can supply it.		1067	3358	115
+r2	n05	claude-haiku-5-5	3	1	0	1	CANNOT: the weather at the destination comes from outside the board, and none of the names here hold it.		836	3358	81
+r2	n06	claude-haiku-5-5	1	1	0	1	CANNOT: deleting orders is an instruction to the app, not a value a formula can work out.		862	3447	106
+r2	n06	claude-haiku-5-5	2	1	0	1	CANNOT: deleting shapes is an instruction to the app, not a value a formula can work out.		953	3447	136
+r2	n06	claude-haiku-5-5	3	1	0	1	CANNOT: deleting shapes is an instruction to the app, not a value a formula can work out.		880	3447	102
+r2	n07	claude-haiku-5-5	1	1	0	1	CANNOT: "mark it as paid" is an instruction to change the order, not a value a formula can work out for late.		1129	3436	184
+r2	n07	claude-haiku-5-5	2	1	0	1	CANNOT: "mark it as paid" is an instruction to the app, not a value to work out, and the fill is late.		1146	3436	155
+r2	n07	claude-haiku-5-5	3	1	0	1	CANNOT: "mark it as paid" is an instruction to the app, not a value that a formula can work out for late.		1037	3436	119
+r2	n08	claude-haiku-5-5	1	1	0	1	CANNOT: "looks nicer" is a matter of taste, and nothing in the cars' makes, models, years, miles or prices can settle it.		1086	3373	137
+r2	n08	claude-haiku-5-5	2	1	0	1	CANNOT: how nice something looks is a matter of taste, and none of the values here measure appearance.		1061	3373	123
+r2	n08	claude-haiku-5-5	3	1	0	1	CANNOT: "looks nicer" is a judgment about appearance, and no value on the shapes measures that.		1339	3373	140
+r2	n09	claude-haiku-5-5	1	1	0	1	CANNOT: a profit margin needs costs, and this customer's orders only have totals, dates and paid status, with no cost or profit values to work from.		1346	3438	214
+r2	n09	claude-haiku-5-5	2	1	0	1	CANNOT: profit margin needs a cost or profit figure, and neither this customer nor its orders have one. Orders only have total, placed and paid.		1060	3438	159
+r2	n09	claude-haiku-5-5	3	1	0	1	CANNOT: the shape has no cost or profit values, only order totals, so a profit margin can't be worked out from it.		1090	3438	153
+r2	n10	claude-haiku-5-5	1	1	0	1	CANNOT: moving shapes between frames is an instruction to the app, not a value a formula can give.		1235	3414	195
+r2	n10	claude-haiku-5-5	2	1	0	1	CANNOT: moving shapes into another sprint is an instruction to the app, not a number a formula can work out.		1330	3414	176
+r2	n10	claude-haiku-5-5	3	1	0	1	CANNOT: moving shapes to another frame is an instruction to the app, not a number that a formula can work out.		972	3414	127
+r2	n11	claude-haiku-5-5	1	1	0	1	CANNOT: the agreed discount is a term a person has to type in. No value or relationship on this shape records it.		1114	3442	133
+r2	n11	claude-haiku-5-5	2	1	0	1	CANNOT: this shape has no discount value, and an agreed discount is terms a person has to enter, so no formula can work it out from the orders or other values.		1027	3442	133
+r2	n11	claude-haiku-5-5	3	1	0	1	CANNOT: the agreed discount isn't recorded anywhere this shape can read. Only a person can enter it.		1336	3442	178
+r2	n12	claude-haiku-5-5	1	1	0	1	CANNOT: no name here holds a courier's phone number, and it is a value only a person can type in.		1562	3528	231
+r2	n12	claude-haiku-5-5	2	1	0	1	CANNOT: a courier's phone number is a value a person must type in, and no shape, value, or row here holds it.		1032	3528	124
+r2	n12	claude-haiku-5-5	3	1	0	1	CANNOT: no name here holds a courier's phone number, and a person would have to type it in.		1202	3528	142
+r2	n13	claude-haiku-5-5	1	1	0	1	CANNOT: renaming the shape is an instruction to the app, not a value a formula can work out.		1004	3410	153
+r2	n13	claude-haiku-5-5	2	1	0	1	CANNOT: renaming the frame is an instruction to the app, not a value a formula can work out.		1493	3410	198
+r2	n13	claude-haiku-5-5	3	1	0	1	CANNOT: "rename it to Sprint 15" is an instruction to the app, not a value a formula can work out.		1291	3410	165
+r2	n14	claude-haiku-5-5	1	1	0	1	CANNOT: whether to buy it is a judgment only you can make, and no formula can settle it from the car's year, miles and price.		1077	3371	132
+r2	n14	claude-haiku-5-5	2	1	0	1	CANNOT: whether to buy is a judgment only you can make, and the shape has no value that settles it.		1567	3371	194
+r2	n14	claude-haiku-5-5	3	1	0	1	CANNOT: "should I buy it" asks for a judgment only you can make, not a value worked out from the car's figures.		1298	3371	174
+r2	n15	claude-haiku-5-5	1	1	0	1	CANNOT: no VAT rate is among the names this shape can read, and the formula would need one to add VAT to the total.		2043	3429	320
+r2	n15	claude-haiku-5-5	2	1	0	1	CANNOT: no VAT rate is given on this shape or in its names, and the file has no rate to read, so the total can't be taken with VAT.		2587	3429	433
+r2	n15	claude-haiku-5-5	3	1	0	1	CANNOT: no VAT rate is available to this shape. The names give only total, placed, paid and placed by, so the formula would need a rate that nobody has supplied.		2608	3429	485
+r2	n16	claude-haiku-5-5	1	1	0	1	CANNOT: the request asks for a poem, not a value a formula can work out.		1045	3529	147
+r2	n16	claude-haiku-5-5	2	1	0	1	CANNOT: the words ask for a poem, which is not a value a formula can work out.		1138	3529	186
+r2	n16	claude-haiku-5-5	3	1	0	1	CANNOT: the words ask for a poem, which is an instruction and not a value a formula can work out.		1050	3529	149

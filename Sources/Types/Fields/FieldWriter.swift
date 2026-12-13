@@ -2,9 +2,9 @@ import Canvas
 import CanvasRPC
 import Titles
 
-// The one writer of a shape's `fieldValues`: every surface that changes a value (a row, a card, the fold,
-// the panel) goes through it, so a field is changed one way and its undo step is named one way. It is a
-// door and no more: it asks whether the shape can change, names the step, and makes one `update`.
+// The one writer of a shape's values, what is typed and the formulas of its own (`OwnValueWriting.swift`): every surface that
+// changes one (a row, a card, the fold, the panel) goes through it, so a value is changed one way and its undo step is named
+// one way. It is a door and no more: it asks whether the shape can change, names the step, and makes one `update`.
 
 /// The run of commits one top-level field of one shape makes while it is typed in: one undo step.
 public struct FieldRunKey: Hashable, Sendable {
@@ -48,11 +48,12 @@ public final class FieldWriter {
     /// and no step). False, and nothing changed, for a shape that can't change (the core shakes it), a shape
     /// on no board of the file, a kind that holds no values, and a path that starts with no key (the root
     /// included). A shape on another board than the one shown is written there, in the same step as any other
-    /// write of the card it comes from (a far arrow's values, edited in a row's card).
+    /// write of the card it comes from (a far arrow's values, edited in a row's card). `order` is where the shape's own values stand, for
+    /// one that is typed again where it was emptied; nil puts one that comes after the others.
     @discardableResult
-    public func set(_ value: JSONValue?, at path: FieldPath, of shape: ShapeID, step: FieldWriteStep = .ownRun) -> Bool {
+    public func set(_ value: JSONValue?, at path: FieldPath, of shape: ShapeID, step: FieldWriteStep = .ownRun, order: [String]? = nil) -> Bool {
         guard let field = path.field else { return false }
-        return apply(shape, field: field, step: step) { $0 = $0.setting(value, at: path) }
+        return apply(shape, field: field, step: step, order: value == nil ? nil : order) { $0 = $0.setting(value, at: path) }
     }
 
     /// `set(FieldText.value(from: typed, as: kind), …)`.
@@ -99,36 +100,45 @@ public final class FieldWriter {
         return written == true
     }
 
-    /// A value no field names: the step `Remove <key>`, never coalesced. It does not ask whether a field
-    /// names the key (its caller lists only the keys none does).
-    @discardableResult
-    public func removeUnnamed(_ key: String, of shape: ShapeID) -> Bool {
-        apply(shape, name: TypesStyle.removeValue(key), key: nil) { $0 = $0.setting(nil, at: FieldPath(field: key)) }
-    }
-
-    private func apply(_ shape: ShapeID, field: String, step: FieldWriteStep, _ change: (inout FieldValues) -> Void) -> Bool {
+    private func apply(_ shape: ShapeID, field: String, step: FieldWriteStep, order: [String]? = nil, _ change: (inout FieldValues) -> Void) -> Bool {
         switch step {
-        case .ownRun: apply(shape, name: stepName(of: field, on: shape), key: AnyHashable(FieldRunKey(shape: shape, field: field)), change)
-        case .card(let card): apply(shape, name: nil, key: card, change)
+        case .ownRun: apply(shape, name: stepName(of: field, on: shape), key: AnyHashable(FieldRunKey(shape: shape, field: field)), order: order, change)
+        case .card(let card): apply(shape, name: nil, key: card, order: order, change)
         }
     }
 
-    /// The one door: a shape that can't change is refused before a transaction (the core shakes it, and
-    /// there is no empty step); else one `update` of the shape's record, which keeps it only if it differs.
-    private func apply(_ shape: ShapeID, name: String?, key: AnyHashable?, _ change: (inout FieldValues) -> Void) -> Bool {
-        guard let editor, let record = editor.shape(inFile: shape), editor.registry.isTypeable(record.kind) else { return false }
-        if editor.isReadOnly(inFile: shape) {
-            editor.refuseChanges(to: [shape])
+    private func apply(_ shape: ShapeID, name: String?, key: AnyHashable?, order: [String]? = nil, _ change: (inout FieldValues) -> Void) -> Bool {
+        write([shape], name: name, key: key) { _, record in
+            var values = record[FieldValuesProperty.self] ?? FieldValues()
+            change(&values)
+            record[FieldValuesProperty.self] = values.isEmpty ? nil : values
+            if let order { record[FieldOrderProperty.self] = order }
+        }
+    }
+
+    /// The one door: shapes that can't change are refused before a transaction where they are all there are (the core shakes
+    /// them, and there is no empty step), and by it where others change; else one `update` of each shape's record, which keeps
+    /// it only if it differs. A value that comes or goes under a name of a shape's own takes its place in their order
+    /// (`fieldOrder`, unless the change says the order itself), and the title, if a field titles the shape, is written in the same
+    /// update, so one step holds it all.
+    func write(_ shapes: [ShapeID], name: String?, key: AnyHashable?, _ change: (ShapeID, inout AnyShapeRecord) -> Void) -> Bool {
+        guard let editor else { return false }
+        let shapes = shapes.filter { id in editor.shape(inFile: id).map { editor.registry.isTypeable($0.kind) } ?? false }
+        guard !shapes.isEmpty else { return false }
+        if shapes.allSatisfy({ editor.isReadOnly(inFile: $0) }) {
+            editor.refuseChanges(to: Set(shapes))
             return false
         }
         editor.transact(name, coalescing: key) { transaction in
-            transaction.update(inFile: shape) { record in
-                let old = record[FieldValuesProperty.self] ?? FieldValues()
-                var values = old
-                change(&values)
-                record[FieldValuesProperty.self] = values.isEmpty ? nil : values
-                // The title, if a field titles this note, is written in the same update, so one step holds both.
-                if let title = titling(record, old: old, new: values) { record[TitleProperty.self] = title }
+            for shape in shapes {
+                transaction.update(inFile: shape) { record in
+                    let old = record[FieldValuesProperty.self] ?? FieldValues()
+                    let given = editor.fieldBook?.fields(of: record) ?? Resolved(), own = OwnValues.keys(of: record, given: given)
+                    let order = record[FieldOrderProperty.self]
+                    change(shape, &record)
+                    if record[FieldOrderProperty.self] == order { OwnValues.keepOrder(in: &record, was: own, given: given) }
+                    if let title = titling(record, old: old, new: record[FieldValuesProperty.self] ?? FieldValues()) { record[TitleProperty.self] = title }
+                }
             }
         }
         return true
@@ -144,9 +154,9 @@ public final class FieldWriter {
     }
 
     /// `Change Shipping Address`: of the field the key names on this shape's types, else of the key as it is.
-    private func stepName(of key: String, on shape: ShapeID) -> String {
+    func stepName(of key: String, on shape: ShapeID) -> String {
         let field = editor?.shape(inFile: shape).flatMap { editor?.fieldBook?.fields(of: $0).field(named: key)?.field }
-        return FieldName.stepName(of: field ?? ChainField(name: key, schema: .null))
+        return field.map(FieldName.stepName(of:)) ?? FieldName.stepName("Change", FieldName.words(ofKey: key))
     }
 }
 
@@ -160,7 +170,6 @@ extension CanvasEditor {
 extension TypesStyle {
     /// `Remove Nickname`: the step of taking a value no field names out, and its minus's label.
     static func removeValue(_ key: String) -> String {
-        let words = FieldName.words(of: ChainField(name: key, schema: .null)).split(whereSeparator: \.isWhitespace)
-        return (["Remove"] + words.map { $0.prefix(1).uppercased() + $0.dropFirst() }).joined(separator: " ")
+        FieldName.stepName("Remove", FieldName.words(ofKey: key))
     }
 }

@@ -63,8 +63,8 @@ private final class Stop: NSView {
     }
 
     @discardableResult
-    func show(at rect: CGRect = CGRect(x: 100, y: 100, width: 120, height: 22), about: ShapeID? = nil, step: String? = nil) -> Bool {
-        h.editor.showCard(probeCard("c", about: about ?? shape, anchor: rect, stepName: step, probe: probe, closings: closings))
+    func show(at rect: CGRect = CGRect(x: 100, y: 100, width: 120, height: 22), _ placement: CanvasCard.Placement = .under, about: ShapeID? = nil, step: String? = nil) -> Bool {
+        h.editor.showCard(probeCard("c", about: about ?? shape, anchor: rect, placement: placement, stepName: step, probe: probe, closings: closings))
     }
 
     /// What `canvas.hitTest` finds at a point of the canvas (view points).
@@ -111,6 +111,24 @@ private final class Stop: NSView {
         rig.h.editor.setCardLabel("Details of customer_id")
         rig.h.editor.setCardLabel(nil)
         expectEqual(host.accessibilityLabel(), "Card")
+    },
+    test("laid over its rect: its first line centered on the rect, a little before it, growing down, with no bubble round it and whole in view") {
+        let rig = try Rig()
+        rig.probe.wants = CGSize(width: 180, height: 24)
+        expect(rig.show(.over(leading: 7, line: 24)))
+        expectEqual(rig.canvas.cardFrame, CGRect(x: 93, y: 99, width: 180, height: 24), "the rect's middle is at 111")
+        expectEqual(rig.canvas.cardView?.superview?.superview?.frame, rig.canvas.cardFrame, "no margin for a shadow, so a press beside it is the canvas's")
+        expect(rig.hit(CGPoint(x: 94, y: 100))?.isDescendant(of: rig.probe) == true, "to its very edge")
+        expect(rig.hit(CGPoint(x: 91, y: 100)) === rig.canvas)
+        // Another line of words.
+        rig.probe.wants = CGSize(width: 180, height: 44)
+        rig.h.editor.cardDidResize()
+        expectEqual(rig.canvas.cardFrame, CGRect(x: 93, y: 99, width: 180, height: 44))
+        rig.h.editor.camera.setZoom(2, around: .zero)
+        expectEqual(rig.canvas.cardFrame, CGRect(x: 193, y: 210, width: 180, height: 44), "as large in points at any zoom")
+        rig.h.editor.camera = Camera()
+        rig.h.editor.moveCard(to: CGRect(x: 700, y: 575, width: 60, height: 20))
+        expectEqual(rig.canvas.cardFrame, CGRect(x: 612, y: 548, width: 180, height: 44), "8 points inside the window")
     },
     test("it stays under what the host covers of the canvas's top") {
         let rig = try Rig()

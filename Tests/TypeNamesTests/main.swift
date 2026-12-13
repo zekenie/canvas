@@ -1,3 +1,3 @@
 import TestKit
 
-runTests([typeNamesTests, fieldValuesDrawTests])
+runTests([typeNamesTests, fieldValuesDrawTests, formulaDrawTests])

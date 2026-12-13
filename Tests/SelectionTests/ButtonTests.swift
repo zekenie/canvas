@@ -2,6 +2,7 @@
 import CanvasTesting
 import CoreGraphics
 import Keyboard
+import Observation
 import Selection
 import TestKit
 
@@ -186,5 +187,31 @@ import TestKit
         h.release()
         expectEqual(h.editor.document[box]?.box?.origin, CGPoint(x: 230, y: 200))
         expect(h.editor.registry.report.contains("bell          CanvasButtons"), h.editor.registry.report)
+    },
+    test("the button the pointer is over and the part that has the keyboard are observed, each as it changes and no oftener") {
+        let bell = Bell(), log = PartLog()
+        let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin(), bellPlugin(bell), threeParts(log)])
+        let box = h.add(Box(CGRect(x: 0, y: 0, width: 200, height: 100)))
+        var button = 0, part = 0
+        @MainActor func watchButton() { withObservationTracking { _ = h.editor.hoveredButton } onChange: { MainActor.assumeIsolated { button += 1 } } }
+        @MainActor func watchPart() { withObservationTracking { _ = h.editor.focusedPart } onChange: { MainActor.assumeIsolated { part += 1 } } }
+        watchButton()
+        h.move(to: CGPoint(x: 50, y: 50))
+        expectEqual(button, 1, "onto the bell")
+        watchButton()
+        h.move(to: CGPoint(x: 52, y: 52))
+        expectEqual(button, 1, "within it: the same button")
+        h.move(to: CGPoint(x: 150, y: 80))
+        expectEqual(button, 2, "off it")
+        h.editor.selection = box
+        watchPart()
+        h.hold(.option)
+        h.key("\t")
+        expectEqual(part, 1, "a part took the keyboard")
+        expect(h.editor.focusedPart != nil)
+        watchPart()
+        h.hold([])
+        h.key("\u{1b}")
+        expectEqual(part, 2, "and gave it back")
     },
 ])

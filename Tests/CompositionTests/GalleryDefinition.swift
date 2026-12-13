@@ -51,7 +51,7 @@ let definitionStates: [GalleryState] = [
         stage.window.press("\u{F701}", code: 125)
         stage.window.press("\u{F701}", code: 125)
         guard opened.view.listing == "since" else { throw GalleryFailure("the kinds are listed") }
-        let lines = opened.view.listedKinds.enumerated().map { place, kind in (place == opened.view.highlight ? "> " : "  ") + kind.label }
+        let lines = opened.view.listedChoices.enumerated().map { place, choice in (place == opened.view.highlight ? "> " : "  ") + choice.label }
         return .text(lines.joined(separator: "\n"))
     },
     GalleryState("Rel3-card-fields", answers: "The pill design, frame 5", "two fields and a Choice: `since` Date, `primary` Yes or no, `color` Choice with its options as indented lines and an empty one that adds, the caret in it; the pill reads `owner · 3`",
@@ -65,6 +65,34 @@ let definitionStates: [GalleryState] = [
         definer.addOption("blue", to: "color", in: opened.hub)
         opened.view.focus(.newOption("color"))
         guard stage.editor.rowBook?.pill(of: opened.hub)?.fields == 3 else { throw GalleryFailure("the pill counts three fields") }
+        return .image(stage.render(at: .zero))
+    },
+    GalleryState("Rel3-card-formula", "a field `doubled` that a formula works out: `points * 2` on a line under its name and kind, a quiet `=` before it, the caret at its end", size: releaseStage) { stage in
+        let opened = try openedCard(stage)
+        let definer = try require(stage.editor.fieldDefiner)
+        definer.addField(named: "points", kind: .number, to: opened.hub)
+        definer.addField(named: "doubled", kind: .number, to: opened.hub)
+        definer.writeFormula("points * 2", ofField: "doubled", in: opened.hub, isDone: false)
+        opened.view.focus(.fieldFormula("doubled"))
+        guard opened.view.stops.contains(.fieldFormula("doubled")) else { throw GalleryFailure("the formula has its line") }
+        return .image(stage.render(at: .zero))
+    },
+    GalleryState("Rel3-card-formula-slip", "the same with `poins * 2`: kept as a draft beside the formula it was, the name nothing is called waved", size: releaseStage) { stage in
+        let opened = try openedCard(stage)
+        let definer = try require(stage.editor.fieldDefiner)
+        definer.addField(named: "points", kind: .number, to: opened.hub)
+        definer.addField(named: "doubled", kind: .number, to: opened.hub)
+        definer.writeFormula("poins * 2", ofField: "doubled", in: opened.hub, isDone: false)
+        opened.view.focus(.addField)
+        return .image(stage.render(at: .zero))
+    },
+    GalleryState("Rel3-card-formula-list", "what a field can be, listed under its kind: the five kinds and Formula last, picked", size: releaseStage) { stage in
+        let opened = try openedCard(stage)
+        stage.editor.fieldDefiner?.addField(named: "doubled", kind: .number, to: opened.hub)
+        opened.view.focus(.fieldKind("doubled"))
+        stage.window.pressReturn()
+        for _ in 0..<4 { stage.window.press("\u{F701}", code: 125) }
+        guard opened.view.listing == "doubled", opened.view.listedChoices.last == .formula, opened.view.highlight == 5 else { throw GalleryFailure("Formula is the one picked") }
         return .image(stage.render(at: .zero))
     },
     GalleryState("Rel3-card-only-one", answers: "The pill design, frame 5", "`since` as a Date and Only one ticked on the Feature type's line, so its row on the Feature note reads `owner` with a soft 1", size: releaseStage) { stage in

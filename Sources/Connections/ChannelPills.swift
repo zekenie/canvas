@@ -17,6 +17,15 @@ public enum ChannelPill {}
 
 extension ChannelPill: Adornment {
     public static var placement: AdornmentPlacement { .inLabelLead }
+
+    /// The pill a connection has: its channel's title, and for a bundle's lead how many it draws for; nil on an untitled channel. A pill
+    /// that takes the lead before this one, to say more of the connection, begins with it.
+    @MainActor
+    public static func label(of connection: AnyShapeRecord, in context: AdornmentContext) -> AdornmentLabel? {
+        // A member of a bundle draws none (it is hidden, its lead's pill is the one).
+        let count = context.layoutInput(ConnectionBundle.input, of: connection)?.count ?? 1
+        return connection[ChannelProperty.self].flatMap { ChannelPills.label(of: $0, count: count, in: context.registry) }
+    }
 }
 
 /// Each titled channel's pill, made once: a tint is equal to itself only, so one is kept per channel (its title and tint are the
@@ -52,11 +61,7 @@ public struct ConnectionPillsPlugin: ListedPlugin {
 
     public func register(into registrar: inout PluginRegistrar) {
         registrar.forShapes(holding: ChannelProperty.self) { connections in
-            connections.adornment(ChannelPill.self) { shape, context in
-                // A bundle's lead says how many it draws for; a member draws none (it is hidden, its lead's pill is the one).
-                let count = context.layoutInput(ConnectionBundle.input, of: shape)?.count ?? 1
-                return shape[ChannelProperty.self].flatMap { ChannelPills.label(of: $0, count: count, in: context.registry) }
-            }
+            connections.adornment(ChannelPill.self) { shape, context in ChannelPill.label(of: shape, in: context) }
             // VoiceOver: the relation the pill shows, said as a label part after the connection's kind ("Arrow, from X to Y, writes").
             connections.accessibility { shape, editor in
                 shape[ChannelProperty.self].flatMap { editor.registry.channelTitle($0) }.map { AccessibleTraits(labelParts: [$0]) }

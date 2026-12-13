@@ -19,10 +19,15 @@ public struct ColorValidationPlugin: ListedPlugin {
             }) { shape, context in
                 guard case .named(let name)? = shape.ownColor, let book = context.service(ColorBook.self),
                       !book.has(.named(name)) else { return [] }
-                return [.warning("Color “\(name)” isn’t in this file.", field: ColorProperty.key.rawValue)]
+                return [.warning(ColorBook.lacks(name), field: ColorProperty.key.rawValue)]
             }
         }
     }
+}
+
+extension ColorBook {
+    /// What is said where a color is named that the file has none of.
+    public static func lacks(_ name: String) -> String { "Color “\(name)” isn’t in this file." }
 }
 
 /// Names the shapes that hold a color's name when a commit changes the file's names, which no commit

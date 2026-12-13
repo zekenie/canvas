@@ -128,9 +128,11 @@ extension DefinitionView: NSTextViewDelegate {
         guard !isReadOnly else { return editor.refuseChanges(to: [hub]) }
         switch stop {
         case .fieldKind(let key):
-            if listing == key { pick(DefinedKind.allCases[highlight], for: key) } else { openList(for: key) }
+            if listing == key { pick(DefinitionChoice.all[highlight], for: key) } else { openList(for: key) }
         case .needed, .onlyOne:
             toggle(stop)
+        case .fieldFormula(let key):
+            finishFormula(key)
         case .newOption:
             if cellEditor.string.isEmpty { tab(forward: true) } else { addOptionTyped(stop) }
         case .addField:
@@ -145,7 +147,7 @@ extension DefinitionView: NSTextViewDelegate {
         guard !isReadOnly else { return editor.refuseChanges(to: [hub]) }
         switch stop {
         case .fieldKind(let key):
-            if listing == key { pick(DefinedKind.allCases[highlight], for: key) } else { openList(for: key) }
+            if listing == key { pick(DefinitionChoice.all[highlight], for: key) } else { openList(for: key) }
         case .needed, .onlyOne: toggle(stop)
         default: break
         }
@@ -180,7 +182,7 @@ extension DefinitionView: NSTextViewDelegate {
 
     func vertical(_ delta: Int) {
         if let key = listing, focus == .fieldKind(key) {
-            highlight = min(max(highlight + delta, 0), DefinedKind.allCases.count - 1)
+            highlight = min(max(highlight + delta, 0), DefinitionChoice.all.count - 1)
             content.needsDisplay = true
             return
         }
@@ -243,7 +245,7 @@ extension DefinitionView: NSTextViewDelegate {
     private func backspaceOnEmptyLine() -> Bool {
         guard !isReadOnly, cellEditor.string.isEmpty, let stop = editorStop else { return false }
         switch stop {
-        case .fieldName, .option:
+        case .fieldName, .option, .fieldFormula:
             // A held ⌫ empties one name; it does not go on to take the lines before it out.
             if HeldKey.isRepeating { return true }
             tab(forward: false)
@@ -255,21 +257,45 @@ extension DefinitionView: NSTextViewDelegate {
 
     // MARK: Kinds and rules
 
-    /// The kind chosen for a field: written as its own step, and the keyboard goes on. A choice goes to its options, the field
-    /// just added to `add field`, any other stays on its kind.
-    func pick(_ kind: DefinedKind, for key: String) {
+    /// What a field was chosen to be: a kind is written as its own step, and the keyboard goes on. A choice goes to its options, the
+    /// field just added to `add field`, any other stays on its kind. A formula goes to the line it is typed on, which is there from now.
+    func pick(_ choice: DefinitionChoice, for key: String) {
         closeList()
-        _ = definer?.changeKind(of: key, to: kind, in: hub)
-        reload()
-        let wasFresh = fresh == key
-        fresh = nil
-        if kind == .choice, stops.contains(.newOption(key)) {
-            focus(.newOption(key))
-        } else if wasFresh {
-            focus(.addField)
-        } else {
-            focus(.fieldKind(key))
+        switch choice {
+        case .kind(let kind):
+            _ = definer?.changeKind(of: key, to: kind, in: hub)
+            reload()
+            let wasFresh = fresh == key
+            fresh = nil
+            if kind == .choice, stops.contains(.newOption(key)) {
+                focus(.newOption(key))
+            } else if wasFresh {
+                focus(.addField)
+            } else {
+                focus(.fieldKind(key))
+            }
+        case .formula:
+            fresh = nil
+            if model.formulas[key] == nil { beginning = key }
+            let before = height
+            relayout()
+            if height != before { onResize?() }
+            focus(.fieldFormula(key))
         }
+    }
+
+    /// Return in a formula: what is typed stands, and the keyboard goes on, unless it doesn't read, which leaves it where it is. An
+    /// emptied one is taken away.
+    private func finishFormula(_ key: String) {
+        let stop = DefinitionStop.fieldFormula(key), line = lines.firstIndex { $0.stops(in: model).contains(stop) }
+        let typed = cellEditor.string
+        editorStop = nil
+        cellClip.isHidden = true
+        definer?.writeFormula(typed, ofField: key, in: hub, isDone: true)
+        beginning = nil
+        reload()
+        guard stops.contains(stop) else { return keepAfterRemoval(near: line) }
+        if model.formulas[key]?.isDraft == true { focus(stop) } else { tab(forward: true) }
     }
 
     func toggle(_ stop: DefinitionStop) {
@@ -316,6 +342,9 @@ extension DefinitionView: NSTextViewDelegate {
             if !typed.isEmpty { definer?.addOption(typed, to: field, in: hub) }
         case .addField:
             if !typed.isEmpty { key = definer?.addField(named: typed, kind: .text, to: hub) }
+        case .fieldFormula(let field):
+            definer?.writeFormula(typed, ofField: field, in: hub, isDone: false)
+            if beginning == field { beginning = nil }
         case .title, .endName, .fieldKind, .needed, .onlyOne:
             break
         }
@@ -370,9 +399,9 @@ extension DefinitionView: NSTextViewDelegate {
     /// A press at a point of the card's lines (the content's coordinates).
     public func click(at point: CGPoint) {
         if let key = listing, let field = model.fields.firstIndex(where: { $0.key == key }) {
-            for kind in DefinedKind.allCases.indices where listRect(at: kind, of: field)?.contains(point) == true {
+            for choice in DefinitionChoice.all.indices where listRect(at: choice, of: field)?.contains(point) == true {
                 if isReadOnly { return editor.refuseChanges(to: [hub]) }
-                return pick(DefinedKind.allCases[kind], for: key)
+                return pick(DefinitionChoice.all[choice], for: key)
             }
         }
         for stop in stops {

@@ -83,7 +83,7 @@ struct ArrowUnderCardsOverlay: CanvasOverlay {
                     cg.addPath(ArrowLabels.cut(label))
                     cg.clip(using: .evenOdd)
                 }
-                cg.setAlpha(opacity)
+                cg.setAlpha(opacity * overlay.dimmedOpacity(of: record.id))
                 cg.addPath(body)
                 cg.setStrokeColor(color)
                 cg.setLineWidth(width)

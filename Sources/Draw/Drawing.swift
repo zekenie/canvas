@@ -60,8 +60,8 @@ struct ShapeItem {
     /// `in "F"` and nothing else (`Drawing.contain` placed it against F's top-left: the next free place from there); or one the run
     /// chose, its edge saying nothing of where (`Drawing.landPills`).
     var landsWhereFree = false
-    /// What its statement wrote for each property a value writer joins (`DrawValueWriters`), by key, as the
-    /// writer wrote it and before it joined what the shape held: what a report warns about.
+    /// What its statement wrote for each property, by key, as the property's value writer wrote it, if it has one
+    /// (`DrawValueWriters`), and before it joined what the shape held: what a report warns about.
     var written: JSONObject = [:]
     /// What the writers say those values leave unplaced or unread (`DrawValueWriting.notes`), by key: said when the statement
     /// changes that value.
@@ -145,6 +145,8 @@ struct EdgeItem {
     /// The rest it writes, its kind's own (an arrow's text), read by the kind's schema, set on the
     /// connection once it's made.
     let settings: JSONObject
+    /// The ones that write part of a property of it, written once the connection is made.
+    let given: [GivenAttribute]
     /// What it writes of the edge kind's identity keys, if it writes any: which of the pair's arrows it
     /// is about (`EdgeIdentity`).
     let identity: EdgeIdentity?
@@ -162,6 +164,9 @@ struct EdgeItem {
     var gathers: AnyShapeRecord?
     /// Whether it goes through a stand-in only for how many arrows its shapes have between them, so through a card or not at all.
     var isCrowded = false
+
+    /// How a message names it: as it is written.
+    var name: String { "\(Keyword.edge.rawValue) \(edge.written)" }
 
     /// The shapes the arrow joins, as the run makes it: its ends, but for the stand-in in place of the
     /// one it stands for.
@@ -332,6 +337,8 @@ struct Drawing {
     let options: DrawOptions
     /// What measuring found to say (`MeasureResult.warnings`): each a line and a message.
     private(set) var measureWarnings: [(line: Int, message: String)] = []
+    /// What the statements wrote through attributes that write part of a property (`DrawAttributes`), in script order.
+    var attributeWritings: [AttributeWriting] = []
 
     init(_ script: Script, editor: CanvasEditor, on target: BoardReading, fileNames: FileNames? = nil, namesBeyond: CanvasEditor? = nil,
          measuring: Bool = false, options: DrawOptions = DrawOptions(), program: String) throws(DrawError) {
@@ -637,7 +644,15 @@ struct Drawing {
                                           parts: (edge.fromPart, edge.toPart)).isEmpty
             // What it writes of the identity it is found by is that already, as `connect` leaves it.
             let held = edge.identity.map { $0.matches(record) } ?? false
-            return joins && edge.settings.contains { (held && edge.identity?.written[$0.key] != nil) ? false : !Self.alreadyHas(record, $0.key, $0.value, in: registry) }
+            guard joins else { return false }
+            if edge.settings.contains(where: { (held && edge.identity?.written[$0.key] != nil) ? false : !Self.alreadyHas(record, $0.key, $0.value, in: registry) }) {
+                return true
+            }
+            guard !edge.given.isEmpty else { return false }
+            var settings: JSONObject = [:]
+            _ = try? write(edge.given, to: id, called: edge.name, holds: record.propertiesJSON ?? [:], before: record, written: edge.settings, into: &settings,
+                           edge.statement)
+            return settings.contains { !Self.alreadyHas(record, $0.key, $0.value, in: registry) }
         }
     }
 
@@ -1296,7 +1311,8 @@ struct Drawing {
             settings[property] = .string(title)
         }
 
-        // Its attributes, its own and its styles'.
+        // Its attributes, its own and its styles'. One that writes part of a property is written last, over what the others make of it.
+        var partial: [GivenAttribute] = []
         for attribute in shape.attributes {
             let key = attribute.key
             guard vocabulary.properties[key] != nil, !vocabulary.isReadOnly(key), !vocabulary.isUnlisted(key) else {
@@ -1325,6 +1341,10 @@ struct Drawing {
             let value: JSONValue
             do throws(ValueRefusal) {
                 value = read(try vocabulary.value(of: attribute), key)
+                if let given = vocabulary.given[key] {
+                    partial.append(GivenAttribute(attribute: given, value: value, text: attribute.value.written, from: from))
+                    continue
+                }
                 try fits(value, key, item.kind, vocabulary)
                 try checkQuery(value, key, vocabulary)
             } catch {
@@ -1350,7 +1370,12 @@ struct Drawing {
                 continue
             }
             settings[key] = joined.set
-            if registry.drawValueWriters[key] != nil { items[index].written[key] = joined.written }
+            items[index].written[key] = joined.written
+        }
+        if !partial.isEmpty {
+            let item = items[index]
+            attributeWritings += try write(partial, to: item.record.id, called: subject, holds: item.record.propertiesJSON ?? [:], before: item.existing,
+                                           written: settings.merging(item.written) { _, written in written }, into: &settings, statement)
         }
         for name in shape.styles {
             guard let style = script.styles.first(where: { $0.name == name }) else { continue }
@@ -1387,6 +1412,7 @@ struct Drawing {
             // is made that wide where it's narrower, as a commit of its rows makes it, as far as there is room where it stays.
             if shape.size == nil { built = registry.drawnWhole(built, in: target.shapes) { roomAcross(item, as: $0) } }
         }
+        keepOrder(of: shape.attributes, in: &built, was: item.existing)
         // A size written whole (`size: 300x200`) is given as a resize gives one: as the kind takes a frame
         // (`registry.sized`; a note keeps the height as the least it is, and is as tall as its words past it).
         let sizedWhole = shape.size?.height != nil
@@ -1862,7 +1888,7 @@ struct Drawing {
             via = kind
         }
         // The edge maker's attributes (a channel), then its kind's own, as a shape's are.
-        var attributes: [String: String] = [:], settings: JSONObject = [:]
+        var attributes: [String: String] = [:], settings: JSONObject = [:], given: [GivenAttribute] = []
         let connector = vocabulary(of: edgeKind)
         for attribute in edge.attributes where look[attribute.key] == nil {
             let key = attribute.key
@@ -1882,8 +1908,16 @@ struct Drawing {
                 throw DrawError(statement, .unknownAttribute, "an edge has no \(key): attribute",
                                 hint: (guess.map { "did you mean \($0)? " } ?? "") + "an edge takes \(takes.map { "\($0):" }.joined(separator: ", "))")
             }
+            if let partial = connector.given[key] {
+                given.append(GivenAttribute(attribute: partial, value: try edgeValue(read: attribute, connector, written: written, statement),
+                                            text: attribute.value.written))
+                continue
+            }
             settings[key] = try edgeValue(attribute, connector, written: written, statement)
         }
+        // What none of them could write on any arrow is refused here, with the script's other mistakes.
+        var tried = settings
+        _ = try write(given, to: ShapeID(), called: written, holds: [:], before: nil, written: settings, into: &tried, statement)
         let identity = identityKeys(connector).flatMap { EdgeIdentity(keys: $0, settings: settings) }
         let apart = EdgeApart(tellsApart: edging.tellsApart, attributes: attributes)
         if let implied, let replaced = implied.replacesType, let fromPart, case .here = fromFound {
@@ -1905,7 +1939,7 @@ struct Drawing {
                             hint: "say everything about one edge in one statement")
         }
         var item = EdgeItem(statement: statement, edge: edge, fromPart: fromPart, toPart: toPart, from: from, to: to, fromName: fromName,
-                            toName: toName, attributes: attributes, settings: settings, identity: identity, apart: apart)
+                            toName: toName, attributes: attributes, settings: settings, given: given, identity: identity, apart: apart)
         if !measuring {
             item.standIn = try routeEdge(edge, statement, written: written, from: fromFound, to: toFound, fromName: fromName, toName: toName, via: via,
                                          identity: identity, apart: apart, parts: (fromPart, toPart), implied: implied != nil)
@@ -1956,15 +1990,23 @@ struct Drawing {
     private mutating func edgeValue(_ attribute: Attribute, _ connector: KindVocabulary, written: String,
                                     _ statement: Statement) throws(DrawError) -> JSONValue {
         guard let edgeKind else { throw noEdges(statement) }
-        let key = attribute.key, value: JSONValue
+        let key = attribute.key, value = try edgeValue(read: attribute, connector, written: written, statement)
         do throws(ValueRefusal) {
-            value = read(try connector.value(of: attribute), key)
             try fits(value, key, edgeKind, connector)
         } catch {
             throw DrawError(statement, .invalidValue, "\(written): \(error.message)", hint: error.hint)
         }
         let texts = try writtenTexts(value, of: key, connector, prefix: "\(written): \(key)", statement)
         return try writtenValue(texts, of: key, connector, owner: nil, joining: nil, prefix: "\(written): \(key)", statement).written
+    }
+
+    /// An attribute of the edge kind, read as what its schema says it is.
+    private func edgeValue(read attribute: Attribute, _ connector: KindVocabulary, written: String, _ statement: Statement) throws(DrawError) -> JSONValue {
+        do throws(ValueRefusal) {
+            return read(try connector.value(of: attribute), attribute.key)
+        } catch {
+            throw DrawError(statement, .invalidValue, "\(written): \(error.message)", hint: error.hint)
+        }
     }
 
     /// The identity keys (`DrawEdgeIdentities`) that the edge kind has as properties (one it lacks,

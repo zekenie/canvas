@@ -10,6 +10,7 @@ import Constraints
 import ContextMenus
 import DetailPanel
 import Keyboard
+import LanguageRules
 import Mentions
 import Selection
 import SlashCommands
@@ -29,7 +30,7 @@ import Types
 @MainActor func subboardPlugins() -> [any CanvasPlugin] {
     [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), FixturesPlugin(), SubboardsPlugin(), DetailPanelPlugin(), ContextMenusPlugin(),
      SlashCommandsPlugin(), TableOfContentsPlugin(), AdornmentsPlugin(), PortsPlugin(), TitlesPlugin(), MentionsPlugin(), BoardsPlugin(),
-     TransformPlugin(), ColorsPlugin(), ConstraintsPlugin(), TypesPlugin()]
+     TransformPlugin(), ColorsPlugin(), ConstraintsPlugin(), TypesPlugin(), LanguageRulesPlugin()]
 }
 
 /// A channel of another plugin's, which a subboard has ports on too: it takes every channel there is.

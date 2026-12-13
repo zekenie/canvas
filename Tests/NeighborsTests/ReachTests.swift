@@ -258,6 +258,25 @@ extension EditorHarness {
         expect(h.focus == nil)
         expect(!h.reach.dims)
     },
+    test("the pointer on a part of the shape that something else answers to lets go of the reach, a moment later than leaving does, and off it the reach is back") {
+        let chain = Chain()
+        let h = try neighborHarness(chain.file())
+        h.editor.hovered = chain.a
+        h.settle()
+        h.wait(150)
+        expect(h.focus != nil)
+        h.editor.hoveredSpot = ShapeSpot("part", on: chain.a)
+        h.wait(150)
+        expect(h.focus != nil, "what the part lights comes as the release ends: the board is still dimmed")
+        h.wait(50)
+        expect(h.rings.isEmpty)
+        expectEqual(h.focus, nil)
+        expectEqual(h.editor.hovered, chain.a, "the shape is hovered as ever")
+        h.editor.hoveredSpot = nil
+        h.settle()
+        h.wait(150)
+        expect(h.focus?[chain.b] == 1)
+    },
     test("a shape hovered again before the release keeps what it showed, asking nothing") {
         let chain = Chain()
         let h = try neighborHarness(chain.file())

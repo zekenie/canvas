@@ -17,7 +17,10 @@
    "kind": "subboard",
    "props": {
     "title": "app",
-    "description": "app: level 2\nAbout \\@[nothing] here.\n\n1 files, 10 lines"
+    "description": "app: level 2\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -36,7 +39,10 @@
    "kind": "subboard",
    "props": {
     "title": "[locale]",
-    "description": "[locale]: level 1\nAbout \\@[nothing] here.\n\n1 files, 10 lines"
+    "description": "[locale]: level 1\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -45,7 +51,10 @@
    "kind": "subboard",
    "props": {
     "title": "Level 1",
-    "description": "Level 1: level 1\nAbout \\@[nothing] here.\n\n1 files, 10 lines"
+    "description": "Level 1: level 1\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -54,7 +63,10 @@
    "kind": "subboard",
    "props": {
     "title": "@my-company/very-long-package-name-very-long-package-name-very-long-package-name-very-long-package-name-x",
-    "description": "@my-company/very-long-package-name-very-long-package-name-very-long-package-name-very-long-package-name-x: level 1\nAbout \\@[nothing] here.\n\n1 files, 10 lines"
+    "description": "@my-company/very-long-package-name-very-long-package-name-very-long-package-name-very-long-package-name-x: level 1\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -63,7 +75,10 @@
    "kind": "subboard",
    "props": {
     "title": "C",
-    "description": "C: level 1\nAbout \\@[nothing] here.\n\n4 files, 40 lines"
+    "description": "C: level 1\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -72,7 +87,10 @@
    "kind": "subboard",
    "props": {
     "title": "back\\slash",
-    "description": "back\\slash: level 1\nAbout \\@[nothing] here.\n\n1 files, 10 lines"
+    "description": "back\\slash: level 1\nAbout \\@[nothing] here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -129,7 +147,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "index.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/@my-company/very-long-package-name-very-long-package-name-very-long-package-name-very-long-package-name-x/src/components/Select/index.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -138,7 +162,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "main.swift",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/C/a/c/main.swift",
+     "lines": 10
+    }
    }
   },
   {
@@ -147,7 +177,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "main.swift",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/C/b/main.swift",
+     "lines": 10
+    }
    }
   },
   {
@@ -156,7 +192,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "half\ufffd.swift",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/C/half\ufffd.swift",
+     "lines": 10
+    }
    }
   },
   {
@@ -165,7 +207,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "main.swift",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/C/main.swift",
+     "lines": 10
+    }
    }
   },
   {
@@ -174,7 +222,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "one.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/Level 1/one.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -183,7 +237,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "page.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/[locale]/page.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -192,7 +252,13 @@
    "kind": "sticky-note",
    "props": {
     "title": "index.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/app/index.ts",
+     "lines": 10
+    }
    }
   },
   {
@@ -201,7 +267,87 @@
    "kind": "sticky-note",
    "props": {
     "title": "b.ts",
-    "text": "10 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "src/back\\slash/b.ts",
+     "lines": 10
+    }
+   }
+  },
+  {
+   "key": "frame:Code types",
+   "kind": "frame",
+   "props": {
+    "title": "Code types"
+   },
+   "layout": {
+    "rank": 2
+   }
+  },
+  {
+   "key": "type:File",
+   "in": "frame:Code types",
+   "kind": "sticky-note",
+   "props": {
+    "title": "File",
+    "text": "A file of the code: its path and how many lines it has.",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string"
+      },
+      "lines": {
+       "type": "integer"
+      }
+     }
+    }
+   }
+  },
+  {
+   "key": "type:Folder",
+   "in": "frame:Code types",
+   "kind": "sticky-note",
+   "props": {
+    "title": "Folder",
+    "text": "A folder of the code drawn as one note: its path, how many files it has and how many lines they come to.",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string"
+      },
+      "files": {
+       "type": "integer"
+      },
+      "lines": {
+       "type": "integer"
+      }
+     }
+    }
+   }
+  },
+  {
+   "key": "type:Module",
+   "in": "frame:Code types",
+   "kind": "sticky-note",
+   "props": {
+    "title": "Module",
+    "text": "A module of the code, or a folder of one that has a board of its own: how many files it has and how many lines they come to.",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "$color": {
+       "const": "indigo"
+      }
+     }
+    },
+    "formulas": {
+     "files": "count({:is-a('File'):inside(:scope)}) + sum({:is-a('Folder'):inside(:scope)}.files)",
+     "lines": "sum({:is-a('File'):inside(:scope)}.lines) + sum({:is-a('Folder'):inside(:scope)}.lines)"
+    }
    }
   }
  ],

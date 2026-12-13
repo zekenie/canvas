@@ -208,6 +208,23 @@ final class FindIndex {
         didChange?(touched)
     }
 
+    /// Reads these shapes' texts again with no commit to say they changed (a value a formula works out landed): the same as a
+    /// commit that changed them. Nothing before the first ⌘F.
+    func readAgain(_ ids: Set<ShapeID>) {
+        guard phase != .idle, !ids.isEmpty else { return }
+        let (document, file) = editor.withoutObservingDocument { (editor.document, editor.file) }
+        let owning = editor.registry.boardOwningKinds
+        for id in ids {
+            guard let board = file.board(containing: id), file.canShow(board, boardOwningKinds: owning),
+                  let record = board == editor.board ? document[id] : file[board][id] else {
+                entries[id] = nil
+                continue
+            }
+            read(record, on: board)
+        }
+        didChange?(ids)
+    }
+
     /// Another board is shown: nothing, the index is the file's; but a file put in place is read
     /// again.
     func boardDidChange(_ change: BoardChange) {

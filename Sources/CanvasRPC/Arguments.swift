@@ -79,11 +79,14 @@ public enum StandardInputError: Error, CustomStringConvertible, Sendable {
     case notUTF8
     /// It's closed: there's nothing to read.
     case closed
+    /// Another argument has read it, and it can be read once.
+    case readTwice
 
     public var description: String {
         switch self {
         case .notUTF8: "it isn't UTF-8 text"
         case .closed: "it's closed"
+        case .readTwice: "another argument has read it"
         }
     }
 }
@@ -131,6 +134,15 @@ extension CommandSpec {
     /// The params `arguments` (what follows the command's name) spell. `standardInput` is read for a
     /// JSON value given as `-`.
     public func params(from arguments: [String], standardInput: () throws -> String = CommandSpec.readStandardInput) throws(ArgumentError) -> [String: JSON] {
+        var hasRead = false
+        return try params(spelledBy: arguments) {
+            guard !hasRead else { throw StandardInputError.readTwice }
+            hasRead = true
+            return try standardInput()
+        }
+    }
+
+    private func params(spelledBy arguments: [String], standardInput: () throws -> String) throws(ArgumentError) -> [String: JSON] {
         let all = self.arguments
         var params: [String: JSON] = [:]
         var loose: [String] = []
@@ -188,11 +200,13 @@ extension CommandSpec {
             try Self.put(value, for: argument, in: &params)
         }
         var rest = loose[...]
-        for name in positionals {
+        for (place, name) in positionals.enumerated() {
             guard let argument = all.first(where: { $0.name == name }) else { continue }
+            // An optional one takes no word that a required one after it needs: `calculate [<query>] <formula>` with one word is a formula.
+            let needed = positionals[(place + 1)...].filter { later in params[later] == nil && all.first { $0.name == later }.map { $0.isRequired && !$0.value.isRepeatable } == true }.count
             if argument.value.isRepeatable {
                 while let text = rest.popFirst() { try Self.put(Self.value(text, for: argument, standardInput: standardInput), for: argument, in: &params) }
-            } else if let text = rest.popFirst() {
+            } else if argument.isRequired || rest.count > needed, let text = rest.popFirst() {
                 try Self.put(Self.value(text, for: argument, standardInput: standardInput), for: argument, in: &params)
             }
         }

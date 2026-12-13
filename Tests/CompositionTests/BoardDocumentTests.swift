@@ -463,8 +463,8 @@ let boardType = "com.example.InfiniteCanvas.board"
         expectEqual(find.items.map(\.keyEquivalent), ["f", "g", "g"])
         expectEqual(find.items.map(\.keyEquivalentModifierMask), [.command, .command, [.command, .shift]])
         let go = try require(menus.main.item(withTitle: "Go")?.submenu)
-        expectEqual(go.items.filter { !$0.isHidden }.map(\.title), ["Back", "Forward", "Enclosing Board", "Open Selection", "Go to Mention", "Show What Mentions", "", "Next Issue", "Previous Issue", "Issue List", "Ignore Issue", "End Issue Walk", "", "Jump To…", "Board Path"],
-                     "the issue walk's section follows Navigation's, Jump To follows it after a separator, and Board Path follows Jump To")
+        expectEqual(go.items.filter { !$0.isHidden }.map(\.title), ["Back", "Forward", "Enclosing Board", "Open Selection", "Go to Mention", "Show What Mentions", "", "Next Issue", "Previous Issue", "Issue List", "Ignore Issue", "End Issue Walk", "", "Bring What Was Read Into View", "", "Jump To…", "Board Path"],
+                     "the issue walk's section follows Navigation's, what an answer read follows it, Jump To follows after a separator, and Board Path follows Jump To")
         try command("Go", "Next Issue", .nextIssue, "'")
         try command("Go", "Previous Issue", .previousIssue, "\"")
         try command("Go", "Issue List", .issueList, "'", [.command, .control])

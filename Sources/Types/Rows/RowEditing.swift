@@ -2,6 +2,7 @@ import AppKit
 import Canvas
 import CanvasRPC
 import CoreGraphics
+import Formulas
 
 // What the rows of a note that is one do when they are used: what each row is to the keyboard and the
 // mouse, how a typed value is written (through the one writer: each keystroke is a commit, one undo step a
@@ -24,6 +25,9 @@ enum RowClass: Equatable {
     case relation
     /// A row that takes the focus and does nothing (a type that is gone).
     case still
+    /// A value a formula works out: it takes the focus; Return and Space press it or open the field over it, and what the focus is on
+    /// lights what it read.
+    case answer
     /// The fold: a card of the rows it holds.
     case fold
 
@@ -36,16 +40,32 @@ enum RowClass: Equatable {
     }
 }
 
+/// Something of a note that the keyboard stops at and that is written where it stands, besides its rows: the line that adds a value, and
+/// on a type's note each formula and how many shapes say something over it.
+struct FormulaStop {
+    let cell: FormulaCell
+    /// From the block's top-left, like the rows.
+    let rect: CGRect
+    /// What it is called.
+    let title: String
+}
+
 /// A note's rows as they are now, for the view over them and the faces: its record, the template, the rows as
-/// shown (rects from the block's top-left) and the block.
+/// shown (rects from the block's top-left) and the block. A type's rows are read and never typed in: it has none here, only its stops.
 struct EditedRows {
     let record: AnyShapeRecord
     let template: RowTemplate
     let shown: ShownRows
     let block: CGRect
     let classes: [RowClass]
+    /// The stops after the rows, top to bottom. The line that adds a value is the last, where the shape is given one by itself (a note of
+    /// a type is not) and can change.
+    let stops: [FormulaStop]
 
     var count: Int { shown.rows.count }
+
+    /// The line that adds a value.
+    var adding: CGRect? { stops.last.flatMap { $0.cell.content == .new ? $0.rect : nil } }
 
     func index(ofField key: String) -> Int? { shown.rows.firstIndex { $0.path?.field == key } }
 
@@ -82,23 +102,73 @@ struct EditedRows {
     func valueRect(_ row: Int) -> CGRect { shown.rows[row].valueRect.offsetBy(dx: block.minX, dy: block.minY) }
 }
 
+extension EditedRows {
+    /// No rows to type in: the stops alone.
+    fileprivate init(record: AnyShapeRecord, in block: CGRect, renames: Int, stops: [FormulaStop]) {
+        self.init(record: record, template: RowTemplate(items: [], nameColumn: 0, usesNames: false, renames: renames),
+                  shown: ShownRows(width: block.width, hasLead: true, renames: renames, rows: [], marks: []), block: block, classes: [], stops: stops)
+    }
+}
+
 extension RowBook {
     /// The rows of the shape being used, as they are now, wherever it is (edited through a mirror, on another board); nil for
-    /// a shape that has none or is a type.
+    /// a shape that has none and is not edited. A type's are its stops alone.
     func editedRows(of id: ShapeID) -> EditedRows? {
         editor?.shape(inFile: id).flatMap { editedRows(for: $0) }
     }
 
     func editedRows(for record: AnyShapeRecord) -> EditedRows? {
-        guard let subject = subject(of: record), !subject.isType, kinds.contains(record.kind),
-              let block = rowsRect(of: record) else { return nil }
+        guard kinds.contains(record.kind) else { return nil }
+        guard let subject = subject(of: record) else { return bareRows(of: record) }
+        if subject.isType {
+            guard let block = rowsRect(of: record) else { return bareRows(of: record) }
+            return EditedRows(record: record, in: block, renames: renames, stops: formulaStops(of: record, subject: subject, in: block) + addingStop(of: record, in: block, rows: block))
+        }
+        guard let block = rowsRect(of: record) else { return nil }
         let template = template(subject)
         guard !template.items.isEmpty else { return nil }
         let shown = shownRows(of: record, subject: subject, template: template, block: block)
-        return EditedRows(record: record, template: template, shown: shown, block: block, classes: template.items.map { classOf($0) })
+        return EditedRows(record: record, template: template, shown: shown, block: block,
+                          classes: zip(template.items, shown.rows).map { classOf($0, shown: $1) }, stops: addingStop(of: record, in: block, rows: block))
     }
 
-    private func classOf(_ item: RowTemplateItem) -> RowClass {
+    /// A note edited that has no rows yet: only the line that adds a value, under its words.
+    private func bareRows(of record: AnyShapeRecord) -> EditedRows? {
+        guard isEdited(record), let block = bareRect(of: record) else { return nil }
+        return EditedRows(record: record, in: block, renames: renames, stops: addingStop(of: record, in: block, rows: nil))
+    }
+
+    /// Where the rows of an edited shape that has none would start, as far as the line that adds the first, which a paper with little room
+    /// left has higher up.
+    func bareRect(of record: AnyShapeRecord) -> CGRect? {
+        guard let editor, let bare = editor.registry.typeRows(of: record.kind)?.bare(record, editor.shapeContext, isEdited(record)) else { return nil }
+        let room = CGRect(origin: bare.block.origin, size: CGSize(width: bare.block.width, height: TypesStyle.rowsLead + TypesStyle.rowHeight))
+        guard let line = newLine(of: record, rows: nil)?.line else { return room }
+        return CGRect(x: room.minX, y: min(room.minY, line.minY), width: room.width, height: line.maxY - min(room.minY, line.minY))
+    }
+
+    /// Where the rows view of a shape stands: over its rows, or, with none, where they would start; and the line that adds a value, which
+    /// is under them.
+    public func viewRect(of id: ShapeID) -> CGRect? {
+        guard let record = editor?.shape(inFile: id) else { return nil }
+        guard let rows = rowsRect(of: record) else { return isEdited(record) ? bareRect(of: record) : nil }
+        guard isEdited(record), offersNewValue(on: record), let line = newLine(of: record, rows: rows)?.line else { return rows }
+        return rows.union(line)
+    }
+
+    private func offersNewValue(on record: AnyShapeRecord) -> Bool { editor?.fieldBook?.offersNewValue(on: record) == true }
+
+    /// The line that adds a value, as the last stop of a shape that is given one by itself (`offersNewValue`) and can change.
+    private func addingStop(of record: AnyShapeRecord, in block: CGRect, rows: CGRect?) -> [FormulaStop] {
+        guard offersNewValue(on: record), let line = newLine(of: record, rows: rows)?.line else { return [] }
+        let title = record[TypeSchemaProperty.self] == nil ? FieldWords.addValue : FieldWords.addField
+        return [FormulaStop(cell: FormulaCell(record.id, "", .new), rect: line.offsetBy(dx: -block.minX, dy: -block.minY), title: title)]
+    }
+
+    private func classOf(_ item: RowTemplateItem, shown: ShownRow) -> RowClass {
+        // What a formula gave stands where the value would, and is never typed in; nor is one left half written.
+        if case .worked(let worked) = shown.content { return worked == .coming ? .still : .answer }
+        if case .draft = shown.content { return .answer }
         switch item {
         case .fold: return .fold
         case .relation: return .relation
@@ -123,7 +193,7 @@ extension RowBook {
         let shown = edited.shown.rows[row]
         switch edited.classes[row] {
         case .fold: return (row, true)
-        case .box, .still, .relation:
+        case .box, .still, .answer, .relation:
             return (row, shown.valueRect.contains(point) && hug(shown).contains(point))
         default: return (row, shown.valueRect.contains(point))
         }
@@ -155,20 +225,21 @@ extension RowBook {
     // MARK: Writing
 
     /// A typed value, written through the one writer: what typed text is stored as is `FieldText`'s (one
-    /// kind, or the first of two that reads it), each keystroke is a commit and typing in one field is one
-    /// undo step named for it.
+    /// kind, or the first of two that reads it; none: what it looks like), each keystroke is a commit and typing in one field is one
+    /// undo step named for it. A value of the shape's own emptied on the way goes back where it stood among the others.
     func write(_ text: String, key: String, of shape: ShapeID, kinds: [PlainKind]) {
-        let path = FieldPath(field: key)
-        if kinds.count == 1 {
-            editor?.fieldWriter?.setTyped(text, as: kinds[0], at: path, of: shape)
-        } else {
-            editor?.fieldWriter?.set(stored(text, kinds: kinds), at: path, of: shape)
-        }
+        let order = typed.flatMap { $0.shape == shape && $0.key == key && $0.own.count > 1 ? $0.own.map(\.key) : nil }
+        let isBack = order != nil && editor?.fieldWriter?.held(key, of: shape) == HeldValue()
+        editor?.fieldWriter?.set(stored(text, kinds: kinds), at: FieldPath(field: key), of: shape, order: isBack ? order : nil)
     }
 
-    /// What typed text is stored as in a field of these kinds (`FieldText`): nil clears the field.
+    /// What typed text is stored as in a field of these kinds (`FieldText`), or of none, a value of the shape's own: nil clears the field.
     func stored(_ text: String, kinds: [PlainKind]) -> JSONValue? {
-        kinds.count == 1 ? FieldText.value(from: text, as: kinds[0]) : FieldText.value(from: text, asOneOf: kinds)
+        switch kinds.count {
+        case 0: FieldText.value(from: text)
+        case 1: FieldText.value(from: text, as: kinds[0])
+        default: FieldText.value(from: text, asOneOf: kinds)
+        }
     }
 
     /// A box's click or Space: the other of ticked and not. An unticked box that was ticked holds `false`,

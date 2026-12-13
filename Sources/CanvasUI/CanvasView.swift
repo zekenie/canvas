@@ -345,7 +345,8 @@ public final class CanvasView: NSView {
     /// together, or above it when it doesn't fit below and there is more room above; inside the part
     /// of the view the host leaves clear (`unobscuredViewport`) less a margin, cut to the room there
     /// with its content scrolling itself. Its size in points is the plugin's (`card.size`, asked with
-    /// the room), whatever the zoom. Nothing before the view has a size.
+    /// the room), whatever the zoom. Nothing before the view has a size. One laid over its rect
+    /// (`CanvasCard.Placement.over`) is kept inside the same part, whole.
     private func layoutCard() {
         guard let host = cardHost, let card = editor.card else { return }
         // Past the canvas in the responder chain: AppKit sets it whenever the view is added.
@@ -355,6 +356,12 @@ public final class CanvasView: NSView {
         let clear = viewport.insetBy(dx: CardStyle.margin, dy: CardStyle.margin)
         guard !clear.isNull, clear.width > 0, clear.height > 0 else { return }
         let anchor = editor.camera.toView(card.anchor)
+        if case .over(let leading, let line) = card.placement {
+            let size = card.size(clear.size)
+            let x = min(anchor.minX - leading, clear.maxX - size.width), y = min(anchor.midY - line / 2, clear.maxY - size.height)
+            host.place(CGRect(origin: CGPoint(x: max(x, clear.minX), y: max(y, clear.minY)), size: size))
+            return
+        }
         let gap = CardStyle.gap
         let below = clear.maxY - (anchor.maxY + gap), above = anchor.minY - gap - clear.minY
         let wanted = card.size(CGSize(width: clear.width, height: .greatestFiniteMagnitude))
@@ -374,12 +381,15 @@ public final class CanvasView: NSView {
     /// landed on.
     @_spi(Host) public func pressBeganInWindow(_ event: NSEvent) {
         guard let card = editor.card, let host = cardHost, event.window === window else { return }
+        var isOnCanvas = false
         if let content = window?.contentView, let frame = content.superview,
            let hit = content.hitTest(frame.convert(event.locationInWindow, from: nil)) {
             if hit === host || hit.isDescendant(of: host) { return }
-            if hit === self || hit.isDescendant(of: self),
-               editor.camera.toView(card.anchor).contains(convert(event.locationInWindow, from: nil)) { return }
+            isOnCanvas = hit === self || hit.isDescendant(of: self)
+            if isOnCanvas, editor.camera.toView(card.anchor).contains(convert(event.locationInWindow, from: nil)) { return }
         }
+        // A press on the board that the card's plugin takes leaves it up: it goes on to the editor, which gives it to the plugin.
+        if isOnCanvas, card.claimsPress?(editor.camera.toWorld(convert(event.locationInWindow, from: nil))) == true { return }
         editor.closeCard(.pressedElsewhere)
     }
 

@@ -199,9 +199,11 @@ extension Drawing {
                         throw DrawError(edge.statement, .internal, "\(edge.edge.written) came out with no arrow to what it goes through")
                     }
                     transaction.update(line.id) { $0 = made }
-                    let row = Connected(record: made, did: .reconnected, ends: edge.bound, via: edge.standIn?.kind, shared: true)
-                    // One a statement writes too has the one row, that statement's.
-                    if let written = edgeRows.firstIndex(where: { $0.1.record.id == line.id }) { edgeRows[written].1 = row } else { edgeRows.append((edge, row)) }
+                    // One a statement writes too has the one row, that statement's, with what it wrote.
+                    let written = edgeRows.firstIndex { $0.1.record.id == line.id }
+                    let row = Connected(record: made, did: .reconnected, ends: edge.bound, via: edge.standIn?.kind,
+                                        writings: written.map { edgeRows[$0].1.writings } ?? [], shared: true)
+                    if let written { edgeRows[written].1 = row } else { edgeRows.append((edge, row)) }
                     continue
                 }
                 let row = try connect(edge, among: drawn, beside: pairs, edging: edging, kind: edgeKind, in: &transaction)
@@ -326,18 +328,19 @@ extension Drawing {
                 row.landed = item.free != nil && row.did != .unchanged
             }
             if !item.pushedPast.isEmpty { row.pushedPast = item.pushedPast }
+            row.called = subject(of: item)
             let did = Set([row.did] + (row.also ?? []))
             if !did.isDisjoint(with: [.created, .moved]) { lineCheck.placed.insert(now.id) }
             if !did.isDisjoint(with: [.created, .moved, .resized]) { lineCheck.touched.insert(now.id) }
             if row.did != .unchanged {
-                changed.append((item.statement.line, subject(of: item), now))
+                changed.append((item.statement.line, row.called, now))
                 for (key, messages) in item.notes.sorted(by: { $0.key < $1.key }) {
                     for message in messages {
-                        warnings.append(DrawWarning(line: item.statement.line, "\(subject(of: item)): \(key): \(message)", attribute: key))
+                        warnings.append(DrawWarning(line: item.statement.line, "\(row.called): \(key): \(message)", attribute: key))
                     }
                 }
             }
-            reported.append((changes.count, item.statement.line, subject(of: item), now, row.did == .unchanged ? nil : item.written, false))
+            reported.append((changes.count, item.statement.line, row.called, now, row.did == .unchanged ? nil : item.written, false))
             changes.append(row)
         }
         for (edge, connected) in edgeRows {
@@ -357,12 +360,12 @@ extension Drawing {
             for key in edging?.attributes ?? [] {
                 if let value = properties[key], value != .null { row.attributes[key] = value }
             }
-            let edgeName = "\(Keyword.edge.rawValue) \(edge.edge.written)"
-            reported.append((changes.count, edge.statement.line, edgeName, record,
-                             connected.did == .unchanged ? nil : edge.settings.filter { registry.drawValueWriters[$0.key] != nil }, edge.edge.bothHeads))
+            row.called = edge.name
+            reported.append((changes.count, edge.statement.line, row.called, record,
+                             connected.did == .unchanged ? nil : edge.settings, edge.edge.bothHeads))
             changes.append(row)
             if connected.did != .unchanged {
-                changed.append((edge.statement.line, edgeName, record))
+                changed.append((edge.statement.line, row.called, record))
                 lineCheck.arrows.append(record.id)
             }
             warnings += facingAway(edge, ends: connected.ends, in: shapes)
@@ -419,7 +422,6 @@ extension Drawing {
         warnings += brings.warnings
 
         let rows = changes.enumerated().sorted { ($0.element.line, $0.offset) < ($1.element.line, $1.offset) }.map(\.element)
-        let said = warnings.enumerated().sorted { ($0.element.line ?? .max, $0.offset) < ($1.element.line ?? .max, $1.offset) }.map(\.element)
         var moved: [DrawMoved] = []
         for (id, delta) in pushed {
             guard let record = transaction.document[id] else { continue }
@@ -427,8 +429,10 @@ extension Drawing {
                                    at: shapes.frame(of: record), down: delta.y))
         }
         moved.sort { ($0.at?.minY ?? 0, $0.id) < ($1.at?.minY ?? 0, $1.id) }
-        var result = DrawResult(changes: rows, warnings: said, nudges: nudges, moved: moved)
+        var result = DrawResult(changes: rows, warnings: warnings.inLineOrder, nudges: nudges, moved: moved)
         result.lineCheck = lineCheck
+        result.arrows = edgeRows.map(\.1.record)
+        result.attributes = attributeWritings + edgeRows.flatMap(\.1.writings)
         // What a second look at the issues needs, once the file's answers have come (`DrawAftermath`): only with a check to ask.
         if keepsAftermath, registry.drawCheck != nil, !wrote.isEmpty || !brings.looked.isEmpty {
             result.aftermath = DrawAftermath(written: wrote, looked: brings.looked, said: brings.said, more: brings.more, restated: rowsSay,
@@ -516,9 +520,19 @@ extension Drawing {
         let did: DrawChange.Did
         let ends: (from: ShapeID, to: ShapeID)
         let via: ShapeKind?
+        let writings: [AttributeWriting]
         /// It runs to a stand-in shared with another edge (`share:`), and beside whom, if it was named.
         var shared = false
         var sharedWith: String?
+    }
+
+    /// An edge's arrow as `connection(for:)` makes it, the shapes it joins, and whether it is one drawn the other way. `writings` is what the
+    /// statement writes on it through attributes that write part of a property, to be written again.
+    struct Made {
+        let record: AnyShapeRecord
+        let ends: (from: ShapeID, to: ShapeID)
+        let reversed: Bool
+        let writings: [AttributeWriting]
     }
 
     /// The arrow an edge statement makes: the connection as it will stand, found and changed as the statement
@@ -529,8 +543,8 @@ extension Drawing {
     /// made beside them (`EdgeRequest.beside`), which the maker reads from `document`, so it holds them (the
     /// transaction's does; the ends alone are given them), and the two callers hold the same ones.
     func connection(for edge: EdgeItem, matches: [EdgeMatch], beside pairs: [Set<ShapeID>: [ShapeID]], edging: DrawEdging,
-                    kind: ShapeKind, in document: CanvasDocument, shapes: ShapeContext) throws(DrawError) -> (record: AnyShapeRecord, ends: (from: ShapeID, to: ShapeID), reversed: Bool) {
-        let statement = edge.statement, written = "\(Keyword.edge.rawValue) \(edge.edge.written)"
+                    kind: ShapeKind, in document: CanvasDocument, shapes: ShapeContext) throws(DrawError) -> Made {
+        let statement = edge.statement, written = edge.name
         let arrow = edge.edge.bothHeads ? EdgeArrow.both.rawValue : EdgeArrow.forward.rawValue
         // With the rows it names, so a `delete edge` a hint writes takes no other row's arrow.
         let pair = "\(edge.fromName.said)\(edge.edge.fromRow.map(ShapeName.writtenRow) ?? "") \(arrow) \(edge.toName.said)\(edge.edge.toRow.map(ShapeName.writtenRow) ?? "")"
@@ -630,11 +644,23 @@ extension Drawing {
                                 hint: "leave \(key): out; how the edge is written (its arrow, its sides) says it")
             }
         }
+        var writings: [AttributeWriting] = []
+        if !edge.given.isEmpty {
+            var settings: JSONObject = [:]
+            writings = try write(edge.given, to: made.id, called: written, holds: made.propertiesJSON ?? [:], before: match?.connection.record,
+                                 written: edge.settings, into: &settings, statement)
+            do throws(ShapePropertiesError) {
+                made = try registry.shape(made, setting: settings)
+            } catch {
+                throw DrawError(statement, .invalidValue, "\(written) can't have those attributes: \(error)")
+            }
+        }
+        keepOrder(of: edge.edge.attributes, in: &made, was: match?.connection.record)
         // What it's bound to is on the board as the script leaves it: nothing would ever let go of one that isn't.
         guard made.boundShapes(in: shapes).allSatisfy({ document[$0] != nil }) else {
             throw DrawError(statement, .internal, "\(written) came out bound to a shape that isn't on the board")
         }
-        return (made, ends, reversed)
+        return Made(record: made, ends: ends, reversed: reversed, writings: writings)
     }
 
     /// Draws one edge, or changes the one drawn (only what the statement names), or leaves it be. The
@@ -643,16 +669,15 @@ extension Drawing {
     /// the run made a stand-in for it, between that and the end that stays.
     private func connect(_ edge: EdgeItem, among drawn: [BoardConnection], beside pairs: [Set<ShapeID>: [ShapeID]], edging: DrawEdging,
                          kind: ShapeKind, in transaction: inout Transaction) throws(DrawError) -> Connected {
-        let statement = edge.statement, written = "\(Keyword.edge.rawValue) \(edge.edge.written)"
+        let statement = edge.statement, written = edge.name
         let document = transaction.document
         // The pair's arrows, and of them those the statement is about: all, if it writes no identity;
         // else those that hold what it writes, or, when none does, the pair's one plain arrow (which
         // takes it), or none (a new arrow).
         let matches = addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn, in: document, identity: edge.identity,
                                        apart: edge.apart, parts: (edge.fromPart, edge.toPart))
-        let (made, ends, reversed) = try connection(for: edge, matches: matches, beside: pairs, edging: edging, kind: kind, in: document,
-                                                      shapes: transaction.shapes)
-        let match = matches.first
+        let arrow = try connection(for: edge, matches: matches, beside: pairs, edging: edging, kind: kind, in: document, shapes: transaction.shapes)
+        let made = arrow.record, ends = arrow.ends, match = matches.first
         #if DEBUG
         // The arrow `layOut()` laid in is this one but for its id: a room that disagreed with the board would be a bug.
         if let provisional = edge.provisional, match == nil {
@@ -662,18 +687,21 @@ extension Drawing {
         }
         #endif
         let through = (standIn(at: ends.0, in: document) ?? standIn(at: ends.1, in: document))?.kind
-        let joined = reversed ? (from: ends.1, to: ends.0) : (from: ends.0, to: ends.1)
+        let joined = arrow.reversed ? (from: ends.1, to: ends.0) : (from: ends.0, to: ends.1)
         let sharing = sharing(of: edge, match: match, among: drawn)
         if let existing = match?.connection.record {
             guard made.id == existing.id else { throw DrawError(statement, .internal, "\(written) came out another shape") }
-            if made == existing { return Connected(record: existing, did: .unchanged, ends: joined, via: through, shared: sharing.shared, sharedWith: sharing.with) }
+            if made == existing {
+                return Connected(record: existing, did: .unchanged, ends: joined, via: through, writings: arrow.writings, shared: sharing.shared,
+                                 sharedWith: sharing.with)
+            }
             if transaction.isReadOnly(existing), transaction.isReadOnly(made) {
                 throw DrawError(statement, .readOnly, "\(written) is read-only (locked, say), so it stays as it is",
                                 hint: "leave it out of the script, or ask the user to unlock it")
             }
             transaction.update(existing.id) { $0 = made }
             return Connected(record: transaction.document[existing.id] ?? made, did: .reconnected, ends: joined, via: through,
-                             shared: sharing.shared, sharedWith: sharing.with)
+                             writings: arrow.writings, shared: sharing.shared, sharedWith: sharing.with)
         }
         guard isNew(made.id, in: transaction) else { throw DrawError(statement, .internal, "\(written) came out a shape already drawn") }
         // A board that can't change (a locked subboard's, at any depth) takes no new edge.
@@ -683,7 +711,8 @@ extension Drawing {
         }
         transaction.insert(made)
         guard let inserted = transaction.document[made.id] else { throw DrawError(statement, .internal, "\(written) couldn't go on the board") }
-        return Connected(record: inserted, did: .connected, ends: joined, via: through, shared: sharing.shared, sharedWith: sharing.with)
+        return Connected(record: inserted, did: .connected, ends: joined, via: through, writings: arrow.writings, shared: sharing.shared,
+                         sharedWith: sharing.with)
     }
 
     /// The connections that join each pair of shapes, either way.

@@ -78,6 +78,16 @@ struct PlanNodeID: Hashable, Sendable {
 struct PlanList: Sendable {
     let id: PlanNodeID
     let items: [PlanNode]
+    /// Whether any item mentions a word bound per request (`ScopeWord`), anywhere under it: worked
+    /// out once, as the plan is made. What a list that doesn't matches among every shape is the same
+    /// for every request of the plan.
+    let mentionsScope: Bool
+
+    init(id: PlanNodeID, items: [PlanNode]) {
+        self.id = id
+        self.items = items
+        mentionsScope = items.contains { $0.mentionsScope }
+    }
 }
 
 /// A test of shapes, numbered.
@@ -87,6 +97,16 @@ struct PlanNode: Sendable {
     /// Where in the query it comes from, for what the answer refuses (an unknown title, a container
     /// that holds nothing); nil for what no one part says (a compound's AND).
     let span: QuerySpan?
+    /// Whether it is, or anything under it is, a word bound per request (`ScopeWord`): worked out once,
+    /// as the plan is made.
+    let mentionsScope: Bool
+
+    init(id: PlanNodeID, op: PlanOp, span: QuerySpan?) {
+        self.id = id
+        self.op = op
+        self.span = span
+        mentionsScope = op.mentionsScope
+    }
 }
 
 /// What a node tests.
@@ -141,6 +161,21 @@ indirect enum PlanOp: Sendable {
     case textPseudo(key: String, word: String, text: String)
     /// Every node matches: a compound's head and filters, cheapest first (`PlanCost`).
     case and([PlanNode])
+}
+
+extension PlanOp {
+    /// Whether it is a word bound per request, or holds a node or list that mentions one.
+    fileprivate var mentionsScope: Bool {
+        switch self {
+        case .scope: true
+        case .not(let list), .is(let list), .inside(let list), .parentIn(let list), .ancestorIn(let list): list.mentionsScope
+        case .has(let items): items.contains { $0.node.mentionsScope }
+        case .edges(_, let anchor, let second, _, _): anchor.mentionsScope || second?.mentionsScope == true
+        case .relation(_, let anchor, _, _), .fileRelation(_, let anchor): anchor.mentionsScope
+        case .and(let nodes): nodes.contains { $0.mentionsScope }
+        case .all, .kinds, .title, .id, .attribute, .contains, .topLevel, .currentBoard, .dangling, .pseudo, .textPseudo: false
+        }
+    }
 }
 
 /// One item of `:has(…)`.

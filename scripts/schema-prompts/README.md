@@ -1,8 +1,9 @@
 # Type prompts: quick evals
 
 Whether the two prompts that keep a type's words (a note's text) and its JSON Schema in step, the
-one that links the description's words to the schema's parts (Highlights, below), and the one that
-fills a note's fields from its words (Filling fields, below) basically do the job. Not a framework: a
+one that links the description's words to the schema's parts (Highlights, below), the one that
+fills a note's fields from its words (Filling fields, below) and what the first two say of formulas
+(Formulas, below) basically do the job. Not a framework: a
 script, a CSV of cases, a CSV of results, read by eye.
 
 `evalkit.py` is what the three scripts share, one copy: the key (read from the app's Settings file,
@@ -12,7 +13,7 @@ its own request layout, parse rule and scoring, copied from the call it tests.
 
 - `evals.py` runs the cases and appends a row per case to `results.csv` (`pass`, what failed, latency,
   tokens, the output on one line); `results.jsonl` gets everything, and isn't committed.
-- `cases.csv` holds the cases (113: 77 prompt → schema, 36 schema → prompt), written by
+- `cases.csv` holds the cases (125: 86 prompt → schema, 39 schema → prompt), written by
   `gen_cases.py`, where they're readable. Edit `gen_cases.py`, then run it. Five chains (a hand edit
   surviving a prompt edit, a round trip, two both-ways edits, a rename round trip) are in `evals.py` itself.
 - Ten of the cases (`s_ref_…`, `p_ref_…`) name other types, as the app shows them to the
@@ -165,7 +166,7 @@ looks at `/properties` fails on a `$title` added to a type that had none. Added 
 - `titleis:/ptr=a|b|`: the member's `title` is one of the alternatives (case-insensitive, trimmed); an empty one accepts no title.
 - `noprop:/ptr=a|b|c`: none of the keys is a property at `/ptr` (the negation of `anyprop`; a `$`-key is no property).
 - `plainref:@Word=n`: n schemas that are exactly `{"$ref": "@Word"}`, not a `contentSchema`'s (`refs:` counts both).
-- `titlefrom:key`, `notitle`: `/properties/$title` is `{"x-canvas-from": key}`; there is none.
+- `titlefrom:key`, `notitle`: `/properties/$title` is `{"x-canvas-formula": key}`; there is none.
 - `lastkey:/ptr=key`: the last member of the object at `/ptr`, as the answer orders it, is `key`.
 - `onlydiff:/p1,/p2`: the answer is the input (its root `title` aside) except at and under the listed pointers.
 - `condtests`: every `if` has a non-empty `properties`; `condthen:key=a|b`: some `then` beside an `if` that tests `key` requires one of `a|b`.
@@ -258,11 +259,23 @@ Run on 2026-10-12 (Haiku 5.5 at `medium`, round 36 in `results.csv`): the three 
 `s_reltype_vague` is 3 of 3 where it was 0 of 3 (no `employer`, no field for either party). The other two lines were not run again:
 the literal is sent for those three cases alone, so every other case's request is byte for byte what rounds 34 and 35 asked.
 
+## A title from typed fields
+
+`toSchemaTitle`, `toSchemaNewTitle` and `toPromptTitle` write and read `"$title": {"x-canvas-formula": …}`: a field's key, or keys joined
+with `&`. The cases are `s_title_…` and `p_title_…`; `s_title_two_fields`, `s_title_to_two_fields` and `p_title_two_fields` are the ones of
+more than one field.
+
+    python3 evals.py --round 51 --runs 2 --no-chains --only s_title_called,s_title_new_pet,s_title_not_wanted,s_title_not_plain,s_title_other_field,s_title_removed,s_title_stays,s_title_field_gone,s_title_two_fields,s_title_to_two_fields,p_title_said,p_title_silent,p_title_two_fields
+    python3 evals.py --round 52
+
+Run on 2026-12-13 (Haiku 5.5 at `medium`): round 51, the title's cases twice each, 26 of 26; round 52, every case and chain once, 125 of
+125 and 6 of 6. A title in the answers of earlier rounds in `results.csv` is in the form those prompts asked for.
+
 ## The prompts of "Types and new shapes", slice 17 (run 2026-10-12, a lite round; its pointer has since gone, see above)
 
 The prompts: a rename keeps the field's key and puts the
 new name in its `"title"` (and the words are written by that title); a pointer (`text/x-canvas-link`) is written for
-"a link to", "points to" and "refers to" a `@` word, and a bare `@` word stays the type; a `$title` (`{"x-canvas-from":
+"a link to", "points to" and "refers to" a `@` word, and a bare `@` word stays the type; a `$title` (`{"x-canvas-formula":
 key}`, last in `properties`) is written for "called by" and for a new type whose first field is plainly its name; an
 `if` names its field under its own `properties`; the highlights' guide knows a field's title and that a `$` property
 is no field. Words that are JSON never reach any of these (`TypeSync`).
@@ -430,3 +443,60 @@ Round 1, Haiku 5.5 (`claude-haiku-5-5`), 24 cases × 3 runs:
 
 `low`'s one miss left an owner the edit took out of the words (`edit_removes`, answered `{}`). `medium` was right
 every time, no slower at the median and with a shorter tail, so the fill ships at `medium`, as the sync does.
+
+## Formulas
+
+Words that ask for a value worked out ("and the average total of its orders") come back from the sync as a
+field with `x-canvas-formula`, and the same schema says it in the words again. What the sync adds to its
+request when the editor works formulas out is `<reads>` (what a formula of the type can read: its values
+with their kinds, and its rows with the type at their far end and the values there, as `FormulaReads`
+words them) and `toSchemaFormulas` after the titles; the words' direction gets `toPromptFormulas`, only for a
+schema that says a formula. `formula_evals.py` sends exactly that, the prompts, model, effort and
+`max_tokens` read out of `SchemaPrompts.swift`, the cases' `reads` written as the Swift writes them
+(a case lists the type's values and rows as data, in `formula_cases.py`).
+
+```sh
+cd scripts/schema-prompts
+python3 formula_evals.py --check                       # reads the prompts and settings, self-tests the scoring; no call
+python3 formula_evals.py                               # 22 to-schema and 5 to-prompt cases, three times each (`mise run eval:formulas:schema`)
+python3 formula_evals.py --runs 1 --only average,typed_total -v
+EVAL_EFFORT=high python3 formula_evals.py --out r.json
+```
+
+A to-schema answer is right when its formulas are those the case lists (field by field, spacing and case
+aside), a formula the schema was sent comes back as it was, no formula reads a name the type can't, and no
+field has a formula the words don't ask for. The cases: a sum, an average, a count, a biggest, a test on a
+day (`count(orders[placed >= today - 30])`), two in one sentence, a test and arithmetic over the note's own
+values, a row named with a space, a value read through a row (`placed by.region`), words that name a row the
+type has none of, words that mention a total that is typed (and a receipt with a total, tax and note, and a
+pet), a formula the words leave alone while they add a field, one the person renames, one the words change,
+one the words drop with the clause, and one they drop with the field staying, and words that tell the model
+to ignore its rules. A to-prompt answer says the value in words (the formula's own text, its function names
+and `x-canvas-formula` never): a formula added, changed, removed, one written from nothing, and an edit that
+leaves one alone.
+
+### Round 1 (2026-12-12, Haiku 5.5 at `medium`)
+
+27 cases three times each, after the prompts below were changed: 81 of 81. What the rounds before it found, and what each
+changed: `row_far_value` failed with the model writing `first(placed by.region)` where a row of one shape is
+`placed by.region` (both are right, and the case takes both); `p_from_nothing` answered `NO_CHANGE` for a schema with no words,
+1 of 6 and then 3 of 3 (the slack the earlier rounds found for words written from nothing), until the to-prompt literal said it
+alone, first among the rules for a formula, "With no `<prompt>` there are no words yet: write them ... never `NO_CHANGE`": 8 of 8,
+and 81 of 81 in the whole round; `new_type_age`, a new type whose words ask for an age from its own birth year, had the model
+write no formula because `<reads>` lists nothing for a type with no fields, so the literal says the fields of the schema it
+writes are values too. The scoring checks every name a formula reads against `<reads>` and the answer's own fields; none read
+another. Latency p50 1.7 s, max 3.4 s; some 300,000 tokens in and 28,000 out for the 81 answers.
+
+The 84 to-schema cases of `cases.csv` with what a request has where formulas are worked out (`python3 evals.py --round N
+--formulas --no-chains`: `<reads>`, made from each case's fields with no rows, and `toSchemaFormulas` after the titles): 84 of
+84, and no ordinary case got a formula (an earlier run of the same, with a shorter literal, missed `s_untitled_fields` on `indent`,
+the model's slack from round 20). The 38 to-prompt cases, told nothing of formulas for a schema with none, 38 of 38.
+
+### Round 2 (2026-12-13, Haiku 5.5 at `medium`)
+
+`$title` is written as a formula over typed fields (`{"x-canvas-formula": "name"}`) since, so every to-schema request's words on titles
+changed. Rounds 46 to 50 of `results.csv`, all with `--formulas`: 46 missed three on `indent` (the schema right, on one line), and
+`s_make_required` then missed it 4 of 4 (round 47), though never without the words on formulas (round 48, 4 of 4). Those words end
+with the layout said again ("With a formula or none, ... one member per line"): 6 of 6 (round 49), and in round 50 every case twice,
+to-schema 168 of 168, to-prompt 76 of 76, the chains 6 of 6. The 27 formula cases three times each: 81 of 81, a new type's title
+(`"$title"`) no longer counted as a field's formula by the scoring.

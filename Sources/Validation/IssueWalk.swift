@@ -944,6 +944,12 @@ extension IssueWalk: ShapeWalkSource {
         return low == stored.count ? nil : low
     }
 
+    /// What a row says of its shape (its first value) changed with no commit to say so, as a value a formula works out landed:
+    /// the list's rows are drawn again, as after a commit that wrote more than moves.
+    public func rowTextsDidChange() {
+        if isRunning { textRevision &+= 1 }
+    }
+
     /// The walk went to a stop: its kind's panel opens on the Issues tab, and VoiceOver hears the stop.
     public func walkDidMove() {
         moveRevision &+= 1

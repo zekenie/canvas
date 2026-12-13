@@ -120,14 +120,14 @@ extension Budget {
             }
             let topology = try require(h.editor.topology), state = try require(h.editor.references)
             h.wait(0)
-            _ = try awaitResult(timeout: 60) { await topology.settled(timeout: .seconds(600)) }
+            _ = try awaitResult(timeout: 60) { await topology.settled(timeout: .seconds(600), edgesOnly: true) }
             var mains: [Double] = []
             for run in 0..<11 {
                 _ = h.editor.add(StickyNote(frame: CGRect(x: CGFloat(run) * 210, y: -500, width: 200, height: 200), text: ""))
                 expect(state.isFinding, "the commit armed the wait")
                 let (_, main, _) = try cpu {
                     h.wait(250)
-                    _ = await topology.settled(timeout: .seconds(600))
+                    _ = await topology.settled(timeout: .seconds(600), edgesOnly: true)
                 }
                 mains.append(main)
             }
@@ -160,7 +160,7 @@ extension Budget {
             }
             let topology = try require(h.editor.topology)
             h.wait(0)
-            _ = try awaitResult(timeout: 60) { await topology.settled(timeout: .seconds(600)) }
+            _ = try awaitResult(timeout: 60) { await topology.settled(timeout: .seconds(600), edgesOnly: true) }
             expectEqual(topology.forwards(of: pill).count, open, "every public note")
             var same: [Double] = [], more: [Double] = []
             for run in 0..<11 {
@@ -170,7 +170,7 @@ extension Budget {
                 h.editor.transact("Add") { $0.insert(hidden) }
                 let (_, unchanged, _) = try cpu {
                     h.wait(250)
-                    _ = await topology.settled(timeout: .seconds(600))
+                    _ = await topology.settled(timeout: .seconds(600), edgesOnly: true)
                 }
                 same.append(unchanged)
                 // A public one: one match more.
@@ -178,7 +178,7 @@ extension Budget {
                 h.editor.transact("Add") { $0.insert(note) }
                 let (_, added, _) = try cpu {
                     h.wait(250)
-                    _ = await topology.settled(timeout: .seconds(600))
+                    _ = await topology.settled(timeout: .seconds(600), edgesOnly: true)
                 }
                 more.append(added)
             }

@@ -1,6 +1,7 @@
 import AppKit
 import Canvas
 import CanvasRPC
+import Formulas
 
 // What the form writes, always through the one writer with the level's step: each keystroke in a cell is a
 // commit, a box, a choice and a check line are one, Remove is one. What the file does not hold yet (the
@@ -20,7 +21,7 @@ extension FieldFormView {
     // MARK: Drafts
 
     func defaultDraft(_ path: FieldPath) -> FieldDraft? {
-        guard let book = editor.fieldBook, let writer, let field = book.field(at: path, types: types) else { return nil }
+        guard let book = editor.fieldBook, let writer, let field = resolve(path, book: book) else { return nil }
         // An either's field has no kind of its own to say pairs: the sheet drew them or not, and the draft goes with that.
         let drawn = sheet.lines.contains { $0.list == path && $0.isPair }
         return FieldSheets.draft(at: path, kind: book.kind(of: field), values: writer.values(of: level.owner ?? shape), isReadOnly: isReadOnly, drawnAsPairs: drawn)
@@ -42,6 +43,21 @@ extension FieldFormView {
         let text = cellEditor.string
         cellEditor.scrollRangeToVisible(cellEditor.selectedRange())
         conflict = nil
+        switch cell.control {
+        case .newValue:
+            grid.needsDisplay = true
+            guard newValueProblem != nil else { return }
+            newValueProblem = nil
+            return reload()
+        case .formula:
+            return typedFormula(text, in: cell)
+        default:
+            break
+        }
+        // `=` where a value goes begins a formula of the shape's own, typed on the line that comes under it (in a table, in its cell).
+        if FormulaEntry.isFormula(text), held.list == nil, cell.path.steps.count == 1, let key = cell.path.field {
+            return beginFormula(FormulaEntry.text(text), for: key, replacing: cell)
+        }
         if let list = held.list, draft(at: list).isPairs {
             typedInPair(text, column: stop.column, line: held, list: list)
         } else {
@@ -52,12 +68,86 @@ extension FieldFormView {
     /// Whose values a line is: its arrow's on a row's card, else the level's, else the form's shape's.
     func owner(of line: FieldLine) -> ShapeID { line.owner ?? level.owner ?? shape }
 
+    // MARK: Formulas
+
+    /// A formula typed on the line under a value: kept as it is typed, as the formula where it reads and else as a draft.
+    private func typedFormula(_ text: String, in cell: FieldCell) {
+        guard let key = cell.path.field else { return }
+        formula?.typing.caret = (cellEditor.string as NSString).substring(to: NSMaxRange(cellEditor.selectedRange())).count
+        writer?.writeOwnFormula(text, ofValue: key, on: owner(of: cell), isDone: false, before: formula?.before, step: step)
+        reload()
+    }
+
+    /// Return in a formula: what is typed stands, and one that doesn't read keeps the keyboard, with what is wrong with it said. An
+    /// emptied one is taken away, and the keyboard is on the value it filled. True where the keyboard goes on.
+    func finishFormula(in cell: FieldCell) -> Bool {
+        guard let key = cell.path.field, let writer else { return false }
+        let target = owner(of: cell), isEmptied = FormulaEntry.text(cellEditor.string).isEmpty
+        // A value of the shape's own that had nothing but the formula stays, empty, for something to be typed in it.
+        if isEmptied, cell.field.isOwn, let record = editor.shape(inFile: target), let book = editor.fieldBook { ownValue = OwnValueTyping(key, of: record, in: book) }
+        writer.writeOwnFormula(cellEditor.string, ofValue: key, on: target, isDone: true, before: formula?.before, step: step)
+        letGoOfFormula()
+        reload()
+        if isEmptied {
+            editorStop = nil
+            if let stop = valueStop(of: key, on: target) { focus(stop) } else { hideEditor() }
+        }
+        let isDraft = writer.held(key, of: target).formula?.draft != nil
+        if isDraft { holdFormula(key, of: target) }
+        return !isDraft && !isEmptied
+    }
+
+    /// `=` typed where a value goes: what is after it is a formula, on its line (or in the cell), with the keyboard in it.
+    private func beginFormula(_ text: String, for key: String, replacing cell: FieldCell) {
+        let target = owner(of: cell)
+        ownValue = nil
+        holdFormula(key, of: target, isBegun: true)
+        if !text.isEmpty { writer?.writeOwnFormula(text, ofValue: key, on: target, isDone: false, before: formula?.before, step: step) }
+        reload()
+        // The editor takes the formula's text, though it is the same cell's (in a table).
+        editorStop = nil
+        if let stop = sheet.stops.first(where: { found in
+            guard let held = self.cell(at: found) else { return false }
+            return held.control.isFormula && held.path.field == key && owner(of: held) == target
+        }) { focus(stop) }
+    }
+
+    private func valueStop(of key: String, on owner: ShapeID) -> FieldStop? {
+        sheet.stops.first { found in
+            guard let held = cell(at: found), !held.control.isFormula else { return false }
+            return held.path == FieldPath(field: key) && self.owner(of: held) == owner
+        }
+    }
+
+    /// Return on the line that adds a value: what it says is added, and the line is empty again with the keyboard in it.
+    func addTypedValue(at stop: FieldStop) {
+        guard let writer else { return }
+        switch writer.addValue(NewValueLine.read(cellEditor.string), to: shape, step: step) {
+        case .done:
+            hideEditor()
+            reload()
+            focus(sheet.stops.last { found in
+                guard let held = cell(at: found), case .newValue = held.control else { return false }
+                return true
+            })
+        case .waiting:
+            break
+        case .refused(let said):
+            newValueProblem = said
+            reload()
+        }
+    }
+
     /// A value for a cell: in a file's own place, or, for a line of a list that is not stored, as a new item.
     func put(_ value: JSONValue?, cell: FieldCell, line held: FieldLine) {
         guard let writer else { return }
         let target = owner(of: cell)
         guard let list = held.list else {
-            writer.set(value, at: cell.path, of: target, step: step)
+            if cell.field.isOwn, cell.path.steps.count == 1, let key = cell.path.field, let typing = typingOwnValue(key, of: target) {
+                writer.set(value, typedIn: typing, step: step)
+            } else {
+                writer.set(value, at: cell.path, of: target, step: step)
+            }
             return reload()
         }
         var held_ = draft(at: list)
@@ -89,6 +179,14 @@ extension FieldFormView {
             writer.set(.array(inserted), at: list, of: target, step: step)
         }
         reload()
+    }
+
+    /// The value of the shape's own that is typed in: the same one for as long as the keyboard is in its cell.
+    private func typingOwnValue(_ key: String, of owner: ShapeID) -> OwnValueTyping? {
+        if let ownValue, ownValue.shape == owner, ownValue.key == key { return ownValue }
+        guard let record = editor.shape(inFile: owner), let book = editor.fieldBook else { return nil }
+        ownValue = OwnValueTyping(key, of: record, in: book)
+        return ownValue
     }
 
     // MARK: Pairs
@@ -164,7 +262,17 @@ extension FieldFormView {
 
     func toggleBox(_ cell: FieldCell, line held: FieldLine) {
         guard !isReadOnly else { return tryAtReadOnly() }
-        put(.bool(cell.value != .bool(true)), cell: cell, line: held)
+        // Where a formula fills the box it is the answer that is ticked, and a click types over it with the other.
+        let isOn = cell.value.map { $0 == .bool(true) } ?? cell.say?.box ?? false
+        put(.bool(!isOn), cell: cell, line: held)
+    }
+
+    /// A click on what is struck out beside a value: the shape goes back to its type's formula.
+    func useFormula(at cell: FieldCell) {
+        guard !isReadOnly else { return tryAtReadOnly() }
+        guard let key = cell.path.field else { return }
+        writer?.useFormula(ofTypeFor: key, on: [owner(of: cell)], step: step)
+        reload()
     }
 
     /// A menu of the options with a check by the current one, `None` last.

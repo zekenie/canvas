@@ -3,9 +3,11 @@ import AppKit
 import CanvasTesting
 @_spi(Host) import CanvasUI
 import Draw
+import Formulas
 import Foundation
 import Geometry
 import Mentions
+import Queries
 import Selection
 import TestKit
 import Titles
@@ -25,9 +27,10 @@ import Validation
     let fromEnd: ShapeID, toEnd: ShapeID
     var cards: DefinitionCards { editor.definitionCards! }
 
-    init(title: String? = "owner", log: RefusalLog? = nil) throws {
+    init(title: String? = "owner", log: RefusalLog? = nil, formulas: Bool = false) throws {
+        let worked: [any CanvasPlugin] = formulas ? [QueriesPlugin(), TitleQueriesPlugin(), TypeQueriesPlugin(), FormulasPlugin(), TypeFormulasPlugin()] : []
         editor = try bondEditor(more: [DrawPlugin(), TitleNamesPlugin(), TypeNamesPlugin(), FieldValuesPlugin(), ValidationChecksPlugin(), BondEdgesPlugin()]
-                                + (log.map { [FreezingPlugin(log: $0)] } ?? []))
+                                + worked + (log.map { [FreezingPlugin(log: $0)] } ?? []))
         editor.viewportDidResize(to: CGSize(width: 800, height: 600))
         car = editor.addType(TypeSchemaProperty.starter, title: "car", at: CGPoint(x: 40, y: 40))
         person = editor.addType(TypeSchemaProperty.starter, title: "person", at: CGPoint(x: 560, y: 40))
@@ -309,6 +312,16 @@ import Validation
         r.canvas.pressBeganInWindow(r.window.mouse(.leftMouseDown, at: CGPoint(x: 700, y: 560), time: 1))
         expect(r.editor.card == nil)
         expectEqual(r.fields.map(\.name), ["since"])
+    },
+    test("a card whose type stops being a relationship type as another commit is delivered closes once it is, and keeps the field typed in it") {
+        let r = try DefinitionRig()
+        defer { r.close() }
+        r.open(at: .addField)
+        r.window.type("since")
+        r.editor.transact("Not a relationship type") { $0.update(r.hub) { $0[RelationshipProperty.self] = nil } }
+        (r.editor.scheduler as? ManualScheduler)?.advance(by: .zero)
+        expect(r.editor.card == nil && r.cards.openType == nil, "closed")
+        expectEqual(r.fields.map(\.name), ["since"], "what was typed is kept")
     },
     test("a click on a kind lists them, a click on one picks it, a click on a check ticks it, a click in a name puts the caret there") {
         let r = try DefinitionRig()
@@ -625,5 +638,82 @@ extension DefinitionRig {
         expectEqual(focused?.accessibilityLabel(), "Kind of color")
         expect(needed.accessibilityPerformPress())
         expectEqual(r.editor.shape(inFile: r.fromEnd)?[RelationshipEndProperty.self]?.needed, true, "pressing ticks it")
+    },
+    test("what a field can be is listed with Formula last; picking it puts the keyboard in a line for the formula under the field, which is written when the caret leaves it") {
+        let r = try DefinitionRig(formulas: true)
+        defer { r.close() }
+        let definer = try require(r.editor.fieldDefiner)
+        definer.addField(named: "points", kind: .number, to: r.hub)
+        definer.addField(named: "doubled", kind: .number, to: r.hub)
+        r.open()
+        let view = try require(r.view)
+        view.focus(.fieldKind("doubled"))
+        r.window.pressReturn()
+        expectEqual(view.listedChoices.map(\.label), ["Text", "Number", "Date", "Yes or no", "Choice", "Formula"])
+        expectEqual(view.highlight, 1, "the list opens at its kind")
+        for _ in 0..<4 { r.down() }
+        expectEqual(view.highlight, 5)
+        r.window.pressReturn()
+        expectEqual(view.focus, .fieldFormula("doubled"), "the formula's line, which was not there before")
+        expect(r.inEditor)
+        expectEqual(r.fields.first { $0.key == "doubled" }?.kind, .number, "the field is what it was")
+        r.window.type("points * 2")
+        expect(definer.formula(ofField: "doubled", in: r.hub).formula == nil, "nothing is written while it is typed")
+        r.tab()
+        expectEqual(definer.formula(ofField: "doubled", in: r.hub).formula?.text, "points * 2")
+        expectEqual(r.undoName, FieldDefiner.Step.changeFormula)
+        expect(view.stops.contains(.fieldFormula("doubled")))
+        r.editor.undo()
+        expect(definer.formula(ofField: "doubled", in: r.hub) == KeptFormula(), "one step")
+    },
+    test("a formula that doesn't read is kept beside the one before it, Return on it leaves it where it is, and only Return in an emptied one takes it away") {
+        let r = try DefinitionRig(formulas: true)
+        defer { r.close() }
+        let definer = try require(r.editor.fieldDefiner)
+        definer.addField(named: "points", kind: .number, to: r.hub)
+        definer.addField(named: "doubled", kind: .number, to: r.hub)
+        definer.writeFormula("points * 2", ofField: "doubled", in: r.hub, isDone: false)
+        r.open()
+        let view = try require(r.view)
+        view.focus(.fieldFormula("doubled"))
+        r.window.type(" +")
+        r.window.pressReturn()
+        expectEqual(definer.formula(ofField: "doubled", in: r.hub).draft, "points * 2 +")
+        expectEqual(definer.formula(ofField: "doubled", in: r.hub).formula?.text, "points * 2", "the type goes on with the one before")
+        expectEqual(view.focus, .fieldFormula("doubled"), "Return stays in a formula that doesn't read")
+        view.cellEditor.selectAll(nil)
+        r.window.pressDelete()
+        r.tab()
+        expectEqual(definer.formula(ofField: "doubled", in: r.hub).formula?.text, "points * 2", "emptied and left, it stays as it was")
+        expectEqual(definer.formula(ofField: "doubled", in: r.hub).draft, "points * 2 +")
+        view.focus(.fieldFormula("doubled"))
+        view.cellEditor.selectAll(nil)
+        r.window.pressDelete()
+        r.window.pressReturn()
+        expect(definer.formula(ofField: "doubled", in: r.hub) == KeptFormula(), "Return takes it away")
+        expect(!view.stops.contains(.fieldFormula("doubled")), "and its line")
+    },
+    test("Return on a formula that doesn't read says what is wrong with it on a line of its own, which goes as the formula reads") {
+        let r = try DefinitionRig(formulas: true)
+        defer { r.close() }
+        let definer = try require(r.editor.fieldDefiner)
+        definer.addField(named: "points", kind: .number, to: r.hub)
+        definer.addField(named: "doubled", kind: .text, to: r.hub)
+        definer.writeFormula("points * 2", ofField: "doubled", in: r.hub, isDone: true)
+        expectEqual(r.fields.map(\.kind), [.number, .number], "its first formula made it a number")
+        r.open()
+        let view = try require(r.view)
+        let height = view.frame.height, stops = view.stops
+        view.focus(.fieldFormula("doubled"))
+        view.cellEditor.selectAll(nil)
+        r.window.type("poins * 2")
+        r.window.pressReturn()
+        expectEqual(view.frame.height, height + TypesStyle.formRowHeight)
+        expectEqual(view.stops, stops, "the keyboard never stops on it")
+        expectEqual(view.focus, .fieldFormula("doubled"))
+        view.cellEditor.selectAll(nil)
+        r.window.type("points * 3")
+        r.window.pressReturn()
+        expectEqual(view.frame.height, height)
     },
 ])

@@ -17,9 +17,10 @@ import Topology
 /// level, and Types' rule over values says one for a field its types need, or a relationship row an end marks Needed,
 /// left empty (`TypeValidationPlugin`: [types](types.md#checks)).
 ///
-/// A path into the values (`[fieldValues.stauts="x"]`) that names a member no type of the file has is
-/// answered with a warning, `unknown_field`: the query still runs, since a note may hold what a type no longer
-/// has. Nothing is said while any note lists a type that is gone, whose fields are unknown (`FileFields`).
+/// A path into the values (`[fieldValues.stauts="x"]`) that names a member no type of the file has, and no
+/// shape has of its own (`OwnValues.names`), is answered with a warning, `unknown_field`: the query still runs, since
+/// a note may hold what a type no longer has. Nothing is said while any note lists a type that is gone, whose
+/// fields are unknown (`FileFields`).
 ///
 /// `--ask` is told the file's types and their fields under `<fields>` (`FileFields.text(for:)`, bounded, a line a
 /// type: keys and kinds, never a note's values), and which shapes are of each under `<instances>`
@@ -66,9 +67,12 @@ public struct TypeQueriesPlugin: ListedPlugin {
         registrar.queryAskFact(tag: "instances") { editor, question in editor.fileFields?.instancesText(for: question) ?? "" }
         // And how arrows join them, by type (else kind), with counts: what a question follows from one shape to another.
         registrar.queryAskFact(tag: "connections") { editor, question in editor.fileFields?.connectionsText(for: question) ?? "" }
-        // A path into a note's values names a field no type has: a warning, and the query still answers.
+        // A path into a note's values names a field no type has, nor any shape of its own: a warning, and the query still answers.
         registrar.queryPathCheck(attribute: FieldValuesProperty.key.rawValue) { members, editor in
-            editor.fileFields?.unknown(members).map { QueryPathUnknown(index: $0.index, known: $0.known) }
+            guard let unknown = editor.fileFields?.unknown(members) else { return nil }
+            guard unknown.index == 0 else { return QueryPathUnknown(index: unknown.index, known: unknown.known) }
+            let own = OwnValues.names(in: editor)
+            return members.first.map(own.contains) == true ? nil : QueryPathUnknown(index: 0, known: unknown.known + own.sorted())
         } makes: { members, literal, record, editor in
             FieldFit.value(at: members, literal, of: record, in: editor)
         }
@@ -172,14 +176,14 @@ enum IsAFit {
 /// as the note's types give it (the chain of its `is`, as the check reads it): text stays text whatever it looks like (`02134`),
 /// a number is a number (a whole one for an integer field), a choice is the choice as spelled (`i` finds it), a date is a day,
 /// a date-time an instant, a yes or no is true or false. A member through a group, another type's fields or pairs is walked;
-/// nothing is written for a path no field of the note's types names, a list, a group or pairs itself, an either, or a value
-/// the field's kind doesn't take. Nothing is sure without the note's types, so a note of none gets nothing.
+/// nothing is written for a path no field of the note's types names, a field a formula fills, a list, a group or pairs itself,
+/// an either, or a value the field's kind doesn't take. Nothing is sure without the note's types, so a note of none gets nothing.
 @MainActor
 enum FieldFit {
     static func value(at members: [String], _ literal: QueryMemberLiteral, of record: AnyShapeRecord, in editor: CanvasEditor) -> JSONValue? {
         guard let book = editor.fieldBook, let types = record[IsAProperty.self]?.map(\.shape), !types.isEmpty, !members.isEmpty,
               let field = book.field(at: FieldPath(members.map { .key($0) }), types: types),
-              case .plain(let kind) = book.kind(of: field) else { return nil }
+              case .plain(let kind) = book.kind(of: field), field.field.formula == nil else { return nil }
         let text = literal.text
         switch kind {
         case .text:

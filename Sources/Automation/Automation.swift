@@ -69,6 +69,8 @@ public struct AutomationCommand {
     public let spec: CommandSpec
     /// A command made with `run:` never suspends, so it answers in the turn it's asked in.
     let run: @MainActor (JSON, AutomationContext) async throws(AutomationError) -> JSON
+    /// What help says after the command's discussion, once every plugin has registered: what only the finished registry knows.
+    let describedBy: (@MainActor (Registry) -> String)?
 
     public var name: String { spec.name }
 
@@ -187,7 +189,7 @@ extension AutomationError {
     /// What the draw engine refused, field for field: the wire says it as it says any error of the
     /// command line's.
     init(_ error: DrawError) {
-        self.init(error.message, reason: error.reason, hint: error.hint, line: error.line, statement: error.statement,
+        self.init(error.message, reason: error.reason, hint: error.hint, line: error.line, column: error.column, length: error.length, statement: error.statement,
                   errors: error.errors.map { AutomationError($0) })
     }
 
@@ -203,7 +205,7 @@ extension AutomationError {
 
     /// What a rehearsal's script refused, as `draw` says it, and which script it is (`script`, from 0), in its data.
     init(_ error: DrawError, script: Int) {
-        self.init(error.message, reason: error.reason, hint: error.hint, line: error.line, statement: error.statement,
+        self.init(error.message, reason: error.reason, hint: error.hint, line: error.line, column: error.column, length: error.length, statement: error.statement,
                   errors: error.errors.map { AutomationError($0) }, details: ["script": .number(Double(script))])
     }
 }
@@ -236,7 +238,7 @@ extension PluginRegistrar {
                 } catch {
                     throw AutomationError("\(name)'s result couldn't be written as JSON: \(error)", reason: "internal")
                 }
-            }), to: AutomationCommands.self)
+            }, describedBy: nil), to: AutomationCommands.self)
     }
 
     /// A command that answers later: one that waits on something (a language model's answer)
@@ -245,10 +247,12 @@ extension PluginRegistrar {
     /// where it's freed too, so a large one costs the main actor nothing; a `JSON` output (built
     /// off the main actor already) goes back as it is. If the request is cancelled (its client
     /// hung up, its board closed), the task running it is: a long wait should check
-    /// (`Task.isCancelled`), and stop.
+    /// (`Task.isCancelled`), and stop. `describedBy` says more for help once the registry is whole (the functions a
+    /// formula may call, which plugins add to).
     public mutating func automationCommand<Params: SchemaDefined, Output: Encodable & Sendable>(
         _ name: String, _ summary: String, discussion: String? = nil, scope: CommandScope = .board, boardOptional: Bool = false,
         params _: Params.Type = Params.self, positionals: [String] = [], examples: [CommandExample] = [],
+        describedBy: (@MainActor (Registry) -> String)? = nil,
         runAsync: @escaping @MainActor (Params, AutomationContext) async throws(AutomationError) -> Output
     ) {
         let reading = ParamsReading<Params>(command: name)
@@ -258,7 +262,7 @@ extension PluginRegistrar {
             run: { json, context async throws(AutomationError) in
                 let output = try await runAsync(reading.params(from: json), context)
                 return try await AutomationCommand.encoded(consume output, command: name)
-            }), to: AutomationCommands.self)
+            }, describedBy: describedBy), to: AutomationCommands.self)
     }
 }
 
@@ -290,7 +294,11 @@ private struct ParamsReading<Params: SchemaDefined> {
 extension Registry {
     /// Every command the command line runs, in plugin order, as the command line reads them.
     public var automationCommands: [CommandSpec] {
-        contributions(to: AutomationCommands.self).map(\.value.spec)
+        contributions(to: AutomationCommands.self).map { contribution in
+            var spec = contribution.value.spec
+            if let more = contribution.value.describedBy?(self) { spec.discussion = [spec.discussion, more].compactMap { $0 }.joined(separator: "\n\n") }
+            return spec
+        }
     }
 
     /// Runs a command, by name, with its params as the command line sent them (a board command's

@@ -155,6 +155,33 @@ extension PluginRegistrar {
     }
 }
 
+/// What follows a title in a tab, said by the plugin that knows it (a frame's values, in Types): Titles puts it after the tab's words as
+/// parts of their own (Adornments' `AdornmentValues`) and knows nothing of what it says. The first contribution that answers for a shape is
+/// the one that is shown. Scoped: it goes on the shapes of the kinds a plugin's opt-in reaches, and the kind must have a tab (`titleTab`).
+public enum TitleTabFollowers {}
+
+extension TitleTabFollowers: ExtensionPoint {
+    public typealias Contribution = TitleTabFollowing
+    public static var owner: PluginID { .titles }
+    public static var scope: PointScope { .scoped }
+    public static func summary(of _: TitleTabFollowing, for target: ShapeTarget) -> String { "title tab followers → \(target)" }
+}
+
+/// One plugin's: only the sugar makes one.
+@MainActor
+public struct TitleTabFollowing {
+    let values: @MainActor (AnyShapeRecord, TitleLookContext) -> AdornmentValues?
+}
+
+extension ScopedRegistrar {
+    /// What follows the title in the tab of the shapes of the kinds the scope reaches, after the title's words: its values as parts. Nil, or
+    /// none, for a shape that has nothing to say there. Asked where the tab's label is made, when a commit names the shape or its plugin says
+    /// the label changed (`editor.adornmentsDidChange(for:)`), with the editor's services.
+    public mutating func titleTabFollowers(_ values: @escaping @MainActor (AnyShapeRecord, TitleLookContext) -> AdornmentValues?) {
+        contribute(TitleTabFollowing(values: values), to: TitleTabFollowers.self)
+    }
+}
+
 /// What `ShapeTitles` stores for a kind: its shapes' titles, as they read (`TitleProperty.folded`),
 /// whether they're derived from what the kind keeps, whether its shapes show `TitlePill`, whether
 /// the pill starts with the kind's symbol, and what it says, dimmed, on a shape without a title.
@@ -201,13 +228,18 @@ public struct TitlePillLook {
     public var coverSurface: NSColor?
     /// No pill at all.
     public var hidesPill: Bool
+    /// A dot after the pill's words, a part of its own that says what a shape is colored by (`AdornmentLabel.dotNote`), with what VoiceOver
+    /// calls it. A tab says what follows it by `titleTabFollowers`.
+    public var dot: (part: AdornmentPartID, spoken: String)?
 
-    public init(symbol: String? = nil, tint: AdornmentTint? = nil, placeholder: String? = nil, coverSurface: NSColor? = nil, hidesPill: Bool = false) {
+    public init(symbol: String? = nil, tint: AdornmentTint? = nil, placeholder: String? = nil, coverSurface: NSColor? = nil, hidesPill: Bool = false,
+                dot: (part: AdornmentPartID, spoken: String)? = nil) {
         self.symbol = symbol
         self.tint = tint
         self.placeholder = placeholder
         self.coverSurface = coverSurface
         self.hidesPill = hidesPill
+        self.dot = dot
     }
 }
 
@@ -408,18 +440,19 @@ extension TitleTab: Adornment {
 
 extension CanvasEditor {
     /// The rect of a shape's title pill, or its tab, in world units, at the zoom now, where the shape is (not
-    /// where a shake draws it): what something that hangs from the pill (a card to name the shape) goes by,
-    /// and what Find rings. Nil where the shape shows none: a plain untitled one, a look that hides the
+    /// where a shake draws it), without what follows the title there (`titleTabFollowers`): what something that
+    /// hangs from the pill (a card to name the shape) goes by, and what Find rings. Nil where the shape shows none: a plain untitled one, a look that hides the
     /// pill, a shape drawn as a skeleton with no tab (zoomed out, its title is its cover, `titleCover(of:)`),
     /// a pill left out for want of room, one not on the board.
     public func titlePillRect(of id: ShapeID) -> CGRect? {
-        adornmentFrames(of: id).first { $0.adornment == .of(TitlePill.self) || $0.adornment == .of(TitleTab.self) }?.rect
+        adornmentFrames(of: id).first { $0.adornment == .of(TitlePill.self) || $0.adornment == .of(TitleTab.self) }?.textRect
     }
 }
 
 private struct TitleKey: Hashable { let kind: ShapeKind }
 private struct PillLooksKey: Hashable { let kind: ShapeKind }
 private struct TabKey: Hashable { let kind: ShapeKind }
+private struct FollowersKey: Hashable { let kind: ShapeKind }
 
 extension ShapeCapability {
     /// The kinds that took a title (`x.title()`, or one derived, `x.title { … }`): where what says a
@@ -457,9 +490,23 @@ extension Registry {
     /// What a shape's title tab says, as its pill would (`titlePill(of:in:)`), in the colors its kind gives
     /// it (`titleTab`) unless a look gives a tint: its ink by its surface, dark on light and light on dark.
     func titleTab(of shape: AnyShapeRecord, in context: TitleLookContext) -> AdornmentLabel? {
-        guard let tab = tabContribution(for: shape.kind), let label = titleLabel(of: shape, in: context) else { return nil }
-        guard label.tint == nil, let look = tab.look(shape, context) else { return label }
-        return label.tinted(TitleTabStyle.tint(look))
+        guard let tab = tabContribution(for: shape.kind), var label = titleLabel(of: shape, in: context) else { return nil }
+        if label.tint == nil, let look = tab.look(shape, context) { label = label.tinted(TitleTabStyle.tint(look)) }
+        for follower in followers(for: shape.kind) {
+            guard let values = follower.values(shape, context) else { continue }
+            return label.following(values)
+        }
+        return label
+    }
+
+    /// Whether a kind's shapes have their title in a tab (`titleTab`), not a pill.
+    public func hasTitleTab(_ kind: ShapeKind) -> Bool { tabContribution(for: kind) != nil }
+
+    /// Whether something follows the title in the tab of a kind's shapes (`titleTabFollowers`).
+    public func titleTabIsFollowed(_ kind: ShapeKind) -> Bool { tabContribution(for: kind) != nil && !followers(for: kind).isEmpty }
+
+    private func followers(for kind: ShapeKind) -> [TitleTabFollowing] {
+        memo(FollowersKey(kind: kind)) { contributions(to: TitleTabFollowers.self, for: kind) }
     }
 
     /// What a shape's title pill says: its title, after its kind's symbol (`label(of:)`) where the
@@ -467,11 +514,11 @@ extension Registry {
     /// it gives one (`placeholderInPill`); else nothing.
     func titlePill(of shape: AnyShapeRecord, in context: TitleLookContext) -> AdornmentLabel? {
         guard tabContribution(for: shape.kind) == nil else { return nil }
-        return titleLabel(of: shape, in: context)
+        return titleLabel(of: shape, in: context, follows: true)
     }
 
-    /// The words of a shape's pill or tab, as `titlePill(of:in:)` says.
-    private func titleLabel(of shape: AnyShapeRecord, in context: TitleLookContext) -> AdornmentLabel? {
+    /// The words of a shape's pill or tab, as `titlePill(of:in:)` says; a pill has the dot after its words (`TitlePillLook.dot`).
+    private func titleLabel(of shape: AnyShapeRecord, in context: TitleLookContext, follows: Bool = false) -> AdornmentLabel? {
         guard let titles = titleContribution(for: shape.kind), titles.showsPill else { return nil }
         let title = titles.title(shape)
         let look = titlePillLook(of: shape, title: title, in: context)
@@ -486,6 +533,7 @@ extension Registry {
             return nil
         }
         if let tint = look?.tint { pill = pill.tinted(tint) }
+        if follows, let dot = look?.dot { pill = pill.noted(AdornmentLabel.dotNote, part: dot.part, spoken: dot.spoken) }
         return pill
     }
 
@@ -513,6 +561,7 @@ extension Registry {
             result.placeholder = result.placeholder ?? look.placeholder
             result.coverSurface = result.coverSurface ?? look.coverSurface
             result.hidesPill = result.hidesPill || look.hidesPill
+            result.dot = result.dot ?? look.dot
             merged = result
         }
         return merged

@@ -46,7 +46,7 @@ extension StickyNoteDefinition: CustomSkeleton {
         var box = frame.insetBy(dx: NoteStyle.padding, dy: NoteStyle.padding)
         // A note with rows: their bars, and the words' bars stop above them. The zoom is asked first, so below
         // `skeletonRowsZoom` a note's skeleton is what it was and no lookup is added.
-        if context.showsTypeRowBars, isType || shape[IsAProperty.self] != nil {
+        if context.showsTypeRowBars, shape.mayShowRows {
             let layout = NoteLayout(shape, in: context.shapes)
             if let block = layout.block {
                 box = layout.words

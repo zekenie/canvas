@@ -60,13 +60,15 @@ extension LensDefinition: ShapeDefinition {
     func render(_ shape: ShapeRecord<Lens>, in context: RenderContext) {}
 }
 
-/// Proxies and lenses.
+/// Proxies and lenses; proxies that stand for no chore that is flagged, where `turnsFlaggedAway` says so.
 struct StandInsPlugin: CanvasPlugin {
     var id: PluginID { "stand-ins" }
+    var turnsFlaggedAway = false
 
     func register(into registrar: inout PluginRegistrar) {
+        let turnsFlaggedAway = turnsFlaggedAway
         registrar.shape(ProxyDefinition()) { proxy in
-            proxy.standsIn { shape, _ in shape.props.stands.isEmpty ? nil : .shapes(shape.props.stands.map(\.shape)) }
+            proxy.standsIn(admitting: { _ in { record in !(turnsFlaggedAway && record[Flagged.self] == true) } }) { shape, _ in shape.props.stands.isEmpty ? nil : .shapes(shape.props.stands.map(\.shape)) }
         }
         registrar.shape(LensDefinition()) { lens in
             lens.standsIn { shape, _ in shape.props.asks.isEmpty ? nil : .provided(ForwardingKey(shape.props.asks)) }

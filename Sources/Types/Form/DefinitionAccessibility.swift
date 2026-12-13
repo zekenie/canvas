@@ -54,6 +54,7 @@ extension DefinitionView {
         case .fieldKind(let key): return TypesStyle.definitionKindLabel(of: name(key))
         case .option(let key, _): return TypesStyle.definitionOptionLabel(of: name(key))
         case .newOption: return TypesStyle.definitionNewOptionLabel
+        case .fieldFormula(let key): return FieldWords.formulaOf(name(key))
         case .addField: return TypesStyle.addFieldWords
         case .endName(let carrier): return TypesStyle.definitionRowLabel(of: model.ends.first { $0.carrier == carrier }.map { chipName($0.type).text } ?? "")
         case .needed: return TypesStyle.neededChoice

@@ -10,6 +10,15 @@ import TestKit
 // as one step (`adopt`).
 
 @MainActor let rehearsalTests = Suite("a rehearsal of an editor", [
+    test("an editor answers at once when its clock never fires: a rehearsal's and a picture's, not a window's or a hand-run clock's") {
+        let registry = try Registry(plugins: [FixturesPlugin()])
+        let window = CanvasEditor(registry: registry)
+        expect(!window.answersAtOnce, "a window's editor runs on real time")
+        expect(!CanvasEditor(registry: registry, scheduler: ManualScheduler()).answersAtOnce, "a hand-run clock fires when it is run")
+        expect(window.rehearsal().answersAtOnce, "a rehearsal's clock is stopped")
+        expect(CanvasEditor(registry: registry, scheduler: StoppedScheduler()).answersAtOnce)
+        expect(BoardPicture(file: CanvasFile(), registry: registry).answersAtOnce, "a picture's editor is drawn once")
+    },
     test("it shows the same board of the same file through the same view, where the camera is headed, and calls the root the same") {
         let pocket = ShapeID(), inside = ShapeID()
         let file = CanvasFile(root: CanvasDocument(shapes: [AnyShapeRecord(ShapeRecord(id: pocket, Pocket(CGRect(x: 0, y: 0, width: 100, height: 100))))]),

@@ -15,7 +15,42 @@ import TestKit
     Contributor(id: "diamonds") { registrar in registrar.shape(DiamondDefinition()) { $0.unselectable() } }
 }
 
+/// A value drawn for each box at `rects`, as a chip says one: a part of the shape, by its name, over every shape.
+@MainActor private func valuePlugin(at rect: CGRect) -> Contributor {
+    Contributor(id: "values") { registrar in
+        registrar.decorationHits(withParts: { editor, point, include in
+            guard rect.contains(point), let box = editor.document.shapes.first(where: { $0.kind == Box.kind && include($0) }) else { return nil }
+            return DecorationHit(shape: box.id, part: "value")
+        })
+    }
+}
+
 @MainActor let shownTests = Suite("Dots that show, and only those", [
+    test("a value drawn over the middle of a side has the place of its dot: none shows there, the pointer is on the value, and the other sides keep theirs") {
+        let connections = ConnectionLog()
+        let h = try portsHarness(connections, more: [valuePlugin(at: CGRect(x: topDot.x - 4, y: topDot.y - 9, width: 14, height: 18))])
+        let box = h.add(Box(boxFrame))
+        let plain = render(h)
+        h.hoverDot(topDot)
+        expectEqual(dotPixels(plain, render(h), at: topDot), 0)
+        expectEqual(h.editor.hoveredButton, nil)
+        expectEqual(h.editor.hoveredPart?.shape, box, "the value's")
+        h.hoverDot(rightDot)
+        expectEqual(h.editor.hoveredButton, AnyHashable(PortDot(shape: box, side: .right)))
+    },
+    test("beside a value a dot is pressed on its disc alone: the value is rested on and pressed as near it as that") {
+        let h = try portsHarness(more: [valuePlugin(at: CGRect(x: topDot.x + 6, y: topDot.y - 9, width: 14, height: 18))])
+        let box = h.add(Box(boxFrame)), dot = AnyHashable(PortDot(shape: box, side: .top))
+        let plain = render(h)
+        h.hoverDot(topDot + CGPoint(x: 8, y: 0))
+        expectEqual(h.editor.hoveredButton, nil)
+        expectEqual(h.editor.hoveredPart?.shape, box)
+        expectEqual(dotPixels(plain, render(h), at: topDot), 16, "it still shows")
+        h.move(to: topDot)
+        expectEqual(h.editor.hoveredButton, dot)
+        h.move(to: topDot - CGPoint(x: 8, y: 0))
+        expectEqual(h.editor.hoveredButton, dot, "as far from it as ever, where no value is")
+    },
     test("a kind with ports on one side has that dot hidden by a shape on top, as one with several has") {
         let connections = ConnectionLog()
         let h = try portsHarness(connections, boxSides: [.right], more: [diamondsPlugin()])

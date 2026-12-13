@@ -3,6 +3,7 @@ import Canvas
 import CanvasRPC
 import ContextMenus
 import CoreGraphics
+import Formulas
 import LanguageModels
 import Mentions
 import Selection
@@ -130,9 +131,13 @@ extension RowBook {
         guard let edited = editedRows(for: record) else { return nil }
         let local = CGPoint(x: point.x - edited.block.minX, y: point.y - edited.block.minY)
         guard let hit = target(at: local, in: edited) else { return nil }
+        // What stands over a formula's answer, struck out, and the name of a value of the shape's own are written where they stand
+        // (`FormulaPlaces`): a press there is not the row's.
+        if hit.onValue, let box = coveredPlace(of: edited.shown.rows[hit.row])?.box, box.contains(local) { return nil }
+        if !hit.onValue, edited.field(hit.row)?.isOwn == true { return nil }
         if hit.onValue, let pointed = pill(at: local, row: hit.row, in: edited) { return RowFace(shape: record.id, row: hit.row, part: .pill(pointed), at: point) }
         if hit.onValue, isChevron(local, row: hit.row, in: edited) { return RowFace(shape: record.id, row: hit.row, part: .chevron, at: point) }
-        if hit.onValue { return edited.classes[hit.row] == .still ? nil : RowFace(shape: record.id, row: hit.row, part: .value, at: point) }
+        if hit.onValue { return [.still, .answer].contains(edited.classes[hit.row]) ? nil : RowFace(shape: record.id, row: hit.row, part: .value, at: point) }
         return RowFace(shape: record.id, row: hit.row, part: .name, at: point)
     }
 
@@ -167,6 +172,8 @@ extension RowBook {
             case .fold:
                 return RowFace(shape: id, row: row, part: .more, at: point)
             case .field(let field):
+                // A formula stands where the kind would, and a click on it is the note's.
+                if field.formula != nil { return nil }
                 if field.opensOnType { return RowFace(shape: id, row: row, part: .more, at: point) }
                 if field.kind.hasOptions, geometry.valueRect(row).contains(point) { return RowFace(shape: id, row: row, part: .options, at: point) }
                 return nil
@@ -217,7 +224,7 @@ extension RowBook {
         case .relation:
             // The session begins in the row and its list opens a turn later (`RowsView.begin`).
             if editor.isReadOnly(id) { editor.refuseChanges(to: [id]) } else { editor.beginEditing(id, at: face.at) }
-        case .still:
+        case .still, .answer:
             break
         }
     }
@@ -318,14 +325,14 @@ extension RowBook {
         ShapePart(id: RowPartID(row: face.row, part: face.part), title: title, role: role, rect: rect) { editor in editor.rowBook?.perform(face) }
     }
 
-    /// A type's note: each row with `›` and each fold (its card), each choice (its options), each relation row (its type), and the
-    /// failed read's Retry or Settings…, top to bottom.
+    /// A type's note: each row with `›` and each fold (its card), each choice (its options), each formula and how many say something over
+    /// it, each relation row (its type), and the failed read's Retry or Settings…, top to bottom.
     private func typeParts(of record: AnyShapeRecord, in block: CGRect) -> [ShapePart] {
         guard let subject = subject(of: record), subject.isType else { return [] }
         let template = template(subject)
         guard let spot = spot(of: record, template: template) else { return [] }
         let geometry = RowGeometry(block: block, hasLead: hasLead(record), template: template)
-        let id = record.id
+        let id = record.id, stops = formulaStops(of: record, subject: subject, in: block)
         func action(_ reason: String, _ action: RowSpot.Action, row: Int) -> ShapePart? {
             guard let words = FailureLayout(reason, action: action, in: geometry.rect(row)).actionRect else { return nil }
             let face = RowFace(shape: id, row: row, part: action == .retry ? .retry : .settings, at: CGPoint(x: words.midX, y: words.midY))
@@ -341,6 +348,10 @@ extension RowBook {
                 switch item {
                 case .fold(let fold):
                     parts.append(part(RowFace(shape: id, row: row, part: .more, at: middle), fold.name, .button, rect))
+                case .field(let field) where field.formula != nil:
+                    for stop in stops where stop.cell.slot == field.slot {
+                        parts.append(answerPart(stop.cell, title: stop.title, rect: stop.rect.offsetBy(dx: block.minX, dy: block.minY)))
+                    }
                 case .field(let field) where field.opensOnType:
                     parts.append(part(RowFace(shape: id, row: row, part: .more, at: middle), field.name, .button, rect))
                 case .field(let field) where field.kind.hasOptions:
@@ -374,6 +385,10 @@ extension RowBook {
             case .more, .fold, .json:
                 let rect = world(shown.valueRect.isEmpty ? shown.rect : shown.valueRect)
                 parts.append(part(face(.value, rect), shown.name, .button, rect))
+            case .answer:
+                if let key = shown.path?.field, let title = spoken(shown), let rect = place(of: shown).map(world) {
+                    parts.append(answerPart(FormulaCell(id, key), title: title, rect: rect))
+                }
             case .relation:
                 for pill in shown.pills {
                     guard let destination = pill.destination else { continue }
@@ -388,6 +403,33 @@ extension RowBook {
             }
         }
         return parts
+    }
+
+    /// A part that is a value a formula works out, a formula, or how many say something over one. It is pressed as the light says
+    /// (`formulaLight.press`), and where that has nothing to do, opened to be written over. It lights what the formula read (whoever lights
+    /// it looks at the part with the focus), and ← and → go over the names it reads.
+    func answerPart(_ cell: FormulaCell, title: String, rect: CGRect) -> ShapePart {
+        ShapePart(id: cell, title: title, role: .button, rect: rect, press: { editor in
+            guard let light = editor.formulaLight, !light.press(cell) else { return }
+            editor.openPart(cell)
+        }, adjust: { editor, step in
+            switch step.adjacentDirection {
+            case .left: editor.formulaLight?.step(by: -1) ?? false
+            case .right: editor.formulaLight?.step(by: 1) ?? false
+            default: false
+            }
+        })
+    }
+}
+
+extension CanvasEditor {
+    /// Opens a value that is a part of its shape where it stands, to be written over; what a property shows (the dot of a color) opens as the
+    /// formula that gave it. Left with Tab, the keyboard goes on to the shape's next part.
+    public func openPart(_ cell: FormulaCell) {
+        let isFormula = cell.content == .formula || !SchemaDirectives.isField(cell.slot)
+        _ = formulaLight?.open(FormulaOpening(cell, part: isFormula ? .formula : .value, closed: { [weak self] close in
+            if case .tabbed(let back) = close { self?.focusAdjacentPart(back ? .previous : .next) }
+        }))
     }
 }
 

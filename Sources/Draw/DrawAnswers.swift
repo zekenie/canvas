@@ -137,11 +137,11 @@ private func answersSettled(in editor: CanvasEditor) async -> Bool {
 }
 
 /// What a run still says once its answers have come, in a warning with no line, when they have not all: the check's `rest`
-/// lists them.
+/// lists them. Its rows too may say less than they would have (`ofRows`), where they say what the file answers.
 @MainActor
-private func stillArriving(in editor: CanvasEditor) -> DrawWarning {
+private func stillArriving(ofRows: Bool = false, in editor: CanvasEditor) -> DrawWarning {
     let ask = editor.registry.drawCheck?.rest.map { ": ask \($0)" } ?? ""
-    return DrawWarning(line: nil, "Answers are still arriving, so the issues said may not be all there are\(ask)")
+    return DrawWarning(line: nil, "Answers are still arriving, so \(ofRows ? "the rows may leave some out, and " : "")the issues said may not be all there are\(ask)")
 }
 
 /// A real run (`canvas draw`, with or without `--drawing`), after it has committed, with what its check says once the file's
@@ -154,27 +154,33 @@ private func stillArriving(in editor: CanvasEditor) -> DrawWarning {
 /// It waits for the answers (`editor.topology?.settled(timeout:)`, bounded by `QueryBudget.settleWait` on the editor's
 /// scheduler); when the bound passes first, it says what has come and one warning with no line that answers are still coming
 /// (the check's `rest` lists them). A dry run, a run that wrote and touched nothing and one with no check come back as they
-/// were, at once: nothing comes after a dry run's, which commits nothing. A task cancelled while it waits answers nothing more
+/// were, at once, unless their rows say more once the file has answered (`DrawLateReports`): nothing comes after a dry run's,
+/// which commits nothing. A task cancelled while it waits answers nothing more
 /// (the run is committed already).
 @MainActor
 public func laterIssues(of result: DrawResult, in editor: CanvasEditor) async -> DrawResult {
     var result = result
-    guard result.dryRun != true, let after = result.aftermath else { return result }
+    guard result.dryRun != true, result.aftermath != nil || result.reportsLate else { return result }
+    let after = result.aftermath, rowsSayMore = result.reportsLate
     result.aftermath = nil
     let settled = await answersSettled(in: editor)
     guard !Task.isCancelled else { return result }
-    let later = after.issues(in: editor)
+    result.reportLate(in: editor)
+    let later = after?.issues(in: editor) ?? []
     // A count the second look makes includes the run's own: one count, of every shape not said.
     if later.contains(where: \.countsMore) { result.warnings.removeAll(where: \.countsMore) }
     result.warnings += later
-    if !settled { result.warnings.append(stillArriving(in: editor)) }
-    // In line order, the run's first, those with no line last.
-    result.warnings = result.warnings.enumerated().sorted { ($0.element.line ?? .max, $0.offset) < ($1.element.line ?? .max, $1.offset) }.map(\.element)
+    if !settled {
+        result.warnings.append(stillArriving(ofRows: rowsSayMore, in: editor))
+        result.pending = true
+    }
+    result.warnings = result.warnings.inLineOrder
     return result
 }
 
 /// A document's run (`canvas apply`) after the drawing is in the file, as `laterIssues(of: DrawResult)`: the issues of the drawing's
-/// own shapes, as its run says them, once the answers have come, each said once, as the run words one.
+/// own shapes, as its run says them, once the answers have come, each said once, as the run words one, and what the late report
+/// warns of.
 @MainActor
 public func laterIssues(of result: DocumentResult, in editor: CanvasEditor) async -> DocumentResult {
     var result = result
@@ -182,7 +188,7 @@ public func laterIssues(of result: DocumentResult, in editor: CanvasEditor) asyn
     result.aftermath = nil
     let settled = await answersSettled(in: editor)
     guard !Task.isCancelled else { return result }
-    result.warnings += after.issues(in: editor)
+    result.warnings += after.issues(in: editor) + after.late(in: editor)
     if !settled {
         let warning = stillArriving(in: editor)
         result.warnings.append(DocumentResult.Warning(key: nil, edge: nil, message: warning.message, severity: warning.severity.rawValue, attribute: nil))
@@ -190,8 +196,8 @@ public func laterIssues(of result: DocumentResult, in editor: CanvasEditor) asyn
     return result
 }
 
-/// What a document's run keeps for its second look (`laterIssues(of: DocumentResult)`), never said: each shape of the drawing (a
-/// node's, an edge's arrow's or pill's) with its key or its edge's place and the issues the run said of it.
+/// What a document's run goes by for what comes of the drawing later (`laterIssues(of: DocumentResult)`), never said: each shape of
+/// it (a node's, an edge's arrow's or pill's) with its key or its edge's place and the issues the run said of it.
 @MainActor
 struct DocumentAftermath {
     struct Drawn {
@@ -213,12 +219,20 @@ struct DocumentAftermath {
         for shape in drawn {
             guard let found = committed.look(shape.id) else { continue }
             var said = Multiset(shape.said)
-            for issue in check.check(found.record, found.shapes) where !issue.isIncomplete && !said.take(issue) {
-                let name = shape.key.map(quoted) ?? "edges[\(shape.edge ?? 0)]"
-                warnings.append(DocumentResult.Warning(key: shape.key, edge: shape.edge, message: "\(name): \(keyed(issue.message))",
-                                                       severity: issue.isError ? "error" : "warning", attribute: issue.field))
-            }
+            for issue in check.check(found.record, found.shapes) where !issue.isIncomplete && !said.take(issue) { warnings.append(warning(of: shape, issue)) }
         }
         return warnings
+    }
+
+    /// What the late report warns of now (`DrawLateReports`) of the drawing's shapes: all of it a document's run says.
+    func late(in editor: CanvasEditor) -> [DocumentResult.Warning] {
+        guard let reporting = editor.registry.drawLateReporting, reporting.applies(drawn.compactMap { editor.shape(inFile: $0.id) }, editor) else { return [] }
+        let reports = reporting.report(drawn.map(\.id), editor)
+        return drawn.flatMap { shape in (reports[shape.id]?.warnings ?? []).map { warning(of: shape, $0) } }
+    }
+
+    private func warning(of shape: Drawn, _ issue: DrawIssue) -> DocumentResult.Warning {
+        DocumentResult.Warning(key: shape.key, edge: shape.edge, message: "\(shape.key.map(quoted) ?? "edges[\(shape.edge ?? 0)]"): \(keyed(issue.message))",
+                               severity: issue.isError ? "error" : "warning", attribute: issue.field, hint: issue.hint)
     }
 }

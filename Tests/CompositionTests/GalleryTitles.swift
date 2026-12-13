@@ -110,7 +110,7 @@ let titleStates: [GalleryState] = [
         return canvas(stage)
     },
     GalleryState("title-warning", "a type whose `$title` names a field it has none of (`nme`): the type's panel says so on its Issues tab", size: CGSize(width: 320, height: 520)) { stage in
-        let schema = #"{"type": "object", "properties": {"name": {"type": "string"}, "$title": {"x-canvas-from": "nme"}}}"#
+        let schema = #"{"type": "object", "properties": {"name": {"type": "string"}, "$title": {"x-canvas-formula": "nme"}}}"#
         let id = stage.editor.put((rowsTypeID(73), "Person", "A person has a name. The name is its title.", schema), at: CGPoint(x: 60, y: 40))
         return .image(try stage.issuesPicture(of: id, size: CGSize(width: 320, height: 520)))
     },

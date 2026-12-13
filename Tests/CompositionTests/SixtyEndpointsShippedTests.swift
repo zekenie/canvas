@@ -2,6 +2,7 @@ import Adornments
 import AppKit
 import Arrows
 @_spi(Host) import Canvas
+import CanvasRPC
 import CanvasTesting
 @_spi(Host) import CanvasUI
 import Connections
@@ -15,6 +16,7 @@ import Selection
 import ShippedTesting
 import TestKit
 import Titles
+import Types
 
 // Sixty endpoints, shipped (K17, E8): an orders API of sixty endpoints writing and reading three tables, grouped by prefix and
 // folded by the keys (/group-by-prefix, ⌃⌘↑), its closed groups' arrows drawn as one with a count on each pill ("writes · 9"),
@@ -137,6 +139,12 @@ extension EmptyBoardWindow {
         let hiding = shown.lines.compactMap { if case .header(_, let hiding) = $0 { hiding } else { nil } }
         expectEqual(hiding, [14, 9, 11, 8, 6, 4, 8])
         expectEqual(pills(editor), ["reads · 2", "writes · 4", "writes · 5", "writes · 9"], "one pill a bundle, counting it")
+        // A value is one connection's: a line drawn for several says none.
+        let lines = sixtyArrows(editor).map(\.id).filter { editor.document[$0]?[ChannelProperty.self].flatMap(editor.registry.channelTitle) != nil }
+        editor.transact { tx in for id in lines { tx.update(id) { $0[FieldValuesProperty.self] = FieldValues(["qty": 3]) } } }
+        expectEqual(pills(editor), ["reads · 2", "writes · 4", "writes · 5", "writes · 9"])
+        expect(lines.allSatisfy { editor.adornmentFrames(of: $0).allSatisfy(\.parts.isEmpty) }, "no value on a bundle's pill")
+        editor.undo()
         let arrows = sixtyArrows(editor)
         let hidden = arrows.filter { editor.shapeContext.geometry(of: $0.id)?.isHidden == true }
         expectEqual(hidden.count, 20 - 4, "every arrow but the four leads drawn by its lead")

@@ -15,6 +15,11 @@ extension DefinitionView {
                 let field = model.fields[index]
                 drawCell(.fieldName(field.key), text: field.name, placeholder: "", font: font)
                 drawKind(of: field)
+            case .formula(let index):
+                drawFormula(of: model.fields[index].key, in: row)
+            case .formulaProblem(let index):
+                let rect = CGRect(x: TypesStyle.formPadX + equalsWidth, y: row.minY, width: row.width - 2 * TypesStyle.formPadX - equalsWidth, height: row.height)
+                drawText(model.formulas[model.fields[index].key]?.problem ?? "", in: rect, ink: TypesStyle.wrongInk, font: font)
             case .kindChoice(let index, let kind):
                 if kind == 0 { drawKindList(of: index) }
             case .option(let index, let place):
@@ -71,9 +76,25 @@ extension DefinitionView {
         if focus == .fieldKind(field.key) { drawFocus(rect.insetBy(dx: -3, dy: 1)) }
     }
 
-    /// The five kinds in a box under the kind, the highlighted one filled.
+    /// A field's formula: a quiet `=` and its words, what is wrong with them underlined as a wrong value is.
+    private func drawFormula(of key: String, in row: CGRect) {
+        let stop = DefinitionStop.fieldFormula(key)
+        guard let rect = rect(of: stop) else { return }
+        drawText("=", in: CGRect(x: TypesStyle.formPadX, y: row.minY, width: equalsWidth, height: row.height), ink: TypesStyle.formFaintInk, font: font)
+        let editing = editorStop == stop && !cellClip.isHidden
+        if let formula = model.formulas[key], !editing || cellEditor.string == formula.text {
+            if !editing { drawText(formula.text, in: rect, ink: formula.isDraft ? TypesStyle.formNameInk : TypesStyle.formValueInk, font: font) }
+            // What is wrong with what was written; what is typed over it is being written.
+            if let wrong = formula.wrong { FormMarks.wave(under: wrong, of: formula.text, in: rect, font: font, scrolled: editing ? cellClip.documentVisibleRect.minX : 0) }
+        } else if cellEditor.string.isEmpty || !editing, model.formulas[key] == nil {
+            drawText(FieldWords.formula, in: rect, ink: TypesStyle.formFaintInk, font: font, italic: true)
+        }
+        if focus == stop { drawFocus(rect.insetBy(dx: -3, dy: 1)) }
+    }
+
+    /// What a field can be, in a box under its kind, the highlighted one filled.
     private func drawKindList(of field: Int) {
-        guard let first = listRect(at: 0, of: field), let last = listRect(at: DefinedKind.allCases.count - 1, of: field) else { return }
+        guard let first = listRect(at: 0, of: field), let last = listRect(at: DefinitionChoice.all.count - 1, of: field) else { return }
         let box = first.union(last)
         let path = NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6)
         NSColor.controlBackgroundColor.setFill()
@@ -81,14 +102,14 @@ extension DefinitionView {
         NSColor.separatorColor.setStroke()
         path.lineWidth = 1
         path.stroke()
-        for (place, kind) in DefinedKind.allCases.enumerated() {
+        for (place, choice) in DefinitionChoice.all.enumerated() {
             guard let rect = listRect(at: place, of: field) else { continue }
             let picked = place == highlight
             if picked {
                 NSColor.controlAccentColor.setFill()
                 NSBezierPath(roundedRect: rect.insetBy(dx: 3, dy: 1), xRadius: 4, yRadius: 4).fill()
             }
-            drawText(kind.label, in: rect.insetBy(dx: 10, dy: 0), ink: picked ? .white : TypesStyle.formValueInk, font: font)
+            drawText(choice.label, in: rect.insetBy(dx: 10, dy: 0), ink: picked ? .white : TypesStyle.formValueInk, font: font)
         }
     }
 

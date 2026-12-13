@@ -130,7 +130,7 @@ extension FileFields {
     /// What a translator of English into queries is told of the file's types: a line for each titled type (its
     /// title, `builds on` and its parents' titles when it builds on any, then its own fields, each key first, then
     /// in quotes the name a person sees when the field's own `title` says another than the key's words, then its
-    /// kind in parentheses), the types that share a word with `question` first, then by how many notes are one, however
+    /// kind in parentheses, and `worked out` where a formula fills it), the types that share a word with `question` first, then by how many notes are one, however
     /// far (`allInstances`), then by title. A relationship type's line says `relates A to B` after its name (`anything` for a side with no end) and
     /// ends with `; rows:` and the rows its ends name or flag; an untitled one is told by `#` and its id. At most 8,000
     /// characters: past them the last types are named on a last line, as many as fit. Empty when no type is titled.
@@ -256,7 +256,7 @@ extension FileFields {
         let shown = FieldName.words(of: field.field)
         if shown != FieldName.words(of: ChainField(name: field.field.name, schema: SchemaValue(JSONValue.object([:])))) { text += " \"\(shown)\"" }
         let kind = book.kind(of: field)
-        text += " (\(word(of: kind, book: book)))"
+        text += " (\(word(of: kind, book: book))\(field.field.formula == nil ? "" : ", worked out"))"
         switch kind {
         case .group, .listOfGroups:
             guard depth == 0 else { return text + " {…}" }

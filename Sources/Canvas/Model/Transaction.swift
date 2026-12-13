@@ -229,6 +229,10 @@ public struct Transaction {
     /// Shapes moved with a container that moves (`translate`, a drag): read-only or not, they go
     /// with it, as letting go goes through a lock.
     var carrying: Set<ShapeID> = []
+    /// Shapes an earlier transaction of the same step made, or made read-only, which this one goes on
+    /// writing: read-only or not, it changes them, as it may one it added itself. For a run that writes
+    /// what it drew again once all of it is in the file (Draw's, over a type its script locks).
+    public var continuing: Set<ShapeID> = []
     /// Where each container worked out so far tops out in the stack, itself and what it holds
     /// (`topIndex(of:)`): kept while nothing moves in the stack (anything restacked, inserted or
     /// deleted forgets them all), so shapes joining a container one at a time look at what it holds
@@ -494,13 +498,18 @@ public struct Transaction {
         return kept.added == record.added ? kept : registry.propertyTable.normalized(kept)
     }
 
-    /// Whether this transaction keeps `old` as it is, and notes that it did: the shape was in the
-    /// document before the transaction, no deletion is keeping the board whole, a container that
-    /// moves isn't carrying it, and it's read-only: by a rule, and would still be as `new` (nil:
-    /// deleted, or moved in the stack, which leaves it as read-only as it was), or in a read-only
-    /// container, or on a read-only board, either of which holds it whatever the change.
+    /// Whether no read-only rule holds a shape here: this transaction added it, its step did (`continuing`),
+    /// or a container that moves carries it.
+    private func isOwn(_ id: ShapeID) -> Bool {
+        changes.added.contains(id) || (!carrying.isEmpty && carrying.contains(id)) || (!continuing.isEmpty && continuing.contains(id))
+    }
+
+    /// Whether this transaction keeps `old` as it is, and notes that it did: the shape isn't its own
+    /// (`isOwn`), no deletion is keeping the board whole, and it's read-only: by a rule, and would still
+    /// be as `new` (nil: deleted, or moved in the stack, which leaves it as read-only as it was), or in a
+    /// read-only container, or on a read-only board, either of which holds it whatever the change.
     private mutating func refuses(_ old: AnyShapeRecord, becoming new: AnyShapeRecord? = nil) -> Bool {
-        guard !isCascading, registry.hasReadOnlyRules, !changes.added.contains(old.id), carrying.isEmpty || !carrying.contains(old.id),
+        guard !isCascading, registry.hasReadOnlyRules, !isOwn(old.id),
               isBoardReadOnly || registry.isReadOnly(old) && (new.map(registry.isReadOnly) ?? true)
                 || registry.isInsideReadOnlyContainer(old, in: document)
         else { return false }
@@ -528,7 +537,7 @@ public struct Transaction {
     /// Whether this transaction holds a shape as it is, as `refuses` would, noting nothing: it was in
     /// the document before the transaction, and it, a container it's in, or the board, is read-only.
     func holds(_ record: AnyShapeRecord) -> Bool {
-        !isCascading && registry.hasReadOnlyRules && !changes.added.contains(record.id) && (carrying.isEmpty || !carrying.contains(record.id))
+        !isCascading && registry.hasReadOnlyRules && !isOwn(record.id)
             && (isBoardReadOnly || registry.isReadOnly(record) || registry.isInsideReadOnlyContainer(record, in: document))
     }
 

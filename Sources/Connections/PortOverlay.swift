@@ -44,9 +44,9 @@ enum PortStyle {
 
 /// The dots of the shape whose ports show (`PortState.host`), in the select tool while the pointer's
 /// on the canvas within reach of them and nothing is under way but a dot's press, where no shape
-/// above theirs covers them, with a faint band on the row whose dots they are (`partPorts`); and,
-/// while a connection is drawn from one, a faint outline on each shape in view it could end on, and
-/// the band on the row it starts at.
+/// above theirs covers them and nothing is shown for a part of it (`editor.heldSpot`), with a faint
+/// band on the row whose dots they are (`partPorts`); and, while a connection is drawn from one, a
+/// faint outline on each shape in view it could end on, and the band on the row it starts at.
 /// Constant on screen; they go where the shape is drawn, so they shake with a locked shape.
 struct PortOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
@@ -69,6 +69,8 @@ struct PortOverlay: CanvasOverlay {
         else { return }
         if let part = state.hostPart { band(part, of: host, in: context) }
         let hovered = editor.hoveredButton?.base as? PortDot
+        // What is shown for a part of the shape has its hover (`heldSpot`): no dots stand round it, but for the pointer on one.
+        guard editor.heldSpot?.shape != host || hovered != nil || pressed != nil else { return }
         let zoom = context.zoom
         let offset = context.worldDrawingOffset(of: host)
         let cg = context.cg

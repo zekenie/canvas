@@ -1,5 +1,6 @@
 import Canvas
 import CanvasRPC
+import Formulas
 import Foundation
 import LanguageModels
 import Mentions
@@ -195,7 +196,7 @@ public final class FieldFill {
               let words = kindWords.words(record), !Self.trimmed(words).isEmpty else { return }
         let previous = filled[id] ?? words
         guard Self.trimmed(previous) != Self.trimmed(words) else { return }
-        let resolved = book.fields(of: record)
+        let resolved = Self.fillable(book.fields(of: record), of: record)
         guard !resolved.fields.isEmpty else { return }
         guard let model = editor.languageModel else {
             setStatus(.failed(FieldFillFailure(TypeSyncFailure.noModelMessage, remedy: .editByHand)), of: id)
@@ -257,8 +258,10 @@ public final class FieldFill {
         case let .changes(changes):
             let held = record[FieldValuesProperty.self] ?? FieldValues()
             var writes: [(key: String, value: JSONValue?)] = []
-            // The shape's fields alone, and of those only what the person left as it was sent.
-            for (key, change) in changes.sorted(by: { $0.key < $1.key }) where call.keys.contains(key) && held[key] == call.values[key] {
+            // The shape's fields alone, and of those only what the person left as it was sent and no formula has come to fill.
+            let fillable = Set(editor.fieldBook.map { Self.fillable($0.fields(of: record), of: record).fields.map(\.field.name) } ?? [])
+            for (key, change) in changes.sorted(by: { $0.key < $1.key })
+                where call.keys.contains(key) && fillable.contains(key) && held[key] == call.values[key] {
                 let value = change == .null ? Optional<JSONValue>.none : FieldValues.pruned(FieldValuesMerge.merged(change, into: held[key]))
                 if value != held[key] { writes.append((key, value)) }
             }
@@ -315,22 +318,32 @@ public final class FieldFill {
 
     /// Whether a shape's words were never read: it has some, over fields of which none holds a value.
     private func neverRead(_ record: AnyShapeRecord) -> Bool {
-        guard let editor, let words = self.words[record.kind]?.words(record), !Self.trimmed(words).isEmpty,
-              let fields = editor.fieldBook?.fields(of: record).fields, !fields.isEmpty else { return false }
+        guard let words = self.words[record.kind]?.words(record), !Self.trimmed(words).isEmpty,
+              let fields = editor?.fieldBook.map({ Self.fillable($0.fields(of: record), of: record).fields }), !fields.isEmpty else { return false }
         let held = record[FieldValuesProperty.self] ?? FieldValues()
         return fields.allSatisfy { held[$0.field.name] == nil }
     }
 
+    /// A shape's fields that its words may fill. One a formula fills, its type's or one of the shape's own, is worked out and left alone, also while
+    /// a value typed over it shows.
+    private static func fillable(_ resolved: Resolved, of record: AnyShapeRecord) -> Resolved {
+        let own = record[FormulasProperty.self]
+        var left = resolved
+        left.fields.removeAll { $0.field.formula != nil || own?[$0.field.name]?.formula != nil }
+        return left
+    }
+
     /// The fields as the model is told them: a JSON Schema object whose `properties` are the fields in the order of
     /// the rows, each as its type writes it, with another type's fields written out in place of a reference to it
-    /// (`urn:uuid:`, two deep at most; one to a part of a type, or to one that is gone, says nothing).
+    /// (`urn:uuid:`, two deep at most; one to a part of a type, or to one that is gone, says nothing), and without the formula
+    /// and the draft a field says where its kind takes none.
     static func fields(_ resolved: Resolved, book: FieldBook) -> SchemaValue {
         func writtenOut(_ schema: SchemaValue, depth: Int) -> SchemaValue {
             switch schema {
             case .object(let members):
                 var kept: [SchemaMember] = []
                 var referred: SchemaValue?
-                for member in members {
+                for member in members where member.key != TypeFormulaBook.keyword && member.key != TypeFormulaBook.draftKeyword {
                     if member.key == "$ref", case .string(let ref) = member.value, let target = SchemaReferences.target(of: ref) {
                         if target.fragment.isEmpty, depth < 2 {
                             let fields = book.fields(types: [target.shape])
@@ -351,7 +364,7 @@ public final class FieldFill {
         }
         func object(of resolved: Resolved, depth: Int) -> SchemaValue {
             .object([SchemaMember(key: "type", value: .string("object")),
-                     SchemaMember(key: "properties", value: .object(resolved.fields.map {
+                     SchemaMember(key: "properties", value: .object(resolved.fields.filter { $0.field.formula == nil }.map {
                          SchemaMember(key: $0.field.name, value: writtenOut($0.field.schema, depth: depth))
                      }))])
         }

@@ -136,7 +136,8 @@ extension FieldFormView {
     /// What a cell takes of a line, cut at a third of the widest card.
     private func cellContentWidth(_ cell: FieldCell?) -> CGFloat {
         guard let cell else { return 0 }
-        let words = cell.shown.isEmpty ? cell.placeholder : cell.shown
+        let answer = cell.value == nil ? cell.say?.answerWords : nil
+        let words = answer ?? (cell.shown.isEmpty ? cell.placeholder : cell.shown)
         var width = textWidth(String(words.prefix(60)), in: font)
         switch cell.control {
         case .note:
@@ -144,8 +145,11 @@ extension FieldFormView {
         case .more: width += 14
         case .choice: width += 14
         case .yesNo: width = TypesStyle.formBoxSize
+        case .formula, .problem: width += equalsWidth
         default: break
         }
+        if answer != nil, cell.say?.isWorkedOut == true { width += equalsWidth }
+        if let covered = cell.say?.covered, !cell.control.isFormula { width += TypesStyle.formCoveredGap + textWidth(covered, in: font) }
         return min(width, TypesStyle.formMaxWidth / 2)
     }
 

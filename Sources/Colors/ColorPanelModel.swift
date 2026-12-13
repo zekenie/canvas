@@ -1,6 +1,7 @@
 import AppKit
 import Canvas
 import DetailPanel
+import Formulas
 import Observation
 import Palette
 import SwiftUI
@@ -60,6 +61,8 @@ public enum ColorChoice {
     case changeValue(NamedColor)
     /// A color of the file's, taken out of it.
     case remove(NamedColor)
+    /// The field where a formula that gives the shape its color is written.
+    case formula
 }
 
 /// What the panel's Color row shows for a shape and what a pick writes, with no view, so a test
@@ -71,6 +74,9 @@ public struct ColorRowModel {
     private let own: ShapeColor?
     private let shown: ShapeColor?
     private let book: ColorBook
+    /// The formula the shape's color is worked out by, said under the color: its own, as it was left where it is half written, else the one
+    /// of its type; a type's, the one that colors its shapes. A color set by hand is said over it all the same, and it waits there.
+    public let formula: String?
 
     /// The model for the file's own colors, with no shape: what Edit Colors… writes through.
     public init(book: ColorBook) {
@@ -78,6 +84,7 @@ public struct ColorRowModel {
         id = nil
         own = nil
         shown = nil
+        formula = nil
     }
 
     public init(record: AnyShapeRecord, book: ColorBook) {
@@ -85,6 +92,18 @@ public struct ColorRowModel {
         id = record.id
         own = record.ownColor
         shown = book.color(of: record)
+        formula = Self.formula(of: record, in: book.editor)
+    }
+
+    private static func formula(of record: AnyShapeRecord, in editor: CanvasEditor) -> String? {
+        guard let formulas = editor.formulas else { return nil }
+        let names = formulas.key(of: record)
+        if let names, let own = record[FormulasProperty.self]?[ColorFormulas.slot], let text = own.draft ?? own.formula.map({ formulas.worded($0, for: names).text }) {
+            return text
+        }
+        // Nothing is worked out on a type's note: what it says is for the shapes of it.
+        let key = names ?? FormulaNamesKey([record.id])
+        return formulas.names(for: key)?.targets[ColorFormulas.slot]?.formula.map { formulas.worded($0, for: key).text }
     }
 
     /// What the row says: a named color's name (a built-in one's first letter capitalized, a
@@ -136,6 +155,9 @@ public struct ColorRowModel {
         return .value(RGB(Double(srgb.redComponent), Double(srgb.greenComponent), Double(srgb.blueComponent)))
     }
 
+    /// Whether a formula may give the shape's color: the grid ends in `Formula…`.
+    public var offersFormula: Bool { id.map { book.editor.canWriteColorFormula(of: $0) } ?? false }
+
     /// The value the shape holds that can be given a name: its own color, when that is a value.
     public var nameable: RGB? {
         if case .value(let value)? = own { return value }
@@ -173,6 +195,8 @@ public struct ColorRowModel {
             }
         case .remove(let named):
             book.editor.removeColor(named.name)
+        case .formula:
+            if let id { book.editor.writeColorFormula(of: id) }
         }
     }
 

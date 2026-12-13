@@ -25,6 +25,8 @@ struct QuerySnapshot: Sendable {
     let words: [String: any Sendable]
     /// What each text format took, by media type.
     let formats: [String: any Sendable]
+    /// What the values shapes show took (`QueryShownValues`), for a query that goes by them; nil where what is typed is all there is.
+    var shownValues: (any Sendable)?
     /// Counts it among the snapshots alive (`QueryState.liveSnapshots`, debug builds).
     let token: LiveToken
 }
@@ -34,7 +36,15 @@ extension QuerySnapshot {
     func reading(_ view: EdgeView) -> QuerySnapshot {
         guard let graph = topologies[view] else { return self }
         return QuerySnapshot(file: file, topology: graph, topologies: topologies, shown: shown, shownPath: shownPath, revision: revision,
-                             editing: editing, words: words, formats: formats, token: token)
+                             editing: editing, words: words, formats: formats, shownValues: shownValues, token: token)
+    }
+}
+
+extension QuerySnapshot {
+    /// The same snapshot with more words' prepared values.
+    func adding(words more: [String: any Sendable]) -> QuerySnapshot {
+        QuerySnapshot(file: file, topology: topology, topologies: topologies, shown: shown, shownPath: shownPath, revision: revision,
+                      editing: editing, words: words.merging(more) { _, new in new }, formats: formats, shownValues: shownValues, token: token)
     }
 }
 

@@ -71,6 +71,9 @@ enum ReferenceStyle {
     /// them (16 MB of ids), however many a query finds: the least recently landed or used let go
     /// first, never the one just landed.
     static let settle: Duration = .milliseconds(250)
+    /// How many times references are asked again, with no commit between, because values shapes show moved: one whose own answer moves
+    /// the values it goes by (an arrow into it feeds a formula its query tests) would otherwise be asked forever.
+    static let asksForShownValues = 8
     static let findingDelay: Duration = .milliseconds(250)
     static let firstFetched = 8
     static let answersKept = 4

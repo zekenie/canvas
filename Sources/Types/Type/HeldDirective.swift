@@ -44,15 +44,54 @@ public struct HeldDirective: Sendable {
         if let constant = member(in: root)?.members?.last(where: { $0.key == Self.keyword })?.value {
             return isSaid(constant) ? text : Self.replacing(constant.range, in: text, with: literal)
         }
+        // A member that says something else (a formula) keeps it, and gains the constant.
+        if let member = member(in: root), member.isObject, member.members?.isEmpty == false {
+            return Self.appending(Self.keyword, raw: literal, to: member, in: text)
+        }
         return setting(raw: "{\"\(Self.keyword)\": \(literal)}", in: text)
     }
 
     /// `written` with the member `held` has, as `held` writes it, when `written` has none. `written` as it is
     /// when it has the member, when either isn't a JSON object, or `held` has none.
     func carried(from held: String?, into written: String) -> String {
-        guard let held, held.contains(key), let new = try? JSONReader.read(written), new.isObject, member(in: new) == nil,
+        guard let held, held.contains(key), let new = try? JSONReader.read(written), new.isObject,
               let old = try? JSONReader.read(held), let value = member(in: old) else { return written }
-        return setting(raw: Self.slice(value.range, of: held), in: written) ?? written
+        guard let now = member(in: new) else { return setting(raw: Self.slice(value.range, of: held), in: written) ?? written }
+        return carryingFormula(of: value, from: held, into: now, in: written)
+    }
+
+    /// `written` where the member it says gains the formula and the draft the held one has, if it says none of its own: a type given a
+    /// color by a script that says no formula keeps the one it had.
+    private func carryingFormula(of held: JSONNode, from text: String, into member: JSONNode, in written: String) -> String {
+        guard member.isObject, let members = held.members else { return written }
+        var result = written, now = member
+        for keyword in [TypeFormulaBook.keyword, TypeFormulaBook.draftKeyword] {
+            guard now.members?.contains(where: { $0.key == keyword }) != true, let kept = members.last(where: { $0.key == keyword }) else { continue }
+            result = Self.appending(keyword, raw: Self.slice(kept.value.range, of: text), to: now, in: result)
+            guard let root = try? JSONReader.read(result), let next = self.member(in: root) else { break }
+            now = next
+        }
+        return result
+    }
+
+    /// `text` without the `const` of each such member, and without the member where nothing else is in it or it is no object: what takes a
+    /// value away and leaves what else the member says (a formula). Nil when the text isn't a JSON object.
+    func clearing(_ text: String) -> String? {
+        var text = text
+        // One a pass, the last first: a schema holds one, and rarely two.
+        while true {
+            guard let root = try? JSONReader.read(text), root.isObject else { return nil }
+            guard let properties = root["properties"], let members = properties.members, let place = members.lastIndex(where: { member in
+                guard member.key == key else { return false }
+                return member.value.members.map { $0.isEmpty || $0.contains { $0.key == Self.keyword } } ?? true
+            }) else { return text }
+            let member = members[place].value, said = member.members ?? []
+            if said.contains(where: { $0.key != Self.keyword }), let constant = said.lastIndex(where: { $0.key == Self.keyword }) {
+                text = Self.removing(member: constant, of: member, in: text)
+            } else {
+                text = Self.removing(member: place, of: properties, in: text)
+            }
+        }
     }
 
     /// `text` without the member.
@@ -60,6 +99,10 @@ public struct HeldDirective: Sendable {
         guard text.contains(key) else { return text }
         return removed(from: text) ?? text
     }
+
+    /// `text` with the member there, empty where it was none: what a keyword is written into. Nil when the text isn't a JSON object
+    /// or its `properties` isn't one.
+    func ensured(in text: String) -> String? { setting(raw: "{}", in: text) }
 
     /// `text` with `raw` as the member's value: in place of the one it has, else put in.
     private func setting(raw: String, in text: String) -> String? {
@@ -82,24 +125,49 @@ public struct HeldDirective: Sendable {
             guard let root = try? JSONReader.read(text), root.isObject else { return nil }
             guard let properties = root["properties"], let members = properties.members,
                   let i = members.lastIndex(where: { $0.key == key }) else { return text }
-            let member = members[i]
-            if i + 1 < members.count {
-                text = Self.replacing(member.keyRange.lowerBound..<members[i + 1].keyRange.lowerBound, in: text, with: "")
-            } else if i > 0 {
-                text = Self.replacing(members[i - 1].value.range.upperBound..<member.value.range.upperBound, in: text, with: "")
-            } else {
-                text = Self.replacing(properties.range.lowerBound + 1..<properties.range.upperBound - 1, in: text, with: "")
-            }
+            text = Self.removing(member: i, of: properties, in: text)
         }
     }
 
     // MARK: Text
 
+    /// `text` without the `index`th member of `object`, with its comma and the space before the next member's key (or, for
+    /// the last, the comma and the space before its own), and nothing left between the braces of an object it was the only
+    /// member of.
+    static func removing(member index: Int, of object: JSONNode, in text: String) -> String {
+        guard let members = object.members, members.indices.contains(index) else { return text }
+        let member = members[index]
+        if index + 1 < members.count {
+            return replacing(member.keyRange.lowerBound..<members[index + 1].keyRange.lowerBound, in: text, with: "")
+        } else if index > 0 {
+            return replacing(members[index - 1].value.range.upperBound..<member.value.range.upperBound, in: text, with: "")
+        }
+        return replacing(object.range.lowerBound + 1..<object.range.upperBound - 1, in: text, with: "")
+    }
+
+    /// `text` with the member `key` saying `raw` (JSON, as written) after the last member of `object`: on a line of its own when
+    /// the members are, parted and spaced after its key as the last is. In an empty object, as `inserting` has it.
+    static func appending(_ key: String, raw: String, to object: JSONNode, in text: String) -> String {
+        let name = JSONReader.literal(key)
+        guard let members = object.members, let last = members.last else {
+            return inserting("\(name): \(raw)", into: object, in: text)
+        }
+        let utf8 = Array(text.utf8)
+        func slice(_ range: Range<Int>) -> String { String(decoding: utf8[range], as: UTF8.self) }
+        let colon = slice(last.keyRange.upperBound..<last.value.range.lowerBound)
+        let lead = slice(object.range.lowerBound + 1..<last.keyRange.lowerBound)
+        // A single member says nothing of how members are parted: a line of their own where it is on one, else as it spaces its colon.
+        let before = members.count > 1
+            ? slice(members[members.count - 2].value.range.upperBound..<last.keyRange.lowerBound)
+            : lead.contains("\n") ? "," + lead : colon.contains(" ") ? ", " : ","
+        return replacing(last.value.range.upperBound..<last.value.range.upperBound, in: text, with: before + name + colon + raw)
+    }
+
     /// `text` with `member` first in `object`, on the line its first member is on and indented as that
     /// is (after it with a space where that member has one after its colon, and none in a compact
     /// text), or, in an empty one, on a line of its own one step in from the object's line when the
     /// text has lines, else inside the braces.
-    private static func inserting(_ member: String, into object: JSONNode, in text: String) -> String {
+    static func inserting(_ member: String, into object: JSONNode, in text: String) -> String {
         let utf8 = Array(text.utf8)
         let inside = object.range.lowerBound + 1..<object.range.upperBound - 1
         guard let first = object.members?.first else {
@@ -149,7 +217,8 @@ public struct HeldDirective: Sendable {
 /// What the held directives share, being no field's: the model is never sent one, a schema written whole keeps those
 /// of the one it replaces unless it says them, and a change to one alone says nothing of the type's fields (no revision
 /// of the type moves, and its words aren't written again). Types' own two, then those the registry's plugins give, in
-/// plugin order (`registry.heldDirectives`).
+/// plugin order (`registry.heldDirectives`). Where a type's formulas are held (`$formulas`), so is what a field says of a formula
+/// left half written (`TypeFormulaBook.draftKeyword`), which is no more the model's than the names are.
 public struct HeldDirectives: Sendable {
     let all: [HeldDirective]
 
@@ -164,24 +233,36 @@ public struct HeldDirectives: Sendable {
     /// Whether a root `properties` key is one of them.
     public func isHeld(_ key: String) -> Bool { all.contains { $0.key == key } }
 
+    /// Whether a type's formulas are held.
+    var holdsFormulas: Bool { isHeld(TypeFormulaBook.held.key) }
+
     /// `text` without them, as the model is sent a schema.
-    public func stripped(_ text: String) -> String { all.reduce(text) { $1.stripped($0) } }
+    public func stripped(_ text: String) -> String {
+        let text = all.reduce(text) { $1.stripped($0) }
+        return holdsFormulas ? TypeFormulaBook.withoutDrafts(text) : text
+    }
 
     /// `written` with each that `held` has and `written` doesn't, as `held` writes it: a schema written whole
     /// (draw's `schema:`, the model's, words that are JSON) keeps the type's color, what its notes do and what
-    /// other plugins keep there, unless it says them.
+    /// other plugins keep there, unless it says them. Of its formulas it keeps what its fields still have a place for.
     public func carried(from held: String?, into written: String) -> String {
-        all.reduce(written) { $1.carried(from: held, into: $0) }
+        let text = all.reduce(written) { $1.carried(from: held, into: $0) }
+        guard let held, holdsFormulas else { return text }
+        return TypeFormulaBook.settled(text, from: held, sayingNames: TypeFormulaBook.held.constant(in: written) != nil)
     }
 
     /// Whether two schemas' texts are the same but for them: what a type given another color, or told
     /// whether its notes fill, or given other rules, changes, which says nothing of its fields.
     public func sameButHeld(_ a: String, _ b: String) -> Bool {
-        a == b || all.contains { a.contains($0.key) || b.contains($0.key) } && stripped(a) == stripped(b)
+        a == b || (holdsFormulas ? all.map(\.key) + [TypeFormulaBook.draftKeyword] : all.map(\.key)).contains { a.contains($0) || b.contains($0) }
+            && stripped(a) == stripped(b)
     }
 
     /// Whether a schema's root holds none of them: what lets a text be sent as it is.
-    func isAbsent(from root: JSONNode?) -> Bool { all.allSatisfy { held in root.flatMap { held.member(in: $0) } == nil } }
+    func isAbsent(from root: JSONNode?) -> Bool {
+        guard let root else { return true }
+        return all.allSatisfy { $0.member(in: root) == nil } && !(holdsFormulas && TypeFormulaBook.saysDraft(root))
+    }
 }
 
 /// The directives other plugins hold in a type's schema (`registrar.typeDirective`): each a name, held as Types holds

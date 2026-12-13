@@ -139,6 +139,15 @@ run = [
   'QUERY_LIVE=1 TEST_FILTER="Query prompt, live" build/debug/CompositionTests/CompositionTests',
 ]
 
+[tasks."eval:formulas"]
+description = "Calls Claude: formulas from words over the cases of scripts/formula-prompts; FORMULA_VIA=claude-code, else the API key in Settings"
+confirm = "This calls Claude over the network, which costs tokens. Run it?"
+depends = ["guard"]
+run = [
+  "./build.sh tests",
+  'FORMULA_LIVE=1 TEST_FILTER="Formulas from words, live" build/debug/CompositionTests/CompositionTests',
+]
+
 [tasks."eval:type-sync"]
 description = "Calls Claude: a type's words and schema kept in step through the app's own path; needs the API key in Settings"
 confirm = "This calls Claude over the network, which costs tokens. Run it?"
@@ -164,6 +173,14 @@ depends = ["guard"]
 dir = "scripts/schema-prompts"
 run = 'eval "set -- ${usage_args:-}"; python3 highlight_evals.py "$@"'
 
+[tasks."eval:formulas:schema"]
+description = "Calls Claude: the prompts that write a formula, to a schema and to words, over their cases (scripts/schema-prompts)"
+usage = 'arg "[args]..." help="Passed to formula_evals.py (scripts/schema-prompts/README.md)"'
+confirm = "This calls Claude over the network, which costs tokens. Run it?"
+depends = ["guard"]
+dir = "scripts/schema-prompts"
+run = 'eval "set -- ${usage_args:-}"; python3 formula_evals.py "$@"'
+
 [tasks."eval:fill"]
 description = "Calls Claude: the prompt that fills a note's fields over its cases (scripts/schema-prompts)"
 usage = 'arg "[args]..." help="Passed to fill_evals.py (scripts/schema-prompts/README.md)"'
@@ -173,13 +190,14 @@ dir = "scripts/schema-prompts"
 run = 'eval "set -- ${usage_args:-}"; python3 fill_evals.py "$@"'
 
 [tasks."eval:check"]
-description = "The three type prompt evals' self-tests: their prompts and settings read out of the Swift, and no call"
+description = "The four type prompt evals' self-tests: their prompts and settings read out of the Swift, and no call"
 depends = ["guard"]
 dir = "scripts/schema-prompts"
 run = [
   "python3 evals.py --check",
   "python3 highlight_evals.py --check",
   "python3 fill_evals.py --check",
+  "python3 formula_evals.py --check",
 ]
 
 [tasks."eval:type-prompts:cases"]
@@ -272,6 +290,15 @@ usage = 'arg "[args]..." help="Passed to chips_eval.py, with OUT and VARIANT fro
 confirm = "This calls Claude over the network, which costs tokens. Run it?"
 depends = ["guard"]
 run = 'eval "set -- ${usage_args:-}"; python3 scripts/language-rules/chips_eval.py "$@"'
+
+[tasks."eval:rules:calc"]
+description = "Calls Claude: rules' sentences made into formulas, or left to be judged, as the app asks (scripts/language-rules/calc-cases.tsv)"
+confirm = "This calls Claude over the network, which costs tokens. Run it?"
+depends = ["guard"]
+run = [
+  "./build.sh tests",
+  'RULE_FORMULAS_LIVE=1 TEST_FILTER="RULE_FORMULAS_LIVE" build/debug/CompositionTests/CompositionTests',
+]
 
 [tasks."eval:rules:decide"]
 description = "Calls Claude: the decision models' Haiku adapter, as the app asks it, over a run of eval:rules (scripts/language-rules)"

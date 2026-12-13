@@ -38,12 +38,13 @@ public final class SwatchColors {
 /// kind's render (`context.colors(of:)`), another plugin (`swatch(of:)`: a type's pill), the lists
 /// of names (`names`: the panel's grid, `/color`, Color ▸).
 ///
-/// A shape's color is its own (`ColorProperty`) where the file has it, else the color another plugin
-/// gives it (`InheritedColors`: a note of a type takes its type's) where the file has that, else its
-/// kind's default (`colorable(default:)`), else none: a name the file lacks is drawn as though the
-/// shape held none, and warned of (`ColorValidationPlugin`). It keeps nothing per shape: what it keeps
-/// is per color, made the first time one is asked for and let go of when the file's colors change, and
-/// per kind, so a frame costs each shape a lookup, and its giver's, and a commit costs nothing.
+/// A shape's color is its own (`ColorProperty`) where the file has it, else the one a formula gives it
+/// (`ColorFormulasPlugin`), else the color another plugin gives it (`InheritedColors`: a note of a type
+/// takes its type's) where the file has that, else its kind's default (`colorable(default:)`), else
+/// none: a name the file lacks is drawn as though the shape held none, and warned of
+/// (`ColorValidationPlugin`). It keeps nothing per shape: what it keeps is per color, made the first time
+/// one is asked for and let go of when the file's colors change, and per kind, so a frame costs each
+/// shape a lookup, and its giver's, and a commit costs nothing.
 @MainActor
 @Observable
 public final class ColorBook {
@@ -87,6 +88,8 @@ public final class ColorBook {
     @ObservationIgnored private var lastColor: (color: ShapeColor, resolved: Resolved?)?
     @ObservationIgnored private var lastKind: (kind: ShapeKind, resolved: Resolved?)?
     @ObservationIgnored private var lastGivers: (kind: ShapeKind, givers: [InheritedColor])?
+    /// The colors formulas give shapes (`ColorFormulasPlugin`); nil where there are none.
+    @ObservationIgnored var formulaColors: ColorFormulaBook?
     /// Moves when what `InheritedColors` gives changes with no commit naming the shapes.
     @ObservationIgnored private var inheritedRevision = 0
     /// The appearance last drawn in, and whether it's dark: asked once an appearance, not a shape.
@@ -142,10 +145,12 @@ public final class ColorBook {
     /// the file's colors change; nil for a name the file lacks. A listed shape's symbol.
     func tint(for color: ShapeColor) -> NSColor? { resolve(color)?.color(\.solid) }
 
-    /// The color a shape is drawn in: its own where the file has it, else the one another plugin gives
-    /// it (`InheritedColors`) where the file has that, else its kind's default; nil for a shape drawn as
-    /// its kind looks on its own, and for a kind with no colors. A view that shows it draws again when
-    /// what's given changes (`inheritedColorsDidChange()`).
+    /// The color a shape is drawn in: its own where the file has it, else the one its formula gives it
+    /// (its own formula's, else its type's), else the one another plugin gives it (`InheritedColors`)
+    /// where the file has that, else its kind's default; nil for a shape drawn as its kind looks on its
+    /// own, and for a kind with no colors. A view that shows it draws again when what's given changes
+    /// (`inheritedColorsDidChange()`). A formula that comes to nothing gives way to the next; one that comes to what is
+    /// no color of the file's is in trouble, which is said, and the shape is drawn in what it is given besides.
     public func color(of record: AnyShapeRecord) -> ShapeColor? {
         guard editor.registry.isColorable(record.kind) else { return nil }
         if let own = record.ownColor, resolve(own) != nil { return own }
@@ -153,11 +158,12 @@ public final class ColorBook {
         return editor.registry.defaultColor(of: record.kind)
     }
 
-    /// The color another plugin gives a shape of `kind` that holds none of its own (`InheritedColors`):
-    /// the first the file has of what the contributions that reach the kind answer, in plugin order; nil
-    /// for none, and for a kind with no colors. Observed as `color(of:)` is.
+    /// The color a shape of `kind` that holds none of its own is given: its formula's, else the first the file has of what
+    /// the contributions to `InheritedColors` that reach the kind answer, in plugin order; nil for none, and for a kind with
+    /// no colors. Observed as `color(of:)` is.
     public func inheritedColor(of id: ShapeID, kind: ShapeKind) -> ShapeColor? {
         access(keyPath: \.inheritedChanges)
+        if let color = formulaColor(of: id) { return color }
         for giver in givers(of: kind) {
             if let color = giver.color(id, editor), resolve(color) != nil { return color }
         }
@@ -197,9 +203,10 @@ public final class ColorBook {
         return drawsDark ? found.dark : found.light
     }
 
-    /// A shape's own color where the file has it, else the one it's given, else its kind's default.
+    /// A shape's own color where the file has it, else its formula's, else the one it's given, else its kind's default.
     private func resolved(own: ShapeColor?, kind: ShapeKind, id: ShapeID) -> Resolved? {
         if let own, let found = resolve(own) { return found }
+        if let color = formulaColor(of: id), let found = resolve(color) { return found }
         for giver in givers(of: kind) {
             if let color = giver.color(id, editor), let found = resolve(color) { return found }
         }

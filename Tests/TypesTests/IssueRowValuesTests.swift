@@ -52,7 +52,7 @@ private struct Bench {
     }
 }
 
-private let namedSchema = #"{"type": "object", "properties": {"name": {"type": "string"}, "email": {"type": "string"}, "age": {"type": "number"}, "$title": {"x-canvas-from": "name"}}}"#
+private let namedSchema = #"{"type": "object", "properties": {"name": {"type": "string"}, "email": {"type": "string"}, "age": {"type": "number"}, "$title": {"x-canvas-formula": "name"}}}"#
 
 @MainActor let issueRowValuesTests = Suite("The issue list's first value", [
     test("a note of a type ends its row in the first of its values, in the order of its fields") {

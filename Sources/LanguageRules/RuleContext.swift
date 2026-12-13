@@ -1,12 +1,13 @@
 import Canvas
 import CanvasRPC
+import Formulas
 import Foundation
 import Mentions
 import Titles
 import Topology
 import Types
 
-// What a rule sees of a shape: the shape, its types and their words, where it is, what's beside it, its edges and an
+// What a rule sees of a shape: the shape, its types and their words, where it is, what's inside it and beside it, its edges and an
 // arrow's ends, each under a label that says how it relates, and the biggest groups shrunk past a budget, first to
 // names and then to counts. Built off the main actor from what one turn took of the file (`RuleWorld`). The state is
 // what's sent; its footprint, the shapes it read, says which commits ask again.
@@ -24,13 +25,15 @@ struct RuleKindReading: Sendable {
 }
 
 /// What a check reads of the file, taken in one turn on the main actor and handed off the main actor whole: the file as
-/// Topology has it (edges through every stand-in), the types, what mentions are called, how each kind is read, and
-/// the day.
+/// Topology has it (edges through every stand-in), the types, what mentions are called, how each kind is read, what formulas
+/// came to, and the day.
 struct RuleWorld: Sendable {
     let snapshot: TopologySnapshot
     let graph: TypeGraph
     let labels: MentionLabels
     let kinds: [ShapeKind: RuleKindReading]
+    /// What every shape's formulas came to: told among its values.
+    let answers: FormulaAnswerTable
     let today: String
 }
 
@@ -81,11 +84,12 @@ struct RuleContext: Sendable {
     static let budget = 40
 
     /// The state of `id` in `world`, with what its rules' chips found (`finds`, each under `found by "<phrase>"`, as the
-    /// prototype sent them); nil for a shape that isn't there.
-    static func build(for id: ShapeID, in world: RuleWorld, finds: [ChipFind] = []) -> RuleContext? {
+    /// prototype sent them) and what its rules with a formula came to (`worked`, by the rule's words); nil for a shape that isn't there.
+    static func build(for id: ShapeID, in world: RuleWorld, finds: [ChipFind] = [], worked: [String: Bool] = [:]) -> RuleContext? {
         let reader = Reader(world: world)
         guard let shape = reader.record(id) else { return nil }
         var state: [String: JSONValue] = ["today": .string(world.today), "shape": reader.full(shape)]
+        if !worked.isEmpty { state["rules worked out already, true where it meets them"] = .object(worked.mapValues { .bool($0) }) }
         var shown: [RuleShownGroup] = []
         let types = world.graph.lineage(of: id).filter { world.graph.types.contains($0) }
         state["its types"] = .array(types.compactMap { type in
@@ -132,9 +136,13 @@ struct RuleContext: Sendable {
                 shown.append(RuleShownGroup(label: "along its edges", shapes: edges.map(\.arrow)))
             }
         }
-        let siblings = (place.map(world.snapshot.children(of:)) ?? world.snapshot.topLevel).filter { sibling in
-            sibling != id && reader.record(sibling).map { !(world.kinds[$0.kind]?.isLine ?? false) } ?? false
+        func isNoLine(_ shape: ShapeID) -> Bool { reader.record(shape).map { !(world.kinds[$0.kind]?.isLine ?? false) } ?? false }
+        let inside = world.snapshot.children(of: id).filter(isNoLine)
+        if !inside.isEmpty {
+            state["inside it"] = reader.shrunk(inside) { reader.record($0).map(reader.full) ?? "missing" }
+            shown.append(RuleShownGroup(label: "inside it", shapes: inside))
         }
+        let siblings = (place.map(world.snapshot.children(of:)) ?? world.snapshot.topLevel).filter { $0 != id && isNoLine($0) }
         if !siblings.isEmpty {
             state["beside it, in the same place"] = reader.shrunk(siblings) { reader.brief($0) }
             shown.append(RuleShownGroup(label: "beside it, in the same place", shapes: siblings))
@@ -197,8 +205,10 @@ struct RuleContext: Sendable {
         }
 
         func values(_ record: AnyShapeRecord) -> JSONValue? {
-            guard let values = record[FieldValuesProperty.self]?.values, !values.isEmpty else { return nil }
-            return .object(values)
+            // A slot that starts with $ is a property's or a rule's, no value.
+            let worked = world.answers.values(of: record.id).filter { !$0.key.hasPrefix("$") }.mapValues(\.json)
+            let values = worked.merging(record[FieldValuesProperty.self]?.values ?? [:]) { _, typed in typed }
+            return values.isEmpty ? nil : .object(values)
         }
 
         /// A shape in full: what it is, its title, its types, its words and its values.

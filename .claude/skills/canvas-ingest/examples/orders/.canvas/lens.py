@@ -103,6 +103,11 @@ COLLECTIONS = {"Workflows": "Workflow", "Activities": "Activity", "Lambdas": "La
 # as pills).
 RUNS_DIRECT = True
 
+# Rule "unread-tables-are-red": a table that no activity or Lambda reads is red, by a formula for the color of the type Table,
+# worked out by the app and never by the lens. Why: the team wants the tables nothing reads seen at once, and a table that gets
+# one reader stops being red by itself (round 5).
+FORMULAS = {"Table": {"$color": "if(count(readBy) = 0, 'red')"}}
+
 # ---- the types ----------------------------------------------------------------------------------------------------------
 
 STRING_FIELD = {"type": "string"}
@@ -376,7 +381,8 @@ def digest(scan, repo):
                                in_=root[TABLES_FRAME])
     type_note = {}
     for t, (words, properties) in TYPES.items():
-        type_note[t] = d.node(type_key(t), "sticky-note", {"title": t, "text": words, "schema": schema(properties)}, in_=root[TYPES_FRAME])
+        type_note[t] = d.node(type_key(t), "sticky-note", {"title": t, "text": words, "schema": schema(properties), **({"formulas": FORMULAS[t]} if t in FORMULAS else {})},
+                              in_=root[TYPES_FRAME])
     for t, (words, properties) in RELATIONSHIPS.items():
         type_note[t] = d.node(type_key(t), "sticky-note", {"title": t, "text": words, "schema": schema(properties), "relationship": True}, in_=root[TYPES_FRAME])
     for a, b, row, rule in ENDS:

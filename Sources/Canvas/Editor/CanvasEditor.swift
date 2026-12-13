@@ -60,6 +60,11 @@ public protocol CanvasEditorDelegate: AnyObject {
 public final class CanvasEditor {
     public let registry: Registry
     @ObservationIgnored public let scheduler: any Scheduler
+    /// Whether nothing this editor would do later ever happens: its clock never fires (a rehearsal's copy, a measure's scratch
+    /// editor, a picture's). A service that answers later in a window (once its input has rested, off the main actor, after a
+    /// delay) answers when it is asked here, in the call that asked, so what the editor holds afterwards is the answer. False
+    /// for a window's editor and for a test's clock it runs by hand, which fires when it is run.
+    public var answersAtOnce: Bool { !scheduler.firesTimers }
     /// How transactions make stacking keys for shapes they add or reorder.
     @ObservationIgnored public let stackingKeys: StackingKeyGenerator
     /// Set by the hosting view.
@@ -406,6 +411,11 @@ public final class CanvasEditor {
     @ObservationIgnored private var onceSettledBodies: [@MainActor () -> Void] = []
     /// A cursor asked for while a change is delivered: asked of the host once it's over.
     @ObservationIgnored private var cursorAsked = false
+    /// The card was asked to follow the camera while a change is delivered (`cardFollowsCamera`): it is asked again once the
+    /// change is over, when a card may close and write.
+    @ObservationIgnored var cardFollowAsked = false
+    /// A change is being delivered to the services (`beginDelivery` to `finishDelivery`).
+    var isDelivering: Bool { delivery != nil }
     @ObservationIgnored private(set) var isTransacting = false
     /// Undo or redo is putting a step's records back: nothing may transact.
     @ObservationIgnored var isApplying = false
@@ -842,6 +852,7 @@ public final class CanvasEditor {
         precondition(!isApplying, "nothing may transact while undo or redo puts a step back (a service's documentDidChange, say)")
         precondition(delivery == nil, "nothing may transact while services hear a change (a service's documentDidChange, say)")
         precondition(!isTransacting, "transactions don't nest; use the one you were given")
+        if !isReplacingFile { undoHistory.willTransact(on: target) }
         isTransacting = true
         var transaction = Transaction(document: storedFile[target], board: target, isBoardReadOnly: registry.isReadOnly(board: target, in: storedFile),
                                       registry: registry, camera: leftCameras[target] ?? camera, keys: stackingKeys, file: fileAccess,
@@ -1213,12 +1224,12 @@ public final class CanvasEditor {
         documentDidChange(to: storedDocument, changes: changes)
     }
 
-    /// The boards a commit on `board` changes, as they are before it writes them, for `ChangeSet.before(_:)`:
-    /// that one, and those it changes or takes (`boardsChanged`, `boardsRemoved`). Each a value the file lets go
-    /// of as it writes, so keeping it copies nothing.
+    /// The boards a commit on `board` changes, as they are before it writes them, for `ChangeSet.before(_:)` and
+    /// `board(before:)`: that one, and those it changes or takes (`boardsChanged`, `boardsRemoved`). Each a value the
+    /// file lets go of as it writes, so keeping it copies nothing.
     private func priors(of board: BoardID, reaching changes: ChangeSet) -> ChangeSet.Priors {
-        ChangeSet.Priors(boards: [board == self.board ? storedDocument : storedFile[board]]
-                         + changes.boardsChanged.union(changes.boardsRemoved).map { storedFile[$0] })
+        ChangeSet.Priors(boards: [(board, board == self.board ? storedDocument : storedFile[board])]
+                         + changes.boardsChanged.union(changes.boardsRemoved).map { ($0, storedFile[$0]) })
     }
 
     /// Writes the board a transaction was on (`own`, with what it changed there), takes out of the file
@@ -1296,6 +1307,8 @@ public final class CanvasEditor {
            document[editing].map({ isBoardReadOnly || registry.isReadOnly($0, in: newDocument) || $0.kind != editedKind }) ?? true {
             endEditing(discarding: false)
         }
+        // A card that a service moved while it heard the commit, now out of the view, closes here, where what it takes in may be written.
+        if cardFollowAsked { cardFollowsCamera() }
         if becameReadOnly || kitWentOff { leaveDisabledTool() }
         setNeedsDisplay()
     }
@@ -1753,10 +1766,12 @@ public final class CanvasEditor {
 
     // MARK: Commands
 
-    /// What Escape does (the plugin that keeps the keys calls it): cancels a session that can be
+    /// What Escape does (the plugin that keeps the keys calls it): first lets a service take it (`EditorService.cancelWasPressed`);
+    /// else cancels a session that can be
     /// cancelled (and does nothing during any other); otherwise the tool's own Escape; otherwise
     /// leaves a tool that isn't the default one.
     public func cancel() {
+        for service in serviceOrder where service.cancelWasPressed(in: self) { return }
         if let running = session {
             if running.cancel(in: self), session === running { session = nil }
             return

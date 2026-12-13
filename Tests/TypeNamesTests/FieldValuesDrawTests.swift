@@ -106,6 +106,24 @@ private let orderSchema = #"""
         expectEqual(values(of: "T1", in: editor), ["count": 0])
     },
 
+    test("the values of a shape's own stand in the order a script names them, what comes later after them; a name its types give has no place there") {
+        let editor = try typeNamesEditor(formulas: true)
+        @MainActor func order(_ title: String) -> [String]? {
+            editor.shape(called: title).flatMap { shape in editor.fieldBook?.own(of: shape).map(\.field.name) }
+        }
+        _ = try drawn(#"memo "Trip" fieldValues: {"nights": 3, "cost": 90, "away": true}"#, on: editor)
+        expectEqual(order("Trip"), ["nights", "cost", "away"])
+        let more = #"memo "Trip" formulas: {"total": "nights * cost"} fieldValues: {"budget": 400, "away": null, "cost": 95}"#
+        _ = try drawn(more, on: editor)
+        expectEqual(order("Trip"), ["nights", "cost", "total", "budget"], "in the order written, whichever of the two says them")
+        expectEqual(dids(try drawn(more, on: editor)), ["unchanged"])
+        _ = try drawn(#"memo "Trip" fieldValues: {"cost": 1, "nights": 2}"#, on: editor)
+        expectEqual(order("Trip"), ["nights", "cost", "total", "budget"], "naming one again moves nothing")
+        editor.addType("Walk", schema: #"{"type": "object", "properties": {"miles": {"type": "number"}}}"#)
+        _ = try drawn(#"memo "Loop" is: "Walk" fieldValues: {"rain": false, "miles": 4, "dogs": 2}"#, on: editor)
+        expectEqual(order("Loop"), ["rain", "dogs"])
+        expectEqual(editor.shape(called: "Loop")?[FieldOrderProperty.self], ["rain", "dogs"])
+    },
     test("a note with no type keeps its values and joins them too") {
         let editor = try typeNamesEditor()
         _ = try drawn(#"memo "A" fieldValues: {"x": 1}"#, on: editor)
@@ -165,7 +183,7 @@ private let orderSchema = #"""
         expectEqual(unnamed(cleared), [], "a member written null clears: never warned about")
         expectEqual(values(of: "O3", in: editor), nil)
         let none = try drawn(#"memo "Free" fieldValues: {"x": 1}"#, on: editor)
-        expectEqual(unnamed(none), [#""Free": fieldValues: it has no type, so no member is a field"#])
+        expectEqual(unnamed(none), [], "a shape of no type names its values itself")
         // A shape of a type that is gone: kept and not checked.
         let ghost = ShapeID()
         editor.transact { transaction in

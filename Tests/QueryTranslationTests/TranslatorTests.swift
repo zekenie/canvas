@@ -84,6 +84,8 @@ let referenceRule = "The query is stored and run later."
             (.success(ModelResponse(text: "chore", stopReason: .refusal)), .declined, "declined", "Claude declined"),
             (.success(ModelResponse(text: "UNANSWERABLE: where shapes sit")), .unanswerable("where shapes sit"), "unanswerable",
              "A query can't ask that: where shapes sit."),
+            (.success(ModelResponse(text: "UNANSWERABLE: canvas calculate 'count({note})'")), .unanswerable("canvas calculate 'count({note})'"), "unanswerable",
+             "A query can't ask that: canvas calculate 'count({note})'"),
             (.success(ModelResponse(text: "UNANSWERABLE")), .unanswerable(""), "unanswerable", "A query can't ask that."),
             (.success(ModelResponse(text: "chore", stopReason: .maxTokens)), .unusable("its answer was cut off.", query: "chore", refusal: nil),
              "unusable_answer", "Claude's query didn't work: its answer was cut off."),

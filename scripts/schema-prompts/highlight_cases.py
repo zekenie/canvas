@@ -719,7 +719,7 @@ case("h_title_directive",
          "type": "object",
          "properties": {
              "name": {"type": "string"},
-             "$title": {"x-canvas-from": "name"},
+             "$title": {"x-canvas-formula": "name"},
          },
      },
      [("person", [ROOT, "/title"]),

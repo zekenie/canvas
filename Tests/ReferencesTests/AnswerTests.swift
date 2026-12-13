@@ -1,5 +1,6 @@
 import AppKit
 @_spi(Host) import Canvas
+import CanvasRPC
 import CanvasTesting
 import Mentions
 import Publishing
@@ -73,6 +74,37 @@ let pickedWord = Contributor(id: "picked") { registrar in
     }
 }
 
+/// What a box holds of its load, an object a test leaves empty: `[load.full]` reads what is worked out.
+private struct Load: Codable, Hashable, Sendable, SchemaDescribed {
+    static func schema(in definitions: inout SchemaDefinitions) -> JSONObject { ["type": "object"] }
+}
+
+private enum LoadProperty {}
+extension LoadProperty: ShapeProperty {
+    static let key: PropertyKey = "load"
+    static var defaultValue: Load? { nil }
+}
+
+/// How full each box is, kept off the document, as what a formula comes to is (`registrar.queryShownValues`).
+@MainActor final class Fullness: EditorService {
+    private(set) var values: [ShapeID: JSONObject] = [:]
+    private weak var editor: CanvasEditor?
+    init(editor: CanvasEditor) { self.editor = editor }
+
+    func fill(_ id: ShapeID, _ value: JSONValue) {
+        values[id] = ["full": value]
+        editor?.queries?.shownValuesMoved([id: ["full"]])
+    }
+}
+
+private let fullnessPlugin = Contributor(id: "fullness") { registrar in
+    registrar.declare(LoadProperty.self)
+    registrar.optIn(Box.self, to: LoadProperty.self)
+    registrar.service { Fullness(editor: $0) }
+    registrar.queryShownValues(of: "load", member: "told", prepare: { $0.service(Fullness.self)?.values ?? [:] },
+                               members: { record, values, _ in values[record.id] ?? [:] }, isArriving: { _ in false })
+}
+
 @MainActor let answerTests = Suite("What a dynamic reference finds", [
     test("a query stands for its first public match in file order, and with All for every one: arrows into the pill read as into them") {
         let h = try referenceHarness()
@@ -121,6 +153,39 @@ let pickedWord = Contributor(id: "picked") { registrar in
         h.answer(after: 250)
         expectEqual(h.state(of: id), .privateMatches(text: "box", count: 2), "private again: held back again")
         expectEqual(h.standsFor(id), [])
+    },
+    test("a pill that goes by a value shapes show is asked again as one moves, with no commit, after the same quiet; another pill isn't") {
+        let h = try referenceHarness([fullnessPlugin])
+        let (alpha, beta, _, _) = boxes(h)
+        let fullness = try require(h.editor.service(Fullness.self))
+        let full = h.addReference(query: "box[load.full>2]", all: true)
+        h.addReference(query: "box", all: true, at: CGPoint(x: 400, y: 400))
+        h.answer()
+        expectEqual(h.standsFor(full), [])
+        let steps = h.editor.undoHistory.undoName, asked = h.editor.references?.batchesAsked ?? 0
+        fullness.fill(beta, 3)
+        fullness.fill(alpha, 1)
+        expectEqual(h.standsFor(full), [], "not before the quiet")
+        h.answer(after: 250)
+        expectEqual(h.standsFor(full), [beta])
+        expectEqual((h.editor.references?.batchesAsked ?? 0) - asked, 1)
+        expectEqual(h.editor.undoHistory.undoName, steps)
+    },
+    test("a pill whose answer would move what it goes by is asked a few times, then left until a commit") {
+        let h = try referenceHarness([fullnessPlugin])
+        let (alpha, _, _, _) = boxes(h)
+        let fullness = try require(h.editor.service(Fullness.self))
+        let full = h.addReference(query: "box[load.full>2]", all: true)
+        h.answer()
+        let asked = h.editor.references?.batchesAsked ?? 0
+        for _ in 0..<30 {
+            fullness.fill(alpha, h.standsFor(full).isEmpty ? 3 : 1)
+            h.answer(after: 250)
+        }
+        expectEqual((h.editor.references?.batchesAsked ?? 0) - asked, 8)
+        h.addBox("Delta", at: CGRect(x: 550, y: 100, width: 100, height: 60))
+        h.answer(after: 250)
+        expectEqual(h.standsFor(full), fullness.values[alpha] == ["full": 3] ? [alpha] : [], "as the file is now")
     },
     test("a first-match pill is given eight matches and an All one every match; the count is all of them") {
         let h = try referenceHarness()

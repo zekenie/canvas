@@ -5,19 +5,26 @@ import FuzzyMatching
 import QueryLanguage
 import Topology
 
-// Evaluation: a plan answered over a snapshot, off the main actor, a set at a time. Each node is
-// worked out once into the set of shapes it matches among the candidates its compound has narrowed
+// Evaluation: a plan answered over a snapshot, a set at a time, on whatever thread runs it. Each node
+// is worked out once into the set of shapes it matches among the candidates its compound has narrowed
 // to so far (what it matches among every shape is kept, by node, for the query); nothing recurses
 // per candidate. A compound's nodes run in the plan's order, cheapest first, and one that starts
 // from nothing of its own but has a one-step edge word with few anchors starts from their edges.
 // Every construct costs what it touches: the shapes it tests, an anchor's degree, a traversal's
-// reach. What only the main actor can say (a derived name, a word's `onMain`) is asked in slices
-// (`MainFacts`), one at a time; everything else, the rows and their order too, is worked out here,
-// and freed here.
+// reach.
+//
+// Nothing here waits. What only the main actor can say (a derived name, a word's `onMain`, a word's
+// `problems`) is looked up among what it has been told; what is missing is noted, all that one step
+// needs at once, and the evaluation stops (`EvaluationStop.needsMain`). A driver answers it, off the
+// main actor by awaiting the main actor in slices (`MainFacts`), one at a time (`drive`), on it at
+// once (`driveNow`), and runs the evaluation again from the start over what it kept: a node matched
+// among every shape is not matched again, a name, verdict or problem told is not asked again, and
+// what a request of a batch or a step of a reach finished is not done again. Everything else, the
+// rows and their order too, is worked out here, and freed here.
 
-/// One query's answer, worked out off the main actor over a snapshot handed to it whole: made, run
-/// and let go of in the evaluation's task, so the snapshot, and everything read from it, is freed
-/// there. Not `Sendable`: it lives in that one task.
+/// One query's answer, worked out over a snapshot handed to it whole: made, run and let go of in one
+/// task (or one turn of the main actor), so the snapshot, and everything read from it, is freed there.
+/// Not `Sendable`: it lives in that one place.
 final class Evaluation {
     /// A shape the query ranges over, the board it's on, and what queries know of its kind.
     struct Entry {
@@ -42,8 +49,12 @@ final class Evaluation {
         var universeWalks = 0
         /// Compounds that started from their anchors' edges.
         var seeded = 0
+        /// Compounds that started from what the places a containment word names hold.
+        var seededFromPlaces = 0
         /// Steps a reach evaluated, one for each shape it stepped from.
         var reachSteps = 0
+        /// Derived names the main actor told it.
+        var derivedNames = 0
     }
 
     /// What queries know of a kind, looked up once per kind.
@@ -55,12 +66,15 @@ final class Evaluation {
         let boardName: String?
         /// Its attributes but its name: what a row lists and `:contains` reads.
         let readable: [QueryVocabulary.AttributeEntry]
+        /// Those of them that aren't read as they are kept.
+        let readings: [QueryReading]
 
         init(_ entry: QueryVocabulary.KindEntry) {
             names = entry.names
             label = entry.label
             boardName = entry.boardName
             readable = entry.attributes.filter { !$0.isName }
+            readings = entry.attributes.compactMap(\.reading)
         }
     }
 
@@ -76,7 +90,7 @@ final class Evaluation {
 
     /// Every name in the query's range: each name's shapes in file order, and each name once, in
     /// file order (for "did you mean").
-    private struct TitleIndex {
+    struct TitleIndex {
         /// A name's shapes: most names are one shape's, which is kept without a list.
         enum Shapes {
             case none
@@ -121,7 +135,14 @@ final class Evaluation {
         }
     }
 
-    /// A name tested for with `=` that matched nothing: warned about if it's no shape's.
+    /// A plan, as a batch tells it from another by its text, asked in one edge view.
+    struct SharedPlan: Hashable {
+        let text: String
+        let view: EdgeView
+    }
+
+    /// A name tested for with `=` that matched nothing: warned about if it's no shape's. Told once, however
+    /// many times the node that matched nothing is worked out.
     private struct EmptyNameTest: Hashable {
         let name: String
         let ignoringCase: Bool
@@ -139,20 +160,63 @@ final class Evaluation {
     /// Shapes looked up without the universe: nil for one outside it.
     private var looked: [ShapeID: Entry?] = [:]
     /// What each node and list matched among every shape. Per request in a batch: a plan is the
-    /// text's alone, and `scope` is the request's, so what `:scope` matched is not another's.
-    private var sets: [PlanNodeID: Set<ShapeID>] = [:]
+    /// text's alone, and `scope` is the request's, so what `:scope` matched is not another's. In a
+    /// batch it holds only what mentions a word bound per request (`PlanNode.mentionsScope`); the rest
+    /// is `shared`.
+    var sets: [PlanNodeID: Set<ShapeID>] = [:]
+    /// What the nodes and lists that mention no word bound per request matched among every shape, for
+    /// each plan of a batch in each edge view other than the request's being answered: the same for
+    /// every request of that plan and view.
+    var shared: [SharedPlan: [PlanNodeID: Set<ShapeID>]] = [:]
+    /// The same for the plan and view of the request being answered in a batch, taken out of `shared`
+    /// for its time; nil where nothing is shared.
+    var sharing: [PlanNodeID: Set<ShapeID>]?
     /// The shape the request being answered is bound to (`QueryMatchRequest.scope`): what `:scope`,
     /// `:scope-start` and `:scope-end` name. Nil for an answer of `run`, which binds nothing.
-    private var scope: ShapeID?
+    var scope: ShapeID?
     /// Each file relation's shapes by those they're related to (`reversed`), by word.
     private var reversedRelations: [String: [ShapeID: [ShapeID]]] = [:]
     /// Names read, named or derived: nil for none.
     private var names: [ShapeID: String?] = [:]
+    /// The answers of the requests of the batch `reaches` has finished.
+    private var reachAnswers: [Result<QueryReach, QueryError>] = []
+    /// The reach being walked.
+    private var reaching: ReachProgress?
+    /// Whether the standing query's ask went to the whole file, and was escalated to it (`wholeFile`): nil before it has.
+    private var askedWhole: Bool?
+    /// The answers of the requests of the batch `admitted` has finished.
+    private var admittedAnswers: [Result<QueryMatches, QueryError>] = []
+    /// The texts whose titles and ids have been checked: a batch's, a reader's.
+    var namesChecked: Set<String> = []
+    /// The shapes that keep a text a reader is asked from being refused, by text (`witnesses(of:)`).
+    var witnesses: [String: [ShapeID]] = [:]
+    /// The request being answered has been started: what it has matched is kept.
+    private var answering = false
+    /// What the main actor said of each word's verdicts, by word and shape.
+    private var told: [String: [ShapeID: Bool]] = [:]
+    /// What it said is the matter with shapes, by the words asked.
+    private var problemsTold: [[String]: [ShapeID: [ShapeProblem]]] = [:]
+    /// What the step that stopped needs of the main actor, asked before the evaluation runs again.
+    var asking: [MainAsk] = []
+    /// The words a plan uses that no one has prepared yet (a word with a text, prepared when a plan with it is asked), for the
+    /// main actor to prepare before the evaluation runs again.
+    var unprepared: Set<String> = []
+    /// The facts each word and text format took, with the revisions they had, by the key a plan keeps it under.
+    var wordFacts: [String: [ObjectIdentifier: Int?]] = [:]
+    /// What the answer being worked out for a reader went by; nil for every other answer, which notes nothing.
+    var reading: Reading?
+    /// What each node and list kept in `sets` and in `sharing` went by, for a reader's answers: what a node that is used again
+    /// adds to what the answer went by.
+    var settings: [PlanNodeID: Reading] = [:]
+    var sharedSettings: [SharedPlan: [PlanNodeID: Reading]] = [:]
+    var sharingSettings: [PlanNodeID: Reading]?
     /// Every name in the query's range, once read all at once, by place in file order.
     private var everyName: [String?]?
     private var named: TitleIndex?
     /// Each shape's properties as JSON, once.
     private var encoded: [ShapeID: JSONObject] = [:]
+    /// What each shape read shows beyond what it holds (`QueryShownValues`), once.
+    private var shownValues: [ShapeID: JSONObject] = [:]
     /// The shapes whose attributes or text the query read.
     private var read: Set<ShapeID> = []
     /// The shapes each board is inside (its owner, the containers that one is in, and so on up), the
@@ -178,16 +242,147 @@ final class Evaluation {
     /// read, before this returns.
     @concurrent
     nonisolated static func perform<Answer: Sendable>(_ handover: Handover<QuerySnapshot>, vocabulary: QueryVocabulary, facts: MainFacts,
-                                                      _ work: @Sendable (Evaluation) async throws(QueryError) -> Answer) async -> Performed<Answer> {
+                                                      _ work: @Sendable (Evaluation) throws(EvaluationStop) -> Answer) async -> Performed<Answer> {
         guard let snapshot = handover.take() else { return Performed(outcome: .failure(.cancelledQuery), stats: Stats()) }
         let evaluation = Evaluation(snapshot: snapshot, vocabulary: vocabulary, facts: facts)
         let outcome: Result<Answer, QueryError>
         do throws(QueryError) {
-            outcome = .success(try await work(evaluation))
+            outcome = .success(try await evaluation.drive(work))
         } catch {
             outcome = .failure(error)
         }
         return Performed(outcome: outcome, stats: evaluation.finish())
+    }
+
+    /// Runs `work` over a snapshot, in this turn of the main actor, answering at once what it stops
+    /// for: no slice waits for the main queue, so what it asks is asked in one go, however much
+    /// there is. The evaluation is let go of here.
+    @MainActor
+    static func performNow<Answer: Sendable>(_ snapshot: QuerySnapshot, vocabulary: QueryVocabulary, facts: MainFacts,
+                                             _ work: (Evaluation) throws(EvaluationStop) -> Answer) -> Performed<Answer> {
+        let evaluation = Evaluation(snapshot: snapshot, vocabulary: vocabulary, facts: facts)
+        let outcome: Result<Answer, QueryError>
+        do throws(QueryError) {
+            outcome = .success(try evaluation.driveNow(work))
+        } catch {
+            outcome = .failure(error)
+        }
+        return Performed(outcome: outcome, stats: evaluation.finish())
+    }
+
+    /// Runs `work` until it answers or is refused, and each time it stops for the main actor asks
+    /// it, in slices (each a main-actor job of its own, the evaluation waiting for it, so everything
+    /// else the main actor does runs between them), and runs it again from the start. `work` is
+    /// the evaluation's own functions, which keep what they worked out, so a run again goes on
+    /// where the last one stopped, not over.
+    func drive<Answer>(_ work: (Evaluation) throws(EvaluationStop) -> Answer) async throws(QueryError) -> Answer {
+        while true {
+            do throws(EvaluationStop) {
+                return try work(self)
+            } catch {
+                if case .refused(let refusal) = error { throw refusal }
+            }
+            try await answerAsked()
+        }
+    }
+
+    /// Asks the main actor what the evaluation stopped for, in slices (each a main-actor job of its own, the evaluation waiting
+    /// for it), and keeps the answers.
+    func answerAsked() async throws(QueryError) {
+        if !unprepared.isEmpty {
+            try cancelledCheck()
+            pause()
+            let prepared: PreparedWords
+            do throws(QueryError) {
+                prepared = try await facts.prepare(unprepared)
+            } catch {
+                resume()
+                throw error
+            }
+            resume()
+            install(prepared)
+        }
+        let asks = asking
+        asking = []
+        for var ask in asks {
+            while !ask.rest.isEmpty {
+                try cancelledCheck()
+                pause()
+                let answered: MainSlice
+                do throws(QueryError) {
+                    answered = try await facts.answer(ask)
+                } catch {
+                    resume()
+                    throw error
+                }
+                resume()
+                ask = learned(answered, of: ask)
+            }
+        }
+        try cancelledCheck()
+    }
+
+    /// `drive` in this turn of the main actor: what `work` stops for is asked at once, a slice after
+    /// a slice with nothing between them.
+    @MainActor
+    func driveNow<Answer>(_ work: (Evaluation) throws(EvaluationStop) -> Answer) throws(QueryError) -> Answer {
+        while true {
+            do throws(EvaluationStop) {
+                return try work(self)
+            } catch {
+                if case .refused(let refusal) = error { throw refusal }
+            }
+            try answerAskedNow()
+        }
+    }
+
+    /// `answerAsked` in this turn of the main actor: a slice after a slice with nothing between them.
+    @MainActor
+    func answerAskedNow() throws(QueryError) {
+        if !unprepared.isEmpty {
+            try cancelledCheck()
+            install(try facts.prepare(unprepared))
+        }
+        let asks = asking
+        asking = []
+        for var ask in asks {
+            while !ask.rest.isEmpty {
+                try cancelledCheck()
+                ask = learned(try facts.answer(ask), of: ask)
+            }
+        }
+        try cancelledCheck()
+    }
+
+    /// Keeps what the main actor answered of the first shapes of `ask`, and what of it is left.
+    private func learned(_ answered: MainSlice, of ask: MainAsk) -> MainAsk {
+        switch (answered, ask.kind) {
+        case (.names(let answers, _), .names):
+            for (id, title) in answers { names.updateValue(title, forKey: id) }
+            stats.derivedNames += answers.count
+        case (.verdicts(let answers, _), .verdicts(let word)):
+            told[word, default: [:]].merge(answers) { _, new in new }
+        case (.problems(let answers, _), .problems(let words)):
+            problemsTold[words, default: [:]].merge(answers) { _, new in new }
+        default:
+            break
+        }
+        var rest = ask
+        rest.rest = ask.rest.dropFirst(answered.done)
+        return rest
+    }
+
+    /// The stop for the main actor: the shapes `ask` names are asked, and the evaluation is run again.
+    private func stop(asking ask: MainAsk) -> EvaluationStop {
+        asking.append(ask)
+        return .needsMain
+    }
+
+    /// Takes the prepared values of words the main actor prepared for it.
+    private func install(_ prepared: PreparedWords) {
+        snapshot = snapshot.adding(words: prepared.values)
+        wordFacts.merge(prepared.facts) { _, new in new }
+        unprepared = []
     }
 
     /// What it cost, its last stretch counted.
@@ -199,22 +394,26 @@ final class Evaluation {
     // MARK: Time and cancellation
 
     /// Every so many shapes, whether the query's been cancelled.
-    private func tick() throws(QueryError) {
+    private func tick() throws(EvaluationStop) {
         ticks &+= 1
         if ticks % QueryBudget.cancellationStride == 0 { try checkCancelled() }
     }
 
-    private func checkCancelled() throws(QueryError) {
+    func checkCancelled() throws(EvaluationStop) {
+        if Task.isCancelled { throw .cancelled }
+    }
+
+    private func cancelledCheck() throws(QueryError) {
         if Task.isCancelled { throw .cancelledQuery }
     }
 
     /// Ends a stretch off the main actor, before a slice.
-    private func pause() {
+    func pause() {
         stats.offMain += threadCPU() - stretchStart
     }
 
     /// Starts one, after a slice (on whatever thread the evaluation goes on on).
-    private func resume() {
+    func resume() {
         stretchStart = threadCPU()
     }
 
@@ -222,14 +421,15 @@ final class Evaluation {
 
     /// The plan's answer: its titles and ids checked, what it matches in file order, the first
     /// `limit` as rows (none when only counting), and the warnings.
-    func answer(_ plan: QueryPlan, limit: Int, countOnly: Bool, properties: QueryRequest.Properties) async throws(QueryError) -> QueryResult {
-        try await checkNames(in: plan)
-        let found = try await matches(plan.root, among: .all)
+    func answer(_ plan: QueryPlan, limit: Int, countOnly: Bool, properties: QueryRequest.Properties) throws(EvaluationStop) -> QueryResult {
+        try checkNames(in: plan)
+        let found = try matches(plan.root, among: .all)
         // Only rows need the file's order: a count is the set's.
         let matched = countOnly ? [] : try inFileOrder(found)
-        var rows = countOnly ? [] : try await self.rows(matched.prefix(limit), properties: properties)
-        try await listProblems(on: &rows, words: plan.uses.pseudoClasses)
+        var rows = countOnly ? [] : try self.rows(matched.prefix(limit), properties: properties)
+        try listProblems(on: &rows, words: plan.uses.pseudoClasses)
         addMembers(to: &rows, words: plan.uses.pseudoClasses)
+        try addShown(to: &rows)
         let absent = absent(words: plan.uses.pseudoClasses)
         var warnings: [QueryWarning] = []
         if !countOnly, found.count > rows.count {
@@ -237,11 +437,11 @@ final class Evaluation {
             warnings.append(QueryWarning(.limited, "\(rows.count) of \(found.count) listed. --limit \(more) lists more; --count only counts."))
         }
         if let editing = snapshot.editing, read.contains(editing) || rows.contains(where: { $0.id == editing }) {
-            try await readNames([editing])
+            try readNames([editing])
             let who = name(editing).map { "“\($0)”" } ?? entry(editing).map { indefinite($0.kind.label).capitalizedFirst } ?? "A shape"
             warnings.append(QueryWarning(.editing, "\(who) is being typed into; its text may still change."))
         }
-        warnings += try await titleWarnings()
+        warnings += try titleWarnings()
         return QueryResult(query: plan.canonical, count: found.count, rows: rows, warnings: warnings, shown: snapshot.shown,
                            shownPath: snapshot.shownPath, absent: absent)
     }
@@ -253,20 +453,37 @@ final class Evaluation {
     /// is shared: the shapes walked, the names read (named and derived, once for all) and the title
     /// index; what each node matched is not, as a plan's nodes are its own, and each request has its
     /// own `scope`. A request refused (`unknown_title`, or `unknown_id` for a scope no shape has) is
-    /// one answer, not the batch's; a cancellation is the batch's.
-    func admitted(_ batch: [BatchedQuery]) async throws(QueryError) -> [Result<QueryMatches, QueryError>] {
-        var answers: [Result<QueryMatches, QueryError>] = []
-        answers.reserveCapacity(batch.count)
-        for query in batch {
+    /// one answer, not the batch's; a cancellation is the batch's. A request that stops for the main
+    /// actor is worked out again from where it began: the answers of those before it are kept, and
+    /// what its own nodes matched.
+    func admitted(_ batch: [BatchedQuery]) throws(EvaluationStop) -> [Result<QueryMatches, QueryError>] {
+        while admittedAnswers.count < batch.count {
+            let query = batch[admittedAnswers.count]
             try checkCancelled()
             snapshot = snapshot.reading(query.request.edges)
             scope = query.request.scope
-            sets.removeAll(keepingCapacity: true)
-            emptyNameTests.removeAll()
-            read.removeAll()
-            do throws(QueryError) {
-                try await checkNames(in: query.plan)
-                let found = try await matches(query.plan.root, among: .all)
+            let plan = SharedPlan(text: query.plan.text, view: query.request.edges)
+            sharing = shared.removeValue(forKey: plan) ?? [:]
+            defer {
+                shared[plan] = sharing
+                sharing = nil
+            }
+            if !answering {
+                sets.removeAll(keepingCapacity: true)
+                emptyNameTests.removeAll()
+                read.removeAll()
+                answering = true
+            }
+            do throws(EvaluationStop) {
+                // A text's names are the file's, whatever the request is bound to: found right once. What it is bound to is
+                // each request's own.
+                if !namesChecked.contains(query.plan.text) {
+                    try checkNames(in: query.plan)
+                    namesChecked.insert(query.plan.text)
+                } else {
+                    try checkScope(of: query.plan)
+                }
+                let found = try matches(query.plan.root, among: .all)
                 var kept: Set<ShapeID> = []
                 kept.reserveCapacity(found.count)
                 var heldBack = 0
@@ -281,16 +498,20 @@ final class Evaluation {
                     }
                 }
                 let ids = Array(try inFileOrder(kept).prefix(max(query.request.limit, 1)))
-                answers.append(.success(QueryMatches(canonical: query.plan.canonical, ids: ids, count: kept.count, heldBack: heldBack,
-                                                     revision: snapshot.revision)))
+                admittedAnswers.append(.success(QueryMatches(canonical: query.plan.canonical, ids: ids, count: kept.count, heldBack: heldBack,
+                                                             revision: snapshot.revision)))
+                answering = false
             } catch {
-                switch error.reason {
+                guard case .refused(let refusal) = error else { throw error }
+                switch refusal.reason {
                 case .cancelled, .tooSlow, .boardClosed: throw error
-                default: answers.append(.failure(error))
+                default:
+                    admittedAnswers.append(.failure(refusal))
+                    answering = false
                 }
             }
         }
-        return answers
+        return admittedAnswers
     }
 
     /// A standing query's ask (`StandingQuery`): every match and what each anchor matched, for the
@@ -299,33 +520,37 @@ final class Evaluation {
     /// with those inside it as kept). An anchor they move makes it the whole file's ask, over this
     /// snapshot (`escalated`). Names are not checked: a title or id no shape has matches nothing, so
     /// "no bugs" holds of every shape while no type is called Bug.
-    func standing(_ ask: StandingAsk) async throws(QueryError) -> StandingAnswer {
-        guard let shapes = ask.shapes else { return try await wholeFile(ask, escalated: false) }
-        sets = ask.anchors
+    func standing(_ ask: StandingAsk) throws(EvaluationStop) -> StandingAnswer {
+        if let escalated = askedWhole { return try wholeFile(ask, escalated: escalated) }
+        guard let shapes = ask.shapes else { return try wholeFile(ask, escalated: false) }
+        sets.merge(ask.anchors) { kept, _ in kept }
         for anchor in ask.anchorPlaces {
             try checkCancelled()
-            guard let kept = ask.anchors[anchor.id] else { return try await wholeFile(ask, escalated: true) }
+            guard let kept = ask.anchors[anchor.id] else { return try wholeFile(ask, escalated: true) }
             let now: Set<ShapeID> = switch anchor {
-            case .list(let list): try await matches(list, among: .only(ask.checked))
-            case .node(let node): try await matches(node, among: .only(ask.checked))
+            case .list(let list): try matches(list, among: .only(ask.checked))
+            case .node(let node): try matches(node, among: .only(ask.checked))
             }
-            guard now == kept.intersection(ask.checked) else { return try await wholeFile(ask, escalated: true) }
+            guard now == kept.intersection(ask.checked) else { return try wholeFile(ask, escalated: true) }
         }
         try checkCancelled()
-        return .shapes(matching: try await matches(ask.plan.root, among: .only(shapes)))
+        return .shapes(matching: try matches(ask.plan.root, among: .only(shapes)))
     }
 
     /// The whole file's answer to a standing query: every match, and every anchor's among every shape
     /// (one the plan's answer never reached, as a compound that matched nothing before it, is worked out too).
-    private func wholeFile(_ ask: StandingAsk, escalated: Bool) async throws(QueryError) -> StandingAnswer {
-        sets.removeAll(keepingCapacity: true)
-        let found = try await matches(ask.plan.root, among: .all)
+    private func wholeFile(_ ask: StandingAsk, escalated: Bool) throws(EvaluationStop) -> StandingAnswer {
+        if askedWhole == nil {
+            sets.removeAll(keepingCapacity: true)
+            askedWhole = escalated
+        }
+        let found = try matches(ask.plan.root, among: .all)
         var anchors: [PlanNodeID: Set<ShapeID>] = [:]
         for anchor in ask.anchorPlaces {
             try checkCancelled()
             anchors[anchor.id] = switch anchor {
-            case .list(let list): try await matches(list, among: .all)
-            case .node(let node): try await matches(node, among: .all)
+            case .list(let list): try matches(list, among: .all)
+            case .node(let node): try matches(node, among: .all)
             }
         }
         return .whole(matches: found, anchors: anchors, escalated: escalated)
@@ -335,23 +560,38 @@ final class Evaluation {
     /// snapshot, as `admitted` answers a batch: each request is its own (its `scope`, what its nodes
     /// matched), what the requests read is shared, a request refused (an unknown id, a query that is
     /// not one) is one answer, and a cancellation or the deadline is the batch's.
-    func reaches(_ batch: [BatchedReach]) async throws(QueryError) -> [Result<QueryReach, QueryError>] {
-        var answers: [Result<QueryReach, QueryError>] = []
-        answers.reserveCapacity(batch.count)
-        for query in batch {
+    func reaches(_ batch: [BatchedReach]) throws(EvaluationStop) -> [Result<QueryReach, QueryError>] {
+        while reachAnswers.count < batch.count {
+            let query = batch[reachAnswers.count]
             try checkCancelled()
             snapshot = snapshot.reading(query.request.edges)
-            do throws(QueryError) {
-                answers.append(.success(try await reach(query)))
+            do throws(EvaluationStop) {
+                reachAnswers.append(.success(try reach(query)))
             } catch {
-                switch error.reason {
+                guard case .refused(let refusal) = error else { throw error }
+                switch refusal.reason {
                 case .cancelled, .tooSlow, .boardClosed: throw error
-                default: answers.append(.failure(error))
+                default:
+                    reachAnswers.append(.failure(refusal))
+                    reaching = nil
                 }
             }
         }
         scope = nil
-        return answers
+        return reachAnswers
+    }
+
+    /// A reach part way: its walk, the connections found so far, and the place in the layer being
+    /// stepped from of the shape to step from next. Kept when the reach stops for the main actor,
+    /// so it goes on from the step that stopped.
+    private final class ReachProgress {
+        var walk: LayeredWalk
+        var runs: [Run] = []
+        var position = 0
+
+        init(start: ShapeID) {
+            walk = LayeredWalk(starts: [start], tracksShares: true)
+        }
     }
 
     /// A connection a reach found from a shape it stepped from: the carrier, the shape and the end it
@@ -378,38 +618,43 @@ final class Evaluation {
     ///
     /// A step that is one transitive relation of `:scope` (`:is-a(:scope)`) is evaluated once, from
     /// the start: its matches are all at hop 1, and expanding them finds nothing new.
-    private func reach(_ query: BatchedReach) async throws(QueryError) -> QueryReach {
+    private func reach(_ query: BatchedReach) throws(EvaluationStop) -> QueryReach {
         let start = query.request.start
-        guard entry(start) != nil else { throw unknownID(start, span: nil) }
-        scope = start
-        emptyNameTests.removeAll()
-        sets.removeAll(keepingCapacity: true)
-        try await checkNames(in: query.step)
-        if let between = query.between { try await checkNames(in: between) }
+        guard entry(start) != nil else { throw .refused(unknownID(start, span: nil)) }
+        let progress: ReachProgress
+        if let begun = reaching {
+            progress = begun
+        } else {
+            scope = start
+            emptyNameTests.removeAll()
+            sets.removeAll(keepingCapacity: true)
+            try checkNames(in: query.step)
+            if let between = query.between { try checkNames(in: between) }
+            progress = ReachProgress(start: start)
+            reaching = progress
+        }
         let once = isTransitiveRelation(query.step)
-        var walk = LayeredWalk(starts: [start], tracksShares: true)
-        var runs: [Run] = []
         // A walk that starts at a stand-in (a pill hovered) takes its first step in the literal view too, where the stand-in's own
         // arrows are its own, so their far ends are hop 1 as a one-hop ask of both views finds them, and goes on in the resolved view.
         let base = snapshot, literal = snapshot.reading(.literal)
         let startsAtStandIn = base.topology.view == .resolved && base.topologies[.literal] != nil
             && entry(start).map { base.topology.standInKinds.contains($0.record.kind) } == true
         repeat {
-            for from in walk.frontier {
+            let frontier = progress.walk.frontier
+            while progress.position < frontier.count {
+                let from = frontier[progress.position]
                 try checkCancelled()
                 scope = from
-                var found: [ShapeID] = [], seen: Set<ShapeID> = []
-                for view in startsAtStandIn && walk.layer == 1 ? [literal, base] : [base] {
+                var found: [ShapeID] = [], seen: Set<ShapeID> = [], runs: [Run] = []
+                let views = startsAtStandIn && progress.walk.layer == 1 ? [literal, base] : [base]
+                for view in views {
                     snapshot = view
                     sets.removeAll(keepingCapacity: true)
-                    #if DEBUG
-                    stats.reachSteps += 1
-                    #endif
-                    for id in try await matches(query.step.root, among: .all) where seen.insert(id).inserted { found.append(id) }
+                    for id in try matches(query.step.root, among: .all) where seen.insert(id).inserted { found.append(id) }
                     guard let between = query.between else { continue }
                     // What each node matched is its plan's: the between query's nodes are numbered as the step's are.
                     sets.removeAll(keepingCapacity: true)
-                    for carrier in try await matches(between.root, among: .all) {
+                    for carrier in try matches(between.root, among: .all) {
                         try tick()
                         for edge in snapshot.topology.edges(carriedBy: carrier) where edge.isConnection {
                             guard edge.source != edge.target else { continue }
@@ -424,11 +669,18 @@ final class Evaluation {
                     }
                 }
                 snapshot = base
-                walk.meet(found, from: from)
+                #if DEBUG
+                stats.reachSteps += views.count
+                #endif
+                progress.runs += runs
+                progress.walk.meet(found, from: from)
+                progress.position += 1
             }
-        } while !once && walk.advance()
+            progress.position = 0
+        } while !once && progress.walk.advance()
         scope = nil
-        return sorted(walk, runs, start: start, strength: query.request.strength)
+        reaching = nil
+        return sorted(progress.walk, progress.runs, start: start, strength: query.request.strength)
     }
 
     /// What the walk met and the connections it found, as a reach: travelled, spared, and the stand-ins
@@ -511,17 +763,12 @@ final class Evaluation {
         return relation.transitive
     }
 
-    /// Refuses the titles and ids in the plan as `answer` does, and answers nothing else.
-    func checkNames(of plan: QueryPlan) async throws(QueryError) {
-        try await checkNames(in: plan)
-    }
-
     /// Named shapes for `--ask`'s titles, up to `limit`, each name, kind and place once: first those
     /// whose names share a word of 3 letters or more with the question (any case), then those on the
     /// board shown, then the rest, each in file order.
-    func titles(for question: String, limit: Int) async throws(QueryError) -> [QueryTitle] {
+    func titles(for question: String, limit: Int) throws(EvaluationStop) -> [QueryTitle] {
         let limit = max(limit, 0)
-        let index = try await titleIndex()
+        let index = try titleIndex()
         let universe = try universe()
         guard limit > 0, let every = everyName else { return [] }
         let asked = Self.words(question)
@@ -590,14 +837,14 @@ final class Evaluation {
 
     /// The board shown and the names of the boards on the way to it, and the shapes the selection
     /// word (`querySelection`) took, up to `limit`, with how many it took in all.
-    func whereThePersonIs(selectionWord: String?, limit: Int) async throws(QueryError) -> QueryWhere {
+    func whereThePersonIs(selectionWord: String?, limit: Int) throws(EvaluationStop) -> QueryWhere {
         let owners = snapshot.shownPath.compactMap(\.owner)
         var selected: [ShapeID] = []
         if let selectionWord, let taken = snapshot.words[selectionWord] as? SelectedShapes {
             for id in taken.ids where entry(id) != nil { selected.append(id) }
         }
         let listed = Array(selected.prefix(max(limit, 0)))
-        try await readNames(owners + listed)
+        try readNames(owners + listed)
         let shapes = listed.compactMap { id in entry(id).map { QuerySelected(id: id, kind: $0.record.kind, title: name(id)) } }
         return QueryWhere(board: snapshot.shown, path: owners.map(containerName), selected: shapes, selectedCount: selected.count)
     }
@@ -610,7 +857,7 @@ final class Evaluation {
     /// problems in the order they're in the query. A name no shape has that stands for an edge
     /// word's or a relation's anchor may be one a shape that's gone had: when an edge it follows
     /// points at a shape that isn't there, the hint says how to find what carries it.
-    private func checkNames(in plan: QueryPlan) async throws(QueryError) {
+    func checkNames(in plan: QueryPlan) throws(EvaluationStop) {
         var titles: [PlanNode] = [], ids: [PlanNode] = []
         var anchoring: [PlanNodeID: [(types: PlanEdgeTypes, end: AnchorEnd)]] = [:]
         plan.root.forEachNode { node in
@@ -632,12 +879,9 @@ final class Evaluation {
             guard case .id(let id) = node.op, entry(id) == nil else { continue }
             problems.append(unknownID(id, span: node.span))
         }
-        // The shape a request is bound to is named where its query says `:scope`, as an id is.
-        if let scope, entry(scope) == nil {
-            for use in plan.uses.scope { problems.append(unknownID(scope, span: use.span)) }
-        }
+        problems += unknownScope(of: plan)
         if !titles.isEmpty {
-            let index = try await titleIndex()
+            let index = try titleIndex()
             for node in titles {
                 guard case .title(let folded, let written) = node.op else { continue }
                 guard let named = index.shapes(named: folded) else {
@@ -655,12 +899,26 @@ final class Evaluation {
         let ordered = unique.enumerated().sorted { a, b in
             (a.element.span?.offset ?? Int.max, a.offset) < (b.element.span?.offset ?? Int.max, b.offset)
         }.map(\.element)
-        throw QueryError(collecting: ordered)
+        throw .refused(QueryError(collecting: ordered))
+    }
+
+    /// Refuses the shape a request is bound to, if it is none the query ranges over: what is each request's own, where the
+    /// names in its text are the file's.
+    func checkScope(of plan: QueryPlan) throws(EvaluationStop) {
+        let problems = unknownScope(of: plan)
+        if !problems.isEmpty { throw .refused(QueryError(collecting: problems)) }
+    }
+
+    /// The shape a request is bound to is named where its query says `:scope`, as an id is: a problem for each place, while it
+    /// is no shape the query ranges over.
+    private func unknownScope(of plan: QueryPlan) -> [QueryError] {
+        guard let scope, entry(scope) == nil else { return [] }
+        return plan.uses.scope.map { unknownID(scope, span: $0.span) }
     }
 
     /// Why an id names no shape the query ranges over: gone from the file, on a board the app can't
     /// show, or kept aside.
-    private func unknownID(_ id: ShapeID, span: QuerySpan?) -> QueryError {
+    func unknownID(_ id: ShapeID, span: QuerySpan?) -> QueryError {
         switch snapshot.topology.end(id) {
         case .missing:
             QueryError(.unknownID, "No shape the app can show has that id: it may have been deleted.",
@@ -700,7 +958,7 @@ final class Evaluation {
     /// the anchor's end, a shape the query can't see (gone, kept aside, or on a board the app can't
     /// show) and a carrier it can, the words that find such carriers (`:dangling`), the first such
     /// anchor's; nil for none.
-    private func danglingHint(_ anchors: [(types: PlanEdgeTypes, end: AnchorEnd)]) throws(QueryError) -> String? {
+    private func danglingHint(_ anchors: [(types: PlanEdgeTypes, end: AnchorEnd)]) throws(EvaluationStop) -> String? {
         for (types, end) in anchors {
             for edge in snapshot.topology.edges(ofType: types.filter) {
                 try tick()
@@ -723,8 +981,8 @@ final class Evaluation {
 
     /// The kinds of the shapes each name (folded) names, for a refusal's hints that wait on what a
     /// title names (`HintPremise`): none for a name no shape has.
-    func kinds(named names: Set<String>) async throws(QueryError) -> [String: Set<ShapeKind>] {
-        let index = try await titleIndex()
+    func kinds(named names: Set<String>) throws(EvaluationStop) -> [String: Set<ShapeKind>] {
+        let index = try titleIndex()
         var kinds: [String: Set<ShapeKind>] = [:]
         for name in names {
             kinds[name] = Set((index.shapes(named: name) ?? []).compactMap { entry($0)?.record.kind })
@@ -734,11 +992,11 @@ final class Evaluation {
 
     /// The same for the shapes the word that names types takes as its argument (the types) alone: what a hint that
     /// calls a title a type waits on. The shapes titled so, when the word does not say which it takes.
-    func kinds(namedAsTypes names: Set<String>) async throws(QueryError) -> [String: Set<ShapeKind>] {
+    func kinds(namedAsTypes names: Set<String>) throws(EvaluationStop) -> [String: Set<ShapeKind>] {
         guard let word = vocabulary.typeWord, case .fileRelation(let relation)? = vocabulary.contributedWords[word]?.meaning,
-              let argument = relation.argumentShapes, let prepared = snapshot.words[word] else { return try await kinds(named: names) }
+              let argument = relation.argumentShapes, let prepared = snapshot.words[word] else { return try kinds(named: names) }
         let types = argument(prepared)
-        let index = try await titleIndex()
+        let index = try titleIndex()
         var kinds: [String: Set<ShapeKind>] = [:]
         for name in names {
             kinds[name] = Set((index.shapes(named: name) ?? []).filter(types.contains).compactMap { entry($0)?.record.kind })
@@ -761,18 +1019,37 @@ final class Evaluation {
         return QueryError(.cannotContain, message, hint: vocabulary.containersListed, span: span)
     }
 
+    /// The shapes `plan`, whose names have been checked, is answered for and not refused: each it names by id and, for each
+    /// title standing where a container goes, the first shape so called that can hold shapes.
+    func witnesses(of plan: QueryPlan) throws(EvaluationStop) -> [ShapeID] {
+        var found: [ShapeID] = [], containers: [String] = []
+        plan.root.forEachNode { node in
+            switch node.op {
+            case .id(let id): found.append(id)
+            case .title(let folded, _) where plan.containerTitles.contains(node.id): containers.append(folded)
+            default: break
+            }
+        }
+        guard !containers.isEmpty else { return found }
+        let index = try titleIndex(), kinds = snapshot.topology.containerKinds
+        for title in containers {
+            if let holder = index.shapes(named: title)?.first(where: { entry($0).map { kinds.contains($0.record.kind) } ?? false }) { found.append(holder) }
+        }
+        return found
+    }
+
     /// A shape's name, once read (`readNames`, `readEveryName`): nil for none.
-    private func name(_ id: ShapeID) -> String? {
+    func name(_ id: ShapeID) -> String? {
         if everyName != nil, let place = walked?.position[id] { return everyName?[place] ?? nil }
         return names[id] ?? nil
     }
 
-    /// Reads the names of those of `ids` not read yet: named ones here, derived ones on the main
-    /// actor, in slices, in file order. A shape outside the query's range has none. Nothing once
-    /// every name has been read.
-    private func readNames(_ ids: [ShapeID]) async throws(QueryError) {
+    /// Reads the names of those of `ids` not read yet: named ones here, derived ones asked of the
+    /// main actor, in file order, all at once (the evaluation stops for them). A shape outside the
+    /// query's range has none. Nothing once every name has been read.
+    func readNames(_ ids: [ShapeID]) throws(EvaluationStop) {
         guard let naming = vocabulary.naming, everyName == nil else { return }
-        var derived: [ShapeID] = []
+        var derived: [ShapeID] = [], noted: Set<ShapeID> = []
         for id in ids where names[id] == nil {
             try tick()
             guard let entry = entry(id) else {
@@ -781,22 +1058,23 @@ final class Evaluation {
             }
             switch entry.kind.names {
             case .named: names.updateValue(naming.named(entry.record), forKey: id)
-            case .derived: if names.updateValue(nil, forKey: id) == nil { derived.append(id) }
+            case .derived: if noted.insert(id).inserted { derived.append(id) }
             case .none: names.updateValue(nil, forKey: id)
             }
         }
-        try await askDerivedNames(inFileOrder(derived))
+        guard !derived.isEmpty else { return }
+        throw stop(asking: MainAsk(.names, of: try inFileOrder(derived)))
     }
 
     /// Every name in the query's range, by place in file order, read once: named ones here, in one
-    /// pass over the shapes, and derived ones on the main actor, in slices, in file order (but those
-    /// read already).
-    private func readEveryName() async throws(QueryError) -> [String?] {
+    /// pass over the shapes, and derived ones asked of the main actor, in file order, all at once
+    /// (but those read already).
+    private func readEveryName() throws(EvaluationStop) -> [String?] {
         if let everyName { return everyName }
         let universe = try universe()
         var every = [String?](repeating: nil, count: universe.order.count)
         if let naming = vocabulary.naming {
-            var derived: [ShapeID] = [], places: [Int] = []
+            var derived: [ShapeID] = []
             for (place, entry) in universe.entries.enumerated() {
                 try tick()
                 switch entry.kind.names {
@@ -808,42 +1086,21 @@ final class Evaluation {
                         every[place] = known
                     } else {
                         derived.append(id)
-                        places.append(place)
                     }
                 case .none:
                     break
                 }
             }
-            try await askDerivedNames(derived)
-            for (id, place) in zip(derived, places) { every[place] = names[id] ?? nil }
+            if !derived.isEmpty { throw stop(asking: MainAsk(.names, of: derived)) }
         }
         everyName = every
         return every
     }
 
-    /// Asks the main actor the derived names of `ids`, in that order, in slices, and keeps them.
-    private func askDerivedNames(_ ids: [ShapeID]) async throws(QueryError) {
-        var rest = ids[...]
-        while !rest.isEmpty {
-            try checkCancelled()
-            pause()
-            let asked: (answers: [ShapeID: String?], done: Int)
-            do throws(QueryError) {
-                asked = try await facts.titles(of: rest)
-            } catch {
-                resume()
-                throw error
-            }
-            resume()
-            for (id, title) in asked.answers { names.updateValue(title, forKey: id) }
-            rest = rest.dropFirst(asked.done)
-        }
-    }
-
     /// Every name in the query's range, read once.
-    private func titleIndex() async throws(QueryError) -> TitleIndex {
+    func titleIndex() throws(EvaluationStop) -> TitleIndex {
         if let named { return named }
-        let every = try await readEveryName()
+        let every = try readEveryName()
         let order = try universe().order
         var index = TitleIndex()
         for (place, title) in every.enumerated() {
@@ -856,11 +1113,11 @@ final class Evaluation {
 
     /// `no_title_match`: each name tested for with `=` that matched nothing and is no shape's, with
     /// up to 3 names it may have meant.
-    private func titleWarnings() async throws(QueryError) -> [QueryWarning] {
+    private func titleWarnings() throws(EvaluationStop) -> [QueryWarning] {
         guard !emptyNameTests.isEmpty else { return [] }
-        let index = try await titleIndex()
-        var warnings: [QueryWarning] = [], said: Set<EmptyNameTest> = []
-        for test in emptyNameTests where said.insert(test).inserted {
+        let index = try titleIndex()
+        var warnings: [QueryWarning] = []
+        for test in emptyNameTests {
             let exists = test.ignoringCase
                 ? index.names.contains { TypedTest.same($0, test.name, ignoringCase: true) }
                 : index.shapes(named: test.name) != nil
@@ -875,7 +1132,7 @@ final class Evaluation {
 
     /// Every shape on a board the app can show, none kept aside, in file order: walked once, when
     /// something needs them all.
-    private func universe() throws(QueryError) -> Universe {
+    private func universe() throws(EvaluationStop) -> Universe {
         if let walked { return walked }
         stats.universeWalks += 1
         var built = Universe()
@@ -883,7 +1140,7 @@ final class Evaluation {
         built.order.reserveCapacity(count)
         built.entries.reserveCapacity(count)
         built.position.reserveCapacity(count)
-        try snapshot.topology.forEachShape(inFileOrder: { (record, board) throws(QueryError) in
+        try snapshot.topology.forEachShape(inFileOrder: { (record, board) throws(EvaluationStop) in
             try tick()
             guard !record.isOpaque, let kind = kinds[record.kind] else { return }
             built.position[record.id] = built.order.count
@@ -896,7 +1153,8 @@ final class Evaluation {
 
     /// A shape the query ranges over, and its board; nil for one it doesn't (gone, kept aside, on a
     /// board the app can't show). O(1) once every shape's been walked, else O(its depth), once.
-    private func entry(_ id: ShapeID) -> Entry? {
+    func entry(_ id: ShapeID) -> Entry? {
+        reading?.note(id)
         if walked != nil { return walked?.entry(id) }
         if let known = looked[id] { return known }
         var found: Entry?
@@ -908,10 +1166,11 @@ final class Evaluation {
         return found
     }
 
-    private func members(_ candidates: Candidates) throws(QueryError) -> Set<ShapeID> {
+    private func members(_ candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         switch candidates {
         case .only(let ids): return ids
         case .all:
+            reading?.noteEveryShape()
             if let everyShape { return everyShape }
             let all = Set(try universe().order)
             everyShape = all
@@ -920,10 +1179,12 @@ final class Evaluation {
     }
 
     /// The candidates as a list: every shape in file order, or some in no order.
-    private func pool(_ candidates: Candidates) throws(QueryError) -> [ShapeID] {
+    private func pool(_ candidates: Candidates) throws(EvaluationStop) -> [ShapeID] {
         switch candidates {
-        case .all: try universe().order
-        case .only(let ids): Array(ids)
+        case .all:
+            reading?.noteEveryShape()
+            return try universe().order
+        case .only(let ids): return Array(ids)
         }
     }
 
@@ -942,12 +1203,12 @@ final class Evaluation {
     }
 
     /// Shapes in file order: by where the walk met them, else by their places on the boards above.
-    func inFileOrder(_ ids: Set<ShapeID>) throws(QueryError) -> [ShapeID] {
+    func inFileOrder(_ ids: Set<ShapeID>) throws(EvaluationStop) -> [ShapeID] {
         if let walked, ids.count * 8 > walked.order.count { return walked.order.filter(ids.contains) }
         return try inFileOrder(Array(ids))
     }
 
-    private func inFileOrder(_ ids: [ShapeID]) throws(QueryError) -> [ShapeID] {
+    private func inFileOrder(_ ids: [ShapeID]) throws(EvaluationStop) -> [ShapeID] {
         guard ids.count > 1 else { return ids }
         if let walked {
             return ids.sorted { walked.position[$0, default: .max] < walked.position[$1, default: .max] }
@@ -965,23 +1226,85 @@ final class Evaluation {
     // MARK: Nodes
 
     /// What a list matches among the candidates: what any of its items does.
-    private func matches(_ list: PlanList, among candidates: Candidates) async throws(QueryError) -> Set<ShapeID> {
-        if case .all = candidates, let known = sets[list.id] { return known }
+    func matches(_ list: PlanList, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
+        guard case .all = candidates else {
+            var found: Set<ShapeID> = []
+            for item in list.items { found.formUnion(try matches(item, among: candidates)) }
+            return found
+        }
+        if let known = kept(list.id, mentionsScope: list.mentionsScope) { return known }
+        let outer = beginReading()
         var found: Set<ShapeID> = []
-        for item in list.items { found.formUnion(try await matches(item, among: candidates)) }
-        if case .all = candidates { sets[list.id] = found }
+        do throws(EvaluationStop) {
+            for item in list.items { found.formUnion(try matches(item, among: candidates)) }
+        } catch {
+            endReading(outer)
+            throw error
+        }
+        keep(found, for: list.id, mentionsScope: list.mentionsScope, reading: endReading(outer))
         return found
     }
 
     /// What a node matches among the candidates: among every shape, worked out once per query.
-    private func matches(_ node: PlanNode, among candidates: Candidates) async throws(QueryError) -> Set<ShapeID> {
-        if case .all = candidates, let known = sets[node.id] { return known }
-        let found = try await evaluate(node, among: candidates)
-        if case .all = candidates { sets[node.id] = found }
+    func matches(_ node: PlanNode, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
+        guard case .all = candidates else { return try evaluate(node, among: candidates) }
+        if let known = kept(node.id, mentionsScope: node.mentionsScope) { return known }
+        let outer = beginReading()
+        let found: Set<ShapeID>
+        do throws(EvaluationStop) {
+            found = try evaluate(node, among: candidates)
+        } catch {
+            endReading(outer)
+            throw error
+        }
+        keep(found, for: node.id, mentionsScope: node.mentionsScope, reading: endReading(outer))
         return found
     }
 
-    private func evaluate(_ node: PlanNode, among candidates: Candidates) async throws(QueryError) -> Set<ShapeID> {
+    /// What a node or list matched among every shape, if it has been worked out for this request, or,
+    /// when it mentions no word bound per request, for an earlier one of the batch with the same plan and view.
+    func kept(_ id: PlanNodeID, mentionsScope: Bool) -> Set<ShapeID>? {
+        if !mentionsScope, let sharing {
+            guard let known = sharing[id] else { return nil }
+            if let reading, let went = sharingSettings?[id] { reading.absorb(went) }
+            return known
+        }
+        guard let known = sets[id] else { return nil }
+        if let reading, let went = settings[id] { reading.absorb(went) }
+        return known
+    }
+
+    private func keep(_ found: Set<ShapeID>, for id: PlanNodeID, mentionsScope: Bool, reading went: Reading?) {
+        if !mentionsScope, sharing != nil {
+            // Added to what each later answer of the text went by: each shape once.
+            went?.compact()
+            sharing?[id] = found
+            if let went { sharingSettings?[id] = went }
+        } else {
+            sets[id] = found
+            if let went { settings[id] = went }
+        }
+    }
+
+    /// Starts what a node matched among every shape going by a reading of its own (for a reader's answer), the outer one
+    /// returned to be resumed by `endReading`.
+    private func beginReading() -> Reading? {
+        guard let outer = reading else { return nil }
+        reading = Reading()
+        return outer
+    }
+
+    /// Ends the reading `beginReading` started, and adds what it went by to the outer one's; the reading it was.
+    @discardableResult
+    private func endReading(_ outer: Reading?) -> Reading? {
+        guard let outer else { return nil }
+        let inner = reading
+        reading = outer
+        if let inner { outer.absorb(inner) }
+        return inner
+    }
+
+    private func evaluate(_ node: PlanNode, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         switch node.op {
         case .all:
             return try members(candidates)
@@ -991,29 +1314,29 @@ final class Evaluation {
             // A few shapes before every name has been read (a standing query's ask): their names alone.
             if case .only(let ids) = candidates, named == nil, everyName == nil, ids.count < QueryBudget.seedFromAnchors {
                 let pool = Array(ids)
-                try await readNames(pool)
+                try readNames(pool)
                 return Set(pool.filter { name($0) == folded })
             }
-            return restrict(Set(try await titleIndex().shapes(named: folded) ?? []), to: candidates)
+            return restrict(Set(try titleIndex().shapes(named: folded) ?? []), to: candidates)
         case .id(let id):
             return entry(id) == nil ? [] : restrict([id], to: candidates)
         case .attribute(_, let readers):
-            return try await attribute(node, readers: readers, among: candidates)
+            return try attribute(node, readers: readers, among: candidates)
         case .contains(let text):
-            return try await contains(text, among: candidates)
+            return try contains(text, among: candidates)
         case .not(let list):
             let pool = try members(candidates)
-            return pool.subtracting(try await matches(list, among: candidates))
+            return pool.subtracting(try matches(list, among: candidates))
         case .is(let list):
-            return try await matches(list, among: candidates)
+            return try matches(list, among: candidates)
         case .inside(let list), .ancestorIn(let list):
-            let containers = try await matches(list, among: .all)
+            let containers = try matches(list, among: .all)
             return try inside(containers, among: candidates)
         case .parentIn(let list):
-            let containers = try await matches(list, among: .all)
+            let containers = try matches(list, among: .all)
             return try directlyOn(containers, among: candidates)
         case .has(let items):
-            return try await has(items, among: candidates)
+            return try has(items, among: candidates)
         case .topLevel:
             return topLevel(among: candidates)
         case .currentBoard:
@@ -1021,7 +1344,7 @@ final class Evaluation {
         case .scope(let word):
             return try bound(word, among: candidates)
         case .edges(let word, let anchor, let second, let types, let part):
-            let anchors = try await matches(anchor, among: .all)
+            let anchors = try matches(anchor, among: .all)
             // A row's edges alone, where the anchor names one: an edge into it is at the row when its target's part is the row, one
             // out of it when its source's is; a connection read at its ends (`:start-of`, `:end-of`) when the end read is the row.
             if let part {
@@ -1052,7 +1375,7 @@ final class Evaluation {
             case .endOf: return try ends(of: anchors, .incoming, types: types, among: candidates)
             case .between:
                 guard let second else { return [] }
-                let others = try await matches(second, among: .all)
+                let others = try matches(second, among: .all)
                 return try connections(from: anchors, .either, types: types, among: candidates) { edge in
                     (anchors.contains(edge.source) && others.contains(edge.target)) || (others.contains(edge.source) && anchors.contains(edge.target))
                 }
@@ -1060,37 +1383,43 @@ final class Evaluation {
                 return []
             }
         case .relation(_, let anchor, let types, let direction):
-            let anchors = try await matches(anchor, among: .all)
+            let anchors = try matches(anchor, among: .all)
             return try adjacent(direction, to: anchors, types: types, among: candidates)
         case .fileRelation(let word, let anchor):
-            let anchors = try await matches(anchor, among: .all)
+            let anchors = try matches(anchor, among: .all)
             return try related(word, to: anchors, among: candidates)
         case .dangling(let types):
             return try dangling(types, among: candidates)
         case .pseudo(let word):
-            return try await pseudo(word, among: candidates)
+            return try pseudo(word, among: candidates)
         case .textPseudo(let key, _, _):
-            return try await pseudo(key, among: candidates)
+            return try pseudo(key, among: candidates)
         case .and(let nodes):
-            return try await allOf(nodes, among: candidates)
+            return try allOf(nodes, among: candidates)
         }
     }
 
     /// A compound: each node among what the ones before it matched, cheapest first. One whose first
-    /// node finds nothing of its own (no id, name or seeded word) and that has a one-step edge word
-    /// with fewer anchors than `QueryBudget.seedFromAnchors` starts from that word, found from the
-    /// anchors' edges, so its shapes are those edges' far ends, never a walk of every shape.
-    private func allOf(_ nodes: [PlanNode], among candidates: Candidates) async throws(QueryError) -> Set<ShapeID> {
-        var current = candidates, rest = nodes
-        if case .all = candidates, let first = rest.first, !finds(first), let seeded = try await seed(&rest) {
-            current = .only(seeded)
+    /// node finds nothing of its own (no id, name or seeded word) starts from the shapes one of its
+    /// other words finds from its anchors, never a walk of every shape (`seed`).
+    private func allOf(_ nodes: [PlanNode], among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
+        var current = candidates, rest = nodes, started: Start?
+        if case .all = candidates, let first = rest.first, !finds(first), let seeded = try seed(&rest) {
+            current = .only(seeded.shapes)
+            started = seeded.start
         }
         var last: Set<ShapeID>?
         for node in rest {
-            let found = try await matches(node, among: current)
+            let found = try matches(node, among: current)
             last = found
             current = .only(found)
             if found.isEmpty { break }
+        }
+        // Counted once the compound is done, which is kept: a compound stopped for the main actor is worked out again.
+        switch started {
+        case .anchors?: stats.seeded += 1
+        case .places?: stats.seededFromPlaces += 1
+        case nil: break
         }
         if let last { return last }
         return try members(current)
@@ -1107,31 +1436,119 @@ final class Evaluation {
         }
     }
 
-    /// The first one-step edge word's matches among every shape, found from its anchors, taken out of
-    /// `rest`; nil (and `rest` as it was) when there's none, or it has too many anchors.
-    private func seed(_ rest: inout [PlanNode]) async throws(QueryError) -> Set<ShapeID>? {
+    /// The anchors of a one-step edge word, of a relation and of a file relation: the shapes it is
+    /// found from.
+    private func edgeAnchor(of node: PlanNode) -> PlanList? {
+        switch node.op {
+        case .edges(let word, let list, _, _, _) where Self.oneStep.contains(word): list
+        case .relation(_, let list, _, _), .fileRelation(_, let list): list
+        default: nil
+        }
+    }
+
+    /// The anchors of a word that follows edges as far as they go (`:downstream-of`, `:upstream-of`, `:component-of`): what it
+    /// reaches from them is found by walking from them, whatever else the compound says. A compound starts from it only where the
+    /// anchors are a word bound per request, as it would start from any other word that finds shapes from a few.
+    private func reachAnchor(of node: PlanNode) -> PlanList? {
+        if case .edges(let word, let list, _, _, _) = node.op, !Self.oneStep.contains(word) { list } else { nil }
+    }
+
+    /// The places a containment word names: a space, `>` and `:inside()`.
+    private func placeAnchor(of node: PlanNode) -> PlanList? {
+        switch node.op {
+        case .parentIn(let list), .inside(let list), .ancestorIn(let list): list
+        default: nil
+        }
+    }
+
+    /// What a compound started from.
+    private enum Start {
+        /// A word's anchors.
+        case anchors
+        /// The places a containment word names.
+        case places
+    }
+
+    /// The matches among every shape of the word a compound starts from, taken out of `rest`; nil
+    /// (and `rest` as it was) when no word of it can. In the order tried:
+    /// - a word anchored at a word bound per request, the one with the fewest anchors first: the
+    ///   anchors are one shape or the ends of its connection, found without a walk, and the word is
+    ///   found from them whatever else the compound says (a word that follows edges as far as they
+    ///   go too: it walks from them);
+    /// - the first one-step edge word, when its anchors are fewer than `QueryBudget.seedFromAnchors`;
+    /// - a containment word whose places are as few, the fewest first, when what they hold is no more
+    ///   than a share of the shapes (`QueryBudget.seedListsOneIn`): a place that holds nearly every
+    ///   shape is not listed to test the few a compound's other words leave.
+    private func seed(_ rest: inout [PlanNode]) throws(EvaluationStop) -> (shapes: Set<ShapeID>, start: Start)? {
+        var bound: [(index: Int, anchors: Int)] = [], places: [Int] = [], first: Int?
         for (index, node) in rest.enumerated() {
-            let anchor: PlanList
-            switch node.op {
-            case .edges(let word, let list, _, _, _) where Self.oneStep.contains(word): anchor = list
-            case .relation(_, let list, _, _), .fileRelation(_, let list): anchor = list
-            default: continue
+            if let anchor = edgeAnchor(of: node) ?? placeAnchor(of: node) ?? reachAnchor(of: node), anchor.mentionsScope {
+                bound.append((index, try matches(anchor, among: .all).count))
+            } else if edgeAnchor(of: node) != nil {
+                first = first ?? index
+            } else if placeAnchor(of: node) != nil {
+                places.append(index)
             }
-            let anchors = try await matches(anchor, among: .all)
-            guard anchors.count < QueryBudget.seedFromAnchors else { return nil }
-            let found = try await matches(node, among: .all)
+        }
+        for (index, anchors) in bound.sorted(by: { ($0.anchors, $0.index) < ($1.anchors, $1.index) }) where anchors < QueryBudget.seedFromAnchors {
+            if let found = try seeded(rest[index]) {
+                rest.remove(at: index)
+                return found
+            }
+        }
+        if let index = first, let anchor = edgeAnchor(of: rest[index]), try matches(anchor, among: .all).count < QueryBudget.seedFromAnchors,
+           let found = try seeded(rest[index]) {
             rest.remove(at: index)
-            stats.seeded += 1
             return found
         }
+        var fewest: [(index: Int, anchors: Int)] = []
+        for index in places {
+            guard let anchor = placeAnchor(of: rest[index]) else { continue }
+            fewest.append((index, try matches(anchor, among: .all).count))
+        }
+        for (index, anchors) in fewest.sorted(by: { ($0.anchors, $0.index) < ($1.anchors, $1.index) }) where anchors < QueryBudget.seedFromAnchors {
+            if let found = try seeded(rest[index]) {
+                rest.remove(at: index)
+                return found
+            }
+        }
         return nil
+    }
+
+    /// What an edge word matches among every shape, from its anchors, or what a containment word
+    /// matches, listed from the tree; nil for a containment word that holds more than a share of the
+    /// shapes.
+    private func seeded(_ node: PlanNode) throws(EvaluationStop) -> (shapes: Set<ShapeID>, start: Start)? {
+        guard let places = placeAnchor(of: node) else { return (try matches(node, among: .all), .anchors) }
+        if let known = kept(node.id, mentionsScope: node.mentionsScope) { return (known, .places) }
+        let limit = snapshot.file.shapeCount / QueryBudget.seedListsOneIn
+        let outer = beginReading()
+        let listed: Set<ShapeID>?
+        do throws(EvaluationStop) {
+            let containers = try matches(places, among: .all)
+            if case .parentIn = node.op {
+                listed = try held(by: containers, directly: true, upTo: limit)
+            } else {
+                listed = try held(by: containers, directly: false, upTo: limit)
+            }
+        } catch {
+            endReading(outer)
+            throw error
+        }
+        // A place that holds too many is not listed: what its listing read is not what the answer went by.
+        guard let listed else {
+            if outer != nil { reading = outer }
+            return nil
+        }
+        keep(listed, for: node.id, mentionsScope: node.mentionsScope, reading: endReading(outer))
+        return (listed, .places)
     }
 
     private static let oneStep: Set<Word> = [.edgeTo, .edgeFrom, .connectedTo, .startsAt, .endsAt, .startOf, .endOf, .between]
 
     // MARK: Kinds, attributes, text, words
 
-    private func ofKinds(_ wanted: Set<ShapeKind>, among candidates: Candidates) throws(QueryError) -> Set<ShapeID> {
+    private func ofKinds(_ wanted: Set<ShapeKind>, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         var found: Set<ShapeID> = []
         for id in try pool(candidates) {
             try tick()
@@ -1142,7 +1559,7 @@ final class Evaluation {
 
     /// `[name op value]`: the reader for each candidate's kind, if it has one, reading the property
     /// (its text through its format) or the name, and testing it.
-    private func attribute(_ node: PlanNode, readers: [AttributeReader], among candidates: Candidates) async throws(QueryError) -> Set<ShapeID> {
+    private func attribute(_ node: PlanNode, readers: [AttributeReader], among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         guard case .attribute(let attribute, _) = node.op else { return [] }
         var readerOf: [ShapeKind: Int] = [:]
         for (index, reader) in readers.enumerated() {
@@ -1154,7 +1571,7 @@ final class Evaluation {
             for id in pool {
                 if let kind = entry(id)?.record.kind, let index = readerOf[kind], readers[index].source == .names { named.append(id) }
             }
-            try await readNames(named)
+            try readNames(named)
         }
         // A test that reads a value as the name of the shape it names (a column's type, an enum's name now) reads those names first.
         var named: [ShapeID] = []
@@ -1163,7 +1580,13 @@ final class Evaluation {
                   case .path(let path) = readers[index].test.comparison, path.namedBy != nil else { continue }
             named += path.namedShapes(in: value(attribute, of: entry, shape: shape))
         }
-        if !named.isEmpty { try await readNames(named) }
+        if !named.isEmpty {
+            for id in named { reading?.note(id) }
+            try readNames(named)
+        }
+        // A path into the attribute shapes show more of than they hold reads what they show.
+        let readsShown = attribute == vocabulary.shown?.attribute && snapshot.shownValues != nil && readers.contains { if case .path = $0.test.comparison { true } else { false } }
+        if readsShown { try readShown(of: pool.filter { id in entry(id).map { readerOf[$0.record.kind] != nil } ?? false }) }
         var found: Set<ShapeID> = []
         for id in pool {
             try tick()
@@ -1174,13 +1597,21 @@ final class Evaluation {
                 if reader.test.holds(name: name(id)) { found.insert(id) }
             case .property(let shape):
                 read.insert(id)
-                if reader.test.holds(value(attribute, of: entry, shape: shape), shape: shape, names: { self.name($0) }) { found.insert(id) }
+                var value = value(attribute, of: entry, shape: shape)
+                if readsShown, let more = shownValues[id], !more.isEmpty {
+                    value = .object((value?.objectValue ?? [:]).filter { $0.value != .null }.merging(more) { typed, _ in typed })
+                } else if value == nil, let shown = vocabulary.shown, vocabulary.shownProperties[attribute] != nil, let prepared = snapshot.shownValues {
+                    // A property a shape holds none of, and shows: what a plugin worked out.
+                    value = shown.property(entry.record, prepared, attribute).map { formatted($0, shape: shape) }
+                }
+                if reader.test.holds(value, shape: shape, names: { self.name($0) }) { found.insert(id) }
             }
         }
         if found.isEmpty {
             for reader in readers where reader.source == .names {
                 if case .equals(.text(let wanted)) = reader.test.comparison {
-                    emptyNameTests.append(EmptyNameTest(name: wanted, ignoringCase: reader.test.ignoringCase))
+                    let test = EmptyNameTest(name: wanted, ignoringCase: reader.test.ignoringCase)
+                    if !emptyNameTests.contains(test) { emptyNameTests.append(test) }
                 }
             }
         }
@@ -1189,7 +1620,7 @@ final class Evaluation {
 
     /// `:contains("…")`: the name, or any string in the attributes, holds the text, ignoring case.
     /// Derived names are asked only of the shapes nothing else matched.
-    private func contains(_ text: String, among candidates: Candidates) async throws(QueryError) -> Set<ShapeID> {
+    private func contains(_ text: String, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         func holds(_ string: String) -> Bool { string.range(of: text, options: .caseInsensitive) != nil }
         let naming = vocabulary.naming
         var found: Set<ShapeID> = [], later: [ShapeID] = []
@@ -1211,15 +1642,24 @@ final class Evaluation {
             }
             if kind.names == .derived { later.append(id) }
         }
-        try await readNames(later)
+        try readNames(later)
         for id in later where name(id).map(holds) ?? false { found.insert(id) }
         return found
     }
 
     /// A contributed pseudo-class: its seeds, if it has them, else the candidates, each asked
-    /// `matches`; those it leaves to the main actor asked `onMain`, in slices, in file order.
-    private func pseudo(_ word: String, among candidates: Candidates) async throws(QueryError) -> Set<ShapeID> {
+    /// `matches`; those it leaves to the main actor asked `onMain`, in file order, all at once (the
+    /// evaluation stops for the verdicts it has not been told).
+    private func pseudo(_ word: String, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         guard case .pseudoClass(let behavior)? = vocabulary.declaration(forKey: word)?.meaning, let prepared = snapshot.words[word] else { return [] }
+        // Its seeds are the shapes it may judge, which no shape's record says, so of every shape it is wide; of a few, each is read,
+        // one that is no seed too.
+        if let reading {
+            switch candidates {
+            case .all: reading.noteEveryShape()
+            case .only(let ids): for id in ids { reading.note(id) }
+            }
+        }
         var pool: [ShapeID] = []
         if let seeds = behavior.seeds {
             for id in seeds(prepared) where admits(id, candidates) { pool.append(id) }
@@ -1230,6 +1670,8 @@ final class Evaluation {
         for id in pool {
             try tick()
             guard let entry = entry(id) else { continue }
+            reading?.noteEdges(of: id)
+            noteEnds(ofEdgesCarriedBy: id)
             switch behavior.matches(QueryShape(record: entry.record, board: entry.board, topology: snapshot.topology), prepared) {
             case .yes: found.insert(id)
             case .no: break
@@ -1237,30 +1679,26 @@ final class Evaluation {
             }
         }
         guard behavior.onMain != nil else { return found }
-        var rest = try inFileOrder(ask)[...]
-        while !rest.isEmpty {
-            try checkCancelled()
-            pause()
-            let asked: (answers: [ShapeID: Bool], done: Int)
-            do throws(QueryError) {
-                asked = try await facts.verdicts(word, of: rest)
-            } catch {
-                resume()
-                throw error
+        let known = told[word] ?? [:]
+        var missing: [ShapeID] = [], noted: Set<ShapeID> = []
+        for id in ask {
+            if let holds = known[id] {
+                if holds { found.insert(id) }
+            } else if noted.insert(id).inserted {
+                missing.append(id)
             }
-            resume()
-            for (id, holds) in asked.answers where holds { found.insert(id) }
-            rest = rest.dropFirst(asked.done)
         }
+        guard missing.isEmpty else { throw stop(asking: MainAsk(.verdicts(word: word), of: try inFileOrder(missing))) }
         return found
     }
 
-    /// A shape's properties as JSON (`propertiesJSON`), written once per query.
+    /// A shape's properties as JSON (`propertiesJSON`), each that isn't read as it is kept as its owner reads it; written once per query.
     private func properties(of entry: Entry) -> JSONObject {
         let id = entry.record.id
         if let known = encoded[id] { return known }
         stats.recordsEncoded += 1
-        let json = entry.record.propertiesJSON ?? [:]
+        var json = entry.record.propertiesJSON ?? [:]
+        for reading in entry.kind.readings { json[reading.attribute] = json[reading.attribute].flatMap(reading.read) }
         encoded[id] = json
         return json
     }
@@ -1295,6 +1733,22 @@ final class Evaluation {
     /// its board (frames), then its board's owner, the containers that one is in, and so on up. A
     /// container's and a board's are worked out once, so a shape's cost a lookup.
     private func ancestors(_ id: ShapeID) -> [ShapeID] {
+        let chain = containers(of: id)
+        // Each is a place read: it, and every shape it is inside.
+        if reading != nil {
+            notePlace(of: id)
+            for holder in chain { notePlace(of: holder) }
+        }
+        return chain
+    }
+
+    /// Notes a shape whose place is read, and the container its record says it is in, which may be no shape that holds any now.
+    private func notePlace(of id: ShapeID) {
+        guard let reading else { return }
+        if let container = entry(id)?.record.container { reading.note(container) }
+    }
+
+    private func containers(of id: ShapeID) -> [ShapeID] {
         guard let entry = entry(id) else { return snapshot.topology.ancestors(of: id) }
         guard let container = snapshot.topology.container(of: entry.record, on: entry.board) else { return ancestors(of: entry.board) }
         return ancestors(heldBy: container, on: entry.board)
@@ -1365,21 +1819,32 @@ final class Evaluation {
         return containers.filter { entry($0).map { kinds.contains($0.record.kind) } ?? false }
     }
 
+    /// Every shape the containers hold, directly or at any depth, listed from the tree; nil once it is
+    /// more than `limit`, which is told after a container is listed, so one past it is the most that is wasted.
+    private func held(by containers: Set<ShapeID>, directly: Bool, upTo limit: Int) throws(EvaluationStop) -> Set<ShapeID>? {
+        let holders = holders(among: containers)
+        var found: Set<ShapeID> = []
+        // A container inside another is walked with it.
+        for holder in holders where directly || !ancestors(holder).contains(where: holders.contains) {
+            reading?.note(holder)
+            for id in directly ? snapshot.topology.children(of: holder) : snapshot.topology.descendants(of: holder) {
+                try tick()
+                if entry(id) != nil { found.insert(id) }
+            }
+            if found.count > limit { return nil }
+        }
+        return found
+    }
+
     /// Inside some container, at any depth: from the containers' insides for every shape, else from
     /// each candidate's ancestors.
-    private func inside(_ containers: Set<ShapeID>, among candidates: Candidates) throws(QueryError) -> Set<ShapeID> {
+    private func inside(_ containers: Set<ShapeID>, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         let holders = holders(among: containers)
         guard !holders.isEmpty else { return [] }
         var found: Set<ShapeID> = []
         switch candidates {
         case .all:
-            // A container inside another is walked with it.
-            for holder in holders where !ancestors(holder).contains(where: holders.contains) {
-                for id in snapshot.topology.descendants(of: holder) {
-                    try tick()
-                    if entry(id) != nil { found.insert(id) }
-                }
-            }
+            return try held(by: containers, directly: false, upTo: .max) ?? []
         case .only(let ids):
             for id in ids {
                 try tick()
@@ -1392,16 +1857,11 @@ final class Evaluation {
     /// Directly inside a container (what it holds; for one that owns a board, that board's shapes in
     /// no container): from what's directly inside each container for every shape, else from each
     /// candidate's parent.
-    private func directlyOn(_ containers: Set<ShapeID>, among candidates: Candidates) throws(QueryError) -> Set<ShapeID> {
+    private func directlyOn(_ containers: Set<ShapeID>, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         var found: Set<ShapeID> = []
         switch candidates {
         case .all:
-            for container in holders(among: containers) {
-                for id in snapshot.topology.children(of: container) {
-                    try tick()
-                    if entry(id) != nil { found.insert(id) }
-                }
-            }
+            return try held(by: containers, directly: true, upTo: .max) ?? []
         case .only(let ids):
             for id in ids {
                 try tick()
@@ -1413,10 +1873,10 @@ final class Evaluation {
 
     /// `:has(…)`: what each item matches, anywhere, and the shapes it's inside (or directly inside,
     /// after `>`).
-    private func has(_ items: [PlanHasItem], among candidates: Candidates) async throws(QueryError) -> Set<ShapeID> {
+    private func has(_ items: [PlanHasItem], among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         var found: Set<ShapeID> = []
         for item in items {
-            for id in try await matches(item.node, among: .all) {
+            for id in try matches(item.node, among: .all) {
                 try tick()
                 if item.child {
                     if let parent = ancestors(id).first { found.insert(parent) }
@@ -1433,10 +1893,12 @@ final class Evaluation {
         let topology = snapshot.topology
         switch candidates {
         case .all:
+            reading?.noteEveryShape()
             return Set(snapshot.file.root.shapes.lazy.filter {
                 !$0.isOpaque && self.kinds[$0.kind] != nil && topology.container(of: $0, on: .root) == nil
             }.map(\.id))
         case .only(let ids):
+            if reading != nil { for id in ids { notePlace(of: id) } }
             return ids.filter(topology.isTopLevel)
         }
     }
@@ -1445,13 +1907,25 @@ final class Evaluation {
     private func onBoard(_ board: BoardID, among candidates: Candidates) -> Set<ShapeID> {
         switch candidates {
         case .all:
+            reading?.noteEveryShape()
             return Set(snapshot.file[board].shapes.lazy.filter { !$0.isOpaque && self.kinds[$0.kind] != nil }.map(\.id))
         case .only(let ids):
+            if let reading { for id in ids { reading.note(id) } }
             return ids.filter { snapshot.file.board(containing: $0) == board }
         }
     }
 
     // MARK: Edges
+
+    /// Notes the ends of the edges `id` carries, of the types `types` admits, as they read in the view and as they were drawn.
+    /// An edge that changes is told of by its ends, never by what carries it: a stand-in at one may come to stand for another
+    /// shape with nothing written of the carrier.
+    private func noteEnds(ofEdgesCarriedBy id: ShapeID, types: PlanEdgeTypes = .all) {
+        guard let reading else { return }
+        for edge in snapshot.topology.edges(carriedBy: id) where types.admits(edge.type) {
+            for end in [edge.source, edge.target, edge.literalSource, edge.literalTarget] { reading.noteEdges(of: end) }
+        }
+    }
 
     /// The end of an edge that isn't `id`, as `direction` reads it from `id`: the target of one going
     /// out, the source of one coming in; `id` itself for an edge from `id` to `id`.
@@ -1463,16 +1937,34 @@ final class Evaluation {
         }
     }
 
+    /// Whether an edge between some candidates and some anchors is cheaper to look for from the candidates: each side by what
+    /// reading one of its shapes costs. Either finds the same, and one shape may be what ten thousand arrows point at (the type
+    /// of every order). Costs the smaller side, and no more of the other than it takes to cost as much.
+    private func isCheaper(from candidates: Set<ShapeID>, _ cost: (ShapeID) -> Int, than anchors: Set<ShapeID>, _ anchorCost: (ShapeID) -> Int) -> Bool {
+        let startsWithCandidates = candidates.count <= anchors.count
+        let (few, many) = startsWithCandidates ? (candidates, anchors) : (anchors, candidates)
+        let (fewCost, manyCost) = startsWithCandidates ? (cost, anchorCost) : (anchorCost, cost)
+        let least = few.reduce(0) { $0 + 1 + fewCost($1) }
+        guard many.count < least else { return startsWithCandidates }
+        var other = 0
+        for id in many {
+            other += 1 + manyCost(id)
+            if other >= least { return startsWithCandidates }
+        }
+        return !startsWithCandidates
+    }
+
     /// Shapes with an edge, as `direction` reads it from them, to an anchor (`.outgoing`: the shape
-    /// → the anchor; `.incoming`: the anchor → the shape): from the candidates' own edges when they're
-    /// fewer than the anchors, else from the anchors'.
+    /// → the anchor; `.incoming`: the anchor → the shape): from the candidates' own edges when there are
+    /// fewer to read than the anchors', else from the anchors'.
     private func adjacent(_ direction: EdgeDirection, to anchors: Set<ShapeID>, types: PlanEdgeTypes,
-                          among candidates: Candidates, at end: (Edge) -> Bool = { _ in true }) throws(QueryError) -> Set<ShapeID> {
+                          among candidates: Candidates, at end: (Edge) -> Bool = { _ in true }) throws(EvaluationStop) -> Set<ShapeID> {
         let topology = snapshot.topology, filter = types.filter
         var found: Set<ShapeID> = []
-        if case .only(let ids) = candidates, ids.count <= anchors.count {
+        if case .only(let ids) = candidates, isCheaper(from: ids, topology.carrierCount, than: anchors, topology.carrierCount) {
             for id in ids {
                 try tick()
+                reading?.noteEdges(of: id)
                 if topology.hasEdges(of: id, direction, types: filter, where: { anchors.contains(Self.far($0, from: id, direction)) && end($0) }) {
                     found.insert(id)
                 }
@@ -1486,6 +1978,7 @@ final class Evaluation {
         }
         for anchor in anchors {
             try tick()
+            reading?.noteEdges(of: anchor)
             for edge in topology.edges(of: anchor, reverse, types: filter) where end(edge) {
                 let shape = Self.far(edge, from: anchor, reverse)
                 if admits(shape, candidates), entry(shape) != nil { found.insert(shape) }
@@ -1499,8 +1992,13 @@ final class Evaluation {
     /// those related to any of those, however far. Worked backward from the anchors over the
     /// relation read forward once, breadth first, each shape once: a cycle ends where it began,
     /// and a shape in one is related to itself.
-    private func related(_ word: String, to anchors: Set<ShapeID>, among candidates: Candidates) throws(QueryError) -> Set<ShapeID> {
+    private func related(_ word: String, to anchors: Set<ShapeID>, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         guard case .fileRelation(let relation)? = vocabulary.contributedWords[word]?.meaning, let prepared = snapshot.words[word] else { return [] }
+        // What a relation says of a shape is its record's and the fact's; of every shape, it says it of them all.
+        switch candidates {
+        case .all: reading?.noteEveryShape()
+        case .only(let ids): if let reading { for id in ids { reading.note(id) } }
+        }
         // A few candidates, and the relation not read backward yet: each followed forward from itself,
         // so the shapes no candidate leads to are never read (a standing query's ask of a commit's shapes).
         if case .only(let ids) = candidates, ids.count < QueryBudget.relatedForward, reversedRelations[word] == nil {
@@ -1517,14 +2015,14 @@ final class Evaluation {
             }
             level = relation.transitive ? next : []
         }
-        return restrict(found.filter { entry($0) != nil }, to: candidates)
+        return restrict(found, to: candidates).filter { entry($0) != nil }
     }
 
     /// Those of `ids` related to an anchor: each followed forward (`related`), breadth first, each
     /// shape once, as far as the relation goes (one step for one that isn't transitive). The same
     /// shapes the relation read backward from the anchors finds among them.
     private func relatedForward(_ ids: Set<ShapeID>, _ relation: ContributedFileRelation, _ prepared: any Sendable,
-                                to anchors: Set<ShapeID>) throws(QueryError) -> Set<ShapeID> {
+                                to anchors: Set<ShapeID>) throws(EvaluationStop) -> Set<ShapeID> {
         var found: Set<ShapeID> = []
         for id in ids where entry(id) != nil {
             var seen: Set<ShapeID> = [], level = [id]
@@ -1548,7 +2046,7 @@ final class Evaluation {
 
     /// A file relation read forward for every shape that has any, as each shape's relatives
     /// reversed: for a shape, those related to it directly. Once per query and word.
-    private func reversed(_ word: String, _ relation: ContributedFileRelation, _ prepared: any Sendable) throws(QueryError) -> [ShapeID: [ShapeID]] {
+    private func reversed(_ word: String, _ relation: ContributedFileRelation, _ prepared: any Sendable) throws(EvaluationStop) -> [ShapeID: [ShapeID]] {
         if let known = reversedRelations[word] { return known }
         var back: [ShapeID: [ShapeID]] = [:]
         for shape in relation.seeds(prepared) {
@@ -1563,12 +2061,13 @@ final class Evaluation {
     /// anchors: an anchor only if such a path leads back to it. The layered walk every transitive
     /// word goes by (`LayeredWalk`), each shape stepped from once; every end an edge leads to is
     /// reached, the walk's own hops (an anchor's edge to another anchor is within a hop) unused.
-    private func reached(_ direction: EdgeDirection, from anchors: Set<ShapeID>, types: PlanEdgeTypes) throws(QueryError) -> Set<ShapeID> {
+    private func reached(_ direction: EdgeDirection, from anchors: Set<ShapeID>, types: PlanEdgeTypes) throws(EvaluationStop) -> Set<ShapeID> {
         let topology = snapshot.topology, filter = types.filter
         var walk = LayeredWalk(starts: anchors), reached: Set<ShapeID> = []
         repeat {
             for shape in walk.frontier {
                 try tick()
+                reading?.noteEdges(of: shape)
                 for edge in topology.edges(of: shape, direction, types: filter) {
                     let other = Self.far(edge, from: shape, direction)
                     guard entry(other) != nil else { continue }
@@ -1583,7 +2082,7 @@ final class Evaluation {
     /// `:component-of`: what a path of one edge or more, either way, joins to an anchor other than
     /// itself: every shape in an anchor's component but that anchor, and an anchor only if another
     /// is in its component.
-    private func component(of anchors: Set<ShapeID>, types: PlanEdgeTypes) throws(QueryError) -> Set<ShapeID> {
+    private func component(of anchors: Set<ShapeID>, types: PlanEdgeTypes) throws(EvaluationStop) -> Set<ShapeID> {
         let topology = snapshot.topology, filter = types.filter
         var component: [ShapeID: Int] = [:], anchorsIn: [Int] = []
         for start in anchors where component[start] == nil {
@@ -1596,6 +2095,7 @@ final class Evaluation {
                 next += 1
                 try tick()
                 if anchors.contains(shape) { anchorsIn[number] += 1 }
+                reading?.noteEdges(of: shape)
                 for edge in topology.edges(of: shape, .either, types: filter) {
                     let other = Self.far(edge, from: shape, .either)
                     guard other != shape, component[other] == nil, entry(other) != nil else { continue }
@@ -1610,22 +2110,25 @@ final class Evaluation {
     }
 
     /// Connections (shapes that carry an edge in slot `""`: an arrow) whose own edge `runs` says
-    /// yes to: from the candidates' carried edges when they're fewer than the anchors, else from the
-    /// anchors' edges (`direction` from the anchor), their carriers.
+    /// yes to: from the candidates' carried edges when there are fewer to read than the anchors' own,
+    /// else from those (`direction` from the anchor), their carriers.
     private func connections(from anchors: Set<ShapeID>, _ direction: EdgeDirection, types: PlanEdgeTypes, among candidates: Candidates,
-                             where runs: (Edge) -> Bool) throws(QueryError) -> Set<ShapeID> {
+                             where runs: (Edge) -> Bool) throws(EvaluationStop) -> Set<ShapeID> {
         let topology = snapshot.topology
         func counts(_ edge: Edge) -> Bool { types.admitsConnection(edge) && runs(edge) }
         var found: Set<ShapeID> = []
-        if case .only(let ids) = candidates, ids.count <= anchors.count {
+        if case .only(let ids) = candidates, isCheaper(from: ids, { _ in 1 }, than: anchors, topology.carrierCount) {
             for id in ids {
                 try tick()
+                reading?.note(id)
+                noteEnds(ofEdgesCarriedBy: id, types: types)
                 if topology.edges(carriedBy: id).contains(where: counts) { found.insert(id) }
             }
             return found
         }
         for anchor in anchors {
             try tick()
+            reading?.noteEdges(of: anchor)
             for edge in topology.edges(of: anchor, direction, types: types.filter) where counts(edge) {
                 if admits(edge.carrier, candidates), entry(edge.carrier) != nil { found.insert(edge.carrier) }
             }
@@ -1635,16 +2138,18 @@ final class Evaluation {
 
     /// The shapes the anchors, connections (shapes that carry an edge in slot `""`: an arrow), run
     /// from (`.outgoing`: the source of each such edge they carry) or to (`.incoming`: its target):
-    /// from the candidates' own edges when they're fewer than the anchors, else from the anchors'.
+    /// from the candidates' own edges when there are fewer to read than the anchors carry, else from
+    /// those the anchors carry.
     /// A shape with no edge in slot `""` is no connection and has no ends: an arrow with a free end
     /// (it carries none), a note whose text mentions (its edges are in the text's slot).
     private func ends(of anchors: Set<ShapeID>, _ direction: EdgeDirection, types: PlanEdgeTypes,
-                      among candidates: Candidates, at end: (Edge) -> Bool = { _ in true }) throws(QueryError) -> Set<ShapeID> {
+                      among candidates: Candidates, at end: (Edge) -> Bool = { _ in true }) throws(EvaluationStop) -> Set<ShapeID> {
         let topology = snapshot.topology
         var found: Set<ShapeID> = []
-        if case .only(let ids) = candidates, ids.count <= anchors.count {
+        if case .only(let ids) = candidates, isCheaper(from: ids, topology.carrierCount, than: anchors, { _ in 1 }) {
             for id in ids {
                 try tick()
+                reading?.noteEdges(of: id)
                 if topology.hasEdges(of: id, direction, types: types.filter, where: { types.admitsConnection($0) && anchors.contains($0.carrier) && end($0) }) {
                     found.insert(id)
                 }
@@ -1653,6 +2158,8 @@ final class Evaluation {
         }
         for anchor in anchors {
             try tick()
+            reading?.note(anchor)
+            noteEnds(ofEdgesCarriedBy: anchor, types: types)
             for edge in topology.edges(carriedBy: anchor) where types.admitsConnection(edge) && end(edge) {
                 let end = direction == .incoming ? edge.target : edge.source
                 if admits(end, candidates), entry(end) != nil { found.insert(end) }
@@ -1666,7 +2173,7 @@ final class Evaluation {
     /// connection it carries starts or ends as `:start-of(#<id>)` and `:end-of(#<id>)` find them, of
     /// every edge type, in the request's edge view: none for a shape that carries no connection.
     /// Nothing for an answer that binds nothing (`QueryPlan.unbound(by:)` refuses those first).
-    private func bound(_ word: ScopeWord, among candidates: Candidates) throws(QueryError) -> Set<ShapeID> {
+    private func bound(_ word: ScopeWord, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         guard let scope, entry(scope) != nil else { return [] }
         switch word {
         case .scope: return restrict([scope], to: candidates)
@@ -1677,7 +2184,7 @@ final class Evaluation {
 
     /// Shapes that carry an edge whose far end (an end that isn't the carrier) isn't a shape the
     /// query ranges over: gone, kept aside, or on a board the app can't show.
-    private func dangling(_ types: PlanEdgeTypes, among candidates: Candidates) throws(QueryError) -> Set<ShapeID> {
+    private func dangling(_ types: PlanEdgeTypes, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
         func dangles(_ edge: Edge) -> Bool {
             types.admits(edge.type)
                 && ((edge.source != edge.carrier && entry(edge.source) == nil) || (edge.target != edge.carrier && entry(edge.target) == nil))
@@ -1685,6 +2192,7 @@ final class Evaluation {
         var found: Set<ShapeID> = []
         switch candidates {
         case .all:
+            reading?.noteEveryShape()
             for edge in snapshot.topology.edges(ofType: types.filter) {
                 try tick()
                 if !found.contains(edge.carrier), dangles(edge), entry(edge.carrier) != nil { found.insert(edge.carrier) }
@@ -1692,6 +2200,8 @@ final class Evaluation {
         case .only(let ids):
             for id in ids {
                 try tick()
+                reading?.note(id)
+                noteEnds(ofEdgesCarriedBy: id, types: types)
                 if snapshot.topology.edges(carriedBy: id).contains(where: dangles) { found.insert(id) }
             }
         }
@@ -1702,7 +2212,7 @@ final class Evaluation {
 
     /// Rows for the shapes, in the order given: names read first, the shapes', those of the shapes
     /// they're inside and their connections' ends', derived ones together on the main actor.
-    private func rows(_ ids: ArraySlice<ShapeID>, properties wanted: QueryRequest.Properties) async throws(QueryError) -> [QueryRow] {
+    private func rows(_ ids: ArraySlice<ShapeID>, properties wanted: QueryRequest.Properties) throws(EvaluationStop) -> [QueryRow] {
         var runs: [ShapeID: [Edge]] = [:], named: [ShapeID] = []
         for id in ids {
             try tick()
@@ -1716,7 +2226,7 @@ final class Evaluation {
                 }
             }
         }
-        try await readNames(named)
+        try readNames(named)
         var rows: [QueryRow] = []
         rows.reserveCapacity(ids.count)
         for id in ids {
@@ -1741,30 +2251,21 @@ final class Evaluation {
         return rows
     }
 
-    /// What the words the query names say is the matter with each row, asked of the main actor in slices of only
-    /// these rows, and set on each that has any: the words with `problems`, in order of their names.
-    private func listProblems(on rows: inout [QueryRow], words: Set<String>) async throws(QueryError) {
-        let asking = words.sorted().filter { word in
+    /// What the words the query names say is the matter with each row, asked of the main actor for only
+    /// these rows (the evaluation stops for those it has not been told), and set on each that has any:
+    /// the words with `problems`, in order of their names.
+    private func listProblems(on rows: inout [QueryRow], words: Set<String>) throws(EvaluationStop) {
+        let speaking = words.sorted().filter { word in
             if case .pseudoClass(let behavior)? = vocabulary.declaration(forKey: word)?.meaning { behavior.problems != nil } else { false }
         }
-        guard !asking.isEmpty, !rows.isEmpty else { return }
-        var found: [ShapeID: [ShapeProblem]] = [:]
-        var rest = rows.map(\.id)[...]
-        while !rest.isEmpty {
-            try checkCancelled()
-            pause()
-            let asked: (answers: [ShapeID: [ShapeProblem]], done: Int)
-            do throws(QueryError) {
-                asked = try await facts.problems(asking, of: rest)
-            } catch {
-                resume()
-                throw error
-            }
-            resume()
-            for (id, problems) in asked.answers where !problems.isEmpty { found[id] = problems }
-            rest = rest.dropFirst(asked.done)
+        guard !speaking.isEmpty, !rows.isEmpty else { return }
+        let known = problemsTold[speaking] ?? [:]
+        let missing = rows.map(\.id).filter { known[$0] == nil }
+        guard missing.isEmpty else { throw stop(asking: MainAsk(.problems(words: speaking), of: missing)) }
+        for index in rows.indices {
+            let problems = known[rows[index].id] ?? []
+            rows[index].problems = problems.isEmpty ? nil : problems
         }
-        for index in rows.indices { rows[index].problems = found[rows[index].id] }
     }
 
     /// The members the words the query names add to each row, off the main actor, in the order of the words' names: each
@@ -1785,6 +2286,36 @@ final class Evaluation {
                 for (key, value) in word.rowMembers(shape, word.prepared) where word.names.contains(key) && given[key] == nil { given[key] = value }
             }
             if !given.isEmpty { rows[index].members = given }
+        }
+    }
+
+    /// What the shapes of the rows show beyond what they hold, off the main actor but for the names it says shapes by.
+    private func addShown(to rows: inout [QueryRow]) throws(EvaluationStop) {
+        guard let member = vocabulary.shown?.member, snapshot.shownValues != nil, !rows.isEmpty else { return }
+        try readShown(of: rows.map(\.id))
+        for index in rows.indices {
+            guard let more = shownValues[rows[index].id], !more.isEmpty else { continue }
+            rows[index].members = (rows[index].members ?? [:]).merging([member: .object(more)]) { given, _ in given }
+        }
+    }
+
+    /// Reads what each of `ids` shows beyond what it holds (`shownValues`), those not read yet. The shapes it says by name have their
+    /// names read together first.
+    private func readShown<IDs: Sequence>(of ids: IDs) throws(EvaluationStop) where IDs.Element == ShapeID {
+        guard let shown = vocabulary.shown, let prepared = snapshot.shownValues else { return }
+        var naming: [ShapeID] = [], named: [ShapeID] = []
+        for id in ids where shownValues[id] == nil {
+            try tick()
+            guard let entry = entry(id) else { continue }
+            let before = named.count
+            let members = shown.members(entry.record, prepared) { named.append($0); return nil }
+            if named.count == before { shownValues[id] = members } else { naming.append(id) }
+        }
+        guard !naming.isEmpty else { return }
+        try readNames(named)
+        for id in naming {
+            try tick()
+            if let entry = entry(id) { shownValues[id] = shown.members(entry.record, prepared) { name($0) } }
         }
     }
 
@@ -1811,7 +2342,7 @@ final class Evaluation {
     /// edge as emitted, or, when that was forwarded through a stand-in at an end, every copy of it
     /// (a stand-in for several shapes makes several) in file order, by where they start, then where
     /// they end. Nil for a shape that carries none.
-    private func connection(of id: ShapeID) throws(QueryError) -> [Edge]? {
+    private func connection(of id: ShapeID) throws(EvaluationStop) -> [Edge]? {
         let carried = snapshot.topology.edges(carriedBy: id)
         guard let first = carried.first(where: \.isConnection) else { return nil }
         guard case .forwarded = first.origin else { return [first] }

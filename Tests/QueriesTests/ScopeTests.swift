@@ -285,6 +285,13 @@ func unboundRefusal(_ word: String, at offset: Int) -> QueryError {
         expectEqual(refused(gone[0])?.reason, .unknownID)
         expectEqual(refused(gone[0])?.message, "No shape the app can show has that id: it may have been deleted.")
         expectEqual(found(gone[1])?.ids, [id(2)])
+        // And wherever in the batch it stands: after one its text was answered for, which found its names right.
+        for text in [":scope", "chore:not(:scope)"] {
+            let later = try batched([id(2), id(1), id(3), id(1)].map { QueryMatchRequest(text, scope: $0) }, on: relayed)
+            expectEqual(later.map { refused($0)?.reason }, [nil, .unknownID, nil, .unknownID], text)
+            expectEqual(refused(later[1])?.errors.map(\.span), refused(later[3])?.errors.map(\.span), text)
+            expectEqual(refused(later[1])?.message, refused(gone[0])?.message, text)
+        }
     },
     test("a scope no shape has is told with any other name no shape has, in the order the query writes them, as ids and titles are") {
         let h = try wiresHarness()

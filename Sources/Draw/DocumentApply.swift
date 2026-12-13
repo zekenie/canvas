@@ -83,6 +83,10 @@ struct DocumentRun {
     private var warned: Set<String> = []
     /// Each shape of the drawing with the issues its run said of it, for the second look once the answers have come.
     private var drawnIssues: [DocumentAftermath.Drawn] = []
+    /// What the nodes wrote through attributes that write part of a property, to be written again once the edges are drawn.
+    private var attributes: [AttributeWriting] = []
+    /// The nodes' shapes that changed, when they were.
+    private var settledAttributes: Set<ShapeID> = []
     /// The edges whose pill was put where the document says now.
     private var movedPills: Set<Int> = []
 
@@ -350,8 +354,11 @@ struct DocumentRun {
         let kinds = try pillKinds(on: copy)
         let drawnEdges = try drawEdges(on: copy, standIns: kinds)
         placePills(on: copy)
+        let settled = settle(attributes, in: copy, makesRoom: false)
+        settledAttributes = settled.changed
         try audit(on: copy)
         sayIssues(on: copy)
+        sayAttributes(settled.warnings)
         writeRecord(on: copy, edges: drawnEdges)
 
         if !dryRun, !editor.adopt(copy, named: DrawStyle.stepName) {
@@ -731,6 +738,16 @@ struct DocumentRun {
         }
     }
 
+    /// What there is to say of the attributes written again, by key; what a phase said of them mid-way went with its issues.
+    private mutating func sayAttributes(_ found: [DrawWarning]) {
+        let keys = Dictionary(ids.map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        let edges = Dictionary(edgeRows.compactMap { index, row in row.arrow.map { ($0, index) } }, uniquingKeysWith: { first, _ in first })
+        for warning in found {
+            warnings.append((warning.about, DocumentResult.Warning(key: warning.about.flatMap { keys[$0] }, edge: warning.about.flatMap { edges[$0] }, message: keyed(warning.message),
+                                                                   severity: warning.severity.rawValue, attribute: warning.attribute, hint: warning.hint)))
+        }
+    }
+
     /// The drawing's record as the copy leaves it: every node's shape, every edge's arrow and the pill it made, each with what
     /// it is now.
     private func writeRecord(on copy: CanvasEditor, edges: [Int: DrawChange]) {
@@ -763,6 +780,7 @@ struct DocumentRun {
     // MARK: Saying it
 
     private mutating func note(_ result: DrawResult, about: [Subject]) {
+        attributes += result.attributes
         for row in result.changes {
             guard row.line >= 1, row.line <= about.count else { continue }
             switch about[row.line - 1] {
@@ -788,7 +806,7 @@ struct DocumentRun {
             guard !warned.contains(said) else { continue }
             warned.insert(said)
             warnings.append((warning.about, DocumentResult.Warning(key: key, edge: edge, message: message, severity: warning.severity.rawValue,
-                                                                   attribute: warning.attribute)))
+                                                                   attribute: warning.attribute, hint: warning.hint)))
         }
     }
 
@@ -803,7 +821,8 @@ struct DocumentRun {
                 case .edge(let index): edge = index
                 }
             }
-            return DocumentError.Refusal(key: key, edge: edge, reason: problem.reason, message: keyed(problem.message), hint: problem.hint.map(keyed))
+            return DocumentError.Refusal(key: key, edge: edge, reason: problem.reason, message: keyed(problem.message),
+                                         hint: problem.hint.map(keyed), column: problem.column, length: problem.length)
         })
     }
 
@@ -824,7 +843,7 @@ struct DocumentRun {
         for node in document.nodes {
             guard let id = ids[node.key] else { continue }
             let rows = nodeRows[node.key] ?? []
-            let did = made.contains(id) ? "created" : rows.contains(where: { $0.did != .unchanged }) ? "updated" : "unchanged"
+            let did = made.contains(id) ? "created" : settledAttributes.contains(id) || rows.contains(where: { $0.did != .unchanged }) ? "updated" : "unchanged"
             var overrode: [String]?
             if let then = before?.shapes[id.description]?.wrote, let now = current[id], let after = DrawnState.of(id, in: copy.file, registry: registry) {
                 let theirs = now.changes(from: then), ours = Set(after.changes(from: now))
@@ -838,7 +857,7 @@ struct DocumentRun {
             guard let row = edges[edge.index] else { return nil }
             let did = switch row.did {
             case .connected, .created: "created"
-            case .unchanged: movedPills.contains(edge.index) ? "updated" : "unchanged"
+            case .unchanged: movedPills.contains(edge.index) || row.arrow.map(settledAttributes.contains) == true ? "updated" : "unchanged"
             default: "updated"
             }
             let fresh = row.did == .connected
@@ -850,10 +869,11 @@ struct DocumentRun {
         let board = top.owner.flatMap { copy.file.record($0) }.flatMap { registry.drawNaming?.name($0, registry) }
         var result = DocumentResult(drawing: name, dryRun: dryRun ? true : nil, on: DrawBoardSaid(board: top.description, title: board),
                                     nodes: nodes, edges: edgeVerdicts, deleted: deleted, warnings: warnings.map(\.said))
-        // A check's answers that come after the drawing is in the file are said then (`laterIssues`).
-        if !dryRun, registry.drawCheck != nil, !drawnIssues.isEmpty {
-            let ids = ids
-            result.aftermath = DocumentAftermath(drawn: drawnIssues, keyed: { Self.keyed($0, ids: ids) })
+        // What the file answers once the drawing is in it is said then (`laterIssues`); nothing comes after a dry run, whose copy
+        // answers here and now.
+        if !drawnIssues.isEmpty, registry.drawCheck != nil || registry.drawLateReporting != nil {
+            let ids = ids, after = DocumentAftermath(drawn: drawnIssues, keyed: { Self.keyed($0, ids: ids) })
+            if dryRun { result.warnings += after.late(in: copy) } else { result.aftermath = after }
         }
         return result
     }

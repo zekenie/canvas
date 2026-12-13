@@ -114,6 +114,12 @@ import Types
         _ = none.addType(#"{"type": "object", "properties": {"ok": {"type": "string"}}}"#)
         expectEqual(try require(none.fileFields).text(for: "anything"), "", "none titled")
     },
+    test("what --ask is told says which fields are worked out: after the kind, for a field a formula fills, whatever it holds") {
+        let editor = try typeEditor()
+        _ = editor.addType(#"{"type": "object", "properties": {"total": {"type": "number"}, "average": {"type": "number", "x-canvas-formula": "avg(orders.total)"}, "late": {"type": "boolean", "x-canvas-formula": "due < today"}, "due": {"type": "string", "format": "date"}}}"#,
+                           title: "Customer")
+        expectEqual(try require(editor.fileFields).text(for: ""), "Customer: total (number), average (number, worked out), late (yes/no, worked out), due (date)")
+    },
     test("a type's fields past 60 end in how many more, and a group's members past twelve; choices past eight") {
         let editor = try typeEditor()
         editor.addFieldTypes([FieldFixtures.wide(70)])

@@ -83,13 +83,18 @@ public struct DocumentError: Error, Equatable, CustomStringConvertible {
         public let reason: String
         public let message: String
         public let hint: String?
+        /// Where in a text the node writes it is (a formula), in characters from 1, and how many it is about.
+        public let column: Int?
+        public let length: Int?
 
-        public init(key: String? = nil, edge: Int? = nil, reason: String, message: String, hint: String? = nil) {
+        public init(key: String? = nil, edge: Int? = nil, reason: String, message: String, hint: String? = nil, column: Int? = nil, length: Int? = nil) {
             self.key = key
             self.edge = edge
             self.reason = reason
             self.message = message
             self.hint = hint
+            self.column = column
+            self.length = length
         }
     }
 
@@ -148,6 +153,7 @@ public struct DocumentResult: Encodable, Sendable {
         let message: String
         let severity: String
         let attribute: String?
+        var hint: String?
     }
 
     let drawing: String
@@ -157,8 +163,8 @@ public struct DocumentResult: Encodable, Sendable {
     let edges: [EdgeVerdict]
     let deleted: [Deleted]
     var warnings: [Warning]
-    /// What a second look at the drawing's shapes' issues needs, once the answers a commit starts have come
-    /// (`laterIssues`): never said, and none on a dry run.
+    /// What a second look at the drawing's shapes needs, once the answers a commit starts have come (`laterIssues`): never
+    /// said, and none on a dry run.
     var aftermath: DocumentAftermath?
 
     enum CodingKeys: String, CodingKey { case drawing, dryRun, on, nodes, edges, deleted, warnings }

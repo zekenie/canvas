@@ -155,26 +155,12 @@ extension ArrowDefinition: ShapeDefinition {
     /// The body and its heads; with a label, the body less the label's cut, and the cut's outline
     /// (tldraw's indicator).
     func indicatorPath(of shape: ShapeRecord<Arrow>, in context: ShapeContext) -> CGPath {
+        let line = linePath(of: shape, in: context)
         // A bundle's member is outlined by its lead's outline.
-        if context.geometry(of: shape.id)?.isHidden == true { return CGMutablePath() }
-        let detail = context.geometry(of: shape.id)?.arrowDetail
-        // A level arrow's, or one with a look's, as it is kept: its marks are outlined too (as tldraw's indicator holds its heads).
-        let geometry = detail?.drawing == nil ? arrowGeometry(of: shape, in: context) : nil
-        let body = detail?.drawing?.body ?? geometry?.bodyPath ?? CGMutablePath()
+        guard context.geometry(of: shape.id)?.isHidden != true, let label = labelFrame(of: shape, in: context) else { return line }
         let path = CGMutablePath()
-        if let label = labelFrame(of: shape, in: context) {
-            let cut = ArrowLabels.cut(label)
-            path.addPath(body.lineSubtracting(cut))
-            path.addPath(cut)
-        } else {
-            path.addPath(body)
-        }
-        if let drawing = detail?.drawing {
-            path.addPath(drawing.heads)
-            path.addPath(drawing.marks)
-        } else if let geometry {
-            path.addPath(geometry.arrowheadsPath(strokeWidth: ArrowStyle.strokeWidth))
-        }
+        path.addPath(line)
+        path.addPath(ArrowLabels.cut(label))
         return path
     }
 }
@@ -191,6 +177,26 @@ extension ArrowDefinition: StrokedShape {
     /// tinted outline of an arrow covers (`Outlines.tinted`), so the line doesn't show along its middle.
     func lineWidth(of shape: ShapeRecord<Arrow>, in context: ShapeContext) -> CGFloat {
         context.geometry(of: shape.id)?.arrowDetail?.width ?? ArrowStyle.strokeWidth
+    }
+
+    /// The body and its heads, less the label's cut: what is lit of an arrow that is followed, with nothing round its words. A
+    /// bundle's member has none: its lead's is the bundle's.
+    func linePath(of shape: ShapeRecord<Arrow>, in context: ShapeContext) -> CGPath {
+        let drawn = context.geometry(of: shape.id), path = CGMutablePath()
+        if drawn?.isHidden == true { return path }
+        let label = labelFrame(of: shape, in: context)
+        func add(_ body: CGPath) { path.addPath(label.map { body.lineSubtracting(ArrowLabels.cut($0)) } ?? body) }
+        // A level arrow's, or one with a look's, as it is kept: its marks are outlined too (as tldraw's indicator holds its heads).
+        if let drawing = drawn?.arrowDetail?.drawing {
+            add(drawing.body)
+            path.addPath(drawing.heads)
+            path.addPath(drawing.marks)
+        } else {
+            let geometry = arrowGeometry(of: shape, in: context)
+            add(geometry.bodyPath)
+            path.addPath(geometry.arrowheadsPath(strokeWidth: ArrowStyle.strokeWidth))
+        }
+        return path
     }
 }
 

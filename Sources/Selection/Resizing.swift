@@ -77,6 +77,9 @@ public enum ResizeHandle: CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// Whether it is the middle of a side, not a corner.
+    var isSide: Bool { x == 0 || y == 0 }
+
     /// What VoiceOver calls it, as a part of its shape (⌥Tab).
     var title: String {
         switch self {
@@ -109,7 +112,7 @@ public enum ResizeHandle: CaseIterable, Hashable, Sendable {
     @MainActor
     static func side(of box: CGRect, at point: CGPoint, outline: CGFloat, axes: SizeAxes = .both) -> ResizeHandle? {
         let reach = SelectionStyle.resizeSideReach
-        return shown(on: box, axes: axes).filter { $0.x == 0 || $0.y == 0 }.compactMap { side -> (side: ResizeHandle, off: CGFloat)? in
+        return shown(on: box, axes: axes).filter(\.isSide).compactMap { side -> (side: ResizeHandle, off: CGFloat)? in
             let edge = side.point(on: box)
             // How far out past the side the point is (inside, below zero), and whether it's between the side's ends.
             let out = side.x != 0 ? (point.x - edge.x) * side.x : (point.y - edge.y) * side.y

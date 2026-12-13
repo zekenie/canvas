@@ -38,10 +38,13 @@ extension TypePanelWindow {
         return select(instanceRecord("", of: types))
     }
 
-    /// The boxes of words in the panel, top to bottom: no field editors, no JSON, and not the one editor a
-    /// field's form keeps (`FieldFormView`'s: `fieldPanelFormTests` hold that).
+    /// The boxes of words in the panel, top to bottom: no field editors, no JSON, not the one editor a
+    /// field's form keeps (`FieldFormView`'s: `fieldPanelFormTests` hold that), nor a formula's box, a name's, and the line that adds a value
+    /// (`formulaPanelTests` hold those).
     var boxes: [NSTextView] {
-        hosting.descendants(NSTextView.self).filter { !$0.isFieldEditor && $0.font?.isFixedPitch == false && !isInForm($0) }
+        hosting.descendants(NSTextView.self).filter {
+            !$0.isFieldEditor && $0.font?.isFixedPitch == false && !isInForm($0) && !$0.className.contains("FieldsTextView") && $0.accessibilityLabel() != FieldWords.addValue
+        }
             .sorted { frame(of: $0).minY < frame(of: $1).minY }
     }
     private func isInForm(_ view: NSView) -> Bool {
@@ -85,7 +88,7 @@ extension TypePanelWindow {
         expectEqual(try sectionIDs(editor, FieldFixtures.employeeID), ["types"], "also when it is itself one of another type: no fields")
         editor.fieldWriter?.set("x", at: FieldPath(field: "nickname"), of: loose)
         expectEqual(try sectionIDs(editor, loose), ["fields"], "a value and no types")
-        editor.fieldWriter?.removeUnnamed("nickname", of: loose)
+        editor.fieldWriter?.remove(at: FieldPath(field: "nickname"), of: loose)
         expectEqual(try sectionIDs(editor, loose), [])
         // Fields come and go with the type's.
         let thing = try require(editor.typesOf(none).first)
@@ -107,7 +110,6 @@ extension TypePanelWindow {
                 switch row {
                 case .plain(let field, let kinds, _): "\(field.field.name): \(kinds.map(label).joined(separator: "/"))"
                 case .form(let field, _): "\(field.field.name): form"
-                case .unnamed(let key, _): "unnamed \(key)"
                 }
             }
         }
@@ -117,8 +119,8 @@ extension TypePanelWindow {
         expectEqual(try kinds([FieldFixtures.kindsBID]), ["customer: Text", "guests: form", "lineItems: form", "rooms: form", "size: Number/Text",
                                                           "labels: form", "anything: form", "payment: form", "count: Number"])
         expectEqual(try kinds([FieldFixtures.personID], values: ["zeta": "z", "alpha": 1, "email": "a@b.c"]),
-                    ["name: Text", "email: Text", "unnamed alpha", "unnamed zeta"], "in key order, after the fields")
-        expectEqual(try kinds([ShapeID()], values: ["email": "a@b.c"]), ["unnamed email"], "a type that is gone names no field")
+                    ["name: Text", "email: Text", "alpha: Number", "zeta: Text"], "its own after the fields, in key order, each as what it is")
+        expectEqual(try kinds([ShapeID()], values: ["email": "a@b.c"]), ["email: Text"], "a type that is gone names no field")
     },
     test("a text field is a half-height box, a number and a date one line; a checkbox; a menu with None last") {
         let panel = try TypePanelWindow()
@@ -219,7 +221,7 @@ extension TypePanelWindow {
         panel.window.spin { box.state == .on }
         expectEqual(panel.editor.undoHistory.undoName, "Change Done")
     },
-    test("values no field names: dimmed after the fields, a minus takes each out as Remove Nickname; one inside a group is not listed") {
+    test("a shape's own values come after the fields, not dimmed, a minus takes each out as Remove Nickname; one inside a group is not listed") {
         let panel = try TypePanelWindow()
         let id = panel.instance(of: [FieldFixtures.orderID])
         let writer = try require(panel.editor.fieldWriter)
@@ -229,7 +231,8 @@ extension TypePanelWindow {
         let book = try require(panel.editor.fieldBook)
         let rows = FieldsPanelModel.rows(of: try require(panel.editor.document[id]), book: book)
         expectEqual(rows.count, 8, "seven fields and the one value")
-        if case .unnamed(let key, _)? = rows.last { expectEqual(key, "nickname") } else { expect(false, "last is the unnamed value") }
+        expectEqual(rows.last?.field.field.name, "nickname")
+        expectEqual(rows.last?.field.isOwn, true)
         try require(panel.minuses.last).performClick(nil)
         panel.window.spin { values(panel.editor, id)?["nickname"] == nil }
         expectEqual(panel.editor.undoHistory.undoName, "Remove Nickname")

@@ -185,6 +185,9 @@ public struct HintPremise: Sendable, Equatable {
         /// is the query that asks for what the word was meant for, through the word that finds a type's shapes. The
         /// premise's `hint` is nil: the caller writes it, since only it knows the word.
         case titledArgument(word: String, anchors: [String], title: String)
+        /// The object attribute `attribute`, which a plugin owns the members of, has one called `member`: some shape of the file has a
+        /// value so called, so a bare name that no kind has is meant as that member.
+        case hasMember(attribute: String, member: String)
     }
 
     public var claim: Claim

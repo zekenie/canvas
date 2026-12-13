@@ -82,12 +82,4 @@ private let order = FieldValues([
         expect(order.setting(nil, at: FieldPath()).isEmpty)
         expectEqual(order.setting("text", at: FieldPath()), order)
     },
-    test("the members no field names, in key order") {
-        let editor = try fieldEditor()
-        let resolved = try require(editor.fieldBook).fields(types: [FieldFixtures.personID])
-        let values = FieldValues(["name": "Ann", "zeta": 1, "alpha": "x", "email": "a@b.c"])
-        expectEqual(values.keys(unnamedBy: resolved), ["alpha", "zeta"])
-        expectEqual(FieldValues().keys(unnamedBy: resolved), [])
-        expectEqual(values.keys(unnamedBy: Resolved()), ["alpha", "email", "name", "zeta"])
-    },
 ])

@@ -191,7 +191,8 @@ final class PortState {
 
     /// A shape's dots that show, of those on `sides` (all, if nil): those no shape painted above it
     /// that the select tool would press covers at its center (an arrow leaving it there, a neighbor
-    /// on top), so what shows is what a press there presses. A shape lying on a bigger one shows its
+    /// on top), and that cover no value drawn there (a part of a chip: the dot of a color a formula
+    /// gave), so what shows is what a press there presses. A shape lying on a bigger one shows its
     /// dots over it. Each dot looks only at what's between the middle of its side and its center,
     /// where the shape itself is sure to be found, so it costs what's near the dot.
     func liveDots(of id: ShapeID, part: PartID? = nil, on wanted: Set<PortDot>? = nil) -> [PlacedDot] {
@@ -200,8 +201,9 @@ final class PortState {
             guard wanted?.contains(dot.dot) ?? true else { return false }
             let near = CGRect(enclosing: [dot.edge, dot.center]).insetBy(dx: -1, dy: -1)
             let order = editor.paintOrder(in: near)                   // back to front
-            guard let position = order.firstIndex(where: { $0.id == id }) else { return true }
-            return !order[(position + 1)...].contains { shapes.hitTest(dot.center, shape: $0.id) && editor.isSelectable($0.id) }
+            if let position = order.firstIndex(where: { $0.id == id }),
+               order[(position + 1)...].contains(where: { shapes.hitTest(dot.center, shape: $0.id) && editor.isSelectable($0.id) }) { return false }
+            return editor.drawnPart(at: dot.center) == nil
         }
     }
 
@@ -210,7 +212,8 @@ final class PortState {
     /// or any shape with a dot there (a dot the pointer comes to straight from empty canvas shows its
     /// shape's, as data-canvas's halo does); but where the point is on a container (the core's: a
     /// frame's edge, or its tab), only on the dot's disc (`PortStyle.litRadius`), so the edge moves
-    /// and resizes its frame right up to its own dots and those of what it holds. Asked as the
+    /// and resizes its frame right up to its own dots and those of what it holds, and the same where
+    /// it is on a value drawn for a shape (`drawnPart(at:)`), which is rested on and opened. Asked as the
     /// pointer moves, it also settles whose dots show: the dot's shape, or the shape of the nearest
     /// within reach that a press there doesn't take (the dots stay as the pointer crosses an edge to
     /// one); else none while a handle is under the pointer (it takes the hover); else the shape under
@@ -252,7 +255,9 @@ final class PortState {
         // Whether a dot shows is worked out only for the few this near.
         let nearest = near.first { !liveDots(of: $0.dot.shape, part: $0.dot.part, on: [$0.dot]).isEmpty }
         let onContainer = under.flatMap { editor.document[$0] }.map(editor.registry.isContainer) ?? false
-        let hit = nearest.flatMap { $0.distance <= (onContainer ? PortStyle.litRadius : PortStyle.hitRadius) ? $0.dot : nil }
+        let hit = nearest.flatMap { near in
+            near.distance <= PortStyle.litRadius || (!onContainer && editor.drawnPart(at: world) == nil) ? near.dot : nil
+        }
         if hit == nil, let handle = editor.handle(atViewPoint: point), !(handle.base is ResizeHandle) {
             // A kind's own handle takes the hover, as the select tool has it: no shape is hovered, so
             // none shows its dots. A resize handle leaves them be: its sides run their whole length,

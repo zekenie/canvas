@@ -72,9 +72,9 @@ enum Budget {
     static let frame = 16.0
     /// Undoing or redoing a tenth of the board's deletion, the step alone: every service hears the thousand shapes come back
     /// or go. At 10,000 shapes on main 14.6 to 14.9 ms undone and 9.1 to 9.2 redone, with the engineering kit's services hearing
-    /// it too 16.9 to 17.8 and 10.7 to 11.0 (release, 2026-11-09, run back to back, load 3 to 12): a few milliseconds no one
-    /// undoing a thousand shapes feels, so the budget moved from a frame's (16) to this.
-    static let undoTenthDeletion = 20.0
+    /// it too 16.9 to 17.8 and 10.7 to 11.0 (release, 2026-11-09, run back to back, load 3 to 12), and formulas' engine some 3 ms
+    /// more: a few milliseconds no one undoing a thousand shapes feels, so the budget moved from a frame's (16) to this.
+    static let undoTenthDeletion = 24.0
     /// Reading the table of contents' rows after a commit that changed a shape or two.
     static let contentsRows = 1.0
     /// Validation's first read of 10,000 shapes' issues, each shape checked against its kind's
@@ -92,8 +92,9 @@ enum Budget {
     /// Also undoing or redoing the deletion of a shape whose boards hold 10,000, with the frame after
     /// it. 120, from 100 when Constraints landed (a few ms a benchmark don't matter: the owner's rule): undoing the deletion of a
     /// subboard holding 10,001 shapes took 98 ms before it and 108 with it, the deletion of 10,000 shapes 106 and 115 (a
-    /// quiet machine, interleaved runs of the two).
-    static let undoEveryShape = 120.0
+    /// quiet machine, interleaved runs of the two). 160 since formulas, whose engine hears of every shape that comes back: the
+    /// deletion of 10,000 shapes 118 ms before them and 143 with them, a subboard's 139 (a quiet machine, a run of each).
+    static let undoEveryShape = 160.0
     /// Topology's index of the file's edges (who mentions whom among them, and what arrows join) and
     /// Mentions' catalog (what the `@` picker searches, the whole file's), built as a file opens:
     /// part of opening it. The budget Mentions' own index of who mentions whom had.

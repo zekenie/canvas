@@ -173,7 +173,7 @@ import Titles
                                                                 ingestSkill().path, #"module:back\slash"#], timeout: 60)
         expectEqual(mentioned.output, #"@[module:[locale\]] @[module:back\\slash]"# + "\n", mentioned.error)
         let app = nodes.first { $0["key"] == "module:app" }?["props"]?["description"]?.stringValue ?? ""
-        expect(app.hasSuffix(#"About \@[nothing] here."# + "\n\n1 files, 10 lines"), "its purpose (a @[ in it written as text) and its size: \(app)")
+        expect(app.hasSuffix(#"About \@[nothing] here."#) && !app.contains(" lines"), "its purpose (a @[ in it written as text) and no size, which its card's formulas say: \(app)")
         expect(graph["text"] == nil, "and the document has no text of its own: no board has a note of what it is")
 
         // a module big enough for its folders to have boards, two of them the same but for their case: the document passes check
@@ -637,10 +637,14 @@ import Titles
             let graph = try json(folder.appendingPathComponent("graph.json"))
             return (graph["nodes"]?.arrayValue ?? []).first { $0["props"]?["title"] == .string(title) }?["props"]?["text"]?.stringValue
         }
+        @MainActor func noteLines(_ folder: URL, _ title: String) throws -> Double? {
+            let graph = try json(folder.appendingPathComponent("graph.json"))
+            return (graph["nodes"]?.arrayValue ?? []).first { $0["props"]?["title"] == .string(title) }?["props"]?["fieldValues"]?["lines"]?.numberValue
+        }
 
         let one = try draw(first)
         expect(one.process.output.contains("checking out \(first.prefix(12))") && one.process.output.contains("ingest: type-checked 3 of 3 modules"), "everything, the first time: \(one.process.output)")
-        let oneFiles = try drawing(one.run), oneKit = try noteText(one.run, "Kit.swift"), oneIDs = drawn(board, "pkg")
+        let oneFiles = try drawing(one.run), oneIDs = drawn(board, "pkg")
         expect(!oneIDs.isEmpty, "drawn as pkg, the repository's name: \(board.editor.file[DrawingsProperty.self].drawings.keys.sorted())")
         let digestOne = try String(contentsOf: one.run.appendingPathComponent("graph.json"), encoding: .utf8)
 
@@ -654,7 +658,8 @@ import Titles
         let kitID = try require(drawn(board, "pkg")["file:Sources/Kit/Kit.swift"], "Kit.swift is drawn")
         expectEqual(kitID, oneIDs["file:Sources/Kit/Kit.swift"], "the same note")
         expectEqual(board.editor.file.record(kitID)?.propertiesJSON?["text"]?.stringValue, twoKit, "and it says what the second commit says")
-        expect(twoKit != oneKit, "Kit.swift is longer in the second commit: \(oneKit ?? "") / \(twoKit ?? "")")
+        let (oneLines, twoLines) = (try noteLines(one.run, "Kit.swift") ?? 0, try noteLines(two.run, "Kit.swift") ?? 0)
+        expect(twoLines > oneLines, "Kit.swift is longer in the second commit, which its note says as a value: \(oneLines) / \(twoLines)")
         let twoFiles = try drawing(two.run)
         expect(twoFiles != oneFiles, "the graph differs between commits")
 

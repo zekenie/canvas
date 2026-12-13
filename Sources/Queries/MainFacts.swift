@@ -1,5 +1,6 @@
 import Canvas
 import QueryLanguage
+import Topology
 
 /// What only the main actor can say about shapes, for one query: a derived name (the names point's
 /// `derived`) and a word's verdict (its `onMain`), asked by the evaluation in slices, each a main-actor
@@ -33,8 +34,8 @@ final class MainFacts {
     /// `editor.revision` as the query took up the file.
     private let revision: Int
     private let derived: (@MainActor (AnyShapeRecord, Registry) -> String?)?
-    private let verdicts: [String: Verdict]
-    private let problemers: [String: Problemer]
+    private var verdicts: [String: Verdict]
+    private var problemers: [String: Problemer]
     /// The boards' contexts the query's slices made (`QueryMainContext.shapes(on:)`).
     private let kept = KeptContexts()
 
@@ -44,6 +45,8 @@ final class MainFacts {
     private(set) var total: UInt64 = 0
     private(set) var longest: UInt64 = 0
     private(set) var costliest: UInt64 = 0
+    /// What prepares the words a reader is asked about after it took up the file, a word with a text (`prepare(_:)`).
+    var preparer: WordPreparer?
     /// Told when a slice has been answered (the main actor, so the query is alive).
     var onSlice: (@MainActor () -> Void)?
     /// How many derived names and verdicts were asked.
@@ -59,6 +62,22 @@ final class MainFacts {
         self.derived = derived
         self.verdicts = verdicts
         self.problemers = problemers
+    }
+
+    /// The prepared values of the words with these keys (`QueryReader`: a word that takes a text is prepared when a plan that
+    /// has it is asked), as the app has the file now, and the facts each took: its verdicts and problems are kept to be asked.
+    func prepare(_ keys: Set<String>) throws(QueryError) -> PreparedWords {
+        guard let preparer else { return PreparedWords(values: [:], facts: [:]) }
+        guard let editor else { throw .boardClosed }
+        var values: [String: any Sendable] = [:], facts: [String: [ObjectIdentifier: Int?]] = [:]
+        for key in keys.sorted() {
+            guard let word = preparer.prepare(key, editor: editor) else { continue }
+            values[key] = word.value
+            facts[key] = word.facts
+            if let verdict = word.verdict { verdicts[key] = verdict }
+            if let problemer = word.problemer { problemers[key] = problemer }
+        }
+        return PreparedWords(values: values, facts: facts)
     }
 
     /// The derived names of as many of `ids` as a slice holds, from the first: each folded, nil for
@@ -144,5 +163,57 @@ final class MainFacts {
         longest = max(longest, spent)
         onSlice?()
         return (answers, done)
+    }
+}
+
+/// What the main actor prepared of words: each one's value, and the facts it took, with their revisions.
+struct PreparedWords: Sendable {
+    let values: [String: any Sendable]
+    let facts: [String: [ObjectIdentifier: Int?]]
+}
+
+/// A word prepared on the main actor.
+struct PreparedWord {
+    let value: any Sendable
+    let verdict: MainFacts.Verdict?
+    let problemer: MainFacts.Problemer?
+    let facts: [ObjectIdentifier: Int?]
+}
+
+/// Prepares words (and text formats) of the vocabulary over a file as it was taken up: what `capture` does for the words a
+/// query uses, for one at a time as a reader is asked.
+@MainActor
+struct WordPreparer {
+    let vocabulary: QueryVocabulary
+    let graph: TopologySnapshot
+    /// Told of the facts each takes, whenever it is prepared.
+    var noted: QueryFactsRead?
+
+    /// The word a plan keeps under `key`, prepared; nil for a key that is no word that takes up the file.
+    func prepare(_ key: String, editor: CanvasEditor) -> PreparedWord? {
+        let read = QueryFactsRead()
+        defer { noted?.add(read) }
+        let preparation = QueryPreparation(editor: editor, file: QueryFilePreparation(snapshot: graph, registry: editor.registry, editor: editor, read: read))
+        switch vocabulary.declaration(forKey: key)?.meaning {
+        case .pseudoClass(let behavior)?:
+            let value = behavior.prepare(preparation, WordKey.text(of: key))
+            return PreparedWord(value: value,
+                                verdict: behavior.onMain.map { MainFacts.Verdict(ask: $0, prepared: value) },
+                                problemer: behavior.problems.map { MainFacts.Problemer(ask: $0, prepared: value) },
+                                facts: read.taken.mapValues(\.revision))
+        case .fileRelation(let relation)?:
+            return PreparedWord(value: relation.prepare(preparation.file), verdict: nil, problemer: nil, facts: read.taken.mapValues(\.revision))
+        case .relation?, nil:
+            return nil
+        }
+    }
+
+    /// The text format of a media type, prepared.
+    func prepare(format mediaType: String, editor: CanvasEditor) -> (value: any Sendable, facts: [ObjectIdentifier: Int?])? {
+        guard let format = vocabulary.textFormats[mediaType] else { return nil }
+        let read = QueryFactsRead()
+        defer { noted?.add(read) }
+        let preparation = QueryPreparation(editor: editor, file: QueryFilePreparation(snapshot: graph, registry: editor.registry, editor: editor, read: read))
+        return (format.prepare(preparation), read.taken.mapValues(\.revision))
     }
 }

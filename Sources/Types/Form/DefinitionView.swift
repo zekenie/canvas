@@ -19,7 +19,9 @@ extension TypesStyle {
     static let definitionKindWidth: CGFloat = 92
     static let definitionIndent: CGFloat = 16
     /// The empty line that adds a field.
-    static let addFieldWords = "add field"
+    static let addFieldWords = FieldWords.addField
+    /// What the list of what a field can be calls it that is worked out.
+    static let formulaChoice = "Formula"
     /// The undo steps the card names itself.
     public static let nameRow = "Name Row"
     /// The hairline's line, and the room between a check's box and its words.
@@ -59,6 +61,8 @@ public final class DefinitionView: NSView {
     public internal(set) var highlight = 0
     /// The field just added by `add field`: picking its kind goes on to the next line.
     var fresh: String?
+    /// The field whose formula is being begun: its line is there before it says anything.
+    var beginning: String?
     /// The stop a key brought the keyboard in at from outside the card (Tab in the pill's name, at its first line past the name): ⇧Tab there goes
     /// back out as the key came in (P4's exact way back). Any other move of the keyboard forgets it.
     public internal(set) var entry: DefinitionStop?
@@ -115,15 +119,15 @@ public final class DefinitionView: NSView {
     // MARK: What is shown
 
     /// The stops, in the order Tab goes.
-    public var stops: [DefinitionStop] { model.lines(listing: listing).flatMap { $0.stops(in: model) } }
+    public var stops: [DefinitionStop] { model.lines(listing: listing, beginning: beginning).flatMap { $0.stops(in: model) } }
 
     /// The title as the card holds it, and the fields, as written.
     public var title: String { model.title }
     public var fields: [DefinedField] { model.fields }
     /// The end lines, from ends first.
     public var ends: [DefinitionEnd] { model.ends }
-    /// The kinds listed under a field's line, while one is.
-    public var listedKinds: [DefinedKind] { listing == nil ? [] : DefinedKind.allCases }
+    /// What a field can be, as listed under its line, while a list is.
+    public var listedChoices: [DefinitionChoice] { listing == nil ? [] : DefinitionChoice.all }
 
     var font: NSFont { TypesStyle.formCardFont }
     var titleFont: NSFont { NSFont.systemFont(ofSize: 13, weight: .semibold) }
@@ -141,7 +145,7 @@ public final class DefinitionView: NSView {
     }
 
     func relayout() {
-        lines = model.lines(listing: listing)
+        lines = model.lines(listing: listing, beginning: beginning)
         chipColumn = model.ends.map { chipWidth($0.type) }.max() ?? 0
         var y = TypesStyle.formPadY
         placed = lines.map { line in
@@ -196,6 +200,9 @@ public final class DefinitionView: NSView {
                 return CGRect(x: pad, y: row.minY, width: width - 2 * pad - TypesStyle.definitionKindWidth - TypesStyle.formGap, height: row.height)
             case .fieldKind:
                 return CGRect(x: width - pad - TypesStyle.definitionKindWidth, y: row.minY, width: TypesStyle.definitionKindWidth, height: row.height)
+            case .fieldFormula:
+                let x = pad + equalsWidth
+                return CGRect(x: x, y: row.minY, width: width - pad - x, height: row.height)
             case .option, .newOption:
                 let x = pad + TypesStyle.definitionIndent
                 return CGRect(x: x, y: row.minY, width: width - pad - x, height: row.height)
@@ -220,7 +227,10 @@ public final class DefinitionView: NSView {
         return CGRect(x: onlyOneRect(row).minX - TypesStyle.formGap - w, y: row.minY, width: w, height: row.height)
     }
 
-    /// The list of kinds, as one box at the right of the field's line.
+    /// The width of a formula's `=` and the space after it.
+    var equalsWidth: CGFloat { FormMarks.equalsWidth(in: font) }
+
+    /// The list of what a field can be, as one box at the right of the field's line.
     public func listRect(at kind: Int, of field: Int) -> CGRect? {
         guard let row = rect(of: .kindChoice(field, kind)) else { return nil }
         let w: CGFloat = 112
@@ -238,6 +248,7 @@ public final class DefinitionView: NSView {
         model = new
         if let listing, !model.fields.contains(where: { $0.key == listing }) { self.listing = nil }
         if let fresh, !model.fields.contains(where: { $0.key == fresh }) { self.fresh = nil }
+        if let beginning, !model.fields.contains(where: { $0.key == beginning }) || model.formulas[beginning] != nil { self.beginning = nil }
         if let focus, !stops.contains(focus) { self.focus = nil }
         let before = height
         relayout()
@@ -250,7 +261,7 @@ public final class DefinitionView: NSView {
         if height != before { onResize?() }
     }
 
-    private var height: CGFloat { frame.height }
+    var height: CGFloat { frame.height }
 
     /// Where the keyboard goes when its stop has gone.
     func fallbackStop() -> DefinitionStop? { stops.contains(.addField) ? .addField : stops.first }
@@ -305,7 +316,11 @@ public final class DefinitionView: NSView {
             cellEditor.insertionPointColor = TypesStyle.formValueInk
             cellEditor.typingAttributes = [.font: face, .foregroundColor: TypesStyle.formValueInk]
             cellEditor.string = text
-            cellEditor.setSelectedRange(NSRange(location: 0, length: (text as NSString).length))
+            // A value's caret selects it whole; a formula's is at its end.
+            var isFormula = false
+            if case .fieldFormula = stop { isFormula = true }
+            let length = (text as NSString).length
+            cellEditor.setSelectedRange(NSRange(location: isFormula ? length : 0, length: isFormula ? 0 : length))
             cellEditor.frame = NSRect(origin: .zero, size: rect.size)
             cellClip.isHidden = false
             isLoadingEditor = false
@@ -344,7 +359,7 @@ public final class DefinitionView: NSView {
     func openList(for key: String) {
         guard !isReadOnly, let field = model.fields.first(where: { $0.key == key }), field.kind != nil else { return }
         listing = key
-        highlight = field.kind.flatMap { DefinedKind.allCases.firstIndex(of: $0) } ?? 0
+        highlight = field.kind.flatMap { DefinitionChoice.all.firstIndex(of: .kind($0)) } ?? 0
         let before = height
         relayout()
         if height != before { onResize?() }

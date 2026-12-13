@@ -10,12 +10,12 @@ import Topology
 // their own): what a shape is called (DrawNames, Titles'), what an edge is (DrawEdges,
 // Connections'), what tells two edges of one pair apart (DrawEdgeIdentities, one for each property,
 // Types' `is`), what's wrong with a shape drawn and which other shapes a run's writes reach (DrawChecks,
-// Validation's), how text of a
-// media type is written (DrawTextFormats, one for each media type, Mentions' for mention text),
-// how a value a script writes joins what a shape holds (DrawValueWriters, one for each property),
-// what a shape with no title is called for the pill that stands for it (DrawLabels, Mentions'), what
-// each row of a run reports (DrawReports, Types'), how shapes are grouped (DrawGroups, Grouping's) and which connections a
-// measure says are one line through a shape (DrawLines, Types').
+// Validation's), how text of a media type is written (DrawTextFormats, one for each media type, Mentions' for mention text),
+// how a value a script writes joins what a shape holds (DrawValueWriters, one for each property), the attributes that write part of
+// a property (DrawAttributes, DrawAttributes.swift) and the order of members a script says (DrawOrders, there too), what a row says
+// once the file has answered (DrawLateReports, DrawLateReports.swift), what a shape with no title is called for the pill that
+// stands for it (DrawLabels, Mentions'), what each row of a run reports (DrawReports, Types'), how shapes are grouped (DrawGroups,
+// Grouping's) and which connections a measure says are one line through a shape (DrawLines, Types').
 // Without one, `draw` does without: no titles (a titled statement is `no_names`), no edges
 // (`no_edges`), no groups (`group` and `ungroup` are `no_groups`), only the schemas' bounds checked,
 // text kept as written, a value replacing what the shape holds, and no line through a shape in a measure.
@@ -267,16 +267,19 @@ public struct DrawIssue: Hashable, Sendable {
     public var level: Level
     /// The property it's about (`title`), if it's about one.
     public var field: String?
+    /// What was meant, or what to do (`did you mean orders?`), where there is something to offer.
+    public var hint: String?
 
-    public init(_ message: String, level: Level, field: String? = nil) {
+    public init(_ message: String, level: Level, field: String? = nil, hint: String? = nil) {
         self.message = message
         self.level = level
         self.field = field
+        self.hint = hint
     }
 
     /// A warning, or (`isError`) an error.
-    public init(_ message: String, isError: Bool = false, field: String? = nil) {
-        self.init(message, level: isError ? .error : .warning, field: field)
+    public init(_ message: String, isError: Bool = false, field: String? = nil, hint: String? = nil) {
+        self.init(message, level: isError ? .error : .warning, field: field, hint: hint)
     }
 
     public var isError: Bool { level == .error }
@@ -468,20 +471,24 @@ extension DrawReports: KeyedExtensionPoint {
     /// none the row's own (`line`, `did`, `kind`, `problems`), none an attribute an edge's row carries
     /// (`DrawEdges`), so a clash is a registry error and not a value lost.
     public static func check(_ registry: Registry) throws(RegistryError) {
-        let rowKeys = Set(DrawChange.CodingKeys.allCases.map(\.stringValue))
-        let attributes = Set(registry.contributions(to: DrawEdges.self).flatMap { $0.value.attributes })
         for reporting in registry.contributions(to: DrawReports.self).map(\.value) {
-            var seen: Set<String> = []
-            for key in reporting.members {
-                func refuse(_ reason: String) -> RegistryError { .invalid(point: "DrawReports", reason: "member \(key): \(reason)") }
-                guard isScriptKey(key) else {
-                    throw refuse("a key is a word a row can carry")
-                }
-                guard !rowKeys.contains(key) else { throw refuse("a draw result's row has \(key) of its own") }
-                guard !attributes.contains(key) else { throw refuse("an edge's row carries \(key) as an attribute") }
-                guard seen.insert(key).inserted else { throw refuse("it's declared twice") }
-            }
+            try checkRowMembers(reporting.members, point: "DrawReports", in: registry)
         }
+    }
+}
+
+/// Holds the members a plugin adds to a draw result's row to what a row can carry; `taken` are those another point adds.
+@MainActor
+func checkRowMembers(_ members: [String], taken: Set<String> = [], point: String, in registry: Registry) throws(RegistryError) {
+    let rowKeys = Set(DrawChange.CodingKeys.allCases.map(\.stringValue))
+    let attributes = Set(registry.contributions(to: DrawEdges.self).flatMap { $0.value.attributes })
+    var seen = taken
+    for key in members {
+        func refuse(_ reason: String) -> RegistryError { .invalid(point: point, reason: "member \(key): \(reason)") }
+        guard isScriptKey(key) else { throw refuse("a key is a word a row can carry") }
+        guard !rowKeys.contains(key) else { throw refuse("a draw result's row has \(key) of its own") }
+        guard !attributes.contains(key) else { throw refuse("an edge's row carries \(key) as an attribute") }
+        guard seen.insert(key).inserted else { throw refuse("it's declared twice") }
     }
 }
 

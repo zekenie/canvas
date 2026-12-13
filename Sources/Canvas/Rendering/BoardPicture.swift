@@ -33,6 +33,8 @@ public final class BoardPicture {
     /// no closer than `maxZoom`.
     public var zoom: CGFloat?
     private let editor: CanvasEditor
+    /// Whether its editor answers at once (`CanvasEditor.answersAtOnce`): it does, a picture is drawn once.
+    public var answersAtOnce: Bool { editor.answersAtOnce }
     /// The shapes drawn, nil for every one of the board.
     private let showing: Set<ShapeID>?
 
@@ -42,7 +44,8 @@ public final class BoardPicture {
     /// names) and not drawn. The file is put in place as the app opens one (`replaceFile`), so the
     /// plugins see what they see there.
     public init(file: CanvasFile, registry: Registry, board: BoardID = .root, showing: Set<ShapeID>? = nil) {
-        editor = CanvasEditor(registry: registry)
+        // A picture is drawn once, and the previews its cards show are built by drawing again (`draw`): nothing waits for a clock.
+        editor = CanvasEditor(registry: registry, scheduler: StoppedScheduler())
         editor.boardPreviews.frameBudget = PictureStyle.previewBudget
         editor.replaceFile(with: file, showing: board)
         editor.drawnShapes = showing

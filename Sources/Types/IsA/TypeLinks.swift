@@ -49,7 +49,8 @@ extension CanvasEditor {
     }
 
     /// Makes `shape` no longer an instance of `type`, in one step ("Remove Type"): the entry goes from
-    /// its list, and the property with the last. Nothing for a shape that isn't one; a read-only
+    /// its list, and the property with the last. What was typed under the fields it gave stays, as values
+    /// of the shape's own, in the order its rows had. Nothing for a shape that isn't one; a read-only
     /// shape is refused by the core, and shakes.
     public func removeTypeLink(_ type: ShapeID, from shape: ShapeID) { removeTypeLink(type, from: [shape]) }
 
@@ -60,17 +61,21 @@ extension CanvasEditor {
         transact(TypesStyle.removeType) { transaction in
             for shape in taking {
                 transaction.update(inFile: shape) { record in
+                    let given = fieldBook?.fields(of: record)
                     record[IsAProperty.self] = (record[IsAProperty.self] ?? []).filter { $0 != TypeLink(type) }
+                    if let given, let now = fieldBook?.fields(of: record) { OwnValues.keepOrder(in: &record, given: given, then: now) }
                 }
             }
         }
     }
 
-    /// Makes the shape a type, in one step ("Make Type", unless it's part of another). Its words are
-    /// the schema when they are a JSON object (`TypeWordsSchema`), as written, and the sync then
+    /// Makes the shape a type, in one step ("Make Type", unless it's part of another). The values it has of its own become fields of
+    /// the type, in their order, of the kind each is, with the formulas it has of its own (`OwnFields`); the record keeps them. Its words are
+    /// the schema when they are a JSON object (`TypeWordsSchema`), as written, those fields after its own, and the sync then
     /// writes the words from the schema; else it gets the starter schema, an object with no fields,
     /// which its words are then ahead of (the sync asks the model for the schema they say once the
-    /// person is done with them, as for an edit of them). Whether it's public stays as it was (public,
+    /// person is done with them, as for an edit of them), or, with the fields of its values in it, is as good as the words: nothing is
+    /// asked. Whether it's public stays as it was (public,
     /// as every shape is, unless the person made it private). Nothing for a shape that's
     /// already one, or whose kind can't be one; a read-only shape is refused by the core, and shakes.
     public func makeType(_ id: ShapeID) { makeTypes([id]) }
@@ -80,8 +85,7 @@ extension CanvasEditor {
         var schemas: [(id: ShapeID, schema: String)] = []
         for id in ids {
             guard let record = document[id], record[TypeSchemaProperty.self] == nil, registry.canBeType(record.kind) else { continue }
-            let words = registry.typeWords(of: record.kind)?.words(record)
-            schemas.append((id, words.flatMap(TypeWordsSchema.schema(fromWords:)) ?? TypeSchemaProperty.starter))
+            schemas.append((id, firstSchema(of: record)))
         }
         guard !schemas.isEmpty else { return }
         transact(TypesStyle.makeType) { transaction in
@@ -89,6 +93,14 @@ extension CanvasEditor {
                 transaction.update(id) { $0[TypeSchemaProperty.self] = SchemaText(schema) }
             }
         }
+    }
+
+    /// The schema of a shape made a type: its words where they are one, else the starter, and what the shape holds of its own as fields,
+    /// formulas and all.
+    private func firstSchema(of record: AnyShapeRecord) -> String {
+        let words = registry.typeWords(of: record.kind)?.words(record)
+        let schema = words.flatMap(TypeWordsSchema.schema(fromWords:)) ?? TypeSchemaProperty.starter
+        return fieldBook.map { OwnFields.schema(adding: record, to: schema, book: $0, properties: formulaTargetSlots) } ?? schema
     }
 
     /// Makes the shape a relationship type, in one step ("Make Relationship Type"): a plain note first becomes a
@@ -103,8 +115,7 @@ extension CanvasEditor {
             guard let record = document[id], registry.canBeRelationshipType(record.kind) else { continue }
             if record[TypeSchemaProperty.self] == nil {
                 guard registry.canBeType(record.kind) else { continue }
-                let words = registry.typeWords(of: record.kind)?.words(record)
-                taking.append((id, words.flatMap(TypeWordsSchema.schema(fromWords:)) ?? TypeSchemaProperty.starter))
+                taking.append((id, firstSchema(of: record)))
             } else if record[RelationshipProperty.self] != true {
                 taking.append((id, nil))
             }
@@ -170,8 +181,8 @@ extension CanvasEditor {
     }
 
     /// Makes the shape no longer a type, in one step ("Remove Type"): its schema goes, and its words
-    /// stay, as does whether it's public. Undo brings the schema back. Nothing for a shape that isn't
-    /// one; a read-only shape is refused by the core, and shakes.
+    /// stay, as does whether it's public. Its fields become values of its own again, each formula one of its own (`OwnFields`). Undo
+    /// brings the schema back. Nothing for a shape that isn't one; a read-only shape is refused by the core, and shakes.
     public func removeType(_ id: ShapeID) { removeTypes([id]) }
 
     /// The same for several shapes, in one step.
@@ -180,9 +191,10 @@ extension CanvasEditor {
         guard !taking.isEmpty else { return }
         transact(TypesStyle.removeType) { transaction in
             for id in taking {
-                transaction.update(id) {
-                    $0[TypeSchemaProperty.self] = nil
-                    $0[RelationshipProperty.self] = nil
+                transaction.update(id) { record in
+                    if let book = fieldBook { OwnFields.turnBack(&record, book: book, properties: formulaTargetSlots) }
+                    record[TypeSchemaProperty.self] = nil
+                    record[RelationshipProperty.self] = nil
                 }
             }
         }

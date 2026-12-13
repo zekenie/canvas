@@ -31,6 +31,16 @@ extension ShapeRegistrar {
     }
 }
 
+extension ScopedRegistrar {
+    /// Opts every kind that holds one added property, opted into it however, into another, for one that goes with what the kind
+    /// holds already: `registrar.forShapes(holding: P.self) { $0.optIn(to: Q.self) }`. A kind that has it another way (its own opt-in,
+    /// another scope's) holds it once, so the owner of everything such a property goes with can say so for its own. `.holding` is
+    /// the one scope that can: a capability's test may ask what a kind holds.
+    public mutating func optIn<P: ShapeProperty>(to _: P.Type) {
+        contribute(PropertyOptIn(key: P.key, appliesTo: nil, isScoped: true), to: CorePoints.PropertyOptIns.self)
+    }
+}
+
 extension CorePoints {
     enum PropertyDeclarations: KeyedExtensionPoint {
         typealias Contribution = PropertyDeclaration
@@ -41,9 +51,9 @@ extension CorePoints {
     enum PropertyOptIns: KeyedExtensionPoint {
         typealias Contribution = PropertyOptIn
         static var owner: PluginID { .core }
-        /// A kind's own opt-ins, once each; every-kind ones are checked when they're expanded.
+        /// A kind's own opt-ins, once each; every-kind ones are checked when they're expanded, and a scope's claims nothing.
         static func uniqueKeys(of c: PropertyOptIn, for target: ShapeTarget) -> [AnyHashable] {
-            target == .any ? [] : [OptInKey(target: target, key: c.key)]
+            target == .any || c.isScoped ? [] : [OptInKey(target: target, key: c.key)]
         }
     }
 }
@@ -63,6 +73,8 @@ struct PropertyOptIn {
     let key: PropertyKey
     /// For an every-kind opt-in: which kinds. Nil for one kind's own.
     let appliesTo: (@MainActor (any ShapeDefinition) -> Bool)?
+    /// For the kinds that hold another property (`ScopedRegistrar.optIn`).
+    var isScoped = false
 }
 
 /// An added property, erased: how its values are read, written, migrated and described. Used off
@@ -124,7 +136,7 @@ struct AddedNaming: Sendable {
 }
 
 /// Which kinds opt into which added properties, worked out when the registry is built. Each kind's
-/// are in plugin order, since the contributions are.
+/// are in plugin order, since the contributions are, and after them those it holds for holding another.
 struct PropertyTable {
     let codecs: [PropertyKey: PropertyCodec]
     let owners: [PropertyKey: PluginID]
@@ -143,6 +155,13 @@ struct PropertyTable {
             owners[codec.key] = c.pluginID
         }
         var byKind: [ShapeKind: [PropertyKey]] = [:], by: [OptInKey: PluginID] = [:]
+        func hold(_ key: PropertyKey, _ kind: ShapeKind, at point: String) throws(RegistryError) {
+            if let own = definitions[kind]?.ownPropertyNames, own.contains(key.rawValue) {
+                throw .invalid(point: point, reason: "\(kind) has a property of its own named \(key), so it can't opt into the one \(owners[key]!) declares; hand the member over to it (PropsMigration.handOver), or rename one")
+            }
+            byKind[kind, default: []].append(key)
+        }
+        var following: [(point: String, held: PropertyKey, key: PropertyKey)] = []
         for c in optIns {
             let optIn = c.value as! PropertyOptIn
             guard codecs[optIn.key] != nil else {
@@ -152,9 +171,12 @@ struct PropertyTable {
             switch c.target {
             case .kind(let kind): targets = [kind]
             case .any: targets = kinds.filter { kind in definitions[kind].map { optIn.appliesTo?($0) ?? true } ?? false }
-            case .holding, .adopting:
-                // An opt-in says who holds a property, so it can't go by what's held: only the sugar makes one.
-                throw .invalid(point: c.pointName, reason: "\(c.pluginID) opts \(c.target) into property \(optIn.key); an opt-in is for a kind, or every kind")
+            case .holding(let held):
+                following.append((c.pointName, held, optIn.key))
+                continue
+            case .adopting:
+                // An opt-in says who holds a property, so it can't go by a test that may ask what's held.
+                throw .invalid(point: c.pointName, reason: "\(c.pluginID) opts \(c.target) into property \(optIn.key); an opt-in is for a kind, for the kinds holding a property, or for every kind")
             }
             for kind in targets {
                 let claim = OptInKey(target: .kind(kind), key: optIn.key)
@@ -165,10 +187,18 @@ struct PropertyTable {
                     throw .conflict(point: c.pointName, key: "\(claim)", plugins: [first, c.pluginID])
                 }
                 by[claim] = c.pluginID
-                if let own = definitions[kind]?.ownPropertyNames, own.contains(optIn.key.rawValue) {
-                    throw .invalid(point: c.pointName, reason: "\(kind) has a property of its own named \(optIn.key), so it can't opt into the one \(owners[optIn.key]!) declares; hand the member over to it (PropsMigration.handOver), or rename one")
+                try hold(optIn.key, kind, at: c.pointName)
+            }
+        }
+        // A kind that comes to hold a property so may hold another for it in turn: round again until none does.
+        var isMore = !following.isEmpty
+        while isMore {
+            isMore = false
+            for optIn in following {
+                for kind in kinds where byKind[kind]?.contains(optIn.held) == true && byKind[kind]?.contains(optIn.key) == false {
+                    try hold(optIn.key, kind, at: optIn.point)
+                    isMore = true
                 }
-                byKind[kind, default: []].append(optIn.key)
             }
         }
         self.codecs = codecs

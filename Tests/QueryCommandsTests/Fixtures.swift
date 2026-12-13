@@ -67,6 +67,16 @@ func namesPlugin() -> Contributor {
     }
 }
 
+/// What shapes show that they don't hold, under the member `computed` (as formulas' answers are): how many words a caption has.
+func shownPlugin() -> Contributor {
+    Contributor(id: "shown") { registrar in
+        registrar.queryShownValues(of: Caption.key.rawValue, member: "computed", prepare: { _ in () }, members: { record, _, _ in
+            guard let caption = record[Caption.self] else { return [:] }
+            return ["words": .number(Double(caption.split(separator: " ").count))]
+        }, isArriving: { _ in false })
+    }
+}
+
 /// What the person has picked (`:picked`, the selection word), and how slowly `:slow` answers.
 @MainActor final class Desk {
     var picked: [ShapeID] = []

@@ -1,5 +1,6 @@
 import Canvas
 import CanvasRPC
+import Formulas
 import Foundation
 
 // What a list of types checks a value against: compiled once and kept (`FieldChecks` keeps one for
@@ -42,14 +43,24 @@ enum FieldCheckWords {
     /// A type's `$title` that titles nothing, in the voice of the schema warnings (`SchemaReadings`).
     static func title(_ problem: TitleSourceProblem) -> String {
         switch problem {
-        case .namesNothing: "“$title” names no field."
-        case .noField(let key): "“$title” names “\(key)”, which isn’t a field."
-        case .cannotTitle(let key): "“$title” names “\(key)”, which isn’t text, a number, a date or a choice."
+        case .namesNothing: "“$title” has no formula."
+        case .slip(let message): "“$title” doesn’t read: \(message)"
+        case .noField(let key): "“$title” reads “\(key)”, which isn’t a field. A title is made from typed values."
+        case .notTyped: "A title is made from typed values."
+        case .cannotTitle(let key): "“$title” is “\(key)”, which isn’t text, a number, a date or a choice."
         }
     }
 
     /// A validator's detail without its closing full stop: it ends a problem's line.
     static func trimmed(_ detail: String) -> String { detail.hasSuffix(".") ? String(detail.dropLast()) : detail }
+}
+
+extension FieldBook {
+    /// What is wrong with a formula as the one that titles a type's notes, as it is typed: nil where it reads the type's typed fields.
+    public func problem(withTitle formula: FormulaText, of type: ShapeID) -> FormulaProblem? {
+        guard case .failure(let problem) = TitleSource.make(formula.text, type: type, in: fields(types: [type])) else { return nil }
+        return FormulaProblem(.slip, short: "", message: FieldCheckWords.title(problem))
+    }
 }
 
 /// What a list of types checks a value against, public for what asks it without an editor's service: a check

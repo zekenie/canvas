@@ -21,6 +21,7 @@ struct RuleTextArea: View {
     let stored: Rule?
     let label: String
     let placeholder: String?
+    var height = RuleBoxStyle.height
     let chips: RuleChips?
     let mentions: MentionState?
 
@@ -28,7 +29,7 @@ struct RuleTextArea: View {
         let says = chips?.rule(in: box, stored: stored).says ?? stored?.says ?? ""
         let box = box, stored = stored, chips = chips, mentions = mentions
         let text = Binding<MentionText>(get: { MentionText(plain: says) }, set: { chips?.typed(Self.plain($0), in: box, stored: stored) })
-        DetailTextBox(text, height: RuleBoxStyle.height, placeholder: placeholder, label: label, onCommit: { chips?.commit(box) }) {
+        DetailTextBox(text, height: height, placeholder: placeholder, label: label, onCommit: { chips?.commit(box) }) {
             let view = MentionTextView<AnyMentionable>(frame: .zero, text: MentionText(plain: says), style: .panel, owner: nil, mentions: mentions)
             view.usesRuler = false
             view.usesFontPanel = false

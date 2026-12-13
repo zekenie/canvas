@@ -75,10 +75,43 @@ public final class UndoHistory {
         var firstName: String?
         /// What an editing session's step is called when nothing else names it (`Editable.editingStepName`).
         var editingName: String?
-        /// What runs as it closes, its last commits (`finishing`), in the order first asked, one a key.
-        var finishes: [(key: AnyHashable, body: @MainActor () -> Void)] = []
+        var finishes = Finishes()
         let before: [ObjectIdentifier: any Sendable]
         var name: String? { groupName ?? firstName ?? (holder == .editing ? editingName ?? "Typing" : nil) }
+    }
+
+    /// What runs as a step closes, its last commits (`finishing`), in the order first asked, one a key.
+    private struct Finishes {
+        private var asked: [(key: AnyHashable, body: @MainActor () -> Void)] = []
+
+        var isEmpty: Bool { asked.isEmpty }
+        func holds(_ key: AnyHashable) -> Bool { asked.contains { $0.key == key } }
+
+        mutating func ask(_ key: AnyHashable, _ body: @escaping @MainActor () -> Void) {
+            if let index = asked.firstIndex(where: { $0.key == key }) { asked[index].body = body } else { asked.append((key, body)) }
+        }
+
+        /// What is asked, taken out of it.
+        mutating func take() -> [@MainActor () -> Void] {
+            defer { asked = [] }
+            return asked.map(\.body)
+        }
+    }
+
+    /// Runs what a step finishes with, and what its commits ask for in turn (a service that hears one of them), a few times round at most.
+    private func runFinishes(_ take: () -> [@MainActor () -> Void]) {
+        for _ in 0..<4 {
+            let bodies = take()
+            if bodies.isEmpty { return }
+            for body in bodies { body() }
+        }
+        _ = take()
+    }
+
+    /// A commit on a board that isn't shown, under way (`recordStep`).
+    private struct RecordedStep {
+        var builder: DocumentDelta.Builder
+        var finishes = Finishes()
     }
 
     /// Where a commit comes from: an editing view's (`EditContext`), or anything else.
@@ -90,6 +123,7 @@ public final class UndoHistory {
     private(set) var undos: [Step] = []
     private(set) var redos: [Step] = []
     private var open: OpenStep?
+    private var recorded: RecordedStep?
     /// How deep in actions: 0 at none. Only the outermost counts.
     private var depth = 0
     /// The names of the groups under way, outermost first (nil for an unnamed action).
@@ -109,6 +143,11 @@ public final class UndoHistory {
     /// The card was shown inside an action and takes its step on (`CanvasCard.adoptsPress`): when the
     /// action ends, its open step stays open as the card's, to close with the card.
     private var adoptsAction = false
+    /// The last step the action under way recorded on a board that isn't shown (`recordStep`): its next commit
+    /// there is part of it, while the step is the newest.
+    private var far: (builder: DocumentDelta.Builder, at: Int)?
+    /// The last step that was a run of commits under one key, and where it is on the stack: what `resume` goes on with, while it is the newest.
+    private var lastRun: (key: AnyHashable, step: OpenStep, at: Int)?
     /// A commit is under way (`willCommit`): what a step closing then would finish with is dropped.
     private var isCommitting = false
 
@@ -204,24 +243,44 @@ public final class UndoHistory {
         }
     }
 
+    /// Goes on with the run of commits under `key` though it was sealed, so the next commit under it is in its step: what a step asked for
+    /// and has to wait for (a model's answer about the words it wrote) lands in the step that asked, whatever was clicked or looked at
+    /// meanwhile. Whether it does: false once anything else was committed, undone or saved, and in an action, whose commits are its own.
+    @discardableResult
+    public func resume(_ key: AnyHashable) -> Bool {
+        if open != nil { return open?.holder == .run(key) && depth == 0 }
+        guard depth == 0, !isEditing, let run = lastRun, run.key == key, run.at == undos.count, run.step.builder.board == editor?.board else { return false }
+        undos.removeLast()
+        open = run.step
+        return true
+    }
+
     /// `body` runs as the step open now closes, whatever closes it (a held key let go, another action, Undo, another
     /// board shown), and what it commits is that step's last: a held arrow key's nudges settle into or out of a
     /// container once, as the key is let go, not at every repeat. One a `key` a step: asked again under the same key,
     /// the later body runs in its place. With no step open, nothing runs. A body the step closes where nothing may
-    /// commit (inside a commit) is dropped. Whether a step was open to take it.
+    /// commit (inside a commit) is dropped. One asked for as another commits runs after it. Whether a step was open to take it.
+    ///
+    /// Asked by a service as it hears a commit, it is that commit's step that takes it, and where the commit is a step of
+    /// its own it closes once every service has it: how what follows from a commit is written in its step. A commit on a
+    /// board that isn't shown (`transact(on:)`) is always one, and its body commits on that board (`openBoard`) to be in it.
     @discardableResult
     public func finishing(_ key: AnyHashable, _ body: @escaping @MainActor () -> Void) -> Bool {
-        guard open != nil else { return false }
-        if let index = open?.finishes.firstIndex(where: { $0.key == key }) {
-            open?.finishes[index].body = body
+        if recorded != nil {
+            recorded?.finishes.ask(key, body)
+        } else if open != nil {
+            open?.finishes.ask(key, body)
         } else {
-            open?.finishes.append((key, body))
+            return false
         }
         return true
     }
 
     /// Whether the step open now finishes with something under `key` (`finishing`): false once it has closed.
-    public func willFinish(_ key: AnyHashable) -> Bool { open?.finishes.contains { $0.key == key } ?? false }
+    public func willFinish(_ key: AnyHashable) -> Bool { open?.finishes.holds(key) ?? false }
+
+    /// The board the step open now is made on, where what it finishes with (`finishing`) commits (`transact(on:)`); nil with none open.
+    public var openBoard: BoardID? { recorded?.builder.board ?? open?.builder.board }
 
     /// A card with a step name shows: commits under `key` are one step called `name` until `letGo`. A
     /// step kept under another key or name closes. Opens nothing, so the press a card is shown in keeps
@@ -245,11 +304,17 @@ public final class UndoHistory {
     /// A save point: closes the open step, whatever holds it. Later commits of the same press, run or
     /// editing session make a step of their own, so a board saved mid-step can undo to exactly what
     /// was saved.
-    @_spi(Host) public func breakStep() { close() }
+    @_spi(Host) public func breakStep() {
+        far = nil
+        close()
+        lastRun = nil
+    }
 
     /// Forgets every step (a new document is in place): nothing to undo or redo.
     @_spi(Host) public func clear() {
         open = nil
+        far = nil
+        lastRun = nil
         undos = []
         redos = []
         didChange?(.cleared)
@@ -298,11 +363,14 @@ public final class UndoHistory {
         depth -= 1
         groupNames.removeLast()
         guard depth == 0 else { return }
+        far = nil
         if editingBeganInAction, isEditing {
             open?.holder = .editing
             open?.editingName = editingName
         } else if adoptsAction, let run = keptRun, open?.holder == .action {
             open?.holder = .kept(run.key)
+            // A press that named nothing is the card's, or the menu would read a bare "Undo".
+            if open?.firstName == nil { open?.firstName = run.name }
         } else if let key, open?.holder == .action {
             open?.holder = .held(key)
         } else if !isEditingStepOpen {
@@ -385,29 +453,55 @@ public final class UndoHistory {
         close()
     }
 
+    /// The same of a transaction on a board that isn't shown, whose commit closes a step that reached that board (`recordStep`).
+    func willTransact(on board: BoardID) {
+        guard let open, !open.finishes.isEmpty, open.builder.holds(board) else { return }
+        close()
+    }
+
     /// A commit on a board that isn't shown (`transact(on:)`), about to take the file from `old` as
     /// `changes` (that board's) says: a step of its own, made on that board and named `name`, which
     /// opens and closes around `commit` (the participants' snapshots before it and after services
-    /// hear it). It goes on the stack at once, under the step open on the board shown, if there's
-    /// one, which stays open and comes after it: the two are on different boards.
+    /// hear it, and what they finish it with). It goes on the stack at once, under the step open on the board shown, if there's
+    /// one, which stays open and comes after it: the two are on different boards. An action's commits on
+    /// one such board, one after another, are one step there (a draw on a board not shown, which writes
+    /// some of what it drew again).
     func recordStep(on board: BoardID, name: String?, changes: ChangeSet, from old: CanvasFile, _ commit: () -> Void) {
         guard let editor else { return commit() }
+        // What finishes the step being recorded, on its board, is part of it.
+        if recorded?.builder.board == board {
+            recorded?.builder.willCommit(changes, from: old)
+            return commit()
+        }
         // A step that holds a board this one reaches whole (a card's, that reached it), its own or any it
         // adds, removes or changes, would take this one in, in its after and its before alike: it closes
-        // first, so each undoes and redoes exactly.
-        if let open, open.builder.holds(board) || changes.boardsReached.contains(where: open.builder.holds) { close() }
-        var builder = DocumentDelta.Builder(board: board)
-        builder.willCommit(changes, from: old)
-        let before = snapshots()
+        // first, so each undoes and redoes exactly. The transaction has read those boards, so what it would finish with is dropped.
+        if let open, open.builder.holds(board) || changes.boardsReached.contains(where: open.builder.holds) {
+            isCommitting = true
+            close()
+            isCommitting = false
+        }
+        // The step this commit goes on with: the newest, which this action recorded on this board.
+        let begun = far.flatMap { $0.at == undos.count && $0.builder.board == board ? $0.builder : nil }
+        let joined = begun == nil ? nil : undos.popLast()
+        var step = RecordedStep(builder: begun ?? DocumentDelta.Builder(board: board))
+        step.builder.willCommit(changes, from: old)
+        let before = joined?.before ?? snapshots()
         redos = []
-        didChange?(.began)
+        if joined == nil { didChange?(.began) }
+        let outer = recorded
+        recorded = step
         commit()
-        let delta = builder.delta(now: editor.storedFile)
+        if editor.canTransact { runFinishes { recorded?.finishes.take() ?? [] } }
+        let builder = (recorded ?? step).builder, delta = builder.delta(now: editor.storedFile)
+        recorded = outer
         guard !delta.isEmpty else {
+            far = nil
             didChange?(.discarded)
             return
         }
-        undos.append(Step(name: name, delta: delta, before: before, after: snapshots()))
+        undos.append(Step(name: joined?.name ?? name, delta: delta, before: before, after: snapshots()))
+        far = depth > 0 ? (builder, undos.count) : nil
         didChange?(.closed)
     }
 
@@ -429,18 +523,17 @@ public final class UndoHistory {
     /// Closes the open step: onto the stack, or, if it came to nothing, dropped. What it was to finish with
     /// (`finishing`) runs first, as an action of the step's, so its commits are the step's.
     func close() {
-        if let finishes = open?.finishes, !finishes.isEmpty {
-            open?.finishes = []
-            if !isCommitting, editor?.canTransact == true {
-                open?.holder = .action
-                depth += 1
-                groupNames.append(nil)
-                for finish in finishes { finish.body() }
-                depth -= 1
-                groupNames.removeLast()
-            }
+        let holder = open?.holder
+        if open?.finishes.isEmpty == false, !isCommitting, editor?.canTransact == true {
+            open?.holder = .action
+            depth += 1
+            groupNames.append(nil)
+            runFinishes { open?.finishes.take() ?? [] }
+            depth -= 1
+            groupNames.removeLast()
         }
-        guard let step = open, let editor else { return }
+        guard var step = open, let holder, let editor else { return }
+        step.holder = holder
         open = nil
         let delta = step.builder.delta(now: editor.storedFile)
         guard !delta.isEmpty else {
@@ -448,10 +541,15 @@ public final class UndoHistory {
             return
         }
         undos.append(Step(name: step.name, delta: delta, before: step.before, after: snapshots()))
+        if case .run(let key) = step.holder { lastRun = (key, step, undos.count) } else { lastRun = nil }
         didChange?(.closed)
     }
 
-    func popUndo() -> Step? { undos.popLast() }
+    func popUndo() -> Step? {
+        lastRun = nil
+        return undos.popLast()
+    }
+
     func popRedo() -> Step? { redos.popLast() }
 
     func pushUndone(_ step: Step) {

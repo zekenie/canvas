@@ -93,6 +93,10 @@ extension StrokedShape {
     func erasedLineWidth(of record: AnyShapeRecord, in context: ShapeContext) -> CGFloat? {
         record.typed(as: Props.self).map { lineWidth(of: $0, in: context) }
     }
+
+    func erasedLinePath(of record: AnyShapeRecord, in context: ShapeContext) -> CGPath? {
+        record.typed(as: Props.self).map { linePath(of: $0, in: context) }
+    }
 }
 
 extension CustomTranslation {

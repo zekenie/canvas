@@ -120,7 +120,7 @@ struct QueryFit {
         case .pseudoClass(let behavior):
             guard let makes = behavior.makes else { return nil }
             var text: String?
-            if let argument = declared.argument {
+            if let argument = declared.argument, !(declared.argumentIsOptional && pseudo.argument == .none) {
                 guard let read = try? pseudo.text(argument: argument, example: declared.example) else { return nil }
                 text = read
             } else if case .raw = pseudo.argument {
@@ -148,7 +148,8 @@ struct QueryFit {
         }
         // A member inside an object or any-JSON property.
         switch attribute.shape {
-        case .object, .json: break
+        // What is tested is what it reads as, and nothing says what to keep for it to read so.
+        case .object where attribute.reading == nil, .json where attribute.reading == nil: break
         default: return nil
         }
         guard test.op == .equals, let literal = test.value, !literal.text.isEmpty else { return nil }

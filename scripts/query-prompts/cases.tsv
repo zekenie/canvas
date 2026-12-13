@@ -78,6 +78,8 @@ f06	fields	orders for Bo Park	-	Order 13	types	:start-of(arrow:is-a("Placed by")
 f07	fields	people born before 2000	-	Ann Lee	types	:is-a("Person")[fieldValues.dob<"2000-01-01"]
 f08	fields	orders with a priority above 3	-	UNANSWERABLE	unanswerable	-
 f09	fields	which notes mention Ann Lee?	-	Standup	mentions	:mentions("Ann Lee")
+f10	fields	what do all the orders add up to?	-	UNANSWERABLE	unanswerable	-
+f11	fields	the average order total	-	UNANSWERABLE	unanswerable	-
 r01	fields	who is Ann Lee friends with?	-	Bo Park	types	:end-of(arrow:is-a("Friendship"):starts-at("Ann Lee")), :start-of(arrow:is-a("Friendship"):ends-at("Ann Lee"))
 r02	fields	which orders did Ann Lee place?	-	Order 12	types	:start-of(arrow:is-a("Placed by"):ends-at("Ann Lee"))
 r03	fields	who placed Order 12?	-	Ann Lee	types	:end-of(arrow:is-a("Placed by"):starts-at("Order 12"))
@@ -143,3 +145,26 @@ a16	accepts	keep bugs out	-	Task, Bug, Person, Write docs, Fix login, Ship v2, A
 a17	accepts	allow only tasks	-	Write docs, Fix login, Ship v2	accepts	:is-a("Task")
 a18	accepts	don't allow anything done	-	Task, Bug, Person, Write docs, Fix login, Crash on save, Ann, Bo, Meeting notes, Idea, Sky idea, Archive, Design	accepts	[fieldValues.status!="done"]
 a19	accepts	reject people	-	Task, Bug, Person, Write docs, Fix login, Ship v2, Crash on save, Slow search, Meeting notes, Idea, Sky idea, Archive, Design	accepts	:not(:is-a("Person"))
+m01	orders	what do all the orders add up to?	-	canvas calculate 'sum({:is-a("Order")}.total)'	sums	-
+m02	orders	the average order total	-	canvas calculate 'avg({:is-a("Order")}.total)'	sums	-
+m03	orders	what do each customer's orders come to?	-	canvas calculate ':is-a("Customer")' 'sum(orders.total)'	sums	-
+m04	orders	how much do Globex's unpaid orders come to?	-	canvas calculate '"Globex"' 'sum(orders[not paid].total)'	sums	-
+m05	orders	how many orders has each customer placed?	-	canvas calculate ':is-a("Customer")' 'count(orders)'	sums	-
+m06	orders	what's the largest order total?	-	canvas calculate 'max({:is-a("Order")}.total)'	sums	-
+m07	orders	what's the smallest total among the paid orders?	-	canvas calculate 'min({:is-a("Order")}[paid].total)'	sums	-
+m08	orders	the sum of the totals of every order placed by a customer in the West	-	canvas calculate 'sum({:is-a("Order")}[customer.region = "West"].total)'	sums	-
+m09	orders	on average, how big is an unpaid order?	-	canvas calculate 'avg({:is-a("Order")}[not paid].total)'	sums	-
+m10	orders	how many points are in Sprint 12?	-	canvas calculate '"Sprint 12"' 'sum(inside.points)'	sums	-
+m11	orders	how many points does each sprint hold?	-	canvas calculate ':is-a("Sprint")' 'sum(inside.points)'	sums	-
+m12	orders	how much room does each sprint have left?	-	canvas calculate ':is-a("Sprint")' 'capacity - sum(inside.points)'	sums	-
+m13	orders	how many tasks are in each sprint?	-	canvas calculate ':is-a("Sprint")' 'count(inside)'	sums	-
+m14	orders	what fraction of all the order money is Acme's?	-	canvas calculate '"Acme"' 'sum(orders.total) / sum({:is-a("Order")}.total)'	sums	-
+m15	orders	what do the orders placed in November 2026 add up to?	-	canvas calculate 'sum({:is-a("Order")[fieldValues.placed>="2026-11-01"][fieldValues.placed<"2026-12-01"]}.total)'	sums	-
+m16	orders	the average number of orders a customer has	-	canvas calculate 'avg({:is-a("Customer")}.(count(orders)))'	sums	-
+m17	orders	how many points are still to do in Sprint 12?	-	canvas calculate '"Sprint 12"' 'sum(inside[not done].points)'	sums	-
+m18	orders	when did each customer last order?	-	canvas calculate ':is-a("Customer")' 'max(orders.placed)'	sums	-
+m19	orders	which orders are unpaid?	-	#1044, #1045	sums	:is-a("Order")[fieldValues.paid=false]
+m20	orders	how many customers are in the West?	-	Acme, Initech	sums	:is-a("Customer")[fieldValues.region="West"]
+m21	orders	how many orders does Globex have?	-	#1043, #1044, #1045	sums	:start-of(arrow:is-a("Placed by"):ends-at("Globex"))
+m22	orders	which customers average more than 50 an order?	-	Globex	sums	:is-a("Customer")[fieldValues.averageOrder>50]
+m23	orders	how many orders are over 60?	-	#1042, #1043, #1044	sums	:is-a("Order")[fieldValues.total>60]

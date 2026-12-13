@@ -208,6 +208,27 @@ private let nothing = CGPoint(x: 150, y: 232)
         second.dim = nil
         expect(h.editor.outlines.dim == nil, "none from none")
     },
+    test("a dim that is coming or going draws what it doesn't keep part of the way back, frames and chips' opacity with it; another plugin's that is there wins") {
+        let first = Dimmed(), second = Dimmed()
+        let h = try dimHarness(first, also: second)
+        let kept = h.add(Box(CGRect(x: 10, y: 60, width: 40, height: 40)))
+        _ = h.add(Box(CGRect(x: 70, y: 60, width: 40, height: 40)))
+        let corral = h.add(Corral(CGRect(x: 180, y: 40, width: 100, height: 100)))
+        let plain = render(h.editor, dark: false), canvas = pixel(plain, at: nothing)
+        for rest: CGFloat in [0, 0.5, 1] {
+            first.dim = Dimming(focus: [kept: 1], rest: rest)
+            let drawn = render(h.editor, dark: false), alpha = 0.45 + 0.55 * rest
+            for at in [CGPoint(x: 90, y: 80), CGPoint(x: 230, y: 90)] {
+                expect(isBlend(pixel(drawn, at: at), of: pixel(plain, at: at), over: canvas, alpha: alpha), "at \(at.x), \(rest) of the way back")
+            }
+            expectEqual(pixel(drawn, at: CGPoint(x: 30, y: 80)), pixel(plain, at: CGPoint(x: 30, y: 80)), "what it keeps is as it is")
+        }
+        first.dim = Dimming(focus: [kept: 1], rest: 0.7)
+        second.dim = Dimming(focus: [corral: 1])
+        expectEqual(h.editor.outlines.dim, Dimming(focus: [kept: 1, corral: 1], rest: 0), "as quiet as the quieter of them has the rest")
+        expectEqual(Dimming(focus: [:], rest: .nan).rest, 0)
+        expectEqual(Dimming(focus: [:], rest: 7).rest, 1)
+    },
     test("an empty dim dims every shape; a session that hides outlines hides the dim too") {
         let dimmed = Dimmed()
         let h = try dimHarness(dimmed)
@@ -396,4 +417,46 @@ private let nothing = CGPoint(x: 150, y: 232)
         let rested = r.frames(shifted: 40)
         expect(rested.dimmed != rested.plain, "dimmed")
     },
+    test("an overlay is told the opacity a shape is drawn at, but only where the dim asks for what overlays draw to follow it") {
+        for (dark, floor) in [(false, 0.45), (true, 0.30)] as [(Bool, CGFloat)] {
+            let dimmed = Dimmed(), second = Dimmed(), asked = Asked()
+            let h = try EditorHarness(plugins: [FixturesPlugin(), Contributor(id: "dimmer") { r in
+                r.outlines { _ in Outlines(dim: dimmed.dim) }
+                r.overlay(AskingOverlay(asked: asked))
+            }, Contributor(id: "other-dimmer") { r in r.outlines { _ in Outlines(dim: second.dim) } }])
+            let kept = h.add(Box(CGRect(x: 40, y: 40, width: 80, height: 60)))
+            let half = h.add(Box(CGRect(x: 140, y: 40, width: 80, height: 60)))
+            let other = h.add(Box(CGRect(x: 240, y: 40, width: 60, height: 60)))
+            asked.ids = [kept, half, other]
+            _ = render(h.editor, dark: dark)
+            expectEqual(asked.opacities, [kept: 1, half: 1, other: 1], "no dim")
+            dimmed.dim = Dimming(focus: [kept: 1, half: 0.5])
+            _ = render(h.editor, dark: dark)
+            expectEqual(asked.opacities, [kept: 1, half: 1, other: 1], "a dim that doesn't ask leaves what overlays draw as it is")
+            dimmed.dim = Dimming(focus: [kept: 1, half: 0.5], dimsAdornments: true)
+            _ = render(h.editor, dark: dark)
+            expectEqual(asked.opacities[kept], 1)
+            expectClose(asked.opacities[half] ?? 0, floor + (1 - floor) * 5.5 / 10, within: 1e-9)
+            expectEqual(asked.opacities[other], floor, "what isn't kept is at the core's opacity for it")
+            // Two plugins' dims are one: the second's asking is the whole's.
+            dimmed.dim = Dimming(focus: [kept: 1])
+            second.dim = Dimming(focus: [half: 1], dimsAdornments: true)
+            _ = render(h.editor, dark: dark)
+            expectEqual(asked.opacities, [kept: 1, half: 1, other: floor])
+        }
+    },
 ])
+
+/// What an overlay was told the opacity of shapes was.
+@MainActor private final class Asked {
+    var ids: [ShapeID] = []
+    var opacities: [ShapeID: CGFloat] = [:]
+}
+
+private struct AskingOverlay: CanvasOverlay {
+    let asked: Asked
+    var space: OverlaySpace { .world }
+    func draw(in context: OverlayContext) {
+        asked.opacities = Dictionary(uniqueKeysWithValues: asked.ids.map { ($0, context.dimmedOpacity(of: $0)) })
+    }
+}

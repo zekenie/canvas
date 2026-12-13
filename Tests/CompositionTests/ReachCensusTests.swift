@@ -203,10 +203,14 @@ final class CensusBoard {
         settle()
         return CensusEffect(document: editor.document == start ? nil : editor.document, selection: editor.selectedShapeIDs.map(name),
                             editing: editor.editingShapeID.map(name), board: editor.board == .root ? nil : "\(editor.board)",
-                            card: editor.card.map { "\($0.id)" }, menu: popped.last?.outline,
+                            card: editor.card.map(Self.said(of:)), menu: popped.last?.outline,
                             tool: editor.currentToolID == startTool ? nil : "\(editor.currentToolID)",
                             zoom: editor.camera.zoom == startZoom ? nil : editor.camera.zoom)
     }
+
+    /// A card by what it is, what it is called and what it is over: one opened afresh each time (the field a value is written in) has an
+    /// id of its own each time.
+    private static func said(of card: CanvasCard) -> String { "\(type(of: card.id.base)) “\(card.accessibilityLabel ?? "")” over \(card.anchor)" }
 
     /// A plain click at a world point, as the person's: the pointer moved there, pressed and released.
     func click(at world: CGPoint) -> CensusEffect {

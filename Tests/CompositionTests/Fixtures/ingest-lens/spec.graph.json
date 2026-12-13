@@ -17,7 +17,10 @@
    "kind": "subboard",
    "props": {
     "title": "App",
-    "description": "App: apps\nDraws the screens \\@[x]\n\n2 files, 60 lines"
+    "description": "App: apps\nDraws the screens \\@[x]",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -36,7 +39,10 @@
    "kind": "subboard",
    "props": {
     "title": "Core",
-    "description": "Core: foundations\nKeeps the models\n\n2 files, 90 lines\nIts folders are subboards here."
+    "description": "Core: foundations\nKeeps the models\n\nIts folders are subboards here.",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -45,7 +51,10 @@
    "kind": "subboard",
    "props": {
     "title": "Hidden",
-    "description": "Core/Hidden: a folder of @[module:Core]\n\n\nUses nothing else of its module\n0 files, 0 lines"
+    "description": "Core/Hidden: a folder of @[module:Core]\n\n\nUses nothing else of its module",
+    "is": [
+     "type:Module"
+    ]
    }
   },
   {
@@ -70,7 +79,14 @@
    "kind": "sticky-note",
    "props": {
     "title": "Main.swift",
-    "text": "Starts the app.\n\n20 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "Sources/App/Main.swift",
+     "lines": 20
+    },
+    "text": "Starts the app."
    }
   },
   {
@@ -79,7 +95,14 @@
    "kind": "sticky-note",
    "props": {
     "title": "Screen.swift",
-    "text": "Shows the store.\n\ninternal Screen\n40 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "Sources/App/Screen.swift",
+     "lines": 40
+    },
+    "text": "Shows the store.\n\ninternal Screen"
    }
   },
   {
@@ -88,7 +111,14 @@
    "kind": "sticky-note",
    "props": {
     "title": "Model.swift",
-    "text": "One model.\n\npublic Model\n40 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "Sources/Core/Model.swift",
+     "lines": 40
+    },
+    "text": "One model.\n\npublic Model"
    }
   },
   {
@@ -97,7 +127,88 @@
    "kind": "sticky-note",
    "props": {
     "title": "Store.swift",
-    "text": "Holds the models.\n\npublic Store\n50 lines"
+    "is": [
+     "type:File"
+    ],
+    "fieldValues": {
+     "path": "Sources/Core/Store.swift",
+     "lines": 50
+    },
+    "text": "Holds the models.\n\npublic Store"
+   }
+  },
+  {
+   "key": "frame:Code types",
+   "kind": "frame",
+   "props": {
+    "title": "Code types"
+   },
+   "layout": {
+    "rank": 2
+   }
+  },
+  {
+   "key": "type:File",
+   "in": "frame:Code types",
+   "kind": "sticky-note",
+   "props": {
+    "title": "File",
+    "text": "A file of the code: its path and how many lines it has.",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string"
+      },
+      "lines": {
+       "type": "integer"
+      }
+     }
+    }
+   }
+  },
+  {
+   "key": "type:Folder",
+   "in": "frame:Code types",
+   "kind": "sticky-note",
+   "props": {
+    "title": "Folder",
+    "text": "A folder of the code drawn as one note: its path, how many files it has and how many lines they come to.",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string"
+      },
+      "files": {
+       "type": "integer"
+      },
+      "lines": {
+       "type": "integer"
+      }
+     }
+    }
+   }
+  },
+  {
+   "key": "type:Module",
+   "in": "frame:Code types",
+   "kind": "sticky-note",
+   "props": {
+    "title": "Module",
+    "text": "A module of the code, or a folder of one that has a board of its own: how many files it has and how many lines they come to.",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "$color": {
+       "const": "indigo"
+      }
+     }
+    },
+    "formulas": {
+     "files": "count({:is-a('File'):inside(:scope)}) + sum({:is-a('Folder'):inside(:scope)}.files)",
+     "lines": "sum({:is-a('File'):inside(:scope)}.lines) + sum({:is-a('Folder'):inside(:scope)}.lines)"
+    }
    }
   }
  ],

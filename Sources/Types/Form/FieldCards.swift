@@ -1,5 +1,6 @@
 import Adornments
 import Canvas
+import Formulas
 import CoreGraphics
 import DetailPanel
 import Selection
@@ -14,8 +15,8 @@ public struct FieldCardRequest {
         case field(FieldPath)
         /// The fold's rows (`folded` says which).
         case fold
-        /// Every field of the shape's types, one line each: an arrow's card (its relationship's fields). It has no row, so
-        /// it hangs from the shape's adornment anchor.
+        /// Every value of the shape, one line each: those of its relationship types, else of all its types, and its own. An arrow's card
+        /// (its relationship's fields) is one. It has no row, so it hangs from the shape's adornment anchor.
         case shape
         /// A note's relation row: a line for each relationship in it, the note at the other end and the fields of the
         /// relationship type, and a blank line that picks a note (a `RelationshipRow` by its key).
@@ -74,6 +75,7 @@ public final class FieldCards {
     private var forms: [WeakForm] = []
     private var pass: ScheduledTask?
     private var session: Session?
+    private var hearsAnswers = false
 
     private struct WeakForm {
         weak var form: FieldFormView?
@@ -118,7 +120,7 @@ public final class FieldCards {
         var relationRow: RelationshipRow?
         switch request.target {
         case .field(let path):
-            guard let field = book.field(at: path, types: types) else { return false }
+            guard let field = book.field(at: path, of: request.shape, types: types) else { return false }
             let kind = book.kind(of: field)
             if kind == .other {
                 Self.revealInPanel(request.shape, in: editor, mode: request.mode)
@@ -127,14 +129,12 @@ public final class FieldCards {
             guard request.mode == .kinds ? kind.opensOnType : kind.hasMore else { return false }
             root = .field(path: path, field: field, kind: kind)
             // The step is the row on the note's, whatever depth the card is at.
-            stepField = book.fields(types: types).fields.first { $0.field.name == path.field }?.field
+            stepField = path.field.flatMap { book.field(at: FieldPath(field: $0), of: request.shape, types: types) }?.field
         case .fold:
             guard !request.folded.isEmpty else { return false }
             root = .fold(request.folded)
         case .shape:
-            // The arrow's relationship types' fields alone: a plain type beside them is not what the relationship holds.
-            let relating = types.filter { editor.relationships?.graph.isRelationshipType($0) == true }
-            let fields = book.fields(types: relating).fields
+            let fields = Self.cardFields(of: request.shape, in: editor)
             guard !fields.isEmpty else { return false }
             root = .shape(fields)
         case .relations(let key):
@@ -171,6 +171,20 @@ public final class FieldCards {
         editor.setNeedsDisplay()
         form.focusFirst()
         return true
+    }
+
+    /// The types a shape's own card is made of: its relationship types, where it has any (a plain type beside them is not what the
+    /// relationship holds), else all it has.
+    static func cardTypes(of shape: ShapeID, in editor: CanvasEditor) -> [ShapeID] {
+        let types = (editor.document[shape]?[IsAProperty.self] ?? []).map(\.shape)
+        let relating = types.filter { editor.relationships?.graph.isRelationshipType($0) == true }
+        return relating.isEmpty ? types : relating
+    }
+
+    /// What a shape's own card lists: the values those types give it, then its own.
+    static func cardFields(of shape: ShapeID, in editor: CanvasEditor) -> [Resolved.Field] {
+        guard let book = editor.fieldBook, let record = editor.shape(inFile: shape) else { return [] }
+        return book.fields(types: cardTypes(of: shape, in: editor)).fields + book.own(of: record)
     }
 
     /// The row whose card is open: the caller outlines it. Redraws when it changes.
@@ -218,6 +232,21 @@ public final class FieldCards {
     func follow(_ form: FieldFormView) {
         forms.removeAll { $0.form == nil }
         forms.append(WeakForm(form: form))
+        // The engine's plugin is after this one's, so it is heard from the first form on.
+        if !hearsAnswers, let formulas = editor?.formulas {
+            hearsAnswers = true
+            formulas.onChange { [weak self] change in self?.answersLanded(change) }
+        }
+    }
+
+    /// What formulas came to lands with no commit: the forms of the shapes it names, and of the rows whose arrows it names, say it.
+    private func answersLanded(_ change: FormulaAnswersChange) {
+        guard !change.slots.isEmpty else { return }
+        forms.removeAll { $0.form == nil }
+        for held in forms {
+            guard let form = held.form, change.slots[form.shape] != nil || form.owners.contains(where: { change.slots[$0] != nil }) else { continue }
+            form.reload()
+        }
     }
 
     /// Selects the note and chooses the tab its fields are edited in: where `Other` is JSON. A type's note

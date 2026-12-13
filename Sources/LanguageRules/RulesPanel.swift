@@ -28,7 +28,7 @@ func registerRulePanels(into registrar: inout PluginRegistrar) {
         checked.details {
             DetailSection<AnyShapeRecord>(RulesStyle.rules, in: IssuesTab.self, id: "rules") { shape in
                 ShapeRulesView(record: shape.wrappedValue, checks: shape.service(RuleChecks.self), writer: shape.service(RuleWriter.self),
-                               lights: shape.service(RuleLights.self))
+                               lights: shape.service(RuleLights.self), editor: shape.service(RuleChips.self)?.editorLent)
             }
             .enabledWhileReadOnly()
             // Observed by the shape, so the section comes as the shape is first marked, with no commit to it.
@@ -43,7 +43,7 @@ func registerRulePanels(into registrar: inout PluginRegistrar) {
 /// rule goes; `@` makes a chip of a shape or of words), with the count of shapes it flags beside it, which begins the
 /// rule's walk and lights them while it's under the pointer or has the keyboard, and under it a line for each chip, what it found
 /// for a sample; then the rules it inherits, dimmed, each going to its type; then a box that adds one. A line says why,
-/// while checks fail.
+/// while checks fail and a model judges one of them.
 struct TypeRulesView: View {
     let record: AnyShapeRecord
     let checks: RuleChecks?
@@ -63,22 +63,14 @@ struct TypeRulesView: View {
             if let index, let heading = RulesStyle.heading(of: type, in: index) {
                 DetailSectionTitle(heading)
             }
-            if !rules.isEmpty || !inherited.isEmpty, let failure = checks?.failure {
+            if rules.contains(where: \.isJudged) || inherited.contains(where: \.rule.isJudged), let failure = checks?.failure {
                 DetailStatusLine(DetailStatus(failure.message, tone: .warning), actions: actions(for: failure))
             }
             ForEach(Array(rules.enumerated()), id: \.offset) { i, rule in
-                let box = RuleBox(type: type, index: i)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .top, spacing: 6) {
-                        RuleTextArea(box: box, stored: rule, label: RulesStyle.rule(i + 1), placeholder: nil, chips: chips, mentions: mentions)
-                        let key = RuleKey(type: type, says: rule.says)
-                        FlagCount(key: key, ids: checks?.flagged(by: key) ?? [], lights: lights)
-                    }
-                    RuleChipLines(rule: chips?.rule(in: box, stored: rule) ?? rule, type: type, chips: chips, lights: lights, editor: editor)
-                }
+                RuleRow(type: type, index: i, rule: rule, checks: checks, chips: chips, lights: lights, mentions: mentions, editor: editor)
             }
             ForEach(Array(inherited.enumerated()), id: \.offset) { _, rule in
-                InheritedRule(rule: rule, lights: lights)
+                InheritedRule(rule: rule, lights: lights, editor: editor)
             }
             let adding = RuleBox(type: type, index: nil)
             RuleTextArea(box: adding, stored: nil, label: RulesStyle.addRule, placeholder: RulesStyle.addRule, chips: chips, mentions: mentions)
@@ -107,6 +99,23 @@ struct TypeRulesView: View {
 enum RuleBoxStyle {
     /// A rule's box: two lines of the panel's text.
     static let height: CGFloat = 40
+    /// What a box keeps above and below its text together, and before it.
+    static let padding: CGFloat = 8
+    static let textInset: CGFloat = 9
+    private static let line = ceil(NSLayoutManager().defaultLineHeight(for: DetailStyle.textFont))
+    /// The room a formula's `=` takes of its line, and how far the formula's box comes back under it, whose own inset would leave a gap.
+    static let signWidth: CGFloat = 12
+    static let signOverlap: CGFloat = 5
+    /// The `=` that begins a formula, in the corner of the box.
+    static let startWidth: CGFloat = 22
+
+    /// A box as tall as its text is in a box `width` wide (nil until it is laid out), and scrolls past `lines`.
+    static func height(of text: String, in width: CGFloat?, lines: Int) -> CGFloat {
+        guard let width, !text.isEmpty else { return line + padding }
+        let room = CGSize(width: max(width - 2 * textInset, 1), height: .greatestFiniteMagnitude)
+        let tall = (text as NSString).boundingRect(with: room, options: [.usesLineFragmentOrigin], attributes: [.font: DetailStyle.textFont]).height
+        return min(max((tall / line).rounded(), 1), CGFloat(lines)) * line + padding
+    }
     /// The count's column.
     static let countWidth: CGFloat = 26
     /// A chip's line under its rule, in from the box's edge.
@@ -150,22 +159,23 @@ struct FlagCount: View {
     }
 }
 
-/// A rule the type has from one it builds on: its sentence dimmed and "from Car", going to that type.
+/// A rule the type has from one it builds on: its sentence dimmed, its formula, and "from Car", going to that type.
 struct InheritedRule: View {
     let rule: ChainedRule
     let lights: RuleLights?
+    let editor: CanvasEditor?
 
     var body: some View {
         Button { lights?.go(to: [rule.type]) } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(rule.rule.says).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                RuleWords(rule: rule.rule, type: rule.type, editor: editor).foregroundStyle(.secondary)
                 Text(RulesStyle.from(rule.typeName)).font(.caption).foregroundStyle(.tertiary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel(RulesStyle.inherited(rule.rule.says, from: rule.typeName))
+        .accessibilityLabel(RulesStyle.inherited(editor?.ruleWords(rule.rule, of: rule.type) ?? rule.rule.says, from: rule.typeName))
     }
 }
 
@@ -173,12 +183,13 @@ struct InheritedRule: View {
 
 /// Each rule of the shape's chain, most general first, with what its check says of it (flags, holds, unsure, ignored,
 /// checking) and its type; Stop Ignoring under an ignored one; a line while its check failed; then Shown, the groups
-/// of what the model was shown, one stop of Tab, a highlighted line lighting its shapes and Return going to them.
+/// of what the model was shown and of what each formula read, one stop of Tab, a highlighted line lighting its shapes and Return going to them.
 struct ShapeRulesView: View {
     let record: AnyShapeRecord
     let checks: RuleChecks?
     let writer: RuleWriter?
     let lights: RuleLights?
+    let editor: CanvasEditor?
     @State private var folded: Set<Int> = []
 
     var body: some View {
@@ -189,17 +200,16 @@ struct ShapeRulesView: View {
             if case .failed(let error, _)? = check {
                 DetailStatusLine(DetailStatus(error.message, tone: .warning), actions: actions(for: error))
             }
-            // A check that failed before any answer has nothing to say of each rule.
-            if !Self.failedFirst(check) {
-                ForEach(Array(standings.enumerated()), id: \.offset) { _, standing in
-                    RuleLine(standing: standing, look: lights?.look(of: standing.rule.type)) { [weak writer] in
-                        writer?.stopIgnoring(standing.rule.rule.says, on: id)
-                    }
+            // A check that failed before any answer has nothing to say of the rules the model judges.
+            ForEach(Array(standings.filter { !$0.rule.rule.isJudged || !Self.failedFirst(check) }.enumerated()), id: \.offset) { _, standing in
+                RuleLine(standing: standing, look: lights?.look(of: standing.rule.type), editor: editor) { [weak writer] in
+                    writer?.stopIgnoring(standing.rule.rule.key, on: id)
                 }
             }
-            if let sent = checks?.sent(for: id), !sent.groups.isEmpty {
+            let groups = (checks?.sent(for: id)?.groups ?? []) + (editor?.ruleFormulas?.shown(of: id) ?? [])
+            if !groups.isEmpty {
                 Text(RulesStyle.shown).foregroundStyle(.secondary).padding(.top, 4)
-                ShownList(groups: sent.groups, lights: lights, folded: $folded)
+                ShownList(groups: groups, lights: lights, folded: $folded)
             }
         }
     }
@@ -214,11 +224,12 @@ struct ShapeRulesView: View {
     }
 }
 
-/// One rule of a shape: a symbol for a rule that flags (a spinner while checking), its sentence and its type, and its
+/// One rule of a shape: a symbol for a rule that flags (a spinner while checking), its sentence, its formula and its type, and its
 /// state at the right; Stop Ignoring under an ignored one.
 struct RuleLine: View {
     let standing: RuleStanding
     let look: (ink: NSColor, fill: NSColor)?
+    let editor: CanvasEditor?
     let stopIgnoring: @MainActor () -> Void
 
     var body: some View {
@@ -233,7 +244,7 @@ struct RuleLine: View {
                 }
                 .frame(width: 14)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(standing.rule.rule.says).fixedSize(horizontal: false, vertical: true)
+                    RuleWords(rule: standing.rule.rule, type: standing.rule.type, editor: editor)
                     Text(standing.rule.typeName)
                         .font(.caption)
                         .foregroundStyle(Color(nsColor: look?.ink ?? .secondaryLabelColor))
@@ -245,7 +256,7 @@ struct RuleLine: View {
                 Text(RulesStyle.word(standing.state)).foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(standing.rule.rule.says), \(standing.rule.typeName), \(RulesStyle.word(standing.state))")
+            .accessibilityLabel("\(editor?.ruleWords(standing.rule.rule, of: standing.rule.type) ?? standing.rule.rule.says), \(standing.rule.typeName), \(RulesStyle.word(standing.state))")
             if standing.state == .ignored {
                 Button(RulesStyle.stopIgnoring, action: stopIgnoring).buttonStyle(.link).padding(.leading, 20)
             }

@@ -6,10 +6,12 @@ import CanvasTesting
 import ContextMenus
 import DetailPanel
 import Draw
+import Formulas
 import Keyboard
 import LanguageModels
 import Mentions
 import ProseMaps
+import Queries
 import Selection
 import SlashCommands
 import TableOfContents
@@ -84,13 +86,14 @@ struct MemosPlugin: CanvasPlugin {
 }
 
 /// An editor 800 × 600 points with the memos, Types and what it stands on, and draw's names and the
-/// type words (unless not).
-@MainActor func typeNamesEditor(typeNames: Bool = true) throws -> CanvasEditor {
+/// type words (unless not), and formulas with what agents write of them (if so).
+@MainActor func typeNamesEditor(typeNames: Bool = true, formulas: Bool = false, extra: [any CanvasPlugin] = []) throws -> CanvasEditor {
     let plugins: [any CanvasPlugin] = [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), DrawPlugin(), MemosPlugin(), ValidationPlugin(),
                                        AdornmentsPlugin(), DetailPanelPlugin(), ContextMenusPlugin(), SlashCommandsPlugin(), TableOfContentsPlugin(),
                                        TitlesPlugin(), MentionsPlugin(), TypesPlugin(), TypeValidationPlugin(), TypeDetailsPlugin(),
                                        ValidationDetailsPlugin(), LanguageModelsPlugin(model: ScriptedLanguageModel()), ProseMapsPlugin(),
                                        TitleNamesPlugin(), ValidationChecksPlugin()] + (typeNames ? [TypeNamesPlugin(), FieldValuesPlugin()] : [])
+        + (formulas ? [QueriesPlugin(), TitleQueriesPlugin(), TypeQueriesPlugin(), FormulasPlugin(), TypeFormulasPlugin(), AgentFormulasPlugin()] : []) + extra
     let editor = CanvasEditor(registry: try Registry(plugins: plugins), scheduler: ManualScheduler())
     editor.viewportDidResize(to: CGSize(width: 800, height: 600))
     return editor
@@ -111,6 +114,9 @@ struct MemosPlugin: CanvasPlugin {
         if let hint = error.hint { data["hint"] = .string(hint) }
         if let line = error.line { data["line"] = .number(Double(line)) }
         if let statement = error.statement { data["statement"] = .string(statement) }
+        if let column = error.column { data["column"] = .number(Double(column)) }
+        if let length = error.length { data["length"] = .number(Double(length)) }
+        if !error.errors.isEmpty { data["errors"] = .array(error.errors.map { ["reason": .string($0.reason), "message": .string($0.message), "line": .number(Double($0.line ?? 0))] }) }
         return .object(data)
     }
     throw DrewAnyway()

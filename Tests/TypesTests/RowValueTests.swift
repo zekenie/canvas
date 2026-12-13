@@ -212,12 +212,13 @@ private let locale = Locale(identifier: "en_US")
         expectEqual(nine.first?.content, .fold("2 fields"))
         expectEqual(nine.first?.tick, FieldFixtures.personID)
     },
-    test("a type that is gone leaves its notes no rows and keeps their values; undo brings them back") {
+    test("a type that is gone leaves its notes what was typed on them, in rows of their own; undo brings the type's back") {
         let t = try Bench()
         let id = t.note([FieldFixtures.orderID], ["customer": "Ann Lee", "status": "paid"])
         expectEqual(t.names(id).count, 7)
         t.editor.removeType(FieldFixtures.orderID)
-        expectEqual(t.book.rows(of: id), [], "no fields to show")
+        expectEqual(t.names(id), ["customer", "status"])
+        expectEqual(try t.content(id, "status"), .text("paid"), "no field says what it may be")
         expectEqual(t.editor.document[id]?[FieldValuesProperty.self], FieldValues(["customer": "Ann Lee", "status": "paid"]), "its values are kept")
         t.editor.undo()
         expectEqual(try t.content(id, "status"), .choice("paid"))

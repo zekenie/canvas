@@ -2,10 +2,10 @@ import Canvas
 import CanvasRPC
 import Foundation
 
-// What a shape holds under its types' fields: the values themselves, an added property of the kinds
-// that can be instances (`typeable()`), written by people and agents and read by both.
+// What is typed on a shape, under its types' fields and under names of its own: the values themselves, an added
+// property of the kinds that can be instances (`typeable()`), written by people and agents and read by both.
 
-/// A shape's field values: one JSON object, a member for each field it has a value for. A value that
+/// A shape's values: one JSON object, a member for each name it has a value for. A value that
 /// is empty is not kept, at any depth: null, text with no characters, a list with no items once its own
 /// empties are dropped, a group with no members after the same. `false`, `0` and text of spaces are
 /// values. Numbers are Doubles, as every JSON number in a board is, so an integer past 2^53 belongs in
@@ -63,26 +63,35 @@ extension FieldValues {
     public static let nameLength = 60
 
     /// What a note with no title and no words is called: its filled top-level plain values (text and numbers as they
-    /// read, a ticked box as its field's name) in key order, joined by ` · `, cut to `nameLength` characters. Nil
+    /// read, a ticked box as its field's name) in key order, joined by ` · `, cut to `nameLength` characters. Where it is of no type
+    /// its values are its own and each is said as its row says it, the name and then the value, in the order they stand in:
+    /// `cost 1480 · booked · leaves Nov 3, 2026`. Nil
     /// for a type's own note and for a note with none. It reads the record alone (a naming closure sees nothing
     /// else), so the order is the keys', not the rows'.
     public static func name<P: ShapeProps>(of record: ShapeRecord<P>) -> String? {
         guard record[TypeSchemaProperty.self] == nil, let values = record[FieldValuesProperty.self] else { return nil }
-        return values.name
+        guard record[IsAProperty.self]?.isEmpty != false else { return values.name }
+        return values.name(named: OwnValues.typedKeys(of: AnyShapeRecord(record)))
     }
 
     /// The same for values alone.
-    public var name: String? {
+    public var name: String? { name(named: nil) }
+
+    /// With the names of the values before them, in the order given.
+    private func name(named order: [String]?) -> String? {
         var parts: [String] = []
-        for key in values.keys.sorted() {
+        for key in order ?? values.keys.sorted() {
+            let said = order == nil ? "" : FieldName.words(ofKey: key) + " "
             switch values[key] {
+            case .string(let text)? where order != nil && OwnShape(of: .string(text)) == .plain(.day):
+                parts.append(said + FieldText.shown(.string(text), as: .date))
             case .string(let text)?:
                 let line = text.split(whereSeparator: \.isNewline).first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
-                if !line.isEmpty { parts.append(line) }
+                if !line.isEmpty { parts.append(said + line) }
             case .number(let number)?:
-                parts.append(number == number.rounded() && abs(number) < 1e15 ? String(Int(number)) : String(number))
+                parts.append(said + (number == number.rounded() && abs(number) < 1e15 ? String(Int(number)) : String(number)))
             case .bool(true)?:
-                parts.append(key)
+                parts.append(order == nil ? key : FieldName.words(ofKey: key))
             default:
                 break
             }
@@ -96,13 +105,13 @@ extension FieldValues {
 extension FieldValues: SchemaDescribed {
     public static func schema(in definitions: inout SchemaDefinitions) -> JSONObject {
         definitions.reference("field-values", of: Self.self) { _ in
-            ["type": "object", "description": "The values of the fields of the shape's types, by field name."]
+            ["type": "object", "description": "The shape's values, by name."]
         }
     }
 }
 
-/// A shape's values for its types' fields (`fieldValues`), on the kinds that opt in (`typeable()`).
-/// Not `readOnly`: people and agents write it, never the app by itself.
+/// What is typed on a shape (`fieldValues`), on the kinds that opt in (`typeable()`): a value for a field its types give it, or one under
+/// a name of the shape's own (`OwnValues`). Not `readOnly`: people and agents write it, never the app by itself.
 public enum FieldValuesProperty {}
 
 extension FieldValuesProperty: ShapeProperty {
@@ -111,13 +120,14 @@ extension FieldValuesProperty: ShapeProperty {
     public static func isNone(_ value: FieldValues) -> Bool { value.isEmpty }
     public static var keywords: PropertyKeywords<FieldValues> {
         PropertyKeywords()
-            .description("The values of the fields of the shape's types, by field name, as JSON. A value that is empty is not kept.")
+            .description("The shape's values, by name, as JSON: its types' fields' by the field's name, and any others. One that is empty is not kept.")
     }
 }
 
 extension ShapeRegistrar {
     /// This kind's shapes can be instances of types: each may hold `is`, the types it is, and
-    /// `fieldValues`, what it holds for their fields; and, unless `fillsFromWords` is false,
+    /// `fieldValues`, what is typed for their fields and under names of its own, with the order of those
+    /// (`fieldOrder`); and, unless `fillsFromWords` is false,
     /// `autofill`, whether it fills them from its words (on a type of a kind that can be one, whether
     /// its shapes do), which needs `typeWords` (`TypeWords.check`). A kind with no words (a frame)
     /// passes false: its values are set in the panel and by agents, and nothing fills them.
@@ -127,6 +137,7 @@ extension ShapeRegistrar {
     public mutating func typeable(fillsFromWords: Bool = true) {
         optIn(to: IsAProperty.self)
         optIn(to: FieldValuesProperty.self)
+        optIn(to: FieldOrderProperty.self)
         if fillsFromWords { optIn(to: AutofillProperty.self) }
     }
 }

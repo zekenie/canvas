@@ -26,6 +26,9 @@ private let vocabularies: [(name: String, keywords: [String])] = [
 /// another meaning.
 private let compatibility = ["definitions", "dependencies", "$recursiveAnchor", "$recursiveRef"]
 
+/// What the app adds: a field's formula, and the draft of one, which matter in a field that holds one value.
+private let appKeywords = ["x-canvas-formula", "x-canvas-draft"]
+
 /// The types a keyword matters for, where it isn't every type: the validation keywords for numbers,
 /// strings, arrays and objects (validation §6.2 to §6.5), `format` and the content keywords, which
 /// apply to strings, and the applicators that go into an array's items or an object's members.
@@ -39,6 +42,7 @@ private let relevance: [String: [String]] = [
     "properties": ["object"], "required": ["object"], "additionalProperties": ["object"], "patternProperties": ["object"],
     "propertyNames": ["object"], "minProperties": ["object"], "maxProperties": ["object"], "dependentRequired": ["object"],
     "dependentSchemas": ["object"], "unevaluatedProperties": ["object"],
+    "x-canvas-formula": ["string", "number", "integer", "boolean"], "x-canvas-draft": ["string", "number", "integer", "boolean"],
 ]
 
 private let typeNames = ["string", "number", "integer", "boolean", "object", "array", "null"]
@@ -145,7 +149,7 @@ private struct RandomSchemas {
     /// A value `name` may hold; nil for a name that isn't a keyword.
     mutating func value(of name: String, depth: Int) -> JSONValue? {
         switch name {
-        case "title", "description", "$comment": pick(["Pet", "", "é 😀", "a \"quoted\" name"])
+        case "title", "description", "$comment", "x-canvas-formula", "x-canvas-draft": pick(["Pet", "", "é 😀", "a \"quoted\" name"])
         case "type":
             next(2) == 0 ? .string(pick(typeNames))
                 : .array(Array(typeNames.shuffled(using: &self).prefix(1 + next(3))).map { .string($0) })
@@ -183,7 +187,7 @@ private struct RandomSchemas {
     static func wrong(for name: String) -> JSONValue? {
         switch name {
         case "title", "description", "$comment", "format", "contentEncoding", "contentMediaType", "$schema", "$ref", "$dynamicRef",
-             "$recursiveRef":
+             "$recursiveRef", "x-canvas-formula", "x-canvas-draft":
             3
         case "type": "strin"
         case "properties", "$defs", "dependentSchemas", "definitions", "patternProperties": []
@@ -222,14 +226,14 @@ extension RandomSchemas: RandomNumberGenerator {
         expectEqual(MetaSchema.root["type"]?.elements?.map(\.string), ["object", "boolean"])
         expectEqual(MetaSchema.root["$schema"]?.string, JSONSchema.dialect)
     },
-    test("every keyword of every 2020-12 vocabulary is a property, once, and nothing else is but the four kept for compatibility") {
+    test("every keyword of every 2020-12 vocabulary is a property, once, and nothing else is but the four kept for compatibility and the two the app adds") {
         let names = keywords.map(\.key)
         for (vocabulary, words) in vocabularies {
             for word in words { expect(names.contains(word), "\(vocabulary): \(word)") }
         }
-        expectEqual(Set(names), Set(vocabularies.flatMap(\.keywords) + compatibility))
+        expectEqual(Set(names), Set(vocabularies.flatMap(\.keywords) + compatibility + appKeywords))
         expectEqual(names.count, Set(names).count, "no keyword twice")
-        expectEqual(names.count, 61)
+        expectEqual(names.count, 63)
     },
     test("the four kept for compatibility are marked deprecated, as the official meta-schema marks them, and nothing else is") {
         for member in keywords {

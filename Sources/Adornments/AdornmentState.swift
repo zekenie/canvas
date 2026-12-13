@@ -1,5 +1,5 @@
+import AppKit
 import Canvas
-import CoreGraphics
 import Geometry
 import Selection
 
@@ -25,6 +25,8 @@ final class AdornmentState {
     /// Some adornment is a tab (`AdornmentPlacement.onTopEdge`). Without one, a skeleton shows nothing and
     /// no tabs are placed.
     let hasTabs: Bool
+    /// Who says how a part is lit (`AdornmentPartLooks`), found once.
+    private let partLooks: [AdornmentPartLooks.Contribution]
     /// Each kind's tab contributions, found once.
     private var tabCandidatesKept: [ShapeKind: Bool] = [:]
     /// Each kind's row kept zoomed out (`ShapeRowsZoomedOut`), found once.
@@ -78,6 +80,13 @@ final class AdornmentState {
         isEmpty = contributions.isEmpty
         hasButtons = contributions.contains { $0.value.click != nil }
         hasTabs = contributions.contains { $0.value.adornment.placement == .onTopEdge }
+        partLooks = editor.registry.contributions(to: AdornmentPartLooks.self).map(\.value)
+    }
+
+    /// How a part of a shape's label is lit, on a ground its ink is read on: the first look anyone gives it.
+    func partLook(for part: AdornmentPartID, on shape: ShapeID, ink: NSColor) -> AdornmentPartLook? {
+        for look in partLooks { if let lit = look(editor, shape, part, { AdornmentStyle.isOnDark(ink) }) { return lit } }
+        return nil
     }
 
     var keptCount: Int { kept.count }
@@ -101,7 +110,9 @@ final class AdornmentState {
         // know how many follow them, for the "+N" chip that stands for them.
         var shown: [ShownAdornment] = []
         for (index, candidate) in candidates.enumerated() where !tabsOnly || candidate.adornment.placement == .onTopEdge {
-            let labels = candidate.labels(record, context).filter { $0.showsSomething && !(tabsOnly && $0.isPlaceholder) }
+            // A shape drawn as a skeleton says its tab's title alone.
+            var labels = candidate.labels(record, context).filter { $0.showsSomething && !(tabsOnly && $0.isPlaceholder) }
+            if tabsOnly { for position in labels.indices { labels[position].valuesAfter = nil } }
             for (position, label) in labels.enumerated() {
                 shown.append(ShownAdornment(candidate, label: label, group: candidate.isGroup ? index : nil, remaining: labels.count - position))
             }
@@ -124,7 +135,7 @@ final class AdornmentState {
         facesMade += faces.count + compactFaces.filter { $0 != nil }.count + overflowFaces.filter { $0 != nil }.count
         #endif
         let items = (0..<shown.count).map {
-            shown[$0].item(width: faces[$0].width, compactWidth: compactFaces[$0]?.width, overflowWidth: overflowFaces[$0]?.width)
+            shown[$0].item(width: faces[$0].width, compactWidth: compactFaces[$0]?.width, overflowWidth: overflowFaces[$0]?.width, parts: faces[$0].partsRoom)
         }
         let leadLooks: [[(label: AdornmentLabel, face: AdornmentStyle.Face)]] = shown.indices.map { index in
             guard shown[index].id.placement == .inLabelLead else { return [] }
@@ -240,16 +251,42 @@ final class AdornmentState {
             tab.frame = tab.frame.offsetBy(dx: -asked.request.shape.minX, dy: -asked.request.shape.minY)
             return tab
         }
-        for (asked, tab) in zip(ranked, AdornmentLayout.tabs(ranked.map(\.request))) {
+        // By their texts alone, risen too: what a tab says after its text never moves one, so it comes last.
+        let requests = ranked.map(\.request)
+        for (asked, tab) in zip(ranked, AdornmentLayout.textTabs(requests)) {
             if let tab { placed[asked.id] = fromCorner(tab, of: asked) }
         }
+        var rowsNear: [ShapeID: [CGRect]] = [:]
         if !rows.isEmpty {
             // Where each tab would be with no other around it: where one that rises starts.
             var starts: [ShapeID: AdornmentLayout.Tab] = [:]
             for asked in ranked {
                 if let alone = AdornmentLayout.tab(of: asked.request, clearOf: []) { starts[asked.id] = fromCorner(alone, of: asked) }
             }
-            giveWay(to: rows, placed: &placed, starts: starts, unit: unit)
+            let values = Dictionary(uniqueKeysWithValues: ranked.compactMap { asked in asked.request.item.parts.map { (asked.id, $0.total) } })
+            rowsNear = giveWay(to: rows, placed: &placed, starts: starts, values: values, unit: unit)
+        }
+        if requests.contains(where: { $0.item.parts != nil }) {
+            var standing: [AdornmentLayout.Tab?] = [], beside: [Int: [CGRect]] = [:]
+            for (index, asked) in ranked.enumerated() {
+                guard var tab = placed[asked.id] else {
+                    standing.append(nil)
+                    continue
+                }
+                let isOnEdge = abs(tab.frame.minY + AdornmentLayout.tabHeight / 2) < 0.001
+                tab.frame = tab.frame.offsetBy(dx: asked.request.shape.minX, dy: asked.request.shape.minY)
+                standing.append(tab)
+                guard let values = asked.request.item.parts, !tab.isTurned else { continue }
+                var met = rowsNear[asked.id] ?? []
+                // Off its edge, it is over what else is on the board.
+                if !isOnEdge {
+                    met += strangers(to: asked.id, in: CGRect(x: tab.frame.maxX * unit, y: tab.frame.minY * unit, width: values.total * unit, height: tab.frame.height * unit))
+                }
+                beside[index] = met.map { CGRect(x: $0.minX / unit, y: $0.minY / unit, width: $0.width / unit, height: $0.height / unit) }
+            }
+            for (asked, tab) in zip(ranked, AdornmentLayout.grown(standing, of: requests, beside: beside)) {
+                if let tab { placed[asked.id]?.frame.size.width = tab.frame.width }
+            }
         }
         let tabs = PlacedTabs(tabs: placed, shapes: asked.filter { placed[$0.id] != nil }.map(\.id), unit: unit)
         tabShapesPlaced.formUnion(asked.lazy.map(\.id))
@@ -265,7 +302,10 @@ final class AdornmentState {
     /// three at most, since a lifted tab can meet a higher row. One that rises, or that a tab inside its container rose under, does it from
     /// its start (`starts`), not from where it was slid past the tab of a container around it: that one rises over it in turn, and
     /// a tab risen onto the edge of the container around it, with that one's own slid along, would read as its title.
-    private func giveWay(to rows: [AnyShapeRecord], placed: inout [ShapeID: AdornmentLayout.Tab], starts: [ShapeID: AdornmentLayout.Tab], unit: CGFloat) {
+    /// `values`: how long what a tab says after its text is, whole, view points. The rows near each container's tab and those values,
+    /// world units: what the values stop before.
+    private func giveWay(to rows: [AnyShapeRecord], placed: inout [ShapeID: AdornmentLayout.Tab], starts: [ShapeID: AdornmentLayout.Tab],
+                         values: [ShapeID: CGFloat], unit: CGFloat) -> [ShapeID: [CGRect]] {
         let shapes = editor.shapeContext, document = editor.document, kinds = editor.registry.containingKinds
         let zoom = editor.camera.zoom, scale = AdornmentLayout.scale(atZoom: zoom), gap = AdornmentLayout.spacing * unit
         func world(_ tab: AdornmentLayout.Tab, _ origin: CGPoint) -> CGRect {
@@ -285,7 +325,8 @@ final class AdornmentState {
             for container in document.containers(of: record.id, containingKinds: kinds) {
                 guard let start = starts[container], let holder = shapes.geometry(of: container)?.bounds, !holder.isNull else { continue }
                 if starts[record.id] != nil { inside[container, default: []].append(record.id) }
-                let rect = world(placed[container] ?? start, holder.origin).union(world(start, holder.origin))
+                var rect = world(placed[container] ?? start, holder.origin).union(world(start, holder.origin))
+                if let values = values[container] { rect.size.width += values * unit }
                 guard CGRect(x: rect.minX - lift - gap, y: rect.minY - lift - gap, width: rect.width + lift + 2 * gap, height: rect.height + lift + 2 * gap)
                     .intersects(widest) else { continue }
                 if found == nil {
@@ -323,11 +364,7 @@ final class AdornmentState {
             let ancestors = Set(document.containers(of: container, containingKinds: kinds))
             func clear(_ frame: CGRect) -> Bool {
                 let world = CGRect(x: origin.x + frame.minX * unit, y: origin.y + frame.minY * unit, width: frame.width * unit, height: frame.height * unit)
-                for other in editor.paintOrder(in: world) {
-                    guard other.id != container, !ancestors.contains(other.id), !document.containers(of: other.id, containingKinds: kinds).contains(container),
-                          let geometry = shapes.geometry(of: other.id), geometry.isClosed, geometry.bounds.intersects(world) else { continue }
-                    return false
-                }
+                guard strangers(to: container, in: world).isEmpty else { return false }
                 return !placed.contains { id, other in
                     guard id != container, !ancestors.contains(id), let holder = shapes.geometry(of: id)?.bounds, !holder.isNull else { return false }
                     return CGRect(x: holder.minX + other.frame.minX * unit, y: holder.minY + other.frame.minY * unit,
@@ -361,6 +398,19 @@ final class AdornmentState {
             placed[container] = rose.tab
             risen.insert(container)
             tabRose = true
+        }
+        return candidates
+    }
+
+    /// The boxes of the closed shapes in `rect` (world units) that neither hold `container` nor are in it: what its tab would cover off
+    /// its edge.
+    private func strangers(to container: ShapeID, in rect: CGRect) -> [CGRect] {
+        let shapes = editor.shapeContext, document = editor.document, kinds = editor.registry.containingKinds
+        let around = Set(document.containers(of: container, containingKinds: kinds))
+        return editor.paintOrder(in: rect).compactMap { other in
+            guard other.id != container, !around.contains(other.id), !document.containers(of: other.id, containingKinds: kinds).contains(container),
+                  let geometry = shapes.geometry(of: other.id), geometry.isClosed, geometry.bounds.intersects(rect) else { return nil }
+            return geometry.bounds
         }
     }
 
@@ -614,19 +664,16 @@ final class AdornmentState {
     }
 
     /// The lead of the shape's label, where its geometry kept room for it, in the face that room is the size of;
-    /// nothing where the geometry kept none.
+    /// nothing where the geometry kept none. The room is the first one's that shows anything (`leadFaces(of:among:)`): any other is left out.
     private func placeLeads(of laidOut: LaidOutAdornments, in anchored: Anchored, into slots: inout [AdornmentLayout.Slot?]) {
-        guard laidOut.hasLead, let lead = anchored.lead else { return }
-        for index in laidOut.shown.indices where laidOut.shown[index].id.placement == .inLabelLead {
-            let looks = laidOut.leadLooks[index]
-            var best = 0, nearest = CGFloat.infinity
-            for (face, look) in looks.enumerated() {
-                let size = CGSize(width: look.face.width, height: look.face.height(in: .inLabelLead))
-                let distance = abs(size.width - lead.width) + abs(size.height - lead.height)
-                if distance < nearest { (best, nearest) = (face, distance) }
-            }
-            slots[index] = AdornmentLayout.Slot(frame: CGRect(origin: .zero, size: lead.size), isFromRight: false, lead: (lead, best))
+        guard let lead = anchored.lead, let index = laidOut.shown.firstIndex(where: { $0.id.placement == .inLabelLead }) else { return }
+        var best = 0, nearest = CGFloat.infinity
+        for (face, look) in laidOut.leadLooks[index].enumerated() {
+            let size = CGSize(width: look.face.width, height: look.face.height(in: .inLabelLead))
+            let distance = abs(size.width - lead.width) + abs(size.height - lead.height)
+            if distance < nearest { (best, nearest) = (face, distance) }
         }
+        slots[index] = AdornmentLayout.Slot(frame: CGRect(origin: .zero, size: lead.size), isFromRight: false, lead: (lead, best))
     }
 
     /// The anchor of a shape moved along with its row: where something that hangs from the row hangs (a card, a
@@ -652,10 +699,22 @@ final class AdornmentState {
         var slots: [AdornmentLayout.Slot?] = []
         self.slots(of: laidOut, id: record.id, anchored: anchored, scale: scale, tabs: tabs, into: &slots)
         return laidOut.shown.indices.compactMap { index in
-            slots[index].map {
-                AdornmentFrame(adornment: laidOut.shown[index].id, label: laidOut.look(of: index, in: $0).label,
-                               rect: $0.worldRect(in: anchor, scale: scale), isOverflow: $0.isOverflow)
+            slots[index].map { slot in
+                let (label, face) = laidOut.look(of: index, in: slot)
+                let rect = slot.worldRect(in: anchor, scale: scale), parts = parts(of: label, face: face, in: slot, anchor: anchor, scale: scale)
+                var text = rect
+                if let values = face.partsRoom, !slot.isTurned { text.size.width = min(rect.width, (face.width - values.total) * slot.unit(scale)) }
+                return AdornmentFrame(adornment: laidOut.shown[index].id, label: label, rect: rect, textRect: text, isOverflow: slot.isOverflow, parts: parts)
             }
+        }
+    }
+
+    /// The parts a label says where it is placed, in world units.
+    private func parts(of label: AdornmentLabel, face: AdornmentStyle.Face, in slot: AdornmentLayout.Slot, anchor: CGRect, scale: CGFloat) -> [AdornmentFrame.Part] {
+        guard face.partsRoom != nil || label.ownPart != nil else { return [] }
+        let corner = slot.corner(in: anchor), unit = slot.unit(scale)
+        return AdornmentStyle.placedParts(of: label, face: face, in: slot.frame, turned: slot.isTurned).map {
+            $0.framed(at: corner, unit: unit, set: .label)
         }
     }
 
@@ -664,7 +723,7 @@ final class AdornmentState {
     /// The front-most adornment within `hitMargin` of a world point, of the shapes `include`
     /// accepts, where they are (not where a shake draws them), as it's drawn: of one shape's, the
     /// nearest. On a shape drawn as a skeleton, only its tab.
-    func hit(at point: CGPoint, where include: (AnyShapeRecord) -> Bool) -> (shape: ShapeID, adornment: ShownAdornment, isOverflow: Bool)? {
+    func hit(at point: CGPoint, where include: (AnyShapeRecord) -> Bool) -> AdornmentHit? {
         guard !isEmpty, !editor.drawsSkeletons || editor.editingShapeID != nil || hasTabs else { return nil }
         let zoom = editor.camera.zoom, scale = AdornmentLayout.scale(atZoom: zoom), shapes = editor.shapeContext
         let at = CGRect(origin: point, size: .zero)
@@ -688,7 +747,7 @@ final class AdornmentState {
                   let laidOut = laidOut(record, tabsOnly: skeleton),
                   let anchored = Self.anchored(of: record.id, in: shapes, zoom: zoom) else { continue }
             let anchor = anchored.rect
-            var nearest: (index: Int, distance: CGFloat, isOverflow: Bool)?
+            var nearest: (index: Int, distance: CGFloat, isOverflow: Bool, local: CGPoint, slot: AdornmentLayout.Slot)?
             var slots: [AdornmentLayout.Slot?] = []
             self.slots(of: laidOut, id: record.id, anchored: anchored, scale: scale, tabs: tabs, into: &slots)
             for (index, slot) in slots.enumerated() {
@@ -698,24 +757,43 @@ final class AdornmentState {
                 // A tab is a rounded rect with a tab's corners; the rest are capsules.
                 let distance = slot.tabUnit == nil ? AdornmentLayout.distance(from: local, to: slot.frame)
                                                    : AdornmentLayout.distance(from: local, to: slot.frame, radius: AdornmentLayout.tabRadius)
-                if distance <= AdornmentLayout.hitMargin, distance < nearest?.distance ?? .infinity { nearest = (index, distance, slot.isOverflow) }
+                if distance <= AdornmentLayout.hitMargin, distance < nearest?.distance ?? .infinity { nearest = (index, distance, slot.isOverflow, local, slot) }
             }
-            if let nearest { return (record.id, laidOut.shown[nearest.index], nearest.isOverflow) }
+            if let nearest {
+                return AdornmentHit(shape: record.id, adornment: laidOut.shown[nearest.index], isOverflow: nearest.isOverflow,
+                                    part: part(at: nearest.local, in: nearest.slot, of: laidOut, index: nearest.index))
+            }
         }
         return nil
     }
 
-    /// The front-most shape, of those `include` accepts, with an adornment under a world point: the
+    /// The part of an adornment's label a point is on, `local` in the slot's space: a word that is a place of its own, else the part
+    /// it is in. Nil off every part.
+    private func part(at local: CGPoint, in slot: AdornmentLayout.Slot, of laidOut: LaidOutAdornments, index: Int) -> AdornmentPartID? {
+        let (label, face) = laidOut.look(of: index, in: slot)
+        guard face.partsRoom != nil || label.ownPart != nil else { return nil }
+        // A point a little over or under a part, or past a dot, is still on it, as it is on the label.
+        let margin = AdornmentLayout.hitMargin
+        func isOn(_ box: CGRect) -> Bool { box.insetBy(dx: face.partsRoom == nil ? -margin : 0, dy: -margin).contains(local) }
+        for part in AdornmentStyle.placedParts(of: label, face: face, in: slot.frame, turned: slot.isTurned) {
+            if let word = part.words.first(where: { $0.id != nil && isOn($0.box) }) { return word.id }
+            if isOn(part.rect) { return part.id }
+        }
+        return nil
+    }
+
+    /// The front-most shape, of those `include` accepts, with an adornment under a world point, and the part of it the point is on: the
     /// shape a press, a hover or a right-click there is on (`DecorationHits`).
-    func shape(at point: CGPoint, where include: (AnyShapeRecord) -> Bool) -> ShapeID? {
-        hit(at: point, where: include)?.shape
+    func decorationHit(at point: CGPoint, where include: (AnyShapeRecord) -> Bool) -> (shape: ShapeID, part: AdornmentPartID?)? {
+        hit(at: point, where: include).map { ($0.shape, $0.part) }
     }
 
     /// The clickable adornment under a view point: what the select tool clicks there
     /// (`CanvasButtons`). Only when the front-most adornment there is one, so a front shape's pill
     /// over a back shape's lock takes the press, as it's drawn over it.
     func button(atViewPoint point: CGPoint) -> AdornmentButton? {
-        guard hasButtons, let hit = hit(at: editor.camera.toWorld(point), where: { _ in true }), hit.adornment.isClickable else { return nil }
+        // A part of a pill that is a button (a relationship's value) is pressed before the button.
+        guard hasButtons, let hit = hit(at: editor.camera.toWorld(point), where: { _ in true }), hit.adornment.isClickable, hit.part == nil else { return nil }
         return AdornmentButton(hit.adornment.id, on: hit.shape, tag: hit.isOverflow ? nil : hit.adornment.label.tag, isOverflow: hit.isOverflow)
     }
 
@@ -797,6 +875,14 @@ extension AdornmentState: EditorService {
     }
 }
 
+/// An adornment found under a point: its shape, which of its labels, and the part of the label the point is on.
+struct AdornmentHit {
+    let shape: ShapeID
+    let adornment: ShownAdornment
+    let isOverflow: Bool
+    let part: AdornmentPartID?
+}
+
 /// The tabs placed for a region (`AdornmentState.tabs(in:)`): each shape's, from its top-left corner in view
 /// points, `unit` world units a point (the same size on screen at every zoom), and the shapes that have one,
 /// in paint order.
@@ -832,8 +918,6 @@ struct LaidOutAdornments {
     /// Made for a shape drawn as a skeleton: only its tab, and not a placeholder's.
     let tabsOnly: Bool
 
-    /// Some adornment is at a label's lead.
-    var hasLead: Bool { shown.contains { $0.id.placement == .inLabelLead } }
     /// Some adornment is a tab.
     var hasTab: Bool { shown.contains { $0.id.placement == .onTopEdge } }
 
@@ -875,9 +959,10 @@ struct ShownAdornment {
         overflowLabel = group == nil ? nil : AdornmentLabel(AdornmentStyle.overflowPrefix + String(remaining))
     }
 
-    func item(width: CGFloat, compactWidth: CGFloat?, overflowWidth: CGFloat?) -> AdornmentLayout.Item {
-        AdornmentLayout.Item(id.placement, width: width, isText: isText, lead: lead, compact: compactWidth.map { .init(width: $0) },
-                             group: group, overflowWidth: overflowWidth ?? 0)
+    func item(width: CGFloat, compactWidth: CGFloat?, overflowWidth: CGFloat?, parts: AdornmentLayout.PartsRoom?) -> AdornmentLayout.Item {
+        // What follows a tab's title is no part of its width: the title is placed first, and they take the room there is beside it.
+        AdornmentLayout.Item(id.placement, width: width - (parts?.total ?? 0), isText: isText, lead: lead, compact: compactWidth.map { .init(width: $0) },
+                             group: group, overflowWidth: overflowWidth ?? 0, parts: parts)
     }
 
     /// Whether this, on `shape`, is `button` (the one hovered or pressed): the same label, or the

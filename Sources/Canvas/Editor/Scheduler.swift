@@ -5,6 +5,13 @@ public protocol Scheduler: AnyObject {
     /// is measured by (the camera keeping a view while the view settles).
     var now: Duration { get }
     func schedule(after delay: Duration, _ action: @escaping @MainActor () -> Void) -> ScheduledTask
+    /// Whether what is scheduled ever runs. Only a clock that never fires says no (`StoppedScheduler`); the editor reads it as
+    /// `answersAtOnce`.
+    var firesTimers: Bool { get }
+}
+
+extension Scheduler {
+    public var firesTimers: Bool { true }
 }
 
 @MainActor
@@ -32,10 +39,11 @@ public final class TaskScheduler: Scheduler {
 
 /// A clock that stands still and fires nothing: what an editor runs on when nothing it would do later may ever
 /// happen (a copy a change is rehearsed on, `rehearsal()`, whose services would otherwise ask a model once its file
-/// is quiet).
+/// is quiet; a picture's, which is drawn once).
 @MainActor
 public final class StoppedScheduler: Scheduler {
     public init() {}
     public var now: Duration { .zero }
+    public var firesTimers: Bool { false }
     public func schedule(after delay: Duration, _ action: @escaping @MainActor () -> Void) -> ScheduledTask { ScheduledTask {} }
 }

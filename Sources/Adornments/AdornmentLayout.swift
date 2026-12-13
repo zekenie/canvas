@@ -116,8 +116,10 @@ public enum AdornmentLayout {
         /// if it fits whole.
         public var group: Int?
         public var overflowWidth: CGFloat
+        /// The parts after its text (a tab's values), which its `width` leaves out: they take what room is left beside it.
+        public var parts: PartsRoom?
         public init(_ placement: AdornmentPlacement, width: CGFloat, isText: Bool, lead: CGFloat = 0, compact: Compact? = nil,
-                    group: Int? = nil, overflowWidth: CGFloat = 0) {
+                    group: Int? = nil, overflowWidth: CGFloat = 0, parts: PartsRoom? = nil) {
             self.placement = placement
             self.width = width
             self.isText = isText
@@ -125,6 +127,7 @@ public enum AdornmentLayout {
             self.compact = compact
             self.group = group
             self.overflowWidth = overflowWidth
+            self.parts = parts
         }
 
         /// What an item's compact face needs: only its width, since the right end places whole.
@@ -183,14 +186,40 @@ public enum AdornmentLayout {
     /// Each shape's tab, placed in the order given (the caller ranks them: the outermost shape first, then
     /// the larger), nil for one left out: each clear of those placed before it by `spacing`, by sliding
     /// along its edge past what it meets. Flat on the top edge where that shows the whole text; on a shape
-    /// at least twice as tall as it is wide, turned down the left edge where that shows more of it.
-    public static func tabs(_ requests: [TabRequest]) -> [Tab?] {
+    /// at least twice as tall as it is wide, turned down the left edge where that shows more of it. Every tab is placed by its text alone;
+    /// then each flat one that shows its whole text grows, in the same order, by as many of its parts as fit before the next tab and the end of
+    /// its edge: what one says after its text never moves or cuts another's.
+    public static func tabs(_ requests: [TabRequest]) -> [Tab?] { grown(textTabs(requests), of: requests) }
+
+    /// `tabs` by their texts alone, none grown yet.
+    static func textTabs(_ requests: [TabRequest]) -> [Tab?] {
         var placed: [CGRect] = []
-        return requests.map { request in
+        return requests.map { request -> Tab? in
             guard let tab = tab(of: request, clearOf: placed) else { return nil }
             placed.append(tab.frame)
             return tab
         }
+    }
+
+    /// Tabs as they stand by their texts alone (`textTabs`, and where each rose to from there), each flat one that shows its whole text
+    /// grown by its parts; one that stands left of its shape has no room for them. `beside`, by a tab's place among them: what else it
+    /// stops before, as it does before the next tab.
+    static func grown(_ tabs: [Tab?], of requests: [TabRequest], beside: [Int: [CGRect]] = [:]) -> [Tab?] {
+        var tabs = tabs
+        // What a tab rose over is `spacing` under it, give or take a rounding.
+        let nearly: CGFloat = 1e-6
+        for (index, request) in requests.enumerated() {
+            guard let parts = request.item.parts, let tab = tabs[index], !tab.isTurned, tab.length >= request.item.width,
+                  tab.frame.maxX > request.shape.minX else { continue }
+            var end = request.shape.maxX - tabEndGap
+            let row = tab.frame.insetBy(dx: 0, dy: nearly - spacing)
+            let others = tabs.enumerated().compactMap { $0.offset == index ? nil : $0.element?.frame }
+            for next in others + (beside[index] ?? []) where next.minY < row.maxY && next.maxY > row.minY && next.maxX > tab.frame.minX {
+                end = min(end, next.minX - spacing)
+            }
+            tabs[index]?.frame.size.width += partsShown(parts, in: end - tab.frame.maxX).length
+        }
+        return tabs
     }
 
     /// One shape's tab, clear of `placed`.

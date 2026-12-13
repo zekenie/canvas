@@ -202,6 +202,7 @@ private func late(_ title: String, line: Int?) -> JSON {
             ["line": 1, "message": #""G": A glossy tile glares."#, "severity": "error", "attribute": "finish"],
             ["message": #"Answers are still arriving, so the issues said may not be all there are: ask canvas query ":crowded""#, "severity": "warning"],
         ])
+        expectEqual(json["pending"], true, "said as a member of its own too")
         expectEqual(scheduler.pendingCount, 0, "no timer left")
     },
     test("a source that feeds no check holds no run: only the answers a check reads are waited for") {
@@ -217,6 +218,7 @@ private func late(_ title: String, line: Int?) -> JSON {
             ["line": 1, "message": #""G": A glossy tile glares."#, "severity": "error", "attribute": "finish"],
             late("G", line: 1),
         ], "the check's answer came, and no warning says answers are still arriving")
+        expectEqual(json["pending"], nil)
     },
     test("what a run says in the second look and in the run is counted once, within one limit of shapes") {
         let answers = Answers()

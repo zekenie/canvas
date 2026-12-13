@@ -72,6 +72,16 @@ final class SelectionState {
     /// The shape the pointer is on where a plugin shows one the canvas doesn't (`hoveredElsewhere`).
     /// Observed whole.
     private(set) var hoveredElsewhereID: ShapeID?
+    /// The part of a shape the pointer is on (`ShapeSpots`). Observed whole.
+    private(set) var hoveredSpot: ShapeSpot?
+    /// The part something is shown for, which has the hover of its shape (`editor.heldSpot`). Observed whole.
+    private(set) var heldSpot: ShapeSpot?
+    /// Whether what is shown is the only light on the board (`editor.isHoverHeld`). Observed.
+    var isHoverHeld = false
+    /// The part of what is drawn for a shape that the pointer is on (`DecorationHit.part`), whose plugin draws it so.
+    private(set) var hoveredPart: ShapeSpot? {
+        didSet { if hoveredPart != oldValue { editor.setNeedsDisplay() } }
+    }
     var hoveredHandle: AnyHashable? {
         didSet {
             guard hoveredHandle != oldValue else { return }
@@ -88,11 +98,24 @@ final class SelectionState {
     @ObservationIgnored let faceSources: [ShapeFaceSource]
     /// Every plugin's popovers (`ShapePopovers`), found once: the last plugin's first.
     @ObservationIgnored let popoverSources: [ShapePopoverSource]
-    /// The button under the pointer, with its plugin's buttons, which say what the cursor is.
-    @ObservationIgnored var hoveredButton: ButtonHit? {
-        didSet {
-            guard hoveredButton?.button != oldValue?.button || hoveredButton?.source.cursor != oldValue?.source.cursor else { return }
-            hoveredHelp = hoveredButton?.help(in: editor)
+    /// Every plugin's spots (`ShapeSpots`), found once: the last plugin's first.
+    @ObservationIgnored let spotSources: [ShapeSpotSource]
+    /// The button under the pointer, with its plugin's buttons, which say what the cursor is. Observed whole, and only as it
+    /// changes: another button, or the same one for another cursor.
+    @ObservationIgnored private var storedButton: ButtonHit?
+    var hoveredButton: ButtonHit? {
+        get {
+            access(keyPath: \.hoveredButton)
+            return storedButton
+        }
+        set {
+            let old = storedButton
+            guard newValue?.button != old?.button || newValue?.source.cursor != old?.source.cursor else {
+                storedButton = newValue
+                return
+            }
+            withMutation(keyPath: \.hoveredButton) { storedButton = newValue }
+            hoveredHelp = newValue?.help(in: editor)
             editor.setNeedsDisplay()
             editor.refreshCursor()
         }
@@ -117,9 +140,9 @@ final class SelectionState {
         didSet { if (lastPointer == nil) != (oldValue == nil) { editor.setNeedsDisplay() } }
     }
     /// The part of the only selected shape that has the keyboard (⌥Tab, `ShapeParts`): let go with any
-    /// other change of the selection, a commit that takes the part away, another tool or board, and editing.
+    /// other change of the selection, a commit that takes the part away, another tool or board, and editing. Observed.
     /// VoiceOver's focus follows it (`accessibilityFocusDidChange`).
-    @ObservationIgnored var partFocus: PartFocus? {
+    var partFocus: PartFocus? {
         didSet { if partFocus != oldValue { editor.accessibilityFocusDidChange() } }
     }
     /// Where its ring was last drawn (`focusedPartRect`).
@@ -167,6 +190,7 @@ final class SelectionState {
         decorationHits = editor.registry.contributions(to: DecorationHits.self).map(\.value).reversed()
         faceSources = editor.registry.contributions(to: ShapeFaces.self).map(\.value).reversed()
         popoverSources = editor.registry.contributions(to: ShapePopovers.self).map(\.value).reversed()
+        spotSources = editor.registry.contributions(to: ShapeSpots.self).map(\.value).reversed()
     }
 
     /// Tells Observation the selection was read, as reading `selectedIDs` does, for what asks `selectedSet` instead.
@@ -183,6 +207,28 @@ final class SelectionState {
         }
     }
     private var buttonLookAsked = false
+
+    /// Looks again for the part of a shape the pointer is on, once every service has settled the change being delivered, at once
+    /// outside one. Asked again before it has, it looks once.
+    func lookForSpotOnceSettled() {
+        guard !spotLookAsked, !spotSources.isEmpty || !decorationHits.isEmpty else { return }
+        spotLookAsked = true
+        editor.onceSettled { [weak self] in
+            self?.spotLookAsked = false
+            self?.findHoveredSpot()
+        }
+    }
+    private var spotLookAsked = false
+
+    /// The part of the shape hovered that the pointer rests on, looked for again, in the select tool with nothing under way.
+    private func findHoveredSpot() {
+        // One a view that stands over the board said (an editing view) is that view's to take back, while its shape is there.
+        guard let point = lastPointer, let shape = storedHover, hoversCanvas else { return }
+        guard editor.currentToolID == .select, editor.session == nil else { return }
+        let world = editor.camera.toWorld(point)
+        let hit = editor.selectableHit(at: world).flatMap { $0.id == shape ? $0 : nil }
+        hoverSpot(hit.flatMap { editor.spotHit(on: $0, at: world) }, part: hit.flatMap { editor.partHit(on: $0) })
+    }
 
     /// The button under the pointer, looked for again: in the select tool, with nothing under way. A
     /// button found takes the hover, as the pointer moving onto it would.
@@ -212,10 +258,10 @@ final class SelectionState {
 
     /// What the pointer at a view point hovers in the select tool, as it moves there: a canvas
     /// button, else a handle of the only selected shape, else the shape there, or the one a face
-    /// there names in its place (`shapeToHover`), and the popover that part of it shows, if any
-    /// (`ShapePopovers`).
+    /// there names in its place (`shapeToHover`), and the popover that part of it shows and the spot
+    /// it is, if any (`ShapePopovers`, `ShapeSpots`).
     func hover(atViewPoint point: CGPoint) {
-        var popover: CanvasPopover?
+        var popover: CanvasPopover?, spot: ShapeSpot?, part: ShapeSpot?
         if let hit = editor.buttonHit(atViewPoint: point) {
             hoveredButton = hit
             hoveredHandle = nil
@@ -234,7 +280,12 @@ final class SelectionState {
             // A face that names another shape (a pill's) outlines that shape alone: a click there doesn't select its group.
             hoversCanvas = hovering == hit?.id
             popover = hit.flatMap { editor.popoverHit(on: $0, at: world) }
+            if let hit, hoversCanvas {
+                spot = editor.spotHit(on: hit, at: world)
+                part = editor.partHit(on: hit)
+            }
         }
+        hoverSpot(spot, part: part)
         editor.hoverPopover(popover)
     }
 
@@ -526,6 +577,22 @@ final class SelectionState {
         editor.setNeedsDisplay()
     }
 
+    /// The pointer is on this part of a shape on the board shown, or on none; and on this part of what is drawn for it, if any.
+    func hoverSpot(_ spot: ShapeSpot?, part: ShapeSpot? = nil) {
+        let kept = spot.flatMap { editor.document[$0.shape] == nil ? nil : $0 }
+        if kept != hoveredSpot { hoveredSpot = kept }
+        let keptPart = part.flatMap { editor.document[$0.shape] == nil ? nil : $0 }
+        if keptPart != hoveredPart { hoveredPart = keptPart }
+    }
+
+    /// Something is shown for this part of a shape on the board shown, or for none.
+    func holdSpot(_ spot: ShapeSpot?) {
+        let kept = spot.flatMap { editor.document[$0.shape] == nil ? nil : $0 }
+        guard kept != heldSpot else { return }
+        heldSpot = kept
+        editor.setNeedsDisplay()
+    }
+
     /// Whether `id` is the hovered shape. Observing it hears only this shape's hover change.
     func isHovered(_ id: ShapeID) -> Bool {
         access(keyPath: \.[hovering: id])
@@ -594,6 +661,7 @@ extension SelectionState: EditorService {
         clickWentElsewhere = false
         hover(nil)
         hoverElsewhere(nil)
+        hoverSpot(nil)
         hoveredHandle = nil
         hoveredButton = nil
         pressedButton = nil
@@ -605,10 +673,13 @@ extension SelectionState: EditorService {
         pruneItems()
         hover(hoveredID)
         hoverElsewhere(hoveredElsewhereID)
+        hoverSpot(hoveredSpot, part: hoveredPart)
+        holdSpot(heldSpot)
         // A shape that became read-only has no handles.
         if hoveredHandle != nil, let id = onlySelectedID, editor.isReadOnly(id) { hoveredHandle = nil }
-        // Buttons go with their shapes: one may have come or gone under the pointer.
+        // Buttons go with their shapes, and parts with what is written on them: one may have come or gone under the pointer.
         lookForButtonOnceSettled()
+        lookForSpotOnceSettled()
     }
 
     /// Every service has the commit: a focused part it took away lets the focus go (`partFocusDidSettle`).
@@ -616,9 +687,11 @@ extension SelectionState: EditorService {
 
     /// Editing a shape lets its part's focus go: an edited shape lists no parts, and the focus doesn't come back
     /// as editing ends.
+    /// What its editing view said the pointer was on goes with it.
     func editingDidEnd(_ id: ShapeID, in editor: CanvasEditor) {
         clearPartFocus()
         if items?.shape == id { clearItems() }
+        if hoveredSpot?.shape == id { hoverSpot(nil) }
     }
 
     /// What was placed is all that's selected, and brought into view if it isn't (a shape Insert or ⇧↩ put beside a shape at the
@@ -675,6 +748,8 @@ struct SelectionSnapshot: @unchecked Sendable {
 struct SelectableHit {
     let id: ShapeID
     let isOnShape: Bool
+    /// The part of what is drawn for the shape that the point is on, if that has parts.
+    let part: AnyHashable?
 }
 
 extension CanvasEditor {
@@ -767,6 +842,7 @@ extension CanvasEditor {
         set {
             selectionState?.hover(newValue)
             selectionState?.hoversCanvas = false
+            selectionState?.hoverSpot(nil)
         }
     }
 
@@ -806,9 +882,9 @@ extension CanvasEditor {
     func selectableHit(at point: CGPoint) -> SelectableHit? {
         guard let state = selectionState else { return nil }
         for hits in state.decorationHits {
-            if let id = hits(self, point, { state.isSelectable($0) }) { return SelectableHit(id: id, isOnShape: false) }
+            if let found = hits(self, point, { state.isSelectable($0) }) { return SelectableHit(id: found.shape, isOnShape: false, part: found.part) }
         }
-        return shape(at: point) { state.isSelectable($0) }.map { SelectableHit(id: $0, isOnShape: true) }
+        return shape(at: point) { state.isSelectable($0) }.map { SelectableHit(id: $0, isOnShape: true, part: nil) }
     }
 
     // MARK: Commands
@@ -948,9 +1024,11 @@ extension CanvasEditor {
 
     /// What the hover outlines faintly: the shape hovered (on the canvas, what a click there would
     /// select: its group, whole), else the shape on the board shown that holds the one hovered
-    /// elsewhere, none if no shape on it does (one on a board above).
+    /// elsewhere, none if no shape on it does (one on a board above). None where what is shown is a part's
+    /// of the shape (`heldSpot`).
     private var hoverOutlines: [ShapeID] {
         if let hovered {
+            guard heldSpot?.shape != hovered else { return [] }
             guard let state = selectionState, state.hoversCanvas else { return [hovered] }
             return state.unit(of: hovered, within: state.focus)
         }

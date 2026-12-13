@@ -4,6 +4,7 @@ import CanvasTesting
 import CanvasUI
 import Clipboard
 import CoreGraphics
+import Formulas
 import Geometry
 import LanguageModels
 import Locking
@@ -289,9 +290,14 @@ extension CanvasEditor {
         expect(changedPixels(renamed, missing, in: noteFrame) > 50, "a missing pill")
         expect(editor.beginEditing(note))
         text = try textView()
-        let edited = renderBitmap(editor, size: size, editing: try require(editor.makeEditingView()))
-        // Inside the resize handles, which the selected note has at rest and not while it's edited.
-        expect(largestDifference(missing, edited, in: noteFrame.insetBy(dx: 8, dy: 8)) <= 64, "the editor draws the missing pill where the canvas does")
+        let editing = try require(editor.makeEditingView())
+        let edited = renderBitmap(editor, size: size, editing: editing)
+        // Inside the resize handles, which the selected note has at rest and not while it's edited, and above the line that adds a value,
+        // which is another's to draw.
+        let next = try require(editor.formulaPlaces(of: try require(editor.document[note])).first { $0.content == .new })
+        var words = noteFrame.insetBy(dx: 8, dy: 8)
+        words.size.height = (next.rule ?? next.rect).minY - 1 - words.minY
+        expect(words.height > 20 && largestDifference(missing, edited, in: words) <= 64, "the editor draws the missing pill where the canvas does")
         let shown = text.textStorage.flatMap { $0.attribute(.attachment, at: 4, effectiveRange: nil) as? MentionAttachment }
         expectEqual(shown?.resolution, .missing)
         expectEqual(shown?.shownLabel, "Launch checklist")

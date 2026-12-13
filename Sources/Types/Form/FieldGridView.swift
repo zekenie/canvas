@@ -54,12 +54,16 @@ final class FieldGridView: NSView {
         }
         if held.cells.count > 1 {
             let share = (rightEdge - x) / CGFloat(held.cells.count)
-            return CGRect(x: x + CGFloat(column) * share, y: y, width: share - (column == held.cells.count - 1 ? 0 : TypesStyle.formGap - 2), height: row)
+            let equals = held.cells[column].control.isFormula ? form.equalsWidth : 0
+            return CGRect(x: x + CGFloat(column) * share + equals, y: y, width: share - equals - (column == held.cells.count - 1 ? 0 : TypesStyle.formGap - 2), height: row)
         }
         if held.name != nil {
             x += form.metrics.nameWidth + TypesStyle.formGap
         } else if let cell = held.cells.first, cell.control.isCheckLine {
             x += TypesStyle.formCheckWidth
+        } else if let cell = held.cells.first, cell.control.isFormula || cell.control.isProblem && form.sheet.lines[line - 1].cells.first?.control.isFormula == true {
+            // What is wrong with a formula starts where the formula does.
+            x += form.equalsWidth
         }
         return CGRect(x: x, y: y, width: max(rightEdge - x, 0), height: row)
     }
@@ -104,6 +108,15 @@ extension FieldCell.Control {
         default: false
         }
     }
+
+    /// A formula's line, whose words come after its `=`.
+    var isFormula: Bool {
+        if case .formula = self { true } else { false }
+    }
+
+    var isProblem: Bool {
+        if case .problem = self { true } else { false }
+    }
 }
 
 // MARK: Presses
@@ -121,6 +134,7 @@ extension FieldFormView {
             editor.mentions?.follow(target)
             return
         }
+        if let covered = coveredCell(atGrid: point) { return useFormula(at: covered) }
         guard let stop = stop(atGrid: point) else {
             window?.makeFirstResponder(self)
             return
@@ -187,14 +201,15 @@ extension FieldFormView {
     /// A line of text in a rect, vertically centered, cut with an ellipsis. The width it took.
     @discardableResult
     private func drawText(_ text: String, in rect: CGRect, ink: NSColor, font: NSFont? = nil, italic: Bool = false, align: NSTextAlignment = .left,
-                          wave: Bool = false) -> CGFloat {
+                          wave: Bool = false, strikes: Bool = false) -> CGFloat {
         guard !text.isEmpty, rect.width > 0 else { return 0 }
         var face = font ?? self.font
         if italic { face = NSFontManager.shared.convert(face, toHaveTrait: .italicFontMask) }
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         style.alignment = align
-        let attributes: [NSAttributedString.Key: Any] = [.font: face, .foregroundColor: ink, .paragraphStyle: style]
+        var attributes: [NSAttributedString.Key: Any] = [.font: face, .foregroundColor: ink, .paragraphStyle: style]
+        if strikes { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         let line = String(text.prefix { $0 != "\n" })
         let height = ceil(face.ascender - face.descender + face.leading)
         let box = CGRect(x: rect.minX, y: rect.minY + (rect.height - height) / 2, width: rect.width, height: height)
@@ -202,23 +217,99 @@ extension FieldFormView {
         let took = min(ceil(NSAttributedString(string: line, attributes: [.font: face]).size().width), rect.width)
         if wave {
             let start = align == .right ? rect.maxX - took : rect.minX
-            drawWave(from: start, to: start + took, at: box.maxY - 1)
+            FormMarks.wave(from: start, to: start + took, at: box.maxY - 1)
         }
         return took
     }
 
-    private func drawWave(from start: CGFloat, to end: CGFloat, at y: CGFloat) {
-        let path = NSBezierPath()
-        path.lineWidth = 1
-        var x = start, up = false
-        path.move(to: CGPoint(x: x, y: y))
-        while x < end {
-            x = min(x + TypesStyle.formWaveStep, end)
-            up.toggle()
-            path.line(to: CGPoint(x: x, y: y + (up ? TypesStyle.formWaveHeight : 0)))
+    // MARK: What formulas say
+
+    /// The width of a formula's `=` and the space after it.
+    var equalsWidth: CGFloat { FormMarks.equalsWidth(in: font) }
+
+    /// The quiet `=` at the start of a value's place.
+    private func drawEquals(in rect: CGRect) {
+        drawText("=", in: CGRect(x: rect.minX, y: rect.minY, width: equalsWidth, height: rect.height), ink: TypesStyle.formFaintInk)
+    }
+
+    /// What a formula came to where nothing is typed: a quiet `=` and the answer in the value's ink, what is nothing in the quiet one,
+    /// and a trouble in a few words in the wrong red, with no `=`. The width it took.
+    @discardableResult
+    private func drawAnswer(_ say: FormulaSay, in rect: CGRect, align: NSTextAlignment) -> CGFloat {
+        guard let answer = say.answer, let words = say.answerWords else { return 0 }
+        var room = rect
+        if align == .right {
+            let took = textWidth(words, in: font) + (say.isWorkedOut ? equalsWidth : 0)
+            room.origin.x = max(rect.maxX - took, rect.minX)
         }
-        TypesStyle.wrongInk.setStroke()
-        path.stroke()
+        if say.isWorkedOut {
+            drawEquals(in: room)
+            room.origin.x += equalsWidth
+            room.size.width = max(room.width - equalsWidth, 0)
+        }
+        let ink: NSColor
+        switch answer {
+        case .nothing: ink = TypesStyle.formFaintInk
+        case .trouble: ink = TypesStyle.wrongInk
+        default: ink = self.ink
+        }
+        return drawText(words, in: room, ink: ink) + (say.isWorkedOut ? equalsWidth : 0)
+    }
+
+    /// Where what is struck out stands: 8 points after a value typed over a type's formula, before one that is at the right. Cut where there
+    /// is no room, as the value never is for it.
+    func coveredRect(of cell: FieldCell, in rect: CGRect) -> CGRect? {
+        guard let covered = cell.say?.covered else { return nil }
+        let value: CGFloat
+        switch cell.control {
+        case .yesNo: value = TypesStyle.formBoxSize
+        case .text, .oneOf, .choice: value = textWidth(String(cell.shown.prefix { $0 != "\n" }), in: font)
+        case .more: value = drawnWidth(ofMore: cell, in: rect)
+        default: return nil
+        }
+        let took = min(textWidth(covered, in: font), rect.width - value - TypesStyle.formCoveredGap)
+        guard took > 0 else { return nil }
+        let x = cell.alignsRight ? rect.maxX - value - TypesStyle.formCoveredGap - took : rect.minX + value + TypesStyle.formCoveredGap
+        return CGRect(x: x, y: rect.minY, width: took, height: rect.height)
+    }
+
+    /// What is struck out beside a value, in a quiet ink.
+    private func drawCovered(of cell: FieldCell, in rect: CGRect) {
+        guard let covered = cell.say?.covered, let place = coveredRect(of: cell, in: rect) else { return }
+        drawText(covered, in: place, ink: TypesStyle.formNameInk, strikes: true)
+    }
+
+    /// The part of a cell its words are drawn in: a menu's chevron is after them.
+    private func wordsRect(of cell: FieldCell, in rect: CGRect) -> CGRect {
+        guard case .choice = cell.control else { return rect }
+        return CGRect(x: rect.minX, y: rect.minY, width: max(rect.width - Self.chevronWidth, 0), height: rect.height)
+    }
+
+    private static let chevronWidth: CGFloat = 12
+
+    /// The cell whose struck-out answer a press at the point is on, if one is.
+    func coveredCell(atGrid point: CGPoint) -> FieldCell? {
+        let place = line(atY: point.y)
+        guard point.y >= 0, sheet.lines.indices.contains(place) else { return nil }
+        for (column, cell) in sheet.lines[place].cells.enumerated() where cell.value != nil {
+            let rect = wordsRect(of: cell, in: grid.cellRect(line: place, column: column))
+            if coveredRect(of: cell, in: rect)?.insetBy(dx: -2, dy: 0).contains(point) == true { return cell }
+        }
+        return nil
+    }
+
+    /// A formula on its line under the value it fills: the `=` before it, its words in full ink where it is the shape's own and quiet
+    /// where it is the type's, a draft in the quiet ink with its `=` marked, what is wrong with it underlined as a wrong value is.
+    /// The words are the editor's while the keyboard is in them.
+    private func drawFormula(_ line: FormulaSay.Line, in rect: CGRect, isEditing: Bool) {
+        drawEquals(in: CGRect(x: rect.minX - equalsWidth, y: rect.minY, width: equalsWidth, height: rect.height))
+        if line.text.isEmpty {
+            if !isEditing { drawText(FieldWords.formula, in: rect, ink: TypesStyle.formFaintInk, italic: true) }
+            return
+        }
+        if !isEditing { drawText(line.text, in: rect, ink: line.isOwn && !line.isDraft ? ink : TypesStyle.formNameInk) }
+        guard let wrong = line.wrong else { return }
+        FormMarks.wave(under: wrong, of: line.text, in: rect, font: font, scrolled: isEditing ? cellClip.documentVisibleRect.minX : 0)
     }
 
     // MARK: Lines
@@ -270,26 +361,52 @@ extension FieldFormView {
         case .json:
             drawJSON(cell, in: rect, line: line)
         case .text, .oneOf:
-            guard !isEditing else { return }
             let align: NSTextAlignment = cell.alignsRight ? .right : .left
+            if cell.shown.isEmpty, let say = cell.say, say.answer != nil {
+                // Nothing is typed where a formula fills the value: its answer stands in the place, as the board says it.
+                if !isEditing || cellEditor.string.isEmpty { drawAnswer(say, in: rect, align: align) }
+                return
+            }
+            guard !isEditing else { return }
             if cell.shown.isEmpty {
                 drawText(cell.placeholder, in: rect, ink: needed ? TypesStyle.neededInk : TypesStyle.formFaintInk, italic: true, align: align)
             } else {
                 drawText(cell.shown, in: rect, ink: wrong ? TypesStyle.wrongInk : ink, align: align, wave: wrong)
+                drawCovered(of: cell, in: rect)
             }
         case .yesNo:
-            drawBox(cell.value == .bool(true), at: CGPoint(x: rect.minX, y: rect.midY), dim: isReadOnly ? TypesStyle.formDimmed : 1)
+            if cell.value == nil, let say = cell.say, let on = say.box {
+                drawEquals(in: rect)
+                drawBox(on, at: CGPoint(x: rect.minX + equalsWidth, y: rect.midY), dim: isReadOnly ? TypesStyle.formDimmed : 1)
+            } else {
+                drawBox(cell.value == .bool(true), at: CGPoint(x: rect.minX, y: rect.midY), dim: isReadOnly ? TypesStyle.formDimmed : 1)
+                drawCovered(of: cell, in: rect)
+            }
         case .choice:
-            let chevron: CGFloat = 12
-            rect.size.width = max(rect.width - chevron, 0)
-            if cell.shown.isEmpty {
+            rect = wordsRect(of: cell, in: rect)
+            if cell.shown.isEmpty, let say = cell.say, say.answer != nil {
+                drawAnswer(say, in: rect, align: .left)
+            } else if cell.shown.isEmpty {
                 drawText(cell.placeholder, in: rect, ink: needed ? TypesStyle.neededInk : TypesStyle.formFaintInk, italic: true)
             } else {
                 drawText(cell.shown, in: rect, ink: wrong ? TypesStyle.wrongInk : ink.withAlphaComponent(dim), wave: wrong)
+                drawCovered(of: cell, in: rect)
             }
             if !isReadOnly { drawGlyph("⌄", at: CGPoint(x: rect.maxX + 2, y: rect.minY - 2), in: rect.height) }
+        case .formula(let line):
+            drawFormula(line, in: rect, isEditing: isEditing)
+        case .newValue:
+            if !isEditing || cellEditor.string.isEmpty { drawText(cell.placeholder, in: rect, ink: TypesStyle.formFaintInk, italic: true) }
+        case .problem(let said):
+            drawText(said, in: rect, ink: TypesStyle.wrongInk)
         case .more(let summary):
-            drawMore(summary, in: rect, mark: cell.mark, right: atRight)
+            if cell.value == nil, let say = cell.say, say.answer != nil {
+                let took = drawAnswer(say, in: CGRect(x: rect.minX, y: rect.minY, width: max(rect.width - Self.chevronWidth, 0), height: rect.height), align: .left)
+                drawGlyph("›", at: CGPoint(x: rect.minX + took + 5, y: rect.minY), in: rect.height)
+            } else {
+                drawMore(summary, in: rect, mark: cell.mark, right: atRight)
+                drawCovered(of: cell, in: rect)
+            }
         case .check(let on):
             let gutter = CGPoint(x: rect.minX - TypesStyle.formCheckWidth + TypesStyle.formBoxSize / 2, y: rect.midY)
             if on { drawCheckMark(at: gutter, dim: cell.isEditable ? 1 : TypesStyle.formDimmed) }
@@ -312,7 +429,7 @@ extension FieldFormView {
         if let pill = notePill(of: cell, width: rect.width), let box = notePillRect(of: cell, in: rect) {
             let drawn = noteStyle(wrong: wrong).pill(pill.attachment)
             drawn.draw(with: box, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-            if wrong { drawWave(from: box.minX + TypesStyle.pillWaveInset, to: box.maxX - TypesStyle.pillWaveInset, at: box.maxY - 3) }
+            if wrong { FormMarks.wave(from: box.minX + TypesStyle.pillWaveInset, to: box.maxX - TypesStyle.pillWaveInset, at: box.maxY - 3) }
         } else if cell.shown.isEmpty {
             drawText(cell.placeholder, in: rect, ink: cell.mark == .needed ? TypesStyle.neededInk : TypesStyle.formFaintInk, italic: true)
         } else {
@@ -351,7 +468,7 @@ extension FieldFormView {
 
     /// A summary and `›`: faint italic for none, red and wavy for wrong, amber for needed; items cut to what fits, ended `+N`.
     private func drawMore(_ summary: FieldSummary, in rect: CGRect, mark: FieldClass?, right: Bool) {
-        let chevron: CGFloat = 12
+        let chevron = Self.chevronWidth
         var room = rect
         room.size.width = max(rect.width - chevron, 0)
         var text = summary.text, italic = false, color = ink
@@ -370,6 +487,15 @@ extension FieldFormView {
             took = drawText(text, in: room, ink: color, italic: italic, wave: mark == .wrong)
             drawGlyph("›", at: CGPoint(x: rect.minX + took + 5, y: rect.minY), in: rect.height)
         }
+    }
+
+    /// How far a summary and the `›` after it go.
+    private func drawnWidth(ofMore cell: FieldCell, in rect: CGRect) -> CGFloat {
+        guard case .more(let summary) = cell.control else { return 0 }
+        let room = max(rect.width - Self.chevronWidth, 0)
+        var words = summary.text
+        if case .items(let items) = summary { words = cut(items, toFit: room) }
+        return min(textWidth(words, in: font), room) + Self.chevronWidth
     }
 
     /// `a, b, +3`: the items that fit the width, then how many are left.

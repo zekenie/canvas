@@ -606,6 +606,14 @@ extension FindState: ShapeWalkSource {
     }
 }
 
+extension FindState {
+    /// The texts of these shapes changed with no commit to them (what a plugin shows of a shape moved of itself, as a value
+    /// a formula works out lands): they are read again, as a commit that changed them has them.
+    public func textsDidChange(of ids: Set<ShapeID>) {
+        index.readAgain(ids)
+    }
+}
+
 extension FindState: EditorService {
     /// A move changes no tint: a drag's every event is a look at the results it touched, if any.
     public func documentDidChange(_ changes: ChangeSet, in editor: CanvasEditor) {

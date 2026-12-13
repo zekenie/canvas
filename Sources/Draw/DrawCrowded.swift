@@ -65,7 +65,7 @@ extension Drawing {
             written.fromRow = rowName(row, at: edge.from, in: target.document)
             written.attributes = []
             var item = EdgeItem(statement: edge.statement, edge: written, fromPart: row, from: edge.from, to: edge.to, fromName: edge.fromName, toName: edge.toName,
-                                attributes: [:], settings: [:], identity: nil, apart: nil)
+                                attributes: [:], settings: [:], given: [], identity: nil, apart: nil)
             item.gathers = line
             item.standIn = NewStandIn(id: standIn.id, place: standIn.place, kind: standIn.kind, shared: true)
             item.isCrowded = true

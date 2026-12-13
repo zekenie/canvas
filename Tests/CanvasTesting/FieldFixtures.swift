@@ -163,7 +163,7 @@ public enum FieldFixtures {
       "properties": {
         "name": { "type": "string" },
         "email": { "type": "string", "format": "email" },
-        "$title": { "x-canvas-from": "name" }
+        "$title": { "x-canvas-formula": "name" }
       },
       "required": ["name"]
     }

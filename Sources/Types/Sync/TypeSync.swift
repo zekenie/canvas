@@ -1,5 +1,6 @@
 import Canvas
 import Foundation
+import Formulas
 import LanguageModels
 import Mentions
 import Observation
@@ -62,14 +63,15 @@ public struct TypeSyncFailure: Equatable, Sendable {
 /// says its own.
 public struct SchemaSyncPrompts: Sendable {
     /// The schema that says `words`, `previousWords` the words at the last sync, `schemas` the other
-    /// types named (`SchemaReferenceNames.list`), `relationship` whether the shape is a relationship type.
-    public let toSchema: @Sendable (_ previousWords: String?, _ words: String, _ schema: String, _ schemas: String?, _ relationship: Bool) -> ModelRequest
+    /// types named (`SchemaReferenceNames.list`), `relationship` whether the shape is a relationship type, `reads` what a formula
+    /// of the shape can read (`FormulaReads`; nil for none).
+    public let toSchema: @Sendable (_ previousWords: String?, _ words: String, _ schema: String, _ schemas: String?, _ relationship: Bool, _ reads: String?) -> ModelRequest
     /// The words that say `schema`, `previousSchema` the schema at the last sync.
     public let toWords: @Sendable (_ words: String, _ previousSchema: String?, _ schema: String, _ schemas: String?) -> ModelRequest
     /// A schema longer than this (UTF-8 bytes) is never sent to be written again from its words.
     public let maxSchemaLength: Int
 
-    public init(toSchema: @escaping @Sendable (_ previousWords: String?, _ words: String, _ schema: String, _ schemas: String?, _ relationship: Bool) -> ModelRequest,
+    public init(toSchema: @escaping @Sendable (_ previousWords: String?, _ words: String, _ schema: String, _ schemas: String?, _ relationship: Bool, _ reads: String?) -> ModelRequest,
                 toWords: @escaping @Sendable (_ words: String, _ previousSchema: String?, _ schema: String, _ schemas: String?) -> ModelRequest,
                 maxSchemaLength: Int) {
         self.toSchema = toSchema
@@ -79,7 +81,7 @@ public struct SchemaSyncPrompts: Sendable {
 
     /// A type's: `SchemaPrompts.toSchema` and `toPrompt`, which the evals test.
     public static let types = SchemaSyncPrompts(
-        toSchema: { SchemaPrompts.toSchema(previousPrompt: $0, prompt: $1, schema: $2, schemas: $3, relationship: $4) },
+        toSchema: { SchemaPrompts.toSchema(previousPrompt: $0, prompt: $1, schema: $2, schemas: $3, relationship: $4, reads: $5) },
         toWords: { SchemaPrompts.toPrompt(prompt: $0, previousSchema: $1, schema: $2, schemas: $3) },
         maxSchemaLength: SchemaPrompts.toSchemaMaxLength)
 }
@@ -166,6 +168,10 @@ struct TypeSyncSides: Equatable, Sendable {
 ///   (`SchemaReferenceNames`): a mention it writes is a `$ref` to the type's schema, and a `$ref` a
 ///   mention, each type called as it is now, else as its mention holds. A mention of a shape that
 ///   isn't a type is words.
+/// - Where the editor works formulas out (`editor.formulas`, and the type holds `$formulas`), the model is told what a formula of the
+///   type can read (`FormulaReads`) and is sent each field's formula as a person reads it (`SchemaFormulas.worded`). What it writes
+///   back keeps the formula it was sent exactly, and binds any other (`FormulaIndex.bound`) with the names it means, kept aside; a
+///   formula that doesn't check stays as written. A formula only written another way says what it said (`said`).
 /// - A failure leaves both sides as they are and says why; Retry (or the next commit) tries again,
 ///   and a sign-in in Settings (`Notification.Name.languageModelSignInDidChange`) does for a shape
 ///   that failed for want of one. A cancelled call says nothing. `NO_CHANGE` writes nothing. A
@@ -386,15 +392,18 @@ public final class TypeSync<Schema: SyncedSchema> {
         // and the answer's comes out, unless the person typed one in the schema now.
         let name = Schema.namesTheShape ? editor.registry.title(of: record) : nil
         let named = Schema.namesTheShape && TypeNaming.title(of: now.schema) == nil
+        // Its formulas as a person reads them, and what they can read.
+        let formulas = held.holdsFormulas ? editor.formulas : nil
+        let key = FormulaNamesKey([id])
         // And never its `$color` or `$autofill`: what the shape holds is no business of the words'.
         func sent(_ schema: String) -> String {
-            let schema = held.stripped(schema)
+            let schema = held.stripped(formulas.map { SchemaFormulas.worded(schema, for: key, in: $0) } ?? schema)
             return names.modelSchema(name.flatMap { TypeNaming.titled(schema, $0) } ?? schema)
         }
         let request: ModelRequest, writes: TypeSide
         if wordsAhead, !tooLong {
             request = Schema.prompts.toSchema(names.modelText(of: last.words).text, names.modelText(of: now.words).text, sent(now.schema), names.list,
-                                              record[RelationshipProperty.self] == true)
+                                              record[RelationshipProperty.self] == true, formulas.flatMap { FormulaReads.text(of: key, in: $0) })
             writes = .schema
         } else if !Self.means(root, last.schema, ignoringTitle: Schema.namesTheShape, held: held) {
             guard !(document.fields.isEmpty && words.isEmpty) else { return }
@@ -428,7 +437,8 @@ public final class TypeSync<Schema: SyncedSchema> {
             }
             self?.land(id, call: number, result)
         }
-        shapes[id]?.call = SyncCall(writes: writes, sent: now, names: names, named: named, number: number, task: task)
+        let wording = formulas.map { SchemaFormulas.formulas(in: SchemaFormulas.worded(now.schema, for: key, in: $0)) } ?? [:]
+        shapes[id]?.call = SyncCall(writes: writes, sent: now, names: names, formulas: wording, named: named, number: number, task: task)
         setStatus(.updating(writes), of: id)
     }
 
@@ -518,6 +528,10 @@ public final class TypeSync<Schema: SyncedSchema> {
             case .schema:
                 // With the type's `$color` and `$autofill`, which the model is never sent.
                 var schema = held.carried(from: now.schema, into: call.names.schema(fromModel: text))
+                // Its formulas kept as formulas are, the ones it was sent as they were.
+                if let formulas = editor.formulas, held.holdsFormulas {
+                    schema = SchemaFormulas.kept(schema, sent: call.formulas, had: SchemaFormulas.formulas(in: now.schema), for: FormulaNamesKey([id]), in: formulas)
+                }
                 // The name went in as the root "title": it comes out, and names a shape that has none.
                 var title: String?
                 if call.named, let untitled = TypeNaming.untitled(schema) {
@@ -623,17 +637,26 @@ public final class TypeSync<Schema: SyncedSchema> {
     }
 
     /// What a schema's root says to the words: without the directives held aside (`$color`, `$autofill`, what other
-    /// plugins keep there), a `properties` left with nothing, or, `ignoringTitle`, its `"title"`.
+    /// plugins keep there), a formula left half written, a `properties` left with nothing, or, `ignoringTitle`, its `"title"`.
     private static func said(_ root: JSONNode, ignoringTitle: Bool, held: HeldDirectives) -> JSONNode {
         guard case let .object(members) = root.value else { return root }
         let kept = members.compactMap { member -> JSONMember? in
             if ignoringTitle, member.key == "title" { return nil }
             guard member.key == "properties", case let .object(properties) = member.value.value else { return member }
-            let fields = properties.filter { !held.isHeld($0.key) }
+            let fields = properties.filter { !held.isHeld($0.key) }.map { held.holdsFormulas ? canonicalFormula(TypeFormulaBook.withoutDraft($0)) : $0 }
             guard !fields.isEmpty else { return nil }
             return JSONMember(key: member.key, keyRange: member.keyRange, value: JSONNode(.object(fields), range: member.value.range))
         }
         return JSONNode(.object(kept), range: root.range)
+    }
+
+    /// A field with its formula written one way, so a formula respelled is the formula the words said.
+    private static func canonicalFormula(_ field: JSONMember) -> JSONMember {
+        guard case let .object(members) = field.value.value, let place = members.firstIndex(where: { $0.key == TypeFormulaBook.keyword }),
+              case let .string(text) = members[place].value.value else { return field }
+        var said = members
+        said[place].value.value = .string(SchemaFormulas.canonical(text))
+        return JSONMember(key: field.key, keyRange: field.keyRange, value: JSONNode(.object(said), range: field.value.range))
     }
 
     private static func same(_ a: JSONNode, _ b: JSONNode) -> Bool {
@@ -721,10 +744,12 @@ extension TypeSync: EditorService {
             } else if !changes.byAgent, writing?.id != id {
                 // Made a type by the person (`/is-a type`): its words are ahead, an edit waiting.
                 edited(id)
-                // Unless the words are the schema (JSON words taken whole): then the schema is ahead,
-                // and the sync takes the words from it. The last sync is said to have had the words
-                // and an empty schema, which also undoes `see`'s blanking of an empty one's words.
-                if held.carried(from: now.schema, into: Self.trimmed(now.words)) == Self.trimmed(now.schema) {
+                // Unless the words are the schema (JSON words taken whole, alone or with fields for what the
+                // shape held of its own): then the schema is ahead, and the sync takes the words from it. The
+                // last sync is said to have had the words and an empty schema, which also undoes `see`'s
+                // blanking of an empty one's words.
+                if held.carried(from: now.schema, into: Self.trimmed(now.words)) == Self.trimmed(now.schema)
+                    || TypeWordsSchema.isAdded(to: now.words, in: now.schema) {
                     synced[id] = TypeSyncSides(words: now.words, schema: "{}")
                 } else if record[RelationshipProperty.self] == true {
                     // A relationship type that has words for the first time (it was not synced while it had none, and its
@@ -822,6 +847,8 @@ private struct SyncCall {
     let sent: TypeSyncSides
     /// The words the model was shown for the types the sides name, which its answer names them by.
     let names: SchemaReferenceNames
+    /// The formulas the schema it was sent said, as a person reads them.
+    let formulas: [String: FormulaText]
     /// Whether the answer's root `"title"` comes out (the shape's name went in as it).
     let named: Bool
     let number: Int

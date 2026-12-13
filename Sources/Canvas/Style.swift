@@ -117,6 +117,10 @@ public enum Style {
     /// as wide as it's drawn on screen and this much wider, in view points, so the shape's own line
     /// isn't left to show along the middle of it.
     static let tintedCoverPad: CGFloat = 1
+    /// A dashed tinted outline (`TintedOutlines.dashed`): the length of a dash and of the gap after it, in view points, the same
+    /// at every zoom.
+    static let dashOn: CGFloat = 4
+    static let dashOff: CGFloat = 3
     /// How far a closed shape's outline (the selection's, a hover's, the hint) stands off its edge,
     /// in view points, for every kind alike: the line is drawn this far outside the shape, corners
     /// concentric, a gap of the canvas between the two, so it never lies over a border or a shadow

@@ -289,6 +289,21 @@ func gatePlugin(_ gate: Gate) -> Contributor {
         h.editor.transact { $0.moveBox(id(4), to: CGPoint(x: 30, y: 30)) }
         expectEqual(asked(on: h), before, "but never for a move")
     },
+    test("a word that judges a link by the records at its ends: a commit of an end asks the link too, and no other shape") {
+        // Wires 1 to 2 and 3 to 4.
+        let shapes = (1...4).map { chore(id($0)) } + [link(id(11), id(1), id(2)), link(id(12), id(3), id(4))]
+        let h = try EditorHarness(plugins: queryPlugins(more: [readerWordsPlugin()]), file: CanvasFile(root: CanvasDocument(shapes: shapes)))
+        let query = try standing("link:uneven", on: h), chores = try standing("chore:big", on: h)
+        expectEqual(query.matches, [])
+        let before = asked(on: h)
+        estimate(2, 9, on: h)
+        settle(query)
+        settle(chores)
+        expectEqual(query.matches, ids([11]), "chore 2 alone was written")
+        expectEqual(chores.matches, ids([2]))
+        expectEqual(asked(on: h), [before[0], before[1] + 2, before[2] + 3, before[3]],
+                    "the chore and its link, and, of a word that judges chores alone, the chore: no whole file, no walk")
+    },
     test("a renamed anchor title asks the whole file for a plan that names it, and not for one that doesn't") {
         let h = try yard()
         let told = Box<[StandingQueryChange]>([])
@@ -546,7 +561,7 @@ func gatePlugin(_ gate: Gate) -> Contributor {
         estimate(11, 9, on: h)
         settle(query)
         expectEqual(asked(on: h)[1], before[1] + 1)
-        expectEqual(asked(on: h)[2], before[2] + 2, "chore 11, and chore 1 again")
+        expectEqual(asked(on: h)[2], before[2] + 4, "chore 11, and chore 1 again, with the two links at it, which the word may judge by its record")
         expect(!query.isPending(id(1)))
         expectEqual(query.answer(for: id(1)), false)
         expectEqual(query.failure, nil)

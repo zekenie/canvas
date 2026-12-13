@@ -44,10 +44,18 @@ struct KindVocabulary {
     /// What each value writer that takes text says of it (`DrawValueWriting.describes`), by the property it writes: a
     /// quoted value of these is the writer's to read, never refused as JSON written as text.
     let textWriters: [String: String]
+    /// The attributes plugins give the kind, each writing part of a property of it or one of several (`DrawAttributes`), by name.
+    let given: [String: DrawAttribute]
 
     init(_ kind: ShapeKind, in registry: Registry) {
         self.kind = kind
-        let schema = KindSchema(registry.schema(for: kind) ?? JSONSchema([:]))
+        let own = registry.schema(for: kind) ?? JSONSchema([:])
+        let held = own.json["properties"]?.objectValue ?? [:]
+        let given = registry.drawAttributes.filter { $0.value.isFor(held) }
+        self.given = given
+        var root = own.json
+        if !given.isEmpty { root["properties"] = .object(held.merging(given.mapValues { .object($0.schema) }) { _, attribute in attribute }) }
+        let schema = KindSchema(JSONSchema(root))
         self.schema = schema
         let naming = registry.drawNaming?.namingProperty(kind, registry)
         namingProperty = naming
@@ -135,7 +143,7 @@ struct KindVocabulary {
     func compactType(of name: String) -> String {
         let compact = schema.compactType(of: name)
         if let words = textWriters[name] { return "\(words) or \(compact)" }
-        guard let words = textFormatWords(of: name) else { return compact }
+        guard let words = given[name]?.describes ?? textFormatWords(of: name) else { return compact }
         return "\(compact) (\(words))"
     }
 

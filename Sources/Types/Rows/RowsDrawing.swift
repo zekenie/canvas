@@ -2,6 +2,7 @@ import Adornments
 import AppKit
 import Canvas
 import CoreText
+import Formulas
 
 // A shape's rows drawn by its kind's render (`drawTypeRows`): what a type's note has under its words
 // (a row for each field, its kind at the right; or the reading, the reason it failed), and, on a note that
@@ -46,7 +47,7 @@ extension TypesStyle {
     static let faintStrength: CGFloat = 0.45
     static let mutedStrength: CGFloat = 0.55
     /// The rule under a type's words, and the reading state's bars: black at these strengths.
-    static let rowsRule = CGColor(gray: 0, alpha: 0.12)
+    public static let rowsRule = CGColor(gray: 0, alpha: 0.12)
     static let spotBar = CGColor(gray: 0, alpha: 0.10)
     /// Text that says a needed value is missing: the dot's amber, darkened until it reads at 4.5 to 1 on a note's
     /// yellow and on white (the dot itself is a mark, not text).
@@ -62,7 +63,7 @@ extension TypesStyle {
 @MainActor
 enum FieldLines {
     enum Style: Int, CaseIterable {
-        case name, faint, kind, muted, value, empty, needed, neededInside, wrong, link
+        case name, faint, kind, muted, value, empty, needed, neededInside, wrong, link, count, covered
     }
 
     struct Line {
@@ -76,6 +77,8 @@ enum FieldLines {
         let text: String
         let style: Style
         let cut: CGFloat
+        /// What the text is drawn in where it is not its style's: a lit value's.
+        let ink: CGColor?
     }
 
     static let capacity = 8_192
@@ -88,19 +91,31 @@ enum FieldLines {
     #endif
 
     /// `text` in `style`, cut to `width` with an ellipsis when it is wider (never cut for nil).
-    static func line(_ text: String, _ style: Style, cutTo width: CGFloat? = nil) -> Line {
-        let key = Key(text: text, style: style, cut: width ?? -1)
+    static func line(_ text: String, _ style: Style, cutTo width: CGFloat? = nil, ink: CGColor? = nil) -> Line {
+        let key = Key(text: text, style: style, cut: width ?? -1, ink: ink)
         if let known = kept[key] { return known }
         if kept.count >= capacity { kept.removeAll(keepingCapacity: true) }
         #if DEBUG
         made += 1
         #endif
-        let made = make(text, style, cutTo: width)
+        let made = make(text, style, cutTo: width, ink: ink)
         kept[key] = made
         return made
     }
 
     static func width(of text: String, _ style: Style) -> CGFloat { line(text, style).width }
+
+    /// A text in inks of its own, made as it is, cut to `width` with an ellipsis when it is wider (never cut for nil).
+    static func line(of text: NSAttributedString, cutTo width: CGFloat? = nil) -> Line {
+        var line = CTLineCreateWithAttributedString(text)
+        if let width, text.length > 0, CTLineGetTypographicBounds(line, nil, nil, nil) > width {
+            let ends = NSAttributedString(string: "…", attributes: text.attributes(at: text.length - 1, effectiveRange: nil))
+            line = CTLineCreateTruncatedLine(line, Double(max(0, width)), .end, CTLineCreateWithAttributedString(ends)) ?? line
+        }
+        var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
+        let measured = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+        return Line(line: line, width: CGFloat(measured), ascent: ascent, descent: descent)
+    }
 
     /// Draws `line` with its left at `x`, centered on `midY` (the context has y down).
     static func draw(_ line: Line, at x: CGFloat, midY: CGFloat, in cg: CGContext) {
@@ -112,8 +127,9 @@ enum FieldLines {
         cg.restoreGState()
     }
 
-    private static func make(_ text: String, _ style: Style, cutTo width: CGFloat?) -> Line {
-        let attributes = self.attributes(of: style)
+    private static func make(_ text: String, _ style: Style, cutTo width: CGFloat?, ink: CGColor?) -> Line {
+        var attributes = self.attributes(of: style)
+        if let ink { attributes[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = ink }
         var line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
         if let width, CTLineGetTypographicBounds(line, nil, nil, nil) > width {
             let token = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
@@ -138,6 +154,8 @@ enum FieldLines {
         case .neededInside: (font, color) = (regular, TypesStyle.neededTextInk)
         case .wrong: (font, color) = (regular, TypesStyle.wrongInk)
         case .link: (font, color) = (regular, TypesStyle.linkInk)
+        case .count: (font, color) = (NSFont.systemFont(ofSize: TypesStyle.overFontSize), TypesStyle.rowInk.withAlphaComponent(TypesStyle.quietStrength))
+        case .covered: (font, color) = (regular, TypesStyle.rowInk.withAlphaComponent(TypesStyle.coveredStrength))
         }
         let made: [NSAttributedString.Key: Any] = [.font: font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): color.cgColor]
         attributes[style] = made
@@ -238,13 +256,16 @@ extension RowBook {
             if subject.isType, footFailure(of: record.id) != nil {
                 bars.plain.append(bar(template.items.count, width: block.width * TypesStyle.spotBarShares[0]))
             }
-            let values = subject.isType ? nil : record[FieldValuesProperty.self]
+            let values = subject.isType ? nil : record[FieldValuesProperty.self] ?? FieldValues()
+            let ownFormulas = record[FormulasProperty.self]
             let check = subject.isType ? FieldCheck.clean : self.check(of: record)
             for (row, item) in template.items.enumerated() {
                 switch item {
                 case .field(let field):
                     bars.plain.append(bar(row, width: min(field.barWidth, TypesStyle.nameShare * block.width)))
-                    guard let values, values.value(at: field.path) != nil else { continue }
+                    // A value typed, or one a formula has come to.
+                    guard let values, values.value(at: field.path) != nil || ((field.isWorked || ownFormulas?[field.slot] != nil)
+                                                                                && editor?.formulas?.answer(of: record.id, field.slot) != nil) else { continue }
                     let value = geometry.valueRect(row)
                     var rect = bar(row, width: field.kind == .plain(.yesNo) ? TypesStyle.boxSize : value.width * TypesStyle.skeletonValueShare)
                     rect.origin.x = value.minX
@@ -296,7 +317,7 @@ extension RowBook {
         case .noFields?: FieldLines.draw(FieldLines.line(FieldWords.noFields, .kind), at: block.minX, midY: geometry.rect(0).midY, in: cg)
         case .failed(let reason, let action)?: drawFailure(reason, action: action, row: 0, in: geometry, to: cg)
         case .rows? where subject.isType:
-            drawRows(of: template, in: geometry, to: cg)
+            drawRows(of: template, for: record, in: geometry, to: cg)
             if case .failed(let reason, let action)? = footFailure(of: record.id) {
                 drawFailure(reason, action: action, row: template.items.count, in: geometry, to: cg)
             }
@@ -335,7 +356,7 @@ extension RowBook {
         cg.restoreGState()
     }
 
-    private func drawRows(of template: RowTemplate, in geometry: RowGeometry, to cg: CGContext) {
+    private func drawRows(of template: RowTemplate, for record: AnyShapeRecord, in geometry: RowGeometry, to cg: CGContext) {
         let types = editor?.types
         if let y = geometry.ruleY { drawRule(at: y, from: geometry.block.minX, to: geometry.block.maxX, in: cg) }
         for (row, item) in template.items.enumerated() {
@@ -352,7 +373,11 @@ extension RowBook {
                     cg.setFillColor(TypesStyle.neededInk.cgColor)
                     cg.fillEllipse(in: dot)
                 }
-                drawKind(of: field, in: value, midY: rect.midY, types: types, to: cg)
+                if let words = field.formula {
+                    drawFormula(of: field, words: words, on: record.id, row: rect, value: value, to: cg)
+                } else {
+                    drawKind(of: field, in: value, midY: rect.midY, types: types, to: cg)
+                }
             case .fold(let fold):
                 if fold.isMore {
                     FieldLines.draw(FieldLines.line(fold.name + " ›", .kind), at: rect.minX, midY: rect.midY, in: cg)

@@ -14,10 +14,12 @@ import Topology
 /// **The subject and the keys.** The shape hovered is the subject: what the pointer is over on the
 /// canvas (`editor.hovered`, which the select tool and any plugin that shows shapes set), else the
 /// shape whose row it's on when the canvas doesn't show it (`editor.hoveredElsewhere`, a row of a
-/// board nested under its owner's). Both are watched with the keys held (`editor.modifiersHeld`) of
-/// those some light names, a look a turn after either changes. The lights shown are those whose keys
-/// are the ones held of the keys some light names: a plain hover shows the lights with none, ⌥ those
-/// with ⌥. Every light is asked whatever is held, so a key pressed or let go only works out again what
+/// board nested under its owner's); none while the pointer is on a part of a shape that another plugin
+/// answers to (`editor.hoveredSpot`: a worked-out value) or while what is shown is the only light (`editor.isHoverHeld`: a formula being
+/// written), which lights what that part is about. They are
+/// watched with the keys held (`editor.modifiersHeld`) of those some light names, a look a turn after any
+/// changes. The lights shown are those whose keys are the ones held of the keys some light names: a plain
+/// hover shows the lights with none, ⌥ those with ⌥. Every light is asked whatever is held, so a key pressed or let go only works out again what
 /// shows from the answers there are, asking nothing.
 ///
 /// **Asking.** A new subject asks twice at once, each in one batch: the lights' one hop
@@ -44,7 +46,9 @@ import Topology
 /// own strength (the pulse, settled at once with Reduce Motion), and the dim stays as the pointer goes
 /// from shape to shape, each showing its hop 1 until it rests. ⌥ held or let go shows the other pole's
 /// hop 1 at once and its pulse after the rest. With nothing hovered the dim and the lights stay
-/// `ReachStyle.release`, then go; the shape left, hovered again meanwhile, keeps what it showed. A drag
+/// `ReachStyle.release`, then go (`ReachStyle.handOver` later where the pointer is on a part another plugin
+/// answers to, which dims the board in its place); the shape left, hovered again meanwhile, keeps what it
+/// showed. A drag
 /// hides it all.
 ///
 /// **Asking again.** A change to the edges that touches the shape or a shape a light matched (a
@@ -158,8 +162,8 @@ public final class ReachState {
 
     private func watch() -> (ShapeID?, Modifiers) {
         withObservationTracking {
-            let onCanvas = editor.hovered, elsewhere = editor.hoveredElsewhere
-            return (onCanvas ?? elsewhere, editor.modifiersHeld.intersection(choosing))
+            let onCanvas = editor.hovered, elsewhere = editor.hoveredElsewhere, spot = editor.hoveredSpot, isHeld = editor.isHoverHeld
+            return (spot == nil && !isHeld ? onCanvas ?? elsewhere : nil, editor.modifiersHeld.intersection(choosing))
         } onChange: { [weak self] in
             MainActor.assumeIsolated { self?.hoverWillChange() }
         }
@@ -188,7 +192,7 @@ public final class ReachState {
             resting?.cancel()
             resting = nil
             releasing?.cancel()
-            releasing = editor.scheduler.schedule(after: ReachStyle.release) { [weak self] in
+            releasing = editor.scheduler.schedule(after: ReachStyle.release + (editor.hoveredSpot == nil ? .zero : ReachStyle.handOver)) { [weak self] in
                 self?.releasing = nil
                 self?.stop()
             }

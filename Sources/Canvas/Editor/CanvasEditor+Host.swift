@@ -42,6 +42,11 @@ extension CanvasEditor {
             return
         }
         guard !currentTool.ignoresPress(pointer, in: self) else { return }
+        // A press the card takes (a click on the board that writes into a field) is its plugin's alone.
+        if let card = shownCard, !pressIsOnCard(pointer.world), card.claimsPress?(pointer.world) == true {
+            card.pressed?(pointer.world)
+            return
+        }
         dismissPopover()
         // Before the press's step opens, so the card's closes at depth 0. A press on the rect it hangs
         // from is its plugin's to answer.

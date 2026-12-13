@@ -580,6 +580,16 @@ private func cardTints() -> Contributor {
         expectEqual(s.walk.textRevision, before, "a move writes no words")
         expectEqual(s.walk.line(of: try require(s.walk.rows.first { $0.shape == shapes.a })).detail, "v:bad again")
     },
+    test("a first value that changed with no commit draws the rows again as it is said to, and only while the walk runs") {
+        let s = try BandScene(more: [rowValues()])
+        let idle = s.walk.textRevision
+        s.walk.rowTextsDidChange()
+        expectEqual(s.walk.textRevision, idle, "no list to draw")
+        s.openList()
+        let open = s.walk.textRevision
+        s.walk.rowTextsDidChange()
+        expectEqual(s.walk.textRevision, open + 1)
+    },
     test("a row is drawn again when its value changes, and when its shape's tint does: the table shows it, not only the model") {
         CardTint.color = nil
         let s = try BandScene(more: [rowValues(), cardTints()])

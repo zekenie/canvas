@@ -44,26 +44,16 @@ extension SchemaText: SchemaDescribed {
 }
 
 /// Coded by hand, so it names its types itself: the core finds it through the property it's the value
-/// of, and each `$ref` to a type is a name of it (`SchemaReferences.refs`).
+/// of, and each `$ref` to a type is a name of it (`SchemaReferences.refs`), as is each shape a directive
+/// names by id (`SchemaReferences.heldNames`).
 extension SchemaText: ShapeNaming {
     public func forEachNamedShape(_ body: (ShapeID) -> Void) {
         for ref in SchemaReferences.refs(in: text) { body(ref.shape) }
-        // The shapes a type's `$constraints` name by id (`names`), mapped on a paste as its `$ref`s are.
-        for constraint in TypeConstraintBook.constraints(inSchema: text) {
-            for id in constraint.names.values { body(id) }
-        }
+        for name in SchemaReferences.heldNames(in: text) { body(name.shape) }
     }
 
     public func renamingShapes(_ rename: (ShapeID) -> ShapeID?) -> SchemaText {
-        let renamed = SchemaReferences.renaming(text, rename)
-        let list = TypeConstraintBook.constraints(inSchema: renamed)
-        guard list.contains(where: { $0.names.values.contains { rename($0) != nil } }) else { return SchemaText(renamed) }
-        let mapped = list.map { constraint -> Constraint in
-            var each = constraint
-            each.names = constraint.names.mapValues { rename($0) ?? $0 }
-            return each
-        }
-        return SchemaText(TypeConstraintBook.text(renamed, setting: mapped) ?? renamed)
+        SchemaText(SchemaReferences.renaming(text, rename))
     }
 }
 
@@ -131,14 +121,47 @@ public enum SchemaReferences {
         }
     }
 
-    /// `text` with each `$ref` to a shape that `rename` gives another id for pointing to that shape
-    /// (written as `uri(of:)` writes it, its fragment kept), and the rest byte for byte.
-    static func renaming(_ text: String, _ rename: (ShapeID) -> ShapeID?) -> String {
-        let edits = refs(in: text).compactMap { ref -> (range: Range<Int>, with: String)? in
-            guard let shape = rename(ref.shape), shape != ref.shape else { return nil }
-            return (ref.range, JSONReader.literal(uri(of: shape) + ref.fragment))
+    /// A shape something a directive holds names by its id, and where the id is in the schema's text (as `Ref.range`).
+    struct HeldName: Equatable, Sendable {
+        let shape: ShapeID
+        let range: Range<Int>
+    }
+
+    /// The shapes a schema's directives name: in what each member of `properties` that starts with `$` holds, at any depth, the ids in
+    /// a member called `names`, which is how a constraint, a field's formula and a rule's say which shapes their words mean
+    /// (`"names": {"orders": "7C1E…"}`). In the text's order; none for text that isn't JSON.
+    static func heldNames(in text: String) -> [HeldName] {
+        guard text.contains("\"names\""), let root = try? JSONReader.read(text) else { return [] }
+        var found: [HeldName] = []
+        func look(in node: JSONNode) {
+            switch node.value {
+            case .object(let members):
+                for member in members {
+                    guard member.key == "names", let names = member.value.members else { look(in: member.value); continue }
+                    for name in names {
+                        if let id = name.value.string.flatMap(UUID.init(uuidString:)) { found.append(HeldName(shape: ShapeID(id), range: name.value.range)) } else { look(in: name.value) }
+                    }
+                }
+            case .array(let elements): elements.forEach(look)
+            default: break
+            }
         }
-        return splice(text, edits)
+        for member in root["properties"]?.members ?? [] where member.key.hasPrefix("$") && member.key != "$ref" { look(in: member.value) }
+        return found
+    }
+
+    /// `text` with each `$ref` to a shape that `rename` gives another id for pointing to that shape
+    /// (written as `uri(of:)` writes it, its fragment kept), each id its directives hold for such a shape that one's, and the rest
+    /// byte for byte.
+    static func renaming(_ text: String, _ rename: (ShapeID) -> ShapeID?) -> String {
+        var edits: [(range: Range<Int>, with: String)] = []
+        for ref in refs(in: text) {
+            if let shape = rename(ref.shape), shape != ref.shape { edits.append((ref.range, JSONReader.literal(uri(of: shape) + ref.fragment))) }
+        }
+        for name in heldNames(in: text) {
+            if let shape = rename(name.shape), shape != name.shape { edits.append((name.range, JSONReader.literal(shape.rawValue.uuidString))) }
+        }
+        return splice(text, edits.sorted { $0.range.lowerBound < $1.range.lowerBound })
     }
 
     /// `text` with each range (UTF-8 offsets, in order, none overlapping) replaced.

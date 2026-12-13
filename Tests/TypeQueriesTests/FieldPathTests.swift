@@ -51,6 +51,12 @@ private func order(_ n: Int, _ values: JSONObject = [:], is types: [ShapeID] = [
         expectEqual(try warnings(#"[fieldValues.shippingAddress.city]"#, on: h), [], "the type Address isn't in this file, so nothing is known under it")
         expectEqual(try warnings(#"[fieldValues.giftNote][fieldValues.gift=true]"#, on: h), [])
     },
+    test("a name a shape of no type holds a value under is not warned of, and is what a slip was near; one a typed note holds is, as ever") {
+        let h = try harness([order(1, ["stauts": "paid"]), order(2, ["cost": 1480], is: [])])
+        expectEqual(try warnings("[fieldValues.cost>1000]", on: h), [])
+        expectEqual(try warnings("[fieldValues.csot>1000]", on: h), ["No type in the file has fieldValues.csot. Did you mean fieldValues.cost?"])
+        expectEqual(try warnings(#"[fieldValues.stauts="paid"]"#, on: h), ["No type in the file has fieldValues.stauts. Did you mean fieldValues.status?"])
+    },
     test("a nested and a list step are checked where a type says the members") {
         let h = try harness([order(1)])
         expectEqual(try warnings(#"[fieldValues.lineItems.produt="x"]"#, on: h), ["No type in the file has fieldValues.lineItems.produt. Did you mean fieldValues.lineItems.product?"])
@@ -70,6 +76,16 @@ private func order(_ n: Int, _ values: JSONObject = [:], is types: [ShapeID] = [
         expectEqual(try warnings(#"[fieldValues.stauts]"#, on: h), [], "the gone type's fields are unknown, and its notes' values are kept")
         h.editor.transact { $0.update(id(2)) { $0[IsAProperty.self] = [] } }
         expectEqual(try warnings(#"[fieldValues.stauts]"#, on: h).count, 1)
+    },
+    test("a value's bare name in brackets is refused with the path it is meant as, where some type or shape has it, and with none where none does") {
+        let h = try harness([order(1), order(2, ["cost": 1480], is: [])])
+        let status = try require(try refusal(#"[status="paid"]"#, on: h))
+        expectEqual(status.message, "No kind has an attribute status.")
+        expectEqual(status.hint, #"status is a member of fieldValues: [fieldValues.status="paid"]."#)
+        expectEqual(try refusal("[cost>1000]", on: h)?.hint, "cost is a member of fieldValues: [fieldValues.cost>1000].", "a shape's own value")
+        expectEqual(try refusal("[zzzzzz>3]", on: h)?.hint, nil, "no shape has it")
+        let near = try refusal("[staus>3]", on: h)
+        expect(near?.hint?.hasPrefix("Did you mean") == false || near?.hint == nil, "\(String(describing: near?.hint))")
     },
     test("a type's edit moves what is known: a field added is no longer warned of") {
         let h = try harness([order(1)])

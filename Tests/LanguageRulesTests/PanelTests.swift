@@ -360,8 +360,13 @@ final class RulesPanelWindow {
     /// The panel's text views below its header, in reading order.
     var boxes: [NSTextView] { hosting.descendants(NSTextView.self).filter { !$0.isFieldEditor && $0.convert($0.bounds, to: hosting).maxY > 44 } }
     /// The panel's buttons below its header, in reading order: SwiftUI draws their titles itself, so a test tells them
-    /// apart by place.
-    var buttons: [NSButton] {
+    /// apart by place. The small `=` in the corner of a rule's box is not one of them (`starts`).
+    var buttons: [NSButton] { placed.filter { !Self.isStart($0) } }
+    /// The `=` of each rule with no formula, which begins one.
+    var starts: [NSButton] { placed.filter(Self.isStart) }
+    private static func isStart(_ button: NSButton) -> Bool { button.bounds.width == button.bounds.height && button.frame.width == 22 }
+
+    private var placed: [NSButton] {
         var placed: [(button: NSButton, frame: CGRect)] = []
         for button in hosting.descendants(NSButton.self) {
             let frame = button.convert(button.bounds, to: nil)
@@ -503,7 +508,7 @@ final class RulesPanelWindow {
         try panel.show(board.listing, on: .of(RulesTab.self))
         panel.window.spin { panel.boxes.count == 3 }
         let walk = KeyWalk(panel.window, editor: scene.editor, menu: nil, readers: [], settle: .both(scene.scheduler))
-        walk.standardControls = ["window/flags 1", "window/flags 2"]
+        walk.standardControls = ["window/flags 1", "window/flags 2", "window/Check rule 1 with a formula", "window/Check rule 2 with a formula"]
         panel.window.makeFirstResponder(panel.boxes[0])
         panel.window.settle()
         scene.scheduler.advance(by: .milliseconds(100))

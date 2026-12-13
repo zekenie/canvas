@@ -3,7 +3,8 @@
 The root holds the graph's three rungs as bands stacked top to bottom (product, platform, core). The platform band holds
 a frame for each group Package.swift heads its platform modules with, and the core band is two rows, its libraries above its
 private modules. Every module's board is the default lens's: its files as notes in frames by folder, and which file uses which
-as an arrow or a pill. Every file's note is a note of the type File, its path and length its values.
+as an arrow or a pill. Every file's note is a note of the type File, its path and length its values, and every module's card is
+of the type Module, whose formulas work out from them how many files it has and how long they are (the default lens's types).
 
 The plugin system is drawn in types, the guide's nouns (docs/plugin-system.md): every plugin, extension point, kind and added
 property is a note of its type, in the type's color, in a frame on the board that holds the note of the file it is declared
@@ -30,13 +31,13 @@ What its conventions don't read:
   `summary` (an interpolation in it matching anything), the core's words for its own points in Registry.swift, else its
   name. A line no point's words fit, or two points' fit as well, is warned and drawn nowhere.
 - A thing in a file the scan doesn't draw (a test module's) is warned and left out.
-- A folder the default lens draws as one note (past 4,000 files) is no file: it stays a plain note, and a thing declared in
-  one of its files has no arrow to its file.
+- A folder the default lens draws as one note (past 4,000 files) is no file but a Folder, which holds its own files and
+  lines, so its module's values count it; a thing declared in one of its files has no arrow to its file.
 """
 import re
 
 from lenskit import default
-from lenskit.text import as_text, file_text
+from lenskit.text import as_text
 
 # ---- the rules -----------------------------------------------------------------------------------------------------------
 
@@ -80,9 +81,14 @@ IN_ROWS = ("core",)
 # File has none (files-are-typed): its notes keep the yellow the others stand apart from.
 
 # Rule "files-are-typed": every file's note is a note of the type File, its path and how many lines it has its values, and
-# its words its doc and what it declares (the length said once, as a value). A folder the default lens draws as one note is
-# no file and stays plain. Why: "I'd like files to usually be typed as File, so queries and the Types tab treat them as
+# its words its doc and what it declares (the length said once, as a value): the default lens's. A folder it draws as one note
+# is a Folder, which has its own files and lines. Why: "I'd like files to usually be typed as File, so queries and the Types tab treat them as
 # files" (the owner, round 5).
+
+# Rule "modules-are-typed": every module's card is a card of the type Module, whose formulas say how many files are on its board
+# and how many lines they come to, and its description says neither: the default lens's. Why: the size is worked out from the
+# files' own values, on the card and in queries, where the description said it in words only its panel shows.
+# Its color, indigo, is the arrows' of declares, which run on the modules' boards and never among their cards.
 
 # Rule "things-in-their-files": each plugin, extension point, kind and property is declared in the file its declaration is
 # in: an arrow of the relationship type `declared in` from its note to that file's note, on the board both are on. Why: a
@@ -101,7 +107,8 @@ CORE_WORDS = "Sources/Canvas/Plugins/Registry.swift"
 # Rule "registrations-are-declares-and-holds": a line of the report that registers a kind (the core's Shapes point) or a
 # property (PropertyDeclarations) is its plugin's declares, and one that opts a kind into a property (PropertyOptIns) is
 # the kind's holds, its plugin the arrow's value; neither is drawn as a fills. A property opted into every shape is held by
-# every kind its opt-in admits (`optInEveryShape(to:where:)`: the capabilities its condition says a kind adopts or doesn't). Why: a kind and a property are things on the board, and the point a plugin fills to make one is how the code
+# every kind its opt-in admits (`optInEveryShape(to:where:)`: the capabilities its condition says a kind adopts or doesn't), and one
+# opted into every shape holding another by the kinds opted into that one. Why: a kind and a property are things on the board, and the point a plugin fills to make one is how the code
 # says it (round 4's plan).
 DECLARING = ("Shapes", "PropertyDeclarations")
 HOLDING = "PropertyOptIns"
@@ -112,12 +119,11 @@ HOLDING = "PropertyOptIns"
 # Rule "things-where-they-are-declared": a thing's note is in a frame, THINGS_FRAME, on the board that holds the note of the
 # file it is declared in: a plugin's type, a point's type, a kind's props, a property's type; the core, which is no type, is
 # where its registry is (CORE_AT). A relationship to a thing on another board is a pill there, as a use of its file is. The
-# types, File's among them since round 5, are a frame at the bottom of the root (TYPES_FRAME, titled "Code types": the
+# types, File's among them since round 5, are the default lens's frame at the bottom of the root (titled "Code types": the
 # module Types is called "Types"). Why: a module's board shows what the module adds to the registry, and the 210 things and
 # their 400 arrows on one
 # board of their own wouldn't read (round 4's plan).
 THINGS_FRAME = "Plugin system"
-TYPES_FRAME = "frame:Code types"
 CORE_AT = "Sources/Canvas/Plugins/Registry.swift"
 
 # The longest a thing's note says of its doc comment, in characters: its first sentence, cut at a word past this.
@@ -138,7 +144,6 @@ TYPES = {
              "green", {"props": STRING, "definition": STRING, "version": {"type": "integer"}, "capabilities": STRINGS}),
     "Property": ("An added property: a value the shapes of a kind hold once a plugin opts the kind in. Its type is the Swift type "
                  "that declares it.", "purple", {"type": STRING}),
-    "File": ("A file of the code: its path and how many lines it has.", None, {"path": STRING, "lines": {"type": "integer"}}),
 }
 RELATIONSHIPS = {
     "declares": ("A plugin declares an extension point it owns, a kind it defines, or a property it adds.", "indigo", {}),
@@ -380,10 +385,14 @@ class Swift:
         doc = own["doc"] or next((d["doc"] for d in decls if d["doc"]), [])
         return own, first_sentence(doc)
 
-    def plugin_id(self, expression, module):
+    def plugin_id(self, expression, module, decls=()):
         """A `PluginID` as code writes one: `.stickyNotes` (a constant), `"sticky-notes"`, `PluginID.core`. A constant is the one
-        `module` declares, else the one module of any that does; one several other modules declare is none (it can't be told)."""
+        `module` declares, else the one module of any that does; one several other modules declare is none (it can't be told).
+        `Self.id` is the one these declarations of the plugin itself hold."""
         expression = expression.strip()
+        own = re.fullmatch(r"Self\.(\w+)", expression)
+        if own:
+            return next((value for d in decls for name, value in PLUGIN_ID.findall(d["body"]) if name == own.group(1)), None)
         literal = re.fullmatch(r"\"([^\"]+)\"", expression)
         if literal:
             return literal.group(1)
@@ -489,7 +498,7 @@ class System:
                 continue
             own, doc = self.swift.primary(decls)
             written = next((m.group(1) for d in decls for m in [ID.search(d["body"])] if m), None)
-            pid = self.swift.plugin_id(written, module) if written else None
+            pid = self.swift.plugin_id(written, module, decls) if written else None
             if not pid:
                 self.warn(f"{name} ({own['path']}) has no `var id: PluginID` this lens reads: left out")
                 continue
@@ -623,7 +632,8 @@ class System:
                 self.warn(f"{pid} opts {target} into {key}, which no plugin declares: left out")
                 continue
             reaches = self.every_shape(pid, key) if target == "every shape" else (lambda kind: True)
-            for kind in (kinds if target == "every shape" else [target]):
+            holding = re.fullmatch(r"every shape holding (\S+)", target)
+            for kind in (kinds if target == "every shape" else sorted({k for k, held, _ in self.holds if held == holding.group(1)}) if holding else [target]):
                 if kind not in self.kinds:
                     self.warn(f"{pid} opts {target} into {key}, and the code declares no such kind: left out")
                 elif reaches(kind):
@@ -730,31 +740,18 @@ def digest(scan, repo):
                 if node.get('in') == band[rung]['key']:
                     node.setdefault('layout', {})['rank'] = 1 if node['key'] in private else 0
 
-    # the types first, in a frame below the bands. Without a registry report there is no plugin system to draw, and File is
-    # the one type.
+    # its types, with the default lens's File and Module, in the frame the default lens made. Without a registry report there is
+    # no plugin system to draw, and File and Module are all of them.
     system = System(scan, repo, d.warn)
-    below = 1 + max(n.get('layout', {}).get('rank', -1) for n in d.nodes if n['kind'] == 'frame' and 'in' not in n)   # under every band, an "Other modules" too
-    types = d.node(TYPES_FRAME, "frame", {"title": "Code types"}, layout={"rank": below})
-    made = list(TYPES) + list(RELATIONSHIPS) if system.report else ["File"]
-    for t in made:
+    types = d.get(default.TYPES_FRAME)
+    own = list(TYPES) + list(RELATIONSHIPS) if system.report else []
+    made = ["File", "Module"] + own
+    for t in own:
         words, color, properties = TYPES.get(t) or RELATIONSHIPS[t]
         d.node(type_key(t), "sticky-note", {"title": t, "text": words, "schema": schema(color, properties), **({"relationship": True} if t in RELATIONSHIPS else {})}, in_=types)
     for a, b, row, rule in ENDS:
         if a in made and b in made:
             d.edge(type_key(a), type_key(b), text=row, **({"endRule": rule} if rule else {}))
-
-    # files-are-typed: a file's note is keyed `file:<path>`; a folder drawn as one note has another key, and stays plain
-    for f in scan.files.values():
-        note = d.get(f"file:{f['path']}")
-        if note is not None:
-            props = note['props']
-            text = as_text(file_text(f, scan.language, length=False))
-            if text:
-                props['text'] = text
-            else:
-                props.pop('text', None)
-            props['is'] = [type_key("File")]
-            props['fieldValues'] = {"path": f["path"], "lines": f["lines"]}
 
     if system.report:
         plugin_system(d, system)

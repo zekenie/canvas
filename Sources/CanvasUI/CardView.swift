@@ -8,12 +8,15 @@ import Chrome
 /// here, so none reaches the canvas under it, and the box's place in the responder chain is the
 /// canvas's own next, past the canvas (`CanvasView` sets it), so neither an event nor a menu's action
 /// sent to the first responder climbs from the card into the canvas (Edit › Select All and Delete are
-/// the card's content's, or nobody's). The shadow's margin takes no click.
+/// the card's content's, or nobody's). The shadow's margin takes no click. A card laid over the rect it
+/// hangs from (`CanvasCard.Placement.over`) has no bubble: its view draws its own box.
 final class CardView: NSView {
     let cardID: AnyHashable
     let content: NSView
     /// What gets the keyboard back as it closes (`CanvasCard.returnsKeyboardTo`).
     let returnsKeyboardTo: NSResponder?
+    /// How far the view stands out from the card: the shadow's reach, or nothing round one with no bubble.
+    private let reach: CGFloat
     /// Clips the content to the bubble's rounded corners.
     private let clip = NSView()
 
@@ -21,11 +24,14 @@ final class CardView: NSView {
         cardID = card.id
         content = card.view
         returnsKeyboardTo = card.returnsKeyboardTo
+        reach = card.placement == .under ? CardStyle.shadowReach : 0
         super.init(frame: .zero)
-        clip.wantsLayer = true
-        clip.layer?.cornerRadius = CardStyle.cornerRadius
-        clip.layer?.cornerCurve = .continuous
-        clip.layer?.masksToBounds = true
+        if hasBubble {
+            clip.wantsLayer = true
+            clip.layer?.cornerRadius = CardStyle.cornerRadius
+            clip.layer?.cornerCurve = .continuous
+            clip.layer?.masksToBounds = true
+        }
         addSubview(clip)
         clip.addSubview(content)
         setAccessibilityElement(true)
@@ -41,14 +47,16 @@ final class CardView: NSView {
 
     override var isFlipped: Bool { true }
 
+    private var hasBubble: Bool { reach > 0 }
+
     /// The bubble, in the canvas's coordinates: the frame less the shadow's reach.
-    var bubbleFrame: CGRect { frame.insetBy(dx: CardStyle.shadowReach, dy: CardStyle.shadowReach) }
+    var bubbleFrame: CGRect { frame.insetBy(dx: reach, dy: reach) }
 
     /// Puts the bubble at `bubble` (in the canvas's coordinates): the view is larger by the shadow's reach.
     func place(_ bubble: CGRect) {
-        let frame = bubble.insetBy(dx: -CardStyle.shadowReach, dy: -CardStyle.shadowReach)
+        let frame = bubble.insetBy(dx: -reach, dy: -reach)
         if frame != self.frame { self.frame = frame }
-        let inner = bounds.insetBy(dx: CardStyle.shadowReach, dy: CardStyle.shadowReach)
+        let inner = bounds.insetBy(dx: reach, dy: reach)
         if clip.frame != inner { clip.frame = inner }
         let fill = clip.bounds
         if content.frame != fill { content.frame = fill }
@@ -123,8 +131,7 @@ final class CardView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let cg = NSGraphicsContext.current?.cgContext else { return }
-        let reach = CardStyle.shadowReach
+        guard hasBubble, let cg = NSGraphicsContext.current?.cgContext else { return }
         let bubble = bounds.insetBy(dx: reach, dy: reach)
         let radius = CardStyle.cornerRadius
         cg.saveGState()

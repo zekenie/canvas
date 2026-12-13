@@ -43,8 +43,10 @@ A flat list. A node says which node holds it with `in`.
 | `key` | required: a non-empty string, unique in the document, the same from run to run. It is the node's identity everywhere: the layout, the app's record, the refusals. Nothing reads it for meaning, so make it carry what you know of the thing (`file:src/a.ts`). Titles are props: two nodes may share one. |
 | `kind` | required: a kind `canvas kinds` lists as drawable (`sticky-note`, `frame`, `subboard`, ...). |
 | `in` | optional: the key of the node that holds it. That node's kind must hold shapes (a frame's: they sit in it) or a board (a subboard's: they sit on its board). No cycles. |
-| `props` | optional object, for the app: any attribute `canvas kinds` lists for the kind, as JSON, with the value `canvas draw` takes (a string, number, boolean, null, list or object: `"title"`, `"text"`, `"color": "green"`, `"is": ["type:File"]`, `"fieldValues": {...}`). Where a value names another shape (a type in `is`, a mention `@[...]` in a text), it may name a node by its key; a key wins over a title. An attribute that takes text may be given a JSON object or list, which is written as its JSON text. Passed through to the drawing byte for byte. |
+| `props` | optional object, for the app: any attribute `canvas kinds` lists for the kind, as JSON, with the value `canvas draw` takes (a string, number, boolean, null, list or object: `"title"`, `"text"`, `"color": "green"`, `"is": ["type:File"]`, `"fieldValues": {...}`, `"formulas": {"lines": "sum(inside.lines)"}`). Where a value names another shape (a type in `is`, a mention `@[...]` in a text), it may name a node by its key; a key wins over a title. An attribute that takes text may be given a JSON object or list, which is written as its JSON text. Passed through to the drawing byte for byte. |
 | `layout` | optional object of hints for `digest`; the app ignores it. |
+
+A total is a formula in the props, never a number the document works out: `"formulas": {"files": "count({:is-a('File'):inside(:scope)})"}` on a type's node is for every shape of the type, whose card says the answer along its foot (a card measured by `canvas measure` has its foot inside its size), and the files it counts hold their own `lines` in `fieldValues`. `digest` never reads or works one out: a formula is text, passed through with the rest of `props`.
 
 Node hints:
 
@@ -59,7 +61,7 @@ Node hints:
 | field | meaning |
 |---|---|
 | `from`, `to` | node keys. |
-| `props` | optional, for the app: the arrow's attributes as `canvas kinds arrow` lists them (`text`, `is`, `fieldValues`, `endRule`, ...). Passed through. |
+| `props` | optional, for the app: the arrow's attributes as `canvas kinds arrow` lists them (`text`, `is`, `fieldValues`, `formulas`, `endRule`, ...). Passed through. |
 | `key` | optional; an edge may carry one of its own. |
 | `layout` | `weight` (a number above 0 and at most 1,000,000, default 1: how much the layout wants the ends near, and how late the link is cut) and `direct` (`true`: never a pill). `cut` is the tool's own (`true`: cut between two groups of a container's shapes, a pill before anything is placed that is an arrow again where the finished drawing has a clear line for it), written by `digest cluster` on `clustered.json` and refused in a document without `layout.clustered`, and with `direct`, or into a node marked `layout.pill: false`. `digest cluster` also writes `weight` on every link where the app measured tightness: 1 to 49 on a link cut between groups and 50 to 100 on the rest, the tighter the heavier within each, so the layout wants the ends of a tighter link nearer and cuts it later. |
 

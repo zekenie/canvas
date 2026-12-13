@@ -294,9 +294,11 @@ extension Drawing {
 }
 
 extension DrawError {
-    /// This refusal as a statement says it: the message it is given, on the statement's line, and still the lookup's if it was.
+    /// This refusal as a statement says it: the message it is given, on the statement's line, and still the lookup's if it was. One
+    /// that says where in a text it is keeps that text.
     func said(_ message: String, on statement: Statement) -> DrawError {
-        var said = DrawError(message, reason: reason, hint: hint, line: statement.line, statement: statement.text)
+        var said = DrawError(message, reason: reason, hint: hint, line: statement.line,
+                             statement: column == nil ? statement.text : self.statement ?? statement.text, column: column, length: length)
         said.fromNameLookup = fromNameLookup
         said.lookedForName = lookedForName
         return said

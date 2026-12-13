@@ -37,7 +37,10 @@ public struct CanvasButtonSource {
 
     /// Over one of these buttons: the pointing hand for a click, the open hand for a drag.
     var cursor: CanvasCursor {
-        if case .drag = action { .openHand } else { .pointingHand }
+        switch action {
+        case .click: .pointingHand
+        case .drag: .openHand
+        }
     }
 }
 
@@ -153,7 +156,7 @@ final class PressingButtonSession {
 
 extension PressingButtonSession: Session {
     func cursor(in editor: CanvasEditor) -> CanvasCursor? {
-        if case .drag = source.action { .closedHand } else { .pointingHand }
+        if case .drag = source.action { .closedHand } else { source.cursor }
     }
 
     func drag(_ pointer: Pointer, in editor: CanvasEditor) {

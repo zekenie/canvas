@@ -539,6 +539,49 @@ import TestKit
         expectEqual(typo.status, 1, typo.output)
         expect(typo.error.contains("colour") && typo.error.contains("bands, purposes"), typo.error)
     },
+    test("this repository's lens: a module's card is a Module, whose formulas count the File notes under it and so say what the files are, no card says it in words, and a plugin is found by an id kept on its own type") {
+        let folder = try scratchFolder("ours")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let here = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        let report = "`registry.report` prints who contributes what: the runtime half of the graph, pinned by a test.\n\n```\nkit-faces  command showKit\n```\n"
+        let repo = try makeRepository("ours", in: folder, files: [
+            "Package.swift": """
+                let ships = [
+                    "Kit.KitFacesPlugin",
+                ]
+                let package = Package(name: "Ours", targets: [
+                    .target(name: "Canvas"),                         // layer: core
+                    .target(name: "Kit", dependencies: ["Canvas"]),  // layer: platform
+                ])
+
+                """,
+            "docs/plugin-system.md": report,
+            "Sources/Canvas/Plugins/Registry.swift": "/// What is registered.\npublic struct Registry {\n}\n",
+            "Sources/Canvas/Canvas.swift": "struct Canvas {}\n",
+            "Sources/Kit/Kit.swift": "struct Kit {\n    var one = 1\n}\n",
+            "Sources/Kit/Faces/KitFaces.swift": "import Canvas\n\npublic struct KitFacesPlugin: ListedPlugin {\n    public nonisolated static let id: PluginID = \"kit-faces\"\n    public var id: PluginID { Self.id }\n}\n",
+        ])
+        let scan = folder.appendingPathComponent("scan.json"), graph = folder.appendingPathComponent("graph.json")
+        let scanned = try run(URL(fileURLWithPath: python), ["-s", "-B", ingestSkill().appendingPathComponent("scanners/swift_analyze.py").path, repo.path, scan.path])
+        expectEqual(scanned.status, 0, scanned.output + scanned.error)
+        let made = try run(URL(fileURLWithPath: python), ["-s", "-B", ingestSkill().appendingPathComponent("runner/run.py").path, repo.path, scan.path, graph.path,
+                                                          "--drawing", "Ours", "--lens", here.appendingPathComponent(".canvas/lens.py").path])
+        expectEqual(made.status, 0, made.output + made.error)
+        expect(!made.error.contains("no `var id") && !made.error.contains("doesn't ship"), made.error)
+        let nodes = try json(graph)["nodes"]?.arrayValue ?? []
+        func titled(_ title: String) -> [JSON] { nodes.filter { $0["props"]?["title"] == .string(title) } }
+        func holders(_ node: JSON) -> [JSON] { nodes.first { $0["key"] == node["in"] && node["in"] != nil }.map { [$0] + holders($0) } ?? [] }
+        let module = try require(titled("Module").first), files = nodes.filter { $0["props"]?["fieldValues"]?["path"] != nil }
+        expectEqual(module["props"]?["formulas"], ["files": "count({:is-a('File'):inside(:scope)}) + sum({:is-a('Folder'):inside(:scope)}.files)", "lines": "sum({:is-a('File'):inside(:scope)}.lines) + sum({:is-a('Folder'):inside(:scope)}.lines)"])
+        for (name, count, lines) in [("Canvas", 2, 4), ("Kit", 2, 9)] {
+            let card = try require(nodes.first { $0["kind"] == "subboard" && $0["props"]?["title"] == .string(name) }, made.error), under = files.filter { holders($0).contains(card) }
+            expectEqual(card["props"]?["is"], .array([module["key"] ?? .null]))
+            expectEqual(under.count, count, name)
+            expectEqual(under.reduce(0) { $0 + ($1["props"]?["fieldValues"]?["lines"]?.numberValue ?? 0) }, Double(lines), name)
+            expect(card["props"]?["description"]?.stringValue?.contains(" lines") == false, card.compactText)
+        }
+        expectEqual(titled("KitFacesPlugin").first?["props"]?["fieldValues"]?["id"], "kit-faces")
+    },
     test("a lens that gives two documents is refused, naming where they differ and the usual causes: a set of strings, the clock, the environment") {
         let folder = try scratchFolder("refused")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -684,7 +727,7 @@ import TestKit
         expectEqual(made.status, 0, made.output + made.error)
         let document = try json(graph)
         let nodes = document["nodes"]?.arrayValue ?? [], edges = document["edges"]?.arrayValue ?? []
-        let notes = nodes.filter { $0["kind"] == "sticky-note" }
+        let notes = nodes.filter { $0["kind"] == "sticky-note" && !($0["key"]?.stringValue ?? "").hasPrefix("type:") }
         expectEqual(notes.count, 4000, "5,000 files, 250 folders of five collapsed to a note each")
         expect(made.error.contains("250 folders were collapsed"), "the warning says how many: \(made.error)")
         let keys = Set(notes.compactMap { $0["key"]?.stringValue })
@@ -694,7 +737,11 @@ import TestKit
         let collapsed = try require(notes.first { $0["key"] == "files:src/Mod00/d0/s0" }, "a collapsed folder's note")
         expectEqual(collapsed["props"]?["title"], "s0/", "titled for the folder")
         let text = collapsed["props"]?["text"]?.stringValue ?? ""
-        expect(text.hasPrefix("5 files, 50 lines") && text.contains("File3.ts: Thing3"), "its text lists its files and what each declares: \(text)")
+        expect(text.hasPrefix("File0.ts: Thing0") && text.contains("File3.ts: Thing3") && !text.contains(" lines"), "its text lists its files and what each declares: \(text)")
+        expectEqual(collapsed["props"]?["is"], ["type:Folder"], "a Folder, since no File is in it")
+        expectEqual(collapsed["props"]?["fieldValues"], ["path": "src/Mod00/d0/s0", "files": 5, "lines": 50], "which holds its own files and lines, so its module's formulas count them")
+        let typed = nodes.filter { $0["props"]?["is"] == ["type:File"] }
+        expectEqual(typed.count, 3750, "the 3,750 files left are Files, and the 250 folders are Folders")
         expect(edges.allSatisfy { ($0["layout"]?["weight"]?.intValue ?? 1) >= 1 && ($0["layout"]?["weight"]?.intValue ?? 1) <= 4 }, "merged weights stop at 4")
         expect(edges.contains { $0["layout"]?["weight"]?.intValue == 4 }, "and reach it")
         // File0.ts is in every folder, and a title is no key: one note for each, keyed by its path

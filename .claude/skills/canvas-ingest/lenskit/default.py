@@ -15,6 +15,7 @@ Every node is keyed by the code, the same from commit to commit, and titled by w
     module:<name>            a module's card              module:<module>/<folder>   a folder's card (`folder_boards`)
     dir:<path>               a folder's frame             file:<path>                a file's note
     files:<path>             a folder drawn as one note   band:<title>               a band of the root
+    type:<Title>             File, Folder and Module      frame:Code types          the frame that holds them
 
 Two `index.ts` in two folders are both titled `index.ts`. The overrides are the arguments:
 
@@ -29,21 +30,34 @@ Two `index.ts` in two folders are both titled `index.ts`. The overrides are the 
 
 Whatever they leave out, or name that the code lacks, is worked out (derive.py) and said in the document's `warnings`; none stops
 the run. A board of over NOTES_MOST file notes draws a folder's files as one note, the deepest folders first (see `collapse`).
-`build` gives the Graph before it is finished, for a lens that changes the picture (types its files, moves a card)."""
-import collections, os
+`build` gives the Graph before it is finished, for a lens that changes the picture (moves a card, adds types and things of its own)."""
+import collections, copy, os
 
 from . import derive
 from .builder import Graph
 from .text import as_text, declares, file_text, mention, whole
 
 SUBBOARD, FRAME, NOTE = 'subboard', 'frame', 'sticky-note'
+TYPES_FRAME = "frame:Code types"
+FILE, FOLDER, MODULE = "type:File", "type:Folder", "type:Module"
 ARGUMENTS = ('drawing', 'bands', 'purposes', 'folder_purposes', 'folder_boards', 'groups', 'by_module', 'layer_names')
 
 MAX_WEIGHT = 4          # an edge's weight is the names its file uses of the other, up to this
 NOTES_MOST = 4000       # file notes a document may have: one query lists at most 10,000 titles, and a monorepo has many thousands of files
 LISTED_MOST = 300       # files a collapsed folder's note lists
 
-
+INTEGER = {"type": "integer"}
+STRING = {"type": "string"}
+# The types of a drawing, as (title, words, color, fields, formulas). A card's formulas count and add up what is under it:
+# the Files, and the folders drawn as one note, which have no File inside.
+TYPES = {
+    FILE: ("File", "A file of the code: its path and how many lines it has.", None, {"path": STRING, "lines": INTEGER}, {}),
+    FOLDER: ("Folder", "A folder of the code drawn as one note: its path, how many files it has and how many lines they come to.",
+             None, {"path": STRING, "files": INTEGER, "lines": INTEGER}, {}),
+    MODULE: ("Module", "A module of the code, or a folder of one that has a board of its own: how many files it has and how many lines they come to.",
+             "indigo", {}, {"files": "count({:is-a('File'):inside(:scope)}) + sum({:is-a('Folder'):inside(:scope)}.files)",
+                            "lines": "sum({:is-a('File'):inside(:scope)}.lines) + sum({:is-a('Folder'):inside(:scope)}.lines)"}),
+}
 
 
 def digest(scan, repo=None, **overrides):
@@ -103,9 +117,6 @@ class _Build:
         for k in sorted(self.FILES):
             self.on_board[self.board_of(k)].append(k)
         # indexed once, so no board looks at every file, or every module, to find its own
-        self.module_files = collections.defaultdict(int)         # a module's number of files
-        for k in self.FILES:
-            self.module_files[k[0]] += 1
         self.leaving = collections.defaultdict(collections.Counter)    # a folder board: the boards of its module its files use
         for a, b, _ in self.USES:
             if a[0] == b[0] and a in self.FILES and b in self.FILES:
@@ -148,34 +159,29 @@ class _Build:
     # ---- what a note says ------------------------------------------------------------------------------------
 
     def about_text(self, board, key):
-        """What a board is, for its card's description: what it is and how big, and for a folder's board the boards it uses,
+        """What a board is, for its card's description: what it is, and for a folder's board the boards it uses,
         each mentioned by its card's key (`key`: a board's name to its card's key). A module's imports aren't mentioned: they are
         the arrows between the cards, and a mention of each would crowd the card's mentions, which a hover shows (⌃⌥), with what
         its arrows already show."""
         spec, FILES, MODS = self.spec, self.FILES, self.MODS
         m, folder = self.BOARDS[board]
         if folder:
-            files = self.board_files(board)
             uses = self.leaving.get(board, {})
-            n = sum(FILES[k]['lines'] for k in files)
-            t = f"{as_text(board)}: a folder of {mention(key[m])}\n{as_text(spec.FOLDER_PURPOSES.get(board, ''))}\n\n" + (
+            return f"{as_text(board)}: a folder of {mention(key[m])}\n{as_text(spec.FOLDER_PURPOSES.get(board, ''))}\n\n" + (
                 'Uses ' + ' '.join(mention(key[u]) for u in sorted(uses)) if uses else 'Uses nothing else of its module')
-            return t + f"\n{len(files)} files, {n:,} lines"
-        mod = MODS[board]
         purpose = spec.PURPOSES.get(board, '')
-        t = f"{as_text(board)}: {as_text(spec.LAYER_PHRASE[board])}\n" + (f"{as_text(purpose)}\n" if purpose else '')
-        t += f"\n{self.module_files[board]} files, {mod['lines']:,} lines"
+        t = f"{as_text(board)}: {as_text(spec.LAYER_PHRASE[board])}" + (f"\n{as_text(purpose)}" if purpose else '')
         if board in spec.FOLDER_BOARDS:
-            t += '\nIts folders are subboards here.'
+            t += '\n\nIts folders are subboards here.'
         return t
 
     def folder_text(self, keys):
-        """The note of a collapsed folder: how many files and lines it holds, and each file with what it declares."""
+        """The note of a collapsed folder: each file with what it declares."""
         files = [self.FILES[k] for k in keys]
         lines = [whole(f"{f['rel'].rpartition('/')[2]}: {declares(f)}" if declares(f) else f['rel'].rpartition('/')[2]) for f in files[:LISTED_MOST]]
         if len(files) > LISTED_MOST:
             lines.append(f"+{len(files) - LISTED_MOST} more files")
-        return f"{len(files)} files, {sum(f['lines'] for f in files):,} lines\n\n" + '\n'.join(lines)
+        return '\n'.join(lines)
 
     # ---- the document ----------------------------------------------------------------------------------------
 
@@ -213,10 +219,10 @@ class _Build:
         for rank, (band, mods) in enumerate(spec.BANDS):
             frame = g.node(self.free(f"band:{whole(band)}"), FRAME, {'title': whole(band)}, layout={'rank': rank})
             for m in mods:
-                card[m] = g.node(key[m], SUBBOARD, {'title': whole(m), 'description': self.about_text(m, key)}, in_=frame)
+                card[m] = g.node(key[m], SUBBOARD, {'title': whole(m), 'description': self.about_text(m, key), 'is': [MODULE]}, in_=frame)
         for board, (m, folder) in BOARDS.items():
             if folder:
-                card[board] = g.node(key[board], SUBBOARD, {'title': whole(folder), 'description': self.about_text(board, key)}, in_=card[m])
+                card[board] = g.node(key[board], SUBBOARD, {'title': whole(folder), 'description': self.about_text(board, key), 'is': [MODULE]}, in_=card[m])
 
         frame_of = {}                                          # a file's frame
         said = []                                              # what is said of a frame once all are made
@@ -262,16 +268,26 @@ class _Build:
                 frame = next((frame_of[j] for j in members[k] if j in frame_of), None)
                 m, path = k[0], k[1].rpartition('/')[0]
                 where = derive.dir_key(derive.base(MODS[m], m), path)[len('dir:'):]
-                props = {'title': whole(f"{path.rpartition('/')[2] or m}/"), 'text': as_text(self.folder_text(members[k]))}
+                props = {'title': whole(f"{path.rpartition('/')[2] or m}/"), 'text': as_text(self.folder_text(members[k])), 'is': [FOLDER],
+                         'fieldValues': {'path': whole(where), 'files': len(members[k]), 'lines': sum(FILES[j]['lines'] for j in members[k])}}
                 note_of[k] = g.node(self.free(f"files:{whole(where)}"), NOTE, props, in_=frame or card[board_of(k)])
             else:
-                props = {'title': whole(k[1].rpartition('/')[2])}
-                text = as_text(file_text(f, self.scan.language))
+                path = f.get('path') or f'{k[0]}/{k[1]}'
+                props = {'title': whole(k[1].rpartition('/')[2]), 'is': [FILE], 'fieldValues': {'path': whole(path), 'lines': f['lines']}}
+                text = as_text(file_text(f, self.scan.language, length=False))
                 if text:
                     props['text'] = text
-                note_of[k] = g.node(self.free(f"file:{whole(f.get('path') or f'{k[0]}/{k[1]}')}"), NOTE, props, in_=frame_of.get(k) or card[board_of(k)])
+                note_of[k] = g.node(self.free(f"file:{whole(path)}"), NOTE, props, in_=frame_of.get(k) or card[board_of(k)])
         for say in said:
             say()
+
+        # the types, in a frame under every band (an "Other modules" too)
+        below = 1 + max((n.get('layout', {}).get('rank', -1) for n in g.nodes if n['kind'] == FRAME and 'in' not in n), default=-1)
+        types = g.node(TYPES_FRAME, FRAME, {'title': 'Code types'}, layout={'rank': below})
+        for type_key, (title, words, color, fields, formulas) in TYPES.items():
+            schema = {'type': 'object', 'properties': {**({'$color': {'const': color}} if color else {}), **fields}}
+            props = {'title': title, 'text': words, 'schema': schema, **({'formulas': formulas} if formulas else {})}
+            g.node(type_key, NOTE, copy.deepcopy(props), in_=types)        # a copy: a lens that changes a type's nodes leaves TYPES as it was
 
         # the edges: a module's imports on the root, and which file uses which (a BY_MODULE file's, the modules it uses); the
         # edges of the files of a collapsed folder are the folder note's, their weights added up

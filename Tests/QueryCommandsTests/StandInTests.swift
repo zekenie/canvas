@@ -134,6 +134,7 @@ private func end(_ n: Int, _ title: String? = nil) -> JSON {
         expectEqual(warnings.count, 1)
         expectEqual(warnings.first?["reason"], "pending")
         expectEqual(warnings.first?["message"]?.stringValue, QueryWarning.pending(1).message)
+        expectEqual(answer["pending"], true, "said as a member of its own too")
         source.cancel()
         // A query that reads no edge doesn't wait.
         let busy = topology.keepsSettling { true }
@@ -151,6 +152,7 @@ private func end(_ n: Int, _ title: String? = nil) -> JSON {
         guard case .success(let answer) = try finish(pending) else { throw RequireFailed() }
         expectEqual(rowIDs(answer), [uuid(3)])
         expectEqual(answer["warnings"], nil)
+        expectEqual(answer["pending"], nil)
         source.cancel()
     },
 ])

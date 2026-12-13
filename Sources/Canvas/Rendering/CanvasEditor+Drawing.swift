@@ -56,6 +56,9 @@ extension CanvasEditor {
         let shown = { [unowned self] (id: ShapeID, transform: CGAffineTransform, standIn: ShapeID) in
             drawShown(id, through: transform, standingIn: standIn, in: context, with: shownFrame)
         }
+        let (asked, hint) = outlinesAndHint
+        // The shapes some plugin outlines in dashes: an open one's stand in for its line, which isn't drawn.
+        let dashed = Set(asked.tinted.lazy.filter(\.dashed).flatMap(\.shapes))
         /// A shape as the frame draws it: its skeleton zoomed out (but the one being edited), else its render.
         func drawShape(_ record: AnyShapeRecord, in shapes: ShapeContext) {
             guard let definition = registry.definition(for: record.kind) else { return }
@@ -66,14 +69,18 @@ extension CanvasEditor {
                 let render = RenderContext(cg: context, shapes: shapes, isEditing: record.id == editing, isEditedThrough: record.id == standIn,
                                            shapeCount: shapeCount, preview: preview, fileShape: fileShape, lend: lend, shadows: shapeShadows,
                                            skeleton: ink, shown: shown)
-                render.drawAsFrameDoes(record, by: definition, skeleton: skeletons && record.id != editing && record.id != standIn,
-                                       customSkeletons: customSkeletons)
+                let isSkeleton = skeletons && record.id != editing && record.id != standIn
+                if dashed.contains(record.id), shapes.geometry(of: record.id)?.isClosed == false {
+                    // Its skeleton is the line, and the dashes are it.
+                    if isSkeleton { return }
+                    clipOutLine(of: record, in: context, shapes: shapes)
+                }
+                render.drawAsFrameDoes(record, by: definition, skeleton: isSkeleton, customSkeletons: customSkeletons)
             }
         }
         // A shape painted just below its anchor (a key, under the cards it joins) has a tinted outline (a hover's light) drawn where
         // it is painted, just after it, so the cards above it cover its light as they cover it, and the light never strikes through
         // their words (UX walk 2 structure-4); its own plugin may draw what is covered faint over them.
-        let (asked, hint) = outlinesAndHint
         var outlines = asked
         outlineMembers.keep(atLeast: outlines.tinted.count + 2)
         let tinted = outlines.tinted.isEmpty ? nil : TintedRings(outlines, hint: hint, members: outlineMembers)
@@ -120,7 +127,8 @@ extension CanvasEditor {
             for group in beneath[record.id] ?? [] {
                 strokeOutlines(of: [record.id], rects: [], in: group.color, width: group.width ?? Style.tintedIndicatorWidth,
                                outset: CGFloat(max(group.ring, 0)) * Style.tintedRingPitch, around: drawn,
-                               skeletonPixel: skeletons ? ink.pixel : nil, context: context, shapes: shapes, tinted: tinted)
+                               skeletonPixel: skeletons ? ink.pixel : nil, context: context, shapes: shapes, tinted: tinted,
+                               dashed: group.dashed, linesAlone: group.linesAlone || group.dashed)
             }
         }
         // The dim waits for the camera to rest (`Style.dimCameraRest`): its layers cost more than a moving frame has, and the
@@ -163,7 +171,7 @@ extension CanvasEditor {
             }
         }
         let overlayContext = OverlayContext(cg: context, editor: self, shapes: shapes, visibleRect: world, drawsSkeletons: skeletons,
-                                            tintedRings: tinted, pendingShapes: pending, pendingContext: pendingContext)
+                                            tintedRings: tinted, dim: dim, pendingShapes: pending, pendingContext: pendingContext)
         for overlay in registry.overlays where overlay.space == .world {
             drawIsolated(context) { overlay.draw(in: overlayContext) }
         }
@@ -282,6 +290,11 @@ extension CanvasEditor {
         return outlines
     }
 
+    /// The dim the board is under, every plugin's joined (`Outlines.dim`); nil for none. What a plugin that lights something reads to
+    /// come from the dim another is letting go of, so the board is never whole between them. Asks every plugin for its outlines, so
+    /// read it as something is lit and not while drawing.
+    public var boardDim: Dimming? { outlinesAndHint.outlines.dim }
+
     /// `outlines` less the hint, which is not appended to `shapes`: a selection of every shape would be copied to add it.
     /// The faint shapes leave out the hint too, as they do the shapes.
     private var outlinesAndHint: (outlines: Outlines, hint: ShapeID?) {
@@ -387,30 +400,37 @@ extension CanvasEditor {
         context.restoreGState()
     }
 
+    /// Clips out the line of an open shape of a kind drawn as one (`StrokedShape`), as wide as a tinted outline covers it: what the
+    /// shape draws besides (an arrow's words) is drawn, and the line is left to the dashes that stand in for it.
+    private func clipOutLine(of record: AnyShapeRecord, in context: CGContext, shapes: ShapeContext) {
+        guard let stroked = registry.strokedShapes[record.kind], let width = stroked.erasedLineWidth(of: record, in: shapes),
+              let path = stroked.erasedLinePath(of: record, in: shapes) else { return }
+        let line = path.copy(strokingWithWidth: width + Style.tintedCoverPad / camera.zoom, lineCap: .round, lineJoin: .round, miterLimit: 10).normalized(using: .winding)
+        context.addRect(context.boundingBoxOfClipPath)
+        context.addPath(line)
+        context.clip(using: .evenOdd)
+    }
+
     /// The shapes in view, in paint order, each with its kept extent, drawn with the board dimmed but for the dim's shapes (`Dimming`).
     /// First every shape that holds shapes on this board (a frame), in paint order, each at its own opacity (a kept one at its
-    /// strength, one that isn't at the dimmed opacity, one kept in full as it is), so a lit frame inside a dimmed one stays over it
-    /// and what a frame holds is drawn over it; then the rest that isn't kept in one layer at the dimmed opacity, the kept shapes
-    /// under full in ten bands of strength (a layer each, faintest first), and the kept shapes at full last. Each shape is drawn
-    /// once, looked up in the dim once, and each layer is clipped to where its shapes are (`pad` more, for a shadow or a shape shaken
-    /// aside) within `area`, so a layer costs what it holds rather than the view.
+    /// strength, one kept in full as it is, any other at the dimmed opacity, or nearer its own while the dim comes or goes:
+    /// `Dimming.rest`), so a lit frame inside a dimmed one stays over it and what a frame holds is drawn over it; then the rest that
+    /// isn't kept in one layer at the dimmed opacity, the kept shapes under full in ten bands of strength (a layer each, faintest
+    /// first), and the kept shapes at full last. Each shape is drawn once, looked up in the dim once, and each layer is clipped to
+    /// where its shapes are (`pad` more, for a shadow or a shape shaken aside) within `area`, so a layer costs what it holds rather
+    /// than the view.
     private func drawDimmed(_ order: [(record: AnyShapeRecord, extent: CGRect)], by dim: Dimming, pad: CGFloat, within area: CGRect,
                             in context: CGContext, draw: (AnyShapeRecord) -> Void) {
         typealias Entry = (record: AnyShapeRecord, extent: CGRect)
         let floor = NSAppearance.currentDrawing().isDark ? Style.dimmedOpacityDark : Style.dimmedOpacityLight
-        let steps = Style.dimBands
-        /// The opacity a kept shape's strength is drawn at, nil for one drawn as it is; a strength that isn't a number is 0.
-        func alpha(of strength: CGFloat) -> CGFloat? {
-            let kept = strength.isFinite ? min(max(strength, 0), 1) : 0
-            guard kept < Style.dimFullStrength else { return nil }
-            return floor + (1 - floor) * (CGFloat(min(steps - 1, Int(kept * CGFloat(steps)))) + 0.5) / CGFloat(steps)
-        }
+        let steps = Style.dimBands, rest = dim.restOpacity(floor: floor)
+        func alpha(of strength: CGFloat) -> CGFloat? { Dimming.opacity(ofStrength: strength, floor: floor) }
         var containers: [(entry: Entry, alpha: CGFloat?)] = [], unkept: [Entry] = [], full: [Entry] = []
         var bands = [[Entry]](repeating: [], count: steps)
         for entry in order {
             let kept = dim.focus[entry.record.id]
             if registry.isContainer(entry.record) {
-                containers.append((entry, kept.map { alpha(of: $0) } ?? floor))
+                containers.append((entry, kept.map { alpha(of: $0) } ?? rest))
             } else if let kept {
                 let strength = kept.isFinite ? min(max(kept, 0), 1) : 0
                 if strength >= Style.dimFullStrength { full.append(entry) } else { bands[min(steps - 1, Int(strength * CGFloat(steps)))].append(entry) }
@@ -442,7 +462,7 @@ extension CanvasEditor {
             if let alpha { layer(alpha, containers[start..<end].map(\.entry)[...]) } else { for index in start..<end { draw(containers[index].entry.record) } }
             start = end
         }
-        if !unkept.isEmpty { layer(floor, unkept[...]) }
+        if !unkept.isEmpty { layer(rest, unkept[...]) }
         for band in bands.indices where !bands[band].isEmpty {
             layer(floor + (1 - floor) * (CGFloat(band) + 0.5) / CGFloat(steps), bands[band][...])
         }
@@ -476,7 +496,8 @@ extension CanvasEditor {
         for group in outlines.tinted {
             let outset = CGFloat(max(group.ring, 0)) * Style.tintedRingPitch
             strokeOutlines(of: group.shapes, rects: [], in: group.color, width: group.width ?? Style.tintedIndicatorWidth, outset: outset, around: area,
-                           skeletonPixel: skeletonPixel, context: context, shapes: shapes, tinted: tinted)
+                           skeletonPixel: skeletonPixel, context: context, shapes: shapes, tinted: tinted, dashed: group.dashed,
+                           linesAlone: group.linesAlone || group.dashed)
         }
         let faint = outlines.tinted.isEmpty ? Style.faintIndicatorOpacity : Style.tintedFaintIndicatorOpacity
         strokeOutlines(of: outlines.faintShapes, rects: [], in: Style.accent.withAlphaComponent(faint),
@@ -501,7 +522,8 @@ extension CanvasEditor {
     /// drawn as a line (`StrokedShape`), in full, is covered: stroked as wide as its line is on
     /// screen and `Style.tintedCoverPad` more, round, never narrower than `width`, so its own line
     /// and its heads don't show along the middle of the outline; zoomed out, where its skeleton is
-    /// a line a view point wide, it's the outline's own width.
+    /// a line a view point wide, it's the outline's own width. With `linesAlone` it's the line by itself
+    /// that is stroked (`StrokedShape.linePath`), without what else the shape's outline has.
     ///
     /// Drawn in full, a closed shape's outline stands off its edge, `outlineStandoff` view points
     /// (`Style.outlineStandoff`) all the way round, the same for every kind: its kind's
@@ -527,7 +549,8 @@ extension CanvasEditor {
     /// costs the shapes in view, each asked whether it is in the list (`outlineMembers`, a set kept while the list is the
     /// same), so a shape out of view costs nothing, selected or not.
     private func strokeOutlines(of ids: [ShapeID], plus extra: ShapeID? = nil, rects: [CGRect], in color: NSColor, width: CGFloat, outset: CGFloat = 0,
-                                around area: CGRect, skeletonPixel: CGFloat?, context: CGContext, shapes: ShapeContext, tinted: TintedRings? = nil) {
+                                around area: CGRect, skeletonPixel: CGFloat?, context: CGContext, shapes: ShapeContext, tinted: TintedRings? = nil, dashed: Bool = false,
+                                linesAlone: Bool = false) {
         guard !ids.isEmpty || extra != nil || !rects.isEmpty else { return }
         let zoom = camera.zoom, line = width / zoom
         // How far a ring stands out past the others', in world units: its ring on a skeleton's frame
@@ -542,7 +565,7 @@ extension CanvasEditor {
         let reach = line + (skeletonPixel == nil ? (lifts ? liftedGap : gap) : (lifts ? liftedAway : away))
         let area = area.insetBy(dx: -reach, dy: -reach)
         let skeletonOutlines = registry.skeletonOutlines, editing = editingShapeID, standIn = editingStandIn
-        let strokedShapes = tinted == nil ? [:] : registry.strokedShapes
+        let strokedShapes = tinted == nil || dashed ? [:] : registry.strokedShapes
         // Closed shapes' outlines share one path (`strokes`) and one fill (`rings`); open shapes' lines, and what covers a line
         // drawn as wide as its kind says (for each width), each have a path of their own (`LinePaths`).
         let strokes = CGMutablePath(), rings = CGMutablePath()
@@ -559,7 +582,7 @@ extension CanvasEditor {
                 let bounds = geometry.map { $0.bounds.offsetBy(dx: offset.x, dy: offset.y) }
                 if let geometry, let bounds, Silhouettes.form(of: geometry.bounds, pixel: pixel) != .outline {
                     if geometry.isClosed {
-                        Self.addRing(around: bounds.insetBy(dx: -shapeAway, dy: -shapeAway), line: line, to: rings)
+                        Self.addRing(around: bounds.insetBy(dx: -shapeAway, dy: -shapeAway), line: line, dashed: dashed, rings: rings, strokes: strokes)
                     } else {
                         let path = lines.next()
                         path.move(to: geometry.outline[0], transform: shift)
@@ -576,7 +599,7 @@ extension CanvasEditor {
                     // A ring past the first is on the frame, grown, whatever the outline: there's no
                     // growing an outline that isn't a rect, which costs far more than a ring.
                     if geometry.isClosed, shapeAway > 0 || Self.isRect(geometry.outline, bounds: geometry.bounds) {
-                        Self.addRing(around: bounds.insetBy(dx: -shapeAway, dy: -shapeAway), line: line, to: rings)
+                        Self.addRing(around: bounds.insetBy(dx: -shapeAway, dy: -shapeAway), line: line, dashed: dashed, rings: rings, strokes: strokes)
                     } else {
                         let path = geometry.isClosed ? strokes : lines.next()
                         path.addLines(between: geometry.outline, transform: shift)
@@ -586,7 +609,8 @@ extension CanvasEditor {
                 }
             }
             if let record = shapes.storedDocument[id],
-               let indicator = registry.definition(for: record.kind)?.erasedIndicatorPath(of: record, in: shapes) {
+               let indicator = (linesAlone && entry.geometry?.isClosed == false ? registry.strokedShapes[record.kind]?.erasedLinePath(of: record, in: shapes) : nil)
+                ?? registry.definition(for: record.kind)?.erasedIndicatorPath(of: record, in: shapes) {
                 if !strokedShapes.isEmpty, entry.geometry?.isClosed == false,
                    let lineWidth = strokedShapes[record.kind]?.erasedLineWidth(of: record, in: shapes) {
                     let coverWidth = max(line, lineWidth + Style.tintedCoverPad / zoom)
@@ -625,7 +649,7 @@ extension CanvasEditor {
         }
         for rect in rects where rect.touches(area) {
             if skeletonPixel != nil {
-                Self.addRing(around: rect, line: line, to: rings)
+                Self.addRing(around: rect, line: line, dashed: dashed, rings: rings, strokes: strokes)
             } else if gap > 0 {
                 strokes.addRoundedRect(in: rect.insetBy(dx: -gap, dy: -gap), cornerWidth: gap, cornerHeight: gap)
             } else {
@@ -638,7 +662,9 @@ extension CanvasEditor {
         // there: painted opaque into a layer, which takes the color's alpha as a whole.
         var ink = color.cgColor
         let pathCount = (rings.isEmpty ? 0 : 1) + (strokes.isEmpty ? 0 : 1) + lines.paths.count + covers.values.reduce(0) { $0 + $1.paths.count }
-        let layered = ink.alpha < 1 && pathCount > 1
+        let dashes = dashed ? DashedStroke.pieces(of: [strokes], closed: true, on: Style.dashOn / zoom, off: Style.dashOff / zoom)
+            + DashedStroke.pieces(of: lines.paths, closed: false, on: Style.dashOn / zoom, off: Style.dashOff / zoom) : []
+        let layered = ink.alpha < 1 && (dashed ? dashes.count : pathCount) > 1
         if layered {
             context.setAlpha(ink.alpha)
             context.beginTransparencyLayer(auxiliaryInfo: nil)
@@ -649,7 +675,16 @@ extension CanvasEditor {
             context.setFillColor(ink)
             context.fillPath()
         }
-        if !strokes.isEmpty || !lines.isEmpty || !covers.isEmpty {
+        if dashed {
+            context.setStrokeColor(ink)
+            context.setLineCap(.butt)
+            context.setLineWidth(line)
+            for piece in dashes {
+                context.setLineDash(phase: 0, lengths: piece.lengths)
+                context.addPath(piece.path)
+                context.strokePath()
+            }
+        } else if !strokes.isEmpty || !lines.isEmpty || !covers.isEmpty {
             context.setStrokeColor(ink)
             context.setLineCap(.round)
             context.setLineJoin(.round)
@@ -680,6 +715,16 @@ extension CanvasEditor {
             let a = outline[i], b = outline[(i + 1) % 4]
             return (a.x == bounds.minX || a.x == bounds.maxX) && (a.y == bounds.minY || a.y == bounds.maxY) && (a.x == b.x) != (a.y == b.y)
         }
+    }
+
+    /// A ring around a rect: filled with the others (`addRing(around:line:to:)`), or, dashed, the rect itself, stroked in dashes
+    /// with the other strokes.
+    private static func addRing(around rect: CGRect, line: CGFloat, dashed: Bool, rings: CGMutablePath, strokes: CGMutablePath) {
+        if dashed {
+            strokes.addRect(rect)
+            return
+        }
+        addRing(around: rect, line: line, to: rings)
     }
 
     /// What stroking a rect `line` wide paints, with square corners, as a fill: the rect grown by

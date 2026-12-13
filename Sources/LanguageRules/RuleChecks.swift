@@ -1,6 +1,7 @@
 import Canvas
 import CanvasRPC
 import DecisionModels
+import Formulas
 import Foundation
 import Mentions
 import Queries
@@ -24,7 +25,7 @@ public struct RuleVerdict: Equatable, Sendable {
     public var shown: [RuleShownGroup]
 }
 
-/// A rule as its count is kept: the type that carries it, and its sentence.
+/// A rule as its count is kept: the type that carries it, and what it goes by (`Rule.key`).
 public struct RuleKey: Hashable, Sendable {
     public let type: ShapeID
     public let says: String
@@ -58,6 +59,8 @@ public enum RuleState: Equatable, Sendable {
     case ignored
     /// Being asked again, or not asked yet.
     case checking
+    /// Its formula says nothing of the shape: it came to nothing (nil), or something is wrong, in a few words.
+    case unanswered(String?)
 }
 
 /// A rule of a shape's chain, with what its check says of it.
@@ -83,8 +86,12 @@ public enum RuleCheck: Equatable, Sendable {
     }
 }
 
-/// Checks every shape whose types carry rules against them, file-wide, the board shown first, and keeps what the
-/// decision model answered (`editor.ruleChecks`). It hears every commit and marks the shapes whose check it may change:
+/// Checks every shape whose types carry rules against them, file-wide, and says what each came to (`editor.ruleChecks`): a rule with a
+/// formula by what the engine answers (`RuleFormulas`), which is asked of no model, kept nowhere here and told of as it moves
+/// (`answersMoved`); every other by the decision model, the board shown first, whose answers are kept. A shape all of whose rules have
+/// formulas is never asked about, and needs no key and no words.
+///
+/// For the model it hears every commit and marks the shapes whose check it may change:
 /// a shape the commit wrote, the shapes whose state read one, those of a type whose rules or words changed, those
 /// beside a shape put down, put in its container or taken out of it; never for a commit that only moved shapes where
 /// they were. It waits for quiet (editing ends, or `quiet` with no commit; an agent's commit, the next turn), builds
@@ -92,12 +99,15 @@ public enum RuleCheck: Equatable, Sendable {
 /// (which answers what it asked today from memory), at most `inFlight` at a time. As answers land, Validation checks
 /// the shape again; its warnings are `issues(of:)`. While anything is still to check, Topology settles, though no
 /// edge does (`keepsSettling(edges: false)`), so a query that holds a word that waits for answers waits for these,
-/// and one that reads only edges doesn't.
+/// and one that reads only edges doesn't. What formulas came to is told as values are, so an answer that moves asks again
+/// about whoever was told it.
 @MainActor
 @Observable
 public final class RuleChecks {
     /// How long a file is quiet before what changed is checked.
     public static let quiet: Duration = .seconds(3)
+    /// How long a pass waits for formulas still being worked out, before it looks again.
+    static let answering: Duration = .milliseconds(20)
     /// The most calls out at once.
     public static let inFlight = 8
 
@@ -140,9 +150,10 @@ public final class RuleChecks {
     /// Whether each kind is checked: it holds `ignoredRules`.
     @ObservationIgnored private var checkedKinds: [ShapeKind: Bool] = [:]
     /// Each type's rules, by the schema's text they were read from, so a schema is read once a change; and the types
-    /// that have any, so a file with none marks nothing.
+    /// that have any a model judges and any with a formula, so a file with none marks nothing.
     @ObservationIgnored private var typeRules: [ShapeID: (text: String, rules: [Rule])] = [:]
-    @ObservationIgnored private var typesWithRules: Set<ShapeID> = []
+    @ObservationIgnored private var typesJudging: Set<ShapeID> = []
+    @ObservationIgnored private var typesWithFormulas: Set<ShapeID> = []
     /// The types whose rules have a chip with a query, and what each checked shape's chips found as its state was last
     /// built: what a pass compares, after a commit that wrote anything, to ask again only those whose finds changed.
     @ObservationIgnored private var typesWithChips: Set<ShapeID> = []
@@ -208,11 +219,11 @@ public final class RuleChecks {
         return checks[id]
     }
 
-    /// Whether rules check a shape: it has a check, or is marked for its first. O(1), and observed by the shape, so the
-    /// Issues tab's Rules section comes as the shape is first marked, with no commit to it.
+    /// Whether rules check a shape: it has a check, is marked for its first, or a rule of its chain has a formula. Observed by the
+    /// shape, so the Issues tab's Rules section comes as the shape is first marked, with no commit to it.
     public func hasCheck(_ id: ShapeID) -> Bool {
         access(keyPath: \.[observed: id])
-        return checks[id] != nil || dirty.contains(id)
+        return checks[id] != nil || dirty.contains(id) || !formulaRules(for: id).isEmpty
     }
 
     /// A type's rules as the file has them now.
@@ -227,6 +238,47 @@ public final class RuleChecks {
         if dirty.contains(id) { return true }
         if case .checking? = checks[id] { return true }
         return false
+    }
+
+    // MARK: Rules with a formula
+
+    /// The rules of a shape's chain that its formulas check; none for a shape of a kind no rule checks.
+    private func formulaRules(for id: ShapeID) -> [ChainedRule] {
+        guard !typesWithFormulas.isEmpty, let editor, editor.formulas != nil,
+              let record = editor.withoutObservingDocument({ editor.file.record(id) }), isOfCheckedKind(record) else { return [] }
+        return chain(for: id).filter { $0.rule.formula != nil }
+    }
+
+    /// What a rule's formula came to on a shape; nil until it has been worked out.
+    private func answer(of rule: ChainedRule, on id: ShapeID) -> FormulaAnswer? {
+        editor?.formulas?.answer(of: id, RuleFormulas.slot(of: rule.rule), from: .giver(rule.type))
+    }
+
+    /// Where a rule with a formula stands on a shape, whether or not the shape ignores it.
+    func state(of rule: ChainedRule, on id: ShapeID) -> RuleState { standing(of: answer(of: rule, on: id)) }
+
+    /// Answers landed: the rules that moved are counted and warned of again, and whoever was told a value that moved is asked about
+    /// again.
+    func answersMoved(_ change: FormulaAnswersChange) {
+        let ruled = Set(change.slots.filter { $0.value.contains { $0.hasPrefix(RuleFormulas.slot) } }.keys)
+        say(of: ruled)
+        guard !typesJudging.isEmpty else { return }
+        var marked = ruled
+        for (id, slots) in change.slots where slots.contains(where: { !$0.hasPrefix("$") }) {
+            marked.insert(id)
+            marked.formUnion(readers[id] ?? [])
+        }
+        mark(marked)
+    }
+
+    /// Counts and warns again of shapes whose rules came to something else.
+    func say(of shapes: Set<ShapeID>) {
+        guard !shapes.isEmpty else { return }
+        for id in shapes {
+            withMutation(keyPath: \.[observed: id]) {}
+            refreshFlags(of: id)
+        }
+        editor?.onceSettled { [weak editor] in editor?.validation?.recheck(shapes) }
     }
 
     private subscript(observed id: ShapeID) -> RuleCheck? { checks[id] }
@@ -262,8 +314,8 @@ public final class RuleChecks {
     /// Counts the rules a shape's answer flags again: its check landed or went, or what it ignores changed.
     private func refreshFlags(of id: ShapeID) {
         var now: Set<RuleKey> = []
-        if let editor, let verdict = checks[id]?.verdict, let record = editor.withoutObservingDocument({ editor.file.record(id) }) {
-            now = Set(flaggingRules(of: record, in: verdict).map { RuleKey(type: verdict.rules[$0].type, says: verdict.rules[$0].rule.says) })
+        if let editor, let record = editor.withoutObservingDocument({ editor.file.record(id) }) {
+            now = Set(flaggingRules(of: record).map { RuleKey(type: $0.type, says: $0.rule.key) })
         }
         let before = flagging[id] ?? []
         guard now != before else { return }
@@ -285,24 +337,33 @@ public final class RuleChecks {
     /// The cutoffs the editor's model answers by.
     var cutoffs: DecisionCutoffs { editor?.decisionModel?.cutoffs ?? .standard }
 
-    /// The warnings a shape's answer gives, less the rules it ignores: one for each rule whose own answer flags it,
-    /// highest first, once the rules read together flag it; where none flags alone, the rule answered highest, unless
-    /// a rule the shape ignores flags it (that was the one). Nothing while the rules read together don't flag it, or
-    /// it's unsure. Each offers Ignore and Show Rule.
+    /// The warnings a shape's rules give (`flaggingRules(of:)`). Each offers Ignore and Show Rule.
     public func issues(of shape: AnyShapeRecord) -> [ValidationIssue] {
-        guard let verdict = checks[shape.id]?.verdict else { return [] }
-        let editor = editor, id = shape.id
-        return flaggingRules(of: shape, in: verdict).map { i in
-            let rule = verdict.rules[i]
-            return .warning(rule.rule.says, actions: [
-                IssueAction(RulesStyle.ignore, role: .ignore) { [weak editor] in _ = editor?.ruleWriter?.ignore(rule.rule.says, on: id) },
+        guard let editor else { return [] }
+        let id = shape.id
+        return flaggingRules(of: shape).map { rule in
+            .warning(editor.ruleWords(rule.rule, of: rule.type), actions: [
+                IssueAction(RulesStyle.ignore, role: .ignore) { [weak editor] in _ = editor?.ruleWriter?.ignore(rule.rule.key, on: id) },
                 IssueAction(RulesStyle.showRule) { [weak editor] in editor?.showRule(rule) },
-            ], source: RuleKey(type: rule.type, says: rule.rule.says).source)
+            ], source: RuleKey(type: rule.type, says: rule.rule.key).source)
         }
     }
 
-    /// The rules a shape's answer flags it by, as places in the answer's rules: those `issues(of:)` warns of.
-    func flaggingRules(of shape: AnyShapeRecord, in verdict: RuleVerdict) -> [Int] {
+    /// The rules that flag a shape, less those it ignores: each whose formula says no of it, in its chain's order, then those the
+    /// model's last answer flags it by.
+    func flaggingRules(of shape: AnyShapeRecord) -> [ChainedRule] {
+        let worked = formulaRules(for: shape.id), ignored = Set(shape[IgnoredRulesProperty.self] ?? [])
+        let judged = checks[shape.id]?.verdict.map { verdict in flaggingRules(of: shape, in: verdict).map { verdict.rules[$0] } } ?? []
+        return worked.filter { answer(of: $0, on: shape.id)?.value == .yes(false) && !ignored.contains($0.rule.key) }
+            // A rule given a formula since it was asked about is the formula's to say.
+            + judged.filter { rule in !worked.contains { $0.type == rule.type && $0.rule.key == rule.rule.key } }
+    }
+
+    /// The rules the model's answer flags a shape by, as places in the answer's rules: one for each rule whose own answer flags it,
+    /// highest first, once the rules read together flag it; where none flags alone, the rule answered highest, unless
+    /// a rule the shape ignores flags it (that was the one). None while the rules read together don't flag it, or
+    /// it's unsure.
+    private func flaggingRules(of shape: AnyShapeRecord, in verdict: RuleVerdict) -> [Int] {
         guard let together = verdict.together, cutoffs.verdict(together) == .yes else { return [] }
         let ignored = Set(shape[IgnoredRulesProperty.self] ?? [])
         let ranked = verdict.rules.indices.sorted { (verdict.each[$0] ?? 0) > (verdict.each[$1] ?? 0) }
@@ -316,18 +377,20 @@ public final class RuleChecks {
     /// Each rule of a shape's chain as it is now, with what its check says of it: checking while the shape is marked
     /// or asked again (its last answer still counts on the board) and for a rule its last answer didn't ask; else
     /// ignored where the shape ignores it, flags where it warns, holds where its own answer says so (or says it flags
-    /// while the rules read together hold), unsure where its answer is between the cutoffs. Observed by the shape.
+    /// while the rules read together hold), unsure where its answer is between the cutoffs. A rule with a formula stands as that came
+    /// out, whatever the model is asked meanwhile. Observed by the shape.
     public func verdicts(of shape: AnyShapeRecord) -> [RuleStanding] {
-        let rules = chain(for: shape.id)
-        let checking = isChecking(shape.id)
-        guard !checking, let verdict = checks[shape.id]?.verdict else {
-            return rules.map { RuleStanding(rule: $0, state: .checking) }
-        }
-        let ignored = Set(shape[IgnoredRulesProperty.self] ?? [])
-        let flags = Set(flaggingRules(of: shape, in: verdict))
-        let together = verdict.together.map(cutoffs.verdict)
-        return rules.map { rule in
-            guard let i = verdict.rules.firstIndex(where: { $0.type == rule.type && $0.rule.says == rule.rule.says }) else {
+        let rules = chain(for: shape.id), ignored = Set(shape[IgnoredRulesProperty.self] ?? [])
+        let verdict = isChecking(shape.id) ? nil : checks[shape.id]?.verdict
+        let flags = verdict.map { Set(flaggingRules(of: shape, in: $0)) } ?? []
+        let together = verdict?.together.map(cutoffs.verdict)
+        return rules.compactMap { rule in
+            if rule.rule.formula != nil {
+                return RuleStanding(rule: rule, state: ignored.contains(rule.rule.key) ? .ignored : state(of: rule, on: shape.id))
+            }
+            // One that is a draft alone checks nothing.
+            guard rule.rule.isJudged else { return nil }
+            guard let verdict, let i = verdict.rules.firstIndex(where: { $0.type == rule.type && $0.rule.says == rule.rule.says }) else {
                 return RuleStanding(rule: rule, state: .checking)
             }
             if ignored.contains(rule.rule.says) { return RuleStanding(rule: rule, state: .ignored) }
@@ -338,6 +401,15 @@ public final class RuleChecks {
             case .unsure?: return RuleStanding(rule: rule, state: .unsure)
             case .yes?, nil: return RuleStanding(rule: rule, state: together == .no ? .holds : .unsure)
             }
+        }
+    }
+
+    private func standing(of answer: FormulaAnswer?) -> RuleState {
+        switch answer?.outcome {
+        case nil: .checking
+        case .value(.yes(let holds))?: holds ? .holds : .flags
+        case .value?: .unanswered(nil)
+        case .problem(let problem)?: .unanswered(problem.short)
         }
     }
 
@@ -359,29 +431,32 @@ public final class RuleChecks {
         edgesTouched = []
         let snapshot = editor.topology?.snapshot()
         var marked: Set<ShapeID> = []
-        // A shape moved or written into or out of a container is beside other shapes now, and those beside it before
-        // and after see it come or go; one that only moved where it was changes no state.
+        // A shape moved or written into or out of a container is beside other shapes now, and the container and those beside it
+        // before and after see it come or go; one that only moved where it was changes no state.
         for id in changes.moved.union(touched).subtracting(changes.removed) {
             let now = snapshot?.parent(of: id)
             if let before = places[id] ?? readPlaces[id], before != now {
                 touched.insert(id)
                 marked.formUnion(placeReaders[before] ?? [])
                 marked.formUnion(placeReaders[now] ?? [])
+                marked.formUnion([before, now].compactMap { $0 })
             }
         }
         for id in touched {
-            if checks[id] != nil { refreshFlags(of: id) }
+            if checks[id] != nil || flagging[id] != nil || !typesWithFormulas.isEmpty { refreshFlags(of: id) }
             marked.formUnion(readers[id] ?? [])
             marked.insert(id)
             // A type changed: its rules, its words or what it builds on may have; each of its shapes is asked again.
             if let types = editor.types, types.isType(id) || typeRules[id] != nil {
-                let had = typesWithRules.contains(id)
-                if !rules(of: id).isEmpty || had { marked.formUnion(types.allInstances(of: id)) }
+                let had = typesJudging.contains(id), judges = rules(of: id).contains(where: \.isJudged)
+                if judges || had { marked.formUnion(types.allInstances(of: id)) }
             }
         }
-        // A shape put down, on this board or another, is beside those in its container.
+        // A shape put down, on this board or another, is beside those in its container, and inside that.
         for id in changes.added.union(changes.elsewhere) {
-            marked.formUnion(placeReaders[snapshot?.parent(of: id)] ?? [])
+            let place = snapshot?.parent(of: id)
+            marked.formUnion(placeReaders[place] ?? [])
+            if let place { marked.insert(place) }
         }
         // What a chip finds may change with any write, wherever it is: the next pass asks the chips again, and checks
         // again the shapes whose chips find something else. A commit that only moved shapes asks nothing.
@@ -405,12 +480,16 @@ public final class RuleChecks {
     private func markEveryShape() {
         guard let editor, let types = editor.types else { return }
         typeRules = [:]
-        typesWithRules = []
+        typesJudging = []
+        typesWithFormulas = []
         typesWithChips = []
-        var marked: Set<ShapeID> = []
-        for type in types.graph.types where !rules(of: type).isEmpty {
-            marked.formUnion(types.allInstances(of: type))
+        var marked: Set<ShapeID> = [], ruled: Set<ShapeID> = []
+        for type in types.graph.types {
+            let rules = rules(of: type)
+            if rules.contains(where: \.isJudged) { marked.formUnion(types.allInstances(of: type)) }
+            if rules.contains(where: { $0.formula != nil }) { ruled.formUnion(types.allInstances(of: type)) }
         }
+        say(of: ruled)
         marked.formUnion(checks.keys)
         mark(marked)
     }
@@ -419,14 +498,16 @@ public final class RuleChecks {
     private func rules(of type: ShapeID) -> [Rule] {
         guard let editor, let text = editor.withoutObservingDocument({ editor.file.record(type) })?[TypeSchemaProperty.self]?.text else {
             typeRules[type] = nil
-            typesWithRules.remove(type)
+            typesJudging.remove(type)
+            typesWithFormulas.remove(type)
             typesWithChips.remove(type)
             return []
         }
         if let kept = typeRules[type], kept.text == text { return kept.rules }
         let rules = RuleBook.rules(inSchema: text)
         typeRules[type] = (text, rules)
-        if rules.isEmpty { typesWithRules.remove(type) } else { typesWithRules.insert(type) }
+        if rules.contains(where: \.isJudged) { typesJudging.insert(type) } else { typesJudging.remove(type) }
+        if rules.contains(where: { $0.formula != nil }) { typesWithFormulas.insert(type) } else { typesWithFormulas.remove(type) }
         if rules.contains(where: { $0.find.contains { $0.query != nil } }) { typesWithChips.insert(type) } else { typesWithChips.remove(type) }
         return rules
     }
@@ -462,18 +543,21 @@ public final class RuleChecks {
         markEveryShape()
     }
 
-    /// Whether a rule checks `id`: a shape of a kind that holds `ignoredRules`, of a type, no type itself, whose chain
-    /// has rules.
+    /// Whether the model is asked about `id`: a shape of a kind that holds `ignoredRules`, of a type, no type itself, whose chain
+    /// has a rule with no formula.
     private func isChecked(_ id: ShapeID) -> Bool {
-        guard !typesWithRules.isEmpty, let editor, let types = editor.types,
-              let record = editor.withoutObservingDocument({ editor.file.record(id) }), !record.isOpaque else { return false }
-        let kindChecked = checkedKinds[record.kind] ?? {
-            let held = editor.registry.properties(for: record.kind).contains(IgnoredRulesProperty.key)
-            checkedKinds[record.kind] = held
-            return held
-        }()
-        guard kindChecked, !(record[IsAProperty.self] ?? []).isEmpty, record[TypeSchemaProperty.self] == nil else { return false }
-        return types.lineage(of: id).contains { typesWithRules.contains($0) && !rules(of: $0).isEmpty }
+        guard !typesJudging.isEmpty, let editor, let types = editor.types,
+              let record = editor.withoutObservingDocument({ editor.file.record(id) }), isOfCheckedKind(record) else { return false }
+        return types.lineage(of: id).contains { typesJudging.contains($0) && rules(of: $0).contains(where: \.isJudged) }
+    }
+
+    /// Whether a shape is one rules can check, whatever its types have.
+    func isOfCheckedKind(_ record: AnyShapeRecord) -> Bool {
+        guard let editor, !record.isOpaque, record[TypeSchemaProperty.self] == nil, !(record[IsAProperty.self] ?? []).isEmpty else { return false }
+        if let known = checkedKinds[record.kind] { return known }
+        let held = editor.registry.properties(for: record.kind).contains(IgnoredRulesProperty.key)
+        checkedKinds[record.kind] = held
+        return held
     }
 
     /// A shape no rule checks now: its answer goes, and Validation checks it again.
@@ -528,6 +612,11 @@ public final class RuleChecks {
             chipsStale = false
             return tellSettled()
         }
+        // What the formulas come to is told as values are: one still being worked out is waited for.
+        if !dirty.isEmpty, let formulas = editor.formulas, formulas.isBusy, formulas.hasFormulas {
+            pass = editor.scheduler.schedule(after: Self.answering) { [weak self] in self?.runPass() }
+            return
+        }
         let editing = editor.editingShapeID
         let file = editor.withoutObservingDocument { editor.file }
         let shown = editor.board
@@ -538,12 +627,11 @@ public final class RuleChecks {
         dirty.subtract(ids)
         var jobs: [Job] = []
         for id in ids {
-            let rules = chain(for: id)
-            guard !rules.isEmpty else {
+            guard isChecked(id), let job = job(for: id) else {
                 if checks[id] != nil { forget(id) }
                 continue
             }
-            jobs.append(Job(id: id, generation: generation[id] ?? 0, rules: rules, noun: RuleBook.noun(for: id, in: editor) ?? "shape"))
+            jobs.append(job)
             setCheck(.checking(checks[id]?.verdict), of: id)
         }
         var others: [ShapeID] = []
@@ -556,7 +644,7 @@ public final class RuleChecks {
         let day = today()
         dayAsked = day
         let world = RuleWorld(snapshot: topology.snapshot(.resolved), graph: types.graph, labels: editor.mentions?.labels ?? MentionLabels(),
-                              kinds: Self.readings(of: editor.registry), today: day)
+                              kinds: Self.readings(of: editor.registry), answers: editor.formulas?.table ?? FormulaAnswerTable(), today: day)
         let bound = (jobs.map(\.id) + others).map { ($0, self.chips(of: $0)) }
         passes += 1
         let number = passes
@@ -570,8 +658,7 @@ public final class RuleChecks {
                     continue
                 }
                 self.generation[id, default: 0] += 1
-                built.append(Job(id: id, generation: self.generation[id] ?? 0, rules: self.chain(for: id),
-                                 noun: self.editor.flatMap { RuleBook.noun(for: id, in: $0) } ?? "shape"))
+                if let job = self.job(for: id) { built.append(job) }
                 self.setCheck(.checking(self.checks[id]?.verdict), of: id)
             }
             guard !built.isEmpty else {
@@ -580,7 +667,7 @@ public final class RuleChecks {
             }
             let asked = built
             let contexts = await Task.detached(priority: .utility) {
-                asked.map { RuleContext.build(for: $0.id, in: world, finds: finds[$0.id] ?? []) }
+                asked.map { RuleContext.build(for: $0.id, in: world, finds: finds[$0.id] ?? [], worked: $0.worked) }
             }.value
             guard !Task.isCancelled else { return }
             if self.building?.pass == number { self.building = nil }
@@ -603,7 +690,20 @@ public final class RuleChecks {
         let id: ShapeID
         let generation: Int
         let rules: [ChainedRule]
+        /// What the shape's rules with a formula came to, by their words.
+        let worked: [String: Bool]
         let noun: String
+    }
+
+    /// A shape's job as it is now.
+    private func job(for id: ShapeID) -> Job? {
+        guard let editor else { return nil }
+        var worked: [String: Bool] = [:]
+        for rule in formulaRules(for: id) {
+            if case .yes(let holds)? = answer(of: rule, on: id)?.value { worked[editor.ruleWords(rule.rule, of: rule.type)] = holds }
+        }
+        return Job(id: id, generation: generation[id] ?? 0, rules: chain(for: id).filter(\.rule.isJudged), worked: worked,
+                   noun: RuleBook.noun(for: id, in: editor) ?? "shape")
     }
 
     /// The checked shapes whose rules have a chip with a query.
@@ -617,7 +717,7 @@ public final class RuleChecks {
     /// The chips of a shape's rules that have a query, in the chain's order, each phrase and query once.
     private func chips(of id: ShapeID) -> [RuleChip] {
         var seen: Set<RuleChip> = []
-        return chain(for: id).flatMap { $0.rule.chipRanges.map(\.chip) }.filter { $0.query != nil && seen.insert($0).inserted }
+        return chain(for: id).filter(\.rule.isJudged).flatMap { $0.rule.chipRanges.map(\.chip) }.filter { $0.query != nil && seen.insert($0).inserted }
     }
 
     /// What each shape's chips find for it: one batch, each request bound to its shape (`:scope`), at most the budget a
@@ -659,7 +759,8 @@ public final class RuleChecks {
     public func states(of ids: [ShapeID]) async -> [ShapeID: JSONValue] {
         guard let editor, let topology = editor.topology else { return [:] }
         let world = RuleWorld(snapshot: topology.snapshot(.resolved), graph: editor.types?.graph ?? TypeGraph(),
-                              labels: editor.mentions?.labels ?? MentionLabels(), kinds: Self.readings(of: editor.registry), today: today())
+                              labels: editor.mentions?.labels ?? MentionLabels(), kinds: Self.readings(of: editor.registry),
+                              answers: editor.formulas?.table ?? FormulaAnswerTable(), today: today())
         return await Task.detached(priority: .userInitiated) {
             var states: [ShapeID: JSONValue] = [:]
             for id in ids {

@@ -448,9 +448,14 @@ private func close(_ a: [Int], _ b: [Int], within tolerance: Int = 3) -> Bool {
         let b = editor.add(StickyNote(frame: CGRect(x: 420, y: 60, width: 150, height: 150), text: ""))
         (self.a, self.rel, self.b) = (a, rel, b)
         let names = [a: "A", rel: "owns", b: "B"]
+        let window = self.window
         let reader = CustomFocusReader.custom("pill walk") { _ in
             if editor.card != nil, let view = editor.definitionCards?.openView { return Focus(surface: "card", element: view.focus.map { "\($0)" } ?? "none") }
-            if let id = editor.editingShapeID { return Focus(surface: names[id] ?? "?", element: id == rel ? "name" : "words") }
+            if let id = editor.editingShapeID {
+                // A note that takes values has the line that adds one after its words.
+                let adding = (window.firstResponder as? RowsView)?.focusedRow == FieldWords.addValue
+                return Focus(surface: names[id] ?? "?", element: id == rel ? "name" : adding ? "add" : "words")
+            }
             return nil
         }
         let scheduler = try require(editor.scheduler as? ManualScheduler)
@@ -466,7 +471,7 @@ private func close(_ a: [Int], _ b: [Int], within tolerance: Int = 3) -> Bool {
         let w = try PillWalk()
         defer { w.window.close() }
         expectEqual(w.walk.focus.id, "A/words")
-        w.walk.expectCycle(["A/words", "owns/name", "card/addField", "B/words"])
+        w.walk.expectCycle(["A/words", "A/add", "owns/name", "card/addField", "B/words", "B/add"])
         expectEqual(w.walk.focus.id, "A/words", "round to the first")
     },
     test("⇧Tab from the next note comes back into the card at its last stop; ⇧Tab off the card's first stop comes back to the name; Escape in the card leaves the pill selected with the canvas having the keyboard") {
@@ -489,7 +494,7 @@ private func close(_ a: [Int], _ b: [Int], within tolerance: Int = 3) -> Bool {
         let key = try require(w.editor.fieldDefiner?.addField(named: "since", kind: .date, to: w.rel))
         w.window.settle()
         let line = [DefinitionStop.fieldName(key), .fieldKind(key), .addField].map { "card/\($0)" }
-        w.walk.expectCycle(["A/words", "owns/name"] + line + ["B/words"])
+        w.walk.expectCycle(["A/words", "A/add", "owns/name"] + line + ["B/words", "B/add"])
         w.walk.go("B/words")
         for stop in line.reversed() { expectEqual(w.walk.press(.backTab).id, stop) }
         expectEqual(w.walk.press(.backTab).id, "owns/name")

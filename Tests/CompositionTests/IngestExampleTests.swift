@@ -212,6 +212,11 @@ private struct ReadmeQuery {
             if let matches = question.matches { expectEqual(answer.titles.sorted(), matches.sorted(), question.query) }
             if let count = question.count { expectEqual(answer.count, count, question.query) }
         }
+
+        // a table that loses its last reader turns red by itself
+        let taken = try canvas(server, ["draw", "--board", "\(board.number)", #"delete edge "monthlyStatements" -> "refunds""#])
+        expectEqual(taken.status, 0, taken.error)
+        expectEqual(try ask(#":is-a("Table")[color="red"]"#).titles, ["refunds"], "the table nothing reads is found")
     },
 ])
 
@@ -245,7 +250,11 @@ private struct ReadmeQuery {
             expectEqual(file["props"]?["fieldValues"]?["lines"]?.numberValue, lines[path], "\(path)'s length")
             expect(!(file["props"]?["text"]?.stringValue ?? "").hasSuffix(" lines"), "\(path)'s note says its length as a value alone: \(file["props"]?["text"] ?? .null)")
         }
-        expectEqual(nodes.filter { $0["props"]?["schema"] != nil }.compactMap { $0["props"]?["title"]?.stringValue }, ["File"])
+        expectEqual(nodes.filter { $0["props"]?["schema"] != nil }.compactMap { $0["props"]?["title"]?.stringValue }, ["File", "Folder", "Module"], "the default lens's three types")
+        // each package's card is a Module, and says how many files it has and how long they are by the type's formulas: what the files under it come to, as the app works it out
+        let cards = nodes.filter { $0["kind"] == "subboard" }
+        expectEqual(cards.count, 3)
+        expect(cards.allSatisfy { $0["props"]?["is"] == ["type:Module"] && $0["props"]?["description"]?.stringValue?.contains(" lines") == false }, "a Module each, whose description says no size")
         expectEqual(Set(nodes.compactMap { $0["key"]?.stringValue }).count, nodes.count, "three index.ts are three notes of one title, told apart by their keys")
         expectEqual(files.filter { $0["props"]?["title"] == "index.ts" }.count, 3)
 
@@ -257,6 +266,18 @@ private struct ReadmeQuery {
         }
         expectEqual(try ask(#":is-a("File")"#).titles.sorted(), files.compactMap { $0["props"]?["title"]?.stringValue }.sorted(), "the File notes, as the graph says them")
         expectEqual(try ask(":incomplete, :invalid, :warned").count, 0)
+
+        // the totals on a card are what the scan adds up to, worked out by the app from the Files under it
+        let packages = try json(example("scan.json", in: "bookshelf"))["modules"]?.arrayValue ?? []
+        let worked = try canvas(server, ["query", "--board", "\(board.number)", "--fields", "computed", "--limit", "100", #":is-a("Module")"#])
+        expectEqual(worked.status, 0, worked.error)
+        let totals = Dictionary(uniqueKeysWithValues: (try JSON(text: worked.output)["rows"]?.arrayValue ?? []).compactMap { row in
+            row["title"]?.stringValue.map { ($0, [row["computed"]?["files"]?.numberValue, row["computed"]?["lines"]?.numberValue]) } })
+        expectEqual(totals.count, 3)
+        for package in packages {
+            let name = package["name"]?.stringValue ?? "?", own = scanned.filter { $0["module"]?.stringValue == name }
+            expectEqual(totals[name] ?? [], [Double(own.count), own.reduce(0) { $0 + ($1["lines"]?.numberValue ?? 0) }], "\(name)'s files and lines")
+        }
 
         // and the README's questions answer as it says
         let questions = try readmeQueries(of: "bookshelf")

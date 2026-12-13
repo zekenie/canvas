@@ -119,7 +119,7 @@ private let orderValues: [(FieldPath, JSONValue)] = [
     GalleryState("fields-panel-empty", "an Order with no values: every field blank") { stage in
         .image(try stage.panelPicture(of: try order(stage, values: [])))
     },
-    GalleryState("fields-panel-unnamed", "a note that was a Person and is none: its values dimmed with a minus each, no header") { stage in
+    GalleryState("fields-panel-unnamed", "a note that was a Person and is none: its values rows with a minus each") { stage in
         stage.addFieldTypes([FieldFixtures.person])
         let id = stage.addInstance("Ann", of: [])
         let writer = try require(stage.editor.fieldWriter)

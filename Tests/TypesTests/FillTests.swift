@@ -2,9 +2,11 @@
 import CanvasRPC
 import CanvasTesting
 import CoreGraphics
+import Formulas
 import Foundation
 import LanguageModels
 import Mentions
+import Queries
 import TestKit
 import Titles
 import Types
@@ -189,6 +191,45 @@ final class FillBench {
         spinRunLoop(until: { b.fill.status(of: note) == .idle })
         expectEqual(b.value(note, "status"), "todo")
         expectEqual(b.value(note, "purpose"), "to sort the mail")
+    },
+    test("a field a formula of the note's own works out is never asked for nor written, whether or not a value is typed over it: the words fill the rest") {
+        let b = try FillBench(more: [QueriesPlugin(), TitleQueriesPlugin(), TypeQueriesPlugin(), FormulasPlugin(), TypeFormulasPlugin()])
+        let note = b.editor.addInstance(of: [b.addFeature()])
+        b.editor.transact {
+            $0.update(note) {
+                $0[FormulasProperty.self] = ShapeFormulas(["estimate": KeptFormula(FormulaText("3 + 4")), "status": KeptFormula(FormulaText("'doing'"))])
+                $0[FieldValuesProperty.self] = FieldValues(["status": "todo"])
+            }
+        }
+        b.typeWords(note, "purpose is to sort the mail, 2 days, done")
+        b.model.holdsAnswers = true
+        b.model.queue(#"{"purpose": "to sort the mail", "estimate": 2, "status": "done"}"#)
+        b.endEditing(note)
+        spinRunLoop(until: { b.model.waiting == 1 })
+        expect(b.message.contains("purpose") && !b.message.contains("estimate") && !b.message.contains("status"), b.message)
+        b.model.release()
+        spinRunLoop(until: { b.fill.status(of: note) == .idle })
+        expectEqual(b.values(note), FieldValues(["status": "todo", "purpose": "to sort the mail"]))
+
+        // One written while the call is out keeps its field too.
+        b.typeWords(note, "purpose is to sort the post")
+        b.model.queue(#"{"purpose": "to sort the post"}"#)
+        b.endEditing(note)
+        spinRunLoop(until: { b.model.waiting == 1 })
+        b.editor.transact { $0.update(note) { $0[FormulasProperty.self] = ShapeFormulas(["purpose": KeptFormula(FormulaText("'sorting'"))]) } }
+        b.model.release()
+        spinRunLoop(until: { b.fill.status(of: note) == .idle })
+        expectEqual(b.value(note, "purpose"), "to sort the mail")
+
+        // With every field worked out there is nothing to ask for.
+        b.editor.transact {
+            $0.update(note) { $0[FormulasProperty.self] = ShapeFormulas(Dictionary(uniqueKeysWithValues: ["purpose", "status", "estimate"].map { ($0, KeptFormula(FormulaText("1"))) })) }
+        }
+        let asked = b.model.requests.count
+        b.typeWords(note, "purpose is nothing")
+        b.endEditing(note)
+        b.settle()
+        expectEqual(b.model.requests.count, asked)
     },
     test("words typed while the call is out wait, and are read once it lands, against the words it was asked about") {
         let b = try FillBench()

@@ -100,7 +100,7 @@ public enum TypeCompletions {
             own = requirable(caret)
         case .value(of: "$ref") where holds(place.valueSchemas, refKeyword):
             own = targets(in: caret.root) + (asking?.otherTypes ?? [])
-        case .value(of: TitleSource.from) where caret.path == titleDirective:
+        case .value(of: TitleSource.keyword) where caret.path == titleDirective:
             own = titling(caret)
         case .value(of: TypeColorDirective.keyword) where caret.path == colorDirective:
             own = asking?.colors ?? []
@@ -121,13 +121,13 @@ public enum TypeCompletions {
 
     /// The keys code adds to the meta-schema's: in the root's `properties`, `$title` (written with its one
     /// member and the field to pick), `$color` (written with its one member and the color to pick) and
-    /// `$autofill` (written saying false, selected, to pick); in `$title`, `x-canvas-from`. Asked only where a
+    /// `$autofill` (written saying false, selected, to pick); in `$title`, `x-canvas-formula`. Asked only where a
     /// key goes.
     static func keys(at caret: JSONCaret) -> [JSONCompletionKeyOffer] {
         if caret.path == rootProperties {
-            let value = "{\"\(TitleSource.from)\": \"\"}", color = "{\"\(TypeColorDirective.keyword)\": \"\"}"
+            let value = "{\"\(TitleSource.keyword)\": \"\"}", color = "{\"\(TypeColorDirective.keyword)\": \"\"}"
             let autofill = "{\"\(HeldDirective.keyword)\": false}"
-            return [JSONCompletionKeyOffer(key: "$" + TitleSource.directive, detail: "Titles a note from a field", value: value,
+            return [JSONCompletionKeyOffer(key: "$" + TitleSource.directive, detail: "Titles a note from its typed fields", value: value,
                                            selection: (value.utf8.count - 2)..<(value.utf8.count - 2), reopens: true),
                     JSONCompletionKeyOffer(key: TypeColorDirective.key, detail: "The type's color", value: color,
                                            selection: (color.utf8.count - 2)..<(color.utf8.count - 2), reopens: true),
@@ -135,7 +135,7 @@ public enum TypeCompletions {
                                            selection: (autofill.utf8.count - 6)..<(autofill.utf8.count - 1), reopens: true)]
         }
         if caret.path == titleDirective {
-            return [JSONCompletionKeyOffer(key: TitleSource.from, detail: "The field", value: "\"\"", selection: 1..<1, reopens: true)]
+            return [JSONCompletionKeyOffer(key: TitleSource.keyword, detail: "The formula", value: "\"\"", selection: 1..<1, reopens: true)]
         }
         return []
     }
@@ -161,16 +161,19 @@ public enum TypeCompletions {
 
     /// Whether a candidate goes where it's offered, as the spec has it (core §8.1): `$vocabulary`
     /// only in the root schema (never in a subschema), and `$schema` only in a schema resource's
-    /// root, the root or a subschema with an `$id`; and no `title` at the root, where a type's name
-    /// is its shape's title.
+    /// root, the root or a subschema with an `$id`; no `title` at the root, where a type's name
+    /// is its shape's title; and a formula only in a field's own schema, or one its fields refer to: nothing works out a member
+    /// of a group or an element of a list.
     static func belongs(_ item: JSONCompletionItem, at caret: JSONCaret) -> Bool {
         guard case .key = caret.position else { return true }
-        guard !caret.path.isEmpty else { return item.label != "title" }
+        guard item.label != TypeFormulaBook.draftKeyword else { return false }
+        guard !caret.path.isEmpty else { return item.label != "title" && item.label != TypeFormulaBook.keyword }
         // A directive's one member: the meta-schema would offer every keyword of a property's schema there.
-        if caret.path == titleDirective { return item.label == TitleSource.from }
+        if caret.path == titleDirective { return item.label == TitleSource.keyword }
         if caret.path == colorDirective { return item.label == TypeColorDirective.keyword }
         if caret.path == autofillDirective { return item.label == HeldDirective.keyword }
         switch item.label {
+        case TypeFormulaBook.keyword: return caret.path.count == 2 && ["properties", "$defs", "definitions"].contains { caret.path[0] == .member($0) }
         case "$vocabulary": return false
         case "$schema": return caret.siblings.contains { $0.key == "$id" }
         default: return true

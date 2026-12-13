@@ -354,14 +354,24 @@ public protocol CustomSkeletonOutline: CustomSkeleton {
 /// wide as the line is on screen and a point more, round, so it covers the line and what the line
 /// is drawn with (an arrow's heads are part of its outline); zoomed out, where shapes are
 /// skeletons, it's the plain width. Only tinted outlines cover: the selection's and a hover's stay
-/// as thin as they are. Found once per kind (`registry.strokedShapes`), so no other kind's shape is
-/// asked.
+/// as thin as they are. A kind whose outline has more in it than the line (an arrow's has the frame
+/// round its words) says the line by itself too, for a tinted outline that lights only that
+/// (`TintedOutlines.linesAlone`), and for one in dashes, which stands in for the line. Found once per
+/// kind (`registry.strokedShapes`), so no other kind's shape is asked.
 public protocol StrokedShape: ShapeDefinition {
     /// How wide `render` strokes the shape's line, in world units: what its outline is stroked to
     /// cover, so it follows the shape's own line (an arrow says its stroke width, whatever its
     /// props). Asked each frame of each tinted shape of the kind in view, so read the shape and
     /// nothing worked out again.
     func lineWidth(of shape: ShapeRecord<Props>, in context: ShapeContext) -> CGFloat
+
+    /// The line and what it's drawn with (an arrow's heads), without what else the shape's outline has;
+    /// its outline (`indicatorPath`), for a kind that says nothing.
+    func linePath(of shape: ShapeRecord<Props>, in context: ShapeContext) -> CGPath
+}
+
+extension StrokedShape {
+    public func linePath(of shape: ShapeRecord<Props>, in context: ShapeContext) -> CGPath { indicatorPath(of: shape, in: context) }
 }
 
 /// Props bound to other shapes (a connector's ends, a label's host). Every kind whose props are

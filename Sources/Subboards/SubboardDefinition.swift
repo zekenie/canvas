@@ -1,6 +1,7 @@
 import AppKit
 import Canvas
 import Colors
+import Types
 
 /// On the main actor as a whole, so its drawing helpers share the protocol's isolation.
 @MainActor
@@ -19,9 +20,12 @@ extension SubboardDefinition: ShapeDefinition {
         cg.saveGState()
         cg.addPath(path)
         cg.clip()
-        if !context.drawBoardPreview(ofBoardOwnedBy: shape.id, in: SubboardStyle.preview(in: card), maxScale: SubboardStyle.previewMaxScale) {
-            drawCaption(context.shapeCount(inBoardOwnedBy: shape.id), in: card, solid: colors?.solid)
+        // Its values, along the foot, when it has any: the picture is fitted above them.
+        let foot = context.valuesFoot(of: shape, in: card), above = foot?.above(card) ?? card
+        if !context.drawBoardPreview(ofBoardOwnedBy: shape.id, in: SubboardStyle.preview(in: card, above: above), maxScale: SubboardStyle.previewMaxScale) {
+            drawCaption(context.shapeCount(inBoardOwnedBy: shape.id), in: above, solid: colors?.solid)
         }
+        foot?.draw(in: cg)
         cg.restoreGState()
         stroke(card, colors?.solid ?? SubboardStyle.border.cgColor, width: SubboardStyle.borderWidth, cg: cg)
     }

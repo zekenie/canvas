@@ -98,7 +98,14 @@ public final class DefinitionCards {
     /// A commit: the card reads the type again and hangs from its pill where it is now.
     private func hear(_ changes: ChangeSet, in editor: CanvasEditor) {
         guard let held = session, editor.card?.id == AnyHashable(held.id) else { return }
-        guard DefinitionModel.read(held.id.hub, in: editor) != nil, let frame = editor.frame(inFile: held.id.hub) else { return editor.closeCard() }
+        guard DefinitionModel.read(held.id.hub, in: editor) != nil, let frame = editor.frame(inFile: held.id.hub) else {
+            // Closing keeps what was typed, which is written, and nothing may write while a commit is delivered.
+            _ = editor.scheduler.schedule(after: .zero) { [weak self] in
+                guard self?.session?.id == held.id else { return }
+                self?.close()
+            }
+            return
+        }
         held.view.reload()
         editor.moveCard(to: frame)
     }

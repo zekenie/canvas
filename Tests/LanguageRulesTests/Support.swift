@@ -6,6 +6,9 @@ import CanvasTesting
 import ContextMenus
 import DecisionModels
 import DetailPanel
+import Draw
+import Formulas
+import FormulaWords
 import Foundation
 import Keyboard
 import LanguageModels
@@ -69,9 +72,11 @@ struct CardsPlugin: CanvasPlugin {
             card.canBeType()
             card.typeable()
             card.checkedByRules()
+            card.tool(label: "Card", systemImage: "square", placing: card.placement(size: CGSize(width: 200, height: 60)) { Card() })
         }
     }
 }
+
 
 /// The prompts the product ships, read from the repository (this executable isn't the product, so `ShippedText` has
 /// none).
@@ -87,16 +92,23 @@ struct CardsPlugin: CanvasPlugin {
 let askPrompt = "You write one query."
 let storedRule = "The query is stored and run later."
 
+/// What a sentence's formula is asked for in: the first the prompt of any words, the second what a rule adds to it.
+let formulaPrompt = "You write one formula."
+let rulePrompt = "The words are a rule."
+
 /// Every plugin rules need: cards, the types they are of, Validation, the queries `:warned` is asked through, a
 /// scripted language model for a type's sync, a chip's words and `decisions`, a scripted decision model.
 @MainActor func rulePlugins(decisions: ScriptedDecisionModel, language: ScriptedLanguageModel = ScriptedLanguageModel(),
-                            prompts: RulePrompts? = shippedPrompts) -> [any CanvasPlugin] {
+                            prompts: RulePrompts? = shippedPrompts, asksFormulas: Bool = false) -> [any CanvasPlugin] {
     [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), CardsPlugin(), CorralsPlugin(), ValidationPlugin(), AdornmentsPlugin(), DetailPanelPlugin(),
      ContextMenusPlugin(), SlashCommandsPlugin(), TableOfContentsPlugin(), TitlesPlugin(), MentionsPlugin(),
      TypesPlugin(), TypeValidationPlugin(), LanguageModelsPlugin(model: language), ProseMapsPlugin(), DecisionModelsPlugin(model: decisions),
      prompts.map { LanguageRulesPlugin(prompts: $0) } ?? LanguageRulesPlugin(), RuleValidationPlugin(),
      QueriesPlugin(), TitleQueriesPlugin(), QueryTranslationPlugin(prompt: askPrompt, referenceRule: storedRule, bound: shippedBound),
-     ValidationQueriesPlugin(), TypeQueriesPlugin(), ValidationDetailsPlugin(), IssueWalkPlugin(), TypeDetailsPlugin(), RuleDetailsPlugin()]
+     ValidationQueriesPlugin(), TypeQueriesPlugin(), ValidationDetailsPlugin(), IssueWalkPlugin(), TypeDetailsPlugin(), RuleDetailsPlugin(),
+     DrawPlugin(), TitleNamesPlugin(), TypeNamesPlugin(), FieldValuesPlugin(),
+     FormulasPlugin(today: { FormulaDay(year: 2026, month: 12, day: 12) }), TypeFormulasPlugin(), AgentFormulasPlugin()]
+        + (asksFormulas ? [RuleFormulasPlugin(prompt: rulePrompt), FormulaWordsPlugin(prompt: formulaPrompt)] : [RuleFormulasPlugin()])
 }
 
 /// A board of cards being checked: the editor, its scheduler, and the scripted decision model it asks; a harness over
@@ -108,11 +120,11 @@ struct RuleScene {
     var scheduler: ManualScheduler { h.scheduler }
     let decisions: ScriptedDecisionModel
 
-    /// `walk: false` leaves Validation's issue walk out of the list, as a list that has none.
+    /// `asksFormulas`: the language model is asked for the formula of a sentence written in the panel. `walk: false` leaves Validation's issue walk out of the list, as a list that has none.
     init(_ shapes: [AnyShapeRecord], decisions: ScriptedDecisionModel = ScriptedDecisionModel(), language: ScriptedLanguageModel = ScriptedLanguageModel(),
-         prompts: RulePrompts? = shippedPrompts, walk: Bool = true) throws {
+         prompts: RulePrompts? = shippedPrompts, walk: Bool = true, asksFormulas: Bool = false) throws {
         self.decisions = decisions
-        let plugins = rulePlugins(decisions: decisions, language: language, prompts: prompts).filter { walk || $0.id != IssueWalkPlugin().id }
+        let plugins = rulePlugins(decisions: decisions, language: language, prompts: prompts, asksFormulas: asksFormulas).filter { walk || $0.id != IssueWalkPlugin().id }
         let registry = try Registry(plugins: plugins)
         h = EditorHarness { CanvasEditor(registry: registry, file: CanvasFile(root: CanvasDocument(shapes: shapes)), scheduler: $0) }
         editor.ruleChecks?.today = { "2026-10-29" }
@@ -120,12 +132,25 @@ struct RuleScene {
 
     var checks: RuleChecks { editor.ruleChecks! }
 
-    /// Lets the checks' wait for quiet run out, and the calls they make land.
+    /// Lets the formulas be worked out, the checks' wait for quiet run out, and the calls they make land.
     func settle() {
-        scheduler.advance(by: .zero)
+        settleFormulas()
         scheduler.advance(by: RuleChecks.quiet)
         spinRunLoop(until: { !checks.isBusy })
     }
+
+    /// Lets the formulas be worked out, and what their answers moved be told.
+    func settleFormulas() {
+        scheduler.advance(by: .zero)
+        spinRunLoop(until: {
+            scheduler.advance(by: .milliseconds(20))
+            return editor.formulas?.isBusy != true
+        })
+        scheduler.advance(by: .zero)
+    }
+
+    /// How many shapes a rule flags.
+    func count(_ rule: String, of type: ShapeID) -> Int { checks.flagged(by: RuleKey(type: type, says: rule)).count }
 
     /// What Validation says of a shape now.
     func warnings(of id: ShapeID) -> [String] {

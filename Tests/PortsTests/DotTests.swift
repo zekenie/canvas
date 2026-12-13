@@ -134,6 +134,23 @@ import Topology
         h.move(to: boxMiddle)
         expectEqual(dotPixels(plain, render(h), at: leftDot), 16)
     },
+    test("while something is shown for a part of the shape its dots give way, but for the pointer on one; another shape's show") {
+        let h = try portsHarness()
+        let box = h.add(Box(boxFrame))
+        let plain = render(h)
+        h.move(to: boxMiddle)
+        expectEqual(dotPixels(plain, render(h), at: leftDot), 16)
+        h.editor.heldSpot = ShapeSpot("answer", on: box)
+        for (side, center) in boxDots { expectEqual(dotPixels(plain, render(h), at: center), 0, "\(side)") }
+        h.move(to: leftDot)
+        expectEqual(dotPixels(plain, render(h), at: leftDot), 16, "the pointer is on it")
+        h.move(to: boxMiddle)
+        h.editor.heldSpot = nil
+        expectEqual(dotPixels(plain, render(h), at: leftDot), 16)
+        let other = h.add(Box(CGRect(x: 420, y: 300, width: 80, height: 40)))
+        h.editor.heldSpot = ShapeSpot("answer", on: other)
+        expectEqual(dotPixels(plain, render(h), at: leftDot), 16, "what is shown is another's")
+    },
     test("while the shape is dragged no dots show, and once it's let go they're back, where it is") {
         let h = try portsHarness()
         let moved = boxFrame.offsetBy(dx: 20, dy: 0)

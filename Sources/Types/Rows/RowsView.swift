@@ -2,14 +2,17 @@ import AppKit
 import Canvas
 import CanvasRPC
 import Draw
+import Formulas
 import Mentions
+import Selection
 import TextEditing
 
 // The rows of the note being edited. The note's editing view covers the whole paper, so a press over the rows
 // would land in its text and put the caret at the end of the words. A kind that hosts an editing view over its
 // rows lays this one over them: a press in the rows is the rows', whatever the text view under it would do.
 // On a type's note it does what a click on the canvas does for the part under the point (Retry, a card, an
-// options list) and nothing elsewhere. On a note that is one it is the rows editor: the note's one editing
+// options list), and the keyboard stops at what is written where it stands: each formula, how many shapes say something over it,
+// and the line that adds a field. On a note that is one it is the rows editor: the note's one editing
 // session has two places for the caret, the words and a row. A typed value is edited by a one-line field
 // (`RowField`) laid over it, each keystroke a commit through the one writer; a box, a choice and a row with more
 // in it are focused with this view as the first responder, outlined, and take the keys of the table below.
@@ -23,19 +26,23 @@ import TextEditing
 // | Key         | Typed row                 | Box, choice, row with more, fold, pills              |
 // | Tab, ⇧Tab   | next row, previous row    | the same                                             |
 // | ↓, ↑        | next row, previous row    | the same                                             |
-// | ← →         | the caret                 | a relation row: between its pills                    |
+// | ← →         | the caret                 | a relation row: between its pills; what a formula    |
+// |             |                           | works out: over the names it reads                   |
 // | Return      | editing ends              | a pill focused: its note; a row with more: its card; |
-// |             |                           | a choice: its menu; else editing ends                |
+// |             |                           | a choice: its menu; an answer, a name, a formula and |
+// |             |                           | the line that adds a value: opened to be written;    |
+// |             |                           | else editing ends                                    |
 // | Space       | a space                   | a pill focused: its note; a box toggles, a choice    |
-// |             |                           | pops, more: its card                                 |
+// |             |                           | pops, more: its card; what Return opens to be written|
 // | ⇧Return     | a new note beside, edited | the same                                             |
 // | Backspace   | the text's                | a relation row: its pills, one at a time             |
 // | Escape, ⌘↩  | editing ends              | editing ends                                         |
 //
 // Return, Space and Backspace do once for a press, however long the key is held: what a held key repeats is the moving
 // (Tab, the arrows). The keys are read through `KeyMeaning`, as the field's commands are.
-// Off the last row, Tab goes on past the shape (the host's: the next note); ↑ and ⇧Tab from the first go back to the words;
-// ↓ on the last does nothing. Tab in the words comes to the first row, and ⇧Tab from past the shape to the last.
+// Tab goes through a value of the shape's own name first, and through the answer struck out after a value; ↑ and ↓ go from value to
+// value. Off the last stop, Tab goes on past the shape (the host's: the next note); ↑ and ⇧Tab from the first go back to the words;
+// ↓ on the last does nothing. Tab in the words comes to the first stop, and ⇧Tab from past the shape to the last.
 
 /// What the kind's editing view lends the rows view of its session.
 @MainActor
@@ -77,9 +84,18 @@ public final class RowsView: NSView {
         case field(String)
         case fold(isMore: Bool)
         case relation(RelationshipRowKey)
+        /// One of the stops after the rows (`EditedRows.stops`): the line that adds a value, a type's formula.
+        case stop(FormulaCell)
+    }
+
+    /// Which part of a focused row has the keyboard: its value, the name of a value of the shape's own before it, the answer
+    /// struck out after it that a typed value stands over, or the pill that says the formula of a value worked out, after it.
+    private enum Part: Equatable {
+        case name, value, covered, formula
     }
 
     private var focus: Focus?
+    private var part: Part = .value
     /// The one-line editor of the focused row, in a view that clips it to the value's column.
     private var field: RowField?
     private var clip: NSView?
@@ -97,12 +113,17 @@ public final class RowsView: NSView {
     private var pickingRow: RelationshipRow?
     /// The pill of the focused relation row that has the focus (by place among the pills shown): a second Backspace removes it.
     private var pillFocus: Int?
+    /// The elements VoiceOver was given for the stops that are no row: a name, a struck-out answer, a type's formula, the line that adds a
+    /// value.
+    private var stopElements: [FormulaCell: NSAccessibilityElement] = [:]
     /// The elements VoiceOver was given for the rows, with what each was made from.
     private var rowElements: [(shown: ShownRow, kind: RowClass, look: RowLook, element: NSAccessibilityElement)?] = []
     /// Moving the focus between this view's own parts: the keyboard leaving one is not the person leaving.
     private var switching = false
     /// A card is being asked for: it takes the keyboard as it opens, before the service has it down as open.
     private var cardOpening = false
+    /// A value, name or formula is written where it stands: the field has the keyboard, and the row stays the focus.
+    private var cellIsOpen = false
     /// A card of this shape is open: the keyboard is the card's, and the row stays focused. The service's word, not
     /// a flag kept here: a card goes down in ways that tell this view nothing (the field left its type, the note
     /// scrolled out of view, the zoom went to skeletons), and a row that thought one still open would never again
@@ -129,13 +150,14 @@ public final class RowsView: NSView {
     /// have changed: the focused row is looked for again, its field laid out again, and what something else
     /// wrote shown.
     public func reposition() {
-        guard let book, let rect = book.rowsRect(of: shape), let origin = host.origin() else {
+        guard let book, let rect = book.viewRect(of: shape), let origin = host.origin() else {
             isHidden = true
             return
         }
         let frame = rect.offsetBy(dx: -origin.x, dy: -origin.y)
         if self.frame != frame { self.frame = frame }
         isHidden = false
+        needsDisplay = true
         refresh()
     }
 
@@ -148,6 +170,7 @@ public final class RowsView: NSView {
         case .field(let key): edited.index(ofField: key)
         case .fold(let isMore): edited.index(ofFold: isMore)
         case .relation(let key): edited.index(ofRelation: key)
+        case .stop(let cell): edited.stops.firstIndex { $0.cell == cell }.map { edited.count + $0 }
         }
     }
 
@@ -169,7 +192,7 @@ public final class RowsView: NSView {
     /// The name of the row with the caret or the focus; nil with none (tests read it).
     public var focusedRow: String? {
         guard let focus, let edited = rows(), let row = index(of: focus, in: edited) else { return nil }
-        return edited.shown.rows[row].name
+        return row < edited.count ? edited.shown.rows[row].name : edited.stops[row - edited.count].title
     }
 
     // MARK: Taking the focus
@@ -208,33 +231,39 @@ public final class RowsView: NSView {
         }
     }
 
-    /// ↓ from the words' last line, and Tab in them: the first row takes the caret. False with no row to take it (a type's
-    /// note, a note with no rows).
-    public func focusFirstRow() -> Bool {
-        guard let edited = rows(), edited.count > 0 else { return false }
-        return focusRow(0) != nil
+    /// Tab in the words: the first stop takes the caret or the focus; ↓ from their last line (`atValue`), the first value. False with
+    /// nothing to take it.
+    public func focusFirstRow(atValue: Bool = false) -> Bool {
+        guard let edited = rows() else { return false }
+        if edited.count > 0 { return focusRow(0, part: atValue ? .value : firstPart(of: 0, in: edited)) != nil }
+        return edited.stops.firstIndex { !atValue || $0.cell.content != .overs }.map { focusStop($0) != nil } ?? false
     }
 
-    /// ⇧Tab from past the shape (the next note's words): the last row takes the caret or the focus, and is the responder
-    /// that does. Nil with no row to take it.
+    /// ⇧Tab from past the shape (the next note's words): the last stop takes the caret or the focus, and is the responder
+    /// that does. Nil with none to take it.
     @discardableResult
     public func focusLastRow() -> NSResponder? {
-        guard let edited = rows(), edited.count > 0 else { return nil }
-        return focusRow(edited.count - 1)
+        guard let edited = rows() else { return nil }
+        if !edited.stops.isEmpty { return focusStop(edited.stops.count - 1) }
+        guard edited.count > 0 else { return nil }
+        return focusRow(edited.count - 1, part: lastPart(of: edited.count - 1, in: edited))
     }
 
     /// Gives a row the caret (a typed one: its field, the caret at `point` if given) or the focus (this view).
     @discardableResult
-    private func focusRow(_ row: Int, at point: CGPoint? = nil, clickCount: Int = 1) -> NSResponder? {
+    private func focusRow(_ row: Int, part: Part = .value, at point: CGPoint? = nil, clickCount: Int = 1) -> NSResponder? {
         guard let edited = rows(), edited.shown.rows.indices.contains(row), let target = focus(of: row, in: edited) else { return nil }
         switching = true
         defer { switching = false }
         host.keepInView(edited.shown.rows[row].rect)
         if focus != target { pillFocus = nil }
+        self.part = part
         let responder: NSResponder
-        if case .typed(let kinds) = edited.classes[row], case .field(let key) = target {
-            if field == nil || focus != target { stopField() }
+        if part == .value, case .typed(let kinds) = edited.classes[row], case .field(let key) = target {
+            let isOther = field == nil || focus != target
+            // The focus first: a row left with nothing in it goes as its field does, and it is not where the keyboard is any more.
             focus = target
+            if isOther { stopField() }
             let field = field ?? makeField(row: row, key: key, kinds: kinds, in: edited)
             layoutField()
             if let point {
@@ -243,15 +272,44 @@ public final class RowsView: NSView {
             }
             responder = field
         } else {
-            stopField()
             focus = target
+            stopField()
             responder = self
         }
         needsDisplay = true
         window?.invalidateCursorRects(for: self)
         window?.makeFirstResponder(responder)
+        lightFocus()
         announceFocus()
         return responder
+    }
+
+    /// One of the stops after the rows takes the keyboard, outlined.
+    @discardableResult
+    private func focusStop(_ place: Int) -> NSResponder? {
+        guard let edited = rows(), edited.stops.indices.contains(place) else { return nil }
+        let stop = edited.stops[place]
+        switching = true
+        defer { switching = false }
+        focus = .stop(stop.cell)
+        stopField()
+        part = .value
+        pillFocus = nil
+        host.keepInView(stop.rect)
+        needsDisplay = true
+        window?.invalidateCursorRects(for: self)
+        window?.makeFirstResponder(self)
+        lightFocus()
+        announceFocus()
+        return self
+    }
+
+    /// The stop a row is entered at going forward, and going back: a value of the shape's own is walked from its name; what stands
+    /// after the value, struck out, is the last.
+    private func firstPart(of row: Int, in edited: EditedRows) -> Part { edited.field(row)?.isOwn == true ? .name : .value }
+
+    private func lastPart(of row: Int, in edited: EditedRows) -> Part {
+        pillCell(of: row, in: edited) != nil ? .formula : edited.shown.rows[row].covered == nil ? .value : .covered
     }
 
     private func makeField(row: Int, key: String, kinds: [PlainKind], in edited: EditedRows) -> RowField {
@@ -260,11 +318,13 @@ public final class RowsView: NSView {
         field.setAccessibilityLabel(edited.shown.rows[row].name)
         let stored = edited.record[FieldValuesProperty.self]?.value(at: path)
         written = stored
-        fieldKinds = kinds
         field.show(Self.text(of: stored, kinds: kinds))
+        fieldKinds = read(kinds, row: row, in: edited)
+        book?.typing(key, of: shape)
         field.onKey = { [weak self] key in self?.handle(key) }
         field.onChange = { [weak self] in self?.fieldChanged() }
         field.onCommit = { [weak self] in self?.host.end() }
+        field.onEquals = { [weak self] in self?.handOverEquals() ?? false }
         typingPath = path
         field.onFocus = { [weak self] in
             guard let self else { return }
@@ -293,6 +353,9 @@ public final class RowsView: NSView {
         return field
     }
 
+    /// The kinds what is typed is read by: none for a value of the shape's own, which is what it looks like, whatever it was.
+    private func read(_ kinds: [PlainKind], row: Int, in edited: EditedRows) -> [PlainKind] { edited.field(row)?.isOwn == true ? [] : kinds }
+
     /// The field's text for a stored value: a text as it is (its line breaks the field's to keep), a number or a
     /// date as its row shows it.
     static func text(of value: JSONValue?, kinds: [PlainKind]) -> String {
@@ -301,8 +364,9 @@ public final class RowsView: NSView {
         return kinds.count == 1 ? FieldText.shown(value, as: kinds[0]) : FieldText.shown(value, asOneOf: kinds)
     }
 
-    /// Takes the field away; the keyboard goes to this view first, so the field resigns as it goes.
-    private func stopField() {
+    /// Takes the field away; the keyboard goes to this view first, so the field resigns as it goes. A value of the shape's own left with
+    /// nothing in it goes with it, unless it is written on where it stands (`isWrittenOn`).
+    private func stopField(isWrittenOn: Bool = false) {
         guard let field else { return }
         let wasSwitching = switching
         switching = true
@@ -320,11 +384,15 @@ public final class RowsView: NSView {
         field.onFocus = nil
         field.onBlur = nil
         field.onCommit = nil
+        field.onEquals = nil
         clip?.removeFromSuperview()
         self.field = nil
         clip = nil
         // Whoever set it clears it: this field is gone, so the check is no longer told it is typed in.
-        if let typingPath { book?.clearTyping(typingPath, of: shape) }
+        if let typingPath {
+            book?.clearTyping(typingPath, of: shape)
+            if !isWrittenOn { book?.typing(nil, of: shape) }
+        }
         typingPath = nil
         switching = wasSwitching
     }
@@ -334,6 +402,7 @@ public final class RowsView: NSView {
         focus = nil
         pillFocus = nil
         stopField()
+        lightFocus()
         needsDisplay = true
         host.tabbedOut()
     }
@@ -343,17 +412,59 @@ public final class RowsView: NSView {
         focus = nil
         pillFocus = nil
         stopField()
+        lightFocus()
         needsDisplay = true
         host.focusWords()
+    }
+
+    /// The value a formula works out that has the keyboard, or a type's formula, is the one the board lights what it read for
+    /// (`formulaLight`); nothing is lit for a row that is not one, or once the keyboard is elsewhere.
+    private func lightFocus() {
+        guard let light = book?.editor?.formulaLight else { return }
+        var cell: FormulaCell?
+        switch focus {
+        case .field(let key)? where part == .value || part == .formula:
+            if let edited = rows(), let row = index(of: .field(key), in: edited), edited.classes[row] == .answer { cell = FormulaCell(shape, key) }
+        case .stop(let stop)? where stop.content == .formula: cell = stop
+        default: break
+        }
+        if cell != nil || light.focused?.shape == shape { light.focused = cell }
+        light.pillFocused = cell != nil && part == .formula
     }
 
     // MARK: Keeping up with the rows
 
     private func refresh() {
-        guard let focus else { return }
+        // Not while the focus moves, which makes the rows again (`RowBook.typing`): it is on its way to where it was told to go.
+        guard let focus, !switching else { return }
         guard let edited = rows(), let row = index(of: focus, in: edited) else {
+            // Nothing is typed over a type's formula any more: the keyboard is on the formula the words stood by.
+            if case .stop(let cell) = focus, window?.firstResponder === self,
+               let formula = rows()?.stops.firstIndex(where: { $0.cell == FormulaCell(shape, cell.slot, .formula) }) {
+                focusStop(formula)
+                return
+            }
             // The row is gone (folded away, its field taken out of the type): the caret goes back to the words.
-            if window?.firstResponder === self || field != nil { leaveToWords() } else { self.focus = nil }
+            if window?.firstResponder === self || field != nil { leaveToWords() } else { self.focus = nil; lightFocus() }
+            return
+        }
+        // A stop after the rows is no row: nothing of one is kept in step with it.
+        if row >= edited.count {
+            lightFocus()
+            needsDisplay = true
+            return
+        }
+        // What the keyboard was on is the row's no more: a name a type gives now, an answer nothing stands over, or an answer that gave way
+        // to a value, which has its field.
+        let isGone = switch part {
+        case .name: edited.field(row)?.isOwn != true
+        case .covered: edited.shown.rows[row].covered == nil
+        case .formula: pillCell(of: row, in: edited) == nil
+        case .value: if case .typed = edited.classes[row] { field == nil } else { false }
+        }
+        if isGone {
+            part = .value
+            if window?.firstResponder === self { focusRow(row) } else { needsDisplay = true }
             return
         }
         if field != nil, picking != nil {
@@ -373,7 +484,7 @@ public final class RowsView: NSView {
                 return
             }
             let stored = edited.record[FieldValuesProperty.self]?.value(at: FieldPath(field: edited.shown.rows[row].path?.field ?? ""))
-            fieldKinds = kinds
+            fieldKinds = read(kinds, row: row, in: edited)
             if stored != written, let field {
                 // Something else wrote the value (an agent's draw, an undo): the row takes what was written.
                 written = stored
@@ -382,6 +493,7 @@ public final class RowsView: NSView {
             layoutField()
         }
         if let pill = pillFocus, edited.shown.rows[row].pills.count <= pill { pillFocus = nil }
+        lightFocus()
         needsDisplay = true
         window?.invalidateCursorRects(for: self)
     }
@@ -389,7 +501,7 @@ public final class RowsView: NSView {
     /// The field over its value: in a clip as wide as the text hugs it (at least `fieldFocusMinimum`, at most the
     /// value's column), slid so the caret stays in it.
     private func layoutField() {
-        guard let field, let clip, let edited = rows(), let row = focusedIndex(in: edited) else { return }
+        guard let field, let clip, let edited = rows(), let row = focusedIndex(in: edited), row < edited.count else { return }
         let shown = edited.shown.rows[row]
         let outset = TypesStyle.fieldFocusOutset
         let textWidth = textWidth(of: field)
@@ -435,17 +547,29 @@ public final class RowsView: NSView {
 
     private func handle(_ key: RowKey) {
         guard let edited = rows(), let row = focusedIndex(in: edited) else { return }
+        guard row < edited.count else { return handle(key, onStop: row - edited.count, in: edited) }
         switch key {
         case .next:
-            if row + 1 < edited.count { focusRow(row + 1) } else { leaveForward() }
+            goNext(from: row, in: edited)
         case .previous:
-            if row > 0 { focusRow(row - 1) } else { leaveToWords() }
+            goPrevious(from: row, in: edited)
         case .down:
-            if row + 1 < edited.count { focusRow(row + 1) }
+            if row + 1 < edited.count { focusRow(row + 1) } else if let next = edited.stops.firstIndex(where: { $0.cell.content != .overs }) { focusStop(next) }
         case .up:
             if row > 0 { focusRow(row - 1) } else { leaveToWords() }
         case .commit:
-            if followPill(row, in: edited) {
+            if part == .formula {
+                openPill(of: row, in: edited)
+                return
+            } else if part != .value {
+                openPart(of: row, in: edited)
+                return
+            } else if followPill(row, in: edited) {
+                return
+            } else if edited.classes[row] == .answer {
+                // A value worked out is read, not edited: Return does what whoever lights the board has for it, else it is opened to be
+                // written over.
+                if case .field(let key)? = focus, book?.editor?.formulaLight?.press(FormulaCell(shape, key)) != true { _ = openCell(FormulaCell(shape, key)) }
                 return
             } else if case .choice = edited.classes[row] {
                 popChoice(row, edited)
@@ -458,7 +582,10 @@ public final class RowsView: NSView {
                 host.end()
             }
         case .escape:
-            if pillFocus != nil {
+            if part == .formula {
+                // One level out: back to the answer.
+                focusRow(row, part: .value)
+            } else if pillFocus != nil {
                 // A pill's focus goes first; a second Escape ends editing.
                 pillFocus = nil
                 needsDisplay = true
@@ -468,6 +595,14 @@ public final class RowsView: NSView {
         case .addBeside:
             host.addBeside()
         case .space:
+            if part == .formula {
+                openPill(of: row, in: edited)
+                return
+            }
+            if part != .value {
+                openPart(of: row, in: edited)
+                return
+            }
             if followPill(row, in: edited) { return }
             switch edited.classes[row] {
             case .box:
@@ -476,6 +611,8 @@ public final class RowsView: NSView {
                 popChoice(row, edited)
             case .relation:
                 startRelating(row: row, typed: "")
+            case .answer:
+                handle(.commit)
             case let kind where kind.opensCard:
                 openCard(row)
             default:
@@ -484,10 +621,157 @@ public final class RowsView: NSView {
         }
     }
 
+    /// Tab goes through a row's name (a value of the shape's own), its value and the answer struck out after it, then to the next row,
+    /// and at the last row to what stands after them; ⇧Tab goes back the same way.
+    private func goNext(from row: Int, in edited: EditedRows) {
+        if part == .name {
+            focusRow(row, part: .value)
+        } else if part == .value, edited.shown.rows[row].covered != nil {
+            focusRow(row, part: .covered)
+        } else if part == .value, pillCell(of: row, in: edited) != nil {
+            focusRow(row, part: .formula)
+        } else if row + 1 < edited.count {
+            focusRow(row + 1, part: firstPart(of: row + 1, in: edited))
+        } else if !edited.stops.isEmpty {
+            focusStop(0)
+        } else {
+            leaveForward()
+        }
+    }
+
+    private func goPrevious(from row: Int, in edited: EditedRows) {
+        if part == .covered || part == .formula {
+            focusRow(row, part: .value)
+        } else if part == .value, edited.field(row)?.isOwn == true {
+            focusRow(row, part: .name)
+        } else if row > 0 {
+            focusRow(row - 1, part: lastPart(of: row - 1, in: edited))
+        } else {
+            leaveToWords()
+        }
+    }
+
+    /// The keys of a stop after the rows. Tab goes through all of them; ↑ and ↓ from one row's to another's, as they go from value to value.
+    private func handle(_ key: RowKey, onStop place: Int, in edited: EditedRows) {
+        let stops = edited.stops, cell = stops[place].cell
+        func isAnother(_ place: Int) -> Bool { stops[place].cell.slot != cell.slot && stops[place].cell.content != .overs }
+        switch key {
+        case .next:
+            if place + 1 < stops.count { focusStop(place + 1) } else { leaveForward() }
+        case .previous:
+            if place > 0 { focusStop(place - 1) } else if edited.count > 0 { focusRow(edited.count - 1, part: lastPart(of: edited.count - 1, in: edited)) } else { leaveToWords() }
+        case .down:
+            if let next = stops.indices.first(where: { $0 > place && isAnother($0) }) { focusStop(next) }
+        case .up:
+            if let before = stops.indices.last(where: { $0 < place && isAnother($0) }) { focusStop(before) } else if edited.count > 0 { focusRow(edited.count - 1) } else { leaveToWords() }
+        case .commit, .space: open(cell)
+        case .escape: host.end()
+        case .addBeside: host.addBeside()
+        }
+    }
+
+    /// Return or Space on a stop after the rows, as on its part while the shape isn't edited.
+    private func open(_ cell: FormulaCell) {
+        if cell.content == .formula, book?.editor?.formulaLight?.press(cell) == true { return }
+        openCell(cell, part: cell.content == .formula ? .formula : .value)
+    }
+
+    /// Return or Space on a row's name or struck-out answer.
+    private func openPart(of row: Int, in edited: EditedRows) {
+        guard let key = edited.shown.rows[row].path?.field else { return }
+        _ = openCell(FormulaCell(shape, key, part == .name ? .name : .covered))
+    }
+
+    /// The value worked out of a row whose formula a pill says, the stop after it: nil for a row that is no answer or whose answer has none.
+    private func pillCell(of row: Int, in edited: EditedRows) -> FormulaCell? {
+        guard edited.classes[row] == .answer, let key = edited.shown.rows[row].path?.field else { return nil }
+        let cell = FormulaCell(shape, key)
+        return book?.editor?.formulaLight?.pillWords(of: cell) == nil ? nil : cell
+    }
+
+    /// Return or Space on the pill: its formula opened over it, for every shape of its type where a type gives it. A locked one shakes.
+    private func openPill(of row: Int, in edited: EditedRows) {
+        guard let cell = pillCell(of: row, in: edited), let light = book?.editor?.formulaLight else { return }
+        let returning = (focus, part)
+        stopField(isWrittenOn: true)
+        cellIsOpen = true
+        let isOpen = light.openPill(of: cell) { [weak self] how in self?.cellClosed(how, returning: returning) }
+        if !isOpen {
+            cellIsOpen = false
+            if let edited = rows() { restore(returning, in: edited) }
+        }
+    }
+
+    // MARK: Writing where it stands
+
+    /// Opens a value, a name, a formula or the next value through the light, which hands it to whoever has the field they are written
+    /// in. The keyboard goes there; the stop stays this view's, and comes back to it as the field closes, where it says. False where
+    /// nobody writes.
+    @discardableResult
+    private func openCell(_ cell: FormulaCell, part opened: FormulaOpening.Part = .value, typed: String? = nil) -> Bool {
+        guard let light = book?.editor?.formulaLight, light.opens != nil else { return false }
+        let returning = (focus, part)
+        stopField(isWrittenOn: true)
+        cellIsOpen = true
+        let isOpen = light.open(FormulaOpening(cell, part: opened, typed: typed) { [weak self] how in self?.cellClosed(how, returning: returning) })
+        if !isOpen {
+            cellIsOpen = false
+            if let edited = rows() { restore(returning, in: edited) }
+        }
+        return isOpen
+    }
+
+    /// The field closed: the keyboard is back on the stop it was on, or on the one before or after it, or elsewhere.
+    private func cellClosed(_ how: FormulaOpeningClose, returning stop: (focus: Focus?, part: Part)) {
+        cellIsOpen = false
+        book?.typing(nil, of: shape)
+        guard window != nil, book?.editor?.editingShapeID == shape, let edited = rows() else { return }
+        switch how {
+        case .left:
+            focus = nil
+            lightFocus()
+            needsDisplay = true
+        case .kept, .escaped, .tabbed:
+            restore(stop, in: edited)
+            if case .tabbed(let back) = how { handle(back ? .previous : .next) }
+        }
+    }
+
+    /// The keyboard goes back to a stop: what it is now, else the line that adds a value, else the last row.
+    private func restore(_ stop: (focus: Focus?, part: Part), in edited: EditedRows) {
+        if case .stop(let cell)? = stop.focus, let place = edited.stops.firstIndex(where: { $0.cell == cell })
+            ?? edited.stops.firstIndex(where: { $0.cell == FormulaCell(shape, cell.slot, .formula) }) {
+            focusStop(place)
+        } else if let focus = stop.focus, let row = index(of: focus, in: edited), row < edited.count {
+            let isGone = switch stop.part {
+            case .name: edited.field(row)?.isOwn != true
+            case .covered: edited.shown.rows[row].covered == nil
+            case .formula: pillCell(of: row, in: edited) == nil
+            case .value: false
+            }
+            focusRow(row, part: isGone ? .value : stop.part)
+        } else if !edited.stops.isEmpty {
+            focusStop(edited.stops.count - 1)
+        } else if edited.count > 0 {
+            focusRow(edited.count - 1)
+        } else {
+            leaveToWords()
+        }
+    }
+
+    /// `=` typed first in a row's field: the field closes and a formula for the shape is written there. True where someone writes
+    /// one; the `=` is then no character of the value.
+    private func handOverEquals() -> Bool {
+        guard book?.editor?.formulaLight?.opens != nil, case .field(let key)? = focus else { return false }
+        let cell = FormulaCell(shape, key)
+        _ = book?.editor?.scheduler.schedule(after: .zero) { [weak self] in self?.openCell(cell, typed: "=") }
+        return true
+    }
+
     public override func keyDown(with event: NSEvent) {
         guard focus != nil else { return }
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard let reading = KeyMeaning.Reading(event: event) else { return typeToPick(event, modifiers: modifiers) }
+        guard let reading = KeyMeaning.Reading(event: event) else { return typeKey(event, modifiers: modifiers) }
         let plain = reading.modifiers.isEmpty
         // A held key repeats to move, not to do: Return, Space and Backspace are one press whatever the key is held.
         if event.isARepeat, [.activate, .toggle, .delete, .finish].contains(reading.meaning) { return }
@@ -505,7 +789,7 @@ public final class RowsView: NSView {
         case .toggle where plain: handle(.space)
         case .back: handle(.escape)
         case .delete where plain: deletePill()
-        default: typeToPick(event, modifiers: modifiers)
+        default: typeKey(event, modifiers: modifiers)
         }
         // No other key goes on: up the chain is the canvas's shortcuts.
     }
@@ -521,7 +805,9 @@ public final class RowsView: NSView {
 
     /// One element per row, in the order of the rows: named for its field, with its value, and by what the row is for a role
     /// (a box a check box, a choice a pop-up button, a row with more in it and a fold buttons, a typed row a text field, a relation
-    /// row a group of its pills as buttons). A needed or wrong value says so in its help. The row being typed in is its field.
+    /// row a group of its pills as buttons). A needed or wrong value says so in its help. The row being typed in is its field. The name of
+    /// a value of the shape's own is a button before its row, the answer struck out after a value one after it, and each stop after the
+    /// rows is one too.
     public override func isAccessibilityElement() -> Bool { true }
     public override func accessibilityRole() -> NSAccessibility.Role? { .group }
     public override func accessibilityLabel() -> String? { TypesStyle.rowsAccessibilityLabel }
@@ -541,7 +827,11 @@ public final class RowsView: NSView {
 
     private func focusedElement() -> Any? {
         guard focus != nil, let edited = rows(), let row = focusedIndex(in: edited) else { return nil }
+        if row >= edited.count { return element(of: edited.stops[row - edited.count]) }
         if let field { return field }
+        if part == .name, let stop = nameStop(of: row, in: edited) { return element(of: stop) }
+        if part == .covered, let stop = coveredStop(of: row, in: edited) { return element(of: stop) }
+        if part == .formula, let stop = pillStop(of: row, in: edited) { return element(of: stop) }
         let element = element(at: row, in: edited, check: book?.check(of: edited.record) ?? .clean)
         if let pillFocus, let pills = (element as? NSAccessibilityElement)?.accessibilityChildren() as? [NSAccessibilityElement],
            pills.indices.contains(pillFocus) { return pills[pillFocus] }
@@ -550,9 +840,54 @@ public final class RowsView: NSView {
 
     private func elements(of edited: EditedRows) -> [Any] {
         let check = book?.check(of: edited.record) ?? .clean
-        let all = edited.shown.rows.indices.map { element(at: $0, in: edited, check: check) }
-        if rowElements.count > all.count { rowElements.removeLast(rowElements.count - all.count) }
+        var all: [Any] = [], stops: Set<FormulaCell> = []
+        func add(_ stop: FormulaStop?) {
+            guard let stop else { return }
+            stops.insert(stop.cell)
+            all.append(element(of: stop))
+        }
+        for row in edited.shown.rows.indices {
+            add(nameStop(of: row, in: edited))
+            all.append(element(at: row, in: edited, check: check))
+            add(coveredStop(of: row, in: edited))
+            add(pillStop(of: row, in: edited))
+        }
+        edited.stops.forEach(add)
+        if rowElements.count > edited.count { rowElements.removeLast(rowElements.count - edited.count) }
+        stopElements = stopElements.filter { stops.contains($0.key) }
         return all
+    }
+
+    /// The name of a value of the shape's own, which is called something else by it: `Rename cost`; one that has none yet, `Name`.
+    private func nameStop(of row: Int, in edited: EditedRows) -> FormulaStop? {
+        guard let field = edited.field(row), field.isOwn, let book else { return nil }
+        let title = field.isUnnamed ? TypesStyle.giveName : TypesStyle.rename(field.name)
+        return FormulaStop(cell: FormulaCell(shape, field.slot, .name), rect: book.namePlace(of: edited.shown.rows[row]), title: title)
+    }
+
+    /// The answer struck out after a value, which a press goes back to: `Use the formula’s, 48.5`.
+    private func coveredStop(of row: Int, in edited: EditedRows) -> FormulaStop? {
+        let shown = edited.shown.rows[row]
+        guard let answer = shown.covered, let key = shown.slot, let box = book?.coveredPlace(of: shown)?.box else { return nil }
+        return FormulaStop(cell: FormulaCell(shape, key, .covered), rect: box, title: "\(shown.name), \(FieldWords.useFormula(answer))")
+    }
+
+    /// The pill that says the formula of a value worked out, after it: `Formula of average order, avg(orders.total)`.
+    private func pillStop(of row: Int, in edited: EditedRows) -> FormulaStop? {
+        guard let cell = pillCell(of: row, in: edited), let words = book?.editor?.formulaLight?.pillWords(of: cell) else { return nil }
+        let shown = edited.shown.rows[row]
+        return FormulaStop(cell: FormulaCell(shape, cell.slot, .formula), rect: shown.valueRect, title: "\(TypesStyle.formulaOf)\(shown.name), \(words)")
+    }
+
+    /// A stop that is no row, a button: the one made for it, as it is now.
+    private func element(of stop: FormulaStop) -> NSAccessibilityElement {
+        let element = stopElements[stop.cell] ?? NSAccessibilityElement()
+        element.setAccessibilityParent(self)
+        element.setAccessibilityRole(.button)
+        element.setAccessibilityLabel(stop.title)
+        element.setAccessibilityFrame(screen(stop.rect))
+        stopElements[stop.cell] = element
+        return element
     }
 
     /// The element for a row: the field while it is typed in, else the one made for the row as it is now. A row that is as it
@@ -615,6 +950,14 @@ public final class RowsView: NSView {
             element.setAccessibilityRole(.group)
             element.setAccessibilityValue("")
             element.setAccessibilityPlaceholderValue(placeholder)
+        case (.answer, .draft(let text, _, _)):
+            element.setAccessibilityRole(.staticText)
+            element.setAccessibilityValue("\(text), \(TypesStyle.draft)")
+        case (.answer, .worked(let worked)):
+            element.setAccessibilityRole(.staticText)
+            element.setAccessibilityValue(worked.spoken.map { text in
+                if case .trouble = worked { text } else { "\(text), \(TypesStyle.workedOut)" }
+            } ?? "")
         case (_, .summary(let text)), (_, .fold(let text)):
             element.setAccessibilityRole(.button)
             element.setAccessibilityValue(text)
@@ -644,19 +987,38 @@ public final class RowsView: NSView {
     /// Whether a relation row can open a list: something draws connections.
     private var canRelate: Bool { book?.editor?.registry.drawsConnections ?? false }
 
-    /// Typing on a focused relation row opens its list with the characters typed: any key with no ⌘ or ⌃ that makes a
-    /// printable character.
-    private func typeToPick(_ event: NSEvent, modifiers: NSEvent.ModifierFlags) {
+    /// A key with no ⌘ or ⌃ that makes a printable character: typing on a focused relation row opens its list with the characters typed.
+    private func typeKey(_ event: NSEvent, modifiers: NSEvent.ModifierFlags) {
         guard focus != nil, modifiers.isDisjoint(with: [.command, .control]), let typed = event.characters, !typed.isEmpty,
               typed.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 && !(0xF700...0xF8FF).contains($0.value) }),
-              let edited = rows(), let row = focusedIndex(in: edited), case .relation = edited.classes[row] else { return }
-        startRelating(row: row, typed: typed)
+              let edited = rows(), let row = focusedIndex(in: edited) else { return }
+        guard row < edited.count else {
+            // Nothing is written over how many say something over a formula: it opens a list.
+            let cell = edited.stops[row - edited.count].cell
+            if cell.content != .overs { openCell(cell, part: cell.content == .formula ? .formula : .value, typed: typed) }
+            return
+        }
+        // A character typed on a name, on a value worked out or on the line that adds a value starts what is written there; on a row
+        // that names notes, the list of them.
+        if part == .name, let key = edited.shown.rows[row].path?.field {
+            openCell(FormulaCell(shape, key, .name), typed: typed)
+        } else if part == .value, edited.classes[row] == .answer, let key = edited.shown.rows[row].path?.field {
+            openCell(FormulaCell(shape, key), typed: typed)
+        } else if case .relation = edited.classes[row] {
+            startRelating(row: row, typed: typed)
+        }
     }
 
     /// ← and → move the focus between the pills a focused relation row shows, clamped to them; from none, ← goes to the
     /// last and → to the first.
     private func movePillFocus(by step: Int) {
-        guard let edited = rows(), let row = focusedIndex(in: edited), case .relation = edited.classes[row] else { return }
+        guard let edited = rows(), let row = focusedIndex(in: edited), part == .value else { return }
+        // On a value a formula works out, and on a type's formula, the arrows go over the names it reads.
+        if row < edited.count ? edited.classes[row] == .answer : edited.stops[row - edited.count].cell.content == .formula {
+            _ = book?.editor?.formulaLight?.step(by: step)
+            return
+        }
+        guard row < edited.count, case .relation = edited.classes[row] else { return }
         let count = edited.shown.rows[row].pills.count
         guard count > 0 else { return }
         pillFocus = pillFocus.map { min(max($0 + step, 0), count - 1) } ?? (step < 0 ? count - 1 : 0)
@@ -667,7 +1029,7 @@ public final class RowsView: NSView {
     /// Backspace or Delete on a focused relation row: the first focuses the last pill, so the person sees which relationship
     /// goes (it holds data); the second takes that pill's relationship away.
     private func deletePill() {
-        guard let book, let edited = rows(), let row = focusedIndex(in: edited), case .relation = edited.classes[row] else { return }
+        guard let book, let edited = rows(), let row = focusedIndex(in: edited), row < edited.count, case .relation = edited.classes[row] else { return }
         let pills = edited.shown.rows[row].pills
         guard !pills.isEmpty else { return }
         guard let pill = pillFocus, pills.indices.contains(pill) else {
@@ -812,6 +1174,10 @@ public final class RowsView: NSView {
             book?.perform(face)
             return
         }
+        if let cell = cell(at: point) {
+            press(cell)
+            return
+        }
         guard let book, let edited = rows(), let hit = book.target(at: point, in: edited), hit.onValue else { return }
         let row = hit.row
         // A click on a live pill goes to the note it names (ending the editing), whatever the row is.
@@ -836,7 +1202,33 @@ public final class RowsView: NSView {
             if book.isChevron(point, row: row, in: edited) { openCard(row) } else { startRelating(row: row, typed: "") }
         case .still:
             focusRow(row)
+        case .answer:
+            focusRow(row)
+            if let key = edited.shown.rows[row].path?.field { openCell(FormulaCell(shape, key)) }
         }
+    }
+
+    /// The name, the struck-out answer, the formula, the count or the line that adds a value under a point of this view, as the shape
+    /// says where each stands (`RowBook.places`): the cells a press opens, apart from a value, which is its row's. The line that adds a
+    /// value reaches into the last row where the paper has little room left: there a press is the row's.
+    private func cell(at point: CGPoint) -> FormulaCell? {
+        guard let book, let origin = host.origin(), let record = book.editor?.shape(inFile: shape) else { return nil }
+        let inEditor = convert(point, to: superview), world = CGPoint(x: inEditor.x + origin.x, y: inEditor.y + origin.y)
+        guard let place = book.places(of: record).first(where: { $0.content != .value && $0.rect.contains(world) }) else { return nil }
+        if place.content == .new, rows()?.shown.rows.contains(where: { $0.rect.contains(point) }) == true { return nil }
+        return FormulaCell(shape, place.slot, place.content)
+    }
+
+    /// A press on a cell: the row's stop it is, then what it stands for opened where it stands. A formula opens as the formula.
+    private func press(_ cell: FormulaCell) {
+        if let edited = rows() {
+            switch cell.content {
+            case .name: if let row = edited.index(ofField: cell.slot) { focusRow(row, part: .name) }
+            case .covered: if let row = edited.index(ofField: cell.slot) { focusRow(row, part: .covered) }
+            default: if let place = edited.stops.firstIndex(where: { $0.cell == cell }) { focusStop(place) }
+            }
+        }
+        openCell(cell, part: cell.content == .formula ? .formula : .value)
     }
 
     /// The I-beam over a typed value, the arrow over the rest: the words' I-beam stops where the rows begin.
@@ -853,24 +1245,83 @@ public final class RowsView: NSView {
         window?.invalidateCursorRects(for: self)
     }
 
+    // MARK: The pointer on an answer
+
+    /// The canvas can't see the pointer over the editing view, so this says which value a formula works out it is on, or that it is on none
+    /// (`editor.hoveredSpot`), as the canvas does for a shape it can see.
+    public override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil))
+    }
+
+    public override func mouseMoved(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let cell = cell(at: point), cell.content == .formula {
+            let spot = ShapeSpot(cell, on: shape)
+            if book?.editor?.hoveredSpot != spot { book?.editor?.hoveredSpot = spot }
+            return
+        }
+        guard let book, let edited = rows(), let hit = book.target(at: point, in: edited), hit.onValue, edited.classes[hit.row] == .answer,
+              let key = edited.shown.rows[hit.row].path?.field else {
+            let between = ShapeSpot(BetweenAnswers(), on: shape)
+            if book?.editor?.hoveredSpot != between { book?.editor?.hoveredSpot = between }
+            return
+        }
+        let spot = ShapeSpot(FormulaCell(shape, key), on: shape)
+        if book.editor?.hoveredSpot != spot { book.editor?.hoveredSpot = spot }
+    }
+
+    public override func mouseExited(with event: NSEvent) { clearHover() }
+
+    /// The rows between the answers, where what is lit for one of them still is.
+    private struct BetweenAnswers: Hashable, Sendable {}
+
+    /// The pointer is off the rows: a spot this view set goes.
+    private func clearHover() {
+        guard let editor = book?.editor, let spot = editor.hoveredSpot, spot.shape == shape, spot.id.base is FormulaCell || spot.id.base is BetweenAnswers else { return }
+        editor.hoveredSpot = nil
+    }
+
     // MARK: Drawing and leaving
 
     /// The outline of the focused row, and a focused choice's `▾`. Everything else is the render's, under it.
     public override func draw(_ dirtyRect: NSRect) {
-        guard let book, let focus, let cg = NSGraphicsContext.current?.cgContext, let edited = rows(), let row = index(of: focus, in: edited) else { return }
+        guard let book, let cg = NSGraphicsContext.current?.cgContext, let edited = rows() else { return }
+        book.drawAdding(of: edited, to: cg)
+        guard let focus, let row = index(of: focus, in: edited) else { return }
+        guard row < edited.count else {
+            // A formula that has the keyboard, like an answer, is drawn lit by what lights it.
+            let stop = edited.stops[row - edited.count]
+            if !cellIsOpen, book.editor?.formulaMark(of: stop.cell) == nil { book.outline(book.outline(of: stop), to: cg) }
+            return
+        }
+        // The field it is written in has its own.
+        if cellIsOpen { return }
         let shown = edited.shown.rows[row]
+        if part == .name {
+            book.outline(book.namePlace(of: shown), to: cg)
+            return
+        }
+        if part == .covered {
+            if let box = book.coveredPlace(of: shown)?.box { book.outline(box, to: cg) }
+            return
+        }
         if field == nil, let pillFocus, shown.pills.indices.contains(pillFocus) {
             book.outline(book.pillRect(shown.pills[pillFocus], in: shown), to: cg)
             return
         }
+        // An answer that has the keyboard is drawn lit by what lights it; its own outline shows only while nothing does.
+        if edited.classes[row] == .answer, let key = shown.path?.field, book.editor?.formulaMark(of: FormulaCell(shape, key)) != nil { return }
         let rect = field != nil ? clip?.frame ?? .zero : book.focusRect(of: shown, class: edited.classes[row])
         book.drawFocus(rect, of: shown, class: edited.classes[row], to: cg)
     }
 
     public override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
-        if resigned, !switching, !cardIsOpen, field == nil, focus != nil {
+        if resigned, !switching, !cardIsOpen, !cellIsOpen, field == nil, focus != nil {
             focus = nil
+            lightFocus()
             needsDisplay = true
         }
         return resigned
@@ -882,6 +1333,8 @@ public final class RowsView: NSView {
         if window == nil {
             focus = nil
             stopField()
+            lightFocus()
+            clearHover()
         }
     }
 }

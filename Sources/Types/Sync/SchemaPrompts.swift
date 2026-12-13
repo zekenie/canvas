@@ -15,7 +15,9 @@ import LanguageModels
 // ProseMapPrompt.swift); each copies the request and the parse rule it tests, so the evals test what
 // ships. What the sync's two prompts say of a title from a field (`toSchemaTitle`, `toSchemaNewTitle`,
 // `toPromptTitle`) goes after each on every request, and what the to-schema prompt says of a relationship type
-// (`toSchemaRelationshipType`) after that, only for a request about the words of one. What a prompt
+// (`toSchemaRelationshipType`) after that, only for a request about the words of one, and what each says
+// of formulas (`toSchemaFormulas`, `toPromptFormulas`) after that, only for a request that has formulas to
+// say or to write (`reads` for the schema, a formula in either schema for the words). What a prompt
 // says of other schemas (`toSchemaReferences`, `toPromptReferences`, `highlightsReferences`) is
 // added after that only for a request that names some, so a type that refers to no other type is sent
 // no more than the titles. The prompts are raw string literals,
@@ -76,39 +78,51 @@ public enum SchemaPrompts {
     /// a word a line (`SchemaReferenceNames.list`), which the prompt names as `@` and the word, and
     /// the schema points to with that as its `$ref`; nil or empty for none, when nothing's said of
     /// other schemas at all. `relationship` is for the words of a relationship type, which are also told what
-    /// such a type holds.
-    public static func toSchema(previousPrompt: String?, prompt: String, schema: String, schemas: String? = nil, relationship: Bool = false) -> ModelRequest {
-        request(system: system(.toSchema, schemas: schemas, relationship: relationship), maxTokens: toSchemaMaxTokens,
-                blocks: [("schemas", schemas), ("previous_prompt", previousPrompt), ("prompt", prompt), ("schema", schema)])
+    /// such a type holds. `reads` is what a formula of the type can read (`FormulaReads`); nil for a type
+    /// whose formulas nothing works out, which is told nothing of formulas.
+    public static func toSchema(previousPrompt: String?, prompt: String, schema: String, schemas: String? = nil, relationship: Bool = false,
+                                reads: String? = nil) -> ModelRequest {
+        request(system: system(.toSchema, schemas: schemas, relationship: relationship, formulas: isBlank(reads) == false), maxTokens: toSchemaMaxTokens,
+                blocks: [(.schemas, schemas), (.reads, reads), (.previousPrompt, previousPrompt), (.prompt, prompt), (.schema, schema)])
     }
 
     /// Asks for the prompt (the type's words) that says `schema`: `prompt` edited (written from nothing when it's
     /// empty). `previousSchema` is the schema at the last sync, whose difference from `schema` is
     /// what changed; nil when there's none. `schemas` as `toSchema` has it.
     public static func toPrompt(prompt: String, previousSchema: String?, schema: String, schemas: String? = nil) -> ModelRequest {
-        request(system: system(.toPrompt, schemas: schemas), maxTokens: toPromptMaxTokens,
-                blocks: [("schemas", schemas), ("prompt", prompt), ("previous_schema", previousSchema), ("schema", schema)])
+        request(system: system(.toPrompt, schemas: schemas, formulas: [schema, previousSchema ?? ""].contains { !SchemaFormulas.formulas(in: $0).isEmpty }), maxTokens: toPromptMaxTokens,
+                blocks: [(.schemas, schemas), (.prompt, prompt), (.previousSchema, previousSchema), (.schema, schema)])
     }
 
+    private static func isBlank(_ text: String?) -> Bool { text?.allSatisfy(\.isWhitespace) ?? true }
+
     /// A direction's system prompt: its base, then what it says of titles, then, only for the words of a
-    /// relationship type (`relationship`, the to-schema direction), what it says of such a type, then, only for a
-    /// request that names other schemas (`schemas` isn't blank), what it says of those, each a blank line apart.
-    public static func system(_ direction: Direction, schemas: String? = nil, relationship: Bool = false) -> String {
-        let (base, titles, references) = direction == .toSchema
-            ? (toSchemaSystem, toSchemaTitle + "\n" + toSchemaNewTitle, toSchemaReferences)
-            : (toPromptSystem, toPromptTitle, toPromptReferences)
+    /// relationship type (`relationship`, the to-schema direction), what it says of such a type, then, only for a request
+    /// that has formulas to say or to write (`formulas`), what it says of those, then, only for a request that names other
+    /// schemas (`schemas` isn't blank), what it says of them, each a blank line apart.
+    public static func system(_ direction: Direction, schemas: String? = nil, relationship: Bool = false, formulas: Bool = false) -> String {
+        let (base, titles, formulaWords, references) = direction == .toSchema
+            ? (toSchemaSystem, toSchemaTitle + "\n" + toSchemaNewTitle, toSchemaFormulas, toSchemaReferences)
+            : (toPromptSystem, toPromptTitle, toPromptFormulas, toPromptReferences)
         var system = base + "\n" + titles
         if relationship, direction == .toSchema { system += "\n" + toSchemaRelationshipType }
+        if formulas { system += "\n" + formulaWords }
         guard let schemas, !schemas.allSatisfy(\.isWhitespace) else { return system }
         return system + "\n" + references
     }
 
+    /// The blocks of a request, each in tags of its name.
+    enum Block: String {
+        case schemas, reads, prompt, schema
+        case previousPrompt = "previous_prompt", previousSchema = "previous_schema"
+    }
+
     /// One user message of tagged blocks, `<tag>\n{text}\n</tag>`, the text trimmed, joined by a blank
     /// line; a block with no text is left out, tags and all. No prefill, no stop sequences.
-    static func request(system: String, maxTokens: Int, blocks: [(tag: String, text: String?)]) -> ModelRequest {
+    static func request(system: String, maxTokens: Int, blocks: [(tag: Block, text: String?)]) -> ModelRequest {
         let message = blocks.compactMap { tag, text -> String? in
             guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-            return "<\(tag)>\n\(text)\n</\(tag)>"
+            return "<\(tag.rawValue)>\n\(text)\n</\(tag.rawValue)>"
         }.joined(separator: "\n\n")
         return ModelRequest(system: system, messages: [.user(message)], maxTokens: maxTokens, temperature: nil, model: model, effort: effort)
     }
@@ -342,6 +356,35 @@ Other schemas
 
 """#
 
+
+    // MARK: Formulas
+
+    /// After the titles and the relationship type's, in `toSchemaSystem`'s request, for a request that comes with
+    /// `<reads>`: when a field is written with a formula, what it is and what its names are.
+    public static let toSchemaFormulas = #"""
+Formulas
+A field can be worked out from other shapes or other fields instead of typed: "x-canvas-formula" beside its "type", written as a spreadsheet writes a formula: "averageOrder": {"type": "number", "x-canvas-formula": "avg(orders.total)"}. Every note of the type then shows its own answer, which follows the board. You also get <reads> (after <schemas>): what a formula of this type can read, its own values and its rows, a row being the other things its arrows lead to, with the values each has. The fields of the schema you write are its values too.
+- Write one only where the prompt asks for a value that other shapes or other fields give: "the average total of its orders", "how many tasks it has", "its biggest order", "late when it is past its due date", "the year it was born, from its age". A value a person types, however it sounds ("total", "amount due", "score", "age", "price"), is a plain field with no formula, and so is one the prompt only mentions. When unsure, write none.
+- Write names as <reads> lists them, spaces and all: avg(orders.total) is the average of each order's total, orders[paid].total only the paid ones' totals, count(orders) how many, max(orders.total) the biggest. Never a name that is neither listed in <reads> nor a field of the schema, and never one you invent: when what the prompt asks for needs one that isn't there, write the field with no formula.
+- A formula uses + - * /, = != < <= > >=, and, or, not, & to join text, yes, no, today, a day as 2026-12-31, text in single quotes, and sum, avg, min, max, count, any, all, first, last, sort, unique, join, contains, if, round, abs, date, year, month, day. [ ] after a row keeps the ones where a test holds: count(tasks[due < today and not done]). A bare name is a value of this thing, and a row's name is its things: sum(orders.total), never sum(orders).
+- The field's "type" is what the formula comes to: "number" for sum, avg, count, min, max and arithmetic; "string" with "format": "date" for a day; "boolean" for a test; "string" for text; an "enum" for one of its choices. Only a field of one of those takes a formula, never an array, an object or a "$ref".
+- A "x-canvas-formula" the schema has stays exactly as it is, letter for letter, whatever else the prompt changes, unless the prompt now says that value another way: then write the new formula. When the prompt says the value is typed now, or takes the field out, the formula goes (the field stays when the prompt still has it). A renamed field keeps its key and its formula. A field with a formula is never in "required".
+- Never write "$formulas" or "x-canvas-draft": the app keeps them.
+- With a formula or none, the schema you answer with is laid out as said above: 2-space indentation, one member per line, however small it is and however small the change.
+
+"""#
+
+    /// After the titles, in `toPromptSystem`'s request, for a request with a formula in a schema.
+    public static let toPromptFormulas = #"""
+Formulas
+A field with "x-canvas-formula" is worked out from other shapes or fields instead of typed; the formula is how a spreadsheet writes it (avg(orders.total) is the average of the totals of its orders).
+- Say it in the words a person would use, where the field is mentioned ("average order, the average total of its orders"; "late when it is past its due date"), never the formula's text, its function names or its brackets. What its names stand for is what the schema's fields are called, and a row is the things the arrows lead to, in plain words.
+- A formula added or changed: say it, with its field. With no <prompt> there are no words yet: write them, each formula said with its field, never NO_CHANGE.
+- With a <prompt>, a formula written another way that comes to the same value is NO_CHANGE when that is all that changed. A formula taken out: take out the words that said the value is worked out, and keep the field if the schema has it.
+- Words that already say what a formula says stay word for word.
+
+"""#
+
     // MARK: Titles
 
     /// After the titles, in `toSchemaSystem`'s request, for the words of a relationship type (the shape holds the
@@ -358,11 +401,11 @@ This type is a relationship type: its schema says what one relationship between 
 
     /// After `toSchemaSystem`, on every request: a title from a field.
     public static let toSchemaTitle = #"""
-A title from a field
-A type can say that a note of the type is titled by one of its fields: a "$title" member inside the top-level "properties", beside the fields, written {"x-canvas-from": "name"} where "name" is the key of one of this schema's fields. It is a setting, not a field: never counted among the fields, never in "required", never given a "type".
-- Write it when the prompt says the thing is called, titled, named or labelled by a field ("called by its name", "titled by its title", "named after the model"): "x-canvas-from" is that field's key, as the schema has it. It goes last in "properties", after the fields; a field you add goes before it.
-- The field is a plain one: text, a number, a date or a choice (enum). Never a yes/no, a list, a group of fields, or another schema: when the prompt names one of those, write no "$title".
-- Keep an existing "$title" exactly as it is, whatever else the prompt changes. Change its "x-canvas-from" when the prompt names another field. Take the whole member out when the prompt says the thing is no longer called by a field, and when the field it names is taken out. A renamed field keeps its key, so a "$title" naming it stays as it is.
+A title from typed fields
+A type can say that a note of the type is titled by one or more of its fields: a "$title" member inside the top-level "properties", beside the fields, written {"x-canvas-formula": "name"} where "name" is the key of one of this schema's fields, or a formula over such keys that joins them with & and spaces in quotes ({"x-canvas-formula": "make & ' ' & year"}). It reads typed fields of this schema and nothing else: never a field that has an "x-canvas-formula" of its own. It is a setting, not a field: never counted among the fields, never in "required", never given a "type".
+- Write it when the prompt says the thing is called, titled, named or labelled by a field ("called by its name", "titled by its title", "named after the model", "called by its make and year"): "x-canvas-formula" is that field's key, as the schema has it, or the keys joined with & and ' ' between them. It goes last in "properties", after the fields; a field you add goes before it.
+- A field alone is a plain one: text, a number, a date or a choice (enum). Never a yes/no, a list, a group of fields, or another schema alone: when the prompt names one of those alone, write no "$title".
+- Keep an existing "$title" exactly as it is, whatever else the prompt changes. Change its "x-canvas-formula" when the prompt names other fields. Take the whole member out when the prompt says the thing is no longer called by a field, and when the field it names is taken out. A renamed field keeps its key, so a "$title" naming it stays as it is.
 - Never write a "$title" the prompt didn't ask for, except as "A new type's title" says.
 
 """#
@@ -370,17 +413,17 @@ A type can say that a note of the type is titled by one of its fields: a "$title
     /// After `toSchemaTitle`, on every request: a new type's.
     public static let toSchemaNewTitle = #"""
 A new type's title
-For a schema with no properties (a new card), and only then: when the first field you write is plainly what the thing is called (its "name", "title", "label" or "full name", a text), add "$title": {"x-canvas-from": "<that field's key>"} last in "properties". A vague prompt whose inferred fields start with one gets it too ("a pet in my household": name). Add none when the first field is something else (an id, a number, a date, an email, a code, a company) or when the schema already has properties. A "$title" isn't one of the fields a precise prompt lists, so it never makes a precise prompt's fields more than it listed.
+For a schema with no properties (a new card), and only then: when the first field you write is plainly what the thing is called (its "name", "title", "label" or "full name", a text), add "$title": {"x-canvas-formula": "<that field's key>"} last in "properties". A vague prompt whose inferred fields start with one gets it too ("a pet in my household": name). Add none when the first field is something else (an id, a number, a date, an email, a code, a company) or when the schema already has properties. A "$title" isn't one of the fields a precise prompt lists, so it never makes a precise prompt's fields more than it listed.
 
 """#
 
     /// After `toPromptSystem`, on every request: what the prompt says of a title from a field.
     public static let toPromptTitle = #"""
-A title from a field
-A "$title" member in the top-level "properties" ({"x-canvas-from": "name"}) says the thing is titled by that field. It is a setting, not a field.
+A title from typed fields
+A "$title" member in the top-level "properties" ({"x-canvas-formula": "name"}, or keys joined by &) says the thing is titled by those fields. It is a setting, not a field.
 - Say nothing of a "$title" the prompt never said: a "$title" added to the schema is NO_CHANGE when that is all that changed, unless there is no <prompt> (then say it with the rest: "called by its name").
-- A prompt that says it ("called by its name", "titled by the title"), in any words, stays word for word while the schema agrees. When the schema's "$title" was taken out, take those words out. When "x-canvas-from" names another field, change the field in those words (the field named in plain words, by its "title" when it has one).
-- Never write "$title" or "x-canvas-from" in the prompt.
+- A prompt that says it ("called by its name", "titled by the title"), in any words, stays word for word while the schema agrees. When the schema's "$title" was taken out, take those words out. When "x-canvas-formula" names other fields, change the fields in those words (the field named in plain words, by its "title" when it has one).
+- Never write "$title" or "x-canvas-formula" in the prompt.
 
 """#
 }

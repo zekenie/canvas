@@ -58,6 +58,10 @@ public struct TopologySnapshot: Sendable {
         tables.hasEdges(of: id, direction, types: filter, in: types, view: view, where: predicate)
     }
 
+    /// How many shapes carry an edge at `id`, whatever its type and whichever way it goes: what reading its edges costs, known
+    /// without reading them (`edges(of:_:types:)` goes over them all, admitted or not). O(1), and the stand-ins for it.
+    public func carrierCount(at id: ShapeID) -> Int { tables.carrierCount(at: id, view: view) }
+
     /// The shapes at the other end of `id`'s edges, by type: as `TopologyIndex.neighbors(of:_:types:)`.
     public func neighbors(of id: ShapeID, _ direction: EdgeDirection = .either, types filter: EdgeTypeFilter = .all) -> [EdgeTypeID: [ShapeID]] {
         tables.neighbors(of: id, direction, types: filter, in: types, view: view)
