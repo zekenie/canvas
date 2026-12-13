@@ -275,7 +275,7 @@ private let billing = #"""
         expectEqual(geometry.partSide(at: .start), .left)
         expectEqual(geometry.partSide(at: .end), .right)
     },
-    test("structure new-2: two keys to one row's end lay their bars on each other, level where the bars stop, and never run under the tables between them") {
+    test("structure new-2, reversed: two keys from two tables to one row's end meet it at places of their own, their bars apart and level, and never run under the tables between them") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
         _ = try drawnInProcess(#"""
@@ -303,7 +303,77 @@ private let billing = #"""
                 expect((xs.max() ?? 0) <= (tables.map(\.minX).min() ?? 0) + 1, "not under the tables it joins")
             }
         }
-        expect(bars[0].distance(to: bars[1]) < 1.5, "the bars of both keys on each other: \(bars)")
+        expect(bars[0].distance(to: bars[1]) > 6, "the bars of the two keys apart: \(bars)")
+    },
+    test("keys from different tables to one row meet its side at places of their own, whether their marks are alike or not, up to three; more share a place for each mark (G4)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            table "agents" columns: "id uuid pk"
+            table "goals" right of "agents" (gap: 300) columns: "lease_agent_id uuid? → agents.id"
+            table "runs" below "goals" (gap: 160) columns: "agent_id uuid → agents.id"
+            table "notes" below "runs" (gap: 160) columns: "agent_id uuid → agents.id"
+            """#, on: editor)
+        @MainActor func ends(_ tables: [String]) throws -> [CGPoint] {
+            try tables.map { try require(editor.arrowGeometry(of: key(editor, from: $0, $0 == "goals" ? "lease_agent_id" : "agent_id").id)).end }
+        }
+        let two = try ends(["goals", "runs"])
+        expect(abs(two[0].y - two[1].y) >= 6, "a nullable key and a plain one meet agents.id apart: \(two)")
+        let three = try ends(["goals", "runs", "notes"])
+        expect(Set(three.map { ($0.y * 2).rounded() }).count == 3, "three places: \(three)")
+        // Four: the three alike share a place, the nullable one has its own.
+        _ = try drawnInProcess(#"""
+            table "jobs" below "notes" (gap: 160) columns: "agent_id uuid → agents.id"
+            """#, on: editor)
+        let four = try ends(["goals", "runs", "notes", "jobs"])
+        expectEqual(Set(four.map { ($0.y * 2).rounded() }).count, 2, "two places, one for each mark: \(four)")
+    },
+    test("two keys from one table and one from another into one row take three places, and each side of a row counts by itself (G4)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            table "workers" columns: "id uuid pk\nname text"
+            table "jobs" left of "workers" (gap: 200) columns: "id uuid pk\ndriver_id uuid? → workers.id\nchanged_by uuid? → workers.id"
+            table "assigned" below "jobs" (gap: 160) columns: "worker_id uuid → workers.id"
+            table "tags" right of "workers" (gap: 200) columns: "worker_id uuid → workers.id"
+            """#, on: editor)
+        let keys = [try key(editor, from: "jobs", "driver_id"), try key(editor, from: "jobs", "changed_by"), try key(editor, from: "assigned", "worker_id")]
+        let ends = try keys.map { try require(editor.arrowGeometry(of: $0.id)).end }
+        expectEqual(Set(ends.map { ($0.y * 2).rounded() }).count, 3, "three ends, three places: \(ends)")
+        // The one on the other side is alone there: at its row's middle, as ever.
+        let alone = try require(editor.arrowGeometry(of: key(editor, from: "tags", "worker_id").id)).end
+        let row = try require(editor.shapeContext.geometry(of: table(editor, "workers").id)?.parts.frame(table(editor, "workers").props.columns[0].id)?.rect)
+        expectClose(alone.y, row.midY, within: 0.5)
+        for arrow in keys {
+            let geometry = try require(editor.arrowGeometry(of: arrow.id))
+            expect(geometry.end.y > row.minY && geometry.end.y < row.maxY, "inside the row: \(geometry.end) in \(row)")
+        }
+    },
+    test("arrows with no marks at a row a key is at leave it apart from the key, which stays at the row's middle, whichever way they go") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            table "orders" columns: "id uuid pk\ncustomer_id uuid"
+            table "customers" right of "orders" (gap: 300) columns: "id uuid pk"
+            sticky-note "Why" below "customers" (gap: 100)
+            sticky-note "When" below "Why" (gap: 100)
+            edge "orders".customer_id -> "customers".id
+            edge "orders".customer_id -> "Why" channel: none
+            """#, on: editor)
+        let orders = try table(editor, "orders"), column = orders.props.columns[1].id
+        @MainActor func starts() throws -> [CGFloat] {
+            try editor.document.shapes.compactMap { $0.typed(as: Arrow.self) }.filter { $0.props.start.binding?.part == column }
+                .map { try require(editor.arrowGeometry(of: $0.id)).start.y }
+        }
+        let middle = try require(editor.shapeContext.geometry(of: orders.id)?.parts.frame(column)?.rect).midY
+        let two = try starts()
+        expectClose(two[0], middle, within: 0.5)
+        expect(two.count == 2 && abs(two[1] - two[0]) >= 5, "the key and an arrow leave apart: \(two)")
+        // Both arrows go below the key: the middle is still the key's alone.
+        _ = try drawnInProcess(#"edge "orders".customer_id -> "When" channel: none"#, on: editor)
+        let three = try starts().sorted()
+        expect(three.count == 3 && zip(three, three.dropFirst()).allSatisfy { $1 - $0 >= 5 }, "three leave apart: \(three)")
+        expectClose(try require(editor.arrowGeometry(of: key(editor, from: "orders", "customer_id").id)).start.y, middle, within: 0.5)
     },
     test("structure new-1: a row's resting dot isn't drawn on the side its key leaves by (the mark is there), and is on the other; hovered it shows") {
         let w = try KeyDragWindow(#"""
@@ -433,7 +503,7 @@ private let billing = #"""
                 ids.append(made)
             }
             for made in ids {
-                expectEqual(made.map { editor.connectionBundle(of: $0)?.parting?.index }, [0, 1], "in the board's order: \(names)")
+                expectEqual(made.map { editor.connectionBundle(of: $0)?.fan(at: .start)?.index }, [0, 1], "in the board's order: \(names)")
             }
         }
     },

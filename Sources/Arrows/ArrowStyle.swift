@@ -49,6 +49,10 @@ enum ArrowStyle {
     /// Spread so, each place's marks stand this much further out than the one before, three columns round along its line: a bar's stroke and a gap, so two keys' bars
     /// into one row never stand in one column end to end, read as one long stroke (UX walk 5, tables-4-2's remainder).
     nonisolated static let fanMarkNudge: CGFloat = 6
+    /// Several marked ends at one row share its height: each one's bars stand `fanMarkClear` short of the next line (a stroke, and a
+    /// point and a half clear), at least `fanMarkLeastHalf` (half) tall.
+    nonisolated static let fanMarkClear: CGFloat = 3.5
+    nonisolated static let fanMarkLeastHalf: CGFloat = 4
     /// Connections parting from one row to different places (`ConnectionBundle.parting`) whose pills are slid to the row leave
     /// it `partingLineSpacing` apart along its side, top to bottom as their far ends are, within the row's band, so each line
     /// leaves on its own; their pills stack out from the row in that band, `partingLabelGap` apart, each on a straight stub of
@@ -58,6 +62,10 @@ enum ArrowStyle {
     /// leaves well inside its own row (a kit row's 24: 6 either way), never near the line between two rows.
     nonisolated static let partingBand: CGFloat = 0.25
     nonisolated static let partingLabelGap: CGFloat = 8
+    /// A connection between two rows of one shape (`ConnectionBundle.loop`) runs this far straight out of its side before it turns (a
+    /// loop with no words still bows 32 out), and each loop stands `rowLoopStep` out past the one it goes round.
+    nonisolated static let rowLoopLeg: CGFloat = 14
+    nonisolated static let rowLoopStep: CGFloat = 12
     /// A pill of a parted connection laid along its line moves out along it, at least this much at a time and in at most
     /// `partingLabelSteps` (its cost is a bounded number of tests, however long the line), until it is clear of the lines of the
     /// connections parting beside it in their row's order (`partingNeighbors` either way: those further off are kept from it by those

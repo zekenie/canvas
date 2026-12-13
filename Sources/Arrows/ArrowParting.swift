@@ -37,9 +37,7 @@ extension ArrowDefinition {
         // How its connection's meaning says it looks (its ends' marks, its width), asked here, kept, never per frame.
         let look = look(of: shape, in: context)
         var spread = Self.spread(of: bundle, for: shape.props)
-        let mark = look?.mark(atStart: bundle?.parting?.end == .start)
-        let marked = mark != nil && mark != EndMark.none && mark != .arrowhead
-        let stack = line == nil ? bundle.flatMap { Self.partingStack(of: shape, bundle: $0, marked: marked, in: context) } : nil
+        let stack = line == nil ? bundle.flatMap { Self.partingStack(of: shape, bundle: $0, in: context) } : nil
         if let stack {
             var parted = spread ?? ArrowSpread()
             if stack.end == .start {
@@ -48,6 +46,15 @@ extension ArrowDefinition {
                 (parted.endShift, parted.endSteps, parted.endStub, parted.endKeep) = (stack.shift, stack.steps, stack.stub, stack.keep)
             }
             spread = parted
+        }
+        // A loop between two rows of one shape: both its stubs run out past what it goes round and its own pill, and its end comes
+        // in among the unmarked ends at its row, with no pill there to keep clear of.
+        if line == nil, let bundle, let loop = bundle.loop {
+            var looped = spread ?? ArrowSpread(), known: [ShapeID: CGFloat] = [:]
+            let stub = Self.loopStub(of: shape, bundle: bundle, known: &known, in: context)
+            (looped.startStub, looped.endStub) = (stub, stub)
+            if let arriving = loop.arriving { (looped.endShift, looped.endSteps) = (CGFloat(arriving.index) - CGFloat(arriving.count - 1) / 2, CGFloat(arriving.count - 1)) }
+            spread = looped
         }
         let detail: ArrowDetail? = line == nil && look == nil && bundle == nil ? nil
             : ArrowDetail(line: line, look: look, width: look?.lineWidth ?? ArrowStyle.strokeWidth, spread: spread, bundle: bundle)
@@ -64,6 +71,28 @@ extension ArrowDefinition {
         return (geometry, detail, line, stacked)
     }
 
+    /// How far straight out a loop between two rows of one shape runs before it turns: the larger of its leg, the room its own label
+    /// needs (whether or not the person moved it), its own stack's stub, and, for each connection it goes round, that loop's stub and a
+    /// step, or the stub of a pill slid to this shape's row. `known` holds how far out each of those worked out puts what goes round
+    /// it, so each is worked out once a loop laid out, however they nest; only records and answers are read, never another arrow's geometry.
+    static func loopStub(of shape: ShapeRecord<Arrow>, bundle: ConnectionBundle, known: inout [ShapeID: CGFloat], in context: ShapeContext) -> CGFloat {
+        let width = labelWidth(of: shape, in: context)
+        var stub = max(ArrowStyle.rowLoopLeg, width > 0 ? 2 * ArrowStyle.labelClearance + width : 0, partingStack(of: shape, bundle: bundle, in: context)?.stub ?? 0)
+        for id in bundle.loop?.around ?? [] {
+            if let out = known[id] {
+                stub = max(stub, out)
+                continue
+            }
+            guard let record = context.shape(id), let other = record.typed(as: Arrow.self),
+                  let answer = context.layoutInput(ConnectionBundle.input, of: record) else { continue }
+            let out = answer.loop != nil ? loopStub(of: other, bundle: answer, known: &known, in: context) + ArrowStyle.rowLoopStep
+                : slidToward(answer, of: other.props) != nil ? partingStack(of: other, bundle: answer, in: context)?.stub ?? 0 : 0
+            known[id] = out
+            stub = max(stub, out)
+        }
+        return stub
+    }
+
     /// How wide an arrow's label is at most, world units: its pill's widest face and the padding either side, and its words; 0 for
     /// one with neither. Read from its record and Adornments' answer, as `ArrowLabels.laid` sizes it unsqueezed.
     static func labelWidth(of arrow: ShapeRecord<Arrow>, in context: ShapeContext) -> CGFloat {
@@ -77,13 +106,13 @@ extension ArrowDefinition {
 
     /// Where a connection parting from a row with others (`ConnectionBundle.parting`) leaves it: moved along the row's side by
     /// where its far end is among theirs, top to bottom, (`shift`, steps from the middle one, `partingLineSpacing` a step or as many as the row's band holds), so each line leaves on its own; a marked end
-    /// stays (keys from different tables to one row lay their bars on each other: UX walk 2 structure new-2). Its pill, slid to the row, stacks
+    /// has no parting, it has a place of its own among the row's marked ends (`ConnectionBundle.fans`). Its pill, slid to the row, stacks
     /// past the pills of those before it in the stack whose pills are slid there too, on a straight stub of its line that turns
     /// after it, so it stays level with its row. A pill slid to its row alone there (no parting: one row's only relation in a fan
     /// into one table, or a closed header's bundle lead) is a stack of one, on the same stub (`loneStack`). Nil for any other.
-    static func partingStack(of shape: ShapeRecord<Arrow>, bundle: ConnectionBundle, marked: Bool, in context: ShapeContext) -> PartingStack? {
+    static func partingStack(of shape: ShapeRecord<Arrow>, bundle: ConnectionBundle, in context: ShapeContext) -> PartingStack? {
         guard let parting = bundle.parting, parting.count > 1 else { return loneStack(of: shape, bundle: bundle, in: context) }
-        let shift = marked ? 0 : CGFloat(parting.index) - CGFloat(parting.count - 1) / 2
+        let shift = CGFloat(parting.index) - CGFloat(parting.count - 1) / 2
         let steps = CGFloat(parting.count - 1)
         let own = labelWidth(of: shape, in: context)
         guard own > 0, slidToward(bundle, of: shape.props) == parting.end else { return PartingStack(end: parting.end, shift: shift, steps: steps, along: nil, stub: 0) }
@@ -93,7 +122,7 @@ extension ArrowDefinition {
             if id == shape.id { break }
             guard let record = context.shape(id), let other = record.typed(as: Arrow.self),
                   let answer = context.layoutInput(ConnectionBundle.input, of: record), answer.lead == nil,
-                  answer.parting?.end == parting.end, slidToward(answer, of: other.props) == parting.end else { continue }
+                  answer.parted == bundle.parted, slidToward(answer, of: other.props) == parting.end else { continue }
             let width = labelWidth(of: other, in: context)
             if width > 0 { before += width + ArrowStyle.partingLabelGap }
         }
@@ -130,7 +159,7 @@ extension ArrowDefinition {
             let answer = context.layoutInput(ConnectionBundle.input, of: record)
             if answer?.lead != nil { continue }
             // Only those parting beside it: a line further off in the row's order is kept from its pill by those between.
-            if let theirs = answer?.parting, theirs.end == parting.end, abs(theirs.index - parting.index) > ArrowStyle.partingNeighbors { continue }
+            if let theirs = answer?.parting, answer?.parted == bundle.parted, abs(theirs.index - parting.index) > ArrowStyle.partingNeighbors { continue }
             others.append(laidOut(other, bundle: answer, in: context).geometry)
         }
         func clear(_ frame: CGRect, by margin: CGFloat = ArrowStyle.partingLineClearance) -> Bool {

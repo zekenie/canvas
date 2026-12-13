@@ -373,6 +373,77 @@ final class RowBundles {
             }
         }
 
+        // What is read of other shapes, so that a commit to one works this out again (the parting's far ends, the sides' containers).
+        var reads: Set<ShapeID> = []
+
+        // The sides rows' ends are drawn at, by the one rule the connector draws by (Connections' `PartSide`), from the shapes' boxes
+        // alone: a row spans its shape, so its box says all the rule reads of it, and a board that isn't shown has no laid-out
+        // geometry in the shown board's context (review U12-C7). Over the board this is on: a table on another board isn't in the
+        // shown one's context, and every key would read many to one there (review U13-C3).
+        let looking = state.board == editor.board ? context : context.over(document)
+        // The container a shape written as lines is in, as the connector reads it. Read, so the shape holding it is `reads`: a
+        // database resized or moved works the sides out again.
+        func container(of id: ShapeID) -> CGRect? {
+            guard let held = document[id], registry.lineRows(of: held.kind) != nil, let holder = held.container, let record = document[holder],
+                  registry.containingKinds.contains(record.kind), !record.isOpaque else { return nil }
+            reads.insert(holder)
+            return record.box
+        }
+        func drawnSides(_ item: Drawn) -> (start: PartSide?, end: PartSide?) {
+            guard let a = document[item.source]?.box, let b = document[item.target]?.box else { return (nil, nil) }
+            let shared = container(of: item.source).flatMap { mine in container(of: item.target).flatMap { $0 == mine ? mine : nil } }
+            return PartSide.drawn(start: (item.start.line == nil ? nil : a, a, a.midX), end: (item.end.line == nil ? nil : b, b, b.midX), container: shared)
+        }
+        // Where a row is, by its line among its shape's lines (never by a layout, which only the board shown has: the same board is
+        // stacked the same shown, captured or drawn on); a shape's middle for a line it has none of.
+        func y(of standing: Standing) -> CGFloat {
+            guard let held = document[standing.shape], let box = held.box else { return 0 }
+            let count = reader.lineCount(of: held)
+            guard let line = standing.line, count > 0 else { return box.midY }
+            return box.minY + box.height * (CGFloat(line) + 0.5) / CGFloat(count)
+        }
+
+        // The ends of connections at each side of each row of this shape, whichever shapes the other ends are at: the order their
+        // lines leave it in. Marked ends there (a key's bars) each take a place along it, and unmarked ends part, so a row's side
+        // has one answer among its ends, never one from each shape they come from.
+        struct Gathered { let arrow: ShapeID; let end: ConnectionBundle.End; let far: Standing; let zone: Int; let key: CGFloat; let order: Int }
+        struct Spot: Hashable { let line: Int; let side: PartSide }
+        var spots: [Spot: [Gathered]] = [:]
+        for item in drawn where !members.contains(item.arrow) {
+            let sides = drawnSides(item)
+            for end in [ConnectionBundle.End.start, .end] {
+                let (here, far, side, farSide) = end == .start ? (item.start, item.end, sides.start, sides.end) : (item.end, item.start, sides.end, sides.start)
+                guard here.shape == shape, let line = here.line, let side else { continue }
+                let dy = y(of: far) - y(of: here)
+                let zone = farSide != side ? 1 : dy < 0 ? 0 : 2
+                spots[Spot(line: line, side: side), default: []]
+                    .append(Gathered(arrow: item.arrow, end: end, far: far, zone: zone, key: zone == 1 ? dy : -dy, order: zone == 2 ? -item.order : item.order))
+            }
+        }
+        let byArrowDrawn = Dictionary(drawn.map { ($0.arrow, $0) }, uniquingKeysWith: { first, _ in first })
+        // How an end is marked, as its connection's meaning says it looks; nil for none (or an arrowhead).
+        func mark(of arrow: ShapeID, at end: ConnectionBundle.End) -> EndMark? {
+            guard let item = byArrowDrawn[arrow], let record = document[arrow] else { return nil }
+            let look = registry.connectionLook(of: record, from: PartAddress(item.source, part: item.sourcePart),
+                                               to: PartAddress(item.target, part: item.targetPart), in: looking)
+            guard let mark = look?.mark(atStart: end == .start), mark != .none, mark != .arrowhead else { return nil }
+            return mark
+        }
+        // The marked ends at such a side: at a place of their own there (true), or all at the row's middle.
+        struct Marked: Hashable { let arrow: ShapeID; let end: ConnectionBundle.End }
+        var marked: [Marked: Bool] = [:]
+        for (_, ends) in spots where ends.count > 1 {
+            for item in ends where item.far.shape != shape { reads.insert(item.far.shape) }
+            let rowEnds = ends.indices.map { RowEnd(id: $0, mark: mark(of: ends[$0].arrow, at: ends[$0].end), zone: ends[$0].zone, key: ends[$0].key, order: ends[$0].order) }
+            let places = RowGathering.places(rowEnds)
+            for end in rowEnds where end.mark != nil { marked[Marked(arrow: ends[end.id].arrow, end: ends[end.id].end)] = !places.isEmpty }
+            for (index, place) in places.enumerated() {
+                for id in place.ends {
+                    answers[ends[id].arrow]?.fans.append(ConnectionBundle.Fan(end: ends[id].end, index: index, count: places.count, column: place.column, turn: place.turn))
+                }
+            }
+        }
+
         // Fans: those drawn with their other end at one place, their end here at different lines of this shape.
         struct Far: Hashable { let far: Standing; let farEnd: ConnectionBundle.End }
         var fans: [Far: [(arrow: ShapeID, here: Standing)]] = [:]
@@ -387,55 +458,80 @@ final class RowBundles {
             guard lines.count > 1 else { continue }
             for (arrow, here) in group {
                 guard let index = lines.firstIndex(of: here) else { continue }
+                // A marked end at a row is placed by the row's own shape, among every marked end at its side.
+                if far.far.line != nil, mark(of: arrow, at: far.farEnd) != nil { continue }
                 answers[arrow]?.fans.append(ConnectionBundle.Fan(end: far.farEnd, index: index, count: lines.count))
             }
         }
 
-        // What is read of other shapes, so that a commit to one works this out again (the parting's far ends, the sides' containers).
-        var reads: Set<ShapeID> = []
+        // Loops: connections between two rows of this shape (a call from one endpoint to another of its API, a key to a row of its own
+        // table), drawn out of their side and back, each standing out past what it goes round (`Loop.around`): the loops inside its span,
+        // the shorter first by the board's order, and any other connection's end at its side at a row from its first to its last, the
+        // pills stacked there among them. Nesting replaces the bow of a slot: two between the same rows (a call and its callback) are
+        // one inside the other, each with its head.
+        func span(_ item: Drawn) -> ClosedRange<Int>? {
+            guard item.source == item.target, let from = item.start.line, let to = item.end.line else { return nil }
+            return min(from, to)...max(from, to)
+        }
+        for loop in drawn where !members.contains(loop.arrow) {
+            guard let mine = span(loop), let side = drawnSides(loop).start else { continue }
+            var around: [ShapeID] = []
+            for item in drawn where item.arrow != loop.arrow && !members.contains(item.arrow) {
+                let sides = drawnSides(item)
+                if let theirs = span(item) {
+                    if sides.start == side, theirs.overlaps(mine), (theirs.count, item.order) < (mine.count, loop.order) { around.append(item.arrow) }
+                } else if item.source == shape, let line = item.start.line, mine.contains(line), sides.start == side {
+                    around.append(item.arrow)
+                } else if item.target == shape, let line = item.end.line, mine.contains(line), sides.end == side {
+                    around.append(item.arrow)
+                }
+            }
+            answers[loop.arrow]?.loop = ConnectionBundle.Loop(around: around)
+            answers[loop.arrow]?.slot = 0
+            answers[loop.arrow]?.slots = 1
+        }
 
-        // Parting: those with their end here at one line and their other ends at different places (a row's writes and reads to two
-        // tables), ordered by where those are, top to bottom: the order their lines leave the row in. Their pills stack out from the
-        // row in their own band (UX walk 4 evolve-1), the one whose far end is farthest above or below the row first (its line turns
-        // away soonest, and the others stay level past it), and a pill out along its line keeps clear of the others' lines.
-        struct Here: Hashable { let here: Standing; let end: ConnectionBundle.End }
-        var parting: [Here: [(arrow: ShapeID, far: Standing)]] = [:]
-        for item in drawn where !members.contains(item.arrow) && item.source != item.target {
-            let (here, far, end): (Standing, Standing, ConnectionBundle.End) =
-                item.source == shape ? (item.start, item.end, .start) : (item.end, item.start, .end)
-            guard here.line != nil else { continue }
-            parting[Here(here: here, end: end), default: []].append((item.arrow, far))
-        }
-        // By where the far ends are, top to bottom; ties (aligned shapes, wholes at -1) by the board's order and then the line, never by
-        // a set's order, which differs from one pass to the next and would swap which pill steps out (review U9-C6).
-        func height(of far: Standing) -> (CGFloat, Int, Int) {
-            (document[far.shape]?.box?.midY ?? 0, document.index(of: far.shape) ?? 0, far.line ?? -1)
-        }
-        // Where a row is, by its line among the shape's lines (never by a layout, which only the board shown has: the same board is
-        // stacked the same shown, captured or drawn on, review U12-C7); a line has no height of its own to read otherwise.
-        let lineCount = reader.lineCount(of: record)
-        func rowY(_ line: Int?) -> CGFloat {
-            guard let line, let box = record.box, lineCount > 0 else { return record.box?.midY ?? 0 }
-            return box.minY + box.height * (CGFloat(line) + 0.5) / CGFloat(lineCount)
-        }
-        for (here, group) in parting {
-            var fars: [Standing] = []
-            for item in group where !fars.contains(item.far) { fars.append(item.far) }
-            fars.sort { height(of: $0) < height(of: $1) }
-            guard fars.count > 1 else { continue }
-            for far in fars { reads.insert(far.shape) }
+        // Parting: the unmarked ends at one side of a row whose other ends are at different places (a row's writes and reads to two
+        // tables, a call and its callback), ordered by where those are: the order their lines leave the row in (`RowGathering`). Their
+        // pills stack out from the row in their own band (UX walk 4 evolve-1), the one whose far end is farthest above or below the
+        // row first (its line turns away soonest, and the others stay level past it), and a pill out along its line keeps clear of the
+        // others' lines. Marked ends at the row's middle (one alone, or many alike) are one place among them, which nothing else takes,
+        // and stay. Ties by the board's order, never by a set's, which differs from one pass to the next and would swap which pill
+        // steps out (review U9-C6).
+        for (spot, ends) in spots where ends.count > 1 {
+            func isMarked(_ item: Gathered) -> Bool { marked[Marked(arrow: item.arrow, end: item.end)] != nil }
+            let group = ends.filter { marked[Marked(arrow: $0.arrow, end: $0.end)] != true }
+            guard group.count > 1, !group.allSatisfy(isMarked) else { continue }
+            let sorted = RowGathering.ordered(group.indices.map { RowEnd(id: $0, mark: nil, zone: group[$0].zone, key: group[$0].key, order: group[$0].order) }).map { group[$0.id] }
+            enum Place: Hashable { case middle, toward(Standing, ConnectionBundle.End) }
+            func place(of item: Gathered) -> Place { isMarked(item) ? .middle : .toward(item.far, item.end) }
+            var places: [Place] = []
+            for item in sorted where !places.contains(place(of: item)) { places.append(place(of: item)) }
+            guard places.count > 1 else { continue }
+            // Of an odd count the middle place is drawn at the row's middle: the marked ends' own.
+            if places.count % 2 == 1, let at = places.firstIndex(of: .middle) { places.insert(places.remove(at: at), at: places.count / 2) }
+            let here = y(of: .line(shape, spot.line))
             // Stacked from the row: the farthest above or below it first; ties top to bottom.
-            let y = rowY(here.here.line)
-            let stack = fars.indices.sorted { a, b in
-                let (da, db) = (abs(height(of: fars[a]).0 - y), abs(height(of: fars[b]).0 - y))
+            func away(_ place: Place) -> CGFloat { if case .toward(let far, _) = place { abs(y(of: far) - here) } else { 0 } }
+            let stack = places.indices.sorted { a, b in
+                let (da, db) = (away(places[a]), away(places[b]))
                 return da != db ? da > db : a < b
             }
             var parted: [ShapeID] = []
-            for index in stack { parted += group.filter { $0.far == fars[index] }.map(\.arrow).sorted { (document.index(of: $0) ?? 0) < (document.index(of: $1) ?? 0) } }
-            for (arrow, far) in group {
-                guard let index = fars.firstIndex(of: far) else { continue }
-                answers[arrow]?.parting = ConnectionBundle.Fan(end: here.end, index: index, count: fars.count)
-                answers[arrow]?.parted = parted
+            for index in stack {
+                parted += sorted.filter { place(of: $0) == places[index] }.map(\.arrow).sorted { (document.index(of: $0) ?? 0) < (document.index(of: $1) ?? 0) }
+            }
+            for item in sorted where !isMarked(item) {
+                guard let index = places.firstIndex(of: place(of: item)) else { continue }
+                let fan = ConnectionBundle.Fan(end: item.end, index: index, count: places.count)
+                // A loop leaves by its start's place (a bundle keeps one `parting`, the start's, as `join` has it across shapes) and
+                // comes in by `arriving`.
+                if answers[item.arrow]?.loop != nil, item.end == .end {
+                    answers[item.arrow]?.loop?.arriving = fan
+                    continue
+                }
+                answers[item.arrow]?.parting = fan
+                answers[item.arrow]?.parted = parted
             }
         }
 
@@ -453,31 +549,27 @@ final class RowBundles {
                 .append((item.arrow, targetIsRight ? .end : .start, targetIsRight ? to : from))
         }
         let byArrow = Dictionary(drawn.map { ($0.arrow, $0) }, uniquingKeysWith: { first, _ in first })
-        for (between, group) in runs where group.count > 1 {
+        for (_, group) in runs where group.count > 1 {
             let ordered = group.sorted { ($0.line, document.index(of: $0.arrow) ?? 0) < ($1.line, document.index(of: $1.arrow) ?? 0) }
             for (index, item) in ordered.enumerated() {
                 answers[item.arrow]?.run = ConnectionBundle.Fan(end: item.end, index: index, count: ordered.count)
             }
-            // The marks they end with at the other shape (the fans there are this shape's to say: those that end together at it from
-            // lines here), once a run, so a connection's layout reads them rather than its run's every look (UX walk 5 tables-1). The
-            // other shape's partial says the marks here.
-            guard let far = between.ends.first(where: { $0 != shape }) else { continue }
+            // The marks they end with at this shape (the fans there are its to say: every marked end at a side of its rows), once a
+            // run, so a connection's layout reads them rather than its run's every look (UX walk 5 tables-1). The other shape's
+            // partial says the marks at it.
             var marks: Set<EndMark> = [], nudges = 0
-            // Over the board this is on: a table on another board isn't in the shown one's context, and every key would read many to one
-            // there (review U13-C3).
-            let looking = state.board == editor.board ? context : context.over(document)
             for item in ordered {
                 guard let drawn = byArrow[item.arrow], let record = document[item.arrow] else { continue }
                 let look = registry.connectionLook(of: record, from: PartAddress(drawn.source, part: drawn.sourcePart),
                                                    to: PartAddress(drawn.target, part: drawn.targetPart), in: looking)
-                let end: ConnectionBundle.End = drawn.target == far ? .end : .start
+                let end: ConnectionBundle.End = drawn.target == shape ? .end : .start
                 if let mark = end == .start ? look?.start : look?.end, mark != .none, mark != .arrowhead { marks.insert(mark) }
-                if let fan = answers[item.arrow]?.fan(at: end) { nudges = max(nudges, fan.index % ConnectionBundle.RunMarks.nudgeColumns) }
+                if let fan = answers[item.arrow]?.fan(at: end) { nudges = max(nudges, fan.index % ConnectionBundle.Fan.mostPlaces) }
             }
             guard !marks.isEmpty else { continue }
             for item in ordered {
                 guard let drawn = byArrow[item.arrow] else { continue }
-                answers[item.arrow]?.runMarks[drawn.target == far ? .end : .start] = ConnectionBundle.RunMarks(marks: marks, nudges: nudges)
+                answers[item.arrow]?.runMarks[drawn.target == shape ? .end : .start] = ConnectionBundle.RunMarks(marks: marks, nudges: nudges)
             }
         }
 
@@ -488,49 +580,28 @@ final class RowBundles {
         }
         if !wholes.isEmpty, let entries = reader.entryRows(of: record), let box = record.box {
             // Which side of this shape an end at it is on (true: the right), by the one rule the connector draws by (Connections'
-            // `PartSide`): rows sided together by the boxes at rest, else facing the other end; inside a container both are in, a
-            // side with no room flipped; an end here at the shape as a whole, joined to a row of a shape whose span overlaps, comes
-            // in at the side that row leaves by.
-            func row(_ id: ShapeID, _ part: PartID?) -> CGRect? { part.flatMap { context.geometry(of: id)?.parts.frame($0)?.rect } }
-            // The container a shape with parts is in, as the connector reads it (`Connectables`: none for a shape with no parts, where
-            // a curve leaves no row). Read, so the shape holding it is `reads`: a database resized or moved works the sides out again.
-            func container(of id: ShapeID) -> CGRect? {
-                guard let geometry = context.geometry(of: id), !geometry.parts.isEmpty,
-                      let holder = document[id]?.container, let record = document[holder],
-                      registry.containingKinds.contains(record.kind), !record.isOpaque else { return nil }
-                reads.insert(holder)
-                return context.geometry(of: holder)?.bounds
-            }
-            func side(here part: PartID?, toward far: ShapeID, farPart: PartID?) -> Bool {
+            // `PartSide`), read for every end from the shapes' boxes (`drawnSides`): rows sided together by the boxes at rest, else
+            // facing the other end; inside a container both are in, a side with no room flipped; an end here at the shape as a
+            // whole, joined to a row of a shape whose span overlaps, comes in at the side that row leaves by.
+            func side(of item: Drawn, end: ConnectionBundle.End) -> Bool {
+                let (far, farEnd) = end == .start ? (item.target, ConnectionBundle.End.end) : (item.source, .start)
                 reads.insert(far)
+                let sides = drawnSides(item)
+                if let mine = end == .start ? sides.start : sides.end { return mine != .left }
                 guard let other = document[far]?.box else { return true }
-                let shared = container(of: shape).flatMap { mine in container(of: far).flatMap { $0 == mine ? mine : nil } }
-                let hereRow = row(shape, part), farRow = row(far, farPart)
-                // Aimed at the far end as the connector aims: a row's middle, else the middle of the shape it is bound to as a whole
-                // (its handle, on its bounds as laid out now).
-                let farX = farRow?.midX ?? context.geometry(of: far)?.bounds.midX ?? other.midX
-                if let hereRow {
-                    let drawn = PartSide.drawn(start: (hereRow, box, hereRow.midX), end: (farRow, other, farX), container: shared)
-                    return drawn.start != .left
-                }
-                let farSide = farRow.flatMap { PartSide.drawn(start: ($0, other, $0.midX), end: (nil, box, box.midX), container: shared).start }
+                let farSide = farEnd == .start ? sides.start : sides.end
                 if let entered = PartSide.entered(box, joinedTo: other, leavingBy: farSide) { return entered == .right }
                 return other.midX >= box.midX
             }
             var taken: [Bool: Set<Int>] = [:]
             for item in drawn {
-                if item.source == shape, item.sourcePart != nil, let line = item.start.line {
-                    taken[side(here: item.sourcePart, toward: item.target, farPart: item.targetPart), default: []].insert(line)
-                }
-                if item.target == shape, item.targetPart != nil, let line = item.end.line {
-                    taken[side(here: item.targetPart, toward: item.source, farPart: item.sourcePart), default: []].insert(line)
-                }
+                if item.source == shape, item.sourcePart != nil, let line = item.start.line { taken[side(of: item, end: .start), default: []].insert(line) }
+                if item.target == shape, item.targetPart != nil, let line = item.end.line { taken[side(of: item, end: .end), default: []].insert(line) }
             }
             for item in wholes {
                 let far = item.source == shape ? item.target : item.source
                 // Joined to a row of the other shape: sided with it, as Arrows comes in (`ArrowGeometry`).
-                let farPart = item.source == shape ? item.targetPart : item.sourcePart
-                guard let lines = taken[side(here: nil, toward: far, farPart: farPart)], !lines.isEmpty else { continue }
+                guard let lines = taken[side(of: item, end: item.source == shape ? .start : .end)], !lines.isEmpty else { continue }
                 reads.insert(far)
                 let below = (document[far]?.box?.midY ?? .infinity) > box.midY
                 guard let row = RowBundles.clear(entries, taken: lines, fromTheEnd: below) else { continue }

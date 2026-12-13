@@ -432,7 +432,7 @@ private func crossingCount(_ a: CubicChain, _ b: CubicChain) -> Int {
         let id = plain.h.add(Arrow(start: plain.end(plain.left, 0), end: plain.end(plain.left, 1)))
         expectEqual(try curve(plain.geometry(id)).control1.x, 324)
     },
-    test("an end with a mark reaches far enough that its mark lies level even with the other end far across, so two keys at one row end lay their bars on each other") {
+    test("an end with a mark reaches far enough that its mark lies level even with the other end far across") {
         // Two keys from S's rows, 330 below L and draw's normal gap (80) past it, end at L's row 1 (both at its right side, (300, 140)).
         let b = try LevelBoard(looks: true)
         let rows = ["a_id", "b_id"].map { RosterRow(name: $0) }

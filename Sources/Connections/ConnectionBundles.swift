@@ -7,7 +7,8 @@ import Canvas
 // members, drawn, hit and spoken by it. Connections with the same two drawn ends on different channels (a writes and a reads
 // from one row to one table) bow apart, each its own line and pill (a slot of several). Connections that end where others from
 // their shape end (six rows into one table, two keys into one row) are fanned: each comes in at an angle of its own and its pill
-// slides toward its other end. A line to a shape written as lines as a whole comes in at a row clear of the rows other lines end
+// slides toward its other end. A connection between two rows of one shape is a loop out of its side and back, standing out past
+// what it goes round. A line to a shape written as lines as a whole comes in at a row clear of the rows other lines end
 // at. One provider answers, the plugin that owns what is folded (LineRows); the connector reads it as it works out a
 // connection's geometry.
 
@@ -31,16 +32,27 @@ public struct ConnectionBundle: Hashable, Sendable {
     }
 
     /// An end it shares with connections from the same shape, which come in at angles of their own: `index` of `count`, in the
-    /// order their other ends are along that shape (top to bottom).
+    /// order their other ends are along that shape (top to bottom). A marked end (a key's bars) at a row is placed among every
+    /// marked end at that side of the row, whatever shape it comes from, by the row's shape: `column` is how far out from the row
+    /// its mark stands (0 the nearest, the one whose line turns away first), `turn` the column its line turns after (its own, or
+    /// the last where several ends share a place).
     public struct Fan: Hashable, Sendable {
+        /// How many places a row's side has for marked ends, and how many columns their marks stand in: no two bars in one
+        /// column, and a 24-tall row holds no more lines with a mark each that a person can tell apart. More share a place by mark.
+        public static let mostPlaces = 3
+
         public let end: End
         public let index: Int
         public let count: Int
+        public let column: Int
+        public let turn: Int
 
-        public init(end: End, index: Int, count: Int) {
+        public init(end: End, index: Int, count: Int, column: Int = 0, turn: Int? = nil) {
             self.end = end
             self.index = index
             self.count = count
+            self.column = column
+            self.turn = turn ?? column
         }
 
         /// Where it is among the fan, from -1 (the first) to 1 (the last); 0 for the middle, or a fan of one.
@@ -52,12 +64,13 @@ public struct ConnectionBundle: Hashable, Sendable {
     /// by its slot, its pill on a line of its own. One slot for a connection that shares its ends with none.
     public var slot: Int
     public var slots: Int
-    /// The ends it shares with others from one shape, fanned.
+    /// The ends it shares with others from one shape, fanned; a marked end at a row is placed among all those at its side (`Fan`).
     public var fans: [Fan]
     /// For an end bound to a shape written as lines as a whole: the row it comes in at, clear of the rows other lines end at
     /// (nil: the kind's own entry).
     public var entries: [End: PartID]
-    /// An end at a row it shares with connections that go on to other places (one row's writes and reads, to two tables):
+    /// An unmarked end at one side of a row it shares with connections that go on to other places, or come back to the row's shape
+    /// (one row's writes and reads, to two tables):
     /// `index` of `count`, in the order their other ends are, top to bottom; the order their lines leave the row in, and what
     /// keeps their pills apart, each in the row's own band.
     public var parting: Fan?
@@ -70,6 +83,23 @@ public struct ConnectionBundle: Hashable, Sendable {
     /// in across a gap too narrow for lines to run side by side (Arrows' narrow gap): each at a place of its own, keys that keep their
     /// order never crossing. Nil for one alone between its shapes.
     public var run: Fan?
+    /// A connection between two rows of one shape, drawn as a loop out of its side and back (nil for any other).
+    public var loop: Loop?
+    /// A connection between two rows of one shape: what it goes round, and where it comes in at its end's row.
+    public struct Loop: Hashable, Sendable {
+        /// The connections it goes round, the shorter loops inside it and the others with an end at rows from its first to its last
+        /// on its side: it stands out past each, so none touches it.
+        public var around: [ShapeID]
+        /// Where it comes in among the unmarked ends at its end's row, as `parting` is where it leaves (a bundle keeps one `parting`,
+        /// and both its ends are at rows of one shape). Nil where no other unmarked end is there.
+        public var arriving: Fan?
+
+        public init(around: [ShapeID] = [], arriving: Fan? = nil) {
+            self.around = around
+            self.arriving = arriving
+        }
+    }
+
     /// The marks that run's connections are drawn with at each of its two shapes, by its own end at that shape: what the turns across a
     /// narrow gap keep clear of (UX walk 5 tables-1: a line turned inside another key's circle). Empty with no `run`.
     public var runMarks: [End: RunMarks]
@@ -79,10 +109,6 @@ public struct ConnectionBundle: Hashable, Sendable {
     public struct RunMarks: Hashable, Sendable {
         public var marks: Set<EndMark>
         public var nudges: Int
-        /// A fan's marks stand in this many columns, by their place among the fan modulo it: three, so no two bars within a bar's
-        /// length of each other along the row share one (a fan of three into one short row: places 0 and 2 stand 3 apart end to end).
-        public static let nudgeColumns = 3
-
         public init(marks: Set<EndMark>, nudges: Int = 0) {
             self.marks = marks
             self.nudges = nudges
@@ -90,7 +116,7 @@ public struct ConnectionBundle: Hashable, Sendable {
     }
 
     public init(role: Role = .alone, slot: Int = 0, slots: Int = 1, fans: [Fan] = [], entries: [End: PartID] = [:], parting: Fan? = nil,
-                parted: [ShapeID] = [], run: Fan? = nil, runMarks: [End: RunMarks] = [:]) {
+                parted: [ShapeID] = [], run: Fan? = nil, loop: Loop? = nil, runMarks: [End: RunMarks] = [:]) {
         self.role = role
         self.slot = slot
         self.slots = slots
@@ -99,11 +125,12 @@ public struct ConnectionBundle: Hashable, Sendable {
         self.parting = parting
         self.parted = parted
         self.run = run
+        self.loop = loop
         self.runMarks = runMarks
     }
 
     /// Says nothing: drawn as ever.
-    public var isPlain: Bool { role == .alone && slots <= 1 && fans.isEmpty && entries.isEmpty && parting == nil && run == nil }
+    public var isPlain: Bool { role == .alone && slots <= 1 && fans.isEmpty && entries.isEmpty && parting == nil && run == nil && loop == nil }
 
     /// Drawn by another, its lead.
     public var lead: ShapeID? { if case .member(let lead) = role { lead } else { nil } }

@@ -2749,7 +2749,8 @@ the core's `ShapeGeometry.isHidden` (not drawn, hit or spoken); a press on it se
 `SelectionUnits`). The same answer bows apart connections with the same two ends, fans those that end together from
 one shape's rows (their pills slid to their starts, a lone one on a straight stub of its line so it stays in its row's
 band), parts those that leave one row for different places (each line leaving the row on its own, in the row's inner
-band, their pills stacked out from it in the row's band, each on a straight stub of its own line), hands the connections
+band, their pills stacked out from it in the row's band, each on a straight stub of its own line), draws one between two rows of one shape as a loop out of its side and back, each standing out past
+what it goes round (`loop`), hands the connections
 between the same two shapes in their order with the marks they end with at each (`run`, `runMarks`, which a narrow gap's turns keep clear of), and brings a line to a table as a whole in at a row clear of the keys at its side:
 
 ```swift
@@ -7618,12 +7619,12 @@ crow's foot, bars, a bar and a circle) and its width, is asked of `ConnectionLoo
 worked out and kept in it (`ArrowDetail`), so a frame draws what is kept; a marked end ignores its stored
 head, and Toggle Arrowhead leaves it. A marked end leaves its row on a straight stub as long as the longest mark and a
 clearance whatever its own (`ArrowStyle.levelStub`, 36), the curve starting at the stub's end, so the mark lies level
-whatever the line does after it (a C between stacked tables, a fan, rows far across), two keys at one row end lay their
-marks on each other, and keys between the same two shapes cross only where their ends' order swaps, once (in a narrow gap
+whatever the line does after it (a C between stacked tables, a fan, rows far across), and keys between the same two shapes cross only where their ends' order swaps, once (in a narrow gap
 each turns at a column of its own, past every key's marks at either side, so none runs through another's circle); the line is then a `CubicChain` (Geometry's: the stubs and the curve),
-`ArrowGeometry.levelBody`. Keys fanned into one row come in level, a bar's height and a gap apart, or where the row is too
-short each one's marks a stub further out than its neighbor's, on the side its line turns away from (in a narrow gap, every
-other one's a nudge out, so no two bars stand in one column). Where the ends face each
+`ArrowGeometry.levelBody`. Keys from any tables into one row come in level at places of their own, up to three (more share a place for each
+mark), a bar's height and a gap apart, or where the row is too short each one's marks a stub further out than its neighbor's,
+the line that turns away first the nearest (in a narrow gap, every other one's a nudge out, so no two bars stand in one
+column). Where the ends face each
 other neither reach passes the way between them, so the curve never swings back behind where it starts. A key passing under
 a card it isn't bound to is drawn faint across the whole of it, edge to edge, in a gray that reads on light and dark cards (`ArrowUnderCardsOverlay`, quieter through the words of a row; far out, below 15%, a key whose ends face each other is one straight line, and a C stays its curve), and lit, its light goes under the cards with it
 (the core strokes a tinted outline of a shape painted below its anchor where it is painted). Which side of its row an end
