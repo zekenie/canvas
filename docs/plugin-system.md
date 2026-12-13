@@ -13255,8 +13255,14 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   to ask the user, since making a shape public is theirs to say and a script never does it to get an
   edge across); `via: none` (`EdgeStatement.isStraight`) says the edge is drawn straight, which one
   between two boards can't be (`several_boards`). Otherwise **`Drawing.goesThroughStandIn(from:to:)` decides, the one function that
-  does**, and the place to grow: today an edge goes through a stand-in when its ends are on different
-  boards, and nothing else decides (a rule about distance or kinds would go there, and nowhere else).
+  does**, and the place to grow: an edge goes through a stand-in when its ends are on different
+  boards, or stand more than `PlacingStyle.connectable` (1,000) apart on one, box to box, and nothing
+  else decides (a rule about kinds would go there, and nowhere else). How far is known only once the
+  run's shapes are placed, so `routeUnconnectable` asks it again then, of the edges on one board that
+  say no `via:` and aren't drawn yet, before `landPills`: no shape of the run moves for a stand-in
+  added there. Such an edge goes through a stand-in for its end, the start's others to that end with
+  it (`hostStandIn`); one whose end nothing can stand for is drawn straight, and nothing is said of
+  it. A program's run (`put`, `canvas apply`) says itself what goes through what, and is never asked.
   It goes through the first of `makers` that admits the end stood for (`standInKind(for:)`), and only
   the edge's row says so (`via`), as where `via:` asked: a warning for each edge between boards would
   bury the warnings that need reading in a run of many. Where no kind admits it, the edge is `several_boards`, with a hint that only such a shape can be stood for and to
@@ -13270,8 +13276,8 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   with none, it makes one, as without. `share: "A"` takes the one A's own arrow goes into, A (a shape
   of the script or the board) being in that container, from A's edges above it in the script and then
   the board's (`existing(… sharing: .host(A) …)`), and never makes one: A with none is `invalid_value`, naming A and the end, and so is A in another
-  container (A may be the edge's own near end: another arrow of it into the pill). On an edge that goes through none (both ends on the board, no
-  `via:`) it is `invalid_value` too, unless the edge is drawn through a stand-in already. The row of
+  container (A may be the edge's own near end: another arrow of it into the pill). On an edge between shapes on the board with no
+  `via:` it is `invalid_value` too, unless the edge is drawn through a stand-in already. The row of
   an edge that reused one says `shared: true` and `sharedWith` (the title named); an edge drawn
   already says `unchanged` with the same flags, `shared` then meaning that an arrow from another
   shape runs to the same stand-in (`Connected.shared`, `sharing(of:match:among:)`). Nothing else

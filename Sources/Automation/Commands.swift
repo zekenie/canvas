@@ -32,9 +32,9 @@ public struct AutomationPlugin: ListedPlugin {
                 of the file (the one the window shows first), and in "X" puts a shape on the board X holds (a \
                 subboard's), or in X, where X holds shapes on its own board (a frame's): a run draws on the board \
                 what it names is on, else the one the window shows, without \
-                moving the window (the result's on says which). An edge to a shape on another board goes into a \
-                reference to it, put beside the shape on this board, unless the shape is private (via: reference asks \
-                for one on a single board too). The language is taught \
+                moving the window (the result's on says which). An edge to a shape on another board, or over \
+                1,000 away, goes into a reference to it, put beside the shape on this board, unless the shape is \
+                private (via: reference asks for one, via: none for the line). The language is taught \
                 by the repository's canvas skill (.claude/skills/canvas); `\(canvas) kinds` lists what can be drawn, \
                 and with what.
                 """,

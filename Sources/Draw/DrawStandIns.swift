@@ -71,6 +71,8 @@ struct MadeStandIn {
 struct EdgeEnd {
     let record: AnyShapeRecord
     let board: BoardID
+    /// Where it is, once the run's shapes are placed; nil before.
+    var rect: CGRect?
 }
 
 /// A connection on the board that is an edge as written: how the arrow reaches the ends.
@@ -170,13 +172,63 @@ extension Drawing {
     // MARK: The decision
 
     /// Whether an edge goes through a stand-in when its statement doesn't say (`via:`): the one place
-    /// that decides, and the place to grow. Today an edge whose ends are on different boards does,
+    /// that decides, and the place to grow. An edge whose ends are on different boards does,
     /// since an arrow can't leave its board: it's drawn into (or out of) a stand-in for the end that's
-    /// off the board the run draws on, beside the end that's on it. Whatever else makes two shapes not
-    /// really connectable (how far apart they are, their kinds) is for this function to say, and
-    /// nothing else decides.
+    /// off the board the run draws on, beside the end that's on it. So does one whose ends stand too far
+    /// apart on one board, into a stand-in for its end: asked again once they are placed (`routeUnconnectable`).
+    /// Whatever else makes two shapes not really connectable is for this function to say, and nothing else decides.
     static func goesThroughStandIn(from: EdgeEnd, to: EdgeEnd) -> Bool {
-        from.board != to.board
+        if from.board != to.board { return true }
+        guard let from = from.rect, let to = to.rect else { return false }
+        return Self.gap(from, to) > PlacingStyle.connectable
+    }
+
+    /// How far apart two boxes stand: 0 where they meet.
+    static func gap(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        hypot(max(a.minX - b.maxX, b.minX - a.maxX, 0), max(a.minY - b.maxY, b.minY - a.maxY, 0))
+    }
+
+    /// Sends the run's edges on one board whose statements don't say through stand-ins, where their ends came out not really
+    /// connectable. Once its shapes are placed, so none of them moves for a stand-in; a program's run says itself what goes
+    /// through what. What nothing can stand for is drawn straight, and so is an edge no stand-in takes as it's written.
+    mutating func routeUnconnectable() throws(DrawError) {
+        guard !measuring, !options.program, edges.contains(where: { $0.standIn == nil && $0.edge.via == nil }), let standIns, !standIns.makers.isEmpty else { return }
+        let places = Dictionary(items.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let carried = carriedShapes()
+        /// An end where the run leaves it: nil for one elsewhere, one a frame the run moves takes along, and a stand-in.
+        func end(_ id: ShapeID) -> EdgeEnd? {
+            guard carried[id] == nil, let record = places[id].map({ items[$0].record }) ?? target.document[id], !standIns.kinds.contains(record.kind),
+                  let rect = box(of: id), rect.isFinite, !rect.isNull else { return nil }
+            return EdgeEnd(record: record, board: target.board, rect: rect)
+        }
+        var routed: [Int] = []
+        for index in edges.indices {
+            let edge = edges[index]
+            guard edge.standIn == nil, edge.edge.via == nil, let from = end(edge.from), let to = end(edge.to), Self.goesThroughStandIn(from: from, to: to),
+                  let standIn = try routeEdge(edge.edge, edge.statement, written: "\(Keyword.edge.rawValue) \(edge.edge.written)",
+                                              from: .here(edge.from, item: places[edge.from]), to: .here(edge.to, item: places[edge.to]),
+                                              fromName: edge.fromName, toName: edge.toName, via: nil, identity: edge.identity, apart: edge.apart,
+                                              parts: (edge.fromPart, edge.toPart), far: true) else { continue }
+            edges[index].standIn = standIn
+            edgesThrough[standIn.id, default: []].append(index)
+            routed.append(index)
+        }
+        guard !routed.isEmpty else { return }
+        _ = provisionalConnections()
+        let refused = routed.filter { edges[$0].provisional == nil }
+        guard !refused.isEmpty else { return }
+        for index in refused { straighten(index) }
+        _ = provisionalConnections()
+    }
+
+    /// Draws an edge the run sent through a stand-in straight after all, the stand-in gone with the last such edge.
+    private mutating func straighten(_ index: Int) {
+        guard let id = edges[index].standIn?.id else { return }
+        edges[index].standIn = nil
+        edgesThrough[id]?.removeAll { $0 == index }
+        guard edgesThrough[id]?.isEmpty == true else { return }
+        items.removeAll { $0.record.id == id }
+        madeStandIns.removeAll { $0.id == id }
     }
 
     /// The kind a stand-in for `target` is made as: the first, in plugin order, that can be made to
@@ -370,9 +422,11 @@ extension Drawing {
     /// `parts`: the rows the ends name. An arrow to a row on another board is bound to a pill with the row on its binding: the pill
     /// for the row's shape (a column's table), or, for a row that stands alone (an endpoint), a pill of its own; found again by its
     /// rows, so a run again draws nothing twice.
+    ///
+    /// `far`: an edge on one board that `goesThroughStandIn` sends through a stand-in for its end (`routeUnconnectable`).
     mutating func routeEdge(_ edge: EdgeStatement, _ statement: Statement, written: String, from: EdgeEndFound, to: EdgeEndFound,
                             fromName: EndName, toName: EndName, via: ShapeKind?, identity: EdgeIdentity?, apart: EdgeApart? = nil,
-                            parts: (from: PartID?, to: PartID?) = (nil, nil), implied: Bool = false) throws(DrawError) -> NewStandIn? {
+                            parts: (from: PartID?, to: PartID?) = (nil, nil), implied: Bool = false, far isFar: Bool = false) throws(DrawError) -> NewStandIn? {
         let drawnTo = "\(written) is drawn to"
         let key = EdgeKey.via.rawValue
         let stoodFor: EdgePlace
@@ -384,7 +438,7 @@ extension Drawing {
         case (.here, .away):
             stoodFor = .to
         case (.here, .here):
-            guard via != nil else {
+            guard via != nil || isFar else {
                 // Not drawn yet, and the pair's arrow but for what tells arrows apart: into the reference that arrow goes through, as
                 // with `via:`.
                 if apart != nil, !edge.isStraight, edge.share == nil, edge.placementWritten == nil,
@@ -401,14 +455,16 @@ extension Drawing {
                     guard let pill = addressedMatches(from: from.id, to: to.id, bothHeads: edge.bothHeads, among: drawn, in: target.document,
                                                       identity: identity, apart: apart, parts: parts).lazy.compactMap(\.standIn).first else {
                         let kind = standInKinds.first
+                        // Whether it would go through one isn't known until the run's shapes are placed.
+                        let why = edge.isStraight ? "this one is drawn straight" : "this one doesn't say \(key):"
                         if edge.share == nil, let placed {
                             throw DrawError(statement, .invalidValue,
-                                            "\(written): \(placed) places the \(kind ?? "stand-in") an edge goes through, and this one is drawn straight",
+                                            "\(written): \(placed) places the \(kind ?? "stand-in") an edge goes through, and \(why)",
                                             hint: (kind.map { "write \(key): \($0) to put one there, or " } ?? "") + "leave \(placed) out")
                         }
                         let share = EdgeKey.share.rawValue
                         throw DrawError(statement, .invalidValue,
-                                        "\(written): \(share): is for an edge that goes through \(kind.map(indefinite) ?? "a stand-in"), and this one is drawn straight",
+                                        "\(written): \(share): is for an edge that goes through \(kind.map(indefinite) ?? "a stand-in"), and \(why)",
                                         hint: (kind.map { "write \(key): \($0) to put one beside its start, or " } ?? "") + "leave \(share): out")
                     }
                     try placeAgain(pill, edge, said: pill.place == .from ? fromName.said : toName.said, statement)
@@ -469,6 +525,9 @@ extension Drawing {
                                 hint: (needs.map { "ask the user to make \(standName.said) \($0), or " } ?? "") + "leave \(key): out")
             }
             kind = via
+        } else if isFar {
+            guard let found = standInKind(for: standEnd.record) else { return nil }
+            kind = found
         } else {
             guard !edge.isStraight else {
                 throw severalBoards(said: standName.said, on: standEnd.board, statement, for: drawnTo,
@@ -505,8 +564,10 @@ extension Drawing {
         // An edge that says which of the pair's arrows it is (`is:`) and isn't drawn yet is one more
         // arrow between the same two shapes: it goes into the stand-in the near end's other arrows do
         // for this end, never another beside it (two relationships of Ann's with Acme are two arrows
-        // into Ann's one pill for Acme). A statement that writes no identity key reaches none of this.
-        if identity != nil, let found = hostStandIn(nearID, for: standEnd.record, row: row?.id, kind: kind) {
+        // into Ann's one pill for Acme). A statement that writes no identity key reaches none of this, but
+        // one that goes through a stand-in for how far its end is: five endpoints that read one far table
+        // are five arrows into one, where that one is still beside the shape.
+        if identity != nil || isFar, let found = hostStandIn(nearID, for: standEnd.record, row: row?.id, kind: kind), !isFar || stands(found, beside: nearID) {
             return NewStandIn(id: found, place: stoodFor, kind: kind, shared: true)
         }
 
@@ -533,7 +594,7 @@ extension Drawing {
         let made = try addStandIn(kind, for: standEnd.record, row: row?.id, called: label, said: standName.said, beside: nearID, item: nearItem,
                                   from: nearPlace == .from ? parts.from : parts.to, level: standPart != nil && row == nil,
                                   title: nearName.plain, nearIs: nearPlace, side: nearPlace == .from ? edge.fromSide : edge.toSide,
-                                  placed: (edge.clauses, edge.container), seatedIn: container, statement)
+                                  placed: (edge.clauses, edge.container), seatedIn: container, far: isFar, statement)
         madeStandIns.append(MadeStandIn(id: made.id, stoodFor: standEnd.record.id, container: made.holder ?? container, kind: kind, row: row?.id))
         return NewStandIn(id: made.id, place: stoodFor, kind: kind)
     }
@@ -583,6 +644,17 @@ extension Drawing {
         let made = madeStandIns.first { $0.id == pill }
         let itsRow = made.map(\.row) ?? target.document[pill].flatMap { standIns?.forwarding(of: $0)?.part }
         return standingFor(pill) == end && itsRow == row && (made?.kind ?? target.document[pill]?.kind) == kind
+    }
+
+    /// Where the run leaves a shape: the box it places it at, or the one it has.
+    func box(of id: ShapeID) -> CGRect? {
+        items.first { $0.record.id == id }?.placed ?? target.shapes.geometry(of: id)?.bounds
+    }
+
+    /// Whether a stand-in, one the run places or one the board has, stands where an arrow may run straight to it from `near`.
+    private func stands(_ pill: ShapeID, beside near: ShapeID) -> Bool {
+        guard let there = box(of: pill), let from = box(of: near) else { return true }
+        return Self.gap(there, from) <= PlacingStyle.connectable
     }
 
     /// The stand-in of `kind` for `end` that an arrow of `host` already runs into: of the run's own
@@ -697,7 +769,7 @@ extension Drawing {
     private mutating func addStandIn(_ kind: ShapeKind, for target: AnyShapeRecord, row: PartID? = nil, called label: String, said: String,
                                      beside near: ShapeID, item: Int?, from nearRow: PartID? = nil, level: Bool = false, title nearTitle: String,
                                      nearIs place: EdgePlace, side: EdgeSide?,
-                                     placed: (clauses: [Clause], container: ShapeName?), seatedIn container: ShapeID?,
+                                     placed: (clauses: [Clause], container: ShapeName?), seatedIn container: ShapeID?, far isFar: Bool = false,
                                      _ statement: Statement) throws(DrawError) -> (id: ShapeID, holder: ShapeID?) {
         guard let route, var record = row.map({ route.standIns.make(kind, standingFor: target.id, row: $0, label: label) })
                 ?? route.standIns.make(kind, standingFor: target.id, label: label), record.box != nil else {
@@ -757,8 +829,11 @@ extension Drawing {
         standIn.targets = targets
         standIn.standsFor = said
         standIn.implied = true
-        // Naming no side: with the others beside the shape, once the run's shapes are placed (`landPills()`).
-        if side == nil { standIn.joined = ShapeItem.Joined(near: item.map { items[$0].record.id } ?? near, row: nearRow, level: level, far: target.id, isStart: place == .from) }
+        // Naming no side, or once the run's shapes are placed: with the others beside the shape (`landPills()`).
+        if side == nil || isFar {
+            standIn.joined = ShapeItem.Joined(near: item.map { items[$0].record.id } ?? near, row: nearRow, level: level, far: target.id, isStart: place == .from,
+                                              side: side == nil ? nil : spot.direction, isAsked: !isFar)
+        }
         items.append(standIn)
         return (record.id, nil)
     }

@@ -304,4 +304,55 @@ private let peopleEdges = #"""
         expectEqual(heights.count, 2)
         expect(heights.allSatisfy { $0 < 30 }, "one line each: \(heights)")
     },
+    test("three endpoints of an API that use one table 1,300 away: one reference, level with their middle, on the table's side, and nothing said but by the rows; nothing moves drawn again") {
+        let editor = emptyEditor(), edges = ["GET /a", "POST /a", "DELETE /a"].map { #"edge "API"."\#($0)" -> "jobs" channel: reads"# }.joined(separator: "\n")
+        _ = try drawnInProcess(##"""
+            api "API" endpoints: "GET /a\nPOST /a\nDELETE /a"
+            table "jobs" right of "API" (gap: 1300) columns: "id uuid pk"
+            """##, on: editor)
+        let result = try drawnInProcess(edges, on: editor)
+        expectEqual(warnings(result), [])
+        expectEqual(result["changes"]?.arrayValue?.filter { $0["did"] == "connected" }.map { $0["via"] }, ["reference", "reference", "reference"])
+        let only = pills(editor)
+        expectEqual(only.count, 1)
+        let api = try require(editor.document.shapes.first { $0.kind == "api" }?.id), geometry = try require(editor.shapeContext.geometry(of: api))
+        let rect = try require(only.first?.rect)
+        expect(rect.minX > geometry.bounds.maxX && rect.minX < geometry.bounds.maxX + 500, "\(rect) beside \(geometry.bounds)")
+        expect(abs(rect.midY - geometry.bounds.midY) < 60, "\(rect) beside \(geometry.bounds)")
+        let before = editor.file
+        expectEqual(try drawnInProcess(edges, on: editor)["changes"]?.arrayValue?.map { $0["did"] }, ["unchanged", "unchanged", "unchanged"])
+        expectEqual(editor.file, before)
+    },
+    test("a key to a table 1,300 away, written as an edge or a column, goes into a reference level with its row, the far column kept") {
+        for written in [##"""
+            table "jobs" columns: "id uuid pk"
+            table "runs" right of "jobs" (gap: 1300) columns: "id uuid pk\njob_id uuid → jobs.id"
+            """##, ##"""
+            table "jobs" columns: "id uuid pk"
+            table "runs" right of "jobs" (gap: 1300) columns: "id uuid pk\njob_id uuid"
+            edge "runs".job_id -> "jobs".id channel: foreign-key
+            """##] {
+            let editor = emptyEditor()
+            let result = try drawnInProcess(written, on: editor)
+            expectEqual(warnings(result), [], written)
+            let rect = try require(pills(editor).first?.rect), runs = try require(editor.document.shapes.last { $0.kind == "table" }?.id)
+            let geometry = try require(editor.shapeContext.geometry(of: runs))
+            expect(rect.maxX < geometry.bounds.minX && rect.maxX > geometry.bounds.minX - 500, "left, where jobs is: \(rect) beside \(geometry.bounds)")
+            let row = try require(editor.registry.parts(of: try require(editor.document[runs]))?.first { $0.name == "job_id" }?.id)
+            expect(abs(rect.midY - (try require(geometry.parts.frame(row)?.rect)).midY) < 2, "level with its row: \(rect)")
+            let rows = try drawnInProcess(#"edge "runs".job_id -> "jobs".id channel: foreign-key"#, on: editor)["changes"]?.arrayValue
+            expectEqual(rows?.map { $0["did"] }, ["unchanged"], written)
+            expectEqual(rows?.first?["toRow"], "id", written)
+        }
+    },
+    test("a frame with no room for a reference the run adds has it outside, unsaid") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(#"""
+            table "repositories" columns: "id uuid pk"
+            frame "People" right of "repositories" (gap: 1200) size: 540x260
+            api "People API" in "People" endpoints: "POST /repositories"
+            """#, on: editor)
+        expectEqual(warnings(try drawnInProcess(#"edge "People API"."POST /repositories" -> "repositories" channel: writes"#, on: editor)), [])
+        expectEqual(pills(editor).count, 1)
+    },
 ])

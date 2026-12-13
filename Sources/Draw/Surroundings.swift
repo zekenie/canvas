@@ -106,6 +106,9 @@ public enum PlacingStyle {
     /// How far from the shape it's joined to a pill an arrow reaches from a row lands (`landing(of:joinedFrom:of:)`): room for the
     /// arrow's own pill (`calls`) on the line between them, and its head.
     public static let pillReach: CGFloat = 120
+    /// The farthest apart two shapes of one board stand with an arrow straight between them: past it, the arrow is a line across the
+    /// board, and an edge goes through a stand-in (`Drawing.goesThroughStandIn`).
+    public static let connectable: CGFloat = 1000
     /// How many reaches out a pill is tried at, on each side, before it's landed as draw lands one.
     public static let pillSteps = 3
     /// How far out from a row's end the mark at a line's end there reaches, with the room the line needs to turn after it (the

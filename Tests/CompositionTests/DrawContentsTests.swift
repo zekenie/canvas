@@ -57,7 +57,7 @@ final class DrawingWindow {
                 sticky-note "New" below "Last" text: "the newest"
                 edge "First" -> "Last"
                 edge "Last" -> "New"
-                edge "Note 12" -> "New"
+                edge "Note 12" -> "New" via: none
                 """)
             expectEqual(result["changes"]?.arrayValue?.map { $0["did"] }, ["created", "connected", "connected", "connected"])
             w.window.spin { w.rows >= 27 }

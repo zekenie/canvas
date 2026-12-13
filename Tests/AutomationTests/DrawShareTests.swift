@@ -153,7 +153,7 @@ extension CanvasEditor {
         let editor = try Harbor().editor()
         let straight = try refused(#"edge "Hub" -> "Dock" share: true"#, on: editor)
         expectEqual(straight.reason, "invalid_value")
-        expectEqual(straight.message, #"edge "Hub" -> "Dock": share: is for an edge that goes through a relay, and this one is drawn straight"#)
+        expectEqual(straight.message, #"edge "Hub" -> "Dock": share: is for an edge that goes through a relay, and this one doesn't say via:"#)
         expectEqual(straight.hint, "write via: relay to put one beside its start, or leave share: out")
         let via = try drawn("""
             edge "Hub" -> "Dock" via: relay
@@ -462,7 +462,7 @@ extension CanvasEditor {
         let editor = try Harbor().editor()
         let straight = try refused(#"edge "Hub" -> "Dock" right of "Gate""#, on: editor)
         expectEqual(straight.reason, "invalid_value")
-        expectEqual(straight.message, #"edge "Hub" -> "Dock": right of "Gate" places the relay an edge goes through, and this one is drawn straight"#)
+        expectEqual(straight.message, #"edge "Hub" -> "Dock": right of "Gate" places the relay an edge goes through, and this one doesn't say via:"#)
         expectEqual(straight.hint, #"write via: relay to put one there, or leave right of "Gate" out"#)
         expectEqual(editor.relays().count, 0)
         expect(!editor.canUndo)

@@ -199,6 +199,7 @@ extension Drawing {
             items[index].zones = solution.zones[box].compactMap { document.shapes.indices.contains($0.id) ? document.shapes[$0.id].id : nil }
         }
         try refuseCarriedTargets()
+        try routeUnconnectable()
         landPills()
         /// What a box was pushed past, as a row names it and as a message does.
         func pushed(_ ref: LayoutProblem.Ref) -> (plain: String, quoted: String) {
@@ -331,16 +332,22 @@ extension Drawing {
         }
     }
 
-    /// Refuses a placement against a shape that a container this script moves takes along (a frame's
-    /// contents), and a shape in one (`in`): the layout has it where it was, and it won't be there.
-    private func refuseCarriedTargets() throws(DrawError) {
+    /// The shapes a container this script moves takes along, each with that container.
+    func carriedShapes() -> [ShapeID: AnyShapeRecord] {
         let kinds = registry.containingKinds, document = target.document
-        guard !kinds.isEmpty else { return }
         var carriedBy: [ShapeID: AnyShapeRecord] = [:]
+        guard !kinds.isEmpty else { return carriedBy }
         for item in items where item.free != nil {
             guard let existing = item.existing, registry.isContainer(existing), let from = existing.box?.origin, let to = item.placed?.origin, from != to else { continue }
             for id in document.descendants(of: existing.id, containingKinds: kinds) where carriedBy[id] == nil { carriedBy[id] = existing }
         }
+        return carriedBy
+    }
+
+    /// Refuses a placement against a shape that a container this script moves takes along (a frame's
+    /// contents), and a shape in one (`in`): the layout has it where it was, and it won't be there.
+    private func refuseCarriedTargets() throws(DrawError) {
+        let carriedBy = carriedShapes()
         guard !carriedBy.isEmpty else { return }
         for item in items where item.free != nil || item.joined != nil {
             var named: [(written: String, shape: AnyShapeRecord)] = []

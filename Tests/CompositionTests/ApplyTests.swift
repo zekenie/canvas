@@ -637,4 +637,10 @@ private func noteNode(_ key: String, _ title: String, at: [Double], in container
         let fromRoot = (unseated["pills"]?.arrayValue ?? []).first { $0["for"] == "top" && $0["from"] == "card:d" }?["size"]?.arrayValue?.compactMap(\.numberValue)
         expect(fromRoot != sized, "measured from the root, the place it says is another, and so is its width: \(fromRoot ?? []) and \(sized ?? [])")
     },
+    test("a document says itself what goes through what: an edge between notes 3,000 apart is a line") {
+        let editor = emptyEditor()
+        func note(_ key: String, _ x: Double) -> JSON { ["key": .string(key), "kind": "sticky-note", "props": ["title": .string(key)], "place": ["at": [.number(x), 0]]] }
+        _ = try apply(document: document(["drawing": "Plan", "nodes": [note("a", 0), note("b", 3000)], "edges": [["from": "a", "to": "b"]]]), dryRun: false, on: nil, program: "canvas", in: editor)
+        expectEqual(editor.document.shapes.map(\.kind).sorted { $0.rawValue < $1.rawValue }, ["arrow", "sticky-note", "sticky-note"])
+    },
 ])

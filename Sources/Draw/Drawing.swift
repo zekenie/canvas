@@ -102,6 +102,10 @@ struct ShapeItem {
         let far: ShapeID
         /// Whether `near` is the edge's start.
         let isStart: Bool
+        /// The side of `near` the edge names for it.
+        let side: Direction?
+        /// Whether the edge asked for it (`via:`), or runs to another board: not one the run goes through for how far its end is.
+        let isAsked: Bool
     }
 
     /// A box a placement names, found.
@@ -236,7 +240,7 @@ struct Drawing {
     private(set) var itemsByTitle: [String: [Int]] = [:]
     /// The item of each board shape a statement restates, by id (named by its title or its id).
     var itemByID: [ShapeID: Int] = [:]
-    private(set) var edges: [EdgeItem] = []
+    var edges: [EdgeItem] = []
     /// The places in `edges` of the edges that run from one shape to another (both ways for a two-headed one), so a statement
     /// finds the earlier ones it could repeat without reading every edge before it: a script of thousands of edges was
     /// quadratic in them.
@@ -246,7 +250,7 @@ struct Drawing {
         let to: ShapeID
     }
     /// The places in `edges` of the edges that go through a stand-in, by its id: what a message names one by (`arrowsStart(at:)`).
-    private(set) var edgesThrough: [ShapeID: [Int]] = [:]
+    var edgesThrough: [ShapeID: [Int]] = [:]
     /// The group and ungroup statements, resolved, in script order (`DrawGroups.swift`).
     var groupings: [GroupItem] = []
     /// The line of the statement that named each shape a group or ungroup names: a run says a shape's group once.
@@ -516,7 +520,7 @@ struct Drawing {
     /// is not laid in (the file has it), and one that can't be made contributes nothing and says nothing:
     /// `connect` throws what it throws, where it throws it. Each is kept on its edge for `connect` to hold the
     /// arrow it draws to (debug builds).
-    private mutating func provisionalConnections() -> [AnyShapeRecord] {
+    mutating func provisionalConnections() -> [AnyShapeRecord] {
         guard let edging, let edgeKind, !edges.isEmpty else { return [] }
         // A measure matches the arrows of the board it is given; a draw, those of its board as the run starts.
         let board = measuring ? namesBeyond?.document : target.document

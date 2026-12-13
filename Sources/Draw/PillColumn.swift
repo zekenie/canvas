@@ -106,6 +106,8 @@ public struct ColumnLanding: Equatable {
     public var rects: [CGRect]
     public var above: [[ShapeID]]
     public var isInside: Bool
+    /// How much its arrows, pills and labels run over of the lines and labels given: 0 for none.
+    public var cost = 0
 }
 
 extension PlacingStyle {
@@ -141,9 +143,11 @@ extension Surroundings {
     ///
     /// `frame` is the frame `near` is in: the column goes in it where it fits (`PlacingStyle.columnInset` in), else wholly outside
     /// it; nil for none, or for one nothing can be put in. Nil where nowhere is clear.
+    ///
+    /// `under` are lines only a pill itself is kept off; `shifted`, a column of its own that far below where it is level with its rows.
     public func landing(ofColumn pills: [ColumnPill], beside near: ShapeID, bounds: CGRect, sides: [Direction] = [.right, .left], frame: CGRect? = nil,
                         mayEnter: Bool = true, standing: [(rect: CGRect, pill: ColumnPill)] = [], avoiding: [CGRect] = [], lines: [[CGPoint]] = [],
-                        labels: [CGRect] = []) -> ColumnLanding? {
+                        under: [[CGPoint]] = [], labels: [CGRect] = [], shifted: CGFloat = 0) -> ColumnLanding? {
         guard !pills.isEmpty, bounds.isFinite, !bounds.isNull, pills.allSatisfy({ $0.size.width.isFinite && $0.size.height.isFinite && $0.ideal.isFinite }) else { return nil }
         let own = obstacle(near)
         func holds(_ rect: CGRect) -> Bool { rect.contains(bounds) && rect != bounds }
@@ -157,7 +161,7 @@ extension Surroundings {
         func candidate(_ side: Direction, at x: CGFloat, joining: [(rect: CGRect, pill: ColumnPill)], inside: Bool) -> Candidate? {
             guard let middles = Self.middles(of: pills, among: joining) else { return nil }
             let rects = zip(pills, middles).map { pill, middle in
-                CGRect(x: side == .right ? x : x - pill.size.width, y: middle - pill.size.height / 2, width: pill.size.width, height: pill.size.height)
+                CGRect(x: side == .right ? x : x - pill.size.width, y: middle + shifted - pill.size.height / 2, width: pill.size.width, height: pill.size.height)
             }
             var cost = 0, theirLabels = labels
             for (pill, rect) in zip(pills, rects) {
@@ -176,7 +180,7 @@ extension Surroundings {
                 if let frame {
                     guard inside ? frame.insetBy(dx: PlacingStyle.columnInset, dy: PlacingStyle.columnInset).contains(rect) : !frame.intersects(rect) else { return nil }
                 }
-                cost += 4 * lines.filter { Self.touches($0, rect) }.count + 4 * labels.filter { $0.intersects(rect) }.count
+                cost += 4 * (lines + under).filter { Self.touches($0, rect) }.count + 4 * labels.filter { $0.intersects(rect) }.count
                 let paths = pill.arrows.map { Self.path(of: $0, from: bounds, to: rect, side) }
                 for path in paths {
                     let box = path.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }.insetBy(dx: -1, dy: -1)
@@ -208,7 +212,7 @@ extension Surroundings {
                     func facing(_ rect: CGRect) -> CGFloat { side == .right ? rect.minX : rect.maxX }
                     var x = edge + way * (max(reach, inside || frame == nil ? 0 : past(side)) + CGFloat(step - 1) * PlacingStyle.pillReach)
                     var joining: [(rect: CGRect, pill: ColumnPill)] = []
-                    if step == 1 {
+                    if step == 1, shifted == 0 {
                         // The column standing on this side, the nearest where there are several, if its reach holds the new arrows' labels.
                         let there = standing.filter { (facing($0.rect) - edge) * way > 0 }
                         if let first = there.map({ (facing($0.rect) - edge) * way }).min(), first >= reach - PlacingStyle.leastLabelRoom {
@@ -226,7 +230,7 @@ extension Surroundings {
             let above = best.rects.map { rect in
                 grid.obstacles(in: rect).filter { $0.id != own && holds($0.rect) && shapes.indices.contains($0.id) }.sorted { $0.id < $1.id }.map { shapes[$0.id].id }
             }
-            return ColumnLanding(rects: best.rects, above: above, isInside: inside)
+            return ColumnLanding(rects: best.rects, above: above, isInside: inside, cost: best.cost)
         }
         return nil
     }

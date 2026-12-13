@@ -8,6 +8,19 @@ import TestKit
 
 // Whether an edge whose statement says nothing of it goes through a stand-in, and `via: none`, which draws it straight.
 
+/// The harbor with tiles more, each `open` where it may be stood for.
+@MainActor private func harbor(_ tiles: [(label: String, x: CGFloat, y: CGFloat, open: Bool)]) throws -> (h: Harbor, editor: CanvasEditor) {
+    let h = Harbor(), editor = try h.editor()
+    editor.transact { transaction in
+        for tile in tiles {
+            var record = AnyShapeRecord(ShapeRecord(Tile(CGRect(x: tile.x, y: tile.y, width: 120, height: 80), label: tile.label)))
+            if tile.open { record.meta[Open.self] = true }
+            transaction.insert(record)
+        }
+    }
+    return (h, editor)
+}
+
 @MainActor let drawFarTests = Suite("draw: an edge whose ends are far apart goes through a stand-in", [
     test("via: none is an edge drawn straight: never through a stand-in, the edge drawn through one left as it is, and refused across boards") {
         let h = Harbor(), editor = try h.editor()
@@ -33,5 +46,62 @@ import TestKit
         for more in ["share: true", #"right of "Gate""#] {
             expectEqual(try refused(#"edge "Hub" -> "Dock" via: none \#(more)"#, on: editor).reason, "invalid_value", more)
         }
+    },
+    test("ends more than 1,000 apart, box to box, go through a relay beside the start, said by the rows alone; 1,000 apart is a line") {
+        // Hub's right edge is at 520, Gate's at 920.
+        let (h, editor) = try harbor([("Edge", 1520, 150, true), ("Far", 1921, 300, true)])
+        expectEqual(rows(try drawn(#"edge "Hub" -> "Edge""#, on: editor)), [["line": 1, "did": "connected", "kind": "link", "from": "Hub", "to": "Edge"]])
+        let result = try drawn(#"edge "Gate" -> "Far""#, on: editor, ["--dry-run"])
+        let real = try drawn(#"edge "Gate" -> "Far""#, on: editor)
+        expectEqual(withoutIDs(rows(result)), withoutIDs(rows(real)), "a dry run says the same")
+        expectEqual(rows(real).map { $0["did"] }, ["created", "connected"])
+        expectEqual(rows(real).last, ["line": 1, "did": "connected", "kind": "link", "from": "Gate", "to": "Far", "via": "relay"])
+        expectEqual(messages(real), [])
+        expectEqual(editor.linkNames(), ["Hub -> Edge", "Gate -> relay Far"])
+        let relay = try require(editor.relays().first), gate = try require(editor.file.record(h.gate)?.box)
+        expect(relay.frame.minX > gate.maxX && relay.frame.maxX < gate.maxX + 300, "on the side Far is, beside Gate: \(relay.frame)")
+
+        // The same edge, whatever the script says of it; and one drawn straight stays, however far its end goes after.
+        expectEqual(rows(try drawn(#"edge "Gate" -> "Far""#, on: editor)), [["line": 1, "did": "unchanged", "kind": "link", "from": "Gate", "to": "Far", "via": "relay"]])
+        editor.transact { transaction in
+            for shape in editor.document.shapes where shape.typed(as: Tile.self)?.props.label == "Edge" { transaction.update(shape.id) { $0.box?.origin.x = 5000 } }
+        }
+        expectEqual(rows(try drawn(#"edge "Hub" -> "Edge""#, on: editor)), [["line": 1, "did": "unchanged", "kind": "link", "from": "Hub", "to": "Edge"]])
+        expectEqual(editor.relays().count, 1)
+    },
+    test("via: none is straight however far, and so, with nothing said, is an edge whose end nothing can stand for") {
+        let (_, editor) = try harbor([("Far", 5520, 150, true), ("Shy", 5520, 400, false)])
+        expectEqual(messages(try drawn("edge \"Hub\" -> \"Far\" via: none\nedge \"Hub\" -> \"Shy\"", on: editor)), [])
+        expectEqual(editor.linkNames(), ["Hub -> Far", "Hub -> Shy"])
+        // What reads only where the edge is far says so of the statement, not of the line.
+        expectEqual(try refused(#"edge "Gate" -> "Far" share: true"#, on: editor).message,
+                    #"edge "Gate" -> "Far": share: is for an edge that goes through a relay, and this one doesn't say via:"#)
+    },
+    test("shapes a run makes land where they do without the edge between them, and the relay is beside the start") {
+        let script = "tile \"A\" below \"Gate\"\ntile \"B\" right of \"Dock\" (gap: 2000)\n"
+        @MainActor func boxes(_ editor: CanvasEditor) -> [String: CGRect] {
+            Dictionary(editor.document.shapes.compactMap { $0.typed(as: Tile.self).map { ($0.props.label, $0.frame) } }, uniquingKeysWith: { first, _ in first })
+        }
+        let bare = try harbor([]).editor, joined = try harbor([]).editor
+        _ = try drawn(script, on: bare)
+        _ = try drawn(script + #"edge "B" -> "Dock""#, on: joined)
+        expectEqual(boxes(bare), boxes(joined))
+        let relay = try require(joined.relays().first), b = try require(boxes(joined)["B"])
+        expect(relay.frame.maxX < b.minX && relay.frame.minX > b.minX - 1000, "left of B, where Dock is: \(relay.frame)")
+    },
+    test("on the other side of the start when the side the far end is on is taken; an edge that names a side has it there") {
+        let (h, editor) = try harbor([("Far", 3000, 150, true), ("Wall", 560, 100, false), ("Wall 2", 700, 100, false), ("Wall 3", 560, 200, false), ("Wall 4", 700, 200, false)])
+        _ = try drawn(#"edge "Hub" -> "Far""#, on: editor)
+        let hub = try require(editor.file.record(h.hub)?.box)
+        expect(try require(editor.relays().first).frame.maxX < hub.minX, "left of Hub")
+        let (g, other) = try harbor([("Far", 3000, 150, true)])
+        _ = try drawn(#"edge "Hub" -> "Far" from: bottom"#, on: other)
+        expect(try require(other.relays().first).frame.minY > (try require(other.file.record(g.hub)?.box)).maxY, "below Hub")
+    },
+    test("two arrows of one shape to one far end go into one relay, in a later run too; another shape's has its own") {
+        let (_, editor) = try harbor([("Far", 3000, 150, true), ("Low", 400, 900, false)])
+        _ = try drawn("edge \"Hub\" -> \"Far\"\nedge \"Low\" -> \"Far\"", on: editor)
+        _ = try drawn(#"edge "Far" -> "Hub""#, on: editor)
+        expectEqual(editor.relays().count, 2, "\(editor.linkNames())")
     },
 ])
