@@ -283,6 +283,8 @@ public struct ConnectorContribution {
     let begin: @MainActor (Connection, CanvasEditor) -> (any Session)?
     /// The parts (rows) a connection's start and end are bound to, nil each for a whole shape.
     var parts: (@MainActor (AnyShapeRecord) -> (from: PartID?, to: PartID?))? = nil
+    /// Where a connection's line runs, as points along it.
+    var line: (@MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint])? = nil
     /// The family of edges its connections are (Topology's): each channel's edge type is under it.
     let edgeType: EdgeTypeID
 }
@@ -379,10 +381,11 @@ extension PluginRegistrar {
                                                               make: (@MainActor (ConnectionRequest, AnyShapeRecord?, ShapeContext) -> AnyShapeRecord?)? = nil,
                                                               ends: (@MainActor (AnyShapeRecord) -> (from: ShapeID, to: ShapeID)?)? = nil,
                                                               parts: (@MainActor (AnyShapeRecord) -> (from: PartID?, to: PartID?))? = nil,
+                                                              line: (@MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint])? = nil,
                                                               begin: @escaping @MainActor (Connection, CanvasEditor) -> (any Session)?) {
         optIn(K.self, to: ChannelProperty.self)
         edgeType(F.self)
-        contribute(ConnectorContribution(kind: K.kind, canConnect: canConnect, make: make, ends: ends, begin: begin, parts: parts, edgeType: F.id),
+        contribute(ConnectorContribution(kind: K.kind, canConnect: canConnect, make: make, ends: ends, begin: begin, parts: parts, line: line, edgeType: F.id),
                    to: Connectors.self, for: .kind(K.kind))
         guard let ends else { return }
         let familyID = F.id

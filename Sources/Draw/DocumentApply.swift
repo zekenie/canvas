@@ -367,6 +367,7 @@ struct DocumentRun {
         var options = DrawOptions(reserved: made, places: places, keys: ids, board: board, program: true)
         options.makesRoom = false
         options.starting = starting
+        options.saysLines = false
         return try Draw.draw(script: lines.joined(separator: "\n"), dryRun: dryRun, reveal: false, program: program, options: options, in: copy)
     }
 

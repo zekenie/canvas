@@ -68,7 +68,8 @@ extension Caption: ShapeProperty {
 
 /// Makes edges as links: a tile may carry warm from its left and warm or cool from its right, a
 /// card cool from its bottom. A link can't be icy, or join a shape to itself.
-@MainActor func edgesPlugin(_ log: EdgeLog = EdgeLog()) -> Contributor {
+/// A link says its line, as its outline, when `lines` (what a run asks to say which shapes a line runs over).
+@MainActor func edgesPlugin(_ log: EdgeLog = EdgeLog(), lines: Bool = false) -> Contributor {
     Contributor(id: "edges") { registrar in
         registrar.declare(Tone.self)
         registrar.optIn(Link.self, to: Tone.self)
@@ -81,7 +82,8 @@ extension Caption: ShapeProperty {
         }, ends: { record, _ in
             guard let link = record.typed(as: Link.self), let from = link.props.from, let to = link.props.to else { return nil }
             return (from, to)
-        }, make: { request, existing, shapes throws(DrawError) in
+        }, line: lines ? DrawLinePoints(points: { record, shapes in shapes.geometry(of: record.id)?.outline ?? [] }) : nil,
+        make: { request, existing, shapes throws(DrawError) in
             log.requests.append(request)
             log.existing.append(existing?.id)
             let tone = request.attributes[Tone.key.rawValue]

@@ -575,6 +575,19 @@ public struct ArrowGeometry: Sendable {
         }
     }
 
+    /// Points along the visible body, its ends included: where a line is tested against shapes.
+    public func bodyPoints(pieces: Int = 24) -> [CGPoint] {
+        switch path {
+        case .straight:
+            return [start, end]
+        case .curved(let arc, let startT, let endT):
+            let body = arc.trimmed(from: startT, to: endT)
+            return (0...pieces).map { body.point(at: CGFloat($0) / CGFloat(pieces)) }
+        case .level:
+            return levelLine?.flattened() ?? [start, end]
+        }
+    }
+
     /// The visible body less the stretches of it `cuts` name, each as distances along it from its start (where a circle is
     /// drawn on the line, which the line does not run through): the body in the pieces between them.
     public func bodyPath(cuttingOut cuts: [ClosedRange<CGFloat>]) -> CGPath {

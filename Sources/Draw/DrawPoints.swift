@@ -1,4 +1,5 @@
 import Canvas
+import CoreGraphics
 import CanvasRPC
 import DrawScript
 import Queries
@@ -147,7 +148,22 @@ public struct DrawEdging {
     let ends: @MainActor (AnyShapeRecord, Registry) -> (from: ShapeID, to: ShapeID)?
     /// The rows (parts) an edge's ends are bound to: nil each for an end that is a whole shape.
     let parts: @MainActor (AnyShapeRecord, Registry) -> (from: PartID?, to: PartID?)
+    /// Where an edge's line runs, nil for a maker that says none: what a run asks to say which shapes a line runs over.
+    let line: DrawLinePoints?
     let make: @MainActor (EdgeRequest, AnyShapeRecord?, ShapeContext) throws(DrawError) -> AnyShapeRecord
+}
+
+/// Where a connection's line runs, for a run that says which shapes it runs over (`LinesOverShapes`). Only the sugar makes one
+/// (`registrar.drawEdges(line:)`).
+@MainActor
+public struct DrawLinePoints {
+    /// The line as drawn over `shapes`, as points along it, its ends included; empty where nothing of it is drawn (a bundle's member:
+    /// its lead is drawn for it).
+    let points: @MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint]
+
+    public init(points: @escaping @MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint]) {
+        self.points = points
+    }
 }
 
 /// What makes edges for `canvas draw`: at most one plugin.
@@ -715,8 +731,9 @@ extension PluginRegistrar {
                                    rows: @escaping @MainActor (ShapeKind, Registry) -> [String] = { _, _ in [] },
                                    ends: @escaping @MainActor (AnyShapeRecord, Registry) -> (from: ShapeID, to: ShapeID)?,
                                    parts: @escaping @MainActor (AnyShapeRecord, Registry) -> (from: PartID?, to: PartID?) = { _, _ in (nil, nil) },
+                                   line: DrawLinePoints? = nil,
                                    make: @escaping @MainActor (EdgeRequest, AnyShapeRecord?, ShapeContext) throws(DrawError) -> AnyShapeRecord) {
-        contribute(DrawEdging(kind: kind, attributes: attributes, tellsApart: tellsApart, sides: sides, rows: rows, ends: ends, parts: parts, make: make), to: DrawEdges.self)
+        contribute(DrawEdging(kind: kind, attributes: attributes, tellsApart: tellsApart, sides: sides, rows: rows, ends: ends, parts: parts, line: line, make: make), to: DrawEdges.self)
     }
 
     /// Says that the property `key` of the edge kind tells two edges of one pair apart in `canvas draw`

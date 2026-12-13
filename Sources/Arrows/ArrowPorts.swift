@@ -39,7 +39,11 @@ public struct ArrowPortsPlugin: ListedPlugin {
         registrar.service { ArrowTypeRows(editor: $0) }
         registrar.connects(Arrow.self, edgeType: ArrowEdge.self, canConnect: { id, shapes in shapes.canBindArrow(to: id) },
                            make: { request, existing, shapes in ArrowConnections.arrow(for: request, existing: existing, in: shapes) },
-                           ends: { ArrowConnections.ends(of: $0) }, parts: { ArrowConnections.parts(of: $0) }) { connection, editor in
+                           ends: { ArrowConnections.ends(of: $0) }, parts: { ArrowConnections.parts(of: $0) },
+                           line: { record, shapes in
+                               guard let arrow = record.typed(as: Arrow.self), shapes.geometry(of: record.id)?.isHidden != true else { return [] }
+                               return ArrowDefinition().arrowGeometry(of: arrow, in: shapes).bodyPoints()
+                           }) { connection, editor in
             editor.beginArrow(from: connection.shape, part: connection.part, side: connection.side, at: connection.origin,
                               canBind: { editor.channel(of: connection, endingAt: $0) != nil },
                               // Onto a shape whose rows take the channel it'll be drawn on: the row under the end.
