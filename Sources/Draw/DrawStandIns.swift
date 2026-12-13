@@ -385,13 +385,21 @@ extension Drawing {
             stoodFor = .to
         case (.here, .here):
             guard via != nil else {
+                // Not drawn yet, and the pair's arrow but for what tells arrows apart: into the reference that arrow goes through, as
+                // with `via:`.
+                if apart != nil, edge.share == nil, edge.placementWritten == nil,
+                   let found = pairStandIn(from: from.id, to: to.id, bothHeads: edge.bothHeads, identity: identity, parts: parts),
+                   addressedMatches(from: from.id, to: to.id, bothHeads: edge.bothHeads, among: boardConnections().filter { !deleted.contains($0.record.id) },
+                                    in: target.document, identity: identity, apart: apart, parts: parts).isEmpty {
+                    return found
+                }
                 // Nothing here sends it through a stand-in, so there is none to share or to place: but an edge drawn
                 // through one already is the edge, and a run again says so (`connect`).
                 let placed = edge.placementWritten
                 if edge.share != nil || placed != nil {
                     let drawn = boardConnections().filter { !deleted.contains($0.record.id) }
                     guard addressedMatches(from: from.id, to: to.id, bothHeads: edge.bothHeads, among: drawn, in: target.document,
-                                           identity: identity, apart: apart).contains(where: { $0.standIn != nil }) else {
+                                           identity: identity, apart: apart, parts: parts).contains(where: { $0.standIn != nil }) else {
                         let kind = standInKinds.first
                         if edge.share == nil, let placed {
                             throw DrawError(statement, .invalidValue,
@@ -496,9 +504,9 @@ extension Drawing {
 
         // An edge that is the pair's arrow but for what tells arrows apart (a second channel between one row and one far table) goes
         // into the reference that arrow goes through: the run's earlier edge, or the board's.
-        if apart != nil, let found = pairStandIn(from: from.id, to: to.id, bothHeads: edge.bothHeads, identity: identity, parts: parts,
-                                                 place: stoodFor, kind: kind) {
-            return NewStandIn(id: found, place: stoodFor, kind: kind, shared: true)
+        if apart != nil, let found = pairStandIn(from: from.id, to: to.id, bothHeads: edge.bothHeads, identity: identity, parts: parts),
+           found.place == stoodFor, found.kind == kind {
+            return found
         }
 
         // An edge a value implies (a pasted table's key, a `columns:` line's `→`) shares a stand-in for the same far shape as
@@ -524,16 +532,17 @@ extension Drawing {
 
     // MARK: Sharing a stand-in
 
-    /// The stand-in of `kind` at `place` that an arrow of the pair, at these rows, runs into already, whatever it is told apart by:
-    /// of the run's own edges first, then the board's.
-    private mutating func pairStandIn(from: ShapeID, to: ShapeID, bothHeads: Bool, identity: EdgeIdentity?, parts: (from: PartID?, to: PartID?),
-                             place: EdgePlace, kind: ShapeKind) -> ShapeID? {
-        for other in edges where other.from == from && other.to == to && other.fromPart == parts.from && other.toPart == parts.to {
-            if let standIn = other.standIn, standIn.place == place, standIn.kind == kind { return standIn.id }
+    /// The stand-in that an arrow of the pair, at these rows, runs into already, whatever it is told apart by: of the run's own
+    /// edges first, then the board's.
+    private mutating func pairStandIn(from: ShapeID, to: ShapeID, bothHeads: Bool, identity: EdgeIdentity?,
+                                      parts: (from: PartID?, to: PartID?)) -> NewStandIn? {
+        for other in (edgesByEnds[EdgeEnds(from: from, to: to)] ?? []).map({ edges[$0] })
+        where other.from == from && other.fromPart == parts.from && other.toPart == parts.to {
+            if let standIn = other.standIn { return NewStandIn(id: standIn.id, place: standIn.place, kind: standIn.kind, shared: true) }
         }
         let drawn = boardConnections().filter { !deleted.contains($0.record.id) }
         return addressedMatches(from: from, to: to, bothHeads: bothHeads, among: drawn, in: target.document, identity: identity, parts: parts)
-            .lazy.compactMap { $0.standIn }.first { $0.place == place && $0.kind == kind }?.id
+            .lazy.compactMap(\.standIn).first.map { NewStandIn(id: $0.id, place: $0.place, kind: $0.kind, shared: true) }
     }
 
     /// The kinds that can be made to stand for a shape, by name, for a message.
