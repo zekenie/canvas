@@ -295,6 +295,13 @@ extension Registry {
     /// The properties of a connection that say how its line runs (the connector's `lineKeys`).
     public var connectionLineKeys: [String] { connector?.lineKeys ?? [] }
 
+    /// Whether a connection runs as one made by name does, its line bent and its end aimed by nobody: false for a connector that says
+    /// nothing of it.
+    public func isUnaimed(_ record: AnyShapeRecord) -> Bool {
+        guard let connector, record.kind == connector.kind, !record.isOpaque else { return false }
+        return connector.isUnaimed?(record) ?? false
+    }
+
     /// Whether the connector can start a connection from the shape `id` in `shapes` or end one there
     /// (its `canConnect`): false without a connector, or for a shape `shapes` doesn't have or keeps
     /// aside. Ask it of the document the connection will be in: a transaction's (`transaction.shapes`)

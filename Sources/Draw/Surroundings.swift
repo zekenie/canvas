@@ -112,6 +112,8 @@ public enum PlacingStyle {
     /// The farthest apart two shapes of one board stand with an arrow straight between them that runs over another shape, where a
     /// stand-in lands clean: nearer, the line is short enough to follow under what it runs over.
     public static let connectableOverShapes: CGFloat = 300
+    /// How many arrows from rows of one shape to another as a whole go through a card beside it, however near the two are.
+    public static let crowded = 3
     /// How many reaches out a pill is tried at, on each side, before it's landed as draw lands one.
     public static let pillSteps = 3
     /// How far out from a row's end the mark at a line's end there reaches, with the room the line needs to turn after it (the

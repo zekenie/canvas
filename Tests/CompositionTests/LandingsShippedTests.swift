@@ -97,7 +97,7 @@ private let endpoints = #"endpoints: "GET /a\nPOST /b\nPUT /c\nDELETE /d""#
         let more = [#"edge "A"."GET /a" -> "T" channel: reads"#, #"edge "A"."POST /b" -> "T" channel: writes"#]
         for place in [#"right of "A" (gap: 300) below "A" top (gap: 160)"#, #"left of "A" (gap: 300)"#, #"below "A" (gap: 200)"#, #"above "A" (gap: 200)"#] {
             for edges in [pair, pair + more] {
-                let editor = try board(([#"api "A" \#(endpoints)"#, #"table "T" \#(place) columns: "id uuid pk\na int\nb int\nc int\nd int""#] + edges).joined(separator: "\n"))
+                let editor = try board(([#"api "A" \#(endpoints)"#, #"table "T" \#(place) columns: "id uuid pk\na int\nb int\nc int\nd int""#] + edges.map { $0 + " via: none" }).joined(separator: "\n"))
                 let lines = try arrows(editor, into: "T")
                 expectEqual(lines.count, edges.count)
                 expectApart(lines, "\(place), \(edges.count)")

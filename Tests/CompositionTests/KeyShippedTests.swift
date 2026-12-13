@@ -87,9 +87,9 @@ private let shop = #"""
             table "messages" columns: "id uuid pk"
             table "flags" right of "messages" (gap: 300) columns: "message_id uuid → messages.id"
             api "A" below "flags" (gap: 200) endpoints: "GET /m\nPOST /m\nDELETE /m"
-            edge "A"."GET /m" -> "messages" channel: reads
-            edge "A"."POST /m" -> "messages" channel: writes
-            edge "A"."DELETE /m" -> "messages" channel: writes
+            edge "A"."GET /m" -> "messages" channel: reads via: none
+            edge "A"."POST /m" -> "messages" channel: writes via: none
+            edge "A"."DELETE /m" -> "messages" channel: writes via: none
             edge "flags".message_id -> "messages".id
             """#
         func arrows(_ result: JSON) -> [[String?]] {

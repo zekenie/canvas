@@ -154,6 +154,11 @@ struct EdgeItem {
     /// run draws are laid out with the connections it draws. nil where it could not be made (`connect`
     /// says why where it applies), and for a run with no edges.
     var provisional: AnyShapeRecord?
+    /// The line of the board it is, where the run writes no such edge and sends the line through a stand-in with those it does
+    /// (`gather`): drawn as it was where the run makes none after all.
+    var gathers: AnyShapeRecord?
+    /// Whether it goes through a stand-in only for how many arrows its shapes have between them, so through a card or not at all.
+    var isCrowded = false
 
     /// The shapes the arrow joins, as the run makes it: its ends, but for the stand-in in place of the
     /// one it stands for.
@@ -551,6 +556,16 @@ struct Drawing {
         var arrows = Dictionary(drawn.map { ($0.record.id, $0.record) }, uniquingKeysWith: { first, _ in first })
         for index in edges.indices {
             let edge = edges[index]
+            if let line = edge.gathers {
+                guard let end = record(edge.bound.to), let start = record(edge.from), edge.standIn != nil else {
+                    edges[index].provisional = nil
+                    continue
+                }
+                let alone = CanvasDocument(shapes: [start, end, line])
+                edges[index].provisional = gathered(line, through: edge, in: alone, shapes: ShapeContext(document: alone, registry: registry))
+                if let arrow = edges[index].provisional { made.append(arrow) }
+                continue
+            }
             let document = board ?? target.document
             let matches = addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn, in: document, identity: edge.identity,
                                            apart: edge.apart, parts: (edge.fromPart, edge.toPart))

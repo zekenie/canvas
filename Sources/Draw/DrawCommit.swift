@@ -193,6 +193,15 @@ extension Drawing {
             // arrow drawn.
             var pairs = Drawing.pairArrows(of: drawn)
             for edge in edges {
+                if let line = edge.gathers {
+                    guard edge.standIn != nil, let now = transaction.document[line.id] else { continue }
+                    guard let made = gathered(now, through: edge, in: transaction.document, shapes: transaction.shapes) else {
+                        throw DrawError(edge.statement, .internal, "\(edge.edge.written) came out with no arrow to what it goes through")
+                    }
+                    transaction.update(line.id) { $0 = made }
+                    edgeRows.append((edge, Connected(record: made, did: .reconnected, ends: edge.bound, via: edge.standIn?.kind, shared: true)))
+                    continue
+                }
                 let row = try connect(edge, among: drawn, beside: pairs, edging: edging, kind: edgeKind, in: &transaction)
                 if row.did == .connected { pairs[[row.ends.from, row.ends.to], default: []].append(row.record.id) }
                 edgeRows.append((edge, row))

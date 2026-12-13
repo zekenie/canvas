@@ -176,10 +176,11 @@ extension Drawing {
     /// since an arrow can't leave its board: it's drawn into (or out of) a stand-in for the end that's
     /// off the board the run draws on, beside the end that's on it. So does one whose ends stand too far
     /// apart on one board, or less far where the line between them runs over another shape (`runsOver`, asked only then),
-    /// into a stand-in for its end: asked again once they are placed (`routeUnconnectable`).
+    /// into a stand-in for its end: asked again once they are placed (`routeUnconnectable`). And so does one of several from rows of
+    /// one shape to another as a whole, however near (`arrows`, how many: `rowArrows`).
     /// Whatever else makes two shapes not really connectable is for this function to say, and nothing else decides.
-    static func goesThroughStandIn(from: EdgeEnd, to: EdgeEnd, runsOver: () -> Bool = { false }) -> Bool {
-        if from.board != to.board { return true }
+    static func goesThroughStandIn(from: EdgeEnd, to: EdgeEnd, arrows: Int = 1, runsOver: () -> Bool = { false }) -> Bool {
+        if from.board != to.board || arrows >= PlacingStyle.crowded { return true }
         guard let from = from.rect, let to = to.rect else { return false }
         let gap = gap(from, to)
         return gap > PlacingStyle.connectable || gap > PlacingStyle.connectableOverShapes && runsOver()
@@ -208,27 +209,35 @@ extension Drawing {
                   let rect = box(of: id), rect.isFinite, !rect.isNull else { return nil }
             return EdgeEnd(record: record, board: target.board, rect: rect)
         }
-        var routed: [Int] = [], crossed: [Int] = []
+        var routed: [Int] = [], crossed: [Int] = [], gathered: Set<EdgeEnds> = []
         // The board with every edge straight, worked out for the first edge long enough to ask.
         var straight: (lines: LinesOverShapes, arrows: [Int: AnyShapeRecord])??
+        let rowArrows = rowArrows(saysNothing)
         for index in edges.indices {
             let edge = edges[index]
             guard saysNothing(edge), let from = end(edge.from), let to = end(edge.to) else { continue }
             var runsOver = false
-            guard Self.goesThroughStandIn(from: from, to: to, runsOver: {
+            let isFar = Self.goesThroughStandIn(from: from, to: to, runsOver: {
                 if straight == nil { straight = .some(linesAsLeft()) }
                 guard let straight = straight ?? nil, let arrow = straight.arrows[index], target.document[arrow.id] == nil else { return false }
                 runsOver = !straight.lines.over(arrow).isEmpty
                 return runsOver
-            }),
+            })
+            let pair = EdgeEnds(from: edge.from, to: edge.to), isCrowded = !isFar && edge.fromPart != nil && edge.toPart == nil
+            guard isFar || isCrowded && Self.goesThroughStandIn(from: from, to: to, arrows: rowArrows[pair]?.count ?? 1),
                   let standIn = try routeEdge(edge.edge, edge.statement, written: "\(Keyword.edge.rawValue) \(edge.edge.written)",
                                               from: .here(edge.from, item: places[edge.from]), to: .here(edge.to, item: places[edge.to]),
                                               fromName: edge.fromName, toName: edge.toName, via: nil, identity: edge.identity, apart: edge.apart,
                                               parts: (edge.fromPart, edge.toPart), far: true) else { continue }
             edges[index].standIn = standIn
+            edges[index].isCrowded = isCrowded
             edgesThrough[standIn.id, default: []].append(index)
             routed.append(index)
             if runsOver { crossed.append(index) }
+            if isCrowded, !gathered.contains(pair) {
+                gathered.insert(pair)
+                routed += gather(rowArrows[pair]?.lines ?? [], with: edges[index])
+            }
         }
         guard !routed.isEmpty else { return [] }
         _ = provisionalConnections()
@@ -245,6 +254,7 @@ extension Drawing {
     mutating func landPills(clearing crossed: [Int]) {
         let said = notes
         landPills()
+        straightenCrowded(said)
         var crossed = crossed
         while !crossed.isEmpty, let (lines, arrows) = linesAsLeft() {
             let pills = Set(crossed.compactMap { edges[$0].standIn?.id })
@@ -254,15 +264,32 @@ extension Drawing {
                 return under.contains(pill) || !lines.over(arrow).isEmpty || !lines.isClear(pill)
             }
             guard !worse.isEmpty else { return }
-            for index in worse { straighten(index) }
             crossed.removeAll(where: worse.contains)
-            _ = provisionalConnections()
-            for index in items.indices where items[index].landsWhereFree && items[index].joined != nil {
-                (items[index].placed, items[index].zones, items[index].landsWhereFree) = (nil, [], false)
+            landAgain(straightening: worse, said)
+        }
+    }
+
+    /// Lands what is left again, once the edges at `indices` are drawn straight; `said` are the notes there were before any landed.
+    private mutating func landAgain(straightening indices: [Int], _ said: [DrawWarning]) {
+        for index in indices { straighten(index) }
+        _ = provisionalConnections()
+        for index in items.indices where items[index].landsWhereFree && items[index].joined != nil {
+            (items[index].placed, items[index].zones, items[index].landsWhereFree) = (nil, [], false)
+        }
+        notes = said
+        showCards()
+        landPills()
+    }
+
+    /// Draws the edges straight that there is no card for: near as their shapes are, a name beside the shape itself is no clearer.
+    private mutating func straightenCrowded(_ said: [DrawWarning]) {
+        while true {
+            let without = edges.indices.filter { index in
+                guard edges[index].isCrowded, let id = edges[index].standIn?.id, let item = items.first(where: { $0.record.id == id }) else { return false }
+                return item.existing == nil && standIns?.card(item.record) == nil
             }
-            notes = said
-            showCards()
-            landPills()
+            guard !without.isEmpty else { return }
+            landAgain(straightening: without, said)
         }
     }
 

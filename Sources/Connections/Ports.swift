@@ -287,6 +287,8 @@ public struct ConnectorContribution {
     var line: (@MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint])? = nil
     /// The kind's properties that say how that line runs (an arrow's `bend`).
     var lineKeys: [String] = []
+    /// Whether a connection runs as one made by name does: its line bent, and its end aimed, by nobody.
+    var isUnaimed: (@MainActor (AnyShapeRecord) -> Bool)? = nil
     /// The family of edges its connections are (Topology's): each channel's edge type is under it.
     let edgeType: EdgeTypeID
 }
@@ -384,10 +386,11 @@ extension PluginRegistrar {
                                                               ends: (@MainActor (AnyShapeRecord) -> (from: ShapeID, to: ShapeID)?)? = nil,
                                                               parts: (@MainActor (AnyShapeRecord) -> (from: PartID?, to: PartID?))? = nil,
                                                               line: (@MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint])? = nil, lineKeys: [String] = [],
+                                                              isUnaimed: (@MainActor (AnyShapeRecord) -> Bool)? = nil,
                                                               begin: @escaping @MainActor (Connection, CanvasEditor) -> (any Session)?) {
         optIn(K.self, to: ChannelProperty.self)
         edgeType(F.self)
-        contribute(ConnectorContribution(kind: K.kind, canConnect: canConnect, make: make, ends: ends, begin: begin, parts: parts, line: line, lineKeys: lineKeys,
+        contribute(ConnectorContribution(kind: K.kind, canConnect: canConnect, make: make, ends: ends, begin: begin, parts: parts, line: line, lineKeys: lineKeys, isUnaimed: isUnaimed,
                                          edgeType: F.id),
                    to: Connectors.self, for: .kind(K.kind))
         guard let ends else { return }

@@ -163,10 +163,15 @@ public struct DrawLinePoints {
     /// The attributes that say how the line runs (an arrow's `bend`): an edge that writes one is that line, however far, and goes
     /// through no stand-in on one board.
     let shapedBy: @MainActor (Registry) -> [String]
+    /// Whether a connection runs as one a script names does, its line bent and its end aimed by nobody: one a run may send through a
+    /// stand-in with others.
+    let isUnaimed: @MainActor (AnyShapeRecord, Registry) -> Bool
 
-    public init(points: @escaping @MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint], shapedBy: @escaping @MainActor (Registry) -> [String] = { _ in [] }) {
+    public init(points: @escaping @MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint], shapedBy: @escaping @MainActor (Registry) -> [String] = { _ in [] },
+                isUnaimed: @escaping @MainActor (AnyShapeRecord, Registry) -> Bool = { _, _ in false }) {
         self.points = points
         self.shapedBy = shapedBy
+        self.isUnaimed = isUnaimed
     }
 }
 

@@ -236,12 +236,13 @@ extension Drawing {
         var lines: [[CGPoint]] = [], labels: [CGRect] = []
         let reach = PlacingStyle.pillReach * CGFloat(PlacingStyle.pillSteps + 2)
         let region = start.bounds.insetBy(dx: -reach, dy: -reach)
-        for connection in connectionsNow() where !deleted.contains(connection.record.id) && !gone.contains(connection.from) && !gone.contains(connection.to) {
+        let moved = gone.union(gatheredLines)
+        for connection in connectionsNow() where !deleted.contains(connection.record.id) && ![connection.from, connection.to, connection.record.id].contains(where: moved.contains) {
             guard let geometry = target.shapes.geometry(of: connection.record.id), !geometry.isHidden, geometry.bounds.intersects(region) else { continue }
             lines.append(geometry.outline)
             if let label = geometry.label { labels.append(label) }
         }
-        for edge in edges where edge.standIn == nil && edge.from != edge.to && (edge.from == start.id || edge.to == start.id) && !isDrawnThrough(edge) {
+        for edge in edges where edge.standIn == nil && edge.gathers == nil && edge.from != edge.to && (edge.from == start.id || edge.to == start.id) && !isDrawnThrough(edge) {
             let atStart = edge.from == start.id, other = atStart ? edge.to : edge.from
             guard let far = items.first(where: { $0.record.id == other })?.placed ?? target.shapes.geometry(of: other)?.bounds, !deleted.contains(other) else { continue }
             let row = (atStart ? edge.fromPart : edge.toPart).flatMap { start.rows.frame($0)?.rect } ?? start.bounds
@@ -267,10 +268,21 @@ extension Drawing {
         return (drawn.map(\.outline), drawn.compactMap(\.label))
     }
 
+    /// Whether a shape stands right or left of rows of another, level with them, with none of that one's own calls on that side.
+    func isLevel(_ far: ShapeID, with rows: [PartID], of near: ShapeID) -> Bool {
+        guard let start = pillStart(near), let rect = box(of: far) else { return false }
+        let middles = rows.compactMap { start.rows.frame($0)?.rect.midY }
+        guard let top = middles.min(), let bottom = middles.max(), (rect.minY...rect.maxY).contains((top + bottom) / 2) else { return false }
+        let isRight = rect.minX >= start.bounds.maxX
+        guard isRight || rect.maxX <= start.bounds.minX else { return false }
+        let drawn = connectionsNow().filter { $0.from == near && $0.to == near && !deleted.contains($0.record.id) }.compactMap { target.shapes.geometry(of: $0.record.id)?.outline }
+        return !(ownLines(start).lines + drawn).joined().contains { isRight ? $0.x > start.bounds.maxX + 1 : $0.x < start.bounds.minX - 1 }
+    }
+
     /// Whether the board has an edge through a stand-in already, so it runs straight to neither of the shapes it names.
     private func isDrawnThrough(_ edge: EdgeItem) -> Bool {
         edgeMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: connectionsNow().filter { !deleted.contains($0.record.id) }, in: target.document)
-            .contains { $0.standIn != nil }
+            .contains { $0.standIn != nil || gatheredLines.contains($0.connection.record.id) }
     }
 
     /// The line of an edge the run draws straight, and the box round its ends.
@@ -285,7 +297,7 @@ extension Drawing {
     private func straightLines() -> [StraightLine] {
         guard items.contains(where: { $0.joined?.isAsked == false }) else { return [] }
         return edges.compactMap { edge in
-            guard edge.standIn == nil, edge.from != edge.to, !isDrawnThrough(edge), let a = pillStart(edge.from), let b = pillStart(edge.to) else { return nil }
+            guard edge.standIn == nil, edge.gathers == nil, edge.from != edge.to, !isDrawnThrough(edge), let a = pillStart(edge.from), let b = pillStart(edge.to) else { return nil }
             let from = a.bounds, to = b.bounds, goesRight = to.midX >= from.midX
             func middle(_ end: PillStart, _ part: PartID?) -> CGFloat { (part.flatMap { end.rows.frame($0)?.rect } ?? end.bounds).midY }
             return StraightLine(from: edge.from, to: edge.to, box: from.union(to),
@@ -377,6 +389,27 @@ extension Drawing {
                 let place = (pills.map(\.size.height).max() ?? 0) + LayoutProblem.impliedListStep
                 for shift in [-1, 1, -2, 2] {
                     if let found = landing(shifted: CGFloat(shift) * place), found.cost < best?.cost ?? .max { best = found }
+                }
+            }
+            // Put on the side the others are to go on: those after it in its column, or all in one column where that is better.
+            if side == .right, !left.isEmpty, !isNamed, left.allSatisfy({ items[$0].joined?.side == nil }), let found = best, found.rects.allSatisfy({ $0.maxX <= start.bounds.minX }) {
+                func landing(_ indices: [Int], beside there: [(rect: CGRect, pill: ColumnPill)]) -> ColumnLanding? {
+                    let landing = surroundings.landing(ofColumn: indices.map { pill($0, start) }, beside: start.id, bounds: start.bounds, sides: [.left], frame: start.frame?.rect,
+                                                       mayEnter: start.frame?.mayEnter ?? true, standing: there, avoiding: avoiding, lines: around.lines, under: around.others,
+                                                       labels: around.labels)
+                    return landing?.isInside == found.isInside ? landing : nil
+                }
+                var after = landing(left, beside: standing + zip(found.rects, pills).map { (rect: $0, pill: $1) })
+                if let rects = after?.rects, rects.contains(where: { rect in found.rects.contains { $0.intersects(rect) } }) { after = nil }
+                let both = (column + left).sorted(), together = landing(both, beside: standing)
+                if let together, together.cost < found.cost + (after?.cost ?? 1000) {
+                    for (place, index) in both.enumerated() { landed(index, together.rects[place], above: together.above[place]) }
+                    return
+                }
+                if let after {
+                    for (place, index) in column.enumerated() { landed(index, found.rects[place], above: found.above[place]) }
+                    for (place, index) in left.enumerated() { landed(index, after.rects[place], above: after.above[place]) }
+                    return
                 }
             }
             if let found = best {

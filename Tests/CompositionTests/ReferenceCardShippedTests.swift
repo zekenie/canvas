@@ -220,4 +220,72 @@ private func edge(_ row: String, _ table: String = "flags", _ rest: String = "vi
         _ = try drawnInProcess(#"table "new" left of "API" (gap: 100) columns: "id uuid pk""#, on: editor)
         expect(!(try box(DatabaseTable.kind, "new")).intersects(references(editor)[0].frame))
     },
+    test("three arrows from rows of one shape to another near it go through a card, the board's own with them; two, and lines a script or a person keeps, stay lines") {
+        // The table is over the API, so the lines bend away to it.
+        let near = api.replacingOccurrences(of: #"right of "flags" (gap: 900)"#, with: #"right of "flags" (gap: 120) below "flags" (gap: 60)"#)
+            .replacingOccurrences(of: #"below "flags" (gap: 200)"#, with: #"left of "flags" (gap: 900)"#)
+        let edges = ["GET /a", "POST /a", "PATCH /a"].map { edge($0, "flags", "") }
+        for runs in [[edges.joined(separator: "\n")], edges] {
+            let editor = emptyEditor()
+            _ = try drawnInProcess(near, on: editor)
+            for run in runs.dropLast() { _ = try drawnInProcess(run, on: editor) }
+            expectEqual(references(editor).map(\.arrows), [], "two stay lines")
+            let before = editor.file
+            let rows = try drawnInProcess(runs[runs.count - 1], on: editor)["changes"]?.arrayValue ?? []
+            expectEqual(rows.compactMap { $0["did"]?.stringValue }, runs.count == 1 ? ["created", "connected", "connected", "connected"] : ["created", "connected", "reconnected", "reconnected"])
+            expectEqual(references(editor).map(\.arrows), [3])
+            expectEqual(references(editor).map(\.props.look), [.mirror])
+            let drawn = editor.file
+            _ = try drawnInProcess(edges.joined(separator: "\n"), on: editor)
+            expectEqual(editor.file, drawn, "said again")
+            editor.undo()
+            expectEqual(editor.file, before, "one step")
+        }
+        let kept = [edges[0] + "via: none", edges[1], edges[2]].joined(separator: "\n")
+        for script in [kept, kept.replacingOccurrences(of: "via: none", with: "bend: 40")] {
+            let editor = emptyEditor()
+            _ = try drawnInProcess(near + "\n" + script, on: editor)
+            expectEqual(references(editor).map(\.arrows), [], script)
+        }
+        // A line a person bent stays as they left it, and counts for nothing: the others go once they are three themselves.
+        let editor = emptyEditor()
+        _ = try drawnInProcess(near + "\n" + edges[0] + "\n" + edges[1], on: editor)
+        let bent = try require(editor.document.shapes.first { $0.kind == Arrow.kind })
+        editor.transact { $0.update(bent.id, as: Arrow.self) { $0.props.bend = 40 } }
+        _ = try drawnInProcess(edges[2], on: editor)
+        expectEqual(references(editor).map(\.arrows), [])
+        _ = try drawnInProcess(edge("DELETE /a", "flags", ""), on: editor)
+        expectEqual(references(editor).map(\.arrows), [3])
+        expectEqual(editor.document[bent.id]?.typed(as: Arrow.self)?.props.bend, 40)
+    },
+    test("a crowd of lines stays lines where the far shape is level beside its rows already, and where a card has no room") {
+        let level = api.replacingOccurrences(of: "900", with: "300")
+        let shut = #"""
+            table "flags" columns: "id uuid pk\na text\nb text\nc text"
+            api "API" below "flags" (gap: 200) endpoints: "GET /a\nPOST /a\nPATCH /a"
+            table "l" left of "API" (gap: 200) columns: "id uuid pk\na text\nb text\nc text"
+            table "r" right of "API" (gap: 200) columns: "id uuid pk\na text\nb text\nc text"
+            """#
+        for script in [level, shut] {
+            let editor = emptyEditor()
+            _ = try drawnInProcess(script, on: editor)
+            let result = try drawnInProcess(["GET /a", "POST /a", "PATCH /a"].map { edge($0, "flags", "") }.joined(separator: "\n"), on: editor)
+            expectEqual(result["changes"]?.arrayValue?.compactMap { $0["did"]?.stringValue }, ["connected", "connected", "connected"], script)
+            expectEqual(references(editor).map(\.arrows), [], script)
+        }
+    },
+    test("a pill beside a card its shape's lines leave one side to goes in the card's column, not under the lines on the other") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(#"""
+            table "flags" columns: "id uuid pk\nname text"
+            table "messages" above "flags" (gap: 80) columns: "id uuid pk\nname text"
+            table "schools" left of "messages" (gap: 2400) columns: "id uuid pk"
+            api "API" left of "flags" (gap: 300) below "flags" (gap: 100) endpoints: "GET /a\nPOST /a\nPATCH /a\nDELETE /a\nGET /b"
+            """#, on: editor)
+        _ = try drawnInProcess([edge("GET /a", "schools", ""), edge("GET /a", "messages", ""), edge("POST /a", "messages", ""), edge("GET /b", "messages", ""),
+                                edge("PATCH /a", "flags", ""), edge("DELETE /a", "flags", "")].joined(separator: "\n"), on: editor)
+        let drawn = references(editor), api = try require(editor.document.shapes.first { $0.kind == API.kind }.flatMap { editor.shapeContext.frame(of: $0.id) })
+        expectEqual(drawn.map(\.props.look).sorted { $0.rawValue < $1.rawValue }, [.mirror, .pill])
+        for one in drawn { expect(one.frame.maxX < api.minX, "\(one.frame) left of \(api)") }
+    },
 ])

@@ -49,7 +49,7 @@ let sixtyRelations: [(endpoint: String, table: String, channel: String)] =
     + ["POST /refunds", "POST /refunds/{id}/approve", "POST /refunds/{id}/cancel", "DELETE /refunds/{id}"].map { ($0, "refunds", "writes") }
     + ["GET /refunds", "GET /refunds/{id}"].map { ($0, "refunds", "reads") }
 
-/// E8's board: the API, and orders, payments and refunds right of it, refunds keyed to payments.
+/// E8's board: the API, and orders, payments and refunds right of it, refunds keyed to payments; nine lines to orders, not its card.
 let sixtyScript: String = {
     var lines = [
         #"api "orders API" server: "api.shop.dev/v1 bearer" endpoints: "\#(sixtyEndpoints.joined(separator: "\\n"))""#,
@@ -57,7 +57,7 @@ let sixtyScript: String = {
         #"table "payments" below "orders" (gap: 60) columns: "id uuid pk\norder_id uuid\namount_cents int\nstatus text\nprovider text\ncaptured_at timestamptz""#,
         #"table "refunds" below "payments" (gap: 60) columns: "id uuid pk\npayment_id uuid → payments.id\namount_cents int\nreason text?\ncreated_at timestamptz""#,
     ]
-    for (endpoint, table, channel) in sixtyRelations { lines.append(#"edge "orders API"."\#(endpoint)" -> "\#(table)" channel: \#(channel)"#) }
+    for (endpoint, table, channel) in sixtyRelations { lines.append(#"edge "orders API"."\#(endpoint)" -> "\#(table)" channel: \#(channel) via: none"#) }
     return lines.joined(separator: "\n")
 }()
 

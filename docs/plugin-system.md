@@ -13262,7 +13262,7 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   between two boards can't be (`several_boards`). Otherwise **`Drawing.goesThroughStandIn(from:to:)` decides, the one function that
   does**, and the place to grow: an edge goes through a stand-in when its ends are on different
   boards, or stand more than `PlacingStyle.connectable` (1,000) apart on one, box to box, or more than
-  `PlacingStyle.connectableOverShapes` (300) where the line between them runs over a shape, and nothing
+  `PlacingStyle.connectableOverShapes` (300) where the line between them runs over a shape, or they are crowded (below), and nothing
   else decides (a rule about kinds would go there, and nowhere else). How far is known only once the
   run's shapes are placed, so `routeUnconnectable` asks it again then, of the edges on one board that
   say no `via:`, nor how their line runs (an arrow's `bend:`, `DrawLinePoints.shapedBy`), and aren't drawn yet, before `landPills`: no shape of the run moves for a stand-in
@@ -13301,6 +13301,12 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   some, so one nobody asked for is a pill again where its column, its frame or the place its edge gives has none, and
   nothing is refused, pushed or warned of for it; and it stands on the side its arrows cross least, the
   shape's own calls counted.
+- **Crowded** (`DrawCrowded.swift`). Three arrows (`PlacingStyle.crowded`) from rows of one shape to another as
+  a whole are a bundle over what is between, however near the two are, so they go through a card beside the
+  first, the board's own lines with the one that makes three (`gather`; their rows say `reconnected`). One
+  somebody bent or aimed stays as it is and counts for nothing, and lines that were three before the run stay.
+  So do those to a shape level beside the rows already, which is where the card would go, and those with no
+  room for a card: a name beside a shape that is near says less than the lines.
 - **Which end.** The one off the board the run draws on; with `via:`, the arrow's end (however the
   edge is written, `<-` too), put beside the start. Either end may be the far one: a stand-in for the
   start, the arrow running out of it.
