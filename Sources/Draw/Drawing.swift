@@ -1256,8 +1256,8 @@ struct Drawing {
         if !settings.isEmpty || item.existing == nil {
             built = try record(built, setting: settings, item, vocabulary)
             // A kind as wide as what it holds reads whole (a table's columns: `DrawnWhole`), written at no size of the statement's,
-            // is made that wide where it's narrower, as a commit of its rows makes it.
-            if shape.size == nil { built = registry.drawnWhole(built, in: target.shapes) }
+            // is made that wide where it's narrower, as a commit of its rows makes it, as far as a frame it stays in has room.
+            if shape.size == nil { built = registry.drawnWhole(built, in: target.shapes, most: roomAcross(item)) }
         }
         // A size written whole (`size: 300x200`) is given as a resize gives one: as the kind takes a frame
         // (`registry.sized`; a note keeps the height as the least it is, and is as tall as its words past it).
@@ -1297,6 +1297,15 @@ struct Drawing {
 
         // Where it goes: what each placement names.
         try resolveTargets(index)
+    }
+
+    /// How wide a shape left where it is can be before it crosses the edge of the frame it is in, the gap inside it: any width for
+    /// one in none, or one the layout places.
+    private func roomAcross(_ item: ShapeItem) -> CGFloat {
+        guard !item.moves, let existing = item.existing, let box = existing.box, let id = registry.container(of: existing, in: target.document),
+              let frame = target.document[id]?.box else { return .infinity }
+        let width = itemByID[id].map { items[$0].size.width } ?? frame.width
+        return frame.minX + width - Settlement.gap - box.minX
     }
 
     /// What each of an item's placements names, placement by placement (`ShapeItem.targets`): a shape the script draws or
