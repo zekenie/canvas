@@ -588,6 +588,48 @@ private let stripeAPI = #"""
         editor.undo()
         expectEqual(editor.file, before)
     },
+    test("a row deleted takes the arrow that reached it through a reference, with the reference, and leaves none loose; written again on its line, its key goes through one again") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            table "jobs" columns: "id uuid pk"
+            table "a" below "jobs" columns: "id uuid pk\njob_id uuid"
+            edge "a".job_id -> "jobs".id via: reference
+            """#, on: editor)
+        let before = editor.file
+        @MainActor func gone(_ answer: JSON) -> [String] {
+            (answer["changes"]?.arrayValue ?? []).filter { $0["did"]?.stringValue == "deleted" }.compactMap { $0["kind"]?.stringValue }.sorted()
+        }
+        @MainActor func count(_ kind: ShapeKind) -> Int { editor.document.shapes.filter { $0.kind == kind }.count }
+        expectEqual(gone(try drawnInProcess(#"delete "jobs".id"#, on: editor)), ["arrow", "reference"])
+        expectEqual(count(Arrow.kind), 0, "no arrow left with a loose end")
+        expectEqual(count(Reference.kind), 0)
+        editor.undo()
+        expectEqual(editor.file, before)
+        let again = #"delete "a".job_id\#ntable "a" columns: "job_id bigint → jobs.id""#
+        expectEqual(gone(try drawnInProcess(again, on: editor, dryRun: true)), ["arrow", "reference"])
+        expectEqual(editor.file, before)
+        expectEqual(gone(try drawnInProcess(again, on: editor)), ["arrow", "reference"])
+        let key = try require(arrows(editor).first)
+        expectEqual(count(Arrow.kind), 1)
+        expectEqual(count(Reference.kind), 1)
+        expectEqual(editor.document.shapes.first { $0.id == key.props.end.binding?.shapeID }?.kind, Reference.kind)
+        editor.undo()
+        expectEqual(editor.file, before, "one step")
+    },
+    test("a row deleted on a board not shown says the arrows on the board shown that reached it through a reference, which the run can't take") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"subboard "Data""#, on: editor)
+        _ = try drawnInProcess(#"table "jobs" in "Data" columns: "id uuid pk\nname text""#, on: editor)
+        _ = try drawnInProcess(#"table "a" below "Data" columns: "job_id uuid → jobs.id""#, on: editor)
+        @MainActor func said(_ script: String) throws -> [String] {
+            ((try drawnInProcess(script, on: editor))["warnings"]?.arrayValue ?? []).compactMap { $0["message"]?.stringValue }
+        }
+        expectEqual(try said(#"delete "jobs".name"#), [])
+        expectEqual(try said(#"delete "jobs".id"#), [#"1 arrow at "jobs".id stays, at no row now: it is on the board the window shows, which a run on another board can't change"#])
+        expectEqual(arrows(editor).count, 1)
+    },
     test("a shape deleted leaves the references to it, on any board, and says how many, of what, and the query that finds them; each is deleted by its id") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

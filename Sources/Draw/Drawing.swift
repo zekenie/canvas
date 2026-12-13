@@ -259,6 +259,16 @@ struct Drawing {
     /// The connections at a row a `delete "A".row` takes, which go as its shape is written without it (`removeParts`): counted as gone
     /// where a stand-in's are, and not among `deleted`, which the run deletes itself.
     private var rowArrows: Set<ShapeID> = []
+    /// The stand-ins a delete left with no arrow (`retireEmptiedStandIns`), among `deleted`.
+    private(set) var emptiedStandIns: Set<ShapeID> = []
+    /// The kind of stand-in the arrow of a row deleted went through, so a key a value implies between the same rows again goes
+    /// through one too, which its line has no word for.
+    private var rowStandIns: [RowPair: ShapeKind] = [:]
+    private struct RowPair: Hashable {
+        let from: ShapeID
+        let row: String?
+        let to: ShapeID
+    }
 
     /// Titles of statements that couldn't be resolved: whatever names them is left unresolved,
     /// without a second error.
@@ -727,6 +737,10 @@ struct Drawing {
                 guard let parts = edging?.parts(connection.record, registry),
                       isRow(connection.from, parts.from) || isRow(connection.to, parts.to) else { continue }
                 rowArrows.insert(connection.record.id)
+                if let pill = standIn(at: connection.to, in: target.document), let stoodFor = standsForShape(connection.to, in: target.document) {
+                    let name = target.document[connection.from].flatMap(registry.parts)?.first { $0.id == parts.from }?.name
+                    rowStandIns[RowPair(from: connection.from, row: name, to: stoodFor.id)] = pill.kind
+                }
                 for end in [connection.from, connection.to] where standIn(at: end, in: target.document) != nil {
                     standInsEmptied[end] = (statement, "\(Keyword.delete.rawValue) \(said)\(ShapeName.writtenRow(row))")
                 }
@@ -941,6 +955,7 @@ struct Drawing {
             try writable(standIn, emptied.statement, "the \(standIn.kind) that \(emptied.written) leaves with no arrow", so: "it can't be deleted")
             deletes.append(DeleteItem(statement: emptied.statement, shape: standIn, connections: []))
             deleted.insert(id)
+            emptiedStandIns.insert(id)
         }
         // Said once: a later delete (one that names an arrow's type) asks about its own.
         standInsEmptied = [:]
@@ -1790,7 +1805,11 @@ struct Drawing {
             return id
         }
         let fromPart = try part(edge.fromRow, at: fromFound, named: fromName), toPart = try part(edge.toRow, at: toFound, named: toName)
-        let via = try edge.via.map { word throws(DrawError) in try standInKind(named: word, statement, written: written) }
+        var via = try edge.via.map { word throws(DrawError) in try standInKind(named: word, statement, written: written) }
+        if implied != nil, let kind = rowStandIns[RowPair(from: from, row: edge.fromRow, to: to)],
+           let far = itemByID[to].map({ items[$0].record }) ?? target.document[to], standIns?.admits(kind, far) == true {
+            via = kind
+        }
         // The edge maker's attributes (a channel), then its kind's own, as a shape's are.
         var attributes: [String: String] = [:], settings: JSONObject = [:]
         let connector = vocabulary(of: edgeKind)

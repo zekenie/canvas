@@ -53,14 +53,9 @@ extension Drawing {
         // The connections this run deletes, with where their rows are: a report may add members to these and warn.
         var goneRows: [(row: Int, line: Int, name: String, record: AnyShapeRecord, written: JSONObject?)] = []
 
-        // Deletes, and what they took.
-        if !deleted.isEmpty { transaction.delete(deleted) }
-        if let kept = deleted.first(where: { transaction.document[$0] != nil }), let delete = deletes.first(where: { item in
-            item.shape?.id == kept || item.connections.contains { $0.record.id == kept } || item.loose.contains { $0.id == kept }
-        }) {
-            throw DrawError(delete.statement, .readOnly, "something kept \(named(target.document[kept]!)) from being deleted",
-                            hint: "leave it out of the script")
-        }
+        // Deletes, and what they took. A stand-in left with no arrow goes after the rows deleted, whose arrows are found through it.
+        let emptied = rowDeletes.isEmpty ? [] : emptiedStandIns
+        try delete(deleted.subtracting(emptied), in: &transaction)
         for delete in deletes {
             if let shape = delete.shape {
                 let title = Drawing.title(of: shape, names: names, naming: naming, registry: registry)
@@ -171,6 +166,7 @@ extension Drawing {
                     changes.append(DrawChange(line: statement.line, did: .deleted, kind: connection.kind.rawValue))
                 }
             }
+            if let warning = arrowsLeft(at: id, parts, statement, in: transaction) { warnings.append(warning) }
             // The stand-ins that leaves with no arrow on other boards; this one's are among `deletes` (`retireEmptiedStandIns`).
             guard let standIns else { continue }
             let route = StandInRoute(standIns, registry: registry)
@@ -182,6 +178,7 @@ extension Drawing {
                 }
             }
         }
+        try delete(emptied, in: &transaction)
         if let warning = standingForNothing(in: transaction) { warnings.append(warning) }
         // Edges, before the settle, so it judges by a transaction that holds them: an end gives its type's notes a
         // row, and the settle reads the notes at the size they will have (`Drawing.layOut()` made the same
@@ -804,6 +801,31 @@ extension Drawing {
     private func issues(of record: AnyShapeRecord, in shapes: ShapeContext) -> [DrawIssue] {
         if let check = registry.drawCheck { return check.check(record, shapes) }
         return registry.schemaViolations(of: record).map { DrawIssue($0.message, field: $0.property) }
+    }
+
+    /// Deletes `ids`, refused when something keeps one.
+    private func delete(_ ids: Set<ShapeID>, in transaction: inout Transaction) throws(DrawError) {
+        guard !ids.isEmpty else { return }
+        transaction.delete(ids)
+        guard let kept = ids.first(where: { transaction.document[$0] != nil }), let delete = deletes.first(where: { item in
+            item.shape?.id == kept || item.connections.contains { $0.record.id == kept } || item.loose.contains { $0.id == kept }
+        }) else { return }
+        throw DrawError(delete.statement, .readOnly, "something kept \(named(target.document[kept]!)) from being deleted",
+                        hint: "leave it out of the script")
+    }
+
+    /// The arrows at rows `statement` deleted that stay, at no row, which the run says: they reach the rows through a stand-in on
+    /// the board the window shows, and a step on another board can't write there (`Transaction.mayWrite(on:)`).
+    private func arrowsLeft(at id: ShapeID, _ rows: Set<PartID>, _ statement: Statement, in transaction: Transaction) -> DrawWarning? {
+        guard case .delete(.row(let name, let row)) = statement.body else { return nil }
+        var count = 0
+        for (board, pills) in Dictionary(grouping: transaction.standIns(naming: id), by: \.board) where !transaction.mayWrite(on: board) {
+            let reached = Set(pills.flatMap { pill in rows.map { PartAddress(pill.id, part: $0) } })
+            transaction.contents(of: board).shapes.forEach { if !reached.isDisjoint(with: $0.boundParts(in: registry)) { count += 1 } }
+        }
+        guard count > 0 else { return nil }
+        let one = count == 1
+        return DrawWarning(line: statement.line, "\(count) arrow\(one ? "" : "s") at \(name.written)\(ShapeName.writtenRow(row)) \(one ? "stays" : "stay"), at no row now: \(one ? "it is" : "they are") on the board the window shows, which a run on another board can't change")
     }
 
     /// What a delete leaves standing for nothing, said once for the run: how many stand-ins, on whichever boards, named a shape it
