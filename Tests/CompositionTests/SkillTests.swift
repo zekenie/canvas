@@ -1,13 +1,16 @@
 import AppKit
 @_spi(Host) import Canvas
 import CanvasRPC
+import CanvasTesting
 import CanvasUI
 import DrawScript
+import Engineering
 import Foundation
 import LanguageModels
 import QueryLanguage
 import ShippedTesting
 import TestKit
+import Topology
 
 // The canvas skill (.claude/skills/canvas) teaches agents `canvas draw` and `canvas query` by
 // example, so its examples must run: each file's blocks, in order, through `canvas` as built,
@@ -23,7 +26,8 @@ import TestKit
 // lists, in order (an untitled one by its kind in brackets, nothing after the colon for none), or
 // `/* count: N */`; one tagged `query-error` must be refused with the reason its first line names
 // (`/* reason: <reason> */`). A query block leaves the board as it was: the same file, no more
-// edited, and no step to undo. A page whose first line is `<!-- ids: <sample>, <sample> -->` writes ids as a reader
+// edited, and no step to undo. A page's leading comment lines may also say `<!-- setup: take-out-endpoint -->` (`skillSetups`: a state
+// no statement draws, made on its fresh board first). A page whose first line is `<!-- ids: <sample>, <sample> -->` writes ids as a reader
 // sees them in its blocks, ids a block cannot know before the board is drawn (a shape with no title is named by its
 // id): each sample stands for the id of the same row of the last query that answered that many (`SampleIDs`).
 // SKILL_DUMP=1 prints what each example said, for checking the prose around it.
@@ -145,8 +149,19 @@ func skillExamples(in path: String) throws -> [SkillExample] {
 /// is drawn, written in the blocks of the page as a reader would see them. A block is run with each sample replaced by the id of
 /// the shape the same place of the last query that found as many (`SampleIDs`): the first sample is the first row's.
 func skillSampleIDs(in text: String) -> [String] {
-    guard let first = text.components(separatedBy: "\n").first, first.hasPrefix("<!-- ids: "), first.hasSuffix(" -->") else { return [] }
-    return first.dropFirst("<!-- ids: ".count).dropLast(" -->".count).components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+    guard let ids = skillDirective("ids", in: text) else { return [] }
+    return ids.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+}
+
+/// What a page's leading comment lines say by `name` (`<!-- name: value -->`, each on a line of its own before any other line):
+/// nil for nothing.
+func skillDirective(_ name: String, in text: String) -> String? {
+    for line in text.components(separatedBy: "\n") {
+        guard line.hasPrefix("<!-- "), line.hasSuffix(" -->") else { return nil }
+        let said = line.dropFirst("<!-- ".count).dropLast(" -->".count)
+        if said.hasPrefix(name + ": ") { return String(said.dropFirst(name.count + 2)) }
+    }
+    return nil
 }
 
 /// What a page's sample ids stand for as the page runs: the ids of the rows the last query that listed enough of them answered,
@@ -173,10 +188,17 @@ struct SampleIDs {
 }
 
 /// The story a skill file names in its first line: nil for none.
-func skillStoryName(in text: String) -> String? {
-    guard let first = text.components(separatedBy: "\n").first, first.hasPrefix("<!-- board: "), first.hasSuffix(" -->") else { return nil }
-    return String(first.dropFirst("<!-- board: ".count).dropLast(" -->".count))
-}
+func skillStoryName(in text: String) -> String? { skillDirective("board", in: text) }
+
+/// What a page's first lines make of its fresh board before its blocks run (`<!-- setup: take-out-endpoint -->`): a state no
+/// statement draws, as a person's steps in the app make it. An endpoint taken out of its API (K16) is one: nothing draws an `endpoint`.
+@MainActor let skillSetups: [String: @MainActor (BoardDocument) throws -> Void] = [
+    "take-out-endpoint": { board in
+        // Far from what the page draws, named as a person names one in its card: a title of its own, its row's method and whole path.
+        board.editor.add(StandaloneEndpoint(frame: CGRect(x: 3200, y: 3200, width: 420, height: 44),
+                                            endpoint: Endpoint(method: "POST", path: "/hooks/stripe", name: "stripeHook")))
+    },
+]
 
 /// A board as the app makes a new one, in a window of 1440 × 900 points: its view is (0, 0) to
 /// (1440, 900).
@@ -228,6 +250,11 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
 }
 
 @MainActor let skillTests = Suite("The canvas skill", [
+    test("the skill's room under a table, an enum or an API is the room the kit keeps below them") {
+        let skill = try String(contentsOfFile: "\(skillFolder)/SKILL.md", encoding: .utf8)
+        let room = Int(KitStyle.roomKeptBelow.rounded())
+        expect(skill.contains("at least \(room) under it"), "the Gaps line says at least \(room) under it")
+    },
     test("every example in the skill runs as it says: each file's blocks in order on a board of its own") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
@@ -244,6 +271,10 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
             let onStory = make != nil
             let board = try make?() ?? windowedBoard()
             defer { board.close() }
+            if let setup = skillDirective("setup", in: text) {
+                let made = try require(skillSetups[setup], "\(file) names a setup that isn't one: \(setup)")
+                try made(board)
+            }
             if let story, onStory {
                 filesOnStory[story, default: []].append(file)
                 expect(!board.isDocumentEdited && !board.editor.undoHistory.canUndo, "\(file): the story as the app opens it")
@@ -375,14 +406,16 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
     test("the reference's table of an edge's keys has a row for each key an edge is written with, and for no other: the language's own and the arrow's attributes as canvas kinds says them, its heads aside") {
         let reference = try String(contentsOfFile: "\(skillFolder)/reference/language.md", encoding: .utf8)
         let table = try require(markdownTables(in: reference).first { table in table.contains { backticked($0[0]) == ["from:"] } }, "the table of an edge's keys")
-        let written = Set(table.dropFirst().compactMap { backticked($0[0]).first })
+        let written = Set(table.dropFirst().flatMap { backticked($0[0]) })
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let listed = try awaitResult { try await registry.hostCommands.run("kinds", [:], nil) }.arrayValue ?? []
         let arrow = try require(listed.first { $0["kind"]?.stringValue == "arrow" }, "canvas kinds lists the arrow")
         let heads: Set<String> = ["startArrowhead", "endArrowhead"]
         var keys = Set(EdgeKey.allCases.map(\.rawValue))
         keys.formUnion((arrow["attributes"]?.objectValue?.keys.map { $0 } ?? []).filter { !heads.contains($0) })
-        for key in ["is", "fieldValues", "endRule", "channel", "text"] { expect(keys.contains(key), "an edge is written with \(key): \(keys.sorted())") }
+        // And the look of what it goes through.
+        for kind in registry.standIns.makers { keys.formUnion(registry.standIns.cardKeys(kind).map { [$0.look] + $0.also } ?? []) }
+        for key in ["is", "look", "fieldValues", "endRule", "channel", "text"] { expect(keys.contains(key), "an edge is written with \(key): \(keys.sorted())") }
         for key in keys.sorted() { expect(written.contains("\(key):"), "the reference's table of an edge's keys has \(key):") }
         for row in written.sorted() { expect(keys.contains(String(row.dropLast())), "...and \(row) is a key an edge is written with") }
     },

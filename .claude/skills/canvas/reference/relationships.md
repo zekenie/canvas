@@ -231,7 +231,7 @@ delete edge "Bo" -> "Initech" is: "Employment"
 ```
 
 ```json
-{"line": 1, "did": "deleted", "kind": "arrow", "from": "Bo", "to": "Initech", "is": ["Employment"]}
+{"line": 1, "did": "deleted", "kind": "arrow", "from": "Bo", "to": "Initech", "channel": "note-link", "is": ["Employment"]}
 {"line": 1, "severity": "incomplete", "attribute": "staff", "message": "\"Initech\": staff is needed"}
 ```
 
@@ -283,7 +283,7 @@ delete edge "Ann" -> "Bo"
 ```
 
 ```json
-{"line": 1, "did": "deleted", "kind": "arrow", "from": "Ann", "to": "Bo", "is": ["Mentorship"]}
+{"line": 1, "did": "deleted", "kind": "arrow", "from": "Ann", "to": "Bo", "channel": "note-link", "is": ["Mentorship"]}
 {"line": 1, "severity": "warning", "attribute": "is", "message": "delete edge \"Ann\" -> \"Bo\": it removed an arrow of Mentorship, since a delete edge without is: removes every arrow of the pair"}
 ```
 

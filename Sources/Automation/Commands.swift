@@ -32,9 +32,10 @@ public struct AutomationPlugin: ListedPlugin {
                 of the file (the one the window shows first), and in "X" puts a shape on the board X holds (a \
                 subboard's), or in X, where X holds shapes on its own board (a frame's): a run draws on the board \
                 what it names is on, else the one the window shows, without \
-                moving the window (the result's on says which). An edge to a shape on another board goes into a \
-                reference to it, put beside the shape on this board, unless the shape is private (via: reference asks \
-                for one on a single board too). The language is taught \
+                moving the window (the result's on says which). An edge to a shape on another board, or over \
+                1,000 away (300, where the line would run over a shape), goes into a reference to it, put \
+                beside the shape on this board, unless the shape is private, and so do three or more from one shape's rows to one other \
+                (via: reference asks for one, via: none for the line). The language is taught \
                 by the repository's canvas skill (.claude/skills/canvas); `\(canvas) kinds` lists what can be drawn, \
                 and with what.
                 """,
@@ -58,7 +59,9 @@ public struct AutomationPlugin: ListedPlugin {
                 } catch {
                     throw AutomationError(error)
                 }
-                return await laterIssues(of: result, in: editor)
+                var later = await laterIssues(of: result, in: editor)
+                later.brief = params.brief
+                return later
             })
         registrar.automationCommand(
             "apply", "Draw a whole document by key, on every board it reaches, in one step, or not at all.",
@@ -134,7 +137,7 @@ public struct AutomationPlugin: ListedPlugin {
                 of \(view) points unless --size says. The board is the one --in or --root names, else the one the \
                 shapes are on, else the one the window shows. The result says the file, its size in pixels, the zoom, \
                 and the part of the board in it ([[x, y], [width, height]], as a draw's at says where a shape is), and \
-                warns when shapes are drawn as skeletons, without their words, or when what's asked for doesn't all fit.
+                warns when shapes are drawn as skeletons, with at most their names, or when what's asked for doesn't all fit.
                 """,
             params: CaptureParams.self, positionals: ["file"],
             examples: [

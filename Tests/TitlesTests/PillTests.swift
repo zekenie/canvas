@@ -29,9 +29,10 @@ extension CornerDisc: Adornment {
         expectEqual(changedPixels(untitled, titled, in: CGRect(x: 0, y: 60, width: 60, height: 60)), 0, "nothing left of it")
         expectEqual(changedPixels(untitled, titled, in: CGRect(x: 60, y: 55, width: 200, height: 17)), 0, "nothing higher")
     },
-    test("the pill fits its title, up to the shape's right edge with nothing at the row's other end, where a longer title ends in an ellipsis") {
+    test("the pill fits its title, up to the shape's right edge where a neighbor is, with nothing at the row's other end, where a longer title ends in an ellipsis; over a free board it runs on") {
         let editor = try titleEditor()
         let id = editor.add(Plaque(CGRect(x: 60, y: 100, width: 120, height: 80)))   // its right edge at 180
+        editor.add(Plaque(CGRect(x: 180, y: 100, width: 100, height: 80)))            // a neighbor at it
         let untitled = render(editor)
         editor.rename(id, "Hi")
         let short = render(editor)
@@ -41,6 +42,11 @@ extension CornerDisc: Adornment {
         let long = render(editor)
         expect(changedPixels(untitled, long, in: CGRect(x: 160, y: 75, width: 19, height: 12)) > 100, "up to the right edge")
         expectEqual(changedPixels(untitled, long, in: CGRect(x: 181, y: 65, width: 100, height: 30)), 0, "and no further")
+        let free = try titleEditor()
+        let alone = free.add(Plaque(CGRect(x: 60, y: 100, width: 120, height: 80)))
+        let bare = render(free)
+        free.rename(alone, "A name much longer than the plaque is wide")
+        expect(changedPixels(bare, render(free), in: CGRect(x: 181, y: 75, width: 100, height: 12)) > 100, "over the free board, on past the edge")
     },
     test("a long title's pill stops 4 points short of what the row's right end holds, whoever put it there") {
         let discs = Contributor(id: "corner-discs") { $0.forEveryShape { scope in
@@ -64,13 +70,14 @@ extension CornerDisc: Adornment {
         editor.rename(id, "Front desk")
         expectEqual(changedPixels(twoLines, render(editor), in: CGRect(x: 0, y: 0, width: 400, height: 300)), 0)
     },
-    test("no pill on an untitled or blank-titled shape, a kind opted in without one, or a shape too narrow for one") {
+    test("no pill on an untitled or blank-titled shape, a kind opted in without one, or a shape too narrow for one with no room beside it") {
         let editor = try titleEditor([Contributor(id: "disc-titles") { $0.title(Disc.self, pill: false) { _ in "Disc" } }])
         let empty = render(editor)
         editor.add(Plaque(CGRect(x: 20, y: 60, width: 100, height: 60)))
         editor.add(Plaque(CGRect(x: 140, y: 60, width: 100, height: 60)), named: "  ")
         editor.add(Disc(CGRect(x: 260, y: 60, width: 100, height: 60)))
         editor.add(Plaque(CGRect(x: 20, y: 200, width: 24, height: 60)), named: "Narrow")
+        editor.add(Plaque(CGRect(x: 44, y: 200, width: 60, height: 60)))
         let shapes = render(editor)
         for x in [20, 140, 260] {
             expectEqual(changedPixels(empty, shapes, in: CGRect(x: x, y: 35, width: 100, height: 12)), 0, "above the shape at \(x)")

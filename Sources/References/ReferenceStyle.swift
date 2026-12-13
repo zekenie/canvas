@@ -1,4 +1,5 @@
 import AppKit
+import Canvas
 import Chrome
 import Palette
 import TextEditing
@@ -82,6 +83,13 @@ enum ReferenceStyle {
     // MARK: Type and symbols
 
     static let labelFont = NSFont.systemFont(ofSize: 14, weight: .medium)
+    /// A row's lead drawn as its chip (an endpoint's method): bold small text, white on the chip, 16 tall, 5 in, rounded 3, and
+    /// the gap before the rest of the name.
+    static let chipFont = NSFont.systemFont(ofSize: 10, weight: .bold)
+    static let chipHeight: CGFloat = 16
+    static let chipPadding: CGFloat = 5
+    static let chipRadius: CGFloat = 3
+    static let chipGap: CGFloat = 6
     /// What a pill that stands for nothing says, in italic.
     static let missingFont: NSFont = {
         let descriptor = labelFont.fontDescriptor.withSymbolicTraits(.italic)
@@ -136,6 +144,8 @@ enum ReferenceStyle {
     static let placeLineHeight = ceil(placeBoardFont.ascender - placeBoardFont.descender)
     /// A line the label sits on as the render and the editing view lay it out: its font's, rounded up.
     static let lineHeight = ceil(labelFont.ascender - labelFont.descender)
+    /// On two lines, a row's chip starts this far down the pill at the least: a point below the place line's descenders.
+    static let chipBelowPlace = placeBaseline + ceil(-placeFont.descender) + 1
 
     /// Where a line of `font` starts in a box `height` tall: its capitals centered, as the symbols
     /// beside them are, on a whole point. String drawing and the editor both set the baseline the
@@ -236,6 +246,24 @@ enum ReferenceStyle {
     static let skeletonMissingFill = NSColor(name: nil) {
         $0.isDark ? NSColor(srgbRed: 0x3A / 255, green: 0x3A / 255, blue: 0x3C / 255, alpha: 1)
             : NSColor(srgbRed: 0xEC / 255, green: 0xEC / 255, blue: 0xEF / 255, alpha: 1)
+    }
+
+    /// The name written on a skeleton's block, zoomed out: 9 points at most, smaller to fit the block's width less 4, cut with
+    /// "…" where that is under 5 points, and none on a block under 8 points tall (about 20%), where it would not read.
+    static let skeletonNameSize: CGFloat = 9
+    static let skeletonNames = SkeletonNames(font: .systemFont(ofSize: skeletonNameSize, weight: .medium))
+    static let skeletonNameLeast: CGFloat = 5
+    static let skeletonNameRoom: CGFloat = 4
+    static let skeletonNameHeight: CGFloat = 8
+    /// Its ink on the gray block: the label's color, a little softened.
+    static let skeletonNameInk = NSColor(name: nil) { NSColor(white: $0.isDark ? 1 : 0, alpha: 0.85) }
+
+    /// The ink of a name on a block of `fill` over the canvas (its alpha blended in): black or white, whichever has the more contrast,
+    /// in either appearance.
+    static func skeletonInk(over fill: CGColor, dark: Bool) -> NSColor {
+        guard let color = RGB(fill) else { return .labelColor }
+        let ground = color.over(Swatch.canvas[dark: dark], alpha: fill.alpha)
+        return ground.contrast(with: .white) > ground.contrast(with: .black) ? .white : .black
     }
 
     // MARK: Typing

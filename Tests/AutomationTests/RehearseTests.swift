@@ -51,6 +51,16 @@ import TestKit
         expectEqual(rows(hub).first?["at"], rows(runs[0]).first?["at"])
         expectEqual(rows(east).first?["at"], rows(runs[1]).first?["at"])
     },
+    test("--brief says each script's counts and rows to look at, and the file isn't changed") {
+        let editor = try drawEditor()
+        let before = editor.file
+        let list = try require(String(data: JSONEncoder().encode([#"tile "Hub""#, #"tile "Hub""#, #"tile "East" right of "Hub""#]), encoding: .utf8))
+        let json = try run(["rehearse", "-", "--brief"], on: editor, input: list).get()
+        let runs = json["runs"]?.arrayValue ?? []
+        expectEqual(runs.map { $0["counts"] }, [["created": 1], nil, ["created": 1]])
+        expectEqual(runs.map { rows($0).map { $0["did"] } }, [[], ["unchanged"], []])
+        expectEqual(editor.file, before)
+    },
     test("no row says an id the file won't have: a shape the copy made has none, in its own script or a later one that restates it, and a shape the file has keeps its own") {
         let editor = try drawEditor()
         let runs = try rehearsed([#"tile "Hub""#, #"tile "Hub""#, #"tile "East" right of "Hub""#], on: editor)

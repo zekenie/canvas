@@ -60,9 +60,13 @@ export function changedFrom(answer) {
 
 /**
  * Whether what a person changed holds a shape where they put it: it was moved, resized, put on another board, or in another frame (which the app
- * words by the name of the kind that holds shapes: `frameWord`, from the kinds).
+ * words by the name of a kind that holds shapes, any of them: `frameWords`, from the kinds).
  */
-export const heldChange = (set, frameWord) => !!set && (set.has('moved') || set.has('resized') || set.has('board') || (!!frameWord && set.has(frameWord)));
+export const heldChange = (set, frameWords) => !!set && (set.has('moved') || set.has('resized') || set.has('board') || inAnotherFrame(set, frameWords));
+
+/** The names of the kinds that hold shapes: how the app words a change of container. */
+const holderNames = (table) => [...table.values()].filter((k) => k.holds === 'shapes').map((k) => k.kind);
+const inAnotherFrame = (set, frameWords) => !!set && !!frameWords && frameWords.some((w) => set.has(w));
 
 /**
  * `currentFrom`'s answer for a model: each container's members now, by the container ids the layout has (`f:<frame key>`, `b:<subboard key>`,
@@ -81,9 +85,9 @@ function currentFor(model, cur, changed) {
     if (!members.has(cid)) members.set(cid, new Set());
     members.get(cid).add(key);
   }
-  const person = new Set(), personPills = new Set(), frameKind = [...model.kinds.values()].find((k) => k.holds === 'shapes');
+  const person = new Set(), personPills = new Set(), frameWords = holderNames(model.kinds);
   if (changed) for (const [key, set] of changed) {
-    if (!heldChange(set, frameKind && frameKind.kind) || !cur.at.has(key)) continue;
+    if (!heldChange(set, frameWords) || !cur.at.has(key)) continue;
     if (key.startsWith('pill ')) personPills.add(key); else if (model.node(key)) person.add(key);
   }
   return { at: cur.at, members, pillIn, edges: cur.edges, pillMaker: cur.pillMaker, pillKeyOfId: cur.pillKeyOfId, person, personPills, changed: changed || new Map() };
@@ -100,10 +104,10 @@ export function carried(graph, cur, changed, kinds) {
   const out = new Map();
   if (!cur || !changed || !graph || !Array.isArray(graph.nodes)) return { graph, carried: out };
   const table = kinds instanceof Map ? kinds : kindsTable(kinds), by = new Map(graph.nodes.map((n) => [n.key, n]));
-  const frameKind = [...table.values()].find((k) => k.holds === 'shapes');
+  const frameWords = holderNames(table);
   for (const [key, set] of [...changed].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
     const n = by.get(key);
-    if (!n || key.startsWith('pill ') || !cur.at.has(key) || !heldChange(set, frameKind && frameKind.kind) || !(set.has('board') || (!!frameKind && set.has(frameKind.kind)))) continue;
+    if (!n || key.startsWith('pill ') || !cur.at.has(key) || !heldChange(set, frameWords) || !(set.has('board') || inAnotherFrame(set, frameWords))) continue;
     const was = n.in == null ? null : n.in, up = cur.holder.get(key);
     if (up === undefined || up === was) continue;
     if (up != null) {

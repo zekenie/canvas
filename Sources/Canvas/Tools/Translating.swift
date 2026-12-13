@@ -314,6 +314,8 @@ extension PlacingSession: Session {
             // Its editing view is laid out where it is.
             if edits, let id = ids.first { nudges[id] = nil }
             editor.glide(nudges)
+            // Open to the kind where it lands asks for, it's said now, as what it landed as (`put` says every other).
+            if kindIsOpen, let id = ids.first { editor.sayPlaced(id) }
             if edits, let id = ids.first { editor.beginEditing(id) }
         }
     }

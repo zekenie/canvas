@@ -526,6 +526,9 @@ public struct AdornmentContext {
     let editor: CanvasEditor
     public var registry: Registry { editor.registry }
     public func service<S: EditorService>(_: S.Type) -> S? { editor.service(S.self) }
+    /// A layout input of the shape, as the editor lays it out now: read only by one whose provider tells Adornments when it
+    /// changes (a connection's bundle: `editor.adornmentsDidChange(for:)`).
+    public func layoutInput<V>(_ key: LayoutInputKey<V>, of record: AnyShapeRecord) -> V? { editor.shapeContext.layoutInput(key, of: record) }
 }
 
 // MARK: The extension point
@@ -563,6 +566,48 @@ extension ShapeAdornments: KeyedExtensionPoint {
     public static func summary(of contribution: AdornmentContribution, for target: ShapeTarget) -> String {
         let order = contribution.adornment.order
         return "adornment \(contribution.adornment)" + (order == .natural ? "" : " \(order)") + " → \(target)"
+    }
+}
+
+/// What a shape draws where its row above its top-left is, zoomed out, where no adornment is drawn but the containers' tabs: Titles'
+/// bar, a table's title far out. A container's tab gives way to it, up off its edge (or left, turned), as it does to the rows of
+/// the shapes it holds in full (UX walk 5 structure-3: the first tables' bars moved inside their cards below the tab read as a row of
+/// theirs).
+public struct RowZoomedOut: Equatable, Sendable {
+    /// Where it is drawn at rest, world units at the zoom now, as far from the shape's top as it is drawn at the most (selected).
+    public let rect: CGRect
+
+    public init(rect: CGRect) {
+        self.rect = rect
+    }
+}
+
+/// The rows kept zoomed out (`RowZoomedOut`), on the kinds a scope reaches: `scope.rowZoomedOut { shape, context in … }`.
+public enum ShapeRowsZoomedOut {}
+
+extension ShapeRowsZoomedOut: ExtensionPoint {
+    public typealias Contribution = RowZoomedOutContribution
+    public static var owner: PluginID { .adornments }
+    /// Kept on other kinds' shapes says which: the kinds that have a capability.
+    public static var scope: PointScope { .scoped }
+
+    /// "row zoomed out → every shape adopting title pill".
+    public static func summary(of contribution: RowZoomedOutContribution, for target: ShapeTarget) -> String {
+        "row zoomed out → \(target)"
+    }
+}
+
+/// What `ShapeRowsZoomedOut` stores. Only the sugar makes one.
+@MainActor
+public struct RowZoomedOutContribution {
+    let row: @MainActor (AnyShapeRecord, CanvasEditor) -> RowZoomedOut?
+}
+
+extension ScopedRegistrar {
+    /// What the shapes of the kinds the scope reaches draw where their row is, zoomed out (nil for one that draws nothing there):
+    /// the containers' tabs give way to it.
+    public mutating func rowZoomedOut(_ row: @escaping @MainActor (AnyShapeRecord, CanvasEditor) -> RowZoomedOut?) {
+        contribute(RowZoomedOutContribution(row: row), to: ShapeRowsZoomedOut.self)
     }
 }
 
@@ -693,6 +738,13 @@ extension CanvasEditor {
     public func adornmentFrames(of id: ShapeID) -> [AdornmentFrame] {
         guard let state = adornmentState, let record = document[id] else { return [] }
         return state.frames(of: record)
+    }
+
+    /// How much of `band` (world units: beside or above a shape, where a label of it may run), from its left, is free of other
+    /// shapes, `spacing` short of the first (the room a title's pill runs on in, `AdornmentState.clearRun`); kept until a commit.
+    /// The whole band where no plugin places adornments.
+    public func adornmentRoom(of id: ShapeID, over band: CGRect) -> CGFloat {
+        adornmentState?.room(of: id, over: band) ?? band.width
     }
 
     /// The rect a shape's adornment row is laid out against, in world units, at the zoom now: a closed

@@ -176,6 +176,7 @@ private let onlySubboards = Constraint(says: "only subboards", query: "subboard"
         expectEqual(made.kind, Subboard.kind, "the frame's list names subboards, and a double-click's kind is open")
         expectEqual(p.editor.holder(of: made.id), p.archive)
         expectEqual(p.editor.undoHistory.undoName, "Add Subboard", "the step is named for what landed, not for the note the double-click asked for")
+        expectEqual(p.editor.announcements.filter { $0.hasPrefix("Add ") }, ["Add Subboard"], "and heard once, as the step is")
         p.editor.endEditing()
         p.settle()
         expectEqual(p.issues(of: made.id), [], "it fits")

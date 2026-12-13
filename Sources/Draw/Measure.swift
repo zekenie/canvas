@@ -115,7 +115,7 @@ func measured(script text: String, program: String, options: DrawOptions, in reg
             // type's notes a row), as draw does.
             edge.clauses = []
             edge.container = nil
-            if edge.via != nil {
+            if edge.viaKind != nil {
                 through.append((statement, edge))
             } else if registry.drawEdging != nil {
                 statements.append(Statement(line: statement.line, text: statement.text, body: .edge(edge)))
@@ -150,7 +150,7 @@ func measured(script text: String, program: String, options: DrawOptions, in reg
     let written = drawing.writtenContainerNames()
     var references: [MeasureResult.Reference] = []
     for (statement, edge) in through {
-        guard let word = edge.via else { continue }
+        guard let word = edge.viaKind else { continue }
         let kind = try Drawing.standInKind(named: word, among: standIns, statement, written: "\(Keyword.edge.rawValue) \(edge.written)")
         let label: String
         switch edge.to {

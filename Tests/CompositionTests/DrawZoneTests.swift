@@ -218,7 +218,7 @@ private let corners = ["top-left", "top-right", "bottom-left", "bottom-right"]
             expectEqual(inside.pushed(title), [], title)
             expect(try b.paints(title) > b.paints("Backend"), "\(title) paints above Backend")
         }
-        expectEqual(inside.warnings.filter { !$0.contains("outside the view") },
+        expectEqual(inside.warnings,
                     [#""Retry" hangs over the edge of "Backend" — make "Backend" bigger, or place "Retry" elsewhere"#])
         expectEqual(b.overlaps(besides: [["Backend", "Queue"], ["Backend", "Worker"]]), [#""Backend" and "Retry""#])
         // Beside the last, past the zone's edge, a card lands clear of it; below one in it, a
@@ -231,7 +231,7 @@ private let corners = ["top-left", "top-right", "bottom-left", "bottom-right"]
         expectEqual(more.at("Scheduler"), CGRect(x: dead.maxX + 80, y: 670, width: 240, height: 200))
         expectEqual(more.at("Metrics"), CGRect(x: worker.midX - 80, y: worker.maxY + 40, width: 160, height: 100))
         expectEqual(more.pushed("Scheduler") + more.pushed("Metrics"), [])
-        expectEqual(more.warnings.filter { !$0.contains("outside the view") },
+        expectEqual(more.warnings,
                     [#""Metrics" hangs over the edge of "Backend" — make "Backend" bigger, or place "Metrics" elsewhere"#])
     },
     test("zoomed into a frame that holds the whole view, a legend inside the view's corners lands in them, at any zoom") {
@@ -347,7 +347,7 @@ private let corners = ["top-left", "top-right", "bottom-left", "bottom-right"]
                 if holds && place == "top-left" {
                     expectEqual(legend.at("Legend"), corner("top-left", of: frame, noteSize), what)
                     expectEqual(legend.pushed("Legend"), [], what)
-                    expectEqual(legend.warnings.filter { !$0.contains("outside the view") }, [], what)
+                    expectEqual(legend.warnings, [], what)
                 } else {
                     expectEqual(legend.reason, "no_room", what)
                     expectEqual(legend.message, "\"Legend\" is inside board \(place), and there's no room left in board clear of \"Frame\"", what)
@@ -453,7 +453,7 @@ private let corners = ["top-left", "top-right", "bottom-left", "bottom-right"]
         try b.start(#"sticky-note "Later" on "Early" size: 320x1100"#)
         expect(try b.paints("Early") < b.paints("Later"), "the card is under its column")
         let raised = try b.start(#"subboard "Early" level with "T6""#)
-        expectEqual(raised.warnings.filter { !$0.contains("outside the view") }, [])
+        expectEqual(raised.warnings, [])
         expect(try b.paints("Early") > b.paints("Later"), "raised above its column")
     },
     test("a slot less than twice a card's area, with the card in it: restated where it is, or up to the slot's top, the card stays in it") {
@@ -654,7 +654,7 @@ private let corners = ["top-left", "top-right", "bottom-left", "bottom-right"]
         expectEqual(started.at("T1"), CGRect(x: doing.midX - 120, y: doing.minY + 40, width: 240, height: 200))
         expectEqual(started.at("T2"), CGRect(x: doing.minX, y: t2.minY, width: 240, height: 200))
         expectEqual(started.pushed("T2"), [])
-        expectEqual(started.warnings.filter { !$0.contains("outside the view") }, [])
+        expectEqual(started.warnings, [])
         // An empty note is such a region too, and a card on it would cover its words: placing it
         // elsewhere comes first.
         try lanes.start(#"""

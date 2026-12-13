@@ -218,7 +218,11 @@ struct DocumentRun {
             let asPlanned = edge.pill == nil
                 ? straight[edge.index] == true
                 : pillOf[edge.index] != nil && groupOf[edge.index].flatMap { kept[$0] } == pillOf[edge.index]
-            if !asPlanned { deletes.append((RecordKey.edge(edgeKeys[edge.index]), arrow)) }
+            // On another channel than the edge writes, `draw` would add an arrow and leave this one.
+            let isAnother = EdgeApart(tellsApart: registry.drawEdgeApart, attributes: edge.props.compactMapValues(\.stringValue)).map { apart in
+                file.record(arrow).map { !apart.matches($0) && !apart.isPlain($0) } ?? false
+            } ?? false
+            if !asPlanned || isAnother { deletes.append((RecordKey.edge(edgeKeys[edge.index]), arrow)) }
         }
         // A shape deleted takes its board with it: never one holding what the drawing didn't make.
         let drawn = Set((before?.shapes ?? [:]).keys.compactMap { UUID(uuidString: $0).map(ShapeID.init) }).union(ids.values)
@@ -290,17 +294,33 @@ struct DocumentRun {
     }
 
     /// Each edge's key in the record: its own key, else its ends and the values of what tells two arrows of a pair apart (`is`),
-    /// as written; a second edge alike gets its place in the list after it.
+    /// as written; a second edge alike gets its place in the list after it, and one that differs from the first of its pair
+    /// but for what else tells a pair's arrows apart (a channel) the words of that, so no key a record has kept changes. An edge
+    /// the record keeps by its words, or whose pair's plain key is kept by an arrow another edge of the document is, has its words
+    /// whichever comes first: edges listed in another order, or one left out, are the arrows they were.
     /// Refused for two edges of one key (a key given twice, or one that is another edge's key worked out): the record keeps an
     /// arrow by its edge's key, so a later apply would find one arrow for both.
     private func edgeRecordKeys() throws(DocumentError) -> [String] {
-        let identity = registry.drawEdgeIdentityKeys
-        var seen: [String: Int] = [:]
-        let keys = document.edges.map { edge in
+        let identity = registry.drawEdgeIdentityKeys, apart = registry.drawEdgeApart.keys.sorted()
+        var seen: [String: Int] = [:], firstApart: [String: String] = [:]
+        func words(_ names: [String], _ props: JSONObject?) -> String {
+            names.map { name in props?[name].flatMap { $0 == .null ? nil : " \(name) \($0.compactText)" } ?? "" }.joined()
+        }
+        let known = before?.idsByKey ?? [:]
+        let parts = document.edges.map { (pair: "\($0.from) -> \($0.to)" + words(identity, $0.props), told: words(apart, $0.props)) }
+        var tolds: [String: Set<String>] = [:]
+        for (edge, part) in zip(document.edges, parts) where edge.key == nil { tolds[part.pair, default: []].insert(part.told) }
+        let keys = zip(document.edges, parts).map { edge, part in
             if let key = edge.key { return key }
-            var key = "\(edge.from) -> \(edge.to)"
-            for name in identity { if let value = edge.props[name], value != .null { key += " \(name) \(value.compactText)" } }
+            let (key, told) = part
+            if !told.isEmpty {
+                if known[RecordKey.edge(key + told)] != nil { return key + told }
+                if let held = known[RecordKey.edge(key)].flatMap({ editor.file.record($0) }).map({ words(apart, $0.propertiesJSON) }),
+                   held != told, tolds[key]?.contains(held) == true { return key + told }
+            }
             seen[key, default: 0] += 1
+            if seen[key] == 1 { firstApart[key] = told }
+            if seen[key]! > 1, !told.isEmpty, told != firstApart[key] { return key + told }
             return seen[key]! > 1 ? "\(key) #\(seen[key]!)" : key
         }
         var first: [String: Int] = [:], refusals: [DocumentError.Refusal] = []
@@ -342,9 +362,12 @@ struct DocumentRun {
     }
 
     /// One run of `draw` on the copy, on `board`, of `lines`; each line's subject (a node's key, an edge's place) in `about`.
-    private mutating func run(_ lines: [String], about: [Subject], on board: BoardID, places: [Int: CGPoint] = [:], dryRun: Bool = false,
-                              in copy: CanvasEditor) throws(DrawError) -> DrawResult {
-        let options = DrawOptions(reserved: made, places: places, keys: ids, board: board, program: true)
+    private mutating func run(_ lines: [String], about: [Subject], on board: BoardID, places: [Int: CGPoint] = [:], starting: Set<ShapeID> = [],
+                              dryRun: Bool = false, in copy: CanvasEditor) throws(DrawError) -> DrawResult {
+        var options = DrawOptions(reserved: made, places: places, keys: ids, board: board, program: true)
+        options.makesRoom = false
+        options.starting = starting
+        options.saysLines = false
         return try Draw.draw(script: lines.joined(separator: "\n"), dryRun: dryRun, reveal: false, program: program, options: options, in: copy)
     }
 
@@ -482,7 +505,8 @@ struct DocumentRun {
                     }
                     let about = nodes.map { Subject.node($0.key) }
                     do throws(DrawError) {
-                        let result = try run(lines, about: about, on: board, places: places, in: copy)
+                        // Each node's properties are written once, so one this apply made holds nothing of the document's yet.
+                        let result = try run(lines, about: about, on: board, places: places, starting: made, in: copy)
                         note(result, about: about)
                         for node in nodes { waiting.remove(node.key) }
                         progressed = true
@@ -593,9 +617,9 @@ struct DocumentRun {
                     }
                     if let share = pill.share, share == edge.from || share == edge.to {
                         // Another edge of the same pair, into the pill its own end's first edge made. An edge that writes what tells
-                        // a pair's edges apart (`is`) goes into the near end's own pill of itself (draw's host rule); `share: true`
+                        // a pair's edges apart (`is`, a channel) goes into the near end's own pill of itself (draw's host rule); `share: true`
                         // would take the first pill in the container for that end, whoever's it is.
-                        let identified = registry.drawEdgeIdentityKeys.contains { edge.props[$0].map { $0 != .null } ?? false }
+                        let identified = (registry.drawEdgeIdentityKeys + registry.drawEdgeApart.keys).contains { edge.props[$0].map { $0 != .null } ?? false }
                         if !identified { line += " \(EdgeKey.share.rawValue): true" }
                     } else if let share = pill.share, let host = ids[share] {
                         line += " \(EdgeKey.share.rawValue): \(ShapeName.idMark)\(host)"

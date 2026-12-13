@@ -36,9 +36,14 @@ struct KindVocabulary {
     /// What each format that writes text says of what it takes (`DrawTextFormats`), by the media type
     /// it writes: the words after the type of a property whose strings it writes.
     let textWords: [String: String]
+    /// How the strings of each format of words read (`DrawTextFormatting.plain`), by its media type.
+    private let plains: [String: @MainActor (String) -> String]
     /// The properties that may hold a string a format writes, anywhere inside: those a script's
     /// value is read for.
     let textKeys: Set<String>
+    /// What each value writer that takes text says of it (`DrawValueWriting.describes`), by the property it writes: a
+    /// quoted value of these is the writer's to read, never refused as JSON written as text.
+    let textWriters: [String: String]
 
     init(_ kind: ShapeKind, in registry: Registry) {
         self.kind = kind
@@ -51,6 +56,9 @@ struct KindVocabulary {
         collisions = Set(schema.properties.keys.filter { keys.contains($0) && $0 != naming })
         let formats = registry.drawTextFormats
         textWords = formats.mapValues(\.describes)
+        plains = formats.compactMapValues(\.plain)
+        let properties = schema.properties
+        textWriters = registry.drawValueWriters.compactMapValues(\.describes).filter { properties[$0.key] != nil }
         let mediaTypes = Set(formats.keys)
         textKeys = mediaTypes.isEmpty ? [] : Set(schema.properties.filter { _, declared in
             var seen: Set<String> = []
@@ -59,13 +67,17 @@ struct KindVocabulary {
     }
 
     /// The properties that hold a shape's words, the first the one it is said by: `text` when the schema has it (a note's), else
-    /// the others in code-unit order (a subboard's `description`). Those of `textKeys`, which a format that writes mention text
-    /// writes: the kind's schema says them, so no kind is named. The one name the engine prefers is `text`, and only when the
-    /// schema has it.
+    /// the others in code-unit order (a subboard's `description`). Those whose strings a format says the words of
+    /// (`DrawTextFormatting.plain`: mention text, and not a color's name): the kind's schema says them, so no kind is named. The
+    /// one name the engine prefers is `text`, and only when the schema has it.
     var wordsKeys: [String] {
-        let rest = textKeys.filter { $0 != Self.firstWordsKey }.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
-        return (textKeys.contains(Self.firstWordsKey) ? [Self.firstWordsKey] : []) + rest
+        let keys = textKeys.filter { plain(of: $0) != nil }
+        let rest = keys.filter { $0 != Self.firstWordsKey }.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+        return (keys.contains(Self.firstWordsKey) ? [Self.firstWordsKey] : []) + rest
     }
+
+    /// How the strings a property holds read as words, if it holds words.
+    func plain(of name: String) -> (@MainActor (String) -> String)? { mediaType(of: name).flatMap { plains[$0] } }
 
     /// The property a shape's words are first looked for in: `wordsKeys`' first; nil when the kind has none.
     var wordsKey: String? { wordsKeys.first }
@@ -122,6 +134,7 @@ struct KindVocabulary {
     /// takes after it, as `text (<Title> names)`.
     func compactType(of name: String) -> String {
         let compact = schema.compactType(of: name)
+        if let words = textWriters[name] { return "\(words) or \(compact)" }
         guard let words = textFormatWords(of: name) else { return compact }
         return "\(compact) (\(words))"
     }
@@ -129,10 +142,15 @@ struct KindVocabulary {
     /// What the format that writes a property's strings says of them, if a format does: for text, or
     /// a list of text.
     private func textFormatWords(of name: String) -> String? {
+        mediaType(of: name).flatMap { textWords[$0] }
+    }
+
+    /// The media type of the strings a property holds (or a list of them), if its schema says one.
+    private func mediaType(of name: String) -> String? {
         var shape = schema.shape(of: name)
         while case .array(let items)? = shape { shape = items }
         guard case .string(_, let mediaType?, nil)? = shape else { return nil }
-        return textWords[mediaType]
+        return mediaType
     }
 
     /// The members a script writes of the object at `path` inside a property's value (an element
@@ -153,6 +171,8 @@ struct KindVocabulary {
     func value(of attribute: Attribute) throws(ValueRefusal) -> JSONValue {
         let name = attribute.key, written = attribute.value.written
         guard let shape = schema.shape(of: name) else { throw notAnAttribute(name) }
+        // Text for a property whose writer reads text: the writer's to read (a table's columns, a line each).
+        if case .quoted(let text) = attribute.value, textWriters[name] != nil { return .string(text) }
         let takes = "\(name): takes \(compactType(of: name))"
         func refuse(_ why: String? = nil) -> ValueRefusal {
             ValueRefusal(message: "\(name): \(written) \(why ?? "isn't what \(name): takes")", hint: takes)

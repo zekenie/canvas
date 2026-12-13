@@ -17,7 +17,8 @@ import Topology
 // as the last whole answer had it, and asks the whole file instead when they don't. The whole file is
 // asked again, one request off the main actor, when the commit changed what the plan reads beyond a
 // shape: a fact a word took (`QueryFileFact.revision(in:)` moved, or can't say), Topology's edges of a
-// type the plan reads (a stand-in's answer, which is no commit, too), containment for a plan that
+// type the plan reads (a stand-in's answer, which is no commit, too), a shape's name for a plan that
+// reads a value as the name of the shape it names, containment for a plan that
 // reads it (a container or a board's owner put in another container, moved across boards or gone;
 // a board come or gone with its owner), a shape gone that an anchor matched or that `:dangling` may
 // have pointed at, or a document or file put in place.
@@ -209,6 +210,7 @@ public final class StandingQuery {
             }
         }
         if !wholeFile, reads.presence { wholeFile = !changes.removed.isEmpty || !changes.elsewhere.isEmpty || !changes.boardsReached.isEmpty }
+        if !wholeFile, reads.names { wholeFile = state.map { Self.namesMoved(changes, touched: touched, file: file, vocabulary: $0.vocabulary, registry: editor.registry) } ?? true }
         if !wholeFile, !gone.isEmpty { wholeFile = anchors.values.contains { !$0.isDisjoint(with: gone) } }
         if wholeFile {
             askWholeFile()
@@ -288,6 +290,24 @@ public final class StandingQuery {
             inside(id)
         }
         return found.subtracting(touched)
+    }
+
+    /// For a plan that reads shapes' values as the names of the shapes they name (`StandingReads.names`): whether a shape the
+    /// commit named is called another name now, or is there, or gone, with one. O(the shapes it named).
+    static func namesMoved(_ changes: ChangeSet, touched: Set<ShapeID>, file: CanvasFile, vocabulary: QueryVocabulary, registry: Registry) -> Bool {
+        guard let naming = vocabulary.naming else { return false }
+        func name(_ record: AnyShapeRecord?) -> String? {
+            guard let record, !record.isOpaque, let entry = vocabulary.kind(record.kind) else { return nil }
+            switch entry.names {
+            case .named: return naming.named(record)
+            case .derived: return naming.derived(record, registry)
+            case .none: return nil
+            }
+        }
+        return touched.contains { id in
+            // Where the commit doesn't say what a shape was, its name may have moved if it has one.
+            name(file.record(id)) != name(changes.before(id))
+        }
     }
 
     // MARK: Asking

@@ -77,13 +77,67 @@ public struct DrawResult: Encodable, Sendable {
     /// What settling nudged into or out of containers, by how far (world units), for the glide;
     /// never said.
     var nudges: [ShapeID: CGPoint] = [:]
+    /// The shapes the run's growth pushed down to make room below what grew (`Transaction.makeRoom()`), top to bottom:
+    /// said only when there are some, so an agent sees its layout change.
+    var moved: [DrawMoved] = []
     /// What a second look at the issues needs of the run, once the answers a commit starts have come (`laterIssues`): never said.
     /// A dry run has none (nothing committed, so nothing comes).
     var aftermath: DrawAftermath?
+    /// What the run asks of its lines once it is done (`Drawing.lineWarning`): never said.
+    var lineCheck: DrawLineCheck?
+    /// How many shapes the run put outside the view, when it put any (their rows say `inView: false`).
+    var outOfView: Int?
+    /// `--brief`: only the counts, and the rows to look at (`isToLookAt`); set once the run is done, so what `laterIssues` adds is in it.
+    public var brief = false
 
     enum CodingKeys: String, CodingKey {
-        case changes, warnings, dryRun, on
+        case changes, warnings, dryRun, on, moved, outOfView, counts
     }
+
+    /// Each row's `inView` as `view` has it (where the camera is headed), when it has one, and `outOfView` as the rows then say it.
+    mutating func judge(against view: CGRect?) {
+        if let view {
+            for index in changes.indices { if let at = changes[index].at { changes[index].inView = view.intersects(at) } }
+        }
+        let outside = changes.filter { $0.landed && $0.inView == false }.count
+        outOfView = outside > 0 ? outside : nil
+    }
+
+    /// A row `--brief` still says: one that came back `unchanged`, or with something to look at (what its shape still needs, what
+    /// a rewrite dropped). The others are counted.
+    private func isToLookAt(_ row: DrawChange) -> Bool {
+        row.did == .unchanged || row.problems?.isEmpty == false || row.dropped != nil
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if brief {
+            var counts: [String: Int] = [:]
+            for row in changes where row.did != .unchanged { counts[row.did.rawValue, default: 0] += 1 }
+            if !counts.isEmpty { try container.encode(counts, forKey: .counts) }
+            let rows = changes.filter(isToLookAt)
+            if !rows.isEmpty { try container.encode(rows, forKey: .changes) }
+            if !warnings.isEmpty { try container.encode(warnings, forKey: .warnings) }
+        } else {
+            try container.encode(changes, forKey: .changes)
+            try container.encode(warnings, forKey: .warnings)
+        }
+        try container.encodeIfPresent(dryRun, forKey: .dryRun)
+        try container.encodeIfPresent(on, forKey: .on)
+        try container.encodeIfPresent(outOfView, forKey: .outOfView)
+        if !moved.isEmpty { try container.encode(moved, forKey: .moved) }
+    }
+}
+
+/// A shape a run moved down to make room below a shape it grew (a table given columns): its kind, its title (none for a
+/// shape without one), its id, where it is now ([[x, y], [width, height]], world units, as a row's `at`) and how far down
+/// it went.
+struct DrawMoved: Encodable, Sendable {
+    var kind: String
+    var title: String?
+    var id: String
+    var at: CGRect?
+    var down: CGFloat
 }
 
 /// A board a run drew on: `root`, or the id of the shape that holds it, as `boards`' `shows`; that
@@ -104,7 +158,7 @@ struct DrawBoard: Encodable, Sendable {
 /// One shape or edge a statement is about, as the board has it now.
 struct DrawChange: Sendable {
     enum Did: String, Encodable, Sendable {
-        case created, moved, updated, renamed, unchanged, deleted, connected, reconnected, grouped, ungrouped
+        case created, moved, resized, updated, renamed, unchanged, deleted, connected, reconnected, grouped, ungrouped
     }
 
     var line: Int
@@ -121,6 +175,11 @@ struct DrawChange: Sendable {
     var id: String?
     /// What it was called, if the statement renamed it.
     var was: String?
+    /// What the words a restatement replaced said that the new ones have no sign of (`TextDropped`).
+    var dropped: [String]?
+    /// The rest of what happened to a restated shape, when more than one thing did: `did` is the first of renamed, updated,
+    /// moved, resized, and this the others, in that order.
+    var also: [Did]?
     /// Where it is: [[x, y], [width, height]], world units.
     var at: CGRect?
     /// Whether any of it is in the window's view (nil when the board isn't in a window).
@@ -133,6 +192,9 @@ struct DrawChange: Sendable {
     /// The id of each end the statement named by id.
     var fromID: String?
     var toID: String?
+    /// The row of each end the arrow is bound to (a column, an endpoint), by its name, as a script writes it after the shape.
+    var fromRow: String?
+    var toRow: String?
     /// The kind of stand-in an edge's arrow goes through, when it does: it runs into (or out of) one
     /// that stands for the end it's written to, whichever way it came to.
     var via: String?
@@ -140,6 +202,8 @@ struct DrawChange: Sendable {
     /// `share: "A"`, the title of the shape it is beside.
     var shared: Bool?
     var sharedWith: String?
+    /// How a stand-in shows what it stands for, when that isn't by its name (`mirror`).
+    var look: String?
     /// What its values still need and what is wrong with them, when its types say anything of them
     /// (`DrawReports`).
     var problems: [ShapeProblem]?
@@ -151,13 +215,15 @@ struct DrawChange: Sendable {
     /// either; what a program's run keeps of its edges (`DrawDocument`).
     var arrow: ShapeID?
     var standIn: ShapeID?
+    /// A shape the run put where it is (a placement, not a restatement that stays): `DrawResult.outOfView` counts those out of view.
+    var landed = false
 }
 
 extension DrawChange: Encodable {
     /// A row's own members, which an edge's attributes (written beside them) and a report's members can't be named
     /// (`DrawEdges.check`, `DrawReports.check`).
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case line, did, kind, title, shapes, id, was, at, inView, pushedPast, from, to, fromId, toId, via, shared, sharedWith, problems
+        case line, did, also, kind, title, shapes, id, was, dropped, at, inView, pushedPast, from, to, fromRow, toRow, fromId, toId, via, shared, sharedWith, look, problems
     }
 
     private struct AttributeKey: CodingKey {
@@ -171,19 +237,24 @@ extension DrawChange: Encodable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(line, forKey: .line)
         try container.encode(did, forKey: .did)
+        try container.encodeIfPresent(also, forKey: .also)
         try container.encodeIfPresent(kind, forKey: .kind)
         try container.encodeIfPresent(title, forKey: .title)
         try container.encodeIfPresent(shapes, forKey: .shapes)
         try container.encodeIfPresent(id, forKey: .id)
         try container.encodeIfPresent(was, forKey: .was)
+        try container.encodeIfPresent(dropped, forKey: .dropped)
         try container.encodeIfPresent(at, forKey: .at)
         try container.encodeIfPresent(inView, forKey: .inView)
         try container.encodeIfPresent(pushedPast, forKey: .pushedPast)
         try container.encodeIfPresent(from, forKey: .from)
         try container.encodeIfPresent(to, forKey: .to)
+        try container.encodeIfPresent(fromRow, forKey: .fromRow)
+        try container.encodeIfPresent(toRow, forKey: .toRow)
         try container.encodeIfPresent(fromID, forKey: .fromId)
         try container.encodeIfPresent(toID, forKey: .toId)
         try container.encodeIfPresent(via, forKey: .via)
+        try container.encodeIfPresent(look, forKey: .look)
         try container.encodeIfPresent(shared, forKey: .shared)
         try container.encodeIfPresent(sharedWith, forKey: .sharedWith)
         try container.encodeIfPresent(problems, forKey: .problems)
@@ -242,6 +313,8 @@ private struct DryRun: Error {
 
 @MainActor
 enum DrawStyle {
+    /// How many arrows over shapes the one warning names, and how many shapes for each; the rest are counted.
+    static let linesSaid = 5
     /// `--reveal`: the view eases to fit what was drawn, this far in from the edges of the part of
     /// the view the host leaves clear (`unobscuredViewport`: below the path's pill), no closer than
     /// 100%.
@@ -296,6 +369,33 @@ struct DrawOptions {
     var program = false
     /// The drawing a real run joins (`draw --drawing`): what it names is kept in the drawing's record, in its step.
     var drawing: String?
+    /// How a title finds its shape: a script's `.refusing` (none or several is an error), a put's `.nearest` (`put`).
+    var naming = Naming.refusing
+    /// Whether the run is an agent's change (what acts on a person's edits leaves it be): a script's, not a put's.
+    var byAgent = true
+    /// Whether what the run grows makes room below it (`Transaction.makeRoom()`): not a document's (`canvas apply`, and the digest
+    /// through it), whose plan puts every shape where it goes at the size it will have.
+    var makesRoom = true
+    /// Whether the run says the arrows that run over shapes (`Drawing.lineWarning`): a document says none, the layout it was handed is its own.
+    var saysLines = true
+    /// The undo step the run makes (`DrawStyle.stepName`, "Draw"), as its caller names it.
+    var step = "Draw"
+    /// Edges a put's statement implies besides what its values' writers say (`DrawPut.edges`), by the statement's line, each
+    /// to a far shape named by a key (`keys`): drawn as a writer's implied edges are.
+    var implied: [Int: [DrawImpliedEdge]] = [:]
+    /// Shapes the caller has only just made, in a run of its own, with nothing written in them yet (`canvas apply`): what they hold
+    /// is what their kind starts one with (a table's `id`), which a value that joins what a shape holds doesn't join, as a
+    /// script's new shape doesn't keep it.
+    var starting: Set<ShapeID> = []
+
+    enum Naming {
+        /// A title that names none, or several, is refused (`ambiguous_title`): a script, which an agent types.
+        case refusing
+        /// A title that names several finds the first of them, in the order the board lists them (a text's too, as a column's
+        /// type names an enum); `put` finds the nearest itself (`PutFinding`) and names it by its id, so this is only the fallback
+        /// for a name it left a title. An edge a value implies that can't be drawn is left out, never refused.
+        case nearest
+    }
 }
 
 @MainActor
@@ -307,6 +407,13 @@ func draw(script text: String, dryRun: Bool, reveal shouldReveal: Bool, program:
     } catch {
         throw collected(error.errors.map { DrawError($0) })
     }
+    return try draw(parsed: script, dryRun: dryRun, reveal: shouldReveal, program: program, options: options, in: editor)
+}
+
+/// As `draw`, of a script already read: a program's values, never text (`put`).
+@MainActor
+func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, program: String, options: DrawOptions,
+          in editor: CanvasEditor) throws(DrawError) -> DrawResult {
     var (board, names) = try Drawing.board(for: script, in: editor, pinned: options.board)
     let shown = board == editor.board
     if shown {
@@ -337,7 +444,7 @@ func draw(script text: String, dryRun: Bool, reveal shouldReveal: Bool, program:
     // drawn) is found only as it's applied. A run that fails, or leaves the shape as it is, leaves
     // the typing be, and so does a dry run. The shape edited is on the board shown.
     if !dryRun, shown, let editing = editor.editingShapeID, drawing.changes(editing) {
-        _ = try apply(drawing, to: editor, reveals: shouldReveal, dryRun: true)
+        _ = try apply(drawing, to: editor, dryRun: true)
         let revision = editor.revision
         editor.endEditing(discarding: false)
         if editor.revision != revision {
@@ -346,12 +453,27 @@ func draw(script text: String, dryRun: Bool, reveal shouldReveal: Bool, program:
             drawing = try worked()
         }
     }
-    var result = try apply(drawing, to: editor, reveals: shouldReveal, dryRun: dryRun, joining: options.drawing)
+    var result = try apply(drawing, to: editor, dryRun: dryRun, joining: options.drawing)
     // What was nudged into or out of a container glides there, as one put down by hand does (on
     // the board shown).
-    if !dryRun { editor.glide(result.nudges) }
-    // Revealed on another board, that board is shown first, as following a link to it would.
-    if shouldReveal, !dryRun, editor.session == nil, editor.showBoard(board) { reveal(result, in: editor) }
+    if !dryRun {
+        editor.glide(result.nudges)
+        if let check = result.lineCheck, let now = editor.reading(of: board),
+           let warning = drawing.lineWarning(check, document: now.document, shapes: now.shapes) {
+            result.warnings.append(warning)
+        }
+    }
+    // Revealed on another board, that board is shown first, as following a link to it would. The rows then say whether each
+    // shape is in the view the camera is headed for (a dry run's too: the same answer as the run's).
+    var view: CGRect?
+    if shouldReveal, editor.session == nil {
+        if dryRun {
+            view = revealing(result, in: editor)?.view
+        } else if editor.showBoard(board) {
+            view = reveal(result, in: editor)
+        }
+    }
+    result.judge(against: view)
     result.on = DrawBoard(board, in: editor)
     return result
 }
@@ -361,12 +483,18 @@ func draw(script text: String, dryRun: Bool, reveal shouldReveal: Bool, program:
 /// it and throws it away: what it did (or would do), or why it can't. What's thrown away, or
 /// refused, commits nothing and makes no step, so what there was to redo stays.
 @MainActor
-private func apply(_ drawing: Drawing, to editor: CanvasEditor, reveals: Bool, dryRun: Bool, joining name: String? = nil) throws(DrawError) -> DrawResult {
+private func apply(_ drawing: Drawing, to editor: CanvasEditor, dryRun: Bool, joining name: String? = nil) throws(DrawError) -> DrawResult {
     do {
-        let result = try editor.transact(on: drawing.target.board, DrawStyle.stepName) { transaction in
+        let result = try editor.transact(on: drawing.target.board, drawing.options.step) { transaction in
             // An agent's change, not the person's: what acts on a person's edits leaves it be.
-            transaction.byAgent = true
-            let result = try drawing.apply(to: &transaction, reveals: reveals, keepsAftermath: !dryRun)
+            transaction.byAgent = drawing.options.byAgent
+            transaction.makesRoom = drawing.options.makesRoom
+            var result = try drawing.apply(to: &transaction, keepsAftermath: !dryRun)
+            // A real run asks once it has committed: the fans of keys that share a row are worked out only then.
+            if dryRun, let check = result.lineCheck,
+               let warning = drawing.lineWarning(check, document: transaction.document, shapes: transaction.shapes) {
+                result.warnings.append(warning)
+            }
             if !dryRun, let name, let records = editor.registry.drawRecording {
                 join(name, result, on: drawing.target.board, records: records, file: editor.file, registry: editor.registry, in: &transaction)
             }
@@ -377,7 +505,7 @@ private func apply(_ drawing: Drawing, to editor: CanvasEditor, reveals: Bool, d
                     if row.did == .created { row.id = nil }
                     return row
                 }
-                throw DryRun(result: DrawResult(changes: rows, warnings: result.warnings, dryRun: true))
+                throw DryRun(result: DrawResult(changes: rows, warnings: result.warnings, dryRun: true, moved: result.moved))
             }
             return result
         }
@@ -392,18 +520,26 @@ private func apply(_ drawing: Drawing, to editor: CanvasEditor, reveals: Bool, d
     }
 }
 
-/// Eases the view to fit what the run made or changed (or, if nothing, what it's about), as the
-/// table of contents zooms to a shape: into the part of the view the host leaves clear.
+/// Where the view goes for `--reveal` to fit what the run made or changed (or, if nothing, what it's about) into the part the host
+/// leaves clear, and what of the board the window then shows (world units); nil where there's nothing to fit.
 @MainActor
-private func reveal(_ result: DrawResult, in editor: CanvasEditor) {
+private func revealing(_ result: DrawResult, in editor: CanvasEditor) -> (camera: Camera, view: CGRect)? {
     let clear = editor.unobscuredViewport
-    guard !clear.isEmpty else { return }
+    guard !clear.isEmpty else { return nil }
     let shapes = result.changes.filter { $0.at != nil }
     let changed = shapes.filter { $0.did != .unchanged }
     let bounds = (changed.isEmpty ? shapes : changed).compactMap(\.at).reduce(CGRect.null) { $0.union($1) }
-    guard !bounds.isNull, bounds.isFinite else { return }
-    editor.animateCamera(to: Camera(fitting: bounds, in: clear, inset: DrawStyle.revealInset, maxZoom: DrawStyle.revealMaxZoom),
-                         duration: DrawStyle.revealDuration)
+    guard !bounds.isNull, bounds.isFinite else { return nil }
+    let camera = Camera(fitting: bounds, in: clear, inset: DrawStyle.revealInset, maxZoom: DrawStyle.revealMaxZoom)
+    return (camera, camera.toWorld(clear))
+}
+
+/// Eases the view to `revealing` it, as the table of contents zooms to a shape: the part of the board it then shows.
+@MainActor
+private func reveal(_ result: DrawResult, in editor: CanvasEditor) -> CGRect? {
+    guard let target = revealing(result, in: editor) else { return nil }
+    editor.animateCamera(to: target.camera, duration: DrawStyle.revealDuration)
+    return target.view
 }
 
 // MARK: Errors

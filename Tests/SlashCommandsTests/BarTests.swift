@@ -139,6 +139,16 @@ private let area = CGRect(x: 100, y: 100, width: 100, height: 60)
         expectEqual(rig.bar?.label, "All shapes")
     },
 
+    test("a command that runs at once names its step as it says (`step:`), where its own name isn't what a person would call it") {
+        let log = NowLog()
+        let rig = try BarRig(targets: false, more: [NowPlugin(log: log, step: "Add Stamp")])
+        rig.slash()
+        rig.window.type("stamp now")
+        rig.window.pressReturn()
+        expectEqual(log.ran.count, 1)
+        expectEqual(rig.editor.undoHistory.undoName, "Add Stamp")
+    },
+
     test("a command about the target that takes a choice lists its rows after its name, on an empty board too; a pick closes the bar and runs with the target and the row, one step named for the row, else the command") {
         let log = TakeLog()
         let rig = try BarRig(targets: false, more: [TakePlugin(log: log)])

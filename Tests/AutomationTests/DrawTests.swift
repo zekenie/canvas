@@ -119,7 +119,7 @@ import TestKit
         let named = try drawn(#"card "Card, 100 × 60" title: "Ace""#, on: editor)
         expectEqual(rows(named).first?["was"], "Card, 100 × 60")
         expectEqual(rows(named).first?["title"], "Ace")
-        expectEqual(rows(try drawn(#"card "Ace" size: 200x100"#, on: editor)).first?["did"], "moved")
+        expectEqual(rows(try drawn(#"card "Ace" size: 200x100"#, on: editor)).first?["did"], "resized")
     },
     test("delete edge after a delete of one of its ends asks for what the delete already does, as the other way round") {
         for (lines, gone) in [([#"delete "Hub""#, #"delete edge "Hub" -> "AB""#], "Hub"), ([#"delete edge "Hub" -> "AB""#, #"delete "Hub""#], "Hub"),
@@ -309,21 +309,21 @@ extension Reading: ShapeProperty {
         let editor = try drawEditor(log: log)
         _ = try drawn(threeShapes, on: editor)
         @MainActor func caption() -> String? { editor.document.shapes.first { $0.kind == Link.kind }?[Caption.self] }
-        expectEqual(rows(try drawn(#"edge "Hub" -> "East" caption: "calls""#, on: editor)).first?["did"], "connected")
-        expectEqual(caption(), "calls")
+        expectEqual(rows(try drawn(#"edge "Hub" -> "East" caption: "rings""#, on: editor)).first?["did"], "connected")
+        expectEqual(caption(), "rings")
         expectEqual(log.requests.last?.attributes, [:], "the edge maker gets only its own")
         expectEqual(editor.undoHistory.undoName, "Draw")
         let revision = editor.revision
-        expectEqual(rows(try drawn(#"edge "Hub" -> "East" caption: "calls""#, on: editor)).first?["did"], "unchanged")
+        expectEqual(rows(try drawn(#"edge "Hub" -> "East" caption: "rings""#, on: editor)).first?["did"], "unchanged")
         expectEqual(rows(try drawn(#"edge "Hub" -> "East""#, on: editor)).first?["did"], "unchanged")
         expectEqual(editor.revision, revision)
-        expectEqual(caption(), "calls")
-        expectEqual(rows(try drawn(#"edge "Hub" -> "East" caption: "reads" tone: warm"#, on: editor)).first?["did"], "reconnected")
-        expectEqual(caption(), "reads")
+        expectEqual(caption(), "rings")
+        expectEqual(rows(try drawn(#"edge "Hub" -> "East" caption: "scans" tone: warm"#, on: editor)).first?["did"], "reconnected")
+        expectEqual(caption(), "scans")
         expectEqual(rows(try drawn(#"edge "Hub" -> "East" caption: null"#, on: editor)).first?["did"], "reconnected")
         expectEqual(caption(), nil)
         editor.undo()
-        expectEqual(caption(), "reads")
+        expectEqual(caption(), "scans")
     },
     test("an edge's kind's attribute that says otherwise than the edge as written, or isn't what it takes, is refused") {
         let editor = try drawEditor()
@@ -508,7 +508,7 @@ extension Reading: ShapeProperty {
         let connection = try require(editor.document.shapes.first { $0.kind == Link.kind })
         editor.freeze([connection.id])
         expectEqual(try refused(#"edge "Hub" -> "AB" tone: warm"#, on: editor).reason, "read_only")
-        expectEqual(try refused(#"edge "Hub" -> "AB" caption: "calls""#, on: editor).reason, "read_only")
+        expectEqual(try refused(#"edge "Hub" -> "AB" caption: "rings""#, on: editor).reason, "read_only")
         expectEqual(rows(try drawn(#"edge "Hub" -> "AB""#, on: editor)).first?["did"], "unchanged")
         let hub = try refused(#"delete "Hub""#, on: editor)
         expectEqual(hub.reason, "read_only")
@@ -673,7 +673,7 @@ extension Reading: ShapeProperty {
         let editor = try drawEditor([FreezingPlugin(log: log)])
         let small = tile("S", CGRect(x: 700, y: 500, width: 120, height: 80), in: editor)
         let zone = tile("Zone", CGRect(x: 0, y: 0, width: 600, height: 400), in: editor)
-        expectEqual(rows(try drawn(#"tile "S" inside "Zone" top-left frozen: true"#, on: editor)).first?["did"], "moved")
+        expectEqual(rows(try drawn(#"tile "S" inside "Zone" top-left frozen: true"#, on: editor)).first?["did"], "updated")
         expect(try require(editor.document.index(of: small.id)) > require(editor.document.index(of: zone.id)), "above the zone")
         expectEqual(shape("S", in: editor)?[Frozen.self], true)
         expectEqual(log.refusals, [], "nothing tried to change a read-only shape")
@@ -734,9 +734,53 @@ extension Reading: ShapeProperty {
         tile("A", CGRect(x: 200, y: 300, width: 120, height: 80), in: editor)
         tile("B", CGRect(x: 400, y: 300, width: 120, height: 80), in: editor)
         let result = try drawn(#"tile "A" size: 300x80"#, on: editor)
-        expectEqual(rows(result).first?["did"], "moved")
+        expectEqual(rows(result).first?["did"], "resized")
         expectEqual(rows(result).first?["at"], [[200, 300], [300, 80]])
         expectEqual(messages(result), [#""A" was resized where it is, and now overlaps "B" — place it to move it clear"#])
+    },
+    test("--brief counts each change and keeps the rows to look at: what came back unchanged, and the warnings whole") {
+        let editor = try drawEditor()
+        tile("Hub", CGRect(x: 200, y: 300, width: 120, height: 80), in: editor)
+        let script = (["tile \"Hub\"", "tile \"Far\" right of \"Hub\" (gap: 5000)"] + (1...9).map { "tile \"n\($0)\" below \"Hub\"" }).joined(separator: "\n")
+        let brief = try drawn(script, on: editor, ["--brief", "--dry-run"])
+        expectEqual(brief["counts"], ["created": 10])
+        expectEqual(rows(brief).map { $0["did"] }, ["unchanged"])
+        expectEqual(rows(brief).first?["title"], "Hub")
+        expect((brief["outOfView"]?.intValue ?? 0) > 0, "the count of what landed outside the view stays")
+        expectEqual(brief["dryRun"], true)
+        expectEqual(brief["warnings"], nil)
+        let full = try drawn(script, on: editor, ["--dry-run"])
+        expectEqual(rows(full).count, 11, "the answer without it says every row")
+        expectEqual(full["counts"], nil)
+        _ = try drawn(script, on: editor)
+        let again = try drawn(script, on: editor, ["--brief"])
+        expectEqual(again["counts"], nil, "nothing changed, nothing counted")
+        expectEqual(rows(again).count, 11)
+        tile("A", CGRect(x: -1500, y: 300, width: 120, height: 80), in: editor)
+        tile("B", CGRect(x: -1300, y: 300, width: 120, height: 80), in: editor)
+        let over = try drawn(#"tile "A" size: 300x80"#, on: editor, ["--brief"])
+        expectEqual(over["counts"], ["resized": 1])
+        expectEqual(rows(over).count, 0)
+        expectEqual(messages(over), [#""A" was resized where it is, and now overlaps "B" — place it to move it clear"#], "a warning is said whole")
+    },
+    test("a restated shape's row says the first of what changed, updated before moved before resized, and the rest in also") {
+        let editor = try drawEditor()
+        tile("A", CGRect(x: 0, y: 300, width: 120, height: 80), in: editor)
+        tile("T", CGRect(x: 200, y: 300, width: 120, height: 80), in: editor)
+        @MainActor func said(_ script: String, _ args: [String] = []) throws -> [JSON?] {
+            let row = rows(try drawn(script, on: editor, args)).first
+            return [row?["did"], row?["also"]]
+        }
+        expectEqual(try said(#"tile "T" finish: glossy"#), ["updated", nil])
+        expectEqual(try said(#"tile "T" size: 200x80"#), ["resized", nil])
+        expectEqual(try said(#"tile "T" right of "A" (gap: 300)"#), ["moved", nil])
+        expectEqual(try said(#"tile "T" right of "A" (gap: 400) finish: matte"#), ["updated", ["moved"]])
+        expectEqual(try said(#"tile "T" size: 100x80 finish: glossy"#), ["updated", ["resized"]])
+        expectEqual(try said(#"tile "T" right of "A" (gap: 100) size: 120x60"#), ["moved", ["resized"]])
+        expectEqual(try said(#"tile "T" right of "A" (gap: 200) size: 80x80 finish: matte"#, ["--dry-run"]), ["updated", ["moved", "resized"]])
+        expectEqual(try said(#"tile "T" right of "A" (gap: 100) size: 120x60 finish: glossy"#), ["unchanged", nil])
+        expectEqual(try said(#"tile "T" title: "U""#), ["renamed", nil], "its title is a property, said by renamed")
+        expectEqual(try said(#"tile "U" title: "T" finish: matte size: 100x60"#), ["renamed", ["updated", "resized"]])
     },
     test("a corner of a shape that isn't a rectangle is on its outline; a rectangle's is its own") {
         let editor = try drawEditor()
@@ -866,9 +910,8 @@ extension Reading: ShapeProperty {
             #""One" was pushed down past "Wall" to keep clear of it, so it no longer sits against "Head" — place it on another side, or say overlap: allow"#,
             #""Two" was pushed down past "Wall" to keep clear of it — place it on another side, or say overlap: allow"#,
             #""Three" moved down along with "One", which was pushed past "Wall" to keep clear of it — place "One" on another side, or give "One" overlap: allow"#,
-            "3 shapes landed outside the view — --reveal brings them into view",
         ])
-        expectEqual((result["warnings"]?.arrayValue ?? []).map { $0["line"] }, [1, 2, 3, nil])
+        expectEqual((result["warnings"]?.arrayValue ?? []).map { $0["line"] }, [1, 2, 3])
     },
     test("a new title nearly the same as one the board has is drawn, with a warning") {
         let editor = try drawEditor()
@@ -885,15 +928,27 @@ extension Reading: ShapeProperty {
         expectEqual(messages(slip), [#"created "Deploymnet pla"; the board has "Deployment plan" — to change that one, write its title exactly"#])
         expectEqual(messages(try drawn(#"tile "Deploymnet p" right of "Deployment plans""#, on: editor, ["--dry-run"])), [], "three letters short")
     },
-    test("shapes that land outside the view are counted; --reveal brings them into view instead") {
+    test("shapes that land outside the view are counted, not warned of; --reveal judges the rows by the view it goes to") {
         let editor = try drawEditor()
         tile("Hub", CGRect(x: 200, y: 300, width: 120, height: 80), in: editor)
         let far = try drawn(#"tile "Far" right of "Hub" (gap: 5000)"#, on: editor)
         expectEqual(rows(far).first?["inView"], false)
-        expectEqual(far["warnings"], [["message": "1 shape landed outside the view — --reveal brings them into view", "severity": "warning"]])
+        expectEqual(far["warnings"], [])
+        expectEqual(far["outOfView"], 1)
+        // A shape restated where it is isn't one the run landed there.
+        let again = try drawn(#"tile "Far" finish: glossy"#, on: editor)
+        expectEqual(rows(again).first?["inView"], false)
+        expectEqual(again["outOfView"], nil)
         let camera = editor.camera
-        let revealed = try drawn(#"tile "Farther" right of "Far""#, on: editor, ["--reveal"])
+        let script = "tile \"Farther\" right of \"Far\"\ntile \"Near\" below \"Hub\""
+        let dry = try drawn(script, on: editor, ["--dry-run", "--reveal"])
+        expect(editor.camera == camera && editor.cameraTarget == camera, "a dry run moves nothing")
+        let revealed = try drawn(script, on: editor, ["--reveal"])
         expectEqual(revealed["warnings"], [])
+        expectEqual(revealed["outOfView"], nil)
+        expectEqual(dry["outOfView"], nil)
+        expectEqual(rows(revealed).map { $0["inView"] }, [true, true], "the rows say where the camera went")
+        expectEqual(rows(dry).map { $0["inView"] }, [true, true], "a dry run says what the real one does")
         expect(editor.cameraTarget != camera, "the view eases to what was drawn")
         let bounds = try require(shape("Farther", in: editor)?.box)
         expect(editor.cameraTarget.toWorld(CGRect(origin: .zero, size: editor.viewportSize)).contains(bounds), "\(editor.cameraTarget)")
@@ -1102,5 +1157,11 @@ extension Reading: ShapeProperty {
                                     make: { _, _, _ throws(DrawError) in throw DrawError("no", reason: "no") })
             }, "DrawEdges: attribute \(key): a draw result's row has \(key) of its own")
         }
+    },
+    test("what tells an edge's pair apart is one of its attributes") {
+        expectEqual(refusal { registrar in
+            registrar.drawEdges(kind: { _ in nil }, attributes: ["tone"], tellsApart: ["shade": "none"], sides: { _, _ in [:] }, ends: { _, _ in nil },
+                                make: { _, _, _ throws(DrawError) in throw DrawError("no", reason: "no") })
+        }, "DrawEdges: attribute shade: it tells edges apart and is no attribute of the maker's")
     },
 ])

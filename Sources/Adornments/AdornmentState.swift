@@ -27,6 +27,8 @@ final class AdornmentState {
     let hasTabs: Bool
     /// Each kind's tab contributions, found once.
     private var tabCandidatesKept: [ShapeKind: Bool] = [:]
+    /// Each kind's row kept zoomed out (`ShapeRowsZoomedOut`), found once.
+    private var rowCandidatesKept: [ShapeKind: RowZoomedOutContribution?] = [:]
     /// The tabs placed lately, newest last, and what each was placed for: the view's, and a few asked about
     /// a shape out of view, so asking about one doesn't throw the view's away.
     private var tabsKept: [(key: TabsKey, tabs: PlacedTabs)] = []
@@ -34,11 +36,17 @@ final class AdornmentState {
     /// for too, so what's hit is what's drawn.
     private var drawnTabRegion: CGRect?
     /// Counts what changes where a tab goes (a shape with a tab added, changed, removed or its labels
-    /// forgotten; a board shown; the level of detail): tabs placed before it are placed again. A shape with
-    /// no tab changes nothing of them: tabs give way only to tabs.
+    /// forgotten; a shape in a container, whose row a tab gives way to; a board shown; the level of detail): tabs placed
+    /// before it are placed again.
     private var generation = 0
     /// The shapes the tabs placed last are on, so a commit that removes one places them again.
     private var tabShapesPlaced: Set<ShapeID> = []
+    /// The shapes in a container that the tabs placed last gave way to the rows of: a commit that removes one
+    /// places them again (it is gone from the document, and its container's record is as it was: a child names its container).
+    private var rowShapesPlaced: Set<ShapeID> = []
+    /// A tab placed since the last `generation` rose off its edge: where it goes then is also what stands around it, a shape in no
+    /// container too, so any commit places them again.
+    private var tabRose = false
     /// Each kind's contributions in claim order: its own (and other plugins' for it), then those whose
     /// scope reaches it, less those of a type it has its own of; sorted by order, then first appearance.
     private var candidates: [ShapeKind: [AdornmentContribution]] = [:]
@@ -56,6 +64,9 @@ final class AdornmentState {
     private var leadAnswered: [ShapeID: LeadAnswer] = [:]
     /// The same, kept for the answer to be reused while the shape and what it reads are as they were (dropped as `kept` is).
     private var leadMemo: [ShapeID: LeadAnswer] = [:]
+    /// The room `room(of:over:)` answered, by shape, and the revision it holds for.
+    private var roomKept: [ShapeID: (band: CGRect, room: CGFloat)] = [:]
+    private var roomRevision = -1
     #if DEBUG
     /// How many faces have been made: labels' text set and measured, symbols' images found.
     private(set) var facesMade = 0
@@ -131,13 +142,30 @@ final class AdornmentState {
             kept[id] = nil
             leadMemo[id] = nil
         }
-        if touchesTabs(ids) { generation += 1 }
+        if touchesTabs(ids) { placeTabsAgain() }
     }
 
-    /// Whether any of these shapes has, or had, a tab: what changes where tabs go.
+    private func placeTabsAgain() {
+        generation += 1
+        tabRose = false
+    }
+
+    /// Whether any of these shapes has, or had, a tab, or is, or was, in a container: what changes where tabs go.
     private func touchesTabs<S: Sequence>(_ ids: S) -> Bool where S.Element == ShapeID {
         guard hasTabs else { return false }
-        return ids.contains { id in tabShapesPlaced.contains(id) || editor.document[id].map { hasTab($0.kind) } == true }
+        let kinds = editor.registry.containingKinds
+        return ids.contains { id in
+            tabShapesPlaced.contains(id) || rowShapesPlaced.contains(id)
+                || editor.document[id].map { hasTab($0.kind) || editor.document.container(of: id, containingKinds: kinds) != nil } == true
+        }
+    }
+
+    /// A kind's row kept zoomed out, which a container's tab gives way to: found once a kind.
+    private func rowZoomedOut(_ kind: ShapeKind) -> RowZoomedOutContribution? {
+        if let known = rowCandidatesKept[kind] { return known }
+        let found = editor.registry.contributions(to: ShapeRowsZoomedOut.self, for: kind).first
+        rowCandidatesKept[kind] = .some(found)
+        return found
     }
 
     // MARK: Tabs
@@ -178,7 +206,15 @@ final class AdornmentState {
             let request: AdornmentLayout.TabRequest
         }
         var asked: [Asked] = []
-        for (order, record) in editor.paintOrder(in: grown).enumerated() where hasTab(record.kind) {
+        // The shapes in a container, whatever the zoom: its tab gives way to their rows.
+        var rows: [AnyShapeRecord] = []
+        var rowsSeen: Set<ShapeID> = []
+        for (order, record) in editor.paintOrder(in: grown).enumerated() {
+            if document.container(of: record.id, containingKinds: kinds) != nil {
+                rows.append(record)
+                rowsSeen.insert(record.id)
+            }
+            guard hasTab(record.kind) else { continue }
             guard let geometry = shapes.geometry(of: record.id), geometry.isClosed, !geometry.bounds.isNull,
                   let laidOut = laidOut(record, tabsOnly: editor.drawsSkeleton(of: record.id)),
                   let index = laidOut.shown.firstIndex(where: { $0.id.placement == .onTopEdge }) else { continue }
@@ -198,17 +234,134 @@ final class AdornmentState {
             return a.order < b.order
         }
         var placed: [ShapeID: AdornmentLayout.Tab] = [:]
-        for (asked, tab) in zip(ranked, AdornmentLayout.tabs(ranked.map(\.request))) {
-            guard var tab else { continue }
-            // From the shape's top-left corner, as a slot is.
+        // From the shape's top-left corner, as a slot is.
+        func fromCorner(_ tab: AdornmentLayout.Tab, of asked: Asked) -> AdornmentLayout.Tab {
+            var tab = tab
             tab.frame = tab.frame.offsetBy(dx: -asked.request.shape.minX, dy: -asked.request.shape.minY)
-            placed[asked.id] = tab
+            return tab
+        }
+        for (asked, tab) in zip(ranked, AdornmentLayout.tabs(ranked.map(\.request))) {
+            if let tab { placed[asked.id] = fromCorner(tab, of: asked) }
+        }
+        if !rows.isEmpty {
+            // Where each tab would be with no other around it: where one that rises starts.
+            var starts: [ShapeID: AdornmentLayout.Tab] = [:]
+            for asked in ranked {
+                if let alone = AdornmentLayout.tab(of: asked.request, clearOf: []) { starts[asked.id] = fromCorner(alone, of: asked) }
+            }
+            giveWay(to: rows, placed: &placed, starts: starts, unit: unit)
         }
         let tabs = PlacedTabs(tabs: placed, shapes: asked.filter { placed[$0.id] != nil }.map(\.id), unit: unit)
         tabShapesPlaced.formUnion(asked.lazy.map(\.id))
+        rowShapesPlaced.formUnion(rowsSeen)
         if tabsKept.count >= 4 { tabsKept.removeFirst() }
         tabsKept.append((key, tabs))
         return tabs
+    }
+
+    /// The containers' tabs, given way to the rows of the shapes they hold, at every zoom: a flat tab up off its edge, its bottom
+    /// `spacing` above the highest row it meets, a turned one left of them (a pill is never moved off its own shape, a tab names
+    /// something large). Containers deepest first, so a tab inside a container is a row of its tab; looked at again after each lift,
+    /// three at most, since a lifted tab can meet a higher row. One that rises, or that a tab inside its container rose under, does it from
+    /// its start (`starts`), not from where it was slid past the tab of a container around it: that one rises over it in turn, and
+    /// a tab risen onto the edge of the container around it, with that one's own slid along, would read as its title.
+    private func giveWay(to rows: [AnyShapeRecord], placed: inout [ShapeID: AdornmentLayout.Tab], starts: [ShapeID: AdornmentLayout.Tab], unit: CGFloat) {
+        let shapes = editor.shapeContext, document = editor.document, kinds = editor.registry.containingKinds
+        let zoom = editor.camera.zoom, scale = AdornmentLayout.scale(atZoom: zoom), gap = AdornmentLayout.spacing * unit
+        func world(_ tab: AdornmentLayout.Tab, _ origin: CGPoint) -> CGRect {
+            CGRect(x: origin.x + tab.frame.minX * unit, y: origin.y + tab.frame.minY * unit, width: tab.frame.width * unit, height: tab.frame.height * unit)
+        }
+        // A tab's lift is at most a tab and a gap higher at a time: a row beyond that is no reason to look at it.
+        let lift = (AdornmentLayout.tabHeight + AdornmentLayout.spacing) * unit
+        var candidates: [ShapeID: [CGRect]] = [:]
+        var inside: [ShapeID: [ShapeID]] = [:]
+        var slots: [AdornmentLayout.Slot?] = []
+        for record in rows {
+            guard let geometry = shapes.geometry(of: record.id), geometry.isClosed, !geometry.bounds.isNull else { continue }
+            let bounds = geometry.bounds
+            let widest = CGRect(x: bounds.minX, y: bounds.minY - AdornmentLayout.rowReach * scale, width: bounds.width + AdornmentLayout.maxRun * scale,
+                                height: AdornmentLayout.rowReach * scale)
+            var found: [CGRect]?
+            for container in document.containers(of: record.id, containingKinds: kinds) {
+                guard let start = starts[container], let holder = shapes.geometry(of: container)?.bounds, !holder.isNull else { continue }
+                if starts[record.id] != nil { inside[container, default: []].append(record.id) }
+                let rect = world(placed[container] ?? start, holder.origin).union(world(start, holder.origin))
+                guard CGRect(x: rect.minX - lift - gap, y: rect.minY - lift - gap, width: rect.width + lift + 2 * gap, height: rect.height + lift + 2 * gap)
+                    .intersects(widest) else { continue }
+                if found == nil {
+                    found = []
+                    if editor.drawsSkeleton(of: record.id) {
+                        if let row = rowZoomedOut(record.kind)?.row(record, editor) { found = [row.rect] }
+                    } else if let laidOut = laidOut(record), let anchored = Self.anchored(of: record.id, in: shapes, zoom: zoom) {
+                        self.slots(of: laidOut, id: record.id, anchored: anchored, scale: scale, tabs: nil, into: &slots)
+                        found = laidOut.shown.indices.compactMap { index in
+                            let placement = laidOut.shown[index].id.placement
+                            guard placement != .onTopEdge, placement != .inLabelLead else { return nil }
+                            return slots[index].map { $0.worldRect(in: bounds, scale: scale) }
+                        }
+                    }
+                }
+                candidates[container, default: []].append(contentsOf: found ?? [])
+            }
+        }
+        func meets(_ rect: CGRect, _ row: CGRect) -> Bool {
+            let nearly: CGFloat = 1e-6
+            return rect.maxY > row.minY - gap + nearly && rect.minY < row.maxY + gap - nearly
+                && rect.maxX > row.minX - gap + nearly && rect.minX < row.maxX + gap - nearly
+        }
+        var risen: Set<ShapeID> = []
+        let deepest = starts.keys.map { ($0, document.containers(of: $0, containingKinds: kinds).count) }.sorted { $0.1 > $1.1 }
+        for (container, _) in deepest {
+            guard let start = starts[container], let origin = shapes.geometry(of: container)?.bounds.origin else { continue }
+            let within = inside[container] ?? [], now = placed[container]
+            var rows = candidates[container] ?? []
+            for child in within {
+                if let other = placed[child], let at = shapes.geometry(of: child)?.bounds.origin { rows.append(world(other, at)) }
+            }
+            let stoodOver = within.contains { risen.contains($0) }
+            guard !rows.isEmpty, stoodOver || now.map({ tab in rows.contains { meets(world(tab, origin), $0) } }) == true else { continue }
+            let ancestors = Set(document.containers(of: container, containingKinds: kinds))
+            func clear(_ frame: CGRect) -> Bool {
+                let world = CGRect(x: origin.x + frame.minX * unit, y: origin.y + frame.minY * unit, width: frame.width * unit, height: frame.height * unit)
+                for other in editor.paintOrder(in: world) {
+                    guard other.id != container, !ancestors.contains(other.id), !document.containers(of: other.id, containingKinds: kinds).contains(container),
+                          let geometry = shapes.geometry(of: other.id), geometry.isClosed, geometry.bounds.intersects(world) else { continue }
+                    return false
+                }
+                return !placed.contains { id, other in
+                    guard id != container, !ancestors.contains(id), let holder = shapes.geometry(of: id)?.bounds, !holder.isNull else { return false }
+                    return CGRect(x: holder.minX + other.frame.minX * unit, y: holder.minY + other.frame.minY * unit,
+                                  width: other.frame.width * unit, height: other.frame.height * unit).intersects(world)
+                }
+            }
+            /// `tab` up off the edge, or left where it is turned, clear of the rows; and whether nothing else is there. Where a flat one
+            /// lands on another shape or tab and left of the container's edge doesn't, left of it (a shape's name over a neighbor's
+            /// card takes its clicks); where both do, up still, the tab being the title. A tab of a container around it will rise
+            /// above it in its turn.
+            func raised(_ tab: AdornmentLayout.Tab) -> (tab: AdornmentLayout.Tab, isClear: Bool) {
+                var up = tab
+                for _ in 0..<3 {
+                    let rect = world(up, origin), met = rows.filter { meets(rect, $0) }
+                    guard !met.isEmpty else { break }
+                    if up.isTurned {
+                        up.frame.origin.x = (met.map(\.minX).min()! - gap - origin.x) / unit - up.frame.width
+                    } else {
+                        up.frame.origin.y = (met.map(\.minY).min()! - gap - origin.y) / unit - up.frame.height
+                    }
+                }
+                if up.isTurned || clear(up.frame) { return (up, true) }
+                var left = tab
+                left.frame.origin.x = -AdornmentLayout.spacing - tab.frame.width
+                return clear(left.frame) ? (left, true) : (up, false)
+            }
+            var rose = raised(start)
+            // Its start is taken by a tab that won't rise over it (a neighbor's it was slid past): from where it was slid to.
+            if !rose.isClear, let now, now.frame != start.frame { rose = raised(now) }
+            guard rose.tab.frame != now?.frame else { continue }
+            placed[container] = rose.tab
+            risen.insert(container)
+            tabRose = true
+        }
     }
 
     /// The tabs the overlay draws for the view it draws: kept as the region pointing goes by.
@@ -406,10 +559,58 @@ final class AdornmentState {
             AdornmentLayout.Slant(anchorHeight: anchored.rect.height / scale, slope: $0, maxSlide: AdornmentLayout.slideLimit(atScale: scale),
                                   centersRow: anchored.isPoint)
         }
-        let shift = AdornmentLayout.slots(of: laidOut.items, width: anchored.rect.width / scale, slant: slant, into: &slots)
+        // The row over the shape's own tab rides on it, lifted or not.
+        let tabTop = tabs?.tabs[id].map { $0.isTurned ? -AdornmentLayout.tabHeight / 2 : $0.frame.minY * tabs!.unit / scale } ?? -AdornmentLayout.tabHeight / 2
+        let width = anchored.rect.width / scale
+        // A title that would be cut at the shape's right edge runs on past it over what the board leaves free.
+        var run: CGFloat = 0
+        if anchored.slope == nil {
+            let wanted = AdornmentLayout.wantedRun(of: laidOut.items, width: width)
+            if wanted > 0 {
+                let rowTop = (laidOut.hasTab ? tabTop - AdornmentLayout.tabRowLift : -AdornmentLayout.rowGap) - AdornmentLayout.rowHeight
+                let band = CGRect(x: anchored.rect.maxX, y: anchored.rect.minY + rowTop * scale, width: wanted * scale, height: AdornmentLayout.rowHeight * scale)
+                let free = clearRun(of: id, over: band)
+                run = free == band.width ? wanted : free / scale
+            }
+        }
+        let shift = AdornmentLayout.slots(of: laidOut.items, width: width, slant: slant, run: run, tabTop: tabTop, into: &slots)
         placeLeads(of: laidOut, in: anchored, into: &slots)
         if laidOut.hasTab { placeTab(of: laidOut, id: id, tabs: tabs, into: &slots) }
         return shift
+    }
+
+    /// `clearRun` of a band, kept for the shape until a commit: a pan changes neither the band nor what is around it. Asked of every plate
+    /// in view each frame.
+    func room(of id: ShapeID, over band: CGRect) -> CGFloat {
+        if roomRevision != editor.revision || roomKept.count >= 8192 {
+            roomKept.removeAll(keepingCapacity: true)
+            roomRevision = editor.revision
+        }
+        if let known = roomKept[id], known.band == band { return known.room }
+        let room = clearRun(of: id, over: band)
+        roomKept[id] = (band, room)
+        return room
+    }
+
+    /// How much of `band` (world units: the row, right of a closed shape), from its left, no other closed shape's body or row is in, with
+    /// `spacing` kept clear of it, in world units. A shape that starts at or left of the band's start leaves none, as does one that
+    /// holds this shape (a container, what it lies on is not in its way); an open shape (an arrow) is not in the way. A shape's
+    /// row is over its top as far as `rowReach`, which covers a tab on its edge, so no lifted tab is read.
+    func clearRun(of id: ShapeID, over band: CGRect) -> CGFloat {
+        let scale = AdornmentLayout.scale(atZoom: editor.camera.zoom)
+        let shapes = editor.shapeContext, gap = AdornmentLayout.spacing * scale, reach = AdornmentLayout.rowReach * scale
+        let mine = shapes.geometry(of: id)?.bounds ?? .null
+        var end = band.maxX
+        let around = CGRect(x: band.minX - gap, y: band.minY - gap, width: band.width + 2 * gap, height: band.height + 2 * gap + reach)
+        for other in editor.paintOrder(in: around) where other.id != id {
+            guard let geometry = shapes.geometry(of: other.id), geometry.isClosed, !geometry.bounds.isNull, mine.isNull || !geometry.bounds.contains(mine) else { continue }
+            let box = geometry.bounds
+            guard box.maxY > band.minY, box.minY - reach < band.maxY, box.maxX > band.minX, box.minX - gap < end else { continue }
+            end = box.minX - gap
+            if end <= band.minX { return 0 }
+        }
+        // Free to its end, exactly as wide as was asked: the difference of the edges may come out a hair less, which is no room for it.
+        return end == band.maxX ? band.width : end - band.minX
     }
 
     /// The lead of the shape's label, where its geometry kept room for it, in the face that room is the size of;
@@ -470,11 +671,16 @@ final class AdornmentState {
         let near = at.insetBy(dx: -AdornmentLayout.hitMargin * scale, dy: -AdornmentLayout.hitMargin * scale)
         // Zoomed out, only tabs and the shape being edited show anything: with none edited, only the tabs near the point.
         var area = editor.drawsSkeletons && editor.editingShapeID == nil ? at : AdornmentLayout.area(around: point, scale: scale)
-        // A tab's shape meets the point grown by half the tab's height, as large on screen at every zoom.
+        // A tab may be well off its shape's edge (`giveWay`), so its shape is found by the tab.
         let tabs = hasTabs ? self.tabs(in: tabRegion(around: at)) : nil
-        if tabs != nil {
-            let reach = (AdornmentLayout.tabHeight / 2 + AdornmentLayout.hitMargin) / zoom
-            area = area.union(at.insetBy(dx: -reach, dy: -reach))
+        if let tabs {
+            let reach = AdornmentLayout.hitMargin * tabs.unit
+            for (id, tab) in tabs.tabs {
+                guard let corner = shapes.geometry(of: id)?.bounds.origin,
+                      CGRect(x: corner.x + tab.frame.minX * tabs.unit, y: corner.y + tab.frame.minY * tabs.unit, width: tab.frame.width * tabs.unit,
+                             height: tab.frame.height * tabs.unit).insetBy(dx: -reach, dy: -reach).contains(point) else { continue }
+                area = area.union(CGRect(origin: corner, size: .zero))
+            }
         }
         for record in editor.paintOrder(in: area).reversed() where include(record) {
             let skeleton = editor.drawsSkeleton(of: record.id), hasTab = tabs?.tabs[record.id] != nil
@@ -558,7 +764,7 @@ extension AdornmentState: EditorService {
             kept[id] = nil
             leadMemo[id] = nil
         }
-        if touchesTabs(changes.added) || touchesTabs(changes.changed) || touchesTabs(changes.removed) { generation += 1 }
+        if tabRose || touchesTabs(changes.added) || touchesTabs(changes.changed) || touchesTabs(changes.removed) { placeTabsAgain() }
     }
 
     /// Another board is shown: what the board left's shapes showed goes, and the shown board's
@@ -572,9 +778,10 @@ extension AdornmentState: EditorService {
         leadAnswered = [:]
         leadMemo = [:]
         leadsToLookAt = []
-        generation += 1
+        placeTabsAgain()
         tabsKept = []
         tabShapesPlaced = []
+        rowShapesPlaced = []
         drawnTabRegion = nil
     }
 
@@ -586,7 +793,7 @@ extension AdornmentState: EditorService {
     /// or not.
     func drawsSkeletonsDidChange(in editor: CanvasEditor) {
         kept = [:]
-        generation += 1
+        placeTabsAgain()
     }
 }
 

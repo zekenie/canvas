@@ -168,7 +168,7 @@ import TestKit
     },
     test("an arrow says how wide its line is, 3.5 world units whatever it holds, and a box that it has none") {
         let h = try EditorHarness(plugins: arrowsPlugins())
-        let free = Arrow(start: .free(CGPoint(x: 20, y: 60)), end: .free(CGPoint(x: 140, y: 60)), bend: 30, startArrowhead: true, text: "calls")
+        let free = Arrow(start: .free(CGPoint(x: 20, y: 60)), end: .free(CGPoint(x: 140, y: 60)), bend: 30, startArrowhead: true, text: "scall")
         // The document is a value: read it after the shapes are added, not before.
         let arrowID = h.add(free), boxID = h.add(Box(boxA))
         let arrow = try require(h.editor.document[arrowID]), box = try require(h.editor.document[boxID])
@@ -211,6 +211,18 @@ import TestKit
             board.h.editor.camera = Camera(origin: .zero, zoom: zoom)
             expectEqual(board.h.editor.shape(at: CGPoint(x: 364, y: 180 + margin - 0.001)), id)
             expectEqual(board.h.editor.shape(at: CGPoint(x: 364, y: 180 + margin + 0.001)), nil)
+        }
+    },
+    test("an arrow's body points run from its visible start to its visible end, straight or bent") {
+        for bend: CGFloat in [0, 80] {
+            var arrow = Arrow(start: .free(CGPoint(x: 0, y: 0)), end: .free(CGPoint(x: 400, y: 0)))
+            arrow.bend = bend
+            let geometry = ArrowGeometry(arrow: arrow, strokeWidth: 3.5) { _ in nil }
+            let points = geometry.bodyPoints()
+            expectEqual(points.first, geometry.start)
+            expectEqual(points.last, geometry.end)
+            expectEqual(points.count, bend == 0 ? 2 : 25, "a bent line is 24 pieces")
+            if bend != 0 { expect(points.contains { abs($0.y) > 40 }, "the middle bows out") }
         }
     },
 ])

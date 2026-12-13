@@ -438,6 +438,9 @@ import TestKit
         expectEqual(hyphenated.to, "A")
         guard case .edge(let quoted) = try parse(#"edge "A" <-> "B" via: " card ""#) else { throw RequireFailed() }
         expectEqual(quoted.via, "card", "a quoted word is read as the bare one, its ends trimmed")
+        guard case .edge(let straight) = try parse(#"edge "A" -> "B" via: none"#) else { throw RequireFailed() }
+        expect(straight.isStraight && straight.viaKind == nil && !quoted.isStraight && !edge.isStraight, "none is no kind: straight")
+        expectEqual(quoted.viaKind, "card")
         expectEqual(parseError(#"edge "A" -> "B" {"via": "relay", "from": "right"}"#)?.hint, "write via: relay from: right",
                     "braces are refused, and the language's keys written without quotes, as from: and to: are")
         expectEqual(parseError(#"delete edge "A" -> "B" via: relay"#)?.message, #"edge "A" -> "B": deleting takes no from:, to:, via: or share:"#)
@@ -470,6 +473,8 @@ import TestKit
         expectEqual(host.from, "B")
         guard case .edge(let literal) = try parse(#"edge "A" -> "B" share: "true""#) else { throw RequireFailed() }
         expectEqual(literal.share, .beside("true"), "quoted, it is a shape called true")
+        guard case .edge(let own) = try parse(#"edge "A" -> "B" share: none"#) else { throw RequireFailed() }
+        expectEqual(own.share, .own)
         expectEqual(parseError(#"delete edge "A" -> "B" share: true"#)?.message, #"edge "A" -> "B": deleting takes no from:, to:, via: or share:"#)
     },
     test("share: refuses false, a blank or other value, and says it twice") {
@@ -477,8 +482,8 @@ import TestKit
         for written in ["false", "maybe", #""  ""#, "[1]", "2"] {
             let error = parseError(#"edge "A" -> "B" share: \#(written)"#)
             expectEqual(error?.reason, .invalidValue, written)
-            expectEqual(error?.message, #"edge "A" -> "B": share: \#(written) isn't true or the title of a shape"#)
-            expectEqual(error?.hint, #"write share: true to reuse a reference to the same end, or share: "A" for the one beside A; leave share: out to make its own"#)
+            expectEqual(error?.message, #"edge "A" -> "B": share: \#(written) isn't true, none or the title of a shape"#)
+            expectEqual(error?.hint, #"write share: true to reuse a reference to the same end, share: "A" for the one beside A, or share: none to make its own"#)
         }
         expectEqual(parseError(#"edge "A" -> "B" share:"#)?.message, #"edge "A" -> "B": share: has no value"#)
     },
@@ -528,11 +533,11 @@ import TestKit
         let chain = parseError(#"edge "A" -> "B" -> "C""#)
         expectEqual(chain?.reason, .unsupported)
         expectEqual(chain?.message, #"edge "A" -> "B": an edge joins two shapes, and this one goes on to a third"#)
-        let text = parseError(#"edge "A" -> "B" "calls""#)
+        let text = parseError(#"edge "A" -> "B" "rings""#)
         expectEqual(text?.reason, .syntax)
-        expectEqual(text?.message, #"edge "A" -> "B": "calls" is a title where none goes"#)
-        expectEqual(text?.hint, #"what an edge says is written after a key: text: "calls""#)
-        guard case .edge(let edge) = try parse(#"edge "A" -> "B" text: "calls" labelPosition: 0.25"#) else { throw RequireFailed() }
+        expectEqual(text?.message, #"edge "A" -> "B": "rings" is a title where none goes"#)
+        expectEqual(text?.hint, #"what an edge says is written after a key: text: "rings""#)
+        guard case .edge(let edge) = try parse(#"edge "A" -> "B" text: "rings" labelPosition: 0.25"#) else { throw RequireFailed() }
         expectEqual(edge.attributes.map(\.key), ["text", "labelPosition"])
     },
     test("an edge's ends are quoted titles joined by ->, <- or <->") {
@@ -692,7 +697,7 @@ import TestKit
         let error = ScriptError(line: 3, reason: .syntax, "bad", hint: "fix it")
         expectEqual(error.description, "line 3: bad (fix it)")
         expectEqual(ScriptError.Reason.noRoom.rawValue, "no_room")
-        expectEqual(ScriptError.Reason.allCases.count, 34)
+        expectEqual(ScriptError.Reason.allCases.count, 35)
         expectEqual(ScriptError.Reason.noGroups.rawValue, "no_groups")
     },
 ])

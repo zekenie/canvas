@@ -12,6 +12,7 @@ public struct ScriptError: Error, Sendable, Equatable, CustomStringConvertible {
         case invalidValue = "invalid_value"
         case duplicate
         case unknownTitle = "unknown_title"
+        case unknownRow = "unknown_row"
         case notAnID = "not_an_id"
         case unknownID = "unknown_id"
         case ambiguousTitle = "ambiguous_title"
@@ -49,6 +50,9 @@ public struct ScriptError: Error, Sendable, Equatable, CustomStringConvertible {
     /// The line as written, comment stripped and trimmed, when the parser knew it (the solver
     /// knows lines only; the caller finds their text in `Script.statements`).
     public var statement: String?
+    /// The free boxes it's about, where it's one that overlaps another or something that stays: their places in the problem's `free`,
+    /// for a caller whose boxes can't do what `hint` says.
+    public var boxes: [Int] = []
 
     public init(line: Int, reason: Reason, _ message: String, hint: String? = nil, statement: String? = nil) {
         self.line = line

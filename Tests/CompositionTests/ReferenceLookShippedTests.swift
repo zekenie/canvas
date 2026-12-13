@@ -52,7 +52,7 @@ import TestKit
         expectEqual(h.editor.document[pill.id]?.typed(as: Reference.self)?.props.look, .pill)
         expectEqual(h.editor.document[pill.id]?.typed(as: Reference.self)?.props.scale, 2)
     },
-    test("a direct pill an edge made takes no look by its id or on its edge; a query naming its shape draws a mirror of it") {
+    test("a direct pill an edge made takes its look from its edge, never by its id; a query naming its shape draws a mirror of it") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         let h = lookBoard(pasteboard)
@@ -64,8 +64,10 @@ import TestKit
         let direct = try require(references(h).first)
         expect(direct.props.target != nil, "a direct pill")
         expectEqual(try refusedInProcess("reference #\(direct.id) look: mirror", on: h.editor).reason, "invalid_value", "named by its shape, never its id")
-        expectEqual(try refusedInProcess(#"edge "Checkout" -> "Auth" via: reference look: mirror"#, on: h.editor).reason, "unknown_attribute")
-        expectEqual(direct.props.look, .pill)
+        let edge = try drawnInProcess(#"edge "Checkout" -> "Auth" via: reference look: mirror"#, on: h.editor)["changes"]?.arrayValue ?? []
+        expectEqual(edge.first?["look"], "mirror", "its edge says its look")
+        _ = try drawnInProcess(#"edge "Checkout" -> "Auth" look: pill"#, on: h.editor)
+        expectEqual(references(h).map(\.props.look), [.pill], "and that it's a pill again")
         // The way in: a query that finds the one shape, by its id.
         let auth = try require(direct.props.target?.id)
         _ = try drawnInProcess("reference right of \"Checkout\" query: \"#\(auth)\" look: mirror scale: 0.75", on: h.editor)

@@ -65,13 +65,15 @@ final class FakeApp {
     /// A warning as long as a draw's, whose end is what to do about it.
     static let pushed = #""Ship" was pushed right past "DB" to keep clear of it, so it no longer sits against "API" — place it on another side, or say overlap: allow"#
     static let outside = "1 shape landed outside the view — --reveal brings them into view"
+    /// Two sentences a rewrite dropped, longer than a cell together.
+    static let dropped = ["Refunds happen that night, no questions asked.", "Orders are held until the boat is back in port."]
     /// Why a kind can't be drawn, as long as `kinds` says it.
     static let undrawable = "its tool (Squiggle) draws one by hand, so a script can't place one"
 
     /// What `draw` says, as the app sends it.
     static let drawn: JSON = [
         "board": ["id": 2, "name": "Plans"],
-        "changes": [["line": 1, "did": "created", "kind": "box", "title": "Ship", "at": [[400, 300], [200, 200]], "inView": true, "pushedPast": ["DB"]],
+        "changes": [["line": 1, "did": "created", "kind": "box", "title": "Ship", "at": [[400, 300], [200, 200]], "inView": true, "pushedPast": ["DB"], "dropped": .array(dropped.map { .string($0) })],
                     ["line": 2, "did": "connected", "kind": "connector", "from": "Ship", "to": "API"]],
         "warnings": [["line": 1, "message": .string(pushed), "severity": "warning"],
                      ["message": .string(outside), "severity": "warning"]],
@@ -183,6 +185,7 @@ final class FakeApp {
         expect(lines.contains("  line  severity  message"), text.output)
         expect(lines.contains("  1     warning   \(FakeApp.pushed)"), text.output)
         expect(lines.contains("        warning   \(FakeApp.outside)"), text.output)
+        expect(text.output.contains(FakeApp.dropped.joined(separator: ", ")), "what a rewrite dropped is whole, not cut at a cell's width: \(text.output)")
     },
     test("as text, what a table's rows have that isn't a value goes under each row, indented, and a kind's why is whole") {
         let app = try FakeApp()

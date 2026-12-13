@@ -61,6 +61,28 @@ import TestKit
         spin(engine == nil)
         expect(engine == nil, "the batch ended and let go of the engine")
     },
+    // Should anything hold the service past its editor (a batch doesn't: the next test), what runs after a wait, a batch's next
+    // step and the waits the scheduler fires, asks first whether the editor is there, since reading it then is fatal (a test
+    // whose editor went as it ended crashed the run so). Here the test holds the service, from before the batch's answers come.
+    test("a service held past its editor reads nothing of it: a batch asked before the editor went lands nothing, and the wait for quiet asks nothing") {
+        var h: EditorHarness? = try referenceHarness()
+        let scheduler = try require(h?.scheduler)
+        weak var closing = h?.editor
+        weak var engine = h?.editor.queries
+        h?.addBox("Alpha", at: CGRect(x: 100, y: 100, width: 100, height: 60))
+        _ = try require(h?.addReference(query: "box"))
+        h?.wait(0)                                                                       // the hop: asked, the batch is out
+        let state = try require(h?.editor.references)
+        expectEqual(state.batchesAsked, 1)
+        h?.addBox("Beta", at: CGRect(x: 250, y: 100, width: 100, height: 60))           // a commit: the wait for quiet armed
+        h = nil
+        expect(closing == nil, "the editor went, the service held on")
+        spin(engine == nil)
+        expect(engine == nil, "the batch's answers came and it ended")
+        expectEqual(state.batchesLanded, 0, "landing nothing")
+        scheduler.advance(by: .seconds(1))                                               // the wait for quiet and the finding timer
+        expectEqual(state.batchesAsked, 1, "the wait for quiet asked nothing")
+    },
     test("closing the editor while a batch's answers are worked out for Topology takes the references' state with it: nothing is left to fire, and nothing lands") {
         var h: EditorHarness? = try referenceHarness()
         let scheduler = try require(h?.scheduler)

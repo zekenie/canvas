@@ -114,6 +114,16 @@ public enum ShapeName: Sendable, Hashable, ExpressibleByStringLiteral {
     /// The character an id starts with.
     public static let idMark: Character = "#"
 
+    /// The character between a shape's name and a row of it, outside the quotes (titles hold dots): `"orders".customer_id`.
+    public static let rowMark: Character = "."
+
+    /// A row of a shape as a script writes it after the dot: bare when it is a word of letters, digits, `_` and `-`
+    /// (`customer_id`), else quoted (`"POST /orders"`).
+    public static func writtenRow(_ row: String) -> String {
+        let bare = !row.isEmpty && row.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
+        return "\(rowMark)" + (bare ? row : quote(row))
+    }
+
     /// Whether `text` (without the `#`) is an id's shape: 36 characters, hex digits in groups of 8, 4, 4, 4 and 12.
     public static func isID(_ text: some StringProtocol) -> Bool {
         guard text.count == 36 else { return false }
@@ -187,6 +197,9 @@ public struct EdgeStatement: Sendable, Equatable {
     public var from: ShapeName
     /// The name of the shape it ends on.
     public var to: ShapeName
+    /// A row of the shape it starts from (`"orders".customer_id`), and of the one it ends on: nil for the shape as a whole.
+    public var fromRow: String?
+    public var toRow: String?
     /// As written: `->`, `<-` (the ends written the other way round), or `<->` (heads at both ends).
     public var arrow: EdgeArrow
     /// `from:`, the side its start aims at.
@@ -194,10 +207,11 @@ public struct EdgeStatement: Sendable, Equatable {
     /// `to:`, the side its end aims at.
     public var toSide: EdgeSide?
     /// `via:`, the kind of shape it goes through, a word for the caller to find (the kind of
-    /// stand-in that stands for its end, put beside the other: `via: reference`).
+    /// stand-in that stands for its end, put beside the other: `via: reference`), or `none` (`isStraight`).
     public var via: String?
     /// `share:`, which reference an edge through one goes to: any already beside the start's container
-    /// (`share: true`), or the one beside a named shape (`share: "A"`); nil to make its own.
+    /// (`share: true`), the one beside a named shape (`share: "A"`), or one of its own (`share: none`); nil for the one its
+    /// start's other arrows go to.
     public var share: EdgeShare?
     /// Every other attribute, for the caller to check (the channel it's on, from Connections'
     /// `PortEdgesPlugin`).
@@ -226,34 +240,47 @@ public struct EdgeStatement: Sendable, Equatable {
     /// Whether it has heads at both ends (`<->`).
     public var bothHeads: Bool { arrow == .both }
 
+    /// What `via:` says for an edge drawn straight to its end, however far, as `channel: none` says no channel.
+    public static let straight = "none"
+    public var isStraight: Bool { via == Self.straight }
+    /// The kind it says it goes through: nil where it says none, or nothing.
+    public var viaKind: String? { isStraight ? nil : via }
+
     /// Its first placement as written, or `in "X"` when it has only that: what a message about where its reference goes
     /// quotes. Nil when it says nothing of where.
     public var placementWritten: String? {
         clauses.first?.written ?? container.map { "\(Word.in.rawValue) \($0.written)" }
     }
 
-    /// Its ends as written: `"A" -> "B"`, `"B" <- "A"`.
+    /// Its ends as written: `"A" -> "B"`, `"B" <- "A"`, `"orders".customer_id -> "customers".id`.
     public var written: String {
-        arrow == .backward ? "\(to.written) \(arrow.rawValue) \(from.written)" : "\(from.written) \(arrow.rawValue) \(to.written)"
+        let from = self.from.written + (fromRow.map(ShapeName.writtenRow) ?? ""), to = self.to.written + (toRow.map(ShapeName.writtenRow) ?? "")
+        return arrow == .backward ? "\(to) \(arrow.rawValue) \(from)" : "\(from) \(arrow.rawValue) \(to)"
     }
 }
 
 /// What `share:` says: which reference an edge that goes through one is drawn to.
 public enum EdgeShare: Sendable, Equatable {
-    /// `share: true`: one already there for the same end, in the start's container.
+    /// `share: true`: one already there for the same end, the start's own, else in the start's container.
     case any
+    /// `share: none`: one of its own.
+    case own
     /// `share: "A"`: the one beside the shape named A (a title as written, or an id), whose own arrow goes into it.
     case beside(ShapeName)
 }
 
-/// `delete "<title>"`, or `delete edge "<a>" -> "<b>"`.
+/// `delete "<title>"`, `delete "<title>".<row>`, or `delete edge "<a>" -> "<b>"`.
 public enum DeleteStatement: Sendable, Equatable {
     /// The shape with this name, and every connection with an end on it.
     case shape(ShapeName)
+    /// A row of the shape with this name (`delete "orders".legacy_note`), and what its kind takes along with it (its keys).
+    case row(ShapeName, row: String)
     /// The connections from one shape to another; either way round for `<->`. `attributes` are the
     /// keys that tell two connections of one pair apart (`delete edge "A" -> "B" is: "T"`), as
-    /// written, for the caller to check: the language knows no kind.
-    case edges(from: ShapeName, to: ShapeName, eitherWay: Bool, attributes: [Attribute] = [])
+    /// written, for the caller to check: the language knows no kind. A row at an end
+    /// (`delete edge "orders".shipping_customer_id -> "customers".id`) narrows them to those bound to it there; an end with
+    /// none takes them at any row.
+    case edges(from: ShapeName, to: ShapeName, eitherWay: Bool, attributes: [Attribute] = [], fromRow: String? = nil, toRow: String? = nil)
 }
 
 /// `group "A" and "B" { and "C" }` (two or more shapes) or `ungroup "A" { and "B" }` (one or more): the shapes a statement

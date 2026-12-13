@@ -17,8 +17,9 @@ import Geometry
 
 extension Drawing {
     /// Places every shape the script moves, or says why it can't (the solver's first problem), and
-    /// builds each shape as it will be.
-    mutating func place() throws(DrawError) {
+    /// builds each shape as it will be. Without the stand-ins of `loose` in the way: answers those something landed on that the
+    /// run leaves where they are, having placed nothing for good, or none (`bringStandIns`).
+    mutating func place(without loose: Set<ShapeID>, among standing: [ShapeID: StandingStandIn], givingWay: Bool) throws(DrawError) -> Set<ShapeID> {
         let target = target, context = target.shapes, document = target.document, registry = registry
         for index in items.indices where !items[index].moves || items[index].exact != nil {
             // Where a program's run puts it, exactly: its room there, never solved; where it already is, but for what arithmetic
@@ -34,7 +35,7 @@ extension Drawing {
         }
 
         // What's in the way: board shapes that stay, those restated in place at their new size.
-        var excluded = deleted
+        var excluded = deleted.union(loose)
         for item in items where item.moves { if let id = item.existing?.id { excluded.insert(id) } }
         var resized: [ShapeID: CGRect] = [:]
         for item in items where !item.moves {
@@ -42,24 +43,28 @@ extension Drawing {
                 resized[existing.id] = placed
             }
         }
+        for (id, frame) in framesLosingRows() where context.solidBounds(of: id) != nil { resized[id] = frame }
         let filed = ObstacleIndex(target.paintOrder(), document: document, context: context, excluding: excluded, resized: resized)
-        let obstacles: (CGRect) -> [LayoutProblem.Obstacle] = { area in filed.obstacles(in: area) }
-
         // The boxes that move, in script order; a container among them with what it holds, which
         // goes along with it (`carried`, by place in the document: what goes where those go).
         let kinds = registry.containingKinds
         var free: [LayoutProblem.Free] = []
         var carried: Set<Int> = []
-        for index in items.indices where items[index].moves && items[index].exact == nil {
+        // The stand-ins left to `landPills` go round what these are placed at, and are in the way of none.
+        let left = leftToLand()
+        for index in items.indices where items[index].moves && items[index].exact == nil && !left.contains(index) {
             let item = items[index]
             items[index].free = free.count
             let carries = item.existing.map { existing in
                 kinds.isEmpty ? [] : Set(document.descendants(of: existing.id, containingKinds: kinds).compactMap { document.index(of: $0) })
             } ?? []
             carried.formUnion(carries)
-            free.append(LayoutProblem.Free(line: item.statement.line, name: subject(of: item), size: item.room, gap: item.shape.gap,
-                                           overlapAllowed: item.shape.overlapAllowed, current: item.existing.flatMap { context.frame(of: $0.id) }, carries: carries,
-                                           implied: item.implied))
+            var box = LayoutProblem.Free(line: item.statement.line, name: subject(of: item), size: item.room, gap: item.shape.gap,
+                                         overlapAllowed: item.shape.overlapAllowed, current: item.existing.flatMap { context.frame(of: $0.id) }, carries: carries,
+                                         implied: item.implied)
+            // A kind that grows as rows are typed (a table) keeps its room below it: a box placed below it lands past that.
+            box.roomBelow = registry.roomKeptBelow(item.kind)
+            free.append(box)
         }
 
         // What their placements name.
@@ -76,7 +81,9 @@ extension Drawing {
             if let at = fixedShapes[record.id] { return .fixed(at) }
             let obstacle = context.solidBounds(of: record.id) != nil ? document.index(of: record.id) : nil
             fixedShapes[record.id] = fixed.count
-            fixed.append(LayoutProblem.Fixed(rect: rect, gap: gap, obstacle: obstacle))
+            var box = LayoutProblem.Fixed(rect: rect, gap: gap, obstacle: obstacle)
+            box.roomBelow = registry.roomKeptBelow(record.kind)
+            fixed.append(box)
             fixedNames.append(named(record))
             return .fixed(fixed.count - 1)
         }
@@ -103,8 +110,9 @@ extension Drawing {
                         let them = items[other]
                         if let theirs = them.free {
                             refs.append(.free(theirs))
-                        } else if let existing = them.existing, let placed = them.placed {
-                            refs.append(fixedShape(existing, rect: placed, gap: them.shape.gap))
+                        } else if let placed = them.placed {
+                            // Where it stays, or where a program's run puts it exactly (a shape it makes, not on the board yet).
+                            refs.append(fixedShape(them.existing ?? them.record, rect: placed, gap: them.shape.gap))
                         }
                         if target.part?.isCorner == true {
                             outline = Drawing.outline(of: them.record, at: CGRect(origin: .zero, size: them.room), in: registry)
@@ -114,7 +122,7 @@ extension Drawing {
                             throw DrawError(item.statement, .unsupported, "\(named(record)) has nothing drawn to be placed against",
                                             hint: "place \(subject(of: item)) against another shape")
                         }
-                        let bounds = geometry.bounds
+                        let bounds = resized[record.id].map { CGRect(origin: geometry.bounds.origin, size: $0.size) } ?? geometry.bounds
                         refs.append(fixedShape(record, rect: bounds, gap: nil))
                         if geometry.isClosed {
                             outline = (geometry.outline.map { CGPoint(x: $0.x - bounds.minX, y: $0.y - bounds.minY) }, CGRect(origin: .zero, size: bounds.size))
@@ -141,44 +149,44 @@ extension Drawing {
             // What holds it (`in "F"`) keeps it within.
             if let holder = item.holder {
                 let ref: LayoutProblem.Ref
-                if let other = items.firstIndex(where: { $0.existing?.id == holder.id }), let theirs = items[other].free {
+                // A frame the script draws or restates, as it will be: its title may have been read since `contain`.
+                let other = items.first { $0.record.id == holder.id }
+                if let theirs = other?.free {
                     ref = .free(theirs)
-                } else if let other = items.firstIndex(where: { $0.existing?.id == holder.id }), let placed = items[other].placed {
-                    ref = fixedShape(holder, rect: placed, gap: items[other].shape.gap)
+                } else if let other, let placed = other.placed {
+                    ref = fixedShape(holder, rect: placed, gap: other.shape.gap)
                 } else {
                     guard let bounds = context.geometry(of: holder.id)?.bounds, !bounds.isNull, bounds.isFinite else { throw broken(item, "what holds it has no bounds") }
                     ref = fixedShape(holder, rect: bounds, gap: nil)
                 }
-                free[box].holder = LayoutProblem.Holder(ref, written: "in \(named(holder))")
+                let name = other.map(subject(of:)) ?? named(holder)
+                let hasTitle = other?.title != nil || Drawing.title(of: holder, names: names, naming: naming, registry: registry) != nil
+                let written = hasTitle ? name : ShapeName.id(holder.id.description).written
+                free[box].holder = LayoutProblem.Holder(ref, written: "in \(name)", restating: "\(holder.kind.rawValue) \(written) \(LanguageKey.size.rawValue):")
             }
         }
 
         // Solve.
         let freeNames = free.map(\.name), names = fixedNames
-        let naming = self.naming, boardNames = self.names, editor = self.editor
-        // A board shape as a message names it: its title in quotes, or its path when the title is not its alone.
-        let shapeName: (AnyShapeRecord) -> String? = { record in
-            guard let title = Drawing.title(of: record, names: boardNames, naming: naming, registry: registry) else { return nil }
-            guard (boardNames.ids[title]?.count ?? 0) > 1, let naming else { return quoted(title) }
-            return (Drawing.path(of: record.id, in: editor, naming: naming) ?? ShapePath(head: .board, rest: [title])).written
-        }
+        let naming = self.naming, boardNames = self.names
         let problem = LayoutProblem(
-            free: free, fixed: fixed, obstacles: obstacles, boardBounds: boardBounds,
+            free: free, fixed: fixed, obstacles: { filed.obstacles(in: $0) }, boardBounds: boardBounds,
             viewMiddle: view.map { CGPoint(x: $0.midX, y: $0.midY) } ?? target.shapes.camera.toWorld(CGPoint.zero), view: view,
-            name: { ref in
+            name: { [drawing = self] ref in
                 switch ref {
                 case .free(let box): return freeNames[box]
                 case .fixed(let box): return names[box]
                 case .obstacle(let id):
                     guard document.shapes.indices.contains(id) else { return "a shape" }
-                    let record = document.shapes[id]
-                    return shapeName(record) ?? Drawing.location(of: record, in: context)
+                    return drawing.named(document.shapes[id])
                 }
             })
         let solution: LayoutSolution
         do throws(ScriptError) {
             solution = try problem.solve()
         } catch {
+            var error = error
+            if let hint = standInHint(for: items.filter { item in item.free.map(error.boxes.contains) ?? false }) { error.hint = hint }
             throw DrawError(error, statement: text(ofLine: error.line))
         }
 
@@ -189,20 +197,29 @@ extension Drawing {
             if let current = items[index].existing.flatMap({ context.frame(of: $0.id) }), Self.isNearly(rect, current) { rect = current }
             guard rect.isFinite, rect.width > 0, rect.height > 0 else { throw broken(items[index], "it was placed nowhere (\(rect))") }
             items[index].placed = rect
-            items[index].zones = solution.zones[box].map { document.shapes[$0.id].id }
+            items[index].zones = solution.zones[box].compactMap { document.shapes.indices.contains($0.id) ? document.shapes[$0.id].id : nil }
         }
         try refuseCarriedTargets()
+        let met = bringStandIns(loose, among: standing, givingWay: givingWay)
+        guard met.isEmpty else { return met }
+        let crossed = try routeUnconnectable()
+        showCards()
+        showStandingCards(Set(solution.pushes.compactMap { push in
+            guard case .obstacle(let id) = push.past, document.shapes.indices.contains(id) else { return nil }
+            return document.shapes[id].id
+        }))
+        landPills(clearing: crossed)
         /// What a box was pushed past, as a row names it and as a message does.
         func pushed(_ ref: LayoutProblem.Ref) -> (plain: String, quoted: String) {
             switch ref {
             case .free(let box):
                 let item = items.first { $0.free == box }!
                 let location = "\(item.kind) at \(point(CGPoint(x: item.placed!.midX, y: item.placed!.midY)))"
-                return (item.title ?? location, subject(of: item))
+                return (item.title ?? (item.standsFor == nil ? location : subject(of: item)), subject(of: item))
             case .obstacle(let id):
-                let record = document.shapes[id], title = Drawing.title(of: record, names: boardNames, naming: naming, registry: registry)
-                let location = Drawing.location(of: record, in: context)
-                return (title ?? location, shapeName(record) ?? location)
+                guard document.shapes.indices.contains(id) else { return ("a shape", "a shape") }
+                let record = document.shapes[id], said = named(record)
+                return (Drawing.title(of: record, names: boardNames, naming: naming, registry: registry) ?? said, said)
             case .fixed(let box):
                 return (names[box], names[box])
             }
@@ -222,7 +239,7 @@ extension Drawing {
         var itemOf: [Int: Int] = [:]
         for index in items.indices { if let box = items[index].free { itemOf[box] = index } }
         for push in solution.pushes {
-            guard let index = itemOf[push.box] else { continue }
+            guard let index = itemOf[push.box], !items[index].landsWhereFree else { continue }
             let past = pushed(push.past)
             if let along = push.along {
                 guard let leader = itemOf[along] else { continue }
@@ -236,6 +253,18 @@ extension Drawing {
                 items[index].pushedPast.append(past.plain)
                 said.append((index, push.way, nil, [past.quoted], push.placementsHold))
             }
+        }
+        // A shape slid along the axis its placement leaves free, to stay inside what holds it, says so.
+        for slide in solution.slides {
+            guard let index = itemOf[slide.box] else { continue }
+            let how = switch slide.way {
+            case .right: "right"
+            case .left: "left"
+            case .below: "down"
+            default: "up"
+            }
+            notes.append(DrawWarning(line: items[index].statement.line,
+                                     "\(subject(of: items[index])) was slid \(how) to stay inside \(pushed(slide.inside).quoted)"))
         }
         // What each shape went past each way: its own pushes first, then what it went along past,
         // with the shapes it went with in script order.
@@ -262,6 +291,7 @@ extension Drawing {
             guard let box = item.free, let placed = item.placed else { continue }
             for zone in solution.zones[box] {
                 guard Self.overlaps(zone.rect, placed, by: Self.overhang), !zone.rect.insetBy(dx: -Self.overhang, dy: -Self.overhang).contains(placed) else { continue }
+                guard document.shapes.indices.contains(zone.id) else { continue }
                 let record = document.shapes[zone.id]
                 if registry.isContainer(record) { continue }
                 notes.append(DrawWarning(line: item.statement.line,
@@ -276,7 +306,7 @@ extension Drawing {
             var record = item.record
             // Written at the size it is stored at; the room it takes is the layout's (`ShapeItem.room`). A shape left where it is
             // keeps the box it has, bit for bit: the frame less the offset its kind lays it out at can come back a hair off.
-            record.box = item.placed.map { CGRect(origin: CGPoint(x: $0.minX - item.roomOffset.x, y: $0.minY - item.roomOffset.y), size: item.size) }
+            record.box = boxWritten(of: item)
             if let existing = item.existing, let box = existing.box, box.size == item.size, let placed = item.placed,
                placed == context.frame(of: existing.id) {
                 record.box = box
@@ -290,8 +320,8 @@ extension Drawing {
             items[index].record = record
             // Resized where it stays, over what's around it: not one a container the script moves
             // takes along, which doesn't stay where it is.
-            if let existing = item.existing, !item.moves, let placed = item.placed, placed.size != context.frame(of: existing.id)?.size, !item.shape.overlapAllowed,
-               !(document.index(of: existing.id).map(carried.contains) ?? false) {
+            if let existing = item.existing, !item.moves, let placed = item.placed, let was = context.frame(of: existing.id), placed.size != was.size,
+               !item.shape.overlapAllowed, !(document.index(of: existing.id).map(carried.contains) ?? false) {
                 // Over a container's edge, it's put down again, wholly in or out (`Transaction.settle`),
                 // and so is what a container resized holds, or reaches beside it: said then.
                 let level = registry.container(of: existing, in: document)
@@ -301,30 +331,34 @@ extension Drawing {
                     let theirs = registry.container(of: other, in: document)
                     return theirs == existing.id || theirs == level
                 }
-                let over = filed.entries(in: placed).map { filed.entries[$0] }.filter { other in
-                    other.record.id != existing.id && Self.overlaps(other.rect, placed) && !(other.rect.contains(placed) || placed.contains(other.rect))
-                        && !settles(other.record)
-                }.map(\.record)
-                if let first = over.first {
-                    notes.append(DrawWarning(line: item.statement.line,
-                                              "\(subject(of: item)) was resized where it is, and now overlaps \(named(first)) — place it to move it clear"))
-                }
+                items[index].resizedOver = filed.entries(in: placed).map { filed.entries[$0] }.filter { other in
+                    // What it sits in, or already held, it isn't over.
+                    other.record.id != existing.id && Self.overlaps(other.rect, placed) && !other.rect.contains(placed)
+                        && !(placed.contains(other.rect) && Self.overlaps(other.rect, was)) && !settles(other.record)
+                }.map(\.record.id)
             }
         }
+        return []
+    }
+
+    /// The shapes a container this script moves takes along, each with that container.
+    func carriedShapes() -> [ShapeID: AnyShapeRecord] {
+        let kinds = registry.containingKinds, document = target.document
+        var carriedBy: [ShapeID: AnyShapeRecord] = [:]
+        guard !kinds.isEmpty else { return carriedBy }
+        for item in items where item.free != nil {
+            guard let existing = item.existing, registry.isContainer(existing), let from = existing.box?.origin, let to = item.placed?.origin, from != to else { continue }
+            for id in document.descendants(of: existing.id, containingKinds: kinds) where carriedBy[id] == nil { carriedBy[id] = existing }
+        }
+        return carriedBy
     }
 
     /// Refuses a placement against a shape that a container this script moves takes along (a frame's
     /// contents), and a shape in one (`in`): the layout has it where it was, and it won't be there.
     private func refuseCarriedTargets() throws(DrawError) {
-        let kinds = registry.containingKinds, document = target.document
-        guard !kinds.isEmpty else { return }
-        var carriedBy: [ShapeID: AnyShapeRecord] = [:]
-        for item in items where item.free != nil {
-            guard let existing = item.existing, registry.isContainer(existing), let from = existing.box?.origin, let to = item.placed?.origin, from != to else { continue }
-            for id in document.descendants(of: existing.id, containingKinds: kinds) where carriedBy[id] == nil { carriedBy[id] = existing }
-        }
+        let carriedBy = carriedShapes()
         guard !carriedBy.isEmpty else { return }
-        for item in items where item.free != nil {
+        for item in items where item.free != nil || item.joined != nil {
             var named: [(written: String, shape: AnyShapeRecord)] = []
             for (clause, found) in zip(item.shape.clauses, item.targets) {
                 for target in found {
@@ -379,6 +413,15 @@ extension Drawing {
         return "\(subject(of: item)) moved \(how) along with \(subject(of: leader)), which was pushed past \(listed(past)) to keep clear of \(them)\(so) — \(advice)"
     }
 
+    /// What to do about boxes of which nothing says the order, where one is a stand-in: an edge takes no `overlap:`, and of two beside
+    /// two shapes it's those that are too close. Nil where none is.
+    private func standInHint(for overlapping: [ShapeItem]) -> String? {
+        guard overlapping.contains(where: { $0.standsFor != nil }) else { return nil }
+        let starts = overlapping.compactMap { $0.standsFor == nil ? nil : arrowsStart(at: $0.record.id) }
+        guard starts.count == 2, starts[0].shape != starts[1].shape else { return "place \(overlapping.count == 1 ? "it" : "one") on another side" }
+        return "place one on another side, or move \(starts[0].said) and \(starts[1].said) apart"
+    }
+
     /// What a push loosened: the targets of the shape's first placement that holds it from the side
     /// it went away from (`right of` for a push right), whose gap is what grew.
     private func loosened(_ item: ShapeItem, _ way: Direction) -> [String]? {
@@ -393,7 +436,7 @@ extension Drawing {
         return item.targets[index].map { target in
             switch target {
             case .item(let other): subject(of: items[other])
-            case .shape(let record): standIn(at: record.id, in: self.target.document) != nil ? standInName(record) : named(record)
+            case .shape(let record): named(record)
             case .board: PlaceWord.board.rawValue
             case .view: PlaceWord.view.rawValue
             case .origin: PlaceWord.origin.rawValue

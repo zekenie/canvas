@@ -276,7 +276,7 @@ extension ReferenceState {
     private func armDebounce() {
         debounce?.cancel()
         debounce = editor.scheduler.schedule(after: ReferenceStyle.settle) { [weak self] in
-            guard let self else { return }
+            guard let self, !isEditorGone else { return }
             debounce = nil
             ask()
         }
@@ -287,7 +287,7 @@ extension ReferenceState {
     private func answerSoon() {
         guard hop == nil else { return }
         hop = editor.scheduler.schedule(after: .zero) { [weak self] in
-            guard let self else { return }
+            guard let self, !isEditorGone else { return }
             hop = nil
             provideRemembered()
             ask()
@@ -371,10 +371,11 @@ extension ReferenceState {
             let landed = zip(asked, results).map { ($0.id, $0.key, Landed($1)) }
             // What Topology takes of them worked out off the main actor too, so landing takes in what
             // came and went, however many shapes a query found: set going with the state held for that
-            // call alone (no state, no batch; nil, nothing to hand over), and waited for holding none.
-            guard !Task.isCancelled, let working = self.map({ $0.prepare(providing: landed, revision: revision) }) else { return }
+            // call alone (no state, no batch; nil for nothing to hand over, or for an editor gone, which
+            // the landing asks again), and waited for holding none.
+            guard !Task.isCancelled, let working = self.map({ $0.isEditorGone ? nil : $0.prepare(providing: landed, revision: revision) }) else { return }
             let prepared = await Self.prepared(by: working)
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, !isEditorGone else { return }
             batch = nil
             land(landed, revision: revision, prepared: prepared)
             #if DEBUG

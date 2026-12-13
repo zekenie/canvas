@@ -1,3 +1,3 @@
 import TestKit
 
-runTests([lightTests, keyTests, subjectTests, upkeepTests, listTests, tintListTests, reachTests])
+runTests([lightTests, keyTests, subjectTests, upkeepTests, listTests, tintListTests, rowSubjectTests, reachTests])

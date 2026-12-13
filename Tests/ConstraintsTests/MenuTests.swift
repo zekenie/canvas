@@ -49,7 +49,7 @@ private let inside = CGPoint(x: 400, y: 380)
         menu = try require(h.secondaryClick(at: inside))
         try menu.choose("Constraints", "Remove All Constraints")
         expectEqual(h.list(of: pen), [])
-        expectEqual(h.editor.undoHistory.undoName, "Remove All Constraints")
+        expectEqual(h.editor.undoHistory.undoName, "Remove Constraints")
         h.editor.undo()
         expectEqual(h.list(of: pen).count, 1)
     },

@@ -696,6 +696,7 @@ Promise.all([import('../lib/model.mjs'), import('../lib/sizes.mjs'), import('../
     var scanned = names.scan(io.readText);
     eq(scanned.bad.map(names.say), [], 'string literals naming the app');
     ['frame', 'sticky-note', 'subboard', 'reference', 'text', 'description', 'private', 'fieldValues', 'frame-link', 'note-link', 'subboard-link'].forEach(function (n) { assert(scanned.names[n], n + ' is collected from the kinds'); });
+    eq(names.OWN_WORDS.filter(function (w) { return scanned.names[w]; }), [], 'the tool\'s own words (how ranks run) are its own, though a table\'s columns are spelled so');
     var found = function (src) { return names.offences('x.mjs', src, scanned.names).map(function (o) { return o.line + ':' + o.text; }); };
     eq(found("var a = 'frame';\nvar b = \"text\";\nvar c = `private`;"), ['1:frame', '2:text', '3:private'], 'single, double and backtick');
     eq(found("// 'frame' in a comment\n/* \"text\" too */\nvar a = 'a frame in words'; var b = x.private; var r = /frame/;"), [], 'comments, longer strings, property names and regular expressions are not literals');
@@ -1541,7 +1542,7 @@ Promise.all([import('../lib/model.mjs'), import('../lib/sizes.mjs'), import('../
     await clim.run(['applied', '/ap2.json', '/dr.json'], mem.io);
     eq(mem.printed.pop(), 'dry run x: shapes none; edges none; 0 deleted\nwarning: edge from "c" to "d": odd');
     await clim.run(['extract', 'kinds', KINDS_PATH], mem.io);
-    eq(JSON.parse(mem.printed.pop()).map(function (k) { return k.kind; }), ['arrow', 'emoji-sticker', 'frame', 'reference', 'sticky-note', 'subboard']);
+    eq(JSON.parse(mem.printed.pop()).map(function (k) { return k.kind; }), ['api', 'arrow', 'database', 'endpoint', 'enum-type', 'frame', 'reference', 'sticky-note', 'subboard', 'table']);
     threw = ''; try { await clim.run(['nonsense'], mem.io); } catch (e) { threw = e.message; }
     assert(/THE CUT/.test(threw), 'the usage');
     threw = ''; try { await clim.run(['plan', '/g.json', '/m.json', '/out', '--kinds', KINDS_PATH, '--mess', '0.5'], mem.io); } catch (e) { threw = e.message; }
@@ -1751,7 +1752,7 @@ Promise.all([import('../lib/model.mjs'), import('../lib/sizes.mjs'), import('../
     me.tightness = Object.assign({ model: 'test/embedding', texts: m.nodes.size, asked: 0, pairs: pairs }, extra || {});
     return me;
   };
-  var FRAME = KINDS.filter(function (k) { return k.holds === 'shapes'; })[0].kind;
+  var FRAME = 'frame';   // the lens's own frames: a database holds shapes too, and sorts before it, so the first holder in the kinds is no frame
   // two lens frames of two notes each; a note beside each frame linked tightly to a note in it; one weak link between the frames
   var camps = function (mark) {
     var nodes = [{ title: 'F', kind: FRAME }, { title: 'G', kind: FRAME }, note('a', 'F'), note('b', 'F'), note('c'), note('x', 'G'), note('y', 'G'), note('z'), note('lone')];
@@ -1855,7 +1856,7 @@ Promise.all([import('../lib/model.mjs'), import('../lib/sizes.mjs'), import('../
   });
 
   await test('clusters: two links lifted onto one pair of items add up, and the sum decides the grouping', async function () {
-    var FRAME2 = KINDS.filter(function (k) { return k.holds === 'shapes'; })[0].kind;
+    var FRAME2 = 'frame';
     var nodes = [{ title: 'F1', kind: FRAME2 }, { title: 'F2', kind: FRAME2 }, note('a', 'F1'), note('b', 'F1'), note('c', 'F2'), note('d', 'F2'), note('g'), note('h')];
     var tight = { 'a\u0000c': 0.4, 'b\u0000d': 0.36, 'g\u0000h': 0.56, 'b\u0000g': 0.37, 'd\u0000h': 0.57 };
     var d = digest(nodes, [['a', 'c'], ['b', 'd'], ['g', 'h'], ['b', 'g'], ['d', 'h']].map(function (l) { return { from: l[0], to: l[1] }; }));

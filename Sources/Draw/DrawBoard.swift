@@ -545,6 +545,7 @@ extension Drawing {
             return folded(path, naming: naming)
         })
 
+        let holders = containersDrawn(by: script, naming: naming, registry: editor.registry)
         var book = BoardClaims(editor: editor, names: names, naming: naming, drawn: drawn, drawnPaths: drawnPaths,
                                joinsShapes: script.statements.contains(where: \.joinsShapes))
         var errors: [DrawError] = []
@@ -553,8 +554,9 @@ extension Drawing {
         func claimPlace(_ container: ShapeName?, _ clauses: [Clause], _ statement: Statement) {
             if let name = container {
                 do throws(DrawError) {
-                    let board = try self.container(name, statement, names: names, drawn: drawn, drawnPaths: drawnPaths, naming: naming, editor: editor)
-                    book.claim(board, statement, why: "in \(name.title.map { quoted(naming.fold($0) ?? $0) } ?? name.written)")
+                    if let board = try self.container(name, statement, names: names, drawn: drawn, drawnPaths: drawnPaths, holders: holders, naming: naming, editor: editor) {
+                        book.claim(board, statement, why: "in \(name.title.map { quoted(naming.fold($0) ?? $0) } ?? name.written)")
+                    }
                 } catch {
                     errors.append(error)
                 }
@@ -578,11 +580,11 @@ extension Drawing {
                 if shape.container == nil, let name = shape.name { book.claim(name, statement) }
                 claimPlace(shape.container, shape.clauses, statement)
             case .edge(let edge):
-                book.claimEdge(edge.from, edge.to, via: edge.via != nil, bothHeads: edge.bothHeads, statement)
+                book.claimEdge(edge.from, edge.to, via: edge.viaKind != nil, bothHeads: edge.bothHeads, statement)
                 claimPlace(edge.container, edge.clauses, statement)
-            case .delete(.shape(let name)):
+            case .delete(.shape(let name)), .delete(.row(let name, _)):
                 book.claim(name, statement)
-            case .delete(.edges(let from, let to, let eitherWay, _)):
+            case .delete(.edges(let from, let to, let eitherWay, _, _, _)):
                 book.claimEdge(from, to, via: false, bothHeads: eitherWay, statement)
             case .group(let group), .ungroup(let group):
                 // A group is its shapes on one board: each claims the board it is on.
@@ -614,10 +616,19 @@ extension Drawing {
         return (anchor.board, names)
     }
 
+    /// The titles (folded) of what the script's statements call for that holds shapes on its own board (a frame): what `in` may name
+    /// before it is on the board.
+    static func containersDrawn(by script: Script, naming: DrawNaming, registry: Registry) -> Set<String> {
+        Set(script.statements.compactMap { statement -> String? in
+            guard case .shape(let shape) = statement.body, registry.containingKinds.contains(ShapeKind(rawValue: shape.word)) else { return nil }
+            return shape.name?.lastTitle.flatMap(naming.fold)
+        })
+    }
+
     /// The board `in "X"` puts a shape on: the one X holds (a subboard's), or the one X is on, for
-    /// a container there (a frame), which the shape goes in.
-    private static func container(_ name: ShapeName, _ statement: Statement, names: FileNames, drawn: Set<String>, drawnPaths: Set<ShapePath>,
-                                  naming: DrawNaming, editor: CanvasEditor) throws(DrawError) -> BoardID {
+    /// a container there (a frame), which the shape goes in. Nil for a frame the script draws, which says no board.
+    private static func container(_ name: ShapeName, _ statement: Statement, names: FileNames, drawn: Set<String>, drawnPaths: Set<ShapePath>, holders: Set<String>,
+                                  naming: DrawNaming, editor: CanvasEditor) throws(DrawError) -> BoardID? {
         if case .id(let text) = name {
             guard let uuid = UUID(uuidString: text) else {
                 throw DrawError(statement, .notAnID, "\(ShapeName.idMark) takes a shape's id, and \(name.written) isn't one",
@@ -658,6 +669,7 @@ extension Drawing {
         case .board, .shape:
             return found.board!
         case .none:
+            if wasDrawn, let title = name.lastTitle.flatMap(naming.fold), holders.contains(title) { return nil }
             if wasDrawn {
                 throw DrawError(statement, .unsupported, "\(said) is drawn by this script, and a shape goes in one already on the board",
                                 hint: "draw \(said) first, then run the shapes in it as a script of their own")
@@ -693,7 +705,7 @@ extension Statement {
     var joinsShapes: Bool {
         switch body {
         case .edge, .delete(.edges): true
-        case .shape, .delete(.shape), .group, .ungroup: false
+        case .shape, .delete(.shape), .delete(.row), .group, .ungroup: false
         }
     }
 }

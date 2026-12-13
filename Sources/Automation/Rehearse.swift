@@ -20,7 +20,9 @@ func rehearse(_ params: RehearseParams, program: String, in context: AutomationC
         // The server has answered `cancelled` already, and drops what comes after.
         if Task.isCancelled { throw AutomationError("The rehearsal was cancelled before it finished.", reason: "cancelled") }
         do throws(DrawError) {
-            result.runs.append(try rehearsal.run(script))
+            var run = try rehearsal.run(script)
+            run.brief = params.brief
+            result.runs.append(run)
         } catch {
             throw AutomationError(error, script: index)
         }
