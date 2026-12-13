@@ -318,6 +318,17 @@ extension EmptyBoardWindow {
         let other = try require(editor.document.shapes.first { $0[TitleProperty.self] == "u" })
         expectEqual(editor.holder(of: other.id).flatMap { editor.document[$0]?.kind }, Database.kind, "the database a later line draws")
     },
+    test("notes added to a frame that holds one go on after it, and no push is said of them (G37)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"frame "Ours" size: 460x1300"#, on: editor)
+        _ = try drawnInProcess(#"sticky-note "Buyer's app" in "Ours" size: 300x100"#, on: editor)
+        let added = try drawnInProcess("sticky-note \"POST /orders\" in \"Ours\" size: 300x100\nsticky-note \"POST /refunds\" in \"Ours\" size: 300x100\nsticky-note \"Pickup\" in \"Ours\" size: 300x100", on: editor)
+        expectEqual(changes(added), ["created", "created", "created"])
+        let boxes = try ["Buyer's app", "POST /orders", "POST /refunds", "Pickup"].map { title in try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.box) }
+        for (above, below) in zip(boxes, boxes.dropFirst()) { expect(below.minY >= above.maxY, "down the frame: \(boxes)") }
+        expect(!String(describing: added).contains("pushed"), "no push said: \(added)")
+    },
     test("delete takes a row of any kind that has them: an enum's value and an API's endpoint, by its whole name, its arrows with it") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

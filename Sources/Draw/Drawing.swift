@@ -54,6 +54,9 @@ struct ShapeItem {
     /// What it was pushed past, by name: only what it was kept clear of itself, not what a shape
     /// it moved along with was.
     var pushedPast: [String] = []
+    /// Whether the place it landed is the one its statement asked for, so that being kept clear of what's there is no push to say:
+    /// `in "F"` and nothing else (`Drawing.contain` placed it against F's top-left: the next free place from there).
+    var landsWhereFree = false
     /// What its statement wrote for each property a value writer joins (`DrawValueWriters`), by key, as the
     /// writer wrote it and before it joined what the shape held: what a report warns about.
     var written: JSONObject = [:]
@@ -1401,6 +1404,7 @@ struct Drawing {
         let isIn = item.existing.map { target.document.containers(of: $0.id, containingKinds: kinds).contains(id) } ?? false
         if item.shape.clauses.isEmpty, !isIn {
             items[index].shape.clauses.append(Clause(relation: .inside, targets: [Target(box, part: .topLeft)], written: "in \(said)"))
+            items[index].landsWhereFree = true
         }
     }
 

@@ -106,6 +106,21 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         let list = try drawn(#"tile "B" in "Pen""# + "\n" + #"tile "C" in "Pen""#, on: editor)
         expectEqual(rows(list).map { $0["at"] }, [at(40, 184, 120, 80), at(40, 328, 120, 80)], "as a list, kept clear of A")
         expectEqual(["B", "C"].map { editor.holder(of: shape($0, in: editor)!.id) }, [empty, empty])
+        expectEqual(messages(list), [], "being kept clear of what's there is where a list goes, not a push")
+        expectEqual(rows(list).map { $0["pushedPast"] }, [nil, nil])
+    },
+    test("a list in a pen whose shape reaches where the list would start goes on after it, with nothing said; a shape with a placement of its own that is pushed is still said") {
+        let editor = try penEditor()
+        _ = pen("Pen", CGRect(x: 0, y: 0, width: 600, height: 900), in: editor)
+        _ = try drawn(#"tile "Held" in "Pen" size: 300x100"#, on: editor)
+        let list = try drawn(#"tile "P" in "Pen" size: 300x100"# + "\n" + #"tile "Q" in "Pen" size: 300x100"# + "\n" + #"tile "R" in "Pen" size: 300x100"#, on: editor)
+        let boxes = try ["P", "Q", "R"].map { try require(shape($0, in: editor)?.box) }
+        expect(boxes[0].minY >= 140 && boxes[1].minY >= boxes[0].maxY && boxes[2].minY >= boxes[1].maxY, "down from Held: \(boxes)")
+        expectEqual(messages(list), [])
+        expectEqual(rows(list).map { $0["pushedPast"] }, [nil, nil, nil])
+        // `inside` written by hand is a placement the script wrote: it is pushed and said.
+        let written = try drawn(#"tile "S" inside "Pen" top-left"#, on: editor)
+        expect(messages(written).contains { $0.contains(#""S" was pushed"#) }, "\(messages(written))")
     },
     test("in may name a pen that has no title by its id: the shape goes within it as for a title, a shape with none restated in it moves in, and a shape that holds nothing is cannot_contain") {
         let editor = try penEditor()
@@ -468,7 +483,7 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         // A to (360, 0), and M with it to (460, 60), under where N would land, 40 in from A's top-left.
         let result = try drawn(#"pen "A" right of "Anchor" left (gap: 960) below "Anchor" top (gap: none)"# + "\n" + #"tile "N" in "A""#, on: editor)
         expectEqual(rows(result).map { $0["at"] }, [at(360, 0, 440, 260), at(620, 40, 120, 80)])
-        expectEqual(rows(result).last?["pushedPast"], ["M"])
+        expectEqual(rows(result).last?["pushedPast"], nil, "where the next free place is, kept clear of M: no push to say")
         expectEqual(editor.document[m]?.box, CGRect(x: 460, y: 60, width: 120, height: 80))
         expectEqual(editor.holder(of: try require(shape("N", in: editor)).id), a)
     },

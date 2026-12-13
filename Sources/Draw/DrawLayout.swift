@@ -255,7 +255,7 @@ extension Drawing {
         var itemOf: [Int: Int] = [:]
         for index in items.indices { if let box = items[index].free { itemOf[box] = index } }
         for push in solution.pushes {
-            guard let index = itemOf[push.box] else { continue }
+            guard let index = itemOf[push.box], !items[index].landsWhereFree else { continue }
             let past = pushed(push.past)
             if let along = push.along {
                 guard let leader = itemOf[along] else { continue }

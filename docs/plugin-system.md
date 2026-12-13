@@ -13199,7 +13199,8 @@ language:
   direction leaves free (`right of`'s centering across, `below`'s along) and fits there: it is slid along
   that axis, keeping its side of the target, and a warning says so, `LayoutSolution.slides`), wherever its placements put it there; with
   none, and not in X already (where a restated shape stays), it's placed as `inside "X" top-left`
-  places one, a clause written `in "X"`, so several make a list down from there. X must be on the
+  places one, a clause written `in "X"`, so several make a list down from there, kept clear of what X holds: the
+  place that clause gives is the next free one, so being kept clear is never said as a push (`ShapeItem.landsWhereFree`). X must be on the
   board as the run starts, or a container the script draws on any line (the layout problem's `Free`
   holder, `Drawing.contain`; a subboard it draws is `unsupported`: its board isn't there yet),
   writable (a read-only one, a locked frame, is `read_only`: nothing goes in it), and neither the
