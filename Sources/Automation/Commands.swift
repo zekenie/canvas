@@ -58,7 +58,9 @@ public struct AutomationPlugin: ListedPlugin {
                 } catch {
                     throw AutomationError(error)
                 }
-                return await laterIssues(of: result, in: editor)
+                var later = await laterIssues(of: result, in: editor)
+                later.brief = params.brief
+                return later
             })
         registrar.automationCommand(
             "apply", "Draw a whole document by key, on every board it reaches, in one step, or not at all.",

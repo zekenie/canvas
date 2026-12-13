@@ -12786,11 +12786,11 @@ app's to change.
 canvas status                           whether the app is running: its version, protocol and boards
 canvas boards                           the open boards: each one's id, name, file, which is in front, and what it shows
 canvas new <file>                       a new board's file, made and opened
-canvas draw <script>|- [--drawing <name>] [--dry-run] [--reveal] [--board <board>]
+canvas draw <script>|- [--brief] [--drawing <name>] [--dry-run] [--reveal] [--board <board>]
                                         shapes, and the edges between them, made, changed or deleted by a script, all at once
 canvas apply <document>|- [--dry-run] [--on <name>] [--board <board>]
                                         a program's document drawn by key, on every board it reaches, in one step: its drawing brought up to date
-canvas rehearse <scripts>|- [--board <board>]
+canvas rehearse <scripts>|- [--brief] [--board <board>]
                                         several scripts drawn in turn on a copy of the file: what each would do, changing nothing
 canvas capture <file> [--shape <name>]… [--zoom <number>] [--in <name> | --root] [--size <width,height>] [--scale <number>] [--dark] [--board <board>]
                                         a picture of a board, or of part of it, as the app draws it, in a PNG file

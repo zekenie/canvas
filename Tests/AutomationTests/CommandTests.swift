@@ -224,15 +224,15 @@ extension SizeWord: ShapeProperty {
         expectEqual(draw.scope, .board)
         expectEqual(draw.positionals, ["script"])
         expectEqual(draw.params["required"], ["script"])
-        expectEqual(draw.params["properties"]?.objectValue.map { $0.keys.sorted() }, ["drawing", "dryRun", "reveal", "script"])
-        expectEqual(draw.usage(), "canvas draw <script>|- [--drawing <name>] [--dry-run] [--reveal] [--board <board>]")
+        expectEqual(draw.params["properties"]?.objectValue.map { $0.keys.sorted() }, ["brief", "drawing", "dryRun", "reveal", "script"])
+        expectEqual(draw.usage(), "canvas draw <script>|- [--brief] [--drawing <name>] [--dry-run] [--reveal] [--board <board>]")
         expect(draw.arguments.first { $0.name == "script" }?.readsStandardInput == true)
         expectEqual(registry.automationCommands.first { $0.name == "kinds" }?.scope, .app)
         expect(registry.report.contains("automation    command line draw · command line apply · command line rehearse · command line show · command line capture · command line kinds · command line measure · host commands"), registry.report)
         let rehearse = try require(registry.automationCommands.first { $0.name == "rehearse" })
         expectEqual(rehearse.scope, .board)
         expectEqual(rehearse.positionals, ["scripts"])
-        expectEqual(rehearse.usage(), "canvas rehearse <scripts>|- [--board <board>]")
+        expectEqual(rehearse.usage(), "canvas rehearse <scripts>|- [--brief] [--board <board>]")
     },
     test("the app's command server is handed every command, the plugin's own and another's, and runs each by name") {
         let more = Contributor(id: "more") { $0.automationCommand("ping", "Answers pong.", scope: .app, params: NoParams.self) { _, _ throws(AutomationError) in "pong" } }

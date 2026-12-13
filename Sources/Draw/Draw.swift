@@ -85,9 +85,11 @@ public struct DrawResult: Encodable, Sendable {
     var aftermath: DrawAftermath?
     /// How many shapes the run put outside the view, when it put any (their rows say `inView: false`).
     var outOfView: Int?
+    /// `--brief`: only the counts, and the rows to look at (`isToLookAt`); set once the run is done, so what `laterIssues` adds is in it.
+    public var brief = false
 
     enum CodingKeys: String, CodingKey {
-        case changes, warnings, dryRun, on, moved, outOfView
+        case changes, warnings, dryRun, on, moved, outOfView, counts
     }
 
     /// Each row's `inView` as `view` has it (where the camera is headed), when it has one, and `outOfView` as the rows then say it.
@@ -99,10 +101,25 @@ public struct DrawResult: Encodable, Sendable {
         outOfView = outside > 0 ? outside : nil
     }
 
+    /// A row `--brief` still says: one that came back `unchanged`, or with something to look at (what its shape still needs, the
+    /// sentences a rewrite dropped). The others are counted.
+    private func isToLookAt(_ row: DrawChange) -> Bool {
+        row.did == .unchanged || row.problems?.isEmpty == false || row.dropped != nil
+    }
+
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(changes, forKey: .changes)
-        try container.encode(warnings, forKey: .warnings)
+        if brief {
+            var counts: [String: Int] = [:]
+            for row in changes where row.did != .unchanged { counts[row.did.rawValue, default: 0] += 1 }
+            if !counts.isEmpty { try container.encode(counts, forKey: .counts) }
+            let rows = changes.filter(isToLookAt)
+            if !rows.isEmpty { try container.encode(rows, forKey: .changes) }
+            if !warnings.isEmpty { try container.encode(warnings, forKey: .warnings) }
+        } else {
+            try container.encode(changes, forKey: .changes)
+            try container.encode(warnings, forKey: .warnings)
+        }
         try container.encodeIfPresent(dryRun, forKey: .dryRun)
         try container.encodeIfPresent(on, forKey: .on)
         try container.encodeIfPresent(outOfView, forKey: .outOfView)
