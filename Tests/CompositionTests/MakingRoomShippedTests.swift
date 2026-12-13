@@ -268,8 +268,9 @@ private let shop = """
         @MainActor func said(_ script: String) throws -> [String?] {
             try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.map { $0["message"]?.stringValue } ?? []
         }
-        expectEqual(try said(#"api "P" endpoints: "GET /a\nPOST /repositories (name, git_url, default_branch, budget_cents) → repository""#),
-                    [#""P" was resized where it is, and now overlaps "B" — place it to move it clear"#])
+        let wide = #"api "P" endpoints: "GET /a\nPOST /repositories (name, git_url, default_branch, budget_cents) → repository""#
+        expectEqual(try said(wide), [], "its rows alone stop it short of what's beside it")
+        expectEqual(try said(wide + " size: 620x"), [#""P" was resized where it is, and now overlaps "B" — place it to move it clear"#], "a width the script gives is the script's")
         let words = Array(repeating: "A line of words.", count: 12).joined(separator: "\\n")
         expectEqual(try said(#"sticky-note "N" text: "\#(words)""#), [#""N" was resized where it is, and now overlaps "Held" — place it to move it clear"#],
                     "wholly covered, which is no zone of it")
