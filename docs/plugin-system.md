@@ -13389,14 +13389,14 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   (Sharing, above); one that writes no identity makes a pill of its own (`share:` reuses one).
 - **Deletes.** `delete edge` takes what matches, either way round for `<->` (a row at an end, `"orders".shipping_id`,
   narrows it to the connections bound to that row there; a whole end matches any row), `delete "X"` every
-  connection bound to X, and `delete "X".row` those at the row; then each stand-in at the other end of one (a direct one, as matching reads
-  them, never one whose answer can change) that the run leaves with no arrow at all, loose ones
+  connection bound to X, or to a stand-in for X on its board, as a line to X goes, and `delete "X".row` those at the row; then each stand-in
+  at an end of one (a direct one, as matching reads them, never one whose answer can change) that the run leaves with no arrow at all, loose ones
   included, goes too (`standInsEmptied`): it has no title for a script to name, and it stood for its
   shape for those arrows alone. One that's read-only is `read_only` (`the reference that delete "X"
   leaves with no arrow is read-only (locked, say)`), and nothing is deleted. A stand-in for X with
-  arrows from elsewhere stays, which is what a stand-in several edges share does until the last of them goes. One
-  for X itself stays too, standing for nothing: a warning counts them and gives the query that finds them, and
-  a delete may then name one by its id (`fileShape(withID:…deleting:)`), with no shape left to name it by.
+  arrows from elsewhere stays, which is what a stand-in several edges share does until the last of them goes. Those
+  for X on other boards stay too, with their arrows, and one here that no arrow went into, standing for nothing: a warning counts them
+  and gives the query that finds them, and a delete may then name one by its id (`fileShape(withID:…deleting:)`), with no shape left to name it by.
 - **The board's own, as a script places shapes** ([DrawStandInsKept.swift](../Sources/Draw/DrawStandInsKept.swift)).
   One whose arrows all go to a shape the script moves (or to one in a container it moves) goes with it: out
   of the way as the script is placed, then as far as its shape went where the board has room there, else

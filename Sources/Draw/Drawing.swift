@@ -814,7 +814,10 @@ struct Drawing {
                 throw DrawError(statement, .duplicate, "\(said) is deleted, and so are the rows of \(quoted(target.document[rows.shape].flatMap(names.name(of:)) ?? "it")) deleted on line \(rows.statement.line)",
                                 hint: "leave the row delete or this one out")
             }
-            let attached = connections.filter { ($0.from == record.id || $0.to == record.id) && !deleted.contains($0.record.id) }
+            // An arrow that reaches it through a stand-in on this board goes as the line it stands for would: draw puts one there by itself
+            // where two shapes are far apart.
+            func reaches(_ end: ShapeID) -> Bool { end == record.id || StandInRoute.read(end, in: target.document, standIns)?.shape == record.id }
+            let attached = connections.filter { (reaches($0.from) || reaches($0.to)) && !deleted.contains($0.record.id) }
             let loose = (looseConnections[record.id] ?? []).filter { !deleted.contains($0.id) }
             for connection in attached.map(\.record) + loose {
                 try writable(connection, statement, "one of \(said)'s connections", so: "\(said) can't be deleted with it")
@@ -825,13 +828,10 @@ struct Drawing {
             deleted.insert(record.id)
             deleted.formUnion(attached.map(\.record.id))
             deleted.formUnion(loose.map(\.id))
-            // A stand-in at the other end of one of its arrows goes too, as `delete edge`'s does, once
+            // A stand-in at an end of one of its arrows goes too, as `delete edge`'s does, once
             // the run leaves it no arrow: it has no title for a script to delete it by.
-            for connection in attached {
-                let other = connection.from == record.id ? connection.to : connection.from
-                if standIn(at: other, in: target.document) != nil {
-                    standInsEmptied[other] = (statement, deleting)
-                }
+            for end in attached.flatMap({ [$0.from, $0.to] }) where standIn(at: end, in: target.document) != nil {
+                standInsEmptied[end] = (statement, deleting)
             }
         case .edges(let fromWritten, let toWritten, let eitherWay, let attributes, let fromRow, let toRow):
             let pair = "\(fromWritten.written)\(fromRow.map(ShapeName.writtenRow) ?? "") \(eitherWay ? EdgeArrow.both.rawValue : EdgeArrow.forward.rawValue) "

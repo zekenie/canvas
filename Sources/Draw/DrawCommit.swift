@@ -830,9 +830,9 @@ extension Drawing {
         return DrawWarning(line: statement.line, "\(count) arrow\(one ? "" : "s") at \(name.written)\(ShapeName.writtenRow(row)) \(one ? "stays" : "stay"), at no row now: \(one ? "it is" : "they are") on the board the window shows, which a run on another board can't change")
     }
 
-    /// What a delete leaves standing for nothing, said once for the run: how many stand-ins, on whichever boards, named a shape it
-    /// took, what that was called, and the query that finds them. They stay, with their arrows: a person sees them dashed, and what
-    /// they stood for may be drawn again. With no shape to name one by, its id does (`fileShape(withID:…)`).
+    /// What a delete leaves standing for nothing, said once for the run: how many stand-ins named a shape it took, what that was
+    /// called, and the query that finds them. Those on other boards stay, with their arrows (a person sees them dashed, and the run
+    /// draws on this one), and one here that no arrow went into. With no shape to name one by, its id does (`fileShape(withID:…)`).
     private func standingForNothing(in transaction: Transaction) -> DrawWarning? {
         guard !deletedShapes.isEmpty, standIns != nil,
               let line = deletes.first(where: { $0.shape.map { deletedShapes.contains($0.id) } ?? false })?.statement.line else { return nil }
@@ -851,7 +851,7 @@ extension Drawing {
         let names = called.count > 4 ? called.prefix(3) + ["\(called.count - 3) more"] : called[...]
         let query = kinds.map { "\($0):not(:edge-to(*, \(StandingEdge.id.rawValue)))" }.joined(separator: ", ")
         let one = count == 1
-        return DrawWarning(line: line, "\(count) \(listed(kinds))\(one ? "" : "s") to \(listed(Array(names))) now \(one ? "stands" : "stand") for nothing and \(one ? "stays, with its" : "stay, with their") arrows"
+        return DrawWarning(line: line, "\(count) \(listed(kinds))\(one ? "" : "s") to \(listed(Array(names))) now \(one ? "stands" : "stand") for nothing and \(one ? "stays" : "stay")"
                            + " — \(program) query '\(query)' finds \(one ? "it" : "them"), and \(Keyword.delete.rawValue) \(ShapeName.idMark)<id> takes \(one ? "it" : "one")")
     }
 
