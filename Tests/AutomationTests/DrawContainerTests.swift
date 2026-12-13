@@ -464,6 +464,16 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         expect(again != new)
         expectEqual(editor.holder(of: try require(shape("K", in: editor)?.id)), again)
     },
+    test("a pen in a pen, both too small, says the inner one's size first; one with no title is restated by its id in the line to write") {
+        let editor = try penEditor()
+        let inner = try refused(#"pen "O" size: 300x200"# + "\n" + #"pen "I" in "O" size: 150x100"# + "\n" + #"tile "N" in "I""#, on: editor)
+        expectEqual(inner.message, #""N" needs "I" to be 200 wide, and it's 150"#)
+        expectEqual(inner.hint, #"pen "I" size: 200x160"#)
+        let id = pen("", CGRect(x: 0, y: 0, width: 150, height: 100), in: editor)
+        let small = try refused("tile \"N\" in #\(id)", on: editor)
+        expectEqual(small.hint, "pen #\(id) size: 200x160")
+        expectEqual(rows(try drawn((small.hint ?? "") + "\ntile \"N\" in #\(id)", on: editor)).map { $0["did"] }, ["resized", "created"])
+    },
     test("in the shape itself, or one it holds, is circular") {
         let editor = try penEditor()
         _ = PenBoard(editor)

@@ -962,8 +962,18 @@ struct Solver {
         var bigger = problem
         switch entry.target.ref {
         case .free(let holder):
-            bigger.free[holder].size.width += more
-            bigger.free[holder].size.height += more
+            // With it, what it is held in, by more each time: one too small for it as well is said once this one is big enough.
+            var grown: Set<Int> = [], next: LayoutProblem.Ref? = .free(holder), by = more
+            while case .free(let box)? = next, grown.insert(box).inserted {
+                bigger.free[box].size.width += by
+                bigger.free[box].size.height += by
+                by *= 4
+                next = problem.free[box].holder?.ref
+            }
+            if case .fixed(let box)? = next, problem.fixed[box].word == nil {
+                bigger.fixed[box].rect.size.width += by
+                bigger.fixed[box].rect.size.height += by
+            }
         case .fixed(let holder):
             guard problem.fixed[holder].word == nil else { return nil }
             bigger.fixed[holder].rect.size.width += more

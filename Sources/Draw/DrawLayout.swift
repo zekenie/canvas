@@ -173,16 +173,20 @@ extension Drawing {
             // What holds it (`in "F"`) keeps it within.
             if let holder = item.holder {
                 let ref: LayoutProblem.Ref
-                if let other = items.firstIndex(where: { $0.record.id == holder.id }), let theirs = items[other].free {
+                // A frame the script draws or restates, as it will be: its title may have been read since `contain`.
+                let other = items.first { $0.record.id == holder.id }
+                if let theirs = other?.free {
                     ref = .free(theirs)
-                } else if let other = items.firstIndex(where: { $0.record.id == holder.id }), let placed = items[other].placed {
-                    ref = fixedShape(holder, rect: placed, gap: items[other].shape.gap)
+                } else if let other, let placed = other.placed {
+                    ref = fixedShape(holder, rect: placed, gap: other.shape.gap)
                 } else {
                     guard let bounds = context.geometry(of: holder.id)?.bounds, !bounds.isNull, bounds.isFinite else { throw broken(item, "what holds it has no bounds") }
                     ref = fixedShape(holder, rect: bounds, gap: nil)
                 }
-                free[box].holder = LayoutProblem.Holder(ref, written: "in \(named(holder))",
-                                                        restating: "\(holder.kind.rawValue) \(named(holder)) \(LanguageKey.size.rawValue):")
+                let name = other.map(subject(of:)) ?? named(holder)
+                let hasTitle = other?.title != nil || Drawing.title(of: holder, names: names, naming: naming, registry: registry) != nil
+                let written = hasTitle ? name : ShapeName.id(holder.id.description).written
+                free[box].holder = LayoutProblem.Holder(ref, written: "in \(name)", restating: "\(holder.kind.rawValue) \(written) \(LanguageKey.size.rawValue):")
             }
         }
 
