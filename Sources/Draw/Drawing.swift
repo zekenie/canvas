@@ -489,7 +489,7 @@ struct Drawing {
 
     /// The shape as the run leaves it: without the rows it deletes, which `apply` takes out once the shapes are written.
     /// With `line`, only the rows that earlier lines delete: a row written after its delete is a new row.
-    private func withoutRowsDeleted(_ record: AnyShapeRecord, before line: Int = .max) -> AnyShapeRecord {
+    func withoutRowsDeleted(_ record: AnyShapeRecord, before line: Int = .max) -> AnyShapeRecord {
         let gone = rowsDeleted(of: record.id, before: line)
         return gone.isEmpty ? record : registry.removing(gone, from: record) ?? record
     }

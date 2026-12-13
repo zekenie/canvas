@@ -260,6 +260,20 @@ private let peopleEdges = #"""
         }
         expectEqual(ends.count, 3, "each its own place")
     },
+    test("a run that deletes rows over the one a reference is drawn from puts it where the row is then, the shape written in the run or not; one deleted and drawn again goes back where it was") {
+        let api = #"api "API" endpoints: "GET /a\nGET /b\nGET /c\nGET /d""#, edge = #"edge "API"."GET /d" -> "jobs" channel: reads via: reference"#
+        let rows = ["a", "b", "c"].map { #"delete "API"."GET /\#($0)""# }.joined(separator: "\n")
+        @MainActor func reference(_ runs: [String]) throws -> CGRect {
+            let editor = emptyEditor()
+            _ = try drawnInProcess(api + "\n" + #"table "jobs" right of "API" (gap: 700) columns: "id uuid pk""#, on: editor)
+            for run in runs { expectEqual(warnings(try drawnInProcess(run, on: editor)), []) }
+            return try require(pills(editor).first).rect
+        }
+        let after = try reference([rows, edge])
+        expectEqual(try reference([rows + "\n" + edge]), after, "the API not written")
+        expectEqual(try reference([rows + "\n" + #"api "API" endpoints: "GET /d""# + "\n" + edge]), after, "the API written too")
+        expectEqual(try reference([rows, edge, #"delete edge "API"."GET /d" -> "jobs""# + "\n" + edge]), after, "drawn again in one run")
+    },
     test("one whose edge says where it goes stays there, and the column keeps clear of it") {
         let editor = emptyEditor()
         _ = try drawnInProcess(threeTables, on: editor)

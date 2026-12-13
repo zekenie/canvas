@@ -59,14 +59,18 @@ extension Drawing {
 
     private func pillStart(_ id: ShapeID) -> PillStart? {
         var bounds: CGRect, rows: PartFrames
+        func alone(_ record: AnyShapeRecord) -> ShapeGeometry? {
+            target.shapes.layingOut(with: [record], removing: deleted).over(CanvasDocument(shapes: [record])).geometry(of: id)
+        }
         if let index = itemByID[id] ?? items.firstIndex(where: { $0.record.id == id }) {
             guard let placed = items[index].placed else { return nil }
-            var record = items[index].record
+            var record = withoutRowsDeleted(items[index].record)
             record.box = boxWritten(of: items[index])
-            let alone = target.shapes.layingOut(with: [record], removing: deleted).over(CanvasDocument(shapes: [record]))
-            (bounds, rows) = (placed, alone.geometry(of: id)?.parts ?? PartFrames())
+            (bounds, rows) = (placed, alone(record)?.parts ?? PartFrames())
         } else {
-            guard let geometry = target.shapes.geometry(of: id) else { return nil }
+            // One the run only deletes rows of, with the rows it leaves.
+            let left = rowDeletes.contains { $0.shape == id } ? target.document[id].map { withoutRowsDeleted($0) } : nil
+            guard let geometry = left.map(alone) ?? target.shapes.geometry(of: id) else { return nil }
             (bounds, rows) = (geometry.bounds, geometry.parts)
         }
         guard !bounds.isNull, bounds.isFinite else { return nil }
