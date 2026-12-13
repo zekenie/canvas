@@ -60,7 +60,7 @@ edge "orders".custmer_id -> "customers".id
 delete edge "orders".shipping_id -> "customers".id
 ```
 
-Deleting a table deletes its keys, either way; deleting a column deletes the keys at it. `delete "orders".placed_at` takes the column out:
+Deleting a table deletes its keys, either way; deleting a column deletes the keys at it; one the script writes again on a later line is a new column there. `delete "orders".placed_at` takes the column out:
 
 ```draw
 delete "orders".placed_at

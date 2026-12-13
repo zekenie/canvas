@@ -445,7 +445,7 @@ struct Drawing {
         let base = namesBeyond?.shapeContext ?? target.shapes
         let connections = provisionalConnections()
         let unrestated = Set(rowDeletes.map(\.shape)).subtracting(items.map(\.record.id)).compactMap { (measuring ? namesBeyond?.document : target.document)?[$0] }
-        let context = base.layingOut(with: (items.map(\.record) + unrestated).map(withoutRowsDeleted) + connections, removing: deleted)
+        let context = base.layingOut(with: (items.map(\.record) + unrestated).map { withoutRowsDeleted($0) } + connections, removing: deleted)
         for index in items.indices {
             var sized = withoutRowsDeleted(items[index].record)
             sized.box = CGRect(origin: items[index].existing?.box?.origin ?? .zero, size: items[index].size)
@@ -456,8 +456,9 @@ struct Drawing {
     }
 
     /// The shape as the run leaves it: without the rows it deletes, which `apply` takes out once the shapes are written.
-    private func withoutRowsDeleted(_ record: AnyShapeRecord) -> AnyShapeRecord {
-        let gone = Set(rowDeletes.filter { $0.shape == record.id }.flatMap(\.parts))
+    /// With `line`, only the rows that earlier lines delete: a row written after its delete is a new row.
+    private func withoutRowsDeleted(_ record: AnyShapeRecord, before line: Int = .max) -> AnyShapeRecord {
+        let gone = Set(rowDeletes.filter { $0.shape == record.id && $0.statement.line < line }.flatMap(\.parts))
         return gone.isEmpty ? record : registry.removing(gone, from: record) ?? record
     }
 
@@ -480,7 +481,7 @@ struct Drawing {
         let place = Dictionary(drawn.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
         let itemByID = Dictionary(items.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
         func record(_ id: ShapeID) -> AnyShapeRecord? {
-            (itemByID[id].map { items[$0].record } ?? board?[id] ?? editor.file.record(id) ?? namesBeyond?.shape(inFile: id)).map(withoutRowsDeleted)
+            (itemByID[id].map { items[$0].record } ?? board?[id] ?? editor.file.record(id) ?? namesBeyond?.shape(inFile: id)).map { withoutRowsDeleted($0) }
         }
         var made: [AnyShapeRecord] = []
         // The connections that join each pair, as `draw` keeps them while it connects: the board's, then the run's
@@ -1245,7 +1246,7 @@ struct Drawing {
                 let texts = try writtenTexts(value, of: key, vocabulary, owner: item.record.id, prefix: "\(subject): \(key)", suffix: from, statement)
                 // A property whose owner says how a value joins what the shape holds (Types' `fieldValues`) is
                 // set to the join, so a statement names only what it changes.
-                let held = item.existing.flatMap { options.starting.contains($0.id) ? nil : $0.propertiesJSON?[key] }
+                let held = item.existing.flatMap { options.starting.contains($0.id) ? nil : withoutRowsDeleted($0, before: statement.line).propertiesJSON?[key] }
                 joined = try writtenValue(texts, of: key, vocabulary, owner: item.record.id, joining: .some(held),
                                           prefix: "\(subject): \(key)", suffix: from, statement)
                 if let notes = registry.drawValueWriters[key]?.notes?(texts, held), !notes.isEmpty { items[index].notes[key] = notes }
