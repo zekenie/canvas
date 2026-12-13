@@ -13420,7 +13420,7 @@ order, and never by id, since titles are the names:
 A row's `did` is `created`, `updated` (a property changed), `moved` (its corner), `resized`, `renamed` (with `was`; the first that
 holds, the rest in `also`),
 `unchanged`, `deleted`, `connected`, `reconnected`, `grouped` or `ungrouped`. A shape's row has its `kind`, `title` and
-`at` (`[[x, y], [width, height]]`, world units), `inView` while the board is in a window, and
+`at` (`[[x, y], [width, height]]`, world units), `inView` while the board is in a window (after a `--reveal`, as the camera then has it), and
 `pushedPast`; an edge's has `from`, `to`, `via` where it goes through a stand-in, and the attributes
 DrawEdges declares (`channel`; not its kind's, which are as written), but a
 deleted connection with an end left free has neither end to name. A

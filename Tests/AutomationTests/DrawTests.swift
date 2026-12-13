@@ -909,8 +909,13 @@ extension Reading: ShapeProperty {
         expectEqual(rows(far).first?["inView"], false)
         expectEqual(far["warnings"], [["message": "1 shape landed outside the view — --reveal brings them into view", "severity": "warning"]])
         let camera = editor.camera
-        let revealed = try drawn(#"tile "Farther" right of "Far""#, on: editor, ["--reveal"])
+        let script = "tile \"Farther\" right of \"Far\"\ntile \"Near\" below \"Hub\""
+        let dry = try drawn(script, on: editor, ["--dry-run", "--reveal"])
+        expect(editor.camera == camera && editor.cameraTarget == camera, "a dry run moves nothing")
+        let revealed = try drawn(script, on: editor, ["--reveal"])
         expectEqual(revealed["warnings"], [])
+        expectEqual(rows(revealed).map { $0["inView"] }, [true, true], "the rows say where the camera went")
+        expectEqual(rows(dry).map { $0["inView"] }, [true, true], "a dry run says what the real one does")
         expect(editor.cameraTarget != camera, "the view eases to what was drawn")
         let bounds = try require(shape("Farther", in: editor)?.box)
         expect(editor.cameraTarget.toWorld(CGRect(origin: .zero, size: editor.viewportSize)).contains(bounds), "\(editor.cameraTarget)")

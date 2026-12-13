@@ -88,6 +88,12 @@ public struct DrawResult: Encodable, Sendable {
         case changes, warnings, dryRun, on, moved
     }
 
+    /// Each row's `inView` as `view` has it (where the camera is headed), when it has one.
+    mutating func judge(against view: CGRect?) {
+        guard let view else { return }
+        for index in changes.indices { if let at = changes[index].at { changes[index].inView = view.intersects(at) } }
+    }
+
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(changes, forKey: .changes)
@@ -405,8 +411,15 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
     // What was nudged into or out of a container glides there, as one put down by hand does (on
     // the board shown).
     if !dryRun { editor.glide(result.nudges) }
-    // Revealed on another board, that board is shown first, as following a link to it would.
-    if shouldReveal, !dryRun, editor.session == nil, editor.showBoard(board) { reveal(result, in: editor) }
+    // Revealed on another board, that board is shown first, as following a link to it would. The rows then say whether each
+    // shape is in the view the camera is headed for (a dry run's too, of the board shown: the same answer as the run's).
+    var view: CGRect?
+    if shouldReveal, !dryRun, editor.session == nil, editor.showBoard(board) {
+        view = reveal(result, in: editor)
+    } else if shouldReveal, dryRun, shown {
+        view = revealing(result, in: editor)?.view
+    }
+    result.judge(against: view)
     result.on = DrawBoard(board, in: editor)
     return result
 }
@@ -448,18 +461,26 @@ private func apply(_ drawing: Drawing, to editor: CanvasEditor, reveals: Bool, d
     }
 }
 
-/// Eases the view to fit what the run made or changed (or, if nothing, what it's about), as the
-/// table of contents zooms to a shape: into the part of the view the host leaves clear.
+/// Where the view goes for `--reveal` to fit what the run made or changed (or, if nothing, what it's about) into the part the host
+/// leaves clear, and what of the board the window then shows (world units); nil where there's nothing to fit.
 @MainActor
-private func reveal(_ result: DrawResult, in editor: CanvasEditor) {
+private func revealing(_ result: DrawResult, in editor: CanvasEditor) -> (camera: Camera, view: CGRect)? {
     let clear = editor.unobscuredViewport
-    guard !clear.isEmpty else { return }
+    guard !clear.isEmpty else { return nil }
     let shapes = result.changes.filter { $0.at != nil }
     let changed = shapes.filter { $0.did != .unchanged }
     let bounds = (changed.isEmpty ? shapes : changed).compactMap(\.at).reduce(CGRect.null) { $0.union($1) }
-    guard !bounds.isNull, bounds.isFinite else { return }
-    editor.animateCamera(to: Camera(fitting: bounds, in: clear, inset: DrawStyle.revealInset, maxZoom: DrawStyle.revealMaxZoom),
-                         duration: DrawStyle.revealDuration)
+    guard !bounds.isNull, bounds.isFinite else { return nil }
+    let camera = Camera(fitting: bounds, in: clear, inset: DrawStyle.revealInset, maxZoom: DrawStyle.revealMaxZoom)
+    return (camera, camera.toWorld(clear))
+}
+
+/// Eases the view to `revealing` it, as the table of contents zooms to a shape: the part of the board it then shows.
+@MainActor
+private func reveal(_ result: DrawResult, in editor: CanvasEditor) -> CGRect? {
+    guard let target = revealing(result, in: editor) else { return nil }
+    editor.animateCamera(to: target.camera, duration: DrawStyle.revealDuration)
+    return target.view
 }
 
 // MARK: Errors
