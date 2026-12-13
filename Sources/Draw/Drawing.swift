@@ -119,8 +119,9 @@ struct ShapeItem {
         case origin
     }
 
-    /// Whether the layout places it: it's new, restated with placements, or put exactly where a program's run says.
-    var moves: Bool { existing == nil || !shape.clauses.isEmpty || exact != nil }
+    /// Whether the layout places it: it's new, restated with placements, put exactly where a program's run says, or a stand-in of the
+    /// board the run puts elsewhere itself (`Drawing.bringStandIns`).
+    var moves: Bool { existing == nil || !shape.clauses.isEmpty || exact != nil || landsWhereFree }
 }
 
 /// An edge statement, resolved.

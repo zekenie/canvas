@@ -13397,6 +13397,11 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   arrows from elsewhere stays, which is what a stand-in several edges share does until the last of them goes. One
   for X itself stays too, standing for nothing: a warning counts them and gives the query that finds them, and
   a delete may then name one by its id (`fileShape(withID:…deleting:)`), with no shape left to name it by.
+- **One in the way** ([DrawStandInsKept.swift](../Sources/Draw/DrawStandInsKept.swift)). Nobody wrote
+  where most stand-ins are, so where a script would be refused, it is placed again with the board's out of
+  the way (`standingStandIns`: direct ones an arrow joins to a shape, but any the script names or may not
+  change), and each that something then lands on is landed again beside its own shape, with a `moved` row.
+  Where the script is placed round them, they stay; and where it is refused still, it says what it first did.
 - **The result.** An edge's row has `via` (the stand-in's kind) whenever its arrow goes through one,
   `unchanged` and `deleted` rows too (a `delete "X"`'s among them, naming the shape a stand-in stands
   for, as an edge's row does); the stand-in has a row of its own on its statement's line: `created`,

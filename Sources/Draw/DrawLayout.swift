@@ -17,8 +17,8 @@ import Geometry
 
 extension Drawing {
     /// Places every shape the script moves, or says why it can't (the solver's first problem), and
-    /// builds each shape as it will be.
-    mutating func place() throws(DrawError) {
+    /// builds each shape as it will be. The stand-ins of `standing` are not in the way: one a shape lands on goes elsewhere (`bringStandIns`).
+    mutating func place(without standing: [ShapeID: StandingStandIn]) throws(DrawError) {
         let target = target, context = target.shapes, document = target.document, registry = registry
         for index in items.indices where !items[index].moves || items[index].exact != nil {
             // Where a program's run puts it, exactly: its room there, never solved; where it already is, but for what arithmetic
@@ -34,7 +34,7 @@ extension Drawing {
         }
 
         // What's in the way: board shapes that stay, those restated in place at their new size.
-        var excluded = deleted
+        var excluded = deleted.union(standing.keys)
         for item in items where item.moves { if let id = item.existing?.id { excluded.insert(id) } }
         var resized: [ShapeID: CGRect] = [:]
         for item in items where !item.moves {
@@ -199,6 +199,7 @@ extension Drawing {
             items[index].zones = solution.zones[box].compactMap { document.shapes.indices.contains($0.id) ? document.shapes[$0.id].id : nil }
         }
         try refuseCarriedTargets()
+        bringStandIns(standing)
         landPills(clearing: try routeUnconnectable())
         /// What a box was pushed past, as a row names it and as a message does.
         func pushed(_ ref: LayoutProblem.Ref) -> (plain: String, quoted: String) {

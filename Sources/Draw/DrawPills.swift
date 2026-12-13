@@ -152,7 +152,7 @@ extension Drawing {
             guard (atStart ? edge.from : edge.to) == start.id else { return nil }
             let row = (atStart ? edge.fromPart : edge.toPart).flatMap { start.rows.frame($0)?.rect }
             return ColumnPill.Arrow(from: row ?? start.bounds, isRow: row != nil, label: labelSize(of: edge, pill: pill, start: start.id))
-        }
+        } + (items[index].existing == nil ? [] : connectionsNow().filter { !deleted.contains($0.record.id) }.compactMap { arrow($0, at: pill.id, start) })
         return ColumnPill(size: items[index].room, arrows: arrows, isShared: through.contains { edges[$0].edge.share != nil })
     }
 
@@ -176,17 +176,23 @@ extension Drawing {
 
     private func sides(facing side: Direction?) -> [Direction] { side == .left ? [.left, .right] : [.right, .left] }
 
+    /// An arrow the board has between the shape and a pill, as a column takes it; nil for one between others.
+    private func arrow(_ connection: BoardConnection, at pill: ShapeID, _ start: PillStart) -> ColumnPill.Arrow? {
+        let atStart = connection.from == start.id
+        guard (atStart ? connection.to : connection.from) == pill, (atStart ? connection.from : connection.to) == start.id else { return nil }
+        let parts = edging?.parts(connection.record, registry) ?? (from: nil, to: nil)
+        let row = (atStart ? parts.from : parts.to).flatMap { start.rows.frame($0)?.rect }
+        return ColumnPill.Arrow(from: row ?? start.bounds, isRow: row != nil, label: target.shapes.geometry(of: connection.record.id)?.label?.size)
+    }
+
     /// The pills the board has that arrows join to `near`, with the rows those leave: what a column is joined by.
     private func standingPills(beside near: ShapeID, _ start: PillStart, excluding gone: Set<ShapeID>) -> [(rect: CGRect, pill: ColumnPill)] {
         guard target.document[near] != nil, !gone.contains(near) else { return [] }
         var found: [ShapeID: (rect: CGRect, pill: ColumnPill)] = [:], order: [ShapeID] = []
         for connection in connectionsNow() where (connection.from == near || connection.to == near) && !deleted.contains(connection.record.id) {
-            let atStart = connection.from == near, other = atStart ? connection.to : connection.from
+            let other = connection.from == near ? connection.to : connection.from
             guard !gone.contains(other), let rect = target.shapes.geometry(of: other)?.bounds, rect.isFinite, !rect.isNull,
-                  StandInRoute.read(other, in: target.document, standIns) != nil else { continue }
-            let parts = edging?.parts(connection.record, registry) ?? (from: nil, to: nil)
-            let row = (atStart ? parts.from : parts.to).flatMap { start.rows.frame($0)?.rect }
-            let arrow = ColumnPill.Arrow(from: row ?? start.bounds, isRow: row != nil, label: target.shapes.geometry(of: connection.record.id)?.label?.size)
+                  StandInRoute.read(other, in: target.document, standIns) != nil, let arrow = arrow(connection, at: other, start) else { continue }
             if found[other] == nil { order.append(other) }
             found[other, default: (rect, ColumnPill(size: rect.size, arrows: []))].pill.arrows.append(arrow)
         }

@@ -301,7 +301,7 @@ extension Drawing {
                         let said = start.said + (start.row.map(ShapeName.writtenRow) ?? "")
                         if !others.contains(said) { others.append(said) }
                     }
-                    if others.count > 1, did.contains(.moved) {
+                    if others.count > 1, did.contains(.moved), !item.landsWhereFree {
                         warnings.append(DrawWarning(line: item.statement.line, "\(subject(of: item)) has arrows from \(listed(others)): it moved for \(others.count == 2 ? "both" : "all of them")"))
                     }
                 }
