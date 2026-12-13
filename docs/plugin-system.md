@@ -6444,7 +6444,7 @@ A tab gives way to the rows of the shapes in its container, at every zoom: a tab
 in its container doesn't, so zoomed out a note at its frame's top-left would have its pill under the frame's tab. A row
 is never moved off its shape; the tab goes up off its container's edge (a turned one left), its bottom `spacing` above the
 highest row it meets (a tab in the container counts as a row), deepest container first, looked at again after each lift (three at
-most). `AdornmentLayout.frames(of:width:slant:tabTop:)` puts a shape's own row, over its tab, over the tab where it was lifted.
+most). It rises from its own start, whatever tab it was slid past, so the tabs of nested containers stand one over the next. `AdornmentLayout.frames(of:width:slant:tabTop:)` puts a shape's own row, over its tab, over the tab where it was lifted.
 Titles' bars zoomed out sit just above their own shape, clear of a selected shape's outline and corner handles, and the tab gives
 way to them as to a pill. A plugin says what its shapes keep in that row zoomed out on the kinds a scope reaches, as Titles does
 for its bars:

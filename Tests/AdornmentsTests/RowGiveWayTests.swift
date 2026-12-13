@@ -109,6 +109,30 @@ private func meet(_ a: CGRect, _ b: CGRect, within gap: CGFloat = 0) -> Bool { a
         expect(!meet(outerTab, innerTab), "the outer tab clear of the inner: \(outerTab) and \(innerTab)")
         expect(outerTab.maxY <= innerTab.minY, "above it")
     },
+    test("a tab risen onto the edge of the container around it never stands there alone: that one's, slid along by the one around it, rises over it from its start") {
+        let h = try adornedHarness([CorralsPlugin(), captioned, everyShape(Banner.self, where: { $0.kind == Corral.kind }) {
+            AdornmentLabel($0.box?.width == 940 ? "The outermost of them all" : "Lobby")
+        }])
+        h.editor.viewportDidResize(to: CGSize(width: 400, height: 300))
+        h.editor.camera = Camera(origin: .zero, zoom: 0.45)
+        let outer = h.add(Corral(CGRect(x: 100, y: 200, width: 940, height: 700)))
+        let middle = h.add(Corral(CGRect(x: 140, y: 240, width: 700, height: 500)))
+        h.editor.put([middle], in: outer)
+        let inner = h.add(Corral(CGRect(x: 180, y: 280, width: 500, height: 300)))
+        h.editor.put([inner], in: middle)
+        let slid = try tab(h, middle)
+        let box = h.add(Box(CGRect(x: 220, y: 320, width: 200, height: 100)))
+        h.editor.put([box], in: inner)
+        for zoom in [0.45, 0.36] as [CGFloat] {
+            h.editor.camera = Camera(origin: .zero, zoom: zoom)
+            let tabs = try [outer, middle, inner].map { try tab(h, $0) }, row = try caption(h, box)
+            for (tab, x) in zip(tabs, [100, 140, 180] as [CGFloat]) {
+                expect(abs(tab.minX - x - AdornmentLayout.tabInset / zoom) < 0.01, "at its start at \(zoom): \(tab)")
+            }
+            expect(tabs[0].maxY < tabs[1].minY && tabs[1].maxY < tabs[2].minY && tabs[2].maxY < row.minY, "one over the next at \(zoom): \(tabs) over \(row)")
+        }
+        expect(slid.minX > 140 + 2 * AdornmentLayout.tabInset / 0.45, "with nothing risen, the middle one is slid along its edge: \(slid)")
+    },
     test("a press on a risen tab is on its container, at every zoom, as far off the edge as it rose") {
         let (h, outer) = try scene([captioned, rows { $0 }], corral: CGRect(x: 100, y: 400, width: 1940, height: 1500), zoom: 0.6)
         let inner = h.add(Corral(CGRect(x: 140, y: 440, width: 1500, height: 1000)))
@@ -121,6 +145,18 @@ private func meet(_ a: CGRect, _ b: CGRect, within gap: CGFloat = 0) -> Bool { a
                 expectEqual(h.editor.selectableShape(at: CGPoint(x: tab.midX, y: tab.midY)), id, "at \(zoom): \(tab)")
             }
         }
+    },
+    test("a risen tab gives way to a shape in no container that comes where it rose, the view unchanged") {
+        let (h, corral) = try scene([captioned], corral: CGRect(x: 300, y: 300, width: 500, height: 300), zoom: 0.45)
+        h.editor.put([h.add(Box(CGRect(x: 340, y: 340, width: 200, height: 100)))], in: corral)
+        let note = h.add(Box(CGRect(x: 600, y: 50, width: 200, height: 100)))
+        let up = try tab(h, corral)
+        expect(up.maxY < 300, "risen: \(up)")
+        h.editor.transact("Move") { $0.update(note) { $0.box = CGRect(x: 300, y: 180, width: 200, height: 100) } }
+        let left = try tab(h, corral)
+        expect(left.maxX <= 300, "left of the edge: \(left)")
+        h.editor.undo()
+        expectEqual(try tab(h, corral), up)
     },
     test("deleting, cutting out, or moving off the row the tab made way for places it on its edge again, the view unchanged (review U13-C1)") {
         let (h, corral) = try scene([rows { $0 }], corral: CGRect(x: 100, y: 100, width: 800, height: 500))
