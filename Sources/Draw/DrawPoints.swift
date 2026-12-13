@@ -142,6 +142,8 @@ public struct DrawEdging {
     /// What an edge at one of a kind's rows (`"orders".customer_id`) may carry, either way: none for a kind with no rows.
     let rows: @MainActor (ShapeKind, Registry) -> [String]
     let ends: @MainActor (AnyShapeRecord, Registry) -> (from: ShapeID, to: ShapeID)?
+    /// The rows (parts) an edge's ends are bound to: nil each for an end that is a whole shape.
+    let parts: @MainActor (AnyShapeRecord, Registry) -> (from: PartID?, to: PartID?)
     let make: @MainActor (EdgeRequest, AnyShapeRecord?, ShapeContext) throws(DrawError) -> AnyShapeRecord
 }
 
@@ -693,8 +695,9 @@ extension PluginRegistrar {
                                    sides: @escaping @MainActor (ShapeKind, Registry) -> [EdgeRequest.Side: [String]],
                                    rows: @escaping @MainActor (ShapeKind, Registry) -> [String] = { _, _ in [] },
                                    ends: @escaping @MainActor (AnyShapeRecord, Registry) -> (from: ShapeID, to: ShapeID)?,
+                                   parts: @escaping @MainActor (AnyShapeRecord, Registry) -> (from: PartID?, to: PartID?) = { _, _ in (nil, nil) },
                                    make: @escaping @MainActor (EdgeRequest, AnyShapeRecord?, ShapeContext) throws(DrawError) -> AnyShapeRecord) {
-        contribute(DrawEdging(kind: kind, attributes: attributes, sides: sides, rows: rows, ends: ends, make: make), to: DrawEdges.self)
+        contribute(DrawEdging(kind: kind, attributes: attributes, sides: sides, rows: rows, ends: ends, parts: parts, make: make), to: DrawEdges.self)
     }
 
     /// Says that the property `key` of the edge kind tells two edges of one pair apart in `canvas draw`

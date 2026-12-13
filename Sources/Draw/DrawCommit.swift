@@ -90,6 +90,7 @@ extension Drawing {
                 row.fromID = from.id?.description
                 row.toID = to.id?.description
                 row.via = (standIn(at: connection.from, in: before.document) ?? standIn(at: connection.to, in: before.document))?.kind.rawValue
+                said(connection.record, from: connection.from, to: connection.to, on: &row, in: before.document)
                 // Nothing written for a `delete edge` that names no identity (a pair's every arrow goes); `[:]` for the rest.
                 var named = delete.shape != nil
                 if case .delete(let statement) = delete.statement.body, statement.writesIdentity { named = true }
@@ -155,6 +156,7 @@ extension Drawing {
                     var row = DrawChange(line: statement.line, did: .deleted, kind: connection.kind.rawValue, from: from.name, to: to.name)
                     row.fromID = from.id?.description
                     row.toID = to.id?.description
+                    said(connection, from: ends.from, to: ends.to, on: &row, in: context.document)
                     changes.append(row)
                 } else {
                     changes.append(DrawChange(line: statement.line, did: .deleted, kind: connection.kind.rawValue))
@@ -281,6 +283,8 @@ extension Drawing {
             // An end the statement named by id says which shape that was.
             row.fromID = edge.fromName.id?.description
             row.toID = edge.toName.id?.description
+            row.fromRow = rowName(edge.fromPart, at: edge.from, in: transaction.document)
+            row.toRow = rowName(edge.toPart, at: edge.to, in: transaction.document)
             row.via = connected.via?.rawValue
             row.arrow = record.id
             row.standIn = [connected.ends.from, connected.ends.to].first { $0 != edge.from && $0 != edge.to }
@@ -744,6 +748,25 @@ extension Drawing {
         if let mark { return (mark, mark, record.id) }
         let place = Drawing.location(of: record, in: shapes)
         return (place, quoted(place), nil)
+    }
+
+    /// What a row says of a deleted arrow beyond its ends' names: the row each end was bound to, and the arrow's attributes as it had
+    /// them (its channel), as a connected arrow's row says them.
+    private func said(_ arrow: AnyShapeRecord, from: ShapeID, to: ShapeID, on row: inout DrawChange, in document: CanvasDocument) {
+        let parts = edging?.parts(arrow, registry) ?? (from: nil, to: nil)
+        row.fromRow = rowName(parts.from, at: from, in: document)
+        row.toRow = rowName(parts.to, at: to, in: document)
+        let properties = arrow.propertiesJSON ?? [:]
+        for key in edging?.attributes ?? [] {
+            if let value = properties[key], value != .null { row.attributes[key] = value }
+        }
+    }
+
+    /// The name of the row of the shape at an end of an arrow that the arrow is bound to, as a script writes it after the shape
+    /// (`registry.parts(of:)`): of what a stand-in stands for, where an end is one. Nil for an end that is a whole shape.
+    private func rowName(_ part: PartID?, at end: ShapeID, in document: CanvasDocument) -> String? {
+        guard let part, let record = standsForShape(end, in: document) ?? document[end] ?? editor.file.record(end) else { return nil }
+        return registry.parts(of: record)?.first { $0.id == part }?.name
     }
 
     /// A side an edge names that faces away from the other end: the line still leaves (or arrives

@@ -18,6 +18,7 @@ public struct PortEdgesPlugin: ListedPlugin {
                             // A kind's rows' channels (a table's columns: `foreign-key`), for an edge that names a row.
                             rows: { kind, registry in registry.drawCanName(kind) ? registry.partChannels(of: kind).map(\.rawValue) : [] },
                             ends: { record, registry in registry.connectionEnds(of: record) },
+                            parts: { record, registry in registry.connectionParts(of: record) },
                             make: { request, existing, shapes throws(DrawError) in
                                 try EdgeChannels.connection(for: request, existing: existing, in: shapes)
                             })

@@ -121,7 +121,7 @@ private func messages(_ result: JSON) -> [String] { (result["warnings"]?.arrayVa
                     "and its warning, which names Bo, whom the run did not write")
         // Bo's second job gone leaves Initech, which the run does not write, with no one in its Needed row: what it still needs is said at its own level.
         let left = try run(#"delete edge "Bo" -> "Initech" is: "Employment""#)
-        expectEqual(left["changes"]?.arrayValue ?? [], [["line": 1, "did": "deleted", "kind": "arrow", "from": "Bo", "to": "Initech", "is": ["Employment"]]],
+        expectEqual(left["changes"]?.arrayValue ?? [], [["line": 1, "did": "deleted", "kind": "arrow", "from": "Bo", "to": "Initech", "channel": "note-link", "is": ["Employment"]]],
                     "the deleted arrow's row, as the page prints it")
         expectEqual(left["warnings"]?.arrayValue ?? [],
                     [["line": 1, "severity": "incomplete", "attribute": "staff", "message": "\"Initech\": staff is needed"]],
@@ -134,7 +134,7 @@ private func messages(_ result: JSON) -> [String] { (result["warnings"]?.arrayVa
         _ = try run(#"edge "Ann" -> "Bo" is: "Mentorship" fieldValues: {"since": "2022-02-01"}"#)
         _ = try run(#"delete edge "Ann" -> "Bo" is: "Employment""#)
         let removed = try run(#"delete edge "Ann" -> "Bo""#)
-        expectEqual(removed["changes"]?.arrayValue ?? [], [["line": 1, "did": "deleted", "kind": "arrow", "from": "Ann", "to": "Bo", "is": ["Mentorship"]]], "the deleted arrow's row")
+        expectEqual(removed["changes"]?.arrayValue ?? [], [["line": 1, "did": "deleted", "kind": "arrow", "from": "Ann", "to": "Bo", "channel": "note-link", "is": ["Mentorship"]]], "the deleted arrow's row")
         expectEqual(removed["warnings"]?.arrayValue ?? [],
                     [["line": 1, "severity": "warning", "attribute": "is", "message": "delete edge \"Ann\" -> \"Bo\": it removed an arrow of Mentorship, since a delete edge without is: removes every arrow of the pair"]],
                     "the warning of a delete edge without is:, as the page prints it")

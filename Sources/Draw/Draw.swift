@@ -171,6 +171,9 @@ struct DrawChange: Sendable {
     /// The id of each end the statement named by id.
     var fromID: String?
     var toID: String?
+    /// The row of each end the arrow is bound to (a column, an endpoint), by its name, as a script writes it after the shape.
+    var fromRow: String?
+    var toRow: String?
     /// The kind of stand-in an edge's arrow goes through, when it does: it runs into (or out of) one
     /// that stands for the end it's written to, whichever way it came to.
     var via: String?
@@ -197,7 +200,7 @@ extension DrawChange: Encodable {
     /// A row's own members, which an edge's attributes (written beside them) and a report's members can't be named
     /// (`DrawEdges.check`, `DrawReports.check`).
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case line, did, also, kind, title, shapes, id, was, at, inView, pushedPast, from, to, fromId, toId, via, shared, sharedWith, problems
+        case line, did, also, kind, title, shapes, id, was, at, inView, pushedPast, from, to, fromRow, toRow, fromId, toId, via, shared, sharedWith, problems
     }
 
     private struct AttributeKey: CodingKey {
@@ -222,6 +225,8 @@ extension DrawChange: Encodable {
         try container.encodeIfPresent(pushedPast, forKey: .pushedPast)
         try container.encodeIfPresent(from, forKey: .from)
         try container.encodeIfPresent(to, forKey: .to)
+        try container.encodeIfPresent(fromRow, forKey: .fromRow)
+        try container.encodeIfPresent(toRow, forKey: .toRow)
         try container.encodeIfPresent(fromID, forKey: .fromId)
         try container.encodeIfPresent(toID, forKey: .toId)
         try container.encodeIfPresent(via, forKey: .via)
