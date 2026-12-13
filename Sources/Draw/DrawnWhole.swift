@@ -18,11 +18,13 @@ extension DrawnWhole {
 }
 
 extension Registry {
-    /// `record` as wide as its kind says what it holds reads whole (`DrawnWhole`), where it's narrower, and no wider than `most`;
-    /// as it is otherwise.
-    @MainActor func drawnWhole(_ record: AnyShapeRecord, in context: ShapeContext, most: CGFloat = .infinity) -> AnyShapeRecord {
+    /// `record` as wide as its kind says what it holds reads whole (`DrawnWhole`), where it's narrower, and no wider than `most` says
+    /// of the box it would be; as it is otherwise.
+    @MainActor func drawnWhole(_ record: AnyShapeRecord, in context: ShapeContext, most: (CGRect) -> CGFloat) -> AnyShapeRecord {
         guard let kind = definition(for: record.kind) as? any DrawnWhole, var box = record.box,
-              let width = kind.erasedWholeWidth(of: record, in: context).map({ min($0.rounded(.up), most) }), width > box.width else { return record }
+              let whole = kind.erasedWholeWidth(of: record, in: context)?.rounded(.up), whole > box.width else { return record }
+        let width = min(whole, most(CGRect(origin: box.origin, size: CGSize(width: whole, height: box.height))))
+        guard width > box.width else { return record }
         box.size.width = width
         var wider = record
         wider.box = box

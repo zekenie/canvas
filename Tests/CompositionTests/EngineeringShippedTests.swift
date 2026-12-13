@@ -316,6 +316,22 @@ extension EmptyBoardWindow {
         expectEqual(editor.holder(of: ids[1]), ids[0])
         expectEqual(gained["warnings"]?.arrayValue?.count ?? 0, 0, String(describing: gained["warnings"]))
     },
+    test("a table that gains a long row where it stands is widened up to what is beside it, and whole once that has gone") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess("table \"orders\" columns: \"id uuid pk\"\nsticky-note \"Beside\" right of \"orders\" (gap: 60)\nsticky-note \"Over\" above \"Beside\" (gap: 200)", on: editor)
+        @MainActor func box(_ title: String) throws -> CGRect { try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.box) }
+        let before = try box("orders"), long = "id uuid pk\\nwhere_the_courier_left_the_parcel_last_time text default 'with the neighbour at number nine'"
+        let gained = try drawnInProcess("table \"orders\" columns: \"\(long)\"", on: editor)
+        let stopped = try box("orders")
+        expectEqual(stopped.maxX, try box("Beside").minX - Settlement.gap)
+        expect(stopped.width > before.width, "wider than it was: \(stopped)")
+        expectEqual(gained["warnings"]?.arrayValue?.count ?? 0, 0, String(describing: gained["warnings"]))
+        expectEqual(changes(try drawnInProcess("table \"orders\" columns: \"\(long)\"", on: editor)), ["unchanged"], "drawn again, as it is")
+        _ = try drawnInProcess("delete \"Beside\"\ntable \"orders\" columns: \"\(long)\\nnote text\"", on: editor)
+        let whole = try box("orders")
+        expect(whole.maxX > before.maxX + 60, "whole, over where the note was: \(whole)")
+    },
     test("a database a script draws holds the tables it puts in it, on either line, in one run (G34)") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

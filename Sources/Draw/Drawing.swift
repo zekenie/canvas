@@ -1269,8 +1269,8 @@ struct Drawing {
         if !settings.isEmpty || item.existing == nil {
             built = try record(built, setting: settings, item, vocabulary)
             // A kind as wide as what it holds reads whole (a table's columns: `DrawnWhole`), written at no size of the statement's,
-            // is made that wide where it's narrower, as a commit of its rows makes it, as far as a frame it stays in has room.
-            if shape.size == nil { built = registry.drawnWhole(built, in: target.shapes, most: roomAcross(item)) }
+            // is made that wide where it's narrower, as a commit of its rows makes it, as far as there is room where it stays.
+            if shape.size == nil { built = registry.drawnWhole(built, in: target.shapes) { roomAcross(item, as: $0) } }
         }
         // A size written whole (`size: 300x200`) is given as a resize gives one: as the kind takes a frame
         // (`registry.sized`; a note keeps the height as the least it is, and is as tall as its words past it).
@@ -1312,13 +1312,21 @@ struct Drawing {
         try resolveTargets(index)
     }
 
-    /// How wide a shape left where it is can be before it crosses the edge of the frame it is in, the gap inside it: any width for
-    /// one in none, or one the layout places.
-    private func roomAcross(_ item: ShapeItem) -> CGFloat {
-        guard !item.moves, let existing = item.existing, let box = existing.box, let id = registry.container(of: existing, in: target.document),
-              let frame = target.document[id]?.box else { return .infinity }
-        let width = itemByID[id].map { items[$0].size.width } ?? frame.width
-        return frame.minX + width - Settlement.gap - box.minX
+    /// How wide a shape left where it is can be made for `box`, where it is to be that size: as wide, but not across the edge of the
+    /// frame it is in, nor over what stands beside it (a shape this run neither moves nor deletes), the gap short of either. Any
+    /// width for one the layout places.
+    private func roomAcross(_ item: ShapeItem, as box: CGRect) -> CGFloat {
+        guard !item.moves, let existing = item.existing, let was = existing.box else { return box.width }
+        var edge = box.maxX
+        if let id = registry.container(of: existing, in: target.document), let frame = target.document[id]?.box {
+            edge = min(edge, frame.minX + (itemByID[id].map { items[$0].size.width } ?? frame.width) - Settlement.gap)
+        }
+        for other in target.document.shapes where other.id != existing.id && !deleted.contains(other.id) {
+            guard let rect = target.shapes.solidBounds(of: other.id), rect.minX >= was.maxX, rect.minX - Settlement.gap < edge,
+                  rect.minY < box.maxY, rect.maxY > box.minY, !(itemByID[other.id].map { items[$0].moves } ?? false) else { continue }
+            edge = rect.minX - Settlement.gap
+        }
+        return edge - box.minX
     }
 
     /// What each of an item's placements names, placement by placement (`ShapeItem.targets`): a shape the script draws or

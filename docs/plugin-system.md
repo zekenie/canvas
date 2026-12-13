@@ -13123,7 +13123,7 @@ against the board as the run starts:
    placed at, unless the statement gives one; a kind whose shapes are as wide as what they hold
    reads whole (Draw's `DrawnWhole`, conformed in an extension: the engineering kit's table, for its
    columns' lines, enum, for its values, and API, for its endpoints) is made that wide where it's narrower, never narrower
-   and no wider than the frame it stays in has room, when the statement makes it or sets a value of it and gives no size, as a commit of its rows
+   and no wider than it has room where it stays (a frame's edge, a shape beside it), when the statement makes it or sets a value of it and gives no size, as a commit of its rows
    widens it (LineRows' `widening`); given a width alone (`size: 300x`, a `Size` with no
    height), the shape is built at that width and what the kind derives is put in step there,
    whether any property is set or not (`registry.derived(_:)`), so a note is that wide and as tall
