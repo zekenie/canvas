@@ -116,6 +116,8 @@ private func turned(_ x: CGFloat, _ y: CGFloat, _ length: CGFloat) -> Tab {
         expectEqual(frames[2], CGRect(x: 182, y: -31, width: 18, height: 18), "the whole row lifted, its right end too")
         expectEqual(AdornmentLayout.frames(of: [chip, lock], width: 200), [CGRect(x: 0, y: -27, width: 40, height: 18), CGRect(x: 182, y: -27, width: 18, height: 18)],
                     "with no tab, the row as it was")
+        let long = Item(.aboveTopLeft, width: 260, isText: true)
+        expectEqual(AdornmentLayout.frames(of: [text(60), long], width: 200, run: 70)[1], CGRect(x: 10, y: -31, width: 260, height: 18), "text runs on past the edge, from the inset")
         let narrow = AdornmentLayout.frames(of: [text(60), Item(.aboveTopLeft, width: 60, isText: true)], width: 45)
         expectEqual(narrow[1], CGRect(x: 10, y: -31, width: 35, height: 18), "text at the left end gives way in the room after the inset")
     },

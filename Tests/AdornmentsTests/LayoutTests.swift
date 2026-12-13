@@ -107,11 +107,23 @@ func rect(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> CG
                 let least = min(0, width - 200)
                 // As high as the row reaches over a tab: what it is, a closed shape's, may hold one.
                 let expected = CGRect(x: bounds.minX + least * scale, y: bounds.minY - 31 * scale,
-                                      width: (width + 6 - least) * scale, height: 39 * scale)
+                                      width: (width + 200 - least) * scale, height: 39 * scale)
                 expect(abs(reach.minX - expected.minX) + abs(reach.minY - expected.minY) + abs(reach.width - expected.width)
                        + abs(reach.height - expected.height) < 1e-6, "width \(width) at \(scale): \(reach) is not \(expected)")
             }
         }
+    },
+    test("a caption's wanted run is what its text needs past the shape's edge: none with anything at the right end or no text, 200 at most; with a run given the text is whole") {
+        expectEqual(AdornmentLayout.wantedRun(of: [caption(60)], width: 200), 0, "it fits")
+        expectEqual(AdornmentLayout.wantedRun(of: [caption(260)], width: 200), 60)
+        expectEqual(AdornmentLayout.wantedRun(of: [caption(260), flag], width: 200), 0, "the right end is held")
+        expectEqual(AdornmentLayout.wantedRun(of: [caption(900)], width: 200), 200, "at most maxRun")
+        expectEqual(AdornmentLayout.wantedRun(of: [Item(.aboveTopLeft, width: 260, isText: false)], width: 200), 0, "no text")
+        expectEqual(AdornmentLayout.wantedRun(of: [caption(100), caption(100)], width: 150), 54, "two, and the gap between")
+        expectEqual(AdornmentLayout.wantedRun(of: [Item(.onTopEdge, width: 80, isText: true), caption(260)], width: 200), 70, "from the tab's inset")
+        expectEqual(AdornmentLayout.frames(of: [caption(260)], width: 200, run: 60), [rect(0, -27, 260, 18)], "whole, past the edge")
+        expectEqual(AdornmentLayout.frames(of: [caption(260)], width: 200, run: 30), [rect(0, -27, 230, 18)], "cut where the run ends")
+        expectEqual(AdornmentLayout.frames(of: [caption(260), flag], width: 200, run: 60)[0], rect(0, -27, 178, 18), "a right end: the run is ignored")
     },
     test("adornments keep their size on screen down to 25%, then shrink with the shapes") {
         for zoom: CGFloat in [4, 2, 1, 0.5, 0.25] { expectClose(AdornmentLayout.scale(atZoom: zoom), 1 / zoom) }

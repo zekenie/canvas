@@ -6381,7 +6381,10 @@ go by):
 
 - **Nothing in a place overlaps anything else there**: each place is a run, packed 4 points apart.
 - **The row's two ends never meet**: its left end runs in the shape's width, less what its right
-  end holds and 4 points.
+  end holds and 4 points. With nothing at the right end it runs on past the shape's right edge, as far
+  as its text needs (`AdornmentLayout.wantedRun`, 200 at most) and no further than the board is free: it
+  stops 4 points short of the next closed shape or that shape's own row (`AdornmentState.clearRun`);
+  an open shape, a container of this shape and a shape under it are not in the way.
 - **The row never meets the corner**: the row ends 9 points above the top edge and the corner
   starts 8 above it (the row's gap is half the corner's height, and a point), so no two plugins
   have to agree on a number.
@@ -6390,7 +6393,7 @@ go by):
 - **A group's chips are whole, but the last** (see above), and a fold is the last thing of its group.
 - **Nothing reaches far**: the row's right end and the corner go no more than 200 points from
   where they start (what would is left out, with what comes after it), and the row's left end stays
-  within the shape's width, so every adornment is within x `min(0, width − 200)` … `width + 6` and
+  within the shape's width, or runs on to 200 past it, so every adornment is within x `min(0, width − 200)` … `width + 200` and
   y −27 … 8 of the shape's top-left corner (its anchor's, for an open shape), which culling and hit
   testing go by. On a shape with a tab on its top edge (a frame's title) the row is lifted 4 points
   (`tabRowLift`) to clear the tab and its left end starts where the tab does (`tabInset`), so a

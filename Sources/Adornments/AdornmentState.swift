@@ -530,10 +530,41 @@ final class AdornmentState {
         }
         // The row over the shape's own tab rides on it, lifted or not.
         let tabTop = tabs?.tabs[id].map { $0.isTurned ? -AdornmentLayout.tabHeight / 2 : $0.frame.minY * tabs!.unit / scale } ?? -AdornmentLayout.tabHeight / 2
-        let shift = AdornmentLayout.slots(of: laidOut.items, width: anchored.rect.width / scale, slant: slant, tabTop: tabTop, into: &slots)
+        let width = anchored.rect.width / scale
+        // A title that would be cut at the shape's right edge runs on past it over what the board leaves free.
+        var run: CGFloat = 0
+        if anchored.slope == nil {
+            let wanted = AdornmentLayout.wantedRun(of: laidOut.items, width: width)
+            if wanted > 0 {
+                let rowTop = (laidOut.hasTab ? tabTop - AdornmentLayout.tabRowLift : -AdornmentLayout.rowGap) - AdornmentLayout.rowHeight
+                let band = CGRect(x: anchored.rect.maxX, y: anchored.rect.minY + rowTop * scale, width: wanted * scale, height: AdornmentLayout.rowHeight * scale)
+                run = clearRun(of: id, over: band) / scale
+            }
+        }
+        let shift = AdornmentLayout.slots(of: laidOut.items, width: width, slant: slant, run: run, tabTop: tabTop, into: &slots)
         placeLeads(of: laidOut, in: anchored, into: &slots)
         if laidOut.hasTab { placeTab(of: laidOut, id: id, tabs: tabs, into: &slots) }
         return shift
+    }
+
+    /// How much of `band` (world units: the row, right of a closed shape), from its left, no other closed shape's body or row is in, with
+    /// `spacing` kept clear of it, in world units. A shape that starts at or left of the band's start leaves none, as does one that
+    /// holds this shape (a container, what it lies on is not in its way); an open shape (an arrow) is not in the way. A shape's
+    /// row is over its top as far as `rowReach`, which covers a tab on its edge, so no lifted tab is read.
+    func clearRun(of id: ShapeID, over band: CGRect) -> CGFloat {
+        let scale = AdornmentLayout.scale(atZoom: editor.camera.zoom)
+        let shapes = editor.shapeContext, gap = AdornmentLayout.spacing * scale, reach = AdornmentLayout.rowReach * scale
+        let mine = shapes.geometry(of: id)?.bounds ?? .null
+        var end = band.maxX
+        let around = CGRect(x: band.minX - gap, y: band.minY - gap, width: band.width + 2 * gap, height: band.height + 2 * gap + reach)
+        for other in editor.paintOrder(in: around) where other.id != id {
+            guard let geometry = shapes.geometry(of: other.id), geometry.isClosed, !geometry.bounds.isNull, mine.isNull || !geometry.bounds.contains(mine) else { continue }
+            let box = geometry.bounds
+            guard box.maxY > band.minY, box.minY - reach < band.maxY, box.maxX > band.minX, box.minX - gap < end else { continue }
+            end = box.minX - gap
+            if end <= band.minX { return 0 }
+        }
+        return end - band.minX
     }
 
     /// The lead of the shape's label, where its geometry kept room for it, in the face that room is the size of;

@@ -74,7 +74,11 @@ let longText = "A caption much longer than the box is wide"
             }
         }
         expectEqual(moved, 0, "the text as without the symbol, 14 points on")
-        let (_, long, k) = try renders([everyShape(Caption.self) { _ in AdornmentLabel(longText, systemImage: "curlybraces") }]) { $0.add(Box(boxFrame)) }
+        // With a neighbor at its edge, so it is cut there.
+        let (_, long, k) = try renders([everyShape(Caption.self) { _ in AdornmentLabel(longText, systemImage: "curlybraces") }]) {
+            $0.add(Box(boxFrame))
+            $0.add(Box(CGRect(x: boxFrame.maxX, y: boxFrame.minY, width: 50, height: boxFrame.height)))
+        }
         let cut = try require(viewRects(k, k.editor.document.shapes[0].id).first)
         expectEqual(cut.width, boxFrame.width, "cut to the row")
         expect(lights(long, in: CGRect(x: cut.minX + 7, y: cut.minY + 2, width: 11, height: 14)) > 4, "the symbol, whole, where the text gives way")
