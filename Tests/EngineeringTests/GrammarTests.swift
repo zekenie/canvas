@@ -198,8 +198,13 @@ private func ownWords(_ line: String) -> [String] {
                     Column(name: "note", type: TypeRef("text"))]
         let merged = ColumnGrammar.merge(ColumnGrammar.read(lines: "status order_status null\nplaced_at timestamptz"), onto: held)
         expectEqual(merged.map(\.name), ["id", "status", "placed_at", "note"], "placed_at after status, written before it")
-        expectEqual(ColumnGrammar.merge(ColumnGrammar.read(lines: "first int\nid uuid pk"), onto: held).map(\.name), ["id", "status", "note", "first"],
-                    "written before every column it has: last")
+        expectEqual(ColumnGrammar.merge(ColumnGrammar.read(lines: "first int\nid uuid pk"), onto: held).map(\.name), ["first", "id", "status", "note"],
+                    "written before a column it has: before the first of them")
+        expectEqual(ColumnGrammar.merge(ColumnGrammar.read(lines: "x int\ny int\nstatus text"), onto: held).map(\.name), ["id", "x", "y", "status", "note"],
+                    "several new ones written first keep their order before it")
+        expectEqual(ColumnGrammar.merge(ColumnGrammar.read(lines: "x int\ny int"), onto: held).map(\.name), ["id", "status", "note", "x", "y"], "naming none it has: last")
+        expectEqual(ColumnGrammar.merge(ColumnGrammar.read(lines: "note text\nid uuid pk"), onto: held).map(\.name), ["id", "status", "note"], "held columns keep their places however a statement orders them")
+        expectEqual(ColumnGrammar.merge(ColumnGrammar.read(lines: "x int"), onto: held, later: ["note"]).map(\.name), ["id", "status", "x", "note"], "a join in pieces: before what is written after")
         expectEqual(merged[1].id, held[1].id, "its id kept")
         expectEqual(merged[1].onDelete, "cascade", "what no line says, kept")
         expectEqual(merged[1].type.shape, enumID, "its type's words still say the same, so still bound")
@@ -219,5 +224,6 @@ private func ownWords(_ line: String) -> [String] {
         let merged = EnumGrammar.merge(EnumGrammar.read(lines: "paid\nvoid"), onto: values)
         expectEqual(merged.map(\.text), ["pending", "paid", "void", "refunded"])
         expectEqual(merged[1].id, values[1].id)
+        expectEqual(EnumGrammar.merge(EnumGrammar.read(lines: "void\npaid"), onto: values).map(\.text), ["pending", "void", "paid", "refunded"], "written before one it has: before it")
     },
 ])

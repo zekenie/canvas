@@ -1,5 +1,6 @@
 import Adornments
 import AppKit
+import Arrows
 @_spi(Host) import Canvas
 import CanvasRPC
 import CanvasTesting
@@ -250,6 +251,23 @@ extension EmptyBoardWindow {
                            #""t": columns: "constraint c unique (id)" isn't a column and isn't read"#,
                            #""t": columns: customer_id: "references customers(id)" isn't read (a key is → table.column)"#])
         expectEqual(try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.count, 0, "a script run again says nothing")
+    },
+    test("columns: a column written first goes before the first held one the statement writes after it, its key kept; a key's line over a deleted row says what to do (G21)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"table "jobs"\#ntable "a" below "jobs" columns: "job_id uuid → jobs.id\nday date""#, on: editor)
+        let keys = { editor.document.shapes.filter { $0.kind == Arrow.kind }.count }
+        let before = keys()
+        let ids = try require(tables(editor).first { editor.document[$0.id]?[TitleProperty.self] == "a" }).props.columns.map(\.id)
+        let again = #"table "a" columns: "id uuid pk\njob_id uuid → jobs.id\nday date""#
+        _ = try drawnInProcess(again, on: editor)
+        let a = try require(tables(editor).first { editor.document[$0.id]?[TitleProperty.self] == "a" })
+        expectEqual(a.props.columns.map(\.name), ["id", "job_id", "day"])
+        expectEqual(a.props.columns.dropFirst().map(\.id), ids, "what it had keeps its ids")
+        expectEqual(keys(), before, "its key is the one arrow")
+        expect(changes(try drawnInProcess(again, on: editor)).allSatisfy { $0 == "unchanged" }, "run again, nothing changes")
+        let refused = try refusedInProcess(#"delete "a".job_id\#ntable "a" columns: "job_id uuid → jobs.id""#, on: editor)
+        expectEqual(refused.hint, "leave the delete out, or the key on this line")
     },
     test("columns: as JSON items names only the members it gives: a restated column keeps the rest and its on delete unless one is given, and no two rows share an id") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())

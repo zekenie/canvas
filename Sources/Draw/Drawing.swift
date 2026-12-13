@@ -1717,7 +1717,7 @@ struct Drawing {
             // Deletes are read before edges, so the one that takes the row may be on a later line.
             if let line = rowDeleteLines[PartAddress(record.id, part: id)] {
                 throw DrawError(statement, .unknownRow, "\(named.said)\(ShapeName.writtenRow(row)) is deleted on line \(line)",
-                                hint: "leave the delete out, or the edge")
+                                hint: implied == nil ? "leave the delete out, or the edge" : "leave the delete out, or the key on this line")
             }
             return id
         }

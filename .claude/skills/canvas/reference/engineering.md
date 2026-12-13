@@ -13,7 +13,7 @@ table "customers" columns: "id uuid pk\nemail text unique\nname text\ncreated_at
 table "orders" right of "customers" columns: "id uuid pk\ncustomer_id uuid\nplaced_at timestamptz?"
 ```
 
-A statement joins its lines onto the table's columns by name: a column it names takes what its line says, one it leaves out stays, and a new name goes after the column the statement writes before it (last, when it writes none before it). So a script names only what it changes, and run again it changes nothing.
+A statement joins its lines onto the table's columns by name: a column it names takes what its line says, one it leaves out stays, and a new name goes after the column the statement writes before it, else before the first column it has that the statement writes after it (last, when it names none). A column it has keeps its place whatever order the statement names it in. So a script names only what it changes, and run again it changes nothing.
 
 ```draw
 table "orders" columns: "placed_at timestamptz null\ntotal_cents int"
@@ -68,7 +68,7 @@ delete "orders".placed_at
 
 ## An enum
 
-`values:` takes the values as lines, one a value, joined onto what the enum holds by text, a new one after the value written before it. A column whose type is an enum's title shows it in a pill.
+`values:` takes the values as lines, one a value, joined onto what the enum holds by text, a new one after the value written before it, else before the first the enum has that is written after it. A column whose type is an enum's title shows it in a pill.
 
 ```draw
 enum-type "order_status" below "orders" values: "pending\npaid\nrefunded\nvoid"

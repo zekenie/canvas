@@ -283,15 +283,16 @@ public enum ColumnGrammar {
     /// `written` joined onto `held` by name: a column of a name `held` has takes what its line says (its type, null,
     /// unique, pk, default and unread words) and keeps its id and what no line says (on delete, on update, and the shape
     /// its type's words named, while they still say the same and the line binds none of its own); a new name goes after the
-    /// nearest column written before it, else last, in the order written; a column `written` leaves out stays, where it was. A
-    /// statement (or a paste) names only what it changes. `after`: the row a join written in pieces wrote before these.
-    public static func merge(_ written: [Column], onto held: [Column], after: String? = nil) -> [Column] {
+    /// nearest column written before it, else, written before every column it names that's held, before the first of them, else
+    /// last, in the order written; a column `written` leaves out stays, where it was. A statement (or a paste) names only what it
+    /// changes. `after`: the row a join written in pieces wrote before these; `later`: the names it writes after them.
+    public static func merge(_ written: [Column], onto held: [Column], after: String? = nil, later: [String] = []) -> [Column] {
         var merged = held
         var previous = after
-        for column in written {
+        for (index, column) in written.enumerated() {
             defer { previous = column.name }
             guard let at = merged.firstIndex(where: { $0.name == column.name }) else {
-                merged.insert(column, at: Rows.after(previous, in: merged.map(\.name)))
+                merged.insert(column, at: Rows.after(previous, before: written[(index + 1)...].map(\.name) + later, in: merged.map(\.name)))
                 continue
             }
             let old = merged[at]
@@ -456,15 +457,15 @@ public enum EnumGrammar {
     }
 
     /// `written` joined onto `held` by text: a value `held` has keeps its id, a new one goes after the nearest value written
-    /// before it, else last, in the order written, and one `written` leaves out stays. `after`: the value a join written in
-    /// pieces wrote before these.
-    public static func merge(_ written: [EnumValue], onto held: [EnumValue], after: String? = nil) -> [EnumValue] {
+    /// before it, else before the first held value it writes after it, else last, in the order written, and one `written` leaves
+    /// out stays. `after`: the value a join written in pieces wrote before these; `later`: the texts it writes after them.
+    public static func merge(_ written: [EnumValue], onto held: [EnumValue], after: String? = nil, later: [String] = []) -> [EnumValue] {
         var merged = held
         var previous = after
-        for value in written {
+        for (index, value) in written.enumerated() {
             defer { previous = value.text }
             guard !merged.contains(where: { $0.text == value.text }) else { continue }
-            merged.insert(value, at: Rows.after(previous, in: merged.map(\.text)))
+            merged.insert(value, at: Rows.after(previous, before: written[(index + 1)...].map(\.text) + later, in: merged.map(\.text)))
         }
         return merged
     }
@@ -472,8 +473,10 @@ public enum EnumGrammar {
 
 /// Where a row a join adds goes among the rows held: after the row the join wrote before it, else last.
 enum Rows {
-    /// The index after the row named `previous` among `names`, else the end.
-    static func after(_ previous: String?, in names: [String]) -> Int {
-        previous.flatMap { name in names.firstIndex(of: name).map { $0 + 1 } } ?? names.count
+    /// The index after the row named `previous` among `names`; else, for one written before every row `names` has of a statement's,
+    /// where the first of those it writes after it (`later`) is; else the end.
+    static func after(_ previous: String?, before later: [String] = [], in names: [String]) -> Int {
+        if let previous, let at = names.firstIndex(of: previous) { return at + 1 }
+        return later.lazy.compactMap { names.firstIndex(of: $0) }.first ?? names.count
     }
 }
