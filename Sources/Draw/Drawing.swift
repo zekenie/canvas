@@ -259,6 +259,8 @@ struct Drawing {
     var notes: [DrawWarning] = []
     private var errors: [DrawError] = []
 
+    /// The titles of the frames the script's statements call for (`draws(_:)`).
+    let containersDrawn: Set<String>
     /// The file's names, when the script names shapes: what says a title it can't find here is on
     /// another board.
     let fileNames: FileNames?
@@ -298,6 +300,7 @@ struct Drawing {
         self.registry = registry
         self.script = script
         naming = registry.drawNaming
+        containersDrawn = registry.drawNaming.map { Self.containersDrawn(by: script, naming: $0, registry: registry) } ?? []
         edging = registry.drawEdging
         edgeKind = registry.drawEdging.flatMap { $0.kind(registry) }
         edgeIdentityKeys = registry.drawEdgeIdentityKeys
@@ -357,7 +360,12 @@ struct Drawing {
             }
             do throws(DrawError) { try retireEmptiedStandIns() } catch { keep(error) }
         }
-        for index in items.indices {
+        // What is in a frame the script draws, one named by a longer path after the ones it goes through.
+        var lost: Set<Int> = []
+        for index in items.indices.filter({ items[$0].shape.container != nil }).sorted(by: { (depth(of: $0), $0) < (depth(of: $1), $1) }) {
+            do throws(DrawError) { try hold(index) } catch { keep(error); lost.insert(index) }
+        }
+        for index in items.indices where !lost.contains(index) {
             do throws(DrawError) { try complete(index) } catch { keep(error) }
         }
         for statement in script.statements {
@@ -1020,7 +1028,7 @@ struct Drawing {
                                     hint: "leave the title out: \(shape.word) and where it goes")
                 }
                 // Two statements are one new shape only when they name the same place for it.
-                // A container this script draws isn't a holder yet (its id comes with `contain`): the one `in` names says which it is.
+                // A container this script draws isn't a holder yet (its id comes with `hold`): the one `in` names says which it is.
                 func sameContainer(_ other: ShapeName?) -> Bool {
                     guard holderID == nil else { return true }
                     guard let one = shape.container?.title, let other = other?.title else { return shape.container == other }
@@ -1063,8 +1071,9 @@ struct Drawing {
     /// X for a frame), failing that one lying on X's board in no container, which is restated and moved into X; none: the shape is
     /// new, and made in X. Two or more where it looks are `ambiguous_title`.
     private func restated(_ title: String, in container: ShapeName, frame: ShapeID?, _ statement: Statement) throws(DrawError) -> AnyShapeRecord? {
-        guard let frame else { return try boardShape(called: title, statement) }
-        for found in [boardShapes(called: title, inside: frame), looseBoardShapes(called: title)] {
+        // A frame the script draws holds nothing yet: only a loose one is moved into it.
+        guard frame != nil || draws(container) else { return try boardShape(called: title, statement) }
+        for found in [frame.map { boardShapes(called: title, inside: $0) } ?? [], looseBoardShapes(called: title)] {
             let records = found.compactMap { target.document[$0] }
             if records.count > 1 { throw ambiguous(quoted(title), records.map(ShapeItem.Found.shape), statement) }
             if let record = records.first { return record }
@@ -1295,6 +1304,11 @@ struct Drawing {
     /// for the stand-in it makes (`addStandIn`).
     mutating func resolveTargets(_ index: Int) throws(DrawError) {
         let item = items[index], statement = item.statement
+        // Against what holds it, which `contain` found: a title is looked for anew only in a placement the script wrote.
+        if item.landsWhereFree, let holder = item.holder {
+            items[index].targets = [[items.firstIndex { $0.record.id == holder.id }.map(ShapeItem.Found.item) ?? .shape(holder)]]
+            return
+        }
         let subject = subject(of: item)
         var targets: [[ShapeItem.Found]] = []
         for clause in item.shape.clauses {
@@ -1368,25 +1382,17 @@ struct Drawing {
         }
         if case .board = found, target.isBoardReadOnly { throw readOnlyHolder(said, item.statement) }
         let statement = item.statement, subject = subject(of: item)
-        var drawn: Int?
-        if case .none = found, case .title(let written) = name, let title = fold(written) {
-            drawn = (itemsByTitle[title] ?? []).first { items[$0].existing == nil && registry.containingKinds.contains(items[$0].kind) }
-        }
-        if let drawn {
-            // A container the script draws, in itself or through the ones it's in.
-            var chain: Int? = drawn
-            while let at = chain {
-                if at == index {
-                    throw DrawError(statement, .circular, drawn == index ? "\(subject) is in itself" : "\(subject) holds \(said), so it can't be in it",
-                                    hint: "name another shape to hold it")
-                }
-                chain = items[at].holderID.flatMap { id in items.firstIndex { $0.record.id == id } }
-            }
+        // A frame the script draws (`hold`).
+        let drawn = item.holderID.flatMap { id in items.first { $0.existing == nil && $0.record.id == id } }
+        if drawn == nil, draws(name) {
+            if let title = name.title.flatMap(fold), unresolved.contains(title) { throw skip() }
+            throw DrawError(statement, .unknownTitle, "there's no shape called \(said) to be in",
+                            hint: "in names a shape that holds others (a subboard, or a frame), by its title or its path")
         }
         let id: ShapeID
         let holder: AnyShapeRecord
         if let drawn {
-            (id, holder) = (items[drawn].record.id, items[drawn].record)
+            (id, holder) = (drawn.record.id, drawn.record)
         } else {
             guard case .shape(let shapeID, _) = found else { return }
             guard let record = target.document[shapeID] else {
@@ -1404,9 +1410,9 @@ struct Drawing {
                             existing.id == id ? "\(subject) is in itself" : "\(subject) holds \(said), so it can't be in it",
                             hint: "name another shape to hold it")
         }
-        if target.isReadOnly(holder) { throw readOnlyHolder(said, statement) }
+        // One the script draws locked is locked with what it puts in it.
+        if drawn == nil, target.isReadOnly(holder) { throw readOnlyHolder(said, statement) }
         items[index].holder = holder
-        if drawn != nil { items[index].holderID = id }
         let isIn = item.existing.map { target.document.containers(of: $0.id, containingKinds: kinds).contains(id) } ?? false
         if item.shape.clauses.isEmpty, !isIn {
             items[index].shape.clauses.append(Clause(relation: .inside, targets: [Target(box, part: .topLeft)], written: "in \(said)"))

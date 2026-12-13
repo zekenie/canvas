@@ -642,6 +642,7 @@ extension Drawing {
             standIn.exact = exact
             items.append(standIn)
             let index = items.count - 1
+            try hold(index)
             try contain(index)
             // In the frame that holds it; `in` a subboard, at the top of its board; else beside the end, in its frame.
             let seat = items[index].holder?.id ?? (placed.container == nil ? container : nil)

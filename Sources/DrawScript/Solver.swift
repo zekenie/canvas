@@ -259,6 +259,14 @@ struct Solver {
             }
         }
         for index in problem.free.indices { try build(index) }
+        // A box held in one that is itself held is in what holds that one too, out to the last.
+        for index in problem.free.indices {
+            var met: Set<Int> = [index], next = problem.free[index].holder?.ref
+            while case .free(let holder)? = next, met.insert(holder).inserted {
+                next = problem.free[holder].holder?.ref
+                if let next { exempt(index, LayoutProblem.ResolvedTarget(next, written: "")) }
+            }
+        }
     }
 
     func validate() throws(ScriptError) {
