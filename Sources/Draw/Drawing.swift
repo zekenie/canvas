@@ -121,6 +121,8 @@ struct EdgeItem {
     /// What it writes of the edge kind's identity keys, if it writes any: which of the pair's arrows it
     /// is about (`EdgeIdentity`).
     let identity: EdgeIdentity?
+    /// What it writes of what else tells the pair's arrows apart (a channel), if it writes any (`EdgeApart`).
+    let apart: EdgeApart?
     /// The stand-in the run makes for it, if it makes one: a shape of the run, drawn before the arrow,
     /// which the arrow runs to (or from) in place of the end it stands for (`DrawStandIns.swift`).
     var standIn: NewStandIn?
@@ -234,7 +236,7 @@ struct Drawing {
     /// asks (`standInIndex`).
     var standInIndex: StandInRoute.Index?
     /// Each `delete edge`'s ends, for telling one written twice.
-    private var edgeDeletes: [(from: ShapeID, to: ShapeID, eitherWay: Bool, line: Int, identity: EdgeIdentity?, rows: EdgeRows)] = []
+    private var edgeDeletes: [(from: ShapeID, to: ShapeID, eitherWay: Bool, line: Int, identity: EdgeIdentity?, apart: EdgeApart?, rows: EdgeRows)] = []
     /// The rows a `delete edge` names at its ends.
     private struct EdgeRows: Equatable {
         let from: PartID?
@@ -469,7 +471,7 @@ struct Drawing {
             let edge = edges[index]
             let document = board ?? target.document
             let matches = addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn, in: document, identity: edge.identity,
-                                           parts: (edge.fromPart, edge.toPart))
+                                           apart: edge.apart, parts: (edge.fromPart, edge.toPart))
             guard matches.count < 2 else { continue }
             let ends = matches.first.map { ($0.connection.from, $0.connection.to) } ?? edge.bound
             // The ends alone, as the run leaves them (an item's record is the shape the run draws).
@@ -525,7 +527,8 @@ struct Drawing {
             // far as this arrow alone says (it takes the identity, if it's the pair's only plain one:
             // not decided without the pair's others, and an edit ending first is no harm).
             let joins = !addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn,
-                                          in: editor.document, identity: edge.identity, parts: (edge.fromPart, edge.toPart)).isEmpty
+                                          in: editor.document, identity: edge.identity, apart: edge.apart,
+                                          parts: (edge.fromPart, edge.toPart)).isEmpty
             // What it writes of the identity it is found by is that already, as `connect` leaves it.
             let held = edge.identity.map { $0.matches(record) } ?? false
             return joins && edge.settings.contains { (held && edge.identity?.written[$0.key] != nil) ? false : !Self.alreadyHas(record, $0.key, $0.value, in: registry) }
@@ -745,17 +748,23 @@ struct Drawing {
             guard let edgeKind else { throw noEdges(statement) }
             // Only what tells edges apart: `delete edge "A" -> "B" is: "T"` takes that one.
             let connector = vocabulary(of: edgeKind)
-            let keys = identityKeys(connector) ?? []
-            var settings: JSONObject = [:]
+            let told = edging?.tellsApart ?? [:]
+            let keys = (identityKeys(connector) ?? []) + told.keys.sorted()
+            var settings: JSONObject = [:], apartWritten: [String: String] = [:]
             for attribute in attributes {
                 guard keys.contains(attribute.key) else {
                     let takes = keys.isEmpty ? "no attribute" : "\(keys.map { "\($0):" }.joined(separator: ", ")) and no other attribute"
                     throw DrawError(statement, .unknownAttribute, "delete edge takes \(takes), not \(attribute.key):",
                                     hint: keys.isEmpty ? "write delete edge \(pair)" : "write delete edge \(pair) \(keys.map { "\($0): …" }.joined(separator: " ")) to remove one of them")
                 }
-                settings[attribute.key] = try edgeValue(attribute, connector, written: "\(Keyword.delete.rawValue) \(Keyword.edge.rawValue) \(pair)", statement)
+                if told[attribute.key] != nil {
+                    apartWritten[attribute.key] = attribute.value.text
+                } else {
+                    settings[attribute.key] = try edgeValue(attribute, connector, written: "\(Keyword.delete.rawValue) \(Keyword.edge.rawValue) \(pair)", statement)
+                }
             }
-            let identity = EdgeIdentity(keys: keys, settings: settings)
+            let identity = EdgeIdentity(keys: identityKeys(connector) ?? [], settings: settings)
+            let apart = EdgeApart(tellsApart: told, attributes: apartWritten)
             // An end a `delete` above deletes is still that shape: the delete takes its edges, so
             // this asks for what's done already, which is fine, as it is written the other way round.
             // One that's on another board is the shape there, whose stand-in on this one the edge goes
@@ -829,17 +838,18 @@ struct Drawing {
             let pairs = eitherWay ? [(a.id, b.id), (b.id, a.id)] : [(a.id, b.id)]
             if let earlier = edgeDeletes.first(where: { other in
                 if let identity, let theirs = other.identity, identity.differs(from: theirs) { return false }
+                if let apart, let theirs = other.apart, apart.differs(from: theirs) { return false }
                 // Two rows' keys between one pair are two edges.
                 if (other.rows.from != nil || rows.from != nil || other.rows.to != nil || rows.to != nil), other.rows != rows { return false }
                 return pairs.contains { $0 == (other.from, other.to) || other.eitherWay && $0 == (other.to, other.from) }
             }) {
                 throw DrawError(statement, .duplicate, "delete edge \(written) is written twice, here and on line \(earlier.line)", hint: "keep one")
             }
-            edgeDeletes.append((a.id, b.id, eitherWay, statement.line, identity, rows))
+            edgeDeletes.append((a.id, b.id, eitherWay, statement.line, identity, apart, rows))
             // Drawn straight between them, or, as an edge to a shape on another board is, into a
             // stand-in for it beside the other. With an identity, those that hold what it writes; with a row at an end, those bound
             // to it there.
-            let found = edgeMatches(from: a.id, to: b.id, bothHeads: eitherWay, among: connections, in: target.document, identity: identity).filter { match in
+            let found = edgeMatches(from: a.id, to: b.id, bothHeads: eitherWay, among: connections, in: target.document, identity: identity, apart: apart).filter { match in
                 guard rows.from != nil || rows.to != nil else { return true }
                 let held = registry.edges(of: match.connection.record).first(where: \.isConnection)?.parts ?? .none
                 let parts = match.reversed ? (from: held.target, to: held.source) : (from: held.source, to: held.target)
@@ -1694,6 +1704,7 @@ struct Drawing {
             settings[key] = try edgeValue(attribute, connector, written: written, statement)
         }
         let identity = identityKeys(connector).flatMap { EdgeIdentity(keys: $0, settings: settings) }
+        let apart = EdgeApart(tellsApart: edging.tellsApart, attributes: attributes)
         if let implied, let replaced = implied.replacesType, let fromPart, case .here = fromFound {
             try retireOtherEdges(from: from, row: fromPart, keeping: (to, toPart), type: replaced, statement, written: written)
         }
@@ -1702,6 +1713,7 @@ struct Drawing {
         let sameEnds = pairs.flatMap { edgesByEnds[EdgeEnds(from: $0.0, to: $0.1)] ?? [] }.sorted()
         if let place = sameEnds.first(where: { place in
             if let identity, let theirIdentity = edges[place].identity, identity.differs(from: theirIdentity) { return false }
+            if let apart, let theirs = edges[place].apart, apart.differs(from: theirs) { return false }
             // Two keys between one pair of tables are two edges when they join other rows.
             let other = edges[place]
             let same = other.from == from ? (other.fromPart, other.toPart) == (fromPart, toPart) : (other.fromPart, other.toPart) == (toPart, fromPart)
@@ -1712,10 +1724,10 @@ struct Drawing {
                             hint: "say everything about one edge in one statement")
         }
         var item = EdgeItem(statement: statement, edge: edge, fromPart: fromPart, toPart: toPart, from: from, to: to, fromName: fromName,
-                            toName: toName, attributes: attributes, settings: settings, identity: identity)
+                            toName: toName, attributes: attributes, settings: settings, identity: identity, apart: apart)
         if !measuring {
             item.standIn = try routeEdge(edge, statement, written: written, from: fromFound, to: toFound, fromName: fromName, toName: toName, via: via,
-                                         identity: identity, parts: (fromPart, toPart), implied: implied != nil)
+                                         identity: identity, apart: apart, parts: (fromPart, toPart), implied: implied != nil)
         }
         for (from, to) in edge.bothHeads ? [(from, to), (to, from)] : [(from, to)] { edgesByEnds[EdgeEnds(from: from, to: to), default: []].append(edges.count) }
         edges.append(item)

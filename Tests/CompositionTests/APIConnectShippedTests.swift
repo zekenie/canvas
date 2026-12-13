@@ -528,6 +528,43 @@ private let stripeAPI = #"""
         expectEqual(rows.last?["shared"], true, "a run again says what the first did")
         expectEqual(rows.last?["sharedWith"], "C")
     },
+    test("an endpoint that reads and writes one table has two arrows, each unchanged written again, one named by its channel to delete; through a reference, one reference serves both") {
+        @MainActor func board() throws -> CanvasEditor {
+            let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+            editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+            _ = try drawnInProcess(#"""
+                table "flags"
+                api "A" right of "flags" (gap: 300) endpoints: "DELETE /students/{id}"
+                subboard "vault" below "A" (gap: 200)
+                """#, on: editor)
+            _ = try drawnInProcess(#"table "ledger" in "vault""#, on: editor)
+            return editor
+        }
+        let row = #""A"."DELETE /students/{id}""#
+        let reads = "edge \(row) -> \"flags\" channel: reads", writes = "edge \(row) -> \"flags\" channel: writes"
+        let editor = try board()
+        _ = try drawnInProcess(reads, on: editor)
+        let ran = try drawnInProcess(writes, on: editor)
+        expectEqual((ran["changes"]?.arrayValue ?? []).compactMap { $0["did"]?.stringValue }, ["connected"])
+        expectEqual(arrows(editor).compactMap { $0[ChannelProperty.self]?.rawValue }.sorted(), ["reads", "writes"])
+        let again = try drawnInProcess(reads + "\n" + writes, on: editor)
+        expectEqual((again["changes"]?.arrayValue ?? []).compactMap { $0["did"]?.stringValue }, ["unchanged", "unchanged"])
+        let bare = try refusedInProcess("edge \(row) -> \"flags\"", on: editor)
+        expectEqual(bare.reason, "ambiguous_edge")
+        expect(bare.hint?.contains("channel:") == true, "\(bare.hint ?? "")")
+        _ = try drawnInProcess("delete edge \(row) -> \"flags\" channel: reads", on: editor)
+        expectEqual(arrows(editor).compactMap { $0[ChannelProperty.self]?.rawValue }, ["writes"])
+        // Far, through a reference: reads then writes in two runs, and in one, are two arrows into one reference.
+        let far = "edge \(row) -> \"ledger\" channel: reads via: reference", farWrites = "edge \(row) -> \"ledger\" channel: writes via: reference"
+        for runs in [[far, farWrites], [far + "\n" + farWrites]] {
+            let editor = try board()
+            for script in runs { _ = try drawnInProcess(script, on: editor) }
+            expectEqual(editor.document.shapes.filter { $0.kind == Reference.kind }.count, 1, "one reference for both: \(runs.count) runs")
+            expectEqual(arrows(editor).compactMap { $0[ChannelProperty.self]?.rawValue }.sorted(), ["reads", "writes"])
+            let rows = (try drawnInProcess(far + "\n" + farWrites, on: editor)["changes"]?.arrayValue ?? []).compactMap { $0["did"]?.stringValue }
+            expectEqual(rows, ["unchanged", "unchanged"], "a run again")
+        }
+    },
     test("connect 24: in one script, a clean pill is in the way of a later pill, and of a note the script restates taller afterwards: neither lands on it") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }

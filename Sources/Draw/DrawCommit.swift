@@ -463,10 +463,13 @@ extension Drawing {
         let pair = "\(edge.fromName.said) \(arrow) \(edge.toName.said)"
         guard matches.count < 2 else {
             let vocabulary = KindVocabulary(kind, in: registry)
-            let keys = (identityKeys(vocabulary) ?? []).map { "\($0):" }
+            // What tells the pair's arrows apart: the identity keys, and the attributes the arrows hold different values of.
+            let told = edging.tellsApart.keys.sorted().filter { key in Set(matches.map { $0.connection.record.propertiesJSON?[key] }).count > 1 }
+            let keys = ((identityKeys(vocabulary) ?? []) + told).map { "\($0):" }
             let hint: String
-            if let identity = edge.identity {
-                let said = edge.edge.attributes.filter { identity.written[$0.key] != nil }.map { "\($0.key): \($0.value.written)" }
+            if edge.identity != nil || edge.apart != nil {
+                let said = edge.edge.attributes.filter { edge.identity?.written[$0.key] != nil || edge.apart?.written[$0.key] != nil }
+                    .map { "\($0.key): \($0.value.written)" }
                 hint = "write delete edge \(([pair] + said).joined(separator: " ")) above this line to replace them"
             } else if keys.isEmpty {
                 hint = "write delete edge \(pair) above this line to replace them"
@@ -562,7 +565,7 @@ extension Drawing {
         // else those that hold what it writes, or, when none does, the pair's one plain arrow (which
         // takes it), or none (a new arrow).
         let matches = addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn, in: document, identity: edge.identity,
-                                       parts: (edge.fromPart, edge.toPart))
+                                       apart: edge.apart, parts: (edge.fromPart, edge.toPart))
         let (made, ends, reversed) = try connection(for: edge, matches: matches, beside: pairs, edging: edging, kind: kind, in: document,
                                                       shapes: transaction.shapes)
         let match = matches.first

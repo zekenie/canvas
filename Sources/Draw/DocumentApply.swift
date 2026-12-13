@@ -290,17 +290,22 @@ struct DocumentRun {
     }
 
     /// Each edge's key in the record: its own key, else its ends and the values of what tells two arrows of a pair apart (`is`),
-    /// as written; a second edge alike gets its place in the list after it.
+    /// as written; a second edge alike gets its place in the list after it, and one that differs from the first of its pair
+    /// but for what else tells a pair's arrows apart (a channel) the words of that, so no key a record has kept changes.
     /// Refused for two edges of one key (a key given twice, or one that is another edge's key worked out): the record keeps an
     /// arrow by its edge's key, so a later apply would find one arrow for both.
     private func edgeRecordKeys() throws(DocumentError) -> [String] {
-        let identity = registry.drawEdgeIdentityKeys
-        var seen: [String: Int] = [:]
+        let identity = registry.drawEdgeIdentityKeys, apart = registry.drawEdgeApart.keys.sorted()
+        var seen: [String: Int] = [:], firstApart: [String: String] = [:]
         let keys = document.edges.map { edge in
             if let key = edge.key { return key }
             var key = "\(edge.from) -> \(edge.to)"
             for name in identity { if let value = edge.props[name], value != .null { key += " \(name) \(value.compactText)" } }
+            var told = ""
+            for name in apart { if let value = edge.props[name], value != .null { told += " \(name) \(value.compactText)" } }
             seen[key, default: 0] += 1
+            if seen[key] == 1 { firstApart[key] = told }
+            if seen[key]! > 1, !told.isEmpty, told != firstApart[key] { return key + told }
             return seen[key]! > 1 ? "\(key) #\(seen[key]!)" : key
         }
         var first: [String: Int] = [:], refusals: [DocumentError.Refusal] = []

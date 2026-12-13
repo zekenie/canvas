@@ -1156,4 +1156,10 @@ extension Reading: ShapeProperty {
             }, "DrawEdges: attribute \(key): a draw result's row has \(key) of its own")
         }
     },
+    test("what tells an edge's pair apart is one of its attributes") {
+        expectEqual(refusal { registrar in
+            registrar.drawEdges(kind: { _ in nil }, attributes: ["tone"], tellsApart: ["shade": "none"], sides: { _, _ in [:] }, ends: { _, _ in nil },
+                                make: { _, _, _ throws(DrawError) in throw DrawError("no", reason: "no") })
+        }, "DrawEdges: attribute shade: it tells edges apart and is no attribute of the maker's")
+    },
 ])

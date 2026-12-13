@@ -13554,7 +13554,7 @@ Draw knows no title, port, validity, mention or group. `draw` takes each from a 
 |---|---|---|---|---|
 | `DrawNames` | `registrar.drawNames(name:namingProperty:isDerived:fold:)` | What a shape is called; the property of its kind's schema a title is written to (nil: its shapes can't be named); whether the kind works names out itself; how a title a script writes is folded | No titles: a titled statement is `no_names` | TitleNamesPlugin |
 | `DrawLabels` | `registrar.drawLabels { record, registry in … }` | What a shape with no title is called for the reference `draw` puts beside the shape an edge ends at on another board (the label the maker is handed): the name where it is named in words, its first line or its values | The kind's name (`Untitled sticky note`) | MentionTextsPlugin |
-| `DrawEdges` | `registrar.drawEdges(kind:attributes:sides:rows:ends:make:)` | The kind edges are (nil while nothing makes them); the attribute keys an edge takes beside `from:` and `to:`; what an edge may leave a kind on, by side, and what an edge at one of its rows carries (`rows`, none by default) (for `kinds`); which shapes a connection joins; a connection made or changed | No edges: an edge statement is `no_edges` | PortEdgesPlugin |
+| `DrawEdges` | `registrar.drawEdges(kind:attributes:tellsApart:sides:rows:ends:make:)` | The kind edges are (nil while nothing makes them); the attribute keys an edge takes beside `from:` and `to:`; what an edge may leave a kind on, by side, and what an edge at one of its rows carries (`rows`, none by default) (for `kinds`); which shapes a connection joins; a connection made or changed | No edges: an edge statement is `no_edges` | PortEdgesPlugin |
 | `DrawEdgeIdentities` | `registrar.drawEdgeIdentity(IsAProperty.key)` | A property of the edge kind that tells two edges of one pair apart, named by the plugin that owns it (one a key) | The pair alone: two connections of one pair are `ambiguous_edge` | TypeNamesPlugin (`is`) |
 | `DrawChecks` | `registrar.drawChecks(touched: { changes, shapes in … }, rest: "canvas query …") { record, shapes in … }` | What's wrong with a shape made or changed, as the script leaves the board: `DrawIssue`s (a message, its level: a warning, an error, or `incomplete`, that the shape still needs something; the property it's about). And `touched`: of what the run wrote (`transaction.pending`, with its shapes), the other shapes to look at, on any board; the run checks each as it found it and as it leaves it and warns of each issue it brought (`rest` is the command that lists them all, an error, a warning or what a shape still needs, said after the twentieth shape) | Each shape checked against its kind's schema (`registry.schemaViolations(of:)`); with no `touched`, a run says only what's wrong with the shapes it wrote | ValidationChecksPlugin |
 | `DrawTextFormats` | `registrar.drawTextFormat(mediaType:describes:plain:write:)` | Each string a script writes whose schema says `contentMediaType` of that media type, as `write` gets it (its string's escapes undone) with a `DrawTextContext` (the registry, the string's schema as its kind declares it, and `shape(called:admitting:)`, which finds the shape a title names as the script finds one, `admitting` taking the record and the keys the script writes on it, for a shape drawn in the same run: what to keep, or a refusal. `describes` is said after the attribute's type in `canvas kinds`; `plain` (default: the string) reads a stored string as the words a person reads, which `dropped` compares. A list whose schema is `uniqueItems` is written with each once, the first, after its strings are written (two titles of one shape are one id) | Text kept as written; `kinds` says nothing after its type | MentionTextsPlugin, TypeNamesPlugin |
@@ -13655,6 +13655,12 @@ registrar.drawTextFormat(mediaType: MentionTextFormat.mediaType, describes: "@[T
   registry, one named by two plugins). A key
   the edge kind has no property for tells nothing apart. Which board a pair is on never depends on
   its identity.
+- **What else tells a pair's arrows apart.** `drawEdges(tellsApart:)` says which of the maker's `attributes`
+  tell two arrows of a pair apart, each with the word that says it tells none (`channel` and `none`): a
+  statement that writes one with another value than the pair's arrow holds is another arrow, not a change of
+  it, as an identity key is, and one that writes none is about the pair. It is the maker's own, so it is no
+  identity key: a plain arrow and an arrow on a channel stay one edge, and an edge that differs from an
+  arrow of its pair in that alone goes into the reference that arrow goes through.
 - **A connection by id, from any plugin.** `registry.drawsConnections` (something
   makes edges) and `registry.drawConnection(from:to:in:standingFor:beside:)` make a connection
   between two shapes of a board by their ids, with the maker `canvas draw` makes `edge "A" -> "B"`
@@ -13736,9 +13742,9 @@ connection runs only from a shape with a dot on its channel to one that takes it
   the channels, so one without a port leaves none.
 - **A connection on a channel never ends where it starts**: a shape joined to itself on one is
   `no_channel`.
-- **One already drawn keeps its channel**: another written is `invalid_value`, with the hint to
-  write `delete edge "A" -> "B"` above the line and draw it again, and a side named must have a
-  port on its channel.
+- **One already drawn keeps its channel**: `channel: none` over one on a channel, or a channel over a plain
+  arrow, is `invalid_value`, with the hint to write `delete edge "A" -> "B"` above the line and draw it again
+  (an arrow on another channel is another arrow: `tellsApart`), and a side named must have a port on its channel.
 - **A stand-in at an end** (`EdgeRequest.fromStandsFor`, `toStandsFor`: a reference `draw` put beside
   the shape the edge connects, [above](#draw)) takes the channels of what it stands for, on its own
   sides, as a drag from that shape's port to it would find them: the lookups' `standingFor:`
