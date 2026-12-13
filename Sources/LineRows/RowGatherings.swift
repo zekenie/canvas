@@ -16,7 +16,7 @@ public struct RowEnd: Hashable, Sendable {
     /// zone 2 (farthest first), and the other end's height less the row's across.
     public let key: CGFloat
     /// The board's order, turned round in zone 2: of two lines going the same way the later is the outer, so it leaves above the
-    /// earlier going down and below it going up, and the two never cross.
+    /// earlier going down and below it going up, and the two never cross. Two that share both ends, as they bow apart.
     public let order: Int
 
     public init(id: Int, mark: EndMark?, zone: Int, key: CGFloat, order: Int) {

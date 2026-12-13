@@ -419,6 +419,18 @@ final class RowBundles {
         struct Gathered { let arrow: ShapeID; let end: ConnectionBundle.End; let far: Standing; let zone: Int; let key: CGFloat; let order: Int }
         struct Spot: Hashable { let line: Int; let side: PartSide }
         var spots: [Spot: [Gathered]] = [:]
+        let byArrowDrawn = Dictionary(drawn.map { ($0.arrow, $0) }, uniquingKeysWith: { first, _ in first })
+        // Of two ends whose others are at one place, which is the upper (`RowEnd.order`). Two that share both ends (a call and its
+        // callback) as their slots bow them, each to the right of the way it goes: ordered the other way, a head comes in where the
+        // other line leaves.
+        func order(of item: Drawn, at end: ConnectionBundle.End, on side: PartSide, zone: Int) -> Int {
+            var first = item, bow = 0
+            if let answer = answers[item.arrow], answer.slots > 1 {
+                first = answer.sharing.first.flatMap { byArrowDrawn[$0] } ?? item
+                bow = (2 * answer.slot - answer.slots + 1) * ((end == .start) == (side == .right) ? 1 : -1)
+            }
+            return (zone == 2 ? -first.order : first.order) * 2 * drawn.count + bow
+        }
         for item in drawn where !members.contains(item.arrow) {
             let sides = drawnSides(item)
             for end in [ConnectionBundle.End.start, .end] {
@@ -427,10 +439,9 @@ final class RowBundles {
                 let dy = y(of: far) - y(of: here)
                 let zone = farSide != side ? 1 : dy < 0 ? 0 : 2
                 spots[Spot(line: line, side: side), default: []]
-                    .append(Gathered(arrow: item.arrow, end: end, far: far, zone: zone, key: zone == 1 ? dy : -dy, order: zone == 2 ? -item.order : item.order))
+                    .append(Gathered(arrow: item.arrow, end: end, far: far, zone: zone, key: zone == 1 ? dy : -dy, order: order(of: item, at: end, on: side, zone: zone)))
             }
         }
-        let byArrowDrawn = Dictionary(drawn.map { ($0.arrow, $0) }, uniquingKeysWith: { first, _ in first })
         // How an end is marked, as its connection's meaning says it looks; nil for none (or an arrowhead).
         func mark(of arrow: ShapeID, at end: ConnectionBundle.End) -> EndMark? {
             guard let item = byArrowDrawn[arrow], let record = document[arrow] else { return nil }
@@ -630,15 +641,8 @@ final class RowBundles {
                     guard far.line != nil, far.shape != shape, mark(of: item.arrow, at: end) == nil else { continue }
                     let sides = drawnSides(item), dy = y(of: far) - bounds.midY
                     let zone = (end == .start ? sides.end : sides.start) != side ? 1 : dy < 0 ? 0 : 2
-                    // Two from one row in the order they leave it, the upper the outer of two that come back: as they part there where others
-                    // of its shape come in here too, else as their slots bow them apart.
-                    var isUnder = zone != 1
-                    if let answer = answers[item.arrow], answer.slots > 1, let first = answer.sharing.first.flatMap({ byArrowDrawn[$0] }),
-                       !drawn.contains(where: { ($0.start == here && $0.end.shape == far.shape && $0.end != far) || ($0.end == here && $0.start.shape == far.shape && $0.start != far) }) {
-                        isUnder = (first.target == shape) != (side == .left)
-                    }
                     arriving[side, default: []].append((Arriving(arrow: item.arrow, end: end, far: far),
-                        RowEnd(id: arriving[side]?.count ?? 0, mark: nil, zone: zone, key: zone == 1 ? dy : -dy, order: isUnder ? -item.order : item.order)))
+                        RowEnd(id: arriving[side]?.count ?? 0, mark: nil, zone: zone, key: zone == 1 ? dy : -dy, order: order(of: item, at: end, on: side, zone: zone))))
                 }
             }
             // An expanded reference's side starts under its pill, which sits across its card's top edge.

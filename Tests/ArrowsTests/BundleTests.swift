@@ -158,6 +158,14 @@ import TestKit
         let (outer, inner) = reach1 > reach2 ? (g1, g2) : (g2, g1)
         expect(outer.start.y < inner.start.y, "the outer loop's top end above the inner's: \(outer.start), \(inner.start)")
         expect(outer.end.y > inner.end.y, "and its bottom end below: \(outer.end), \(inner.end)")
+        // Neither bows in toward the shapes: the inner runs as one alone does, the bend still measured from where it is.
+        answers.answers[c1] = nil
+        answers.answers[c2] = nil
+        b.h.editor.connectionBundlesDidChange([c1, c2])
+        let alone = try b.geometry(c1)
+        expectClose(inner.middle.x, alone.middle.x, within: 1)
+        expectClose(outer.middle.x, alone.middle.x + 30, within: 1)
+        for line in [outer, inner] { expectClose((line.middle - line.bendOrigin).dot(line.bendAxis), 0, within: 1e-6) }
     },
     test("an arrow bound to shapes as wholes keeps no slot's bow when a move makes its ends precise (review R39)") {
         let answers = BundleAnswers()

@@ -107,15 +107,41 @@ extension ArrowDefinition {
         return stub
     }
 
-    /// How wide an arrow's label is at most, world units: its pill's widest face and the padding either side, and its words; 0 for
+    /// How wide an arrow's label is at most, world units, 0 for one with none.
+    static func labelWidth(of arrow: ShapeRecord<Arrow>, in context: ShapeContext) -> CGFloat { labelSize(of: arrow, in: context).width }
+
+    /// How large an arrow's label is at most, world units: its pill's widest face and the padding round it, and its words; zero for
     /// one with neither. Read from its record and Adornments' answer, as `ArrowLabels.laid` sizes it unsqueezed.
-    static func labelWidth(of arrow: ShapeRecord<Arrow>, in context: ShapeContext) -> CGFloat {
+    static func labelSize(of arrow: ShapeRecord<Arrow>, in context: ShapeContext) -> CGSize {
         let face = context.layoutInput(AdornmentLead.faces, of: arrow)?.sizes.first
-        let words = arrow.props.hasText ? ArrowLabels.size(of: arrow.props.text, bodyBounds: .null, names: context.mentionNames(of: arrow.id)).width : nil
-        guard face != nil || words != nil else { return 0 }
+        let words = arrow.props.hasText ? ArrowLabels.size(of: arrow.props.text, bodyBounds: .null, names: context.mentionNames(of: arrow.id)) : nil
         let padding = ArrowStyle.labelPadding
         // As `ArrowLabels.laid` totals it: the padding, the face, and the words with their own padding either side (review U12-C5).
-        return face.map { padding + $0.width + (words ?? padding) } ?? words ?? 0
+        guard let face else { return words ?? .zero }
+        return CGSize(width: padding + face.width + (words?.width ?? padding), height: max(words?.height ?? 0, face.height + 2 * padding))
+    }
+
+    /// Where the label of one of several connections with the same two ends goes, along its line: halfway, where the lines run level
+    /// enough for their labels to lie one under the other as they do; where they run steeply they are nearer than two labels are
+    /// wide, so each label is further along than the last by what takes it clear. Nil for halfway, and where the person placed it.
+    /// Read from the others' records and faces, as a stack's pills are, never from their geometry.
+    static func slotLabelPosition(of shape: ShapeRecord<Arrow>, bundle: ConnectionBundle, on geometry: ArrowGeometry, in context: ShapeContext) -> CGFloat? {
+        guard bundle.slots > 1, shape.props.labelPosition == ArrowLabelLayout.defaultPosition else { return nil }
+        let sizes = bundle.sharing.compactMap { context.shape($0)?.typed(as: Arrow.self).map { labelSize(of: $0, in: context) } }.filter { $0.width > 0 }
+        let body = geometry.body, length = body.length
+        guard sizes.count > 1, length > 0 else { return nil }
+        let size = sizes.reduce(CGSize.zero) { CGSize(width: max($0.width, $1.width), height: max($0.height, $1.height)) }
+        // From one to the next as they are, halfway, and the way along the line there.
+        let apart = geometry.bendAxis * ArrowStyle.slotSpacing, along = (body.point(at: 0.55) - body.point(at: 0.45)).normalized
+        guard abs(apart.x) < size.width, abs(apart.y) < size.height else { return nil }
+        // The way along that takes them further apart up and down as the line slants (across, the other way), by where its ends are,
+        // the same for all of them.
+        let chord = geometry.endHandle - geometry.startHandle, way: CGFloat = chord.x * chord.y >= 0 ? 1 : -1
+        func step(_ size: CGFloat, apart: CGFloat, along: CGFloat, _ way: CGFloat) -> CGFloat {
+            abs(along) < 0.05 ? .infinity : way * (size - apart * way * (along < 0 ? -1 : 1)) / abs(along)
+        }
+        let down = step(size.height, apart: apart.y, along: along.y, way), across = step(size.width, apart: apart.x, along: along.x, -way)
+        return ArrowLabelLayout.defaultPosition + CGFloat(bundle.slotOffset) * (abs(down) <= abs(across) ? down : across) / length
     }
 
     /// Where a connection parting from a row with others (`ConnectionBundle.parting`) leaves it: moved along the row's side by
@@ -180,7 +206,9 @@ extension ArrowDefinition {
         let length = geometry.bodyLength
         guard length > 0 else { return nil }
         var others: [ArrowGeometry] = []
-        for id in bundle.parted where id != shape.id {
+        // Those with the same two ends bow apart by their slots, their labels with them.
+        let slots = bundle.slots > 1 ? bundle.sharing : []
+        for id in bundle.parted where id != shape.id && !slots.contains(id) {
             guard let record = context.shape(id), let other = record.typed(as: Arrow.self) else { continue }
             let answer = context.layoutInput(ConnectionBundle.input, of: record)
             if answer?.lead != nil { continue }

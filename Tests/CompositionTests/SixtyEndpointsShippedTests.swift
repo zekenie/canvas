@@ -8,6 +8,7 @@ import Connections
 import Engineering
 import Find
 import Geometry
+import LanguageModels
 import LineRows
 import Mentions
 import Selection
@@ -505,6 +506,45 @@ extension EmptyBoardWindow {
         let bodies = try arrows.map { try require(editor.arrowGeometry(of: $0.id)?.levelBody) }
         let middles = bodies.map { $0.measured().point(atFraction: 0.5) }
         expect(middles[0].distance(to: middles[1]) >= 20, "bowed apart at their middles: \(middles)")
+    },
+    test("a call and its callback, the APIs side by side or stacked, whichever is drawn first: each head is clear of where the other leaves, their labels are clear of each other, and neither runs along the APIs' edge") {
+        let call = #"edge "A"."POST /pay" -> "B"."POST /charges" channel: calls"#, back = #"edge "B"."POST /charges" -> "A"."POST /pay" channel: calls"#
+        for place in [#"right of "A" (gap: 260)"#, #"below "A" (gap: 200)"#] {
+            for edges in [[call, back], [back, call]] {
+                let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+                editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+                let apis = [#"api "A" endpoints: "POST /pay\nPOST /paid""#, #"api "B" \#(place) endpoints: "POST /charges\nPOST /hook""#]
+                _ = try drawnInProcess((apis + edges).joined(separator: "\n"), on: editor)
+                let arrows = sixtyArrows(editor), lines = try arrows.map { try require(editor.arrowGeometry(of: $0.id)) }
+                expectEqual(lines.count, 2)
+                for (one, other) in [(lines[0], lines[1]), (lines[1], lines[0])] {
+                    expect(one.end.distance(to: other.start) >= 8, "\(place), \(edges[0] == call): a head at \(one.end), the other leaving at \(other.start)")
+                }
+                let labels = try arrows.map { try require(editor.shapeContext.geometry(of: $0.id)?.label) }
+                expect(!labels[0].insetBy(dx: 0.5, dy: 0.5).intersects(labels[1]), "\(place): \(labels)")
+                if place.hasPrefix("below") {
+                    let api = try require(sixtyAPIAny(editor, "A")), edge = try require(editor.shapeContext.frame(of: api.id)).maxX
+                    for line in lines { expect(line.middle.x >= edge + 12, "clear of the edge at \(edge): \(line.middle)") }
+                }
+            }
+        }
+    },
+    test("an endpoint's reads and writes of a table under its API have their labels one over the other, not one on the other") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            api "Orders" endpoints: "GET /orders\nPOST /orders/{id}/refunds"
+            table "refunds" below "Orders" (gap: 300) columns: "id uuid pk\namount int"
+            edge "Orders"."POST /orders/{id}/refunds" -> "refunds" channel: writes
+            edge "Orders"."POST /orders/{id}/refunds" -> "refunds" channel: reads
+            """#, on: editor)
+        let arrows = sixtyArrows(editor), labels = try arrows.map { try require(editor.shapeContext.geometry(of: $0.id)?.label) }
+        expectEqual(labels.count, 2)
+        expect(!labels[0].insetBy(dx: 0.5, dy: 0.5).intersects(labels[1]), "\(labels)")
+        for (arrow, label) in zip(arrows, labels) {
+            let line = try require(editor.arrowGeometry(of: arrow.id))
+            expect(line.distance(to: CGPoint(x: label.midX, y: label.midY)) < 2, "on its own line: \(label)")
+        }
     },
     test("one row's writes and reads to two tables, each fanned at its table, keep their pills apart rather than stacked at the row (UX walk 3 evolve-5)") {
         let w = try EmptyBoardWindow()

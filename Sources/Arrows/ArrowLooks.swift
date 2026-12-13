@@ -259,6 +259,7 @@ extension ArrowDefinition {
         let paired = whole && (bowed || [arrow.start, arrow.end].allSatisfy { $0.binding.map { !$0.isPrecise } ?? false })
         if !paired {
             spread.bend = CGFloat(bundle.slotOffset) * ArrowStyle.slotSpacing
+            spread.slotsReach = CGFloat(bundle.slots - 1) / 2 * ArrowStyle.slotSpacing
             spread.slotShift = CGFloat(bundle.slotOffset) * ArrowStyle.slotEndShift
         }
         if let fan = bundle.fan(at: .start) { (spread.startFan, spread.startFanCount, spread.startFanColumn, spread.startFanTurn) = (CGFloat(fan.spread), fan.count, fan.column, fan.turn) }

@@ -208,20 +208,23 @@ public struct ArrowGeometry: Sendable {
             if spread.endShift != 0 { e = Self.moved(e, by: spread.endShift, steps: spread.endSteps, keeping: spread.endKeep, part: endPart) }
             if s.normal != nil { stubs.start = max(stubs.start, spread.startStub) }
             if e.normal != nil { stubs.end = max(stubs.end, spread.endStub) }
-            // One that comes back to a landing on the side it leaves by turns out past that side, and so runs down no other's head.
-            if let out = s.normal, out == e.normal {
+            // One that comes back to a landing on the side it leaves by turns out past that side, and so runs down no other's head, and
+            // comes in level from where it turned: leaning in from there, one whose row is far from the next's cut across the lines it
+            // goes round.
+            if let out = s.normal, out == e.normal, !landed.isEmpty {
                 let ahead = out.dot(e.point - s.point)
                 if landed.contains(.end) { stubs.start = max(stubs.start, ahead + ArrowStyle.landingRoom + spread.startNest) }
                 if landed.contains(.start) { stubs.end = max(stubs.end, ArrowStyle.landingRoom + spread.endNest - ahead) }
+                stubs = (max(stubs.start, stubs.end + ahead), max(stubs.end, stubs.start - ahead))
             }
             let chord = e.point - s.point
             bendAxis = chord.length > 0 ? chord.normalized.perpendicular : CGPoint(x: 0, y: -1)
             // A slot's arrows leave and meet their ends a little apart along the side too, each the way its bow takes the line
             // near that end, so they nest rather than cross (an S: across the chord; a C: in toward the other end, or out).
             if spread.slotShift != 0 {
-                let (start, end) = (s.point, e.point)
-                if !landed.contains(.start) { s = Self.shifted(s, by: spread.slotShift, toward: end, bowing: bendAxis, part: startPart) }
-                if !landed.contains(.end) { e = Self.shifted(e, by: spread.slotShift, toward: start, bowing: bendAxis, part: endPart) }
+                let (start, end) = (s.point, e.point), comesBack = (s.normal ?? .zero).dot(e.normal ?? .zero) > 0.5
+                if !landed.contains(.start) { s = Self.shifted(s, by: spread.slotShift, toward: end, bowing: bendAxis, comesBack: comesBack, part: startPart) }
+                if !landed.contains(.end) { e = Self.shifted(e, by: spread.slotShift, toward: start, bowing: bendAxis, comesBack: comesBack, part: endPart) }
                 let chord = e.point - s.point
                 if chord.length > 0 { bendAxis = chord.normalized.perpendicular }
             }
@@ -322,28 +325,40 @@ public struct ArrowGeometry: Sendable {
                 }
             }
             let plain = Cubic(from, from + (turns.start ?? .zero) * reachStart, to + (turns.end ?? .zero) * reachEnd, to)
+            // Slots that come back to the side they leave by (a C) bow out from the first, which runs as one alone does: that is just
+            // clear of the shapes, so one bowed in from it ran along their edge, its pill on them. In a container, as far as there's room.
+            var bow = spread.bend
+            if spread.slotsReach > 0, let out = s.normal, let back = e.normal, out.dot(back) > 0.5 {
+                let room = Self.room(along: out, from: s.point, inside: container) ?? .infinity
+                let further = min(spread.slotsReach, max(0, room - out.dot(plain.point(at: 0.5) - s.point) - spread.slotsReach))
+                bow += bendAxis.dot(out) >= 0 ? further : -further
+            }
             // A slot's bow moves where the bend is measured from with it, so the bend handle's drag still puts the middle where
             // the pointer is.
-            bendOrigin = plain.point(at: 0.5) + bendAxis * spread.bend
+            bendOrigin = plain.point(at: 0.5) + bendAxis * bow
             // tldraw's bend: both controls move by 4/3 of it across the chord, so the middle moves exactly by it.
-            let shift = bendAxis * (bend * 4 / 3)
+            let shift = bendAxis * ((arrow.bend + bow) * 4 / 3)
             let cubic = Cubic(plain.start, plain.control1 + shift, plain.control2 + shift, plain.end)
-            // Only an end bound to a shape as a whole, short of an exact binding, stands a head's gap off it, along the curve.
+            // Only an end bound to a shape as a whole, short of an exact binding, stands a head's gap off it: along its stub, and what
+            // that doesn't hold along the curve.
             func gap(_ end: ArrowEnd, _ shape: BoundShape?) -> CGFloat {
                 guard let shape, !shape.isExact, end == .start ? arrow.startArrowhead : arrow.endArrowhead else { return 0 }
                 return ArrowGeometry.boundGap + strokeWidth / 2
             }
             let measure = cubic.measured()
-            let gaps = (gap(.start, startShape), gap(.end, endShape))
+            var gaps = (gap(.start, startShape), gap(.end, endShape))
+            let onStubs = (min(gaps.0, stubs.start), min(gaps.1, stubs.end))
+            gaps = (gaps.0 - onStubs.0, gaps.1 - onStubs.1)
             var (startT, endT): (CGFloat, CGFloat) = (0, 1)
             if gaps.0 + gaps.1 + ArrowGeometry.minLength < measure.length {
                 startT = measure.parameter(atLength: gaps.0)
                 endT = measure.parameter(atLength: measure.length - gaps.1)
             }
             path = .level(cubic, startT: startT, endT: endT)
-            // The line drawn: the stubs, and the curve between them less a head's gap (only at an end with no stub).
-            let line = CubicChain([stubs.start > 0 ? [CubicChain.line(from: s.point, to: from)] : [], [cubic.trimmed(from: startT, to: endT)],
-                                   stubs.end > 0 ? [CubicChain.line(from: to, to: e.point)] : []].flatMap { $0 })
+            // The line drawn: the stubs, and the curve between them, less a head's gap.
+            let line = CubicChain([stubs.start > onStubs.0 ? [CubicChain.line(from: s.point + (s.normal ?? .zero) * onStubs.0, to: from)] : [],
+                                   [cubic.trimmed(from: startT, to: endT)],
+                                   stubs.end > onStubs.1 ? [CubicChain.line(from: to, to: e.point + (e.normal ?? .zero) * onStubs.1)] : []].flatMap { $0 })
             levelLine = line
             start = line.start
             end = line.end
@@ -415,15 +430,16 @@ public struct ArrowGeometry: Sendable {
 
     /// An end moved `shift` along its side within its part's band where it has one, the way the arrow's bow (`bowing`, times
     /// the sign of `shift`) takes the line near that end: across the chord, for an end the bow moves sideways (an S), so two
-    /// slots' ends keep the order of their middles whichever way they run; else (a C, the chord along the side) toward the other
-    /// end for a bow back against the way out (the loop drawn in) and away for one out along it, so slots nest.
+    /// slots' ends keep the order of their middles whichever way they run; else, and wherever the line comes back to the side it
+    /// left by (a C, however its chord leans), toward the other end for a bow back against the way out (the loop drawn in) and away
+    /// for one out along it, so slots nest.
     private static func shifted(_ anchor: (point: CGPoint, normal: CGPoint?), by shift: CGFloat, toward other: CGPoint, bowing axis: CGPoint,
-                                part: CGRect?) -> (point: CGPoint, normal: CGPoint?) {
+                                comesBack: Bool, part: CGRect?) -> (point: CGPoint, normal: CGPoint?) {
         guard let normal = anchor.normal else { return anchor }
         let across = abs(normal.x) >= abs(normal.y) ? CGPoint(x: 0, y: 1) : CGPoint(x: 1, y: 0)
         let sideways = across.dot(axis), outward = axis.dot(normal)
         let sign: CGFloat
-        if abs(sideways) >= abs(outward) {
+        if !comesBack, abs(sideways) >= abs(outward) {
             sign = sideways >= 0 ? 1 : -1
         } else {
             let way = across.dot(other - anchor.point)
@@ -824,6 +840,8 @@ private struct BoundShape {
 /// at a place of its own on a shape's side (`startLanding`, `endLanding`), come in at a row of a shape it's bound to as a whole (`startEntry`, `endEntry`). Pure; nothing is stored.
 public struct ArrowSpread: Hashable, Sendable {
     public var bend: CGFloat = 0
+    /// How far the first and the last of its slots bow from the middle of them, either way (0 for one alone).
+    public var slotsReach: CGFloat = 0
     /// How far a slot's ends move along their sides, world units (0 for none).
     public var slotShift: CGFloat = 0
     public var startFan: CGFloat?

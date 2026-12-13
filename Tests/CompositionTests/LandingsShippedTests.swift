@@ -185,21 +185,26 @@ private let endpoints = #"endpoints: "GET /a\nPOST /b\nPUT /c\nDELETE /d""#
             for id in ids { expectEqual(editor.connectionBundle(of: id), opened.connectionBundle(of: id), "from \(start)") }
         }
     },
-    test("lines that come back to the side they leave by turn out past the far shape's, wherever its edge is, so none runs down the others' heads") {
-        let editor = try board(#"""
-            api "A" \#(endpoints)
-            table "T" below "A" (gap: 200) columns: "id uuid pk\na int\nb int\nc int\nd int"
-            edge "A"."GET /a" -> "T" channel: reads
-            edge "A"."POST /b" -> "T" channel: writes
-            edge "A"."PUT /c" -> "T" channel: writes
-            edge "A"."DELETE /d" -> "T" channel: reads
-            """#)
-        let table = try shape(editor, "T"), api = try require(try shape(editor, "A").box), box = try require(table.box)
-        for past in stride(from: CGFloat(-100), through: 140, by: 40) {
-            for (x, side) in [(api.maxX + past - box.width, "right"), (api.minX - past, "left")] {
-                for y in [api.maxY + 120, api.maxY + 500, api.minY - 400] {
-                    editor.transact("Move") { tx in tx.update(table.id, as: DatabaseTable.self) { $0.props.frame.origin = CGPoint(x: x, y: y) } }
-                    expectApart(try arrows(editor, into: "T"), "its \(side) edge \(past) past the API's, at \(y - api.minY)")
+    test("lines that come back to the side they leave by turn out past the far shape's, wherever its edge is, and come in level from there, so none runs down the others' heads or cuts across one whose row is far from its own") {
+        let rows = [["GET /a": ["reads"], "POST /b": ["writes"], "PUT /c": ["writes"], "DELETE /d": ["reads"]],
+                    ["GET /a": ["reads", "writes"], "DELETE /d": ["reads", "writes"]]]
+        for leaving in rows {
+            let edges = leaving.sorted { $0.key < $1.key }.flatMap { row, channels in channels.map { #"edge "A"."\#(row)" -> "T" channel: \#($0)"# } }
+            let editor = try board(([#"api "A" \#(endpoints)"#, #"table "T" below "A" (gap: 200) columns: "id uuid pk\na int\nb int\nc int\nd int""#] + edges).joined(separator: "\n"))
+            let table = try shape(editor, "T"), api = try require(try shape(editor, "A").box), box = try require(table.box)
+            for past in stride(from: CGFloat(-100), through: 140, by: 40) {
+                for (x, side) in [(api.maxX + past - box.width, "right"), (api.minX - past, "left")] {
+                    for y in [api.maxY + 120, api.maxY + 500, api.minY - 400] {
+                        editor.transact("Move") { tx in tx.update(table.id, as: DatabaseTable.self) { $0.props.frame.origin = CGPoint(x: x, y: y) } }
+                        let lines = try arrows(editor, into: "T")
+                        expectApart(lines, "from \(leaving.count) rows, its \(side) edge \(past) past the API's, at \(y - api.minY)")
+                        for line in lines {
+                            // Straight in at its place, a head's gap short of the side.
+                            let last = try require(line.levelBody?.flattened().suffix(2))
+                            expect(last.allSatisfy { abs($0.y - line.end.y) < 0.01 }, "level at its place: \(Array(last))")
+                            expect((10...14).contains(min(abs(x - line.end.x), abs(line.end.x - x - box.width))), "off the side: \(line.end.x) of \(x)")
+                        }
+                    }
                 }
             }
         }
