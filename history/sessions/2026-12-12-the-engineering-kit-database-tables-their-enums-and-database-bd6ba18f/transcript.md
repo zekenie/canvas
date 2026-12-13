@@ -1,6 +1,6 @@
 # The engineering kit: database tables, their enums and databases, and REST APIs
 
-Claude Code session `bd6ba18f-9939-41ae-a2b5-cd9040625aeb`, 2026-12-12 17:49 to 2026-12-13 16:23 UTC, on `claude/adoring-fermi-7d6de4`.
+Claude Code session `bd6ba18f-9939-41ae-a2b5-cd9040625aeb`, 2026-12-12 17:49 to 2026-12-13 16:34 UTC, on `claude/adoring-fermi-7d6de4`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -2488,6 +2488,9 @@ Want me to merge pull request 33 into PR 25's branch?
 [2026-12-13 16:21] USER:
 Yes
 
+[2026-12-13 16:21] COMPACTED:
+(the context was summarized here)
+
 [2026-12-13 16:22] ASSISTANT:
 The fixes are merged into PR 25. Its branch now has exactly the code I tested, so PR 25 builds again, and GitHub shows it can merge into main cleanly.
 
@@ -2506,3 +2509,84 @@ Updating the two stale sentences in the doc first, then writing the repository c
 
 [2026-12-13 16:23] DOC update:
 {"ref": {"object": "node", "id": "6a71eb5f-7650"}, "engine": "prose", "container": {"kind": "project", "id": "a13ef385-6d86-48dd-b5e7-4935a1905811"}, "payload": {"ops": [{"op": "replace", "target": {"kind": "find", "text": ", on top of PR 25. The other six"}, "with": {"from": {"kind": "inline", "content": ", now merged into PR 25. The other six"}, "as": "text"}}, {"op": "replace", "target": {"kind": "blocks", "ids": ["mne73pqbt8r.3585"]}, "ifHash": "0c49c432", "ifRev": 20, "with": {"from": {"kind": "inline", "content": "Build it from PR 25's branch, which has the fixes."}, "as": "markdown"}}]}}
+
+[2026-12-13 16:23] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/adoring-fermi-7d6de4; cat > /private/tmp/claude-501/s/684909737562/scratchpad/fix/doc-commit.txt <<'E'
+The first eval's write-up is in the repository, docs/evals/pr-25, with its pictures
+
+The owner wanted the eval doc checked in: it lived only on their private Claude page, and it says what the
+first four rooms found in the engineering kit, what was fixed, which six choices wait for them (issues 27 to
+32) and how the next run goes. It's the doc as it stands after pull request 33 was merged into pull request 25,
+with its pictures in place of the export's placeholders, "the owner" where the doc speaks to them as "you", and
+links to the ledger and the harness's README.
+
+It's in docs/ and not in the experiment's folder because every run copies that folder whole, and the pictures
+are 1.9 MB. The harness's README and the rooms topic file point to it.
+
+Session: history/sessions/2026-12-12-the-engineering-kit-database-tables-their-enums-and-database-bd6ba18f/
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+E
+git add docs/evals .claude/rules/rooms.md scripts/rooms/README.md history/sessions/2026-12-12-the-engineering-kit-database-tables-their-enums-and-database-bd6ba18f && git commit -q -F /private/tmp/claude-501/s/684909737562/scratchpad/fix/doc-commit.txt && git log --oneline -1 --stat | cat; git push 2>&1 | tail -1; gh pr view 34 --repo zekenie/canvas --json body -q .body > /private/tmp/claude-501/s/684909737562/scratchpad/fix/pr-rooms-now.md; python3 - <<'E'
+p='/private/tmp/claude-501/s/684909737562/scratchpad/fix/pr-rooms-now.md'; s=open(p).read()
+a="39 are fixed in #33, and six wait for your decision in #27, #28, #29, #30, #31 and #32."
+b="Hold it on #33's build, with two ideas"
+c="--app <#33's build>"
+d="- This session's record, in `history/sessions/`."
+for x in (a,b,c,d): assert s.count(x)==1, x
+s=s.replace(a,"39 are fixed in #33, now merged into #25, and six wait for your decision in #27, #28, #29, #30, #31 and #32. [The write-up](https://github.com/zekenie/canvas/blob/claude/adoring-fermi-7d6de4/docs/evals/pr-25/README.md) has the details and pictures.")
+s=s.replace(b,"Hold it on a build of #25's branch, with two ideas").replace(c,"--app <#25's build>")
+s=s.replace(d,"- The write-up of the first experiment, in `docs/evals/pr-25`.\n"+d)
+open(p,'w').write(s)
+E
+gh pr edit 34 --repo zekenie/canvas --body-file /private/tmp/claude-501/s/684909737562/scratchpad/fix/pr-rooms-now.md | cat; gh pr view 34 --repo zekenie/canvas --json state,mergeable,headRefOid,commits -q '[.state,.mergeable,.headRefOid[0:8],(.commits|length|tostring)+" commits"]|join(" ")'; gh api "repos/zekenie/canvas/contents/docs/evals/pr-25?ref=claude/adoring-fermi-7d6de4" -q '.[]|.name+" "+(.size|tostring)'
+
+[2026-12-13 16:24] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/adoring-fermi-7d6de4; git fetch -q origin main; echo "GitHub main $(git rev-parse --short origin/main), local main $(git rev-parse --short main)"; echo "local ahead by $(git rev-list --count origin/main..main), behind by $(git rev-list --count main..origin/main)"; echo "merge commits in main's last 40: $(git log -40 --merges --oneline origin/main | wc -l | tr -d ' ')"; git merge-tree --write-tree main HEAD >/dev/null 2>&1 && echo "PR 34 also merges cleanly with local main" || echo "PR 34 conflicts with local main"
+
+[2026-12-13 16:24] ASSISTANT:
+The eval doc is checked in, with its three pictures, at [docs/evals/pr-25/README.md](https://github.com/zekenie/canvas/blob/claude/adoring-fermi-7d6de4/docs/evals/pr-25/README.md). It's part of the eval harness PR, [zekenie/canvas#34](https://github.com/zekenie/canvas/pull/34), so it gets to main when that merges.
+
+- **Differences from the Claude doc:** it says "the owner" where the doc says "you", and it links to the full list of gaps and the harness's README.
+- **Updated in both:** they now say the fixes are merged into PR 25, and that the next run should be built from PR 25's branch.
+- **Two copies:** the checked-in one won't follow later edits to the Claude doc, so a change to one has to be made in the other.
+
+PR 34 merges cleanly, both with main on GitHub and with your local main. Your local main still has that one commit that isn't on GitHub, so after a merge on GitHub you'd need to pull before you can push it.
+
+Want me to merge pull request 34 into main on GitHub?
+
+[2026-12-13 16:29] USER:
+I want both of them in main
+
+[2026-12-13 16:29] ASSISTANT:
+Both are going in: PR 25 with its fixes, and the eval harness. I'm checking first that the two fit together with main, because main broke PR 25's build once already.
+
+[2026-12-13 16:29] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/adoring-fermi-7d6de4; git fetch -q origin; K=origin/claude/software-engineering-diagram-plugin-03825f; R=origin/claude/adoring-fermi-7d6de4; echo "main $(git rev-parse --short origin/main) | PR 25 $(git rev-parse --short $K) | PR 34 $(git rev-parse --short $R)"; git merge-base --is-ancestor origin/main $K && echo "PR 25 already contains all of main" || { echo "PR 25 is missing from main:"; git log --oneline $K..origin/main | cat; }; git merge-base --is-ancestor origin/main $R && echo "PR 34 already contains all of main" || { echo "PR 34 is missing from main:"; git log --oneline $R..origin/main | cat; }; T=$(git merge-tree --write-tree $K $R 2>&1); echo "both together: $(echo "$T" | head -3 | tr '\n' ' ')"; echo "what PR 34 adds outside scripts, docs and history:"; git diff --stat origin/main...$R -- . ':!scripts/rooms' ':!docs' ':!history' | cat; echo; echo "how main takes a pull request:"; git log --first-parent -12 --format='%h %p | %an | %s' origin/main | cut -c1-170; gh pr list --repo zekenie/canvas --state merged --limit 12 --json number,title,mergeCommit,baseRefName -q '.[]|[(.number|tostring),.baseRefName,.mergeCommit.oid[0:8],.title[0:90]]|join(" ")'
+
+[2026-12-13 16:30] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/adoring-fermi-7d6de4; K=origin/claude/software-engineering-diagram-plugin-03825f; R=origin/claude/adoring-fermi-7d6de4; T=$(git merge-tree --write-tree $K $R | head -1); echo "merged tree $T"; echo "code that differs from what the tests ran on (cfe348bd), outside the harness's own files:"; git diff --stat cfe348bd $T -- . ':!scripts/rooms' ':!docs/evals' ':!history/sessions/2026-12-12-the-engineering-kit-database-tables-their-enums-and-database-bd6ba18f' | cat; echo "tests that read the docs or the map:"; git grep -lE '\.claude/rules|CLAUDE\.md|mise\.toml|scripts/rooms' $K -- Tests build.sh test.sh scripts | head; echo "places that name the branch or the pull requests:"; grep -rnE "PR 25's branch|pull/3[34]|pull request 3[34]|#3[34]\b|merged into PR 25" docs/evals scripts/rooms .claude/rules/rooms.md mise.toml CLAUDE.md --include="*.md" --include="*.toml" --include="*.json" --include="*.py" | cut -c1-260
+
+[2026-12-13 16:34] ASSISTANT:
+Now landing. The harness goes first, so the record that PR 25's commit names is already on main when it arrives.
+
+[2026-12-13 16:34] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/adoring-fermi-7d6de4; F=/private/tmp/claude-501/s/684909737562/scratchpad/fix; R=history/sessions/2026-12-12-the-engineering-kit-database-tables-their-enums-and-database-bd6ba18f
+python3 .claude/skills/history/condense.py --self | tail -1; grep -rnoiE "zeke\.a\.nierenberg|[a-z0-9._-]+@gmail\.com|sk-ant-[a-z0-9-]+|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]+" $R | head -3
+git add .claude/rules/rooms.md docs/evals/pr-25/README.md $R && git commit -q -m "The eval's write-up says where the fixes are: on main, with PR 25
+
+Session: $R/
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && git push 2>&1 | tail -1
+gh pr view 34 --repo zekenie/canvas --json body -q .body > $F/pr34.md; python3 - <<'E'
+p='/private/tmp/claude-501/s/684909737562/scratchpad/fix/pr34.md'; s=open(p).read()
+for a,b in (("39 are fixed in #33, now merged into #25, and six","39 are fixed in #33, on main with #25, and six"),
+            ("blob/claude/adoring-fermi-7d6de4/docs/evals/pr-25/README.md","blob/main/docs/evals/pr-25/README.md"),
+            ("Hold it on a build of #25's branch, with two ideas","Hold it on a build of main, with two ideas"),
+            ("--app <#25's build>","--app <a worktree's build of main>")):
+    assert s.count(a)==1,a; s=s.replace(a,b)
+open(p,'w').write(s)
+E
+gh pr edit 34 --repo zekenie/canvas --body-file $F/pr34.md | cat
+H=$(git rev-parse HEAD); for i in 1 2 3 4 5 6 7 8 9 10; do M=$(gh pr view 34 --repo zekenie/canvas --json mergeable,headRefOid -q '.mergeable+" "+.headRefOid'); [ "$M" = "MERGEABLE $H" ] && break; perl -e 'select(undef,undef,undef,3)'; done; echo "$M"
+git fetch -q origin main; [ "$(git rev-parse origin/main)" = "$(git rev-parse 6ae5d4d8)" ] && echo "main hasn't moved" || { echo "MAIN MOVED"; git log --oneline 6ae5d4d8..origin/main | cat; }
+gh pr merge 34 --repo zekenie/canvas --squash --match-head-commit $H --subject "Rooms: an eval that gives nobody a task, where agents talk a product through, one draws it with canvas as it hears them, and judges list what got in the way; its first experiment is the engineering kit (#34)" --body-file $F/land-34.txt 2>&1 | tail -2
+gh pr view 34 --repo zekenie/canvas --json state,mergeCommit -q '.state+" "+.mergeCommit.oid'; git fetch -q origin main; git log --oneline -2 origin/main | cut -c1-120 | cat; [ "$(git rev-parse origin/main^{tree})" = "$(git rev-parse $H^{tree})" ] && echo "main's files are exactly the branch's"

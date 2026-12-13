@@ -4,7 +4,7 @@
 
 Two agents talk a product through. A third can only listen, and draws what they decide with PR 25's command line. Judges then read everything that happened and list where the tool got in the way.
 
-**Where it stands:** the first four rooms turned up 45 gaps, and 39 are fixed in [pull request 33](https://github.com/zekenie/canvas/pull/33), now merged into PR 25. The other six are the owner's to decide, each an issue listed below. The rooms themselves are in [pull request 34](https://github.com/zekenie/canvas/pull/34). The next run hasn't been held.
+**Where it stands:** the first four rooms turned up 45 gaps, and 39 are fixed in [pull request 33](https://github.com/zekenie/canvas/pull/33), on main with PR 25. The other six are the owner's to decide, each an issue listed below. The rooms themselves are in [pull request 34](https://github.com/zekenie/canvas/pull/34). The next run hasn't been held.
 
 ## How a round works
 
@@ -71,7 +71,7 @@ Four rooms, each talking for twelve exchanges, on the fixed build: about 45 minu
 | A market for small fishing boats, in full | Sonnet | One API calling another, and tracing what wrote a refund |
 | Slack for schools, in full | Haiku | Two databases, and what goes when a student is deleted |
 
-Build it from PR 25's branch, which has the fixes.
+Build it from main, which has PR 25 and the fixes.
 
 ## What it can't see
 
