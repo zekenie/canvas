@@ -49,13 +49,16 @@ extension ArrowDefinition {
         }
         // Those that come in beside it turn where it does, past the farthest of their pills, which is of a row with several.
         if line == nil, let bundle, !bundle.abreast.isEmpty {
+            let nest = CGFloat(bundle.nest) * ArrowStyle.rowLoopStep
             let stub = bundle.abreast.compactMap { id -> CGFloat? in
                 if id == shape.id { return stack?.stub }
                 guard let record = context.shape(id), let answer = context.layoutInput(ConnectionBundle.input, of: record),
                       (answer.parting?.count ?? 0) > 1 || answer.sharing.count > 1, let other = record.typed(as: Arrow.self) else { return nil }
                 return Self.partingStack(of: other, bundle: answer, in: context)?.stub
-            }.reduce(0, max) + CGFloat(bundle.nest) * ArrowStyle.rowLoopStep
-            if bundle.landings[.end] != nil { spread?.startStub = stub } else { spread?.endStub = stub }
+            }.reduce(0, max) + nest
+            var landed = spread ?? ArrowSpread()
+            if bundle.landings[.end] != nil { (landed.startStub, landed.startNest) = (stub, nest) } else { (landed.endStub, landed.endNest) = (stub, nest) }
+            spread = landed
         }
         // A loop between two rows of one shape: both its stubs run out past what it goes round and its own pill, and its end comes
         // in among the unmarked ends at its row, with no pill there to keep clear of.

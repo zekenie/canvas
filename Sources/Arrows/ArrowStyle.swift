@@ -70,6 +70,8 @@ enum ArrowStyle {
     /// loop with no words still bows 32 out), and each loop stands `rowLoopStep` out past the one it goes round.
     nonisolated static let rowLoopLeg: CGFloat = 14
     nonisolated static let rowLoopStep: CGFloat = 12
+    /// How far past a shape's side a line that comes back to a landing on it turns.
+    nonisolated static let landingRoom: CGFloat = 60
     /// A pill of a parted connection laid along its line moves out along it, at least this much at a time and in at most
     /// `partingLabelSteps` (its cost is a bounded number of tests, however long the line), until it is clear of the lines of the
     /// connections parting beside it in their row's order (`partingNeighbors` either way: those further off are kept from it by those

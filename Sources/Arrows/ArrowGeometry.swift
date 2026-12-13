@@ -208,6 +208,12 @@ public struct ArrowGeometry: Sendable {
             if spread.endShift != 0 { e = Self.moved(e, by: spread.endShift, steps: spread.endSteps, keeping: spread.endKeep, part: endPart) }
             if s.normal != nil { stubs.start = max(stubs.start, spread.startStub) }
             if e.normal != nil { stubs.end = max(stubs.end, spread.endStub) }
+            // One that comes back to a landing on the side it leaves by turns out past that side, and so runs down no other's head.
+            if let out = s.normal, out == e.normal {
+                let ahead = out.dot(e.point - s.point)
+                if landed.contains(.end) { stubs.start = max(stubs.start, ahead + ArrowStyle.landingRoom + spread.startNest) }
+                if landed.contains(.start) { stubs.end = max(stubs.end, ArrowStyle.landingRoom + spread.endNest - ahead) }
+            }
             let chord = e.point - s.point
             bendAxis = chord.length > 0 ? chord.normalized.perpendicular : CGPoint(x: 0, y: -1)
             // A slot's arrows leave and meet their ends a little apart along the side too, each the way its bow takes the line
@@ -846,6 +852,9 @@ public struct ArrowSpread: Hashable, Sendable {
     public var endKeep: CGFloat = 0
     public var startStub: CGFloat = 0
     public var endStub: CGFloat = 0
+    /// How much of that is for those it goes round (`ConnectionBundle.nest`).
+    public var startNest: CGFloat = 0
+    public var endNest: CGFloat = 0
     /// Its place among the connections between its two shapes (Connections' `ConnectionBundle.run`), what a narrow gap turns it at.
     public var run: ConnectionBundle.Fan?
     /// How far out from each end's shape the marks of those connections reach at that shape's side (the farthest, a nudge included):
