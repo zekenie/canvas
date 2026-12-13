@@ -80,6 +80,10 @@ extension KitBench {
         expectEqual(APIGroups.place("/orders/{id}/refunds", in: rows).index, 4, "the end of /orders's group")
         expectEqual(APIGroups.place("/ordersX", in: rows).index, 1, "by whole segments: none, so at the top, after the endpoints under no header")
         expectEqual(APIGroups.place("/orders", in: rows).path, "/")
+        let get = { (path: String) in (method: "GET", path: path) }
+        expectEqual(APIGroups.place("/orders/new", in: rows, after: get("/orders/{id}"), before: [get("/orders")]).index, 3, "after the one written before it")
+        expectEqual(APIGroups.place("/orders/new", in: rows, before: [get("/orders/{id}")]).index, 2, "written first: before the first held one it writes after it")
+        expectEqual(APIGroups.place("/orders/new", in: rows, before: [get("/customers/{id}/orders")]).index, 4, "none of them in its group: the end")
         expectEqual(APIGroups.members(of: 1, in: rows), 2)
         expect(APIGroups.isMember(2, in: rows) && !APIGroups.isMember(0, in: rows))
     },

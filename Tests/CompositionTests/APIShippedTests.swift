@@ -502,8 +502,8 @@ private let models = #"""
         _ = try drawnInProcess(#"api "orders API" endpoints: "GET /orders/{id} → 200 Order\nDELETE /orders/{id}""#, on: editor)
         let changed = try require(apis(editor).first)
         expectEqual(changed.props.endpoints.map(EndpointGrammar.print),
-                    ["GET /health", "/orders", "GET /{id} → 200 Order", "POST /{id}/refunds (NewRefund) → 201 Refund", "DELETE /{id}"])
-        expectEqual(Array(changed.props.endpoints.map(\.id).prefix(4)), ids, "what it had keeps its ids")
+                    ["GET /health", "/orders", "GET /{id} → 200 Order", "DELETE /{id}", "POST /{id}/refunds (NewRefund) → 201 Refund"], "a new one after the one written before it")
+        expectEqual(changed.props.endpoints.map(\.id).enumerated().filter { $0.offset != 3 }.map(\.element), ids, "what it had keeps its ids")
         _ = try drawnInProcess(#"api "orders API" endpoints: [{"header": "/customers"}, {"method": "get", "path": "/customers/{id}", "name": "getCustomer", "body": "Order"}]"#, on: editor)
         let json = try require(apis(editor).first)
         expectEqual(json.props.endpoints.suffix(2).map(EndpointGrammar.print), ["/customers", "GET /{id} (Order)"])

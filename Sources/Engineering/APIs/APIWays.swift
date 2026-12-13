@@ -172,6 +172,10 @@ enum APIWords {
     static func mergedEndpoints(_ written: JSONValue, onto held: JSONValue?) -> JSONValue {
         guard case .array(let items) = written else { return written }
         var rows = held.flatMap { try? $0.decode([APIRow].self) } ?? []
+        let listed: [(method: String, path: String)] = items.compactMap { item in
+            item.objectValue.flatMap { given in given["header"] == nil ? (given["method"]?.stringValue ?? "", given["path"]?.stringValue ?? "") : nil }
+        }
+        var previous: (method: String, path: String)?
         for case .object(let given) in items {
             if let prefix = given["header"]?.stringValue {
                 guard !rows.contains(where: { $0.header?.prefix == prefix }) else { continue }
@@ -181,6 +185,8 @@ enum APIWords {
                 continue
             }
             let method = given["method"]?.stringValue ?? "", path = given["path"]?.stringValue ?? ""
+            let later = Array(listed.drop { $0 != (method, path) }.dropFirst())
+            defer { previous = (method, path) }
             if let at = APIGroups.index(of: method, path, in: rows), let old = rows[at].endpoint {
                 var members = (try? JSONValue(encoding: old).objectValue) ?? [:]
                 for (key, member) in given where !["id", "path", "responses", wholeResponses].contains(key) { members[key] = member == .null ? nil : member }
@@ -196,7 +202,7 @@ enum APIWords {
             var members = given
             for (key, member) in given where member == .null { members[key] = nil }
             guard var endpoint = try? JSONValue.object(members).decode(Endpoint.self) else { continue }
-            let (index, relative) = APIGroups.place(path, in: rows)
+            let (index, relative) = APIGroups.place(path, in: rows, after: previous, before: later)
             endpoint.path = relative
             if rows.contains(where: { $0.id == endpoint.id }) { endpoint.id = PartID() }
             rows.insert(.endpoint(endpoint), at: index)
