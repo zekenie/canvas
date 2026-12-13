@@ -531,7 +531,9 @@ extension Drawing {
             // differ, where an attribute does).
             func differs(_ key: String) -> Bool { Set(matches.map { $0.connection.record.propertiesJSON?[key] }).count > 1 }
             let apart = edging.tellsApart.keys.sorted().filter(differs)
-            let keys = ((identityKeys(vocabulary) ?? []).filter { apart.isEmpty || differs($0) } + apart).map { "\($0):" }
+            // Not one the statement writes: its value (`channel: none`) tells none of them apart.
+            let wrote = Set(edge.edge.attributes.map(\.key))
+            let keys = ((identityKeys(vocabulary) ?? []).filter { apart.isEmpty || differs($0) } + apart).filter { !wrote.contains($0) }.map { "\($0):" }
             let hint: String
             if edge.identity != nil || edge.apart != nil {
                 hint = "write delete edge \(told) above this line to replace them"

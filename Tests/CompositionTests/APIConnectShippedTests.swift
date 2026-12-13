@@ -678,6 +678,8 @@ private let stripeAPI = #"""
         let bare = try refusedInProcess("edge \(row) -> \"flags\"", on: editor)
         expectEqual(bare.reason, "ambiguous_edge")
         expect(bare.hint?.contains("channel:") == true, "\(bare.hint ?? "")")
+        expectEqual(try refusedInProcess("edge \(row) -> \"flags\" channel: none", on: editor).hint, "write delete edge \(row) -> \"flags\" above this line to replace them",
+                    "what it writes already isn't asked of it")
         _ = try drawnInProcess("delete edge \(row) -> \"flags\" channel: reads", on: editor)
         expectEqual(arrows(editor).compactMap { $0[ChannelProperty.self]?.rawValue }, ["writes"])
         // Far, through a reference: reads then writes in two runs, and in one, are two arrows into one reference.
