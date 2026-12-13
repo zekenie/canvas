@@ -2,6 +2,7 @@
 import CanvasTesting
 import CoreGraphics
 import Draw
+import DrawScript
 import TestKit
 
 // Where `Surroundings.landing(of:joinedFrom:of:)` lands a pill an arrow from a row reaches (connect 24, wave 8): below the shape,
@@ -161,5 +162,62 @@ private let row = CGRect(x: 0, y: 100, width: 400, height: 24)
         let h = try harness(box(a, near), box(below, CGRect(x: -800, y: 260, width: 2000, height: 1000)),
                             box(right, CGRect(x: 480, y: 60, width: 100, height: 100)), box(left, CGRect(x: -180, y: 60, width: 100, height: 100)))
         expect(Surroundings(on: .root, moving: pill, in: h.editor)?.landing(of: pill, joinedFrom: row, of: a) == nil)
+    },
+])
+
+/// A pill of a column, whose arrow leaves row `index` of `near`, 24 tall each from 40 down.
+private func joined(_ index: Int, label: CGSize? = nil) -> ColumnPill {
+    ColumnPill(size: CGSize(width: 100, height: 40), arrows: [.init(from: rows(index), label: label)])
+}
+private func rows(_ index: Int) -> CGRect { CGRect(x: 0, y: 40 + 24 * CGFloat(index), width: 400, height: 24) }
+
+@MainActor let pillColumnTests = Suite("Pills of one shape landed as a column", [
+    test("in the rows' order whatever order they are asked for in, a reach out, about the rows' middle") {
+        let a = ShapeID()
+        let h = try harness(box(a, near))
+        let found = try require(Surroundings(on: .root, moving: pill, in: h.editor)?.landing(ofColumn: [joined(2), joined(0), joined(1)], beside: a, bounds: near))
+        expectEqual(found.rects.map(\.midY), [rows(1).midY + 56, rows(1).midY - 56, rows(1).midY], "a step apart")
+        expectEqual(Set(found.rects.map(\.minX)), [400 + reach])
+    },
+    test("each stands level with its own row where there is room for all to") {
+        let a = ShapeID()
+        let h = try harness(box(a, CGRect(x: 0, y: 0, width: 400, height: 400)))
+        let found = try require(Surroundings(on: .root, moving: pill, in: h.editor)?.landing(ofColumn: [joined(0), joined(6)], beside: a, bounds: CGRect(x: 0, y: 0, width: 400, height: 400)))
+        expectEqual(found.rects.map(\.midY), [rows(0).midY, rows(6).midY])
+    },
+    test("joins the ones standing: those stay where they are, and a new one takes the free place its row puts it in, above, between or below") {
+        let a = ShapeID(), first = ShapeID(), last = ShapeID()
+        let standing = [(first, rows(0).midY - 80, 0), (last, rows(3).midY + 40, 3)].map { id, middle, row in
+            (id, CGRect(x: 400 + reach, y: middle - 20, width: 100, height: 40), row)
+        }
+        let h = try harness(box(a, near), box(first, standing[0].1), box(last, standing[1].1))
+        let surroundings = try require(Surroundings(on: .root, moving: pill, in: h.editor))
+        let found = try require(surroundings.landing(ofColumn: [joined(1), joined(4)], beside: a, bounds: near, standing: standing.map { ($0.1, joined($0.2)) }))
+        expectEqual(found.rects.map(\.minX), [400 + reach, 400 + reach], "in the column there")
+        expect(found.rects[0].minY >= standing[0].1.maxY + 16 && found.rects[0].maxY <= standing[1].1.minY - 16, "between them: \(found.rects)")
+        expect(found.rects[1].minY >= standing[1].1.maxY + 16, "below the last: \(found.rects)")
+    },
+    test("on the side asked for first, else on the other; in the frame where it fits, else wholly outside; nowhere, nil") {
+        let a = ShapeID(), wall = ShapeID(), k = ShapeID()
+        let h = try harness(box(a, near), box(wall, CGRect(x: 450, y: -2000, width: 2000, height: 4000)))
+        let surroundings = try require(Surroundings(on: .root, moving: pill, in: h.editor))
+        expectEqual(surroundings.landing(ofColumn: [joined(0)], beside: a, bounds: near)?.rects.first?.maxX, -reach, "right of it is taken")
+        expect(surroundings.landing(ofColumn: [joined(0)], beside: a, bounds: near, sides: [.right]) == nil)
+        for (frame, inside) in [(CGRect(x: -40, y: -40, width: 900, height: 500), true), (CGRect(x: -40, y: -40, width: 500, height: 500), false)] {
+            let h = try harness(corral(k, frame), box(a, near, in: k))
+            let found = try require(Surroundings(on: .root, moving: pill, in: h.editor)?.landing(ofColumn: [joined(0), joined(1)], beside: a, bounds: near, frame: frame))
+            expectEqual(found.isInside, inside)
+            expect(found.rects.allSatisfy { inside ? frame.contains($0) : !frame.intersects($0) }, "\(found.rects) \(frame)")
+            expectEqual(found.above, Array(repeating: inside ? [k] : [], count: 2))
+        }
+    },
+    test("as far out as its widest label needs its words on one line, and apart enough for the labels halfway along to read apart") {
+        let a = ShapeID()
+        let h = try harness(box(a, near))
+        let label = CGSize(width: 150, height: 60)
+        let found = try require(Surroundings(on: .root, moving: pill, in: h.editor)?.landing(ofColumn: [joined(0, label: label), joined(1, label: label)], beside: a, bounds: near))
+        expect(found.rects[0].minX - near.maxX >= 150 + 2 * PlacingStyle.leastLabelRoom, "\(found.rects)")
+        let middles = zip([0, 1], found.rects).map { (rows($0).midY + $1.midY) / 2 }
+        expect(middles[1] - middles[0] >= 60, "the labels: \(middles)")
     },
 ])

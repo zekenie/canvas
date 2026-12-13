@@ -65,6 +65,13 @@ public struct ShapeEntry: Hashable, Sendable {
         [ShapeEntry(point: CGPoint(x: rect.minX, y: rect.midY), normal: CGPoint(x: -1, y: 0)),
          ShapeEntry(point: CGPoint(x: rect.maxX, y: rect.midY), normal: CGPoint(x: 1, y: 0))]
     }
+
+    /// A shape's four sides, each at its middle: for a small one that stands at the end of a line (a pill), met at its left or right
+    /// wherever the line comes far enough from beside it, else above or below.
+    public static func around(_ rect: CGRect) -> [ShapeEntry] {
+        sides(of: rect) + [ShapeEntry(point: CGPoint(x: rect.midX, y: rect.minY), normal: CGPoint(x: 0, y: -1)),
+                           ShapeEntry(point: CGPoint(x: rect.midX, y: rect.maxY), normal: CGPoint(x: 0, y: 1))]
+    }
 }
 
 /// Read-only lookups for definitions, overlays and plugins.

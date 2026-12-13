@@ -540,7 +540,7 @@ extension Drawing {
     /// The innermost container of an end that stays on the board, a shape of the board or of the run: the
     /// frame it is in (a shape the script draws `in` one, else where a shape restated sits), nil for the
     /// board outside frames. Where a shape the script places lands by its placements isn't known here.
-    private func containerOfEnd(_ id: ShapeID, item: Int?) -> ShapeID? {
+    func containerOfEnd(_ id: ShapeID, item: Int?) -> ShapeID? {
         let kinds = registry.containingKinds
         guard !kinds.isEmpty else { return nil }
         if let item {
@@ -729,23 +729,6 @@ extension Drawing {
         let moves = item.map { items[$0].moves } ?? false
         let spot = route.spot(beside: near, edgeIs: place, side: side, in: self.target, excluding: deleted,
                               staying: { !moves && !self.movesWithRun($0) }, index: standInIndex(route))
-        // Joined to a row of a shape that stays, by an edge that names no side, in a run that places no box of its own (only pills
-        // landed so): where its line from the row is clean, as an editor's pick lands one (`Surroundings.landing(of:joinedFrom:of:)`),
-        // so a calls arrow meets the pill's side, level with its row (E4 panel 4), never its bottom from below. Else as below.
-        if item == nil, !moves, !movesWithRun(near), side == nil, let nearRow, !items.contains(where: { $0.moves && $0.exact == nil }),
-           let line = self.target.shapes.geometry(of: near)?.parts.frame(nearRow)?.rect,
-           let surroundings = Surroundings(on: self.target.board, moving: size, in: editor),
-           let clean = surroundings.landing(of: size, joinedFrom: line, of: near,
-                                            avoiding: items.compactMap { item in item.exact.map { CGRect(origin: $0, size: item.room) } }, level: level) {
-            var standIn = ShapeItem(statement: statement, shape: ShapeStatement(word: kind.rawValue, clauses: []), kind: kind, title: nil,
-                                    existing: nil, record: record, size: size, room: size)
-            standIn.standsFor = said
-            standIn.implied = true
-            standIn.exact = clean.rect.origin
-            standIn.landedFrom = (near, nearRow, level)
-            items.append(standIn)
-            return (record.id, nil)
-        }
         let end = spot.after.flatMap { self.target.document[$0] }
         let clauses = spot.clauses(near: nearTitle, after: end.map { named($0) })
         let targets: [[ShapeItem.Found]] = end.map { end in clauses.map { _ in [.shape(end)] } } ?? [[found]]
@@ -754,8 +737,8 @@ extension Drawing {
         standIn.targets = targets
         standIn.standsFor = said
         standIn.implied = true
-        // From a row, naming no side: landed again where its line is clean once the run's shapes are placed (`place()`).
-        if side == nil, let nearRow { standIn.landedFrom = (item.map { items[$0].record.id } ?? near, nearRow, level) }
+        // Naming no side: with the others beside the shape, once the run's shapes are placed (`landPills()`).
+        if side == nil { standIn.joined = ShapeItem.Joined(near: item.map { items[$0].record.id } ?? near, row: nearRow, level: level, far: target.id, isStart: place == .from) }
         items.append(standIn)
         return (record.id, nil)
     }

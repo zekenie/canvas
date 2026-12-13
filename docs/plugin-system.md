@@ -7613,7 +7613,8 @@ binding to a shape that lists no rows (a reference pill for the table, a key to 
 ignored by the geometry, the pill met whole, and kept for Topology. Such an arrow
 is a level curve, a cubic (Geometry's `Cubic`) leaving each end along the way out of its side, half the way
 ahead or a C behind, and entering a shape bound as a whole square to the side it meets, or at the entry its
-kind gives (`ShapeGeometry.entries`: a table's first row); its bend moves its middle exactly by itself. An
+kind gives (`ShapeGeometry.entries`: a table's first row; a reference pill's four sides,
+`ShapeEntry.around`, its left or right wherever the line comes from far enough beside it); its bend moves its middle exactly by itself. An
 arrow with no row end is drawn as it always was. How a connection looks, its ends' marks (`EndMark`: a
 crow's foot, bars, a bar and a circle) and its width, is asked of `ConnectionLooks` when the geometry is
 worked out and kept in it (`ArrowDetail`), so a frame draws what is kept; a marked end ignores its stored
@@ -13306,7 +13307,13 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   run into stand-ins.
 - **The stand-in is a shape of the run.** `registry.standIns.make` makes the record (the kind's
   tool's shape, standing for the end, called as the end's title folds), and `routeEdge` adds it to
-  the run as a `ShapeItem` (`standsFor` set), placed as any new shape is: right of the start where
+  the run as a `ShapeItem` (`standsFor` set). Beside a shape whose rows the edges leave, those whose
+  edges say nothing of where are landed together once the run's shapes are placed (`landPills`,
+  `DrawPills.swift`), as a column in the rows' order (`Surroundings.landing(ofColumn:beside:)`), on the
+  side of what they stand for, among the ones an earlier run left there, in the frame the shape is in
+  where they fit, else wholly outside it, which is said; one alone, and a key's, where its line from
+  the row is clean (`landing(of:joinedFrom:of:)`). Another is placed as any new shape is, and landed so
+  only where an arrow or a label has no room there: right of the start where
   that's the end that stays, left of the end where that is, or on the side `from:` or `to:` names for
   the end that stays, at the normal gap, kept clear of what's there, and settled into the containers
   it lands on. It has no placement of the script's, so where it clashes with another free box that

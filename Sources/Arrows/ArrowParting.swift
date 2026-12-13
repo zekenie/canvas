@@ -60,12 +60,13 @@ extension ArrowDefinition {
             : ArrowDetail(line: line, look: look, width: look?.lineWidth ?? ArrowStyle.strokeWidth, spread: spread, bundle: bundle)
         let geometry = arrowGeometry(shape.props, detail: detail, in: context)
         // Its stub as drawn: a database's edge or a narrow gap may have cut it short of where its pill was stacked, which then stands
-        // as far out as the stub goes rather than on the turn (review U12-C6).
+        // as far out as the stub goes rather than on the turn (review U12-C6): the room past the pill goes first, all but a mark's
+        // clearance, then the pill moves in, so two stacked at a row near a reference's pill don't lie on each other.
         var stacked = stack
         if let stack, let along = stack.along {
             let drawn = stack.end == .start ? geometry.stubLengths.start : geometry.stubLengths.end
             if drawn > 0, drawn < stack.stub {
-                stacked = PartingStack(end: stack.end, shift: stack.shift, steps: stack.steps, along: max(0, along - (stack.stub - drawn)), stub: drawn, keep: stack.keep)
+                stacked = PartingStack(end: stack.end, shift: stack.shift, steps: stack.steps, along: max(0, along - max(0, stack.stub - drawn - (ArrowStyle.labelClearance - ArrowStyle.levelMarkClearance))), stub: drawn, keep: stack.keep)
             }
         }
         return (geometry, detail, line, stacked)
