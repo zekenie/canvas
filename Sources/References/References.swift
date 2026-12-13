@@ -286,7 +286,13 @@ public struct ReferencesPlugin: ListedPlugin {
                                seats: { props, seat, context in
                                    guard let target = props.target, let place = ReferenceState.place(of: target, at: seat, in: context) else { return }
                                    ReferenceEdits.fit(&props, place: place)
-                               }) { shape, _ in
+                               },
+                               card: StandInCard(look: "look", also: ["scale"], shown: { $0.look == .pill ? nil : $0.look.rawValue }, show: { props, size, afresh in
+                                   guard let target = props.target, target.row == nil else { return nil }
+                                   props.look = .mirror
+                                   if afresh { props.scale = MirrorPlan.firstScale(for: size) }
+                                   return MirrorPlan(pill: props.frame, original: size, scale: props.scale).frame
+                               }, hide: { $0.look = .pill })) { shape, _ in
                 if let target = shape.props.target {
                     if let row = target.row { return .row(target.id, row) }
                     return .shapes([target.id])

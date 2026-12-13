@@ -71,4 +71,54 @@ private func edge(_ row: String, _ table: String = "flags", _ rest: String = "vi
         _ = try drawnInProcess(edge("DELETE /a", "flags", "via: reference share: true"), on: editor)
         expectEqual(references(editor).map(\.arrows), [2, 1])
     },
+    test("look: mirror draws what the reference stands for, in the size it takes on the board, and look: pill its name again; a run again changes nothing") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(api, on: editor)
+        let script = edge("GET /a", "flags", "look: mirror") + "\n" + edge("POST /a", "flags")
+        let rows = try drawnInProcess(script, on: editor)["changes"]?.arrayValue ?? []
+        expectEqual(rows.compactMap { $0["did"]?.stringValue }, ["created", "connected", "connected"], "through one, with no via:")
+        expectEqual(rows.first?["look"], "mirror")
+        let card = try require(references(editor).first), flags = try require(editor.document.shapes.first { $0.kind == DatabaseTable.kind })
+        expectEqual(card.props.look, .mirror)
+        let size = try require(editor.shapeContext.frame(of: flags.id)?.size)
+        expectEqual(card.frame, MirrorPlan(pill: card.props.frame, original: size, scale: 1).frame)
+        expectEqual(rows.first?["at"]?.arrayValue?.last, [.number(card.frame.width), .number(card.frame.height)], "the whole card")
+        let before = editor.file
+        _ = try drawnInProcess(script, on: editor)
+        expectEqual(editor.file, before)
+        _ = try drawnInProcess(edge("GET /a", "flags", "scale: 0.5"), on: editor)
+        expectEqual(references(editor).map(\.props.scale), [0.5])
+        let pill = try drawnInProcess(edge("POST /a", "flags", "look: pill"), on: editor)["changes"]?.arrayValue?.first
+        expectEqual(pill?["did"], "updated")
+        expectEqual(pill?["look"], nil)
+        expectEqual(references(editor).map(\.frame), references(editor).map(\.props.frame))
+        editor.undo()
+        editor.undo()
+        expectEqual(editor.file, before, "a step each")
+    },
+    test("a reference whose edge makes a card of it keeps its place where the card has room there, and lands again beside its shape where it hasn't") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(api + "\n" + edge("GET /a") + "\n" + edge("PATCH /a", "students"), on: editor)
+        let was = references(editor)
+        let first = try drawnInProcess(edge("PATCH /a", "students", "look: mirror"), on: editor)["changes"]?.arrayValue?.first
+        expectEqual(first?["did"], "updated")
+        expectEqual(first?["also"], ["moved"], "in its place it would be over the API")
+        let card = references(editor)[1].frame
+        expectEqual(card.maxX, was[1].frame.maxX, "in the column")
+        expect(card.minY >= was[0].frame.maxY, "\(card)")
+        // Dragged to where there is room under it, it stays there.
+        editor.transact { $0.translate([was[0].id], by: CGPoint(x: -100, y: -300)) }
+        let there = references(editor)[0].props.frame
+        let second = try drawnInProcess(edge("GET /a", "flags", "look: mirror"), on: editor)["changes"]?.arrayValue?.first
+        expectEqual(second?["did"], "updated")
+        expectEqual(second?["also"], nil)
+        expectEqual(references(editor)[0].props.frame, there)
+    },
+    test("look: is refused on an edge drawn straight, and of a kind it isn't") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(api + "\n" + edge("GET /a", "flags", "via: none"), on: editor)
+        for rest in ["via: none look: mirror", "look: banana", "look: mirror"] {
+            expectEqual(try refusedInProcess(edge("GET /a", "flags", rest), on: editor).reason, "invalid_value", rest)
+        }
+    },
 ])

@@ -266,6 +266,7 @@ extension Drawing {
             let at = now.box.map { CGRect(origin: CGPoint(x: $0.minX + item.roomOffset.x, y: $0.minY + item.roomOffset.y), size: item.room) }
             var row = DrawChange(line: item.statement.line, did: .created, kind: item.kind.rawValue,
                                  title: naming?.name(now, registry), id: now.id.description, at: at)
+            if item.standsFor != nil { row.look = standIns?.card(now) }
             if let existing = item.existing {
                 // As it was before making room pushed it: a shape only the push moved is the script's unchanged (`moved` lists it).
                 var unpushed = now

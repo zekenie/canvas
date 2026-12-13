@@ -202,7 +202,9 @@ extension Drawing {
         try refuseCarriedTargets()
         let met = bringStandIns(loose, among: standing, givingWay: givingWay)
         guard met.isEmpty else { return met }
-        landPills(clearing: try routeUnconnectable())
+        let crossed = try routeUnconnectable()
+        showStandingCards()
+        landPills(clearing: crossed)
         /// What a box was pushed past, as a row names it and as a message does.
         func pushed(_ ref: LayoutProblem.Ref) -> (plain: String, quoted: String) {
             switch ref {

@@ -99,7 +99,7 @@ extension Drawing {
     }
 
     /// The containers wholly round `rect`, of what the run leaves on the board where it is, back to front: nil where something is on it.
-    private func holders(of rect: CGRect, without loose: Set<ShapeID>) -> [ShapeID]? {
+    func holders(of rect: CGRect, without loose: Set<ShapeID>) -> [ShapeID]? {
         let gone = deleted.union(loose).union(carriedShapes().keys).union(items.compactMap { $0.free == nil ? nil : $0.existing?.id })
         guard let surroundings = Surroundings(on: target.board, moving: rect.size, carrying: Array(gone), in: editor) else { return nil }
         let there = surroundings.grid.obstacles(in: rect).filter { $0.rect.intersects(rect) }, shapes = surroundings.reading.document.shapes
@@ -108,7 +108,7 @@ extension Drawing {
     }
 
     /// Makes a stand-in of the board one of the run's shapes, at `spot`, or left to `landPills` where that is nil.
-    private mutating func put(_ pill: StandingStandIn, at spot: (rect: CGRect, above: [ShapeID])?, _ statement: Statement) {
+    mutating func put(_ pill: StandingStandIn, at spot: (rect: CGRect, above: [ShapeID])?, _ statement: Statement) {
         guard let box = pill.record.box, let room = target.shapes.frame(of: pill.record.id),
               let stood = StandInRoute.read(pill.record.id, in: target.document, registry.standIns)?.shape else { return }
         var item = ShapeItem(statement: statement, shape: ShapeStatement(word: pill.record.kind.rawValue), kind: pill.record.kind, title: nil, existing: pill.record,

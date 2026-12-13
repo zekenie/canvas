@@ -9891,7 +9891,8 @@ x.standsIn(admitting: { registry in { target in … } }) { shape, registry in
              fulfilling: { record, registry in … },  // make a shape one the kind may stand for (References': make it public); true if it did
              calls: { shape, registry in … },        // what it calls what it stands for (the label it keeps): outlives the shape
              makes: { props, target, label in … },  // fill what the tool places, so it stands for `target`
-             seats: { props, seat, context in … }) { shape, registry in … }   // say where `target` is, from where it sits
+             seats: { props, seat, context in … },   // say where `target` is, from where it sits
+             card: StandInCard(look: "look", also: ["scale"], shown: …, show: …, hide: …)) { shape, registry in … }   // show `target` whole
   ```
 
   `makes` is given the props the kind's tool places (`registry.placement(for:)`), the shape to stand
@@ -9905,6 +9906,10 @@ x.standsIn(admitting: { registry in { target in … } }) { shape, registry in
   top board, and how many of the first of the two lists are the same containers when the names can't
   say: two untitled frames are both "Frame"), it leaves the props saying that, as its writers would
   (References': fitted to the path from the seat to the shape, as a pick from the list is).
+  `card` is for a kind with a look that shows what one stands for whole (References' mirror): which
+  property says it and which say more of it (`standIns.cardKeys(kind)`, what an edge through one may write),
+  and how one takes it, told the size of what it stands for (`showCard(&record, of:, afresh:)`, the frame
+  it's then laid out in, or nil for one that can't: a pill for a row) and gives it up (`hideCard`).
   `registry.standIns` (`StandIns`, main actor, nothing kept, so a caller that asks of many shapes makes it once: `RelationshipIndex.standIns`, `FarVerdicts`; the registry never changes) reads the
   rules without an index: `kinds`, `isEmpty`, `forwarding(of: record)` (a record's rule, applied: what
   it says it stands for, as the index reads it), `makers` (the kinds whose rule says how and that a

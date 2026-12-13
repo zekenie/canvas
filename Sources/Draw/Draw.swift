@@ -202,6 +202,8 @@ struct DrawChange: Sendable {
     /// `share: "A"`, the title of the shape it is beside.
     var shared: Bool?
     var sharedWith: String?
+    /// How a stand-in shows what it stands for, when that isn't by its name (`mirror`).
+    var look: String?
     /// What its values still need and what is wrong with them, when its types say anything of them
     /// (`DrawReports`).
     var problems: [ShapeProblem]?
@@ -221,7 +223,7 @@ extension DrawChange: Encodable {
     /// A row's own members, which an edge's attributes (written beside them) and a report's members can't be named
     /// (`DrawEdges.check`, `DrawReports.check`).
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case line, did, also, kind, title, shapes, id, was, dropped, at, inView, pushedPast, from, to, fromRow, toRow, fromId, toId, via, shared, sharedWith, problems
+        case line, did, also, kind, title, shapes, id, was, dropped, at, inView, pushedPast, from, to, fromRow, toRow, fromId, toId, via, shared, sharedWith, look, problems
     }
 
     private struct AttributeKey: CodingKey {
@@ -252,6 +254,7 @@ extension DrawChange: Encodable {
         try container.encodeIfPresent(fromID, forKey: .fromId)
         try container.encodeIfPresent(toID, forKey: .toId)
         try container.encodeIfPresent(via, forKey: .via)
+        try container.encodeIfPresent(look, forKey: .look)
         try container.encodeIfPresent(shared, forKey: .shared)
         try container.encodeIfPresent(sharedWith, forKey: .sharedWith)
         try container.encodeIfPresent(problems, forKey: .problems)

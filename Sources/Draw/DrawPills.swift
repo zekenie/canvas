@@ -227,7 +227,7 @@ extension Drawing {
             lines.append(geometry.outline)
             if let label = geometry.label { labels.append(label) }
         }
-        for edge in edges where edge.standIn == nil && edge.from != edge.to && (edge.from == start.id || edge.to == start.id) {
+        for edge in edges where edge.standIn == nil && edge.from != edge.to && (edge.from == start.id || edge.to == start.id) && !isDrawnThrough(edge) {
             let atStart = edge.from == start.id, other = atStart ? edge.to : edge.from
             guard let far = items.first(where: { $0.record.id == other })?.placed ?? target.shapes.geometry(of: other)?.bounds, !deleted.contains(other) else { continue }
             let row = (atStart ? edge.fromPart : edge.toPart).flatMap { start.rows.frame($0)?.rect } ?? start.bounds
@@ -238,6 +238,12 @@ extension Drawing {
         // A stand-in the run put there itself is under none of the run's other straight lines, though its own line may cross them.
         guard items.contains(where: { $0.joined?.near == start.id && $0.joined?.isAsked == false }) else { return (lines, [], labels) }
         return (lines, straight.filter { $0.from != start.id && $0.to != start.id && $0.box.intersects(region) }.map(\.points), labels)
+    }
+
+    /// Whether the board has an edge through a stand-in already, so it runs straight to neither of the shapes it names.
+    private func isDrawnThrough(_ edge: EdgeItem) -> Bool {
+        edgeMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: connectionsNow().filter { !deleted.contains($0.record.id) }, in: target.document)
+            .contains { $0.standIn != nil }
     }
 
     /// The line of an edge the run draws straight, and the box round its ends.
@@ -252,7 +258,7 @@ extension Drawing {
     private func straightLines() -> [StraightLine] {
         guard items.contains(where: { $0.joined?.isAsked == false }) else { return [] }
         return edges.compactMap { edge in
-            guard edge.standIn == nil, edge.from != edge.to, let a = pillStart(edge.from), let b = pillStart(edge.to) else { return nil }
+            guard edge.standIn == nil, edge.from != edge.to, !isDrawnThrough(edge), let a = pillStart(edge.from), let b = pillStart(edge.to) else { return nil }
             let from = a.bounds, to = b.bounds, goesRight = to.midX >= from.midX
             func middle(_ end: PillStart, _ part: PartID?) -> CGFloat { (part.flatMap { end.rows.frame($0)?.rect } ?? end.bounds).midY }
             return StraightLine(from: edge.from, to: edge.to, box: from.union(to),

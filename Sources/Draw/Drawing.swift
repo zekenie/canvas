@@ -258,6 +258,9 @@ struct Drawing {
     var groupNamed: [ShapeID: Int] = [:]
     /// The stand-ins the run has made for edges, in order, for `share:` (`DrawStandIns.swift`).
     var madeStandIns: [MadeStandIn] = []
+    /// What the run's edges write of how the stand-in they go through shows what it stands for (`look:`, `scale:`), by its id, with the
+    /// statement that does (`DrawCards.swift`).
+    var looks: [ShapeID: (settings: JSONObject, statement: Statement)] = [:]
     /// The board's direct stand-ins by what each stands for, and what its arrows join, once something
     /// asks (`standInIndex`).
     var standInIndex: StandInRoute.Index?
@@ -480,6 +483,7 @@ struct Drawing {
             items[index].room = frame?.size ?? items[index].size
             items[index].roomOffset = frame.map { CGPoint(x: $0.minX - sized.box!.minX, y: $0.minY - sized.box!.minY) } ?? .zero
         }
+        showCards()
     }
 
     /// The frames, as the run leaves them, of the shapes it only deletes rows of (no statement writes them): the board's own
@@ -1572,7 +1576,7 @@ struct Drawing {
     /// Refuses JSON (an object or a list) that its property's schema says has a member it hasn't, or
     /// a value of the wrong type, anywhere inside: reading it would drop the member, or the whole
     /// value, without a word. Its bounds aren't refused: a shape past one is drawn, and warned about.
-    private func fits(_ value: JSONValue, _ key: String, _ kind: ShapeKind, _ vocabulary: KindVocabulary) throws(ValueRefusal) {
+    func fits(_ value: JSONValue, _ key: String, _ kind: ShapeKind, _ vocabulary: KindVocabulary) throws(ValueRefusal) {
         switch value {
         case .object, .array: break
         default: return
@@ -1777,6 +1781,7 @@ struct Drawing {
     /// implies (`impliedEdges`), which an edge the script writes between the same rows is already, and is then dropped.
     private mutating func resolve(_ edge: EdgeStatement, _ statement: Statement, implied: DrawImpliedEdge? = nil) throws(DrawError) {
         guard let edging, let edgeKind else { throw noEdges(statement) }
+        var edge = edge
         let written = "\(Keyword.edge.rawValue) \(edge.written)"
         // An end is a shape the script draws, or the board has, or, elsewhere in the file, the shape
         // there: the edge then goes through a stand-in beside the other end (`DrawStandIns.swift`). Named by its title
@@ -1822,6 +1827,9 @@ struct Drawing {
             return id
         }
         let fromPart = try part(edge.fromRow, at: fromFound, named: fromName), toPart = try part(edge.toRow, at: toFound, named: toName)
+        // The look of the stand-in it goes through, which an edge that writes one asks for where both its ends are on the board.
+        let (look, lookKind) = try writtenLook(of: edge, written: written, statement)
+        if let lookKind, edge.via == nil, case .here = fromFound, case .here = toFound { edge.via = lookKind.rawValue }
         var via = try edge.viaKind.map { word throws(DrawError) in try standInKind(named: word, statement, written: written) }
         if implied != nil, let kind = rowStandIns[RowPair(from: from, row: edge.fromRow, to: to)],
            let far = itemByID[to].map({ items[$0].record }) ?? target.document[to], standIns?.admits(kind, far) == true {
@@ -1830,7 +1838,7 @@ struct Drawing {
         // The edge maker's attributes (a channel), then its kind's own, as a shape's are.
         var attributes: [String: String] = [:], settings: JSONObject = [:]
         let connector = vocabulary(of: edgeKind)
-        for attribute in edge.attributes {
+        for attribute in edge.attributes where look[attribute.key] == nil {
             let key = attribute.key
             if edging.attributes.contains(key) {
                 attributes[key] = attribute.value.text
@@ -1841,7 +1849,7 @@ struct Drawing {
                     throw DrawError(statement, .unsupported, "\(key): says where \(written) is, and an edge goes where its ends are",
                                     hint: "leave \(key): out")
                 }
-                let takes = (EdgeKey.allCases.map(\.rawValue) + edging.attributes + connector.attributes).reduce(into: [String]()) { all, key in
+                let takes = (EdgeKey.allCases.map(\.rawValue) + lookKeys + edging.attributes + connector.attributes).reduce(into: [String]()) { all, key in
                     if !all.contains(key) { all.append(key) }
                 }
                 let guess = Suggestions.closest(to: key, among: takes, limit: 1).first
@@ -1876,6 +1884,7 @@ struct Drawing {
             item.standIn = try routeEdge(edge, statement, written: written, from: fromFound, to: toFound, fromName: fromName, toName: toName, via: via,
                                          identity: identity, apart: apart, parts: (fromPart, toPart), implied: implied != nil)
         }
+        if !look.isEmpty, !measuring { try keep(look, of: item, statement) }
         for (from, to) in edge.bothHeads ? [(from, to), (to, from)] : [(from, to)] { edgesByEnds[EdgeEnds(from: from, to: to), default: []].append(edges.count) }
         if let standIn = item.standIn { edgesThrough[standIn.id, default: []].append(edges.count) }
         edges.append(item)

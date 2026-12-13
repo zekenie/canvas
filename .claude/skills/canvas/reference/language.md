@@ -593,6 +593,7 @@ Both ends are titles: shapes on the board, or shapes the same script draws; one 
 | `to:` | `top`, `right`, `bottom` or `left`: the side the end arrives on |
 | `via:` | `reference`: the kind of shape the edge goes through ([Through a reference](#through-a-reference)) |
 | `share:` | `true`, or the title (or id) of a shape: the edge's reference is one that's there already; `none`: one of its own ([Through a reference](#through-a-reference)) |
+| `look:`, `scale:` | how the reference looks: `mirror`, the shape it stands for drawn again under it, a card, at that scale (`0.1` to `4`), or `pill`, its name alone ([Through a reference](#through-a-reference)) |
 | `channel:` | a channel's id, or `none` for a plain arrow |
 | `is:` | the types the arrow is, by title, as a note's (`is: "Employment"`): a relationship, when the type is a relationship type ([relationships.md](relationships.md)). With it an edge is its pair of ends and its type: two arrows between one pair are two edges |
 | `fieldValues:` | what the arrow holds for its types' fields, a JSON object by field key, joined as a note's is (`fieldValues: {"role": "Staff engineer"}`) |
@@ -767,6 +768,12 @@ edge "Alerts" -> "Runbook" via: reference
 ```draw-error
 // reason: invalid_value
 edge "Ingest" -> "Clean" via: reference
+```
+
+**A card.** `look: mirror` draws the shape again under its reference, live: a table's columns stand beside the endpoint that reads them. It's drawn at its own size, or smaller to fit 480 by 360; `scale:` says how large. The edge goes through a reference without `via:`, on one board too. Its `created` row has `look: "mirror"`, and an `at` that is the whole card's. Written again with another look, the edge changes the reference, for every arrow into it. A reference to an endpoint is always a pill.
+
+```draw
+edge "Alerts" -> "Draft" look: mirror scale: 0.6
 ```
 
 **Drawing it again.** An arrow between the end that stays and a reference that stands for exactly the other end is the edge, so a run again says `unchanged` (or `reconnected`), draws no second reference, and has `via` on its row, whether or not `via:` is written, and on one board as well as across two. The run goes to the board the arrow is on, whichever board the edge would be drawn on otherwise (the start's, with nothing else to say, where a reference for the start isn't), and the arrow stays the edge when the shape it stands for stops being public. A reference with a `query:` is never the edge, since what it stands for can change. `via:` written over an edge that's drawn straight is `invalid_value`, saying how (`the edge "A" -> "B" is drawn straight to "B"`, with the hint to write `delete edge "A" -> "B"` above the line, which draws it through a reference), and so is `via:` over one that goes through a reference to the start. A side named for the reference is refused as it was the first time:
@@ -953,7 +960,7 @@ group "Billing" and "Cutoff"
 
 ## References
 
-A script draws a reference in one of two ways. As an edge's stand-in it's a direct one, standing for the one shape on the other end ([Through a reference](#through-a-reference)): the statement is the edge, and never names the pill. On a statement of its own it's drawn by its query: it stands for what the query finds among the file's public shapes (the first in file order, or with `all: true` every one, however many), and the app finds it a moment after the script, and again whenever the file changes. `canvas query` waits for that answer (up to two seconds) before it reads edges, so a query just after the script reads arrows into the pill as arrows into what it found. A script can't pick the shape a pill stands for or type words into it: those are the user's. A pill can be a **mirror**, the shape it stands for drawn again under it: write `look: mirror`, and `scale:` for its size (1 is the shape's own). A pill an edge made is direct, and a direct pill can't be restated (its id is `invalid_value`) nor take `look:` on its edge (`unknown_attribute`): to mirror one shape, draw a pill of its own with a query that finds only that shape (`query: "#<id>"`, the id a query's row gives). [references.md](references.md) is what a reference does to what you read.
+A script draws a reference in one of two ways. As an edge's stand-in it's a direct one, standing for the one shape on the other end ([Through a reference](#through-a-reference)): the statement is the edge, and never names the pill. On a statement of its own it's drawn by its query: it stands for what the query finds among the file's public shapes (the first in file order, or with `all: true` every one, however many), and the app finds it a moment after the script, and again whenever the file changes. `canvas query` waits for that answer (up to two seconds) before it reads edges, so a query just after the script reads arrows into the pill as arrows into what it found. A script can't pick the shape a pill stands for or type words into it: those are the user's. A pill can be a **mirror**, the shape it stands for drawn again under it: write `look: mirror`, and `scale:` for its size (1 is the shape's own). A pill an edge made is direct, and a direct pill can't be restated (its id is `invalid_value`): its edge says its `look:` and `scale:`. With no arrow to it, a mirror of one shape is a pill of its own with a query that finds only that shape (`query: "#<id>"`, the id a query's row gives). [references.md](references.md) is what a reference does to what you read.
 
 ```draw
 reference above "Owner" query: ":is('Runbook', 'Cutoff', 'Scratch')" all: true
