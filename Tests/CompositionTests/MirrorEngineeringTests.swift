@@ -78,17 +78,56 @@ import Titles
             expectEqual(geometry.parts.frames.count, 3, "the columns, where the mirror draws them")
             let (_, transform) = try require(stage.editor.shown(through: mirror))
             let original = try require(stage.editor.geometry(inFile: table)).parts
+            let card = geometry.bounds
             for (shown, was) in zip(geometry.parts.frames, original.frames) {
+                let row = was.rect.applying(transform)
                 expectEqual(shown.id, was.id)
-                expectEqual(shown.rect, was.rect.applying(transform), "mapped through the mirror's transform")
+                expectEqual(shown.rect, CGRect(x: card.minX, y: row.minY, width: card.width, height: row.height), "mapped through the mirror's transform, as wide as its card")
             }
             let row = try require(geometry.parts.frame(name)).rect
             let end = try require(stage.editor.arrowGeometry(of: arrow)).endHandle
             expect(row.minY <= end.y && end.y <= row.maxY, "the end is level with the column's row: \(end) in \(row)")
-            expect(end.x == row.minX || end.x == row.maxX, "at its side: \(end) in \(row)")
+            expect(end.x == row.minX || end.x == row.maxX, "at the card's side: \(end) in \(row)")
             stage.editor.perform(.collapseReference, on: [mirror])
             stage.settlePills()
             expectEqual(try require(stage.editor.arrowGeometry(of: arrow)).endHandle, pillMiddle, "collapsed, the pill again")
+        }
+    },
+    test("arrows from several endpoints into an expanded reference come in at the card's side, each level with a row of its own drawn there, their heads off the card") {
+        try GalleryStage.with(dark: false, size: CGSize(width: 1200, height: 700)) { stage in
+            try mirrorTables(stage)
+            try stage.run(#"api "API" left of "ledger" (gap: 200) endpoints: "GET /a\nPOST /b\nPUT /c""#)
+            let mirror = try stage.pill(for: "customers"), api = try stage.shape("API")
+            let endpoints = try require(stage.editor.registry.parts(of: try require(stage.editor.shape(inFile: api))))
+            stage.editor.transact("Connect") { tx in
+                for endpoint in endpoints {
+                    tx.insert(ShapeRecord(Arrow(
+                        start: .bound(ArrowBinding(shapeID: api, normalizedAnchor: CGPoint(x: 1, y: 0.5), isPrecise: true, isExact: true, part: endpoint.id)),
+                        end: .bound(ArrowBinding(shapeID: mirror, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false)))))
+                }
+            }
+            try stage.expand(["customers"])
+            let card = try require(stage.editor.shapeContext.geometry(of: mirror)), rows = card.parts.frames.map(\.rect.midY)
+            let ends = try stage.editor.document.shapes.compactMap { $0.typed(as: Arrow.self) }.filter { $0.props.start.binding?.shapeID == api }
+                .map { try require(stage.editor.arrowGeometry(of: $0.id)).end }
+            expectEqual(ends.count, 3)
+            expect(Set(ends.map { end in rows.firstIndex { abs($0 - end.y) < 2 } }) == [0, 1, 2], "a row each: \(ends) at \(rows)")
+            for end in ends {
+                let off = max(card.bounds.minX - end.x, end.x - card.bounds.maxX)
+                expect(off > 5 && off < 16, "a head's gap off the card's side: \(end) at \(card.bounds)")
+            }
+            // A fourth has no row left: they come in down the card's side, none beside the pill above its corner.
+            stage.editor.transact("Connect") {
+                $0.insert(ShapeRecord(Arrow(
+                    start: .bound(ArrowBinding(shapeID: api, normalizedAnchor: CGPoint(x: 1, y: 0.5), isPrecise: true, isExact: true, part: endpoints[0].id)),
+                    end: .bound(ArrowBinding(shapeID: mirror, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false)))))
+            }
+            let mat = try require(stage.editor.document[mirror]?.box).midY
+            let four = try stage.editor.document.shapes.compactMap { $0.typed(as: Arrow.self) }.filter { $0.props.start.binding?.shapeID == api }
+                .map { try require(stage.editor.arrowGeometry(of: $0.id)).end.y }.sorted()
+            expectEqual(four.count, 4)
+            expect(four[0] > mat + 8, "on the card: \(four) from \(mat)")
+            expect(zip(four, four.dropFirst()).allSatisfy { $1 - $0 > 12 }, "apart: \(four)")
         }
     },
     test("expanding a pill pushes what is below it down in the same step, and the step undoes whole") {

@@ -640,9 +640,12 @@ final class RowBundles {
                         RowEnd(id: arriving[side]?.count ?? 0, mark: nil, zone: zone, key: zone == 1 ? dy : -dy, order: isUnder ? -item.order : item.order)))
                 }
             }
+            // An expanded reference's side starts under its pill, which sits across its card's top edge.
+            var top = bounds.minY
+            while !isWritten, !arriving.isEmpty, top < bounds.midY, !looking.hitTest(CGPoint(x: bounds.minX + 1, y: top + 1), shape: shape) { top += RowLandings.grain }
             for (side, ends) in arriving {
                 let ordered = RowGathering.ordered(ends.map(\.end)).map { ends[$0.id] }
-                guard let places = RowLandings.landings(ordered.map { y(of: $0.item.far) }, on: bounds, rows: rows, taken: taken[side] ?? []) else { continue }
+                guard let places = RowLandings.landings(ordered.map { y(of: $0.item.far) }, on: bounds, from: top, rows: rows, taken: taken[side] ?? []) else { continue }
                 for ((item, _), place) in zip(ordered, places) { answers[item.arrow]?.landings[item.end] = place }
                 for beside in Dictionary(grouping: ordered, by: \.item.far.shape).values where beside.count > 1 {
                     // Those that come back down from above go round the ones before them; those from below, the ones after.
