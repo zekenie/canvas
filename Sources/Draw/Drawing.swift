@@ -258,6 +258,8 @@ struct Drawing {
     var groupNamed: [ShapeID: Int] = [:]
     /// The stand-ins the run has made for edges, in order, for `share:` (`DrawStandIns.swift`).
     var madeStandIns: [MadeStandIn] = []
+    /// The stand-ins that stay pills though two arrows or more go into them: a card has no room there (`DrawCards.swift`).
+    var unfolded: Set<ShapeID> = []
     /// What the run's edges write of how the stand-in they go through shows what it stands for (`look:`, `scale:`), by its id, with the
     /// statement that does (`DrawCards.swift`).
     var looks: [ShapeID: (settings: JSONObject, statement: Statement)] = [:]
@@ -562,8 +564,10 @@ struct Drawing {
             }
             guard held.count == Set([ends.0, ends.1]).count else { continue }
             let alone = CanvasDocument(shapes: held + (pairs[[ends.0, ends.1]] ?? []).compactMap { arrows[$0] })
-            guard let arrow = try? connection(for: edge, matches: matches, beside: pairs, edging: edging, kind: edgeKind, in: alone,
-                                              shapes: ShapeContext(document: alone, registry: registry)) else { continue }
+            // A card shows the rows of what it stands for, so it is read beside that, as the run leaves it.
+            let shown = held.filter { standIns?.card($0) != nil }.compactMap { standIns?.directTarget(of: $0) }.compactMap(record)
+            let shapes = shown.isEmpty ? ShapeContext(document: alone, registry: registry) : target.shapes.layingOut(with: held + shown).over(alone)
+            guard let arrow = try? connection(for: edge, matches: matches, beside: pairs, edging: edging, kind: edgeKind, in: alone, shapes: shapes) else { continue }
             edges[index].provisional = arrow.record
             if let match = matches.first {
                 if match.connection.record == arrow.record { continue }

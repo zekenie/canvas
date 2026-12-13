@@ -29,7 +29,7 @@ import Titles
 
 /// The references on the board with the arrows that run into each, by id.
 @MainActor private func pills(_ editor: CanvasEditor) -> [(record: ShapeRecord<Reference>, rect: CGRect)] {
-    editor.document.shapes.compactMap { $0.typed(as: Reference.self) }.map { ($0, $0.props.frame) }
+    editor.document.shapes.compactMap { $0.typed(as: Reference.self) }.map { ($0, editor.shapeContext.frame(of: $0.id) ?? $0.props.frame) }
 }
 
 /// Every arrow into a reference ends at its near side, crosses no other reference, and its label is clear of every reference and of

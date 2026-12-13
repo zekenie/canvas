@@ -22,6 +22,35 @@ extension Drawing {
     /// Places every shape the script moves (`place(without:)`), the stand-ins that go with them out of their way; and where that can't
     /// be done for another in the way, again with all the board's out of the way, each that something then lands on landed elsewhere.
     mutating func place() throws(DrawError) {
+        // A card nobody asked for goes where its edge says only where there's room: no script is refused for one, or has one pushed
+        // elsewhere, so it's its name instead, and the rest is placed again.
+        let before = self
+        var cards = items.indices.filter(isCardUnasked), folded: [Int] = []
+        while true {
+            let small: [Int]
+            do {
+                try placeKeepingStandIns()
+                small = cards.filter { !items[$0].pushedPast.isEmpty }
+                guard !small.isEmpty else {
+                    // An arrow ends at a row a card shows, which a pill has none of: as drawn, not as first laid in.
+                    if !unfolded.isEmpty || items.contains(where: { standIns?.card($0.record) != nil }) { _ = provisionalConnections() }
+                    return
+                }
+            } catch {
+                self = before
+                // The one refused, or else the one the fewest arrows go into.
+                guard let least = cards.first(where: { items[$0].statement.line == error.line })
+                    ?? cards.min(by: { edgesThrough[items[$0].record.id]?.count ?? 0 < edgesThrough[items[$1].record.id]?.count ?? 0 }) else { throw error }
+                small = [least]
+            }
+            folded += small
+            cards.removeAll(where: small.contains)
+            self = before
+            for index in folded { foldCard(index) }
+        }
+    }
+
+    private mutating func placeKeepingStandIns() throws(DrawError) {
         let before = self
         var standing: [ShapeID: StandingStandIn]?, loose: Set<ShapeID> = []
         if items.contains(where: { $0.moves && $0.existing != nil }) {

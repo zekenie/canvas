@@ -770,7 +770,7 @@ edge "Alerts" -> "Runbook" via: reference
 edge "Ingest" -> "Clean" via: reference
 ```
 
-**A card.** `look: mirror` draws the shape again under its reference, live: a table's columns stand beside the endpoint that reads them. It's drawn at its own size, or smaller to fit 480 by 360; `scale:` says how large. The edge goes through a reference without `via:`, on one board too. Its `created` row has `look: "mirror"`, and an `at` that is the whole card's. Written again with another look, the edge changes the reference, for every arrow into it. A reference to an endpoint is always a pill.
+**A card.** A reference two arrows or more go into is a card, where there's room beside the shape: the far shape drawn again under its name, live, so a table's columns stand beside the endpoints that read them, and each arrow ends at its own place on it. One arrow's is a pill, and becomes a card when a later run draws the second. `look: pill` keeps it a pill; `look: mirror` makes a card for one arrow. It's drawn at its own size, or smaller to fit 480 by 360; `scale:` says how large. An edge that writes either goes through a reference without `via:`, on one board too. The `created` row has `look: "mirror"`, and an `at` that is the whole card's. Written again with another look, the edge changes the reference, for every arrow into it. Deleting an arrow leaves a card a card. A reference to an endpoint is always a pill.
 
 ```draw
 edge "Alerts" -> "Draft" look: mirror scale: 0.6

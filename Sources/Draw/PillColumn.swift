@@ -28,14 +28,21 @@ public struct ColumnPill: Equatable {
     /// Whether more arrows are to run into it (`share:`): it goes as far out as those of several rows need.
     public var isShared: Bool
 
-    public init(size: CGSize, arrows: [Arrow], isShared: Bool = false) {
+    /// For one that shows what it stands for whole, a card: how far down its side arrows begin to come in, each at a place of its own
+    /// (under the pill over its top edge); nil for a pill, whose arrows all end at the middle of its side.
+    public var sideTop: CGFloat?
+
+    public init(size: CGSize, arrows: [Arrow], sideTop: CGFloat? = nil, isShared: Bool = false) {
         self.size = size
         self.arrows = arrows
+        self.sideTop = sideTop
         self.isShared = isShared
     }
 
     /// Where it would be level with what it is joined from: the middle of its rows' middles.
     var ideal: CGFloat { arrows.isEmpty ? 0 : arrows.map(\.from.midY).reduce(0, +) / CGFloat(arrows.count) }
+    /// Where its middle would be for its lines to run level: a card's side is lower than its frame.
+    var level: CGFloat { ideal - (arrows.count > 1 ? (sideTop ?? 0) / 2 : 0) }
     /// Whether its arrows' labels sit at their rows: where several rows' arrows run into one pill (a fan at the pill's end).
     var labelsAtRows: Bool { Set(arrows.map(\.from.midY)).count > 1 }
 
@@ -60,7 +67,7 @@ public struct ColumnPill: Equatable {
     /// where rows run into several of them, past all the labels each such row has one after another.
     @MainActor
     static func reach(of pills: [ColumnPill], middles: [CGFloat]) -> CGFloat {
-        let climb = zip(pills, middles).map { abs($0.ideal - $1) }.max() ?? 0
+        let climb = zip(pills, middles).map { abs($0.level - $1) }.max() ?? 0
         let atRows = pills.filter(\.labelsAtRows).flatMap(\.arrows)
         let stacked = Dictionary(grouping: atRows, by: \.from.midY).values.map { $0.compactMap { $0.label.map { $0.width + PlacingStyle.labelSpacing / 2 } }.reduce(0, +) }.max() ?? 0
         let past = stacked > 0 ? stacked + PlacingStyle.labelEndRoom + PlacingStyle.labelTurnRoom : 0
@@ -124,6 +131,9 @@ extension PlacingStyle {
     /// In from the edges of the frame a column is kept in.
     public static let columnInset: CGFloat = 16
 
+    /// From one arrow's place down a card's side to the next, the least that can be, and how far in from its ends they are (as LineRows lands them).
+    static let landingStep: (wanted: CGFloat, least: CGFloat, corner: CGFloat) = (24, 16, 14)
+
     /// How far from the shape a pill is put down whose arrows carry labels as wide as `label`: `pillReach`, or where that leaves too
     /// little of the line, far enough that its words don't wrap.
     public static func reach(forLabel label: CGFloat) -> CGFloat {
@@ -160,8 +170,13 @@ extension Surroundings {
         /// The column at `x` (the edge of it that faces `near`), or nil where it isn't clear.
         func candidate(_ side: Direction, at x: CGFloat, joining: [(rect: CGRect, pill: ColumnPill)], inside: Bool) -> Candidate? {
             guard let middles = Self.middles(of: pills, among: joining) else { return nil }
-            let rects = zip(pills, middles).map { pill, middle in
+            var rects = zip(pills, middles).map { pill, middle in
                 CGRect(x: side == .right ? x : x - pill.size.width, y: middle + shifted - pill.size.height / 2, width: pill.size.width, height: pill.size.height)
+            }
+            // A card level with its rows may be over the frame's top or bottom: as much lower or higher as holds it.
+            if inside, joining.isEmpty, pills.contains(where: { $0.sideTop != nil }), let room = frame?.insetBy(dx: PlacingStyle.columnInset, dy: PlacingStyle.columnInset) {
+                let all = rects.reduce(CGRect.null) { $0.union($1) }
+                if all.height <= room.height { rects = rects.map { $0.offsetBy(dx: 0, dy: max(room.minY, min(all.minY, room.maxY - all.height)) - all.minY) } }
             }
             var cost = 0, theirLabels = labels
             for (pill, rect) in zip(pills, rects) {
@@ -181,7 +196,7 @@ extension Surroundings {
                     guard inside ? frame.insetBy(dx: PlacingStyle.columnInset, dy: PlacingStyle.columnInset).contains(rect) : !frame.intersects(rect) else { return nil }
                 }
                 cost += 4 * (lines + under).filter { Self.touches($0, rect) }.count + 4 * labels.filter { $0.intersects(rect) }.count
-                let paths = pill.arrows.map { Self.path(of: $0, from: bounds, to: rect, side) }
+                let paths = Self.paths(of: pill, from: bounds, to: rect, side)
                 for path in paths {
                     let box = path.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }.insetBy(dx: -1, dy: -1)
                     func crosses(_ other: CGRect) -> Bool { other != rect && other.intersects(box) && Self.touches(path, other) }
@@ -263,46 +278,65 @@ extension Surroundings {
                 }
                 // Level with its rows, against either end of its room, or beside one of those of its own row.
                 let same = column.filter { abs($0.pill.ideal - ideal) <= 0.5 }
-                let spots = [min(max(ideal, low), high)] + same.flatMap { [$0.middle + apart($0.pill, pill), $0.middle - apart(pill, $0.pill)] }
+                let spots = [min(max(pill.level, low), high)] + same.flatMap { [$0.middle + apart($0.pill, pill), $0.middle - apart(pill, $0.pill)] }
                 let free = spots.filter { spot in
                     spot >= low - 1e-6 && spot <= high + 1e-6 && same.allSatisfy { spot >= $0.middle ? spot - $0.middle >= apart($0.pill, pill) - 1e-6 : $0.middle - spot >= apart(pill, $0.pill) - 1e-6 }
                 }
-                guard let nearest = free.min(by: { abs($0 - ideal) < abs($1 - ideal) - 1e-6 }) else { return nil }
+                guard let nearest = free.min(by: { abs($0 - pill.level) < abs($1 - pill.level) - 1e-6 }) else { return nil }
                 middles[index] = nearest
                 column.append((nearest, pill))
             }
             return middles
         }
-        // Runs of pills nearer than they may be, each about the middle of what its members ask: the least they move in all.
-        var offsets: [CGFloat] = [], runs: [(sum: CGFloat, count: Int)] = []
+        // Runs of pills nearer than they may be, each about the middle of what its members ask: the least they move in all. Where one is
+        // a card, the one most arrows go into is level, and the others make way over and under it.
+        let most = pills.contains { $0.sideTop != nil } ? pills.map(\.arrows.count).max() ?? 0 : 0
+        var offsets: [CGFloat] = [], runs: [(sum: CGFloat, weight: CGFloat, count: Int)] = []
         for (place, index) in order.enumerated() {
             offsets.append(place == 0 ? 0 : offsets[place - 1] + apart(pills[order[place - 1]], pills[index]))
-            runs.append((pills[index].ideal - offsets[place], 1))
-            while runs.count > 1, let last = runs.last, case let before = runs[runs.count - 2], last.sum / CGFloat(last.count) < before.sum / CGFloat(before.count) {
+            let weight: CGFloat = most > 1 && pills[index].arrows.count == most ? 1000 : 1
+            runs.append((weight * (pills[index].level - offsets[place]), weight, 1))
+            while runs.count > 1, let last = runs.last, case let before = runs[runs.count - 2], last.sum / last.weight < before.sum / before.weight {
                 runs.removeLast(2)
-                runs.append((before.sum + last.sum, before.count + last.count))
+                runs.append((before.sum + last.sum, before.weight + last.weight, before.count + last.count))
             }
         }
         var place = 0
         for run in runs {
             for _ in 0..<run.count {
-                middles[order[place]] = run.sum / CGFloat(run.count) + offsets[place]
+                middles[order[place]] = run.sum / run.weight + offsets[place]
                 place += 1
             }
         }
         return middles
     }
 
+    /// The lines the arrows of a pill at `rect` take (`path(of:…)`): into a card, each to a place of its own down its side, as near level
+    /// with its row as they leave room.
+    static func paths(of pill: ColumnPill, from bounds: CGRect, to rect: CGRect, _ side: Direction) -> [[CGPoint]] {
+        let rows = pill.arrows.indices.filter { pill.arrows[$0].isRow }.sorted { (pill.arrows[$0].from.midY, $0) < (pill.arrows[$1].from.midY, $1) }
+        var ends: [Int: CGFloat] = [:]
+        if let top = pill.sideTop, rows.count > 1 {
+            let landing = PlacingStyle.landingStep, side = (top: rect.minY + top + landing.corner, bottom: rect.maxY - landing.corner)
+            let step = min(landing.wanted, (side.bottom - side.top) / CGFloat(rows.count - 1))
+            if step >= landing.least,
+               let places = Spacing.places(for: rows.map { pill.arrows[$0].from.midY }, apart: Array(repeating: step, count: rows.count - 1), within: side.top...side.bottom) {
+                ends = Dictionary(uniqueKeysWithValues: zip(rows, places))
+            }
+        }
+        return pill.arrows.indices.map { path(of: pill.arrows[$0], from: bounds, to: rect, at: ends[$0], side) }
+    }
+
     /// The line an arrow from `bounds` to a pill at `rect` on `side` of it takes, as points: from a row, level out of its end and level
-    /// into the middle of the pill's near side; from the shape as a whole, straight between the middles, to the pill's edge.
-    static func path(of arrow: ColumnPill.Arrow, from bounds: CGRect, to rect: CGRect, _ side: Direction) -> [CGPoint] {
+    /// into the middle of the pill's near side, or `at` a height of it; from the shape as a whole, straight between the middles, to the pill's edge.
+    static func path(of arrow: ColumnPill.Arrow, from bounds: CGRect, to rect: CGRect, at height: CGFloat? = nil, _ side: Direction) -> [CGPoint] {
         let near = side == .right ? rect.minX : rect.maxX
         guard arrow.isRow else {
             let middle = CGPoint(x: bounds.midX, y: bounds.midY), end = CGPoint(x: rect.midX, y: rect.midY)
             func at(_ x: CGFloat) -> CGPoint { CGPoint(x: x, y: end.x == middle.x ? end.y : middle.y + (end.y - middle.y) * (x - middle.x) / (end.x - middle.x)) }
             return [at(side == .right ? bounds.maxX : bounds.minX), at(near)]
         }
-        return level(from: CGPoint(x: side == .right ? arrow.from.maxX : arrow.from.minX, y: arrow.from.midY), to: CGPoint(x: near, y: rect.midY))
+        return level(from: CGPoint(x: side == .right ? arrow.from.maxX : arrow.from.minX, y: arrow.from.midY), to: CGPoint(x: near, y: height ?? rect.midY))
     }
 
     /// A line level at both ends, as points.

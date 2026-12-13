@@ -13294,6 +13294,13 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   already says `unchanged` with the same flags, `shared` then meaning that an arrow from another
   shape runs to the same stand-in (`Connected.shared`, `sharing(of:match:among:)`). Nothing else
   changes: a shared stand-in is deleted like any, once no arrow is on it.
+- **Cards** (`DrawCards.swift`). A stand-in that two arrows or more go into shows what it stands for whole,
+  if its kind has a look that does (`StandIns.card`, a reference's mirror): the arrows end at places of
+  their own, and the rows they are about are there to read. One arrow's is a pill, until a later run brings
+  the second. `look:` on the edge says otherwise either way. It is worth its room only where there is
+  some, so one nobody asked for is a pill again where its column, its frame or the place its edge gives has none, and
+  nothing is refused, pushed or warned of for it; and it stands on the side its arrows cross least, the
+  shape's own calls counted.
 - **Which end.** The one off the board the run draws on; with `via:`, the arrow's end (however the
   edge is written, `<-` too), put beside the start. Either end may be the far one: a stand-in for the
   start, the arrow running out of it.

@@ -203,6 +203,7 @@ extension Drawing {
         let met = bringStandIns(loose, among: standing, givingWay: givingWay)
         guard met.isEmpty else { return met }
         let crossed = try routeUnconnectable()
+        showCards()
         showStandingCards()
         landPills(clearing: crossed)
         /// What a box was pushed past, as a row names it and as a message does.

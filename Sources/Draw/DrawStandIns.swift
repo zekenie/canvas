@@ -261,6 +261,7 @@ extension Drawing {
                 (items[index].placed, items[index].zones, items[index].landsWhereFree) = (nil, [], false)
             }
             notes = said
+            showCards()
             landPills()
         }
     }

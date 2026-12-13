@@ -148,11 +148,17 @@ extension Drawing {
             // line where there is such a spot.
             let around = joined.isAsked ? nil : linesAround(start, straight: straight, excluding: gone)
             for (lines, inView) in (around.map { [$0.lines + $0.others, []] } ?? [[]]).flatMap({ [($0, true), ($0, false)] }) {
+                // A card's several lines are worth more than its being in the view: level first, wherever the window is.
+                if inView, size != items[index].size { continue }
                 guard let found = surroundings.landing(of: size, joinedFrom: row, of: start.id, bounds: start.bounds, avoiding: avoiding, under: lines, level: joined.level,
                                                        labels: beside, inView: inView, sides: sides, reach: reach),
                       start.frame.map({ $0.mayEnter || !$0.rect.intersects(found.rect) }) ?? true else { continue }
                 return landed(index, found.rect, above: found.above)
             }
+        }
+        if isCardUnasked(index) {
+            foldCard(index)
+            return items[index].joined == nil ? () : landAlone(index, start, straight: straight, excluding: gone)
         }
         let sides: [Direction] = joined.side.map { [$0] } ?? (joined.isStart ? [.right, .left, .below, .above] : [.left, .right, .below, .above])
         guard let found = surroundings.near(start.bounds, avoiding: avoiding + [start.bounds], sides: sides)
@@ -169,7 +175,15 @@ extension Drawing {
             let row = (atStart ? edge.fromPart : edge.toPart).flatMap { start.rows.frame($0)?.rect }
             return ColumnPill.Arrow(from: row ?? start.bounds, isRow: row != nil, label: labelSize(of: edge, pill: pill, start: start.id))
         } + (items[index].existing == nil ? [] : connectionsNow().filter { !deleted.contains($0.record.id) }.compactMap { arrow($0, at: pill.id, start) })
-        return ColumnPill(size: items[index].room, arrows: arrows, isShared: through.contains { ![nil, .own].contains(edges[$0].edge.share) })
+        let sideTop = items[index].room == items[index].size ? nil : items[index].size.height / 2 - items[index].roomOffset.y
+        return ColumnPill(size: items[index].room, arrows: arrows, sideTop: sideTop, isShared: through.contains { ![nil, .own].contains(edges[$0].edge.share) })
+    }
+
+    /// Whether a stand-in of the board, at `rect`, stands far enough off its shape for the labels of the arrows it has now.
+    func reachesItsLabels(_ index: Int, at rect: CGRect) -> Bool {
+        guard let near = items[index].joined?.near, let start = pillStart(near) else { return true }
+        let gap = max(rect.minX - start.bounds.maxX, start.bounds.minX - rect.maxX)
+        return gap <= 0 || gap >= pill(index, start).reach - PlacingStyle.leastLabelRoom
     }
 
     /// How large the label is that an arrow of the run will carry, its words on one line: as the arrow is laid out between two shapes
@@ -235,9 +249,22 @@ extension Drawing {
             lines.append(Surroundings.level(from: CGPoint(x: goesRight ? start.bounds.maxX : start.bounds.minX, y: row.midY),
                                             to: CGPoint(x: goesRight ? max(far.minX, start.bounds.maxX) : min(far.maxX, start.bounds.minX), y: far.midY)))
         }
+        let loops = ownLines(start)
+        lines += loops.lines
+        labels += loops.labels
         // A stand-in the run put there itself is under none of the run's other straight lines, though its own line may cross them.
         guard items.contains(where: { $0.joined?.near == start.id && $0.joined?.isAsked == false }) else { return (lines, [], labels) }
         return (lines, straight.filter { $0.from != start.id && $0.to != start.id && $0.box.intersects(region) }.map(\.points), labels)
+    }
+
+    /// The lines of the arrows the run draws from a row of `start` to another of its own, as they'll run, with their labels.
+    private func ownLines(_ start: PillStart) -> (lines: [[CGPoint]], labels: [CGRect]) {
+        let arrows = edges.compactMap { $0.from == start.id && $0.to == start.id ? $0.provisional : nil }.filter { target.document[$0.id] == nil }
+        guard !arrows.isEmpty, var record = items.first(where: { $0.record.id == start.id })?.record ?? target.document[start.id] else { return ([], []) }
+        if let item = items.first(where: { $0.record.id == start.id }) { record.box = boxWritten(of: item) ?? record.box }
+        let records = [record] + arrows, shapes = target.shapes.layingOut(with: records, removing: deleted).over(CanvasDocument(shapes: records))
+        let drawn = arrows.compactMap { shapes.geometry(of: $0.id) }.filter { !$0.isHidden }
+        return (drawn.map(\.outline), drawn.compactMap(\.label))
     }
 
     /// Whether the board has an edge through a stand-in already, so it runs straight to neither of the shapes it names.
@@ -276,7 +303,7 @@ extension Drawing {
             guard let rect = items[index].placed else { return false }
             let side: Direction
             if rect.minX >= start.bounds.maxX { side = .right } else if rect.maxX <= start.bounds.minX { side = .left } else { return false }
-            let pill = pill(index, start), paths = pill.arrows.map { Surroundings.path(of: $0, from: start.bounds, to: rect, side) }
+            let pill = pill(index, start), paths = Surroundings.paths(of: pill, from: start.bounds, to: rect, side)
             if paths.contains(where: { path in rects.contains { $0 != rect && Surroundings.touches(path, $0) } }) { return false }
             let room = side == .right ? rect.minX - start.bounds.maxX : start.bounds.minX - rect.maxX
             for edge in (edgesThrough[items[index].record.id] ?? []).map({ edges[$0] }) {
@@ -304,9 +331,12 @@ extension Drawing {
                 : left.count != right.count ? left.count > right.count : neither.allSatisfy { items[$0].joined?.isStart == false }
             var sides = (left: standing.filter { $0.rect.maxX <= start.bounds.minX }.map(\.pill) + left.map { pill($0, start) },
                          right: standing.filter { $0.rect.minX >= start.bounds.maxX }.map(\.pill) + right.map { pill($0, start) })
+            // Each of its own calls beside the shape is in the way of every line out on that side.
+            let loops = ownLines(start).lines.map { $0.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) } }
+            let calls = (left: loops.filter { $0.minX < start.bounds.minX - 1 }.count, right: loops.filter { $0.maxX > start.bounds.maxX + 1 }.count)
             for index in neither {
                 let pill = pill(index, start)
-                let crossed = (left: sides.left.map(pill.crossings).reduce(0, +), right: sides.right.map(pill.crossings).reduce(0, +))
+                let crossed = (left: sides.left.map(pill.crossings).reduce(calls.left, +), right: sides.right.map(pill.crossings).reduce(calls.right, +))
                 if crossed.left != crossed.right ? crossed.left < crossed.right : goesLeft {
                     left.append(index)
                     sides.left.append(pill)
@@ -321,7 +351,7 @@ extension Drawing {
         // One column a side, where both end on one.
         var standing = standing
         for (column, side) in [(right, Direction.right), (left, .left)] where !column.isEmpty {
-            let pills = column.map { pill($0, start) }
+            var pills = column.map { pill($0, start) }
             guard let (surroundings, avoiding) = self.around(pills[0].size, start, but: indices.filter { !items[$0].landsWhereFree }, excluding: gone) else { continue }
             let isNamed = column.contains { items[$0].joined?.side != nil }
             func landing(shifted: CGFloat = 0) -> ColumnLanding? {
@@ -330,6 +360,18 @@ extension Drawing {
                                      labels: around.labels, shifted: shifted)
             }
             var best = landing()
+            // A card nobody asked for gives way to its name where there is no room for it: the one with the fewest arrows first, until
+            // the column lands, and lands in the frame its shape is in if it can.
+            let isOut = { (found: ColumnLanding?) in found == nil || found?.isInside == false && start.frame?.mayEnter == true }
+            if isOut(best) {
+                let wide = (items: items, pills: pills, best: best, unfolded: unfolded)
+                while isOut(best), let place = column.indices.filter({ isCardUnasked(column[$0]) }).min(by: { pills[$0].arrows.count < pills[$1].arrows.count }) {
+                    foldCard(column[place])
+                    pills = column.map { pill($0, start) }
+                    best = landing()
+                }
+                if isOut(best), wide.best != nil { (items, pills, best, unfolded) = wide }
+            }
             // The run's own choice, which the shape's straight lines run over wherever it is level: a place or two above or below.
             if column.allSatisfy({ items[$0].joined?.isAsked == false }), best?.cost != 0 {
                 let place = (pills.map(\.size.height).max() ?? 0) + LayoutProblem.impliedListStep

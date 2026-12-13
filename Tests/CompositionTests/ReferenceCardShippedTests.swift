@@ -5,11 +5,13 @@ import CanvasTesting
 import CoreGraphics
 import Engineering
 import Foundation
+import Frames
 import Geometry
 import LanguageModels
 import References
 import ShippedTesting
 import TestKit
+import Titles
 
 // Several arrows of one shape into one other, through a reference, shipped: they share one.
 
@@ -106,8 +108,8 @@ private func edge(_ row: String, _ table: String = "flags", _ rest: String = "vi
         let card = references(editor)[1].frame
         expectEqual(card.maxX, was[1].frame.maxX, "in the column")
         expect(card.minY >= was[0].frame.maxY, "\(card)")
-        // Dragged to where there is room under it, it stays there.
-        editor.transact { $0.translate([was[0].id], by: CGPoint(x: -100, y: -300)) }
+        // Dragged to where there is room under it, and for its arrow, it stays there.
+        editor.transact { $0.translate([was[0].id], by: CGPoint(x: -300, y: -300)) }
         let there = references(editor)[0].props.frame
         let second = try drawnInProcess(edge("GET /a", "flags", "look: mirror"), on: editor)["changes"]?.arrayValue?.first
         expectEqual(second?["did"], "updated")
@@ -120,5 +122,102 @@ private func edge(_ row: String, _ table: String = "flags", _ rest: String = "vi
         for rest in ["via: none look: mirror", "look: banana", "look: mirror"] {
             expectEqual(try refusedInProcess(edge("GET /a", "flags", rest), on: editor).reason, "invalid_value", rest)
         }
+    },
+    test("a reference two arrows go into is a card, one that one goes into a pill: the most arrows' card level with its rows, the rest over and under it") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(api, on: editor)
+        let script = [edge("GET /a", "students"), edge("POST /a"), edge("PATCH /a"), edge("DELETE /a")].joined(separator: "\n")
+        let rows = try drawnInProcess(script, on: editor)["changes"]?.arrayValue ?? []
+        expectEqual(rows.filter { $0["did"] == "created" }.map { $0["look"] }, [nil, "mirror"])
+        let drawn = references(editor)
+        expectEqual(drawn.map(\.props.look), [.pill, .mirror])
+        let (pill, card) = (drawn[0].frame, drawn[1].frame)
+        expect(pill.maxY <= card.minY, "\(pill) over \(card)")
+        for arrow in editor.document.shapes.compactMap({ $0.typed(as: Arrow.self) }) where arrow.props.end.binding?.shapeID == drawn[1].id {
+            let line = try require(editor.shapeContext.geometry(of: arrow.id)?.outline), from = try require(line.first), to = try require(line.last)
+            expect(abs(from.y - to.y) < 12, "\(from) to \(to)")
+        }
+        let before = editor.file
+        _ = try drawnInProcess(script, on: editor)
+        expectEqual(editor.file, before)
+        let kept = emptyEditor()
+        _ = try drawnInProcess(api + "\n" + edge("GET /a", "flags", "via: reference look: pill") + "\n" + edge("POST /a"), on: kept)
+        expectEqual(references(kept).map(\.props.look), [.pill], "look: pill")
+        _ = try drawnInProcess(edge("PATCH /a"), on: kept)
+        expectEqual(references(kept).map(\.props.look), [.pill], "two ran into it already: somebody's pill")
+    },
+    test("the second arrow into a pill makes a card of it, and an arrow deleted leaves it one") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(api + "\n" + edge("GET /a"), on: editor)
+        expectEqual(references(editor).map(\.props.look), [.pill])
+        let before = editor.file
+        let rows = try drawnInProcess(edge("POST /a"), on: editor)["changes"]?.arrayValue ?? []
+        expectEqual(rows.compactMap { $0["did"]?.stringValue }, ["updated", "connected"])
+        expectEqual(rows.first?["also"], ["moved"])
+        expectEqual(references(editor).map(\.props.look), [.mirror])
+        editor.undo()
+        expectEqual(editor.file, before)
+        editor.redo()
+        _ = try drawnInProcess(#"delete edge "API"."POST /a" -> "flags""#, on: editor)
+        expectEqual(references(editor).map(\.props.look), [.mirror])
+    },
+    test("a card goes on the side its shape's own calls don't run, in one run and over two") {
+        let calls = #"edge "API"."GET /a" -> "API"."DELETE /a" channel: calls"#
+        for runs in [[calls + "\n" + edge("POST /a") + "\n" + edge("PATCH /a")], [calls, edge("POST /a") + "\n" + edge("PATCH /a")]] {
+            let editor = emptyEditor()
+            _ = try drawnInProcess(#"""
+                api "API" endpoints: "GET /a\nPOST /a\nPATCH /a\nDELETE /a"
+                table "flags" right of "API" (gap: 600) columns: "id uuid pk\nname text"
+                """#, on: editor)
+            for run in runs { _ = try drawnInProcess(run, on: editor) }
+            let api = try require(editor.document.shapes.first { $0.kind == API.kind }.flatMap { editor.shapeContext.frame(of: $0.id) })
+            let loop = try require(editor.document.shapes.first { $0.typed(as: Arrow.self)?.props.end.binding?.shapeID == $0.typed(as: Arrow.self)?.props.start.binding?.shapeID && $0.kind == Arrow.kind })
+            expect((editor.shapeContext.geometry(of: loop.id)?.bounds.maxX ?? 0) > api.maxX, "its call runs on the right")
+            expectEqual(references(editor).map(\.props.look), [.mirror])
+            expect(references(editor)[0].frame.maxX < api.minX, "\(references(editor)[0].frame) left of \(api)")
+        }
+    },
+    test("with no room for a card its reference is a pill, where it would be: between two tables, in a frame that holds only that, where its edge puts it") {
+        let edges = edge("GET /a") + "\n" + edge("POST /a")
+        let between = #"""
+            table "flags" columns: "id uuid pk\na text\nb text\nc text"
+            api "API" below "flags" (gap: 1100) endpoints: "GET /a\nPOST /a"
+            table "l" left of "API" (gap: 200) columns: "id uuid pk\na text\nb text\nc text"
+            table "r" right of "API" (gap: 200) columns: "id uuid pk\na text\nb text\nc text"
+            """#
+        let framed = #"""
+            table "flags" columns: "id uuid pk\na text\nb text\nc text"
+            frame "F" below "flags" (gap: 1100) size: 800x260
+            api "API" in "F" endpoints: "GET /a\nPOST /a"
+            """#
+        let beside = between + "\n" + edge("GET /a", "flags", #"via: reference right of "API" (gap: 60) level with "API""#) + "\n" + edge("POST /a")
+        for (script, then) in [(between, edges), (framed, edges), (beside, "")] {
+            let editor = emptyEditor()
+            let first = try drawnInProcess(script, on: editor)
+            let result = then.isEmpty ? first : try drawnInProcess(then, on: editor)
+            expectEqual(references(editor).map(\.props.look), [.pill], script)
+            expectEqual(result["warnings"]?.arrayValue ?? [], [], script)
+        }
+        // With room in the frame it goes there, as much lower as its top takes.
+        let editor = emptyEditor()
+        _ = try drawnInProcess(framed.replacingOccurrences(of: "800x260", with: "940x300") + "\n" + edges, on: editor)
+        let frame = try require(editor.document.shapes.first { $0.kind == Frame.kind }?.box), card = try require(references(editor).first)
+        expectEqual(card.props.look, .mirror)
+        expect(frame.contains(card.frame), "\(card.frame) in \(frame)")
+    },
+    test("a shape moved takes its card along, and one put where a card stands is kept clear of the whole of it") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(api + "\n" + edge("GET /a") + "\n" + edge("POST /a"), on: editor)
+        @MainActor func box(_ kind: ShapeKind, _ title: String) throws -> CGRect {
+            let shape = try require(editor.document.shapes.first { $0.kind == kind && editor.registry.title(of: $0) == title })
+            return try require(editor.shapeContext.frame(of: shape.id))
+        }
+        let was = references(editor)[0].frame, from = try box(API.kind, "API")
+        _ = try drawnInProcess(#"api "API" right of "flags" (gap: 1100)"#, on: editor)
+        let now = references(editor)[0].frame, to = try box(API.kind, "API")
+        expectEqual(now.minX - was.minX, to.minX - from.minX)
+        expectEqual(now.size, was.size)
+        _ = try drawnInProcess(#"table "new" left of "API" (gap: 100) columns: "id uuid pk""#, on: editor)
+        expect(!(try box(DatabaseTable.kind, "new")).intersects(references(editor)[0].frame))
     },
 ])
