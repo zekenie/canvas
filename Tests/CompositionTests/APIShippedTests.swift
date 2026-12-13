@@ -509,6 +509,26 @@ private let models = #"""
         expectEqual(json.props.endpoints.suffix(2).map(EndpointGrammar.print), ["/customers", "GET /{id} (Order)"])
         expectEqual(json.props.endpoints.last?.endpoint?.name, "getCustomer")
     },
+    test("draw says the words of an endpoint's line that nothing reads, and what to write, once: not again for a row that holds them; a quoted response, a status and a JSON item say none") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        @MainActor func said(_ result: JSON) -> [String] { result["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue } ?? [] }
+        let script = #"api "T" endpoints: "POST /a/{id}/messages (body) → id, student_visible_at\nPOST /b/{id}/sync → run id\nGET /c → list (removed: district admins)\nPOST /d → \"run id\"\nPOST /e (x) → 201 Thing""#
+        let expected = [#""T": endpoints: POST /a/{id}/messages: "student_visible_at" isn't read (a response of several words is quoted: → "id, student_visible_at")"#,
+                        #""T": endpoints: POST /b/{id}/sync: "id" isn't read (a response of several words is quoted: → "run id")"#,
+                        #""T": endpoints: GET /c: "(removed: district admins)" isn't read"#]
+        expectEqual(said(try drawnInProcess(script, on: editor, dryRun: true)), expected, "a dry run says them")
+        expectEqual(said(try drawnInProcess(script, on: editor)), expected)
+        expectEqual(apis(editor).first?.props.endpoints.map(\.endpoint?.responses.first?.type?.words).suffix(2).map { $0 ?? "" }, ["run id", "Thing"], "a quoted response is one")
+        expectEqual(said(try drawnInProcess(script, on: editor)), [], "a line that hasn't changed the API says nothing again")
+        let more = script.replacingOccurrences(of: #"endpoints: ""#, with: #"endpoints: "GET /first\nGET /f → 200 User, 404 NotFound\nGET users → X\nFETCH /g\nGET /h returns X\n"#)
+        expectEqual(said(try drawnInProcess(more, on: editor)),
+                    [#""T": endpoints: GET /f: "404 NotFound" isn't read (a line has one response; a JSON item takes more)"#,
+                     #""T": endpoints: GET: "users → X" isn't read (an endpoint is METHOD /path)"#,
+                     #""T": endpoints: "FETCH /g" isn't read (an endpoint is METHOD /path)"#,
+                     #""T": endpoints: GET /h: "returns X" isn't read (a response follows →)"#], "lines more: theirs alone, not the rows it holds as they are")
+        expectEqual(said(try drawnInProcess(#"api "J" endpoints: [{"method": "get", "path": "/x", "unread": "own words"}]"#, on: editor)), [], "a JSON item's are its own")
+    },
     test("apis 44: New type from a row with the view full of shapes lands where it can and the view pans the least to it, the API kept in view") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }

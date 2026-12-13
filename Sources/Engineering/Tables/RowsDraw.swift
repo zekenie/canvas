@@ -29,7 +29,7 @@ enum RowsDraw {
         var items: [[String: JSONValue]]
         switch value {
         case .string(let text):
-            items = ColumnGrammar.read(lines: text).map { column in
+            items = columnLines(in: text).compactMap { ColumnGrammar.read($0) }.map { column in
                 var column = column
                 // A key is its arrow, the edge the line implies: its words are no column's.
                 if let key = ColumnGrammar.key(in: column.unread) { column.unread = key.rest }
@@ -64,6 +64,46 @@ enum RowsDraw {
         }
     }
 
+    /// A block's lines that say a column: a table's rule among them (`unique (a, b)`) is no column, and `notes` says so.
+    private static func columnLines(in text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline).map(String.init).filter { ColumnGrammar.rule($0) == nil }
+    }
+
+    /// What a block's lines leave unread, a sentence each, with what to write for it where there is something: a table's rule, which no
+    /// column's line is, and the words of a column's line that nothing reads (a key's own aren't: it's an edge) and the column
+    /// doesn't hold already, said when they were written.
+    static func unread(in value: JSONValue, held: JSONValue?) -> [String] {
+        guard case .string(let text) = value else { return [] }
+        let held = held.flatMap { try? $0.decode([Column].self) } ?? []
+        return text.split(whereSeparator: \.isNewline).compactMap { line in
+            let line = line.trimmingCharacters(in: .whitespaces)
+            if let rule = ColumnGrammar.rule(line) { return "\"\(line)\" isn't a column and isn't read\(hint(forRule: rule))" }
+            guard var column = ColumnGrammar.read(line) else { return nil }
+            let key = ColumnGrammar.key(in: column.unread)
+            if let key { column.unread = key.rest }
+            guard !column.unread.isEmpty, held.first(where: { $0.name == column.name })?.unread != column.unread else { return nil }
+            let words = column.unread.lowercased().components(separatedBy: " ")
+            let hint = if key == nil, words.contains(where: { ["references", "fk", ColumnGrammar.arrow].contains($0) }) {
+                " (a key is \(ColumnGrammar.arrow) table.column)"
+            } else if words.starts(with: ["on", "delete"]) || words.starts(with: ["on", "update"]) {
+                " (a JSON item says it: onDelete, onUpdate)"
+            } else {
+                ""
+            }
+            return "\(column.name): \"\(column.unread)\" isn't read\(hint)"
+        }
+    }
+
+    /// What a column's line writes for a table's rule; nothing for one no column can say (`unique (a, b)`, `check (…)`).
+    private static func hint(forRule words: [String]) -> String {
+        switch words[0] {
+        case "primary": " (write pk on its column's line)"
+        case "foreign": " (write \(ColumnGrammar.arrow) table.column on its column's line)"
+        case "unique" where !words[1].contains(","): " (write unique on its column's line)"
+        default: ""
+        }
+    }
+
     /// The keys a script's lines say (`→ customers.id`), each the edge it implies from its column, on the `foreign-key` channel: to
     /// the column named, or, for a table alone (`→ customers`), its primary key's (a table the script can't find is the edge's to
     /// refuse). JSON items say none.
@@ -71,7 +111,7 @@ enum RowsDraw {
     static func keys(written value: JSONValue, _ context: DrawTextContext) throws(DrawError) -> [DrawImpliedEdge] {
         guard case .string(let text) = value else { return [] }
         var edges: [DrawImpliedEdge] = []
-        for column in ColumnGrammar.read(lines: text) {
+        for column in columnLines(in: text).compactMap({ ColumnGrammar.read($0) }) {
             guard let key = ColumnGrammar.key(in: column.unread) else { continue }
             var row = key.column
             var held: DatabaseTable?
@@ -118,19 +158,21 @@ enum RowsDraw {
 
     /// The columns `written` says joined onto `held`: each item is read over the held column of its name, so a member it
     /// leaves out stays (a null puts one back to its default), then joined as the grammar joins (`ColumnGrammar.merge`: a new
-    /// one after the column written before it, else last), except that an `onDelete` or `onUpdate` it gives is the column's. A
+    /// one after the column written before it, else before the first held column it writes after it, else last), except that an `onDelete` or `onUpdate` it gives is the column's. A
     /// new column whose id another holds, or another written one has, is given one of its own.
     static func mergedColumns(_ written: JSONValue, onto held: JSONValue?) -> JSONValue {
         guard case .array(let items) = written else { return written }
         var merged = held.flatMap { try? $0.decode([Column].self) } ?? []
         var previous: String?
-        for case .object(let given) in items {
+        let names = items.map { $0.objectValue?["name"]?.stringValue ?? "" }
+        for (index, item) in items.enumerated() {
+            guard case .object(let given) = item else { continue }
             let old = merged.first { $0.name == given["name"]?.stringValue ?? "" }
             var members = old.flatMap { try? JSONValue(encoding: $0).objectValue } ?? [:]
             for (key, member) in given where key != "id" || member != .null { members[key] = member == .null ? nil : member }
             guard var column = try? JSONValue.object(members).decode(Column.self) else { continue }
             if old == nil, merged.contains(where: { $0.id == column.id }) { column.id = PartID() }
-            merged = ColumnGrammar.merge([column], onto: merged, after: previous)
+            merged = ColumnGrammar.merge([column], onto: merged, after: previous, later: Array(names[(index + 1)...]))
             previous = column.name
             guard let at = merged.firstIndex(where: { $0.name == column.name }) else { continue }
             if let onDelete = given["onDelete"] { merged[at].onDelete = onDelete.stringValue }
@@ -149,9 +191,9 @@ enum RowsDraw {
         guard let values = try? written.decode([EnumValue].self) else { return written }
         var merged = held.flatMap { try? $0.decode([EnumValue].self) } ?? []
         var previous: String?
-        for var value in values {
+        for (index, var value) in values.enumerated() {
             if !merged.contains(where: { $0.text == value.text }), merged.contains(where: { $0.id == value.id }) { value.id = PartID() }
-            merged = EnumGrammar.merge([value], onto: merged, after: previous)
+            merged = EnumGrammar.merge([value], onto: merged, after: previous, later: values[(index + 1)...].map(\.text))
             previous = value.text
         }
         return (try? JSONValue(encoding: merged)) ?? written
@@ -179,7 +221,7 @@ extension PluginRegistrar {
             try RowsDraw.columns(written: value, context)
         }, implies: { value, context throws(DrawError) in
             try RowsDraw.keys(written: value, context)
-        }, merge: { written, held in
+        }, notes: { RowsDraw.unread(in: $0, held: $1) }, merge: { written, held in
             RowsDraw.mergedColumns(written, onto: held)
         })
         drawValueWriter(for: "values", describes: RowsDraw.valueLines, write: { value, _ throws(DrawError) in

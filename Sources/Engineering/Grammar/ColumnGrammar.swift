@@ -258,6 +258,26 @@ public enum ColumnGrammar {
         text.split(whereSeparator: \.isNewline).compactMap { read(String($0)) }
     }
 
+    /// The words of a rule of the table SQL writes among its columns, in lower case and without a constraint's name (`unique (a, b)`,
+    /// `primary key (a)`, `foreign key (a) references …`, `check (…)`, `exclude …`, `index (a)`, `constraint name …`); nil for a
+    /// column's line, which is its name and type: a column that is called `check` or `unique` has a type after it, not a bracket.
+    public static func rule(_ line: String) -> [String]? {
+        // A bracket is a word, with a space before it or not (`check(a > 0)`).
+        var words = placedWords(of: line.lowercased()).flatMap { word -> [String] in
+            guard let open = word.text.firstIndex(of: "("), open != word.text.startIndex else { return [word.text] }
+            return [String(word.text[..<open]), String(word.text[open...])]
+        }
+        if words.first == "constraint", words.count > 2 { words.removeFirst(2) }
+        guard words.count > 1 else { return nil }
+        let isRule = switch words[0] {
+        case unique, "check", "index", key: words[1].hasPrefix("(")
+        case "exclude": words[1].hasPrefix("(") || words[1] == "using"
+        case primary, "foreign": words[1] == key && words.contains { $0.hasPrefix("(") }
+        default: false
+        }
+        return isRule ? words : nil
+    }
+
     /// `columns` as a block of lines, one a column.
     public static func print(lines columns: [Column]) -> String {
         columns.map(print).joined(separator: "\n")
@@ -266,15 +286,16 @@ public enum ColumnGrammar {
     /// `written` joined onto `held` by name: a column of a name `held` has takes what its line says (its type, null,
     /// unique, pk, default and unread words) and keeps its id and what no line says (on delete, on update, and the shape
     /// its type's words named, while they still say the same and the line binds none of its own); a new name goes after the
-    /// nearest column written before it, else last, in the order written; a column `written` leaves out stays, where it was. A
-    /// statement (or a paste) names only what it changes. `after`: the row a join written in pieces wrote before these.
-    public static func merge(_ written: [Column], onto held: [Column], after: String? = nil) -> [Column] {
+    /// nearest column written before it, else, written before every column it names that's held, before the first of them, else
+    /// last, in the order written; a column `written` leaves out stays, where it was. A statement (or a paste) names only what it
+    /// changes. `after`: the row a join written in pieces wrote before these; `later`: the names it writes after them.
+    public static func merge(_ written: [Column], onto held: [Column], after: String? = nil, later: [String] = []) -> [Column] {
         var merged = held
         var previous = after
-        for column in written {
+        for (index, column) in written.enumerated() {
             defer { previous = column.name }
             guard let at = merged.firstIndex(where: { $0.name == column.name }) else {
-                merged.insert(column, at: Rows.after(previous, in: merged.map(\.name)))
+                merged.insert(column, at: Rows.after(previous, before: written[(index + 1)...].map(\.name) + later, in: merged.map(\.name)))
                 continue
             }
             let old = merged[at]
@@ -439,15 +460,15 @@ public enum EnumGrammar {
     }
 
     /// `written` joined onto `held` by text: a value `held` has keeps its id, a new one goes after the nearest value written
-    /// before it, else last, in the order written, and one `written` leaves out stays. `after`: the value a join written in
-    /// pieces wrote before these.
-    public static func merge(_ written: [EnumValue], onto held: [EnumValue], after: String? = nil) -> [EnumValue] {
+    /// before it, else before the first held value it writes after it, else last, in the order written, and one `written` leaves
+    /// out stays. `after`: the value a join written in pieces wrote before these; `later`: the texts it writes after them.
+    public static func merge(_ written: [EnumValue], onto held: [EnumValue], after: String? = nil, later: [String] = []) -> [EnumValue] {
         var merged = held
         var previous = after
-        for value in written {
+        for (index, value) in written.enumerated() {
             defer { previous = value.text }
             guard !merged.contains(where: { $0.text == value.text }) else { continue }
-            merged.insert(value, at: Rows.after(previous, in: merged.map(\.text)))
+            merged.insert(value, at: Rows.after(previous, before: written[(index + 1)...].map(\.text) + later, in: merged.map(\.text)))
         }
         return merged
     }
@@ -455,8 +476,10 @@ public enum EnumGrammar {
 
 /// Where a row a join adds goes among the rows held: after the row the join wrote before it, else last.
 enum Rows {
-    /// The index after the row named `previous` among `names`, else the end.
-    static func after(_ previous: String?, in names: [String]) -> Int {
-        previous.flatMap { name in names.firstIndex(of: name).map { $0 + 1 } } ?? names.count
+    /// The index after the row named `previous` among `names`; else, for one written before every row `names` has of a statement's,
+    /// where the first of those it writes after it (`later`) is; else the end.
+    static func after(_ previous: String?, before later: [String] = [], in names: [String]) -> Int {
+        if let previous, let at = names.firstIndex(of: previous) { return at + 1 }
+        return later.lazy.compactMap { names.firstIndex(of: $0) }.first ?? names.count
     }
 }

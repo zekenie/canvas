@@ -1,5 +1,6 @@
 import Adornments
 import AppKit
+import Arrows
 @_spi(Host) import Canvas
 import CanvasRPC
 import CanvasTesting
@@ -238,6 +239,40 @@ extension EmptyBoardWindow {
         expectEqual(changed.props.columns.map(ColumnGrammar.print), ["id uuid pk", "customer_id uuid unique", "total_cents int", "placed_at timestamptz null"],
                     "total_cents after customer_id, the column written before it")
         expectEqual(changed.props.columns.filter { $0.name != "total_cents" }.map(\.id), ids, "the columns it had keep their ids")
+    },
+    test("columns: a table's rule (unique (a, b), primary key, foreign key, check, constraint) is no column, and words of a line nothing reads are said once") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        @MainActor func said(_ script: String) throws -> [String] { try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue } ?? [] }
+        let script = #"table "t" columns: "id uuid pk\ncheck boolean\nunique (id, check)\nprimary key (id)\nforeign key (id) references u (id)\ncheck (id > 0)\nconstraint c unique(id)\ncustomer_id uuid references customers(id)""#
+        let rule = #"isn't a column and isn't read"#
+        let rules = [#""t": columns: "unique (id, check)" \#(rule)"#, #""t": columns: "primary key (id)" \#(rule) (write pk on its column's line)"#,
+                     #""t": columns: "foreign key (id) references u (id)" \#(rule) (write → table.column on its column's line)"#,
+                     #""t": columns: "check (id > 0)" \#(rule)"#, #""t": columns: "constraint c unique(id)" \#(rule) (write unique on its column's line)"#]
+        let first = try said(script)
+        expectEqual(tables(editor).first?.props.columns.map(\.name), ["id", "check", "customer_id"], "a column called check stays; no rule is one")
+        expectEqual(first, rules + [#""t": columns: customer_id: "references customers(id)" isn't read (a key is → table.column)"#])
+        expectEqual(try said(script), [], "a script run again says nothing")
+        expectEqual(try said(script.replacingOccurrences(of: #"table "t""#, with: #"table "t" size: 500x"#)), [], "nor does one that changes the table and not its columns")
+        expectEqual(try said(#"table "t" columns: "customer_id uuid references customers(id)\nnote text on delete cascade""#),
+                    [#""t": columns: note: "on delete cascade" isn't read (a JSON item says it: onDelete, onUpdate)"#], "a line more: its own words, not the column's that holds its own")
+    },
+    test("columns: a column written first goes before the first held one the statement writes after it, its key kept; a key's line over a deleted row says what to do (G21)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"table "jobs"\#ntable "a" below "jobs" columns: "job_id uuid → jobs.id\nday date""#, on: editor)
+        let keys = { editor.document.shapes.filter { $0.kind == Arrow.kind }.count }
+        let before = keys()
+        let ids = try require(tables(editor).first { editor.document[$0.id]?[TitleProperty.self] == "a" }).props.columns.map(\.id)
+        let again = #"table "a" columns: "id uuid pk\njob_id uuid → jobs.id\nday date""#
+        _ = try drawnInProcess(again, on: editor)
+        let a = try require(tables(editor).first { editor.document[$0.id]?[TitleProperty.self] == "a" })
+        expectEqual(a.props.columns.map(\.name), ["id", "job_id", "day"])
+        expectEqual(a.props.columns.dropFirst().map(\.id), ids, "what it had keeps its ids")
+        expectEqual(keys(), before, "its key is the one arrow")
+        expect(changes(try drawnInProcess(again, on: editor)).allSatisfy { $0 == "unchanged" }, "run again, nothing changes")
+        let refused = try refusedInProcess(#"delete "a".job_id\#ntable "a" columns: "job_id uuid → jobs.id""#, on: editor)
+        expectEqual(refused.hint, "leave the delete out, or the key on this line")
     },
     test("columns: as JSON items names only the members it gives: a restated column keeps the rest and its on delete unless one is given, and no two rows share an id") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
