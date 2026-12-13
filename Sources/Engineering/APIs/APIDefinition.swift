@@ -437,13 +437,25 @@ public enum APIDrawing {
         }
         if at < path.length { pieces.append((path.substring(from: at), .code)) }
         if !endpoint.unread.isEmpty { pieces.append(((endpoint.path.isEmpty ? "" : " ") + endpoint.unread, .code)) }
-        var left = x, rest = room
-        for (text, role) in pieces where !text.isEmpty {
-            let line = RowText.line(text, role)
-            RowText.draw(line, at: left, middle: middle, room: rest, in: cg)
+        let lines = pieces.filter { !$0.0.isEmpty }.map { RowText.line($0.0, $0.1) }
+        var left = x
+        for (line, room) in zip(lines, rooms(of: lines.map(\.width), in: room, ellipsis: RowText.line("…", .code).width)) {
+            RowText.draw(line, at: left, middle: middle, room: room, in: cg)
             left += line.width
-            rest -= line.width
-            guard rest > 0 else { return }
         }
+    }
+
+    /// The room each piece of a path is drawn in, from the left, for their `widths` side by side in `room`: its own width, but for the
+    /// last there is room for, which has less than it needs where it or what follows it doesn't fit, so it ends in an ellipsis. A path
+    /// cut between two pieces (before a parameter) says so too, and never reads as a shorter one.
+    public static func rooms(of widths: [CGFloat], in room: CGFloat, ellipsis: CGFloat) -> [CGFloat] {
+        var rest = room, after = widths.reduce(0, +), rooms: [CGFloat] = []
+        for width in widths {
+            after -= width
+            guard width + after <= rest || width + ellipsis <= rest && after > 0 else { return rooms + [min(rest, width - 0.5)] }
+            rooms.append(width)
+            rest -= width
+        }
+        return rooms
     }
 }

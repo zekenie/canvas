@@ -202,6 +202,16 @@ extension KitBench {
         expectEqual(shown(path: 200, room: 50, response: 0, body: 0), [false, false], "nothing at the right: nothing to show")
         expectEqual(shown(path: 200, room: body + least + spare - 1, response: 0), [false, false], "no response, no room for the body")
     },
+    test("a path with no room past a piece is cut in that piece, so it ends in an ellipsis and never reads as a shorter path (G26)") {
+        @MainActor func rooms(_ room: CGFloat) -> [CGFloat] { APIDrawing.rooms(of: [100, 30, 40], in: room, ellipsis: 7) }
+        expectEqual(rooms(170), [100, 30, 40], "room for all of it")
+        expectEqual(rooms(169), [100, 30, 39], "the last piece is cut")
+        expectEqual(rooms(137), [100, 30, 7], "its ellipsis alone")
+        expectEqual(rooms(136), [100, 29.5], "no room for one: the parameter before is cut")
+        expectEqual(rooms(103), [99.5], "and the words before it")
+        expectEqual(rooms(60), [60])
+        expectEqual(APIDrawing.rooms(of: [100], in: 100, ellipsis: 7), [100], "one that fits needs no room for an ellipsis")
+    },
     test("an enum is as wide as its name reads in its pill down to 50%: a commit of its values widens it so, never narrower (UX walk 5 paste-5-1)") {
         let b = try KitBench()
         let methods = b.enumType("payment_method", ["card"])
