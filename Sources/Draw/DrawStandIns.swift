@@ -289,7 +289,7 @@ extension Drawing {
         let known = Set(there.map(\.id))
         let document = CanvasDocument(shapes: there.map { byID[$0.id] ?? $0 } + byID.values.filter { !known.contains($0.id) && !deleted.contains($0.id) })
         let shapes = target.shapes.layingOut(with: Array(byID.values), removing: deleted).over(document)
-        return LinesOverShapes(edging, document: document, shapes: shapes, registry: registry).map { ($0, arrows) }
+        return LinesOverShapes(edging, document: document, shapes: shapes, registry: registry, kept: (target.shapes, Set(byID.keys))).map { ($0, arrows) }
     }
 
     /// Draws an edge the run sent through a stand-in straight after all, the stand-in gone with the last such edge.

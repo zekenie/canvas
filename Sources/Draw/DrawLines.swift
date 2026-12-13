@@ -16,14 +16,21 @@ struct LinesOverShapes {
     private let ends: @MainActor (AnyShapeRecord, Registry) -> (from: ShapeID, to: ShapeID)?
     private let index: ObstacleIndex
 
-    init?(_ edging: DrawEdging?, document: CanvasDocument, shapes: ShapeContext, registry: Registry) {
+    /// `kept` is a context that has the shapes worked out but for those `changed`: the board's as the run starts, for what a run leaves of it.
+    init?(_ edging: DrawEdging?, document: CanvasDocument, shapes: ShapeContext, registry: Registry, kept: (shapes: ShapeContext, changed: Set<ShapeID>)? = nil) {
         guard let edging, let line = edging.line else { return nil }
         self.document = document
         self.shapes = shapes
         self.registry = registry
         self.line = line
         ends = edging.ends
-        index = ObstacleIndex(Array(document.shapes), document: document, context: shapes, excluding: [], resized: [:])
+        // No line is an obstacle, and working every one out costs what the board holds.
+        let edges = edging.kind(registry), solid = document.shapes.filter { $0.kind != edges }
+        var known: [ShapeID: CGRect] = [:]
+        if let kept {
+            for record in solid where !kept.changed.contains(record.id) { known[record.id] = kept.shapes.solidBounds(of: record.id) }
+        }
+        index = ObstacleIndex(solid, document: document, context: shapes, excluding: [], resized: known)
     }
 
     /// The shapes `connection`'s line runs over: none of its ends, a container of one, or a shape overlapping one.

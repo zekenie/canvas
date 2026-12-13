@@ -261,6 +261,7 @@ struct Drawing {
     /// The board's direct stand-ins by what each stands for, and what its arrows join, once something
     /// asks (`standInIndex`).
     var standInIndex: StandInRoute.Index?
+    let landingBoard = LandingBoard()
     /// Each `delete edge`'s ends, for telling one written twice.
     private var edgeDeletes: [(from: ShapeID, to: ShapeID, eitherWay: Bool, line: Int, identity: EdgeIdentity?, apart: EdgeApart?, rows: EdgeRows)] = []
     /// The rows a `delete edge` names at its ends.

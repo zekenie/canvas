@@ -162,7 +162,7 @@ public struct Surroundings {
     public let reading: BoardReading
     let grid: ObstacleGrid
     /// The moving shapes' size, all together: the free box's.
-    private let size: CGSize
+    private var size: CGSize
     /// What the shapes hold, by place in the document, on their own board; none on another.
     private let carries: Set<Int>
     /// The middle of the view the board would be shown with (draw's), where a shape with nothing to hang
@@ -198,6 +198,13 @@ public struct Surroundings {
         let registry = editor.registry
         keeps = { id in document[id].map { registry.roomKeptBelow($0.kind) } ?? 0 }
         movingKeeps = carrying.compactMap { document[$0] }.map { registry.roomKeptBelow($0.kind) }.max() ?? 0
+    }
+
+    /// The same board, as it was read, for a box of another size: a run that lands a hundred reads it once.
+    func moving(_ size: CGSize) -> Surroundings {
+        var other = self
+        other.size = size
+        return other
     }
 
     /// Beside `target`: on each of its four sides in turn (`PlacingStyle.sides`), placed as draw places

@@ -8,6 +8,19 @@ import Topology
 // run's shapes are placed, so no arrow of the shape runs through another's pill. One that its edge places, or names a side for, is
 // placed by the layout, as a shape statement's is, and is in the way of these.
 
+/// The board a run lands its stand-ins on, read once for what the run leaves out of it, however many it lands.
+@MainActor
+final class LandingBoard {
+    private var read: (gone: Set<ShapeID>, surroundings: Surroundings)?
+
+    func surroundings(on board: BoardID, moving size: CGSize, without gone: Set<ShapeID>, in editor: CanvasEditor) -> Surroundings? {
+        if let read, read.gone == gone { return read.surroundings.moving(size) }
+        let surroundings = Surroundings(on: board, moving: size, carrying: Array(gone), in: editor)
+        read = surroundings.map { (gone, $0) }
+        return surroundings
+    }
+}
+
 extension Drawing {
     /// The stand-ins the layout leaves to `landPills`: those beside a shape that one of the run's reaches from a row. Beside a shape
     /// reached only as a whole, the layout lists them at its side (`StandInRoute.spot`), and they are landed again only where an
@@ -93,7 +106,7 @@ extension Drawing {
 
     /// The board around a stand-in of `size`, as the run leaves it, and the boxes the run puts there.
     private func around(_ size: CGSize, _ start: PillStart, but indices: [Int], excluding gone: Set<ShapeID>) -> (surroundings: Surroundings, avoiding: [CGRect])? {
-        guard let surroundings = Surroundings(on: target.board, moving: size, carrying: Array(gone), in: editor) else { return nil }
+        guard let surroundings = landingBoard.surroundings(on: target.board, moving: size, without: gone, in: editor) else { return nil }
         let avoiding = items.indices.filter { index in
             !indices.contains(index) && items[index].record.id != start.id && (items[index].existing.map { gone.contains($0.id) } ?? true)
         }.compactMap { items[$0].placed }
