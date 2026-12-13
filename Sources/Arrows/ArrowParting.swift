@@ -73,22 +73,23 @@ extension ArrowDefinition {
 
     /// How far straight out a loop between two rows of one shape runs before it turns: the larger of its leg, the room its own label
     /// needs (whether or not the person moved it), its own stack's stub, and, for each connection it goes round, that loop's stub and a
-    /// step, or the stub of a pill slid to this shape's row. `known` holds those worked out, so n nested loops cost n times what they go
-    /// round, never 2^n; only records and answers are read, never another arrow's geometry.
+    /// step, or the stub of a pill slid to this shape's row. `known` holds how far out each of those worked out puts what goes round
+    /// it, so each is worked out once a loop laid out, however they nest; only records and answers are read, never another arrow's geometry.
     static func loopStub(of shape: ShapeRecord<Arrow>, bundle: ConnectionBundle, known: inout [ShapeID: CGFloat], in context: ShapeContext) -> CGFloat {
-        if let stub = known[shape.id] { return stub }
         let width = labelWidth(of: shape, in: context)
         var stub = max(ArrowStyle.rowLoopLeg, width > 0 ? 2 * ArrowStyle.labelClearance + width : 0, partingStack(of: shape, bundle: bundle, in: context)?.stub ?? 0)
         for id in bundle.loop?.around ?? [] {
+            if let out = known[id] {
+                stub = max(stub, out)
+                continue
+            }
             guard let record = context.shape(id), let other = record.typed(as: Arrow.self),
                   let answer = context.layoutInput(ConnectionBundle.input, of: record) else { continue }
-            if answer.loop != nil {
-                stub = max(stub, loopStub(of: other, bundle: answer, known: &known, in: context) + ArrowStyle.rowLoopStep)
-            } else if slidToward(answer, of: other.props) != nil {
-                stub = max(stub, partingStack(of: other, bundle: answer, in: context)?.stub ?? 0)
-            }
+            let out = answer.loop != nil ? loopStub(of: other, bundle: answer, known: &known, in: context) + ArrowStyle.rowLoopStep
+                : slidToward(answer, of: other.props) != nil ? partingStack(of: other, bundle: answer, in: context)?.stub ?? 0 : 0
+            known[id] = out
+            stub = max(stub, out)
         }
-        known[shape.id] = stub
         return stub
     }
 
