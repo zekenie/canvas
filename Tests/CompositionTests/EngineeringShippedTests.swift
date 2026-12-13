@@ -298,6 +298,12 @@ extension EmptyBoardWindow {
         _ = try drawnInProcess(text, on: editor)
         expectEqual(try a().props.columns.map(\.name), ["job_id", "day", "id"])
         expectEqual(arrows(), 1)
+        // As a query gives it, its id and all.
+        let held = try a().props.columns[0].id
+        _ = try drawnInProcess(#"delete "a".job_id\#ntable "a" columns: [{"id": "\#(held)", "name": "job_id", "type": "bigint"}]\#nedge "a".job_id -> "jobs".id"#, on: editor)
+        expectEqual(try a().props.columns.map(\.name), ["day", "id", "job_id"])
+        expect(try a().props.columns[2].id != held, "a new row")
+        expectEqual(arrows(), 1)
     },
     test("a shape placed below a table that loses rows in the same script is placed by the table's height after, as when the script restates the table (E3)") {
         @MainActor func top(_ script: String) throws -> CGFloat {

@@ -469,8 +469,24 @@ struct Drawing {
     /// The shape as the run leaves it: without the rows it deletes, which `apply` takes out once the shapes are written.
     /// With `line`, only the rows that earlier lines delete: a row written after its delete is a new row.
     private func withoutRowsDeleted(_ record: AnyShapeRecord, before line: Int = .max) -> AnyShapeRecord {
-        let gone = Set(rowDeletes.filter { $0.shape == record.id && $0.statement.line < line }.flatMap(\.parts))
+        let gone = rowsDeleted(of: record.id, before: line)
         return gone.isEmpty ? record : registry.removing(gone, from: record) ?? record
+    }
+
+    private func rowsDeleted(of id: ShapeID, before line: Int) -> Set<PartID> {
+        Set(rowDeletes.filter { $0.shape == id && $0.statement.line < line }.flatMap(\.parts))
+    }
+
+    /// `value` with each id of a row earlier lines delete made a new one: a row written again as a query gave it, its id and all, is a
+    /// new row as one written without is, not the row the run takes out.
+    private func givingNewIDs(_ rows: Set<PartID>, in value: JSONValue) -> JSONValue {
+        guard !rows.isEmpty else { return value }
+        switch value {
+        case .string(let text): return UUID(uuidString: text).map { rows.contains(PartID($0)) } == true ? .string(PartID().description) : value
+        case .array(let items): return .array(items.map { givingNewIDs(rows, in: $0) })
+        case .object(let members): return .object(members.mapValues { givingNewIDs(rows, in: $0) })
+        default: return value
+        }
     }
 
     /// The arrows the run will draw or change, made as `connect` makes them (`connection(for:matches:…)`, the one
@@ -1254,7 +1270,8 @@ struct Drawing {
             }
             let joined: (written: JSONValue, set: JSONValue)
             do throws(DrawError) {
-                let texts = try writtenTexts(value, of: key, vocabulary, owner: item.record.id, prefix: "\(subject): \(key)", suffix: from, statement)
+                let texts = givingNewIDs(rowsDeleted(of: item.record.id, before: statement.line),
+                                         in: try writtenTexts(value, of: key, vocabulary, owner: item.record.id, prefix: "\(subject): \(key)", suffix: from, statement))
                 // A property whose owner says how a value joins what the shape holds (Types' `fieldValues`) is
                 // set to the join, so a statement names only what it changes.
                 let held = item.existing.flatMap { options.starting.contains($0.id) ? nil : withoutRowsDeleted($0, before: statement.line).propertiesJSON?[key] }
