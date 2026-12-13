@@ -258,6 +258,28 @@ private func edge(_ row: String, _ table: String = "flags", _ rest: String = "vi
         _ = try drawnInProcess(script, on: editor)
         expectEqual(editor.file, drawn)
     },
+    test("a card that grows with what it stands for lands again where it would lie over something, and stays where it wouldn't") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(api + "\n" + ["GET /a", "POST /a"].map { edge($0) }.joined(separator: "\n") + "\n"
+            + ["PATCH /a", "DELETE /a"].map { edge($0, "students") }.joined(separator: "\n"), on: editor)
+        let was = references(editor).map(\.frame)
+        expectEqual(references(editor).map(\.props.look), [.mirror, .mirror])
+        // The lower of the two has nothing under it.
+        _ = try drawnInProcess(#"table "students" columns: "id uuid pk\nname text\na text\nb text\nc text""#, on: editor)
+        expectEqual(references(editor).map(\.frame.origin), was.map(\.origin))
+        let before = editor.file
+        let script = #"table "flags" columns: "id uuid pk\nname text\nis_on boolean\na text\nb text\nc text""#
+        let rows = try drawnInProcess(script, on: editor)["changes"]?.arrayValue ?? []
+        expectEqual(rows.map { [$0["kind"], $0["did"]] }, [["table", "updated"], ["reference", "moved"]])
+        let now = references(editor)
+        expectEqual(now[1].frame.origin, was[1].origin)
+        expect(now[0].frame.height > was[0].height && !now[0].frame.intersects(now[1].frame), "\(now.map(\.frame))")
+        let drawn = editor.file
+        _ = try drawnInProcess(script, on: editor)
+        expectEqual(editor.file, drawn)
+        editor.undo()
+        expectEqual(editor.file, before, "one step")
+    },
     test("a shape moved takes its card along, and one put where a card stands is kept clear of the whole of it") {
         let editor = emptyEditor()
         _ = try drawnInProcess(api + "\n" + edge("GET /a") + "\n" + edge("POST /a"), on: editor)

@@ -125,13 +125,16 @@ extension Drawing {
 
     /// The board's stand-ins whose look the run's edges change, made shapes of the run: each where it stands, where there is room for it
     /// and its arrows, else landed again beside its shape (`landPills`). One a shape of the run was pushed past (`passed`) stays, or
-    /// that shape would be out of the way of nothing: a pill still, where nobody asked for the card.
+    /// that shape would be out of the way of nothing: a pill still, where nobody asked for the card. And the cards what they stand for
+    /// grows over something else on the board (`outgrownCards`), landed again.
     mutating func showStandingCards(_ passed: Set<ShapeID>) {
         guard !measuring, standIns != nil else { return }
-        for id in Set(looks.keys).union(edgesThrough.keys).sorted(by: { $0.description < $1.description }) where itemByID[id] == nil && !deleted.contains(id) {
-            guard let record = target.document[id], !target.isReadOnly(record), let (made, frame) = shown(record), made != record,
+        let outgrown = outgrownCards()
+        for id in Set(looks.keys).union(edgesThrough.keys).union(outgrown.keys).sorted(by: { $0.description < $1.description }) where itemByID[id] == nil && !deleted.contains(id) {
+            guard let record = target.document[id], !target.isReadOnly(record), let (made, frame) = shown(record) ?? outgrown[id].map({ (record, $0.frame) }),
+                  made != record || outgrown[id] != nil,
                   let arrow = connectionsNow().first(where: { ($0.from == id || $0.to == id) && !deleted.contains($0.record.id) }),
-                  let statement = looks[id]?.statement ?? edgesThrough[id]?.first.map({ edges[$0].statement }) else { continue }
+                  let statement = looks[id]?.statement ?? edgesThrough[id]?.first.map({ edges[$0].statement }) ?? outgrown[id]?.statement else { continue }
             let there = target.shapes.frame(of: id) ?? frame, isLarger = !there.contains(frame), index = items.count
             put(StandingStandIn(record: record, arrow: arrow), at: (there, holders(of: there, without: [id]) ?? []), statement)
             show(index, as: made, in: frame)
@@ -141,6 +144,27 @@ extension Drawing {
             }
             (items[index].placed, items[index].zones, items[index].joined) = (frame, holders, nil)
         }
+    }
+
+    /// The board's cards of what the run makes larger (a table given columns) that would lie over something they are clear of now, each
+    /// with the frame it would take there and the statement that has it grow.
+    private func outgrownCards() -> [ShapeID: (frame: CGRect, statement: Statement)] {
+        guard !options.program, let standIns else { return [:] }
+        var grown: [ShapeID: ShapeItem] = [:]
+        for item in items {
+            guard let was = item.existing.flatMap({ target.shapes.frame(of: $0.id)?.size }), item.room.width > was.width || item.room.height > was.height else { continue }
+            grown[item.record.id] = item
+        }
+        guard !grown.isEmpty else { return [:] }
+        var found: [ShapeID: (frame: CGRect, statement: Statement)] = [:]
+        for record in target.document.shapes where standIns.card(record) != nil && itemByID[record.id] == nil {
+            guard let item = standIns.directTarget(of: record).flatMap({ grown[$0] }), let there = target.shapes.frame(of: record.id) else { continue }
+            var made = record
+            guard let frame = standIns.showCard(&made, of: item.room, afresh: false), holders(of: there, without: [record.id]) != nil,
+                  holders(of: frame, without: [record.id]) == nil || !hasRoom(frame, for: record.id) else { continue }
+            found[record.id] = (frame, item.statement)
+        }
+        return found
     }
 
     /// Whether nothing the run puts down is on `rect`, or nearer to it than a stand-in goes.
