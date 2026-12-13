@@ -1816,7 +1816,7 @@ struct Drawing {
             return id
         }
         let fromPart = try part(edge.fromRow, at: fromFound, named: fromName), toPart = try part(edge.toRow, at: toFound, named: toName)
-        var via = try edge.via.map { word throws(DrawError) in try standInKind(named: word, statement, written: written) }
+        var via = try edge.viaKind.map { word throws(DrawError) in try standInKind(named: word, statement, written: written) }
         if implied != nil, let kind = rowStandIns[RowPair(from: from, row: edge.fromRow, to: to)],
            let far = itemByID[to].map({ items[$0].record }) ?? target.document[to], standIns?.admits(kind, far) == true {
             via = kind

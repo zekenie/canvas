@@ -580,7 +580,7 @@ extension Drawing {
                 if shape.container == nil, let name = shape.name { book.claim(name, statement) }
                 claimPlace(shape.container, shape.clauses, statement)
             case .edge(let edge):
-                book.claimEdge(edge.from, edge.to, via: edge.via != nil, bothHeads: edge.bothHeads, statement)
+                book.claimEdge(edge.from, edge.to, via: edge.viaKind != nil, bothHeads: edge.bothHeads, statement)
                 claimPlace(edge.container, edge.clauses, statement)
             case .delete(.shape(let name)), .delete(.row(let name, _)):
                 book.claim(name, statement)

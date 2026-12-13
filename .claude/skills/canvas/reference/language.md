@@ -758,7 +758,7 @@ sticky-note "Late file" in "Monday" text: "Arrived after the cutoff"
 edge "Late file" -> "Runbook"
 ```
 
-**`via: reference`** puts a reference beside the start, standing for the end, on one board too: for an end that other edges point at, so that the arrows into it needn't each cross the board. Its value is the kind of shape that stands for others (`reference` is the one shipped), and the end must be one that kind can stand for, a public shape. `via:` is about the end of the arrow, so `edge "B" <- "A" via: reference` is the same edge as `edge "A" -> "B" via: reference`, with a reference for B. The reference goes beside the start, so the run draws on the start's board, wherever the end is; a script that says another board too is `several_boards`. `<->` works the same, with heads at both ends.
+**`via: reference`** puts a reference beside the start, standing for the end, on one board too: for an end that other edges point at, so that the arrows into it needn't each cross the board. `via: none` is the line, straight to its end. Its value is the kind of shape that stands for others (`reference` is the one shipped), and the end must be one that kind can stand for, a public shape. `via:` is about the end of the arrow, so `edge "B" <- "A" via: reference` is the same edge as `edge "A" -> "B" via: reference`, with a reference for B. The reference goes beside the start, so the run draws on the start's board, wherever the end is; a script that says another board too is `several_boards`. `<->` works the same, with heads at both ends.
 
 ```draw
 edge "Alerts" -> "Runbook" via: reference

@@ -547,7 +547,7 @@ extension Drawing {
         let match = matches.first
         // `via:` says what the edge goes through, which an arrow drawn another way isn't: it's drawn,
         // and left as it is, for the person to say if it should go.
-        if let via = edge.edge.via, let match, match.standIn?.place != .to {
+        if let via = edge.edge.viaKind, let match, match.standIn?.place != .to {
             let how = match.standIn.map { "through \(indefinite($0.kind)) to \(edge.fromName.said)" } ?? "straight to \(edge.toName.said)"
             throw DrawError(statement, .invalidValue, "the edge \(pair) is drawn \(how)",
                             hint: "write delete edge \(told) above this line to draw it through \(indefinite(via))")

@@ -438,6 +438,9 @@ import TestKit
         expectEqual(hyphenated.to, "A")
         guard case .edge(let quoted) = try parse(#"edge "A" <-> "B" via: " card ""#) else { throw RequireFailed() }
         expectEqual(quoted.via, "card", "a quoted word is read as the bare one, its ends trimmed")
+        guard case .edge(let straight) = try parse(#"edge "A" -> "B" via: none"#) else { throw RequireFailed() }
+        expect(straight.isStraight && straight.viaKind == nil && !quoted.isStraight && !edge.isStraight, "none is no kind: straight")
+        expectEqual(quoted.viaKind, "card")
         expectEqual(parseError(#"edge "A" -> "B" {"via": "relay", "from": "right"}"#)?.hint, "write via: relay from: right",
                     "braces are refused, and the language's keys written without quotes, as from: and to: are")
         expectEqual(parseError(#"delete edge "A" -> "B" via: relay"#)?.message, #"edge "A" -> "B": deleting takes no from:, to:, via: or share:"#)

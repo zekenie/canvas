@@ -213,7 +213,7 @@ extension Drawing {
             }
             let guess = Suggestions.closest(to: word, among: makers.map(\.rawValue), limit: 1).first
             throw DrawError(statement, .invalidValue, "\(written): \(key): \(word) isn't a kind of shape that stands for others",
-                            hint: (guess.map { "did you mean \($0)? " } ?? "") + "\(key): takes \(makers.map(\.rawValue).joined(separator: "|"))")
+                            hint: (guess.map { "did you mean \($0)? " } ?? "") + "\(key): takes \((makers.map(\.rawValue) + [EdgeStatement.straight]).joined(separator: "|"))")
         }
         return kind
     }
@@ -387,7 +387,7 @@ extension Drawing {
             guard via != nil else {
                 // Not drawn yet, and the pair's arrow but for what tells arrows apart: into the reference that arrow goes through, as
                 // with `via:`.
-                if apart != nil, edge.share == nil, edge.placementWritten == nil,
+                if apart != nil, !edge.isStraight, edge.share == nil, edge.placementWritten == nil,
                    let found = pairStandIn(from: from.id, to: to.id, bothHeads: edge.bothHeads, identity: identity, parts: parts),
                    addressedMatches(from: from.id, to: to.id, bothHeads: edge.bothHeads, among: boardConnections().filter { !deleted.contains($0.record.id) },
                                     in: target.document, identity: identity, apart: apart, parts: parts).isEmpty {
@@ -470,6 +470,10 @@ extension Drawing {
             }
             kind = via
         } else {
+            guard !edge.isStraight else {
+                throw severalBoards(said: standName.said, on: standEnd.board, statement, for: drawnTo,
+                                    hint: "an arrow can't leave its board: leave \(key): \(EdgeStatement.straight) out")
+            }
             guard Self.goesThroughStandIn(from: fromEnd, to: toEnd) else {
                 throw severalBoards(said: standName.said, on: standEnd.board, statement, for: drawnTo)
             }

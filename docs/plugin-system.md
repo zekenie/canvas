@@ -13253,7 +13253,8 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   (else `invalid_value`, with the one it's like and the kinds there are) and admit the end it stands
   for (else `invalid_value`, saying what the kind `needs`: "only a public shape can be stood for", and
   to ask the user, since making a shape public is theirs to say and a script never does it to get an
-  edge across). Otherwise **`Drawing.goesThroughStandIn(from:to:)` decides, the one function that
+  edge across); `via: none` (`EdgeStatement.isStraight`) says the edge is drawn straight, which one
+  between two boards can't be (`several_boards`). Otherwise **`Drawing.goesThroughStandIn(from:to:)` decides, the one function that
   does**, and the place to grow: today an edge goes through a stand-in when its ends are on different
   boards, and nothing else decides (a rule about distance or kinds would go there, and nowhere else).
   It goes through the first of `makers` that admits the end stood for (`standInKind(for:)`), and only
