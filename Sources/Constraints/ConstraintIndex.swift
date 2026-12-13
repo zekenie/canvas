@@ -177,7 +177,7 @@ public final class ConstraintIndex {
     /// each in its order, then its own; none for a place with none. A constraint two of its lists have is listed from
     /// each, and judged once, from the first. Observed by the place.
     public func constraints(of place: ConstraintTarget) -> [PlacedConstraint] {
-        access(keyPath: \.[observedPlace: place])
+        access(keyPath: \.[observed: .place(place)])
         return places[place]?.placed ?? []
     }
 
@@ -185,7 +185,7 @@ public final class ConstraintIndex {
     /// is none (a holder: a type note, the types it is built on), so one way in reaches containers and holders alike. Observed by the
     /// place (a holder's own key too, which what gives it lists tells: `inheritedConstraintsDidChange(of:)`), and by no commit else.
     public func sources(of place: ConstraintTarget) -> [ConstraintSource] {
-        access(keyPath: \.[observedPlace: place])
+        access(keyPath: \.[observed: .place(place)])
         if let kept = places[place] { return kept.sources }
         guard case .shape(let id) = place else { return [] }
         asked.insert(id)
@@ -194,14 +194,14 @@ public final class ConstraintIndex {
 
     /// The shapes within a place's reach that break any of its constraints. Observed by the place.
     public func breakers(of place: ConstraintTarget) -> Set<ShapeID> {
-        access(keyPath: \.[observedPlace: place])
+        access(keyPath: \.[observed: .place(place)])
         guard let found = places[place] else { return [] }
         return found.breakers.values.reduce(into: Set()) { $0.formUnion($1) }
     }
 
     /// The shapes that break one constraint of a place. Observed by its place.
     public func breakers(of constraint: PlacedConstraint) -> Set<ShapeID> {
-        access(keyPath: \.[observedPlace: constraint.place])
+        access(keyPath: \.[observed: .place(constraint.place)])
         return places[constraint.place]?.breakers[constraint] ?? []
     }
 
@@ -213,7 +213,7 @@ public final class ConstraintIndex {
     /// The constraints a shape breaks, the place it's directly in first, then each above it, the root's last, each
     /// place's in its order. Observed by the shape.
     public func breaches(of id: ShapeID) -> [PlacedConstraint] {
-        access(keyPath: \.[observedShape: id])
+        access(keyPath: \.[observed: .shape(id)])
         guard let found = broken[id], !found.isEmpty else { return [] }
         var order: [ConstraintTarget] = quietly { committedChain(of: id) } ?? []
         for place in Set(found.map(\.place)) where !order.contains(place) { order.append(place) }
@@ -318,16 +318,25 @@ public final class ConstraintIndex {
     /// Whether the index holds a standing query for a constraint's query (not refused).
     func stands(_ constraint: Constraint) -> Bool { text(of: constraint).flatMap { held[$0]?.query } != nil }
 
-    private subscript(observedPlace place: ConstraintTarget) -> Int { 0 }
-    private subscript(observedShape id: ShapeID) -> Int { 0 }
-    private subscript(observedName id: ShapeID) -> Int { 0 }
+    /// What a view observes of the index: what a place holds and what breaks it, what a shape breaks, the title of a shape a
+    /// constraint names.
+    private enum Observed: Hashable {
+        case place(ConstraintTarget)
+        case shape(ShapeID)
+        case name(ShapeID)
+    }
+
+    /// One subscript for all three, never one each: a key path tells subscripts apart by their getters' addresses, and an optimized
+    /// build gives getters with one body (`0`) one address. A shape's key and its place's were then equal and hashed apart, and
+    /// Observation stopped the app, at random, as it drew a board.
+    private subscript(observed what: Observed) -> Int { 0 }
 
     /// Says that a view shows the titles of the shapes a constraint names: it is told when one of them is edited (a rename),
     /// and by no other commit.
     public func observeNames(of constraint: Constraint) {
         for id in constraint.names.values {
             watched.insert(id)
-            access(keyPath: \.[observedName: id])
+            access(keyPath: \.[observed: .name(id)])
         }
     }
 
@@ -361,7 +370,7 @@ public final class ConstraintIndex {
                 read(.shape(id), own: record.ownConstraints, sources: inheritedSources(of: id), into: &changed)
             }
         }
-        for id in holders { withMutation(keyPath: \.[observedPlace: .shape(id)]) {} }
+        for id in holders { withMutation(keyPath: \.[observed: .place(.shape(id))]) {} }
         tell(changed)
     }
 
@@ -372,7 +381,7 @@ public final class ConstraintIndex {
         let file = editor.withoutObservingDocument { editor.file }
         let held = asked.filter { file.record($0) != nil }
         asked = held
-        for id in held { withMutation(keyPath: \.[observedPlace: .shape(id)]) {} }
+        for id in held { withMutation(keyPath: \.[observed: .place(.shape(id))]) {} }
     }
 
     /// What every contribution to `InheritedConstraints` that reaches a shape's kind gives it, in plugin order.
@@ -475,7 +484,7 @@ public final class ConstraintIndex {
             // What a view that shows the titles of named shapes shows: the shapes edited, come or gone.
             for id in watched where changes.added.contains(id) || changes.removed.contains(id) || changes.elsewhere.contains(id)
                 || (changes.changed.contains(id) && !changes.moved.contains(id)) {
-                withMutation(keyPath: \.[observedName: id]) {}
+                withMutation(keyPath: \.[observed: .name(id)]) {}
             }
             guard !places.isEmpty || !broken.isEmpty else { return }
             // Shapes that came into another place, or left the file.
@@ -551,7 +560,7 @@ public final class ConstraintIndex {
         kept.placed = made
         kept.judged = judged
         places[place] = made.isEmpty ? nil : kept
-        withMutation(keyPath: \.[observedPlace: place]) {}
+        withMutation(keyPath: \.[observed: .place(place)]) {}
         if let holder = place.shape { chipsChanged.insert(holder) }
         guard !gained.isEmpty else { return }
         judgeMembers(of: place, for: gained, into: &changed)
@@ -934,7 +943,7 @@ public final class ConstraintIndex {
     private func tell(_ changed: Set<ShapeID>) {
         let touched = touchedPlaces
         touchedPlaces = []
-        for place in touched { withMutation(keyPath: \.[observedPlace: place]) {} }
+        for place in touched { withMutation(keyPath: \.[observed: .place(place)]) {} }
         chipsChanged.formUnion(touched.compactMap(\.shape))
         if !chipsChanged.isEmpty {
             let chips = chipsChanged
@@ -942,7 +951,7 @@ public final class ConstraintIndex {
             editor?.adornmentsDidChange(for: chips)
         }
         guard !changed.isEmpty, let editor else { return }
-        for id in changed { withMutation(keyPath: \.[observedShape: id]) {} }
+        for id in changed { withMutation(keyPath: \.[observed: .shape(id)]) {} }
         if hearing {
             if changedRevision != editor.revision {
                 changedRevision = editor.revision
