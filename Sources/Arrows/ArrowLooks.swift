@@ -265,6 +265,7 @@ extension ArrowDefinition {
         if let fan = bundle.fan(at: .end) { (spread.endFan, spread.endFanCount, spread.endFanColumn, spread.endFanTurn) = (CGFloat(fan.spread), fan.count, fan.column, fan.turn) }
         spread.startEntry = bundle.entries[.start]
         spread.endEntry = bundle.entries[.end]
+        (spread.startLanding, spread.endLanding) = (bundle.landings[.start], bundle.landings[.end])
         spread.run = bundle.run
         // How far out the farthest of its run's marks reach at each of its shapes, a nudge more where a fan may stand one out: what a
         // narrow gap's turns keep clear of.

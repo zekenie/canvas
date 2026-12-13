@@ -74,6 +74,8 @@ final class RowBundles {
         var bundles: [ShapeID: [ShapeID]] = [:]
         /// The shapes whose boxes this was read from.
         var reads: Set<ShapeID> = []
+        /// The shapes not written as lines its connections end at: where those come in is worked out of each.
+        var meets: Set<ShapeID> = []
     }
 
     init(editor: CanvasEditor) {
@@ -193,7 +195,7 @@ final class RowBundles {
         state.dirty = []
         // The shapes at the other ends of their connections: what is drawn at one end of a path is read from both.
         let registry = editor.registry, document = document(of: board)
-        for id in shapes {
+        for id in shapes where document[id].map({ registry.lineRows(of: $0.kind) != nil }) != false {
             for arrow in state.partials[id].map({ Array($0.answers.keys) }) ?? [] { shapes.formUnion(state.shapesOf[arrow] ?? []) }
             for edge in connections(at: id, in: document) {
                 for end in [edge.source, edge.target] where document[end].map({ registry.lineRows(of: $0.kind) != nil }) == true { shapes.insert(end) }
@@ -231,8 +233,9 @@ final class RowBundles {
 
     /// Works `shapes` out again: each one's partial answers. Returns the connections whose answer may have moved.
     private func work(_ shapes: Set<ShapeID>, in state: BoardState) -> Set<ShapeID> {
-        var touched: Set<ShapeID> = []
-        for id in shapes {
+        var touched: Set<ShapeID> = [], asked = shapes, waiting = Array(shapes)
+        while let id = waiting.popLast() {
+            let met = state.partials[id]?.meets ?? []
             for arrow in state.partials[id].map({ Array($0.answers.keys) }) ?? [] {
                 touched.insert(arrow)
                 state.shapesOf[arrow]?.removeAll { $0 == id }
@@ -243,12 +246,14 @@ final class RowBundles {
                 if state.readers[far]?.isEmpty == true { state.readers[far] = nil }
             }
             let found = partial(of: id, in: state)
-            state.partials[id] = found.answers.isEmpty ? nil : found
+            let isKept = !found.answers.isEmpty || !found.reads.isEmpty
+            state.partials[id] = isKept ? found : nil
             for arrow in found.answers.keys {
                 touched.insert(arrow)
                 state.shapesOf[arrow, default: []].append(id)
             }
-            if !found.answers.isEmpty { for far in found.reads { state.readers[far, default: []].insert(id) } }
+            for far in found.reads { state.readers[far, default: []].insert(id) }
+            for far in met.union(found.meets) where asked.insert(far).inserted { waiting.append(far) }
         }
         return touched
     }
@@ -269,6 +274,10 @@ final class RowBundles {
             }
             for fan in part.fans where answer.fan(at: fan.end) == nil { answer.fans.append(fan) }
             answer.entries.merge(part.entries) { first, _ in first }
+            answer.landings.merge(part.landings) { first, _ in first }
+            if answer.abreast.isEmpty { (answer.abreast, answer.nest) = (part.abreast, part.nest) }
+            // Parted from its row on its own, whichever end's shape says the two share a path.
+            if part.slots < answer.slots { (answer.slot, answer.slots) = (part.slot, part.slots) }
             if answer.run == nil { answer.run = part.run }
             // Each end's shape's partial says the marks at the other: both, joined.
             answer.runMarks.merge(part.runMarks) { first, _ in first }
@@ -295,10 +304,11 @@ final class RowBundles {
 
     /// What `shape`, written as lines, says of each connection at it: bundles and slots among those sharing both drawn ends,
     /// fans among those with their other end at one place and theirs at different lines of it, and the row a connection to it as a
-    /// whole comes in at.
+    /// whole comes in at. Of a shape met by them and not written as lines (a note, a frame, a reference): where each comes in at its side.
     private func partial(of shape: ShapeID, in state: BoardState) -> Partial {
         let document = document(of: state.board), registry = editor.registry, context = editor.shapeContext
-        guard let record = document[shape], registry.lineRows(of: record.kind) != nil else { return Partial() }
+        guard let record = document[shape], record.box != nil else { return Partial() }
+        let isWritten = registry.lineRows(of: record.kind) != nil
         let edges = connections(at: shape, in: document)
         guard !edges.isEmpty else { return Partial() }
         var reader = StandingReader(document: document, context: context, registry: registry)
@@ -395,13 +405,12 @@ final class RowBundles {
             let shared = container(of: item.source).flatMap { mine in container(of: item.target).flatMap { $0 == mine ? mine : nil } }
             return PartSide.drawn(start: (item.start.line == nil ? nil : a, a, a.midX), end: (item.end.line == nil ? nil : b, b, b.midX), container: shared)
         }
-        // Where a row is, by its line among its shape's lines (never by a layout, which only the board shown has: the same board is
-        // stacked the same shown, captured or drawn on); a shape's middle for a line it has none of.
+        // Where a row is, by its line as its kind places it (never by a layout, which only the board shown has: the same board is
+        // stacked the same shown, captured or drawn on); a shape's middle for a shape as a whole.
         func y(of standing: Standing) -> CGFloat {
             guard let held = document[standing.shape], let box = held.box else { return 0 }
-            let count = reader.lineCount(of: held)
-            guard let line = standing.line, count > 0 else { return box.midY }
-            return box.minY + box.height * (CGFloat(line) + 0.5) / CGFloat(count)
+            guard let line = standing.line, let kind = registry.lineRows(of: held.kind) else { return box.midY }
+            return kind.lineRect(line, box).midY
         }
 
         // The ends of connections at each side of each row of this shape, whichever shapes the other ends are at: the order their
@@ -589,6 +598,66 @@ final class RowBundles {
             }
         }
 
+        // Landings: the unmarked ends of connections from rows, whatever shapes those are in, that come in at one side of this shape
+        // as a whole, each at a place of its own there. One with no rows to come in at is entered by a side that its line has the
+        // room to reach, else from above or below (Arrows), where they come in together.
+        let met = isWritten ? nil : looking.geometry(of: shape), bounds = isWritten ? looking.frame(of: record) : met?.bounds
+        let rows: [(row: PartID, y: CGFloat)] = isWritten ? reader.entryRows(of: record)?.map { ($0.row, y(of: .line(shape, $0.line))) } ?? []
+            : met?.parts.frames.filter { $0.isShown && $0.isConnectable }.map { ($0.id, $0.rect.midY) } ?? []
+        func landingSide(of item: Drawn, end: ConnectionBundle.End, on bounds: CGRect) -> PartSide? {
+            let sides = drawnSides(item)
+            let (mine, theirs, far) = end == .start ? (sides.start, sides.end, item.target) : (sides.end, sides.start, item.source)
+            if let mine { return mine }
+            guard let other = document[far]?.box else { return nil }
+            if rows.isEmpty {
+                let gap = max(bounds.minX - other.maxX, other.minX - bounds.maxX), isBeside = other.minY < bounds.maxY && bounds.minY < other.maxY
+                guard gap >= (isBeside ? 0 : PartSide.sideRoom) else { return nil }
+            }
+            return PartSide.entered(bounds, joinedTo: other, leavingBy: theirs) ?? PartSide(facing: other.midX, from: bounds)
+        }
+        struct Arriving { let arrow: ShapeID; let end: ConnectionBundle.End; let far: Standing }
+        var arriving: [PartSide: [(item: Arriving, end: RowEnd)]] = [:], taken: [PartSide: [CGFloat]] = [:]
+        if let bounds {
+            for item in drawn where !members.contains(item.arrow) {
+                for end in [ConnectionBundle.End.start, .end] {
+                    let (here, far, part) = end == .start ? (item.start, item.end, item.sourcePart) : (item.end, item.start, item.targetPart)
+                    guard here.shape == shape, let side = landingSide(of: item, end: end, on: bounds) else { continue }
+                    if let at = here.line != nil ? y(of: here) : part.flatMap({ part in rows.first { $0.row == part }?.y }) {
+                        taken[side, default: []].append(at)
+                        continue
+                    }
+                    guard far.line != nil, far.shape != shape, mark(of: item.arrow, at: end) == nil else { continue }
+                    let sides = drawnSides(item), dy = y(of: far) - bounds.midY
+                    let zone = (end == .start ? sides.end : sides.start) != side ? 1 : dy < 0 ? 0 : 2
+                    // Two from one row in the order they leave it, the upper the outer of two that come back: as they part there where others
+                    // of its shape come in here too, else as their slots bow them apart.
+                    var isUnder = zone != 1
+                    if let answer = answers[item.arrow], answer.slots > 1, let first = answer.sharing.first.flatMap({ byArrowDrawn[$0] }),
+                       !drawn.contains(where: { ($0.start == here && $0.end.shape == far.shape && $0.end != far) || ($0.end == here && $0.start.shape == far.shape && $0.start != far) }) {
+                        isUnder = (first.target == shape) != (side == .left)
+                    }
+                    arriving[side, default: []].append((Arriving(arrow: item.arrow, end: end, far: far),
+                        RowEnd(id: arriving[side]?.count ?? 0, mark: nil, zone: zone, key: zone == 1 ? dy : -dy, order: isUnder ? -item.order : item.order)))
+                }
+            }
+            for (side, ends) in arriving {
+                let ordered = RowGathering.ordered(ends.map(\.end)).map { ends[$0.id] }
+                guard let places = RowLandings.landings(ordered.map { y(of: $0.item.far) }, on: bounds, rows: rows, taken: taken[side] ?? []) else { continue }
+                for ((item, _), place) in zip(ordered, places) { answers[item.arrow]?.landings[item.end] = place }
+                for beside in Dictionary(grouping: ordered, by: \.item.far.shape).values where beside.count > 1 {
+                    // Those that come back down from above go round the ones before them; those from below, the ones after.
+                    for (index, (item, end)) in beside.enumerated() {
+                        answers[item.arrow]?.abreast = beside.map(\.item.arrow)
+                        answers[item.arrow]?.nest = end.zone == 1 ? 0 : (end.zone == 0 ? beside[..<index] : beside[(index + 1)...]).count { $0.end.zone == end.zone }
+                    }
+                }
+            }
+        }
+        // Kept without one too, to be worked out again as it's moved or resized.
+        guard isWritten else {
+            return Partial(answers: answers.filter { !$0.value.landings.isEmpty }, bundles: bundles, reads: arriving.values.contains { $0.count > 1 } ? [shape] : [])
+        }
+
         // A connection to this shape as a whole: a row clear of the rows others end at on its side. Read from the boxes of the
         // shapes at its other ends (`reads`: when one moves, this is worked out again).
         let wholes = drawn.filter { item in
@@ -625,7 +694,8 @@ final class RowBundles {
                 answers[item.arrow]?.entries[end] = row
             }
         }
-        return Partial(answers: answers, bundles: bundles, reads: reads)
+        let meets = Set(drawn.flatMap { [$0.source, $0.target] }).filter { id in document[id].map { registry.lineRows(of: $0.kind) == nil } ?? false }
+        return Partial(answers: answers, bundles: bundles, reads: reads, meets: meets)
     }
 
     /// The row a line to a shape as a whole comes in at, clear of the lines in `taken` (other lines' ends on that side): the first,
@@ -677,12 +747,6 @@ private struct StandingReader {
         return (.line(id, line), hidden, hidden ? header ?? PartAddress(id, part: nil) : nil)
     }
 
-    /// How many lines a shape shows: its shown lines, else its rows; 0 for a shape not written as lines.
-    mutating func lineCount(of record: AnyShapeRecord) -> Int {
-        guard let lines = lines(of: record.id) else { return 0 }
-        return lines.shown?.lines.count ?? lines.rows.count
-    }
-
     /// The lines of a shape a connection to it as a whole may come in at, each with the row drawn there: its rows shown, by line.
     mutating func entryRows(of record: AnyShapeRecord) -> [(line: Int, row: PartID)]? {
         guard let lines = lines(of: record.id), !lines.rows.isEmpty else { return nil }
@@ -699,6 +763,14 @@ extension RowBundles: EditorService {
         if changes.replacedDocument { return rebuildLater() }
         forget(changes.boardsReached)
         mark(changes.changed.union(changes.added).union(changes.removed))
+    }
+
+    /// What is laid out from another shape's size with no commit to it (a reference that shows its original): where lines come in there.
+    func shapesDidChangeLayout(_ ids: Set<ShapeID>, in editor: CanvasEditor) {
+        guard !states.isEmpty else { return }
+        mark(ids.filter { id in
+            states.values.contains { $0.partials[id] != nil } && editor.shape(inFile: id).map { editor.registry.lineRows(of: $0.kind) == nil } == true
+        })
     }
 
     /// Another board shown, or another file: read afresh as it is first asked.

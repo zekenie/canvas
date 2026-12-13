@@ -2746,8 +2746,8 @@ table) they are drawn as one: LineRows provides Connections' `ConnectionBundle` 
 as lines, worked out from Topology's literal connections at the shapes a change reaches, and the connector draws what
 it says. The first in the board's order leads, its pill counting the rest ("writes · 9"), which keep its outline under
 the core's `ShapeGeometry.isHidden` (not drawn, hit or spoken); a press on it selects them all (Selection's
-`SelectionUnits`). The same answer bows apart connections with the same two ends, fans those that end together from
-one shape's rows (their pills slid to their starts, a lone one on a straight stub of its line so it stays in its row's
+`SelectionUnits`). The same answer bows apart connections with the same two ends, gives those from several rows into one shape a place
+each down its side (a table, a note, a frame, whatever its kind: `landings`), or where it is too short fans them in to one (their pills slid to their starts, a lone one on a straight stub of its line so it stays in its row's
 band), parts those that leave one row for different places (each line leaving the row on its own, in the row's inner
 band, their pills stacked out from it in the row's band, each on a straight stub of its own line), draws one between two rows of one shape as a loop out of its side and back, each standing out past
 what it goes round (`loop`), hands the connections

@@ -1,13 +1,14 @@
 import Adornments
 import Canvas
+import CoreGraphics
 
 // Connections drawn together (arrow-look 2.7): where several connections are drawn on one path, they are one line or lines
 // drawn apart, worked out from where their ends are shown, never stored. The arrows of a folded group end at the group's line
 // and so coincide: the first in paint order leads, drawn once with a count on its pill ("writes · 9"), and the others are its
 // members, drawn, hit and spoken by it. Connections with the same two drawn ends on different channels (a writes and a reads
 // from one row to one table) bow apart, each its own line and pill (a slot of several). Connections that end where others from
-// their shape end (six rows into one table, two keys into one row) are fanned: each comes in at an angle of its own and its pill
-// slides toward its other end. A connection between two rows of one shape is a loop out of its side and back, standing out past
+// their shape end (six rows into one table, two keys into one row) are fanned: the pill of each slides toward its other end, and
+// each comes in at a place of its own down the side of a shape met whole (a landing), or, with no room for that, at an angle. A connection between two rows of one shape is a loop out of its side and back, standing out past
 // what it goes round. A line to a shape written as lines as a whole comes in at a row clear of the rows other lines end
 // at. One provider answers, the plugin that owns what is folded (LineRows); the connector reads it as it works out a
 // connection's geometry.
@@ -71,6 +72,21 @@ public struct ConnectionBundle: Hashable, Sendable {
     /// For an end bound to a shape written as lines as a whole: the row it comes in at, clear of the rows other lines end at
     /// (nil: the kind's own entry).
     public var entries: [End: PartID]
+    /// For an unmarked end at a shape as a whole, joined to a row, where others like it come in at that side of the shape, whatever
+    /// shapes they come from: the place it has there to itself, taken over its fan's angle and its entry. None where the side is too
+    /// short for a place each.
+    public var landings: [End: Landing]
+    /// Those from its other end's shape that come in at such places beside it, itself among them: each leaves its row straight for as far
+    /// as the farthest pill at their rows, so they turn together and none crosses another on its way in. Empty for one alone.
+    public var abreast: [ShapeID]
+    /// How many of those it goes round, where they come back to the side they leave by: it turns a step past each.
+    public var nest: Int
+
+    /// A place on a shape's side: one of the rows it draws, or how far down from the top of its bounds, world units.
+    public enum Landing: Hashable, Sendable {
+        case row(PartID)
+        case down(CGFloat)
+    }
     /// An unmarked end at one side of a row it shares with connections that go on to other places, or come back to the row's shape
     /// (one row's writes and reads, to two tables):
     /// `index` of `count`, in the order their other ends are, top to bottom; the order their lines leave the row in, and what
@@ -118,7 +134,8 @@ public struct ConnectionBundle: Hashable, Sendable {
     }
 
     public init(role: Role = .alone, slot: Int = 0, slots: Int = 1, sharing: [ShapeID] = [], fans: [Fan] = [], entries: [End: PartID] = [:],
-                parting: Fan? = nil, parted: [ShapeID] = [], run: Fan? = nil, loop: Loop? = nil, runMarks: [End: RunMarks] = [:]) {
+                parting: Fan? = nil, parted: [ShapeID] = [], run: Fan? = nil, loop: Loop? = nil, runMarks: [End: RunMarks] = [:], landings: [End: Landing] = [:],
+                abreast: [ShapeID] = [], nest: Int = 0) {
         self.role = role
         self.slot = slot
         self.slots = slots
@@ -130,10 +147,13 @@ public struct ConnectionBundle: Hashable, Sendable {
         self.run = run
         self.loop = loop
         self.runMarks = runMarks
+        self.landings = landings
+        self.abreast = abreast
+        self.nest = nest
     }
 
     /// Says nothing: drawn as ever.
-    public var isPlain: Bool { role == .alone && slots <= 1 && fans.isEmpty && entries.isEmpty && parting == nil && run == nil && loop == nil }
+    public var isPlain: Bool { role == .alone && slots <= 1 && fans.isEmpty && entries.isEmpty && parting == nil && run == nil && loop == nil && landings.isEmpty }
 
     /// Drawn by another, its lead.
     public var lead: ShapeID? { if case .member(let lead) = role { lead } else { nil } }

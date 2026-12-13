@@ -13,6 +13,9 @@ public enum PartSide: Hashable, Sendable {
     /// leaves the side of its row with at least `containerSideRoom` inside it (its turn and half a pill on it), else the other.
     public static let containerClearance: CGFloat = 8
     public static let containerSideRoom: CGFloat = 60
+    /// How far beyond the left or right side of a shape with no rows to come in at a line starts for it to come in by that side from
+    /// far above or below it: enough for a level curve to run up or down.
+    public static let sideRoom: CGFloat = 80
 
     /// The side of `rect` facing `x`: the right at or past its middle (a tie, as a key from a row to another of its table, is
     /// on the right, so both ends leave one side).

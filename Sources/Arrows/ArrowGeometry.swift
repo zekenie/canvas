@@ -90,6 +90,26 @@ public struct ArrowGeometry: Sendable {
             if end == .start, let rect = startShape?.parts.frame(entry)?.rect { startShape?.entries = ShapeEntry.sides(of: rect) }
             if end == .end, let rect = endShape?.parts.frame(entry)?.rect { endShape?.entries = ShapeEntry.sides(of: rect) }
         }
+        // One with a place of its own there comes in at it, level: no turn of a fan's, no shift of a slot's. An end a person aimed stays.
+        var spread = spread, landed: Set<ArrowEnd> = []
+        for (end, landing) in [(ArrowEnd.start, spread.startLanding), (.end, spread.endLanding)] {
+            guard let landing, let binding = arrow[end].binding, !binding.isPrecise, !binding.isExact, let shape = end == .start ? startShape : endShape else { continue }
+            var rect = shape.bounds
+            switch landing {
+            case .row(let row):
+                guard let frame = shape.parts.frame(row)?.rect else { continue }
+                rect = frame
+            case .down(let distance): (rect.origin.y, rect.size.height) = (min(rect.minY + distance, rect.maxY), 0)
+            }
+            landed.insert(end)
+            if end == .start {
+                startShape?.entries = ShapeEntry.sides(of: rect)
+                spread.startFan = nil
+            } else {
+                endShape?.entries = ShapeEntry.sides(of: rect)
+                spread.endFan = nil
+            }
+        }
         let bend = arrow.bend + spread.bend
 
         startHandle = Self.handle(
@@ -194,8 +214,8 @@ public struct ArrowGeometry: Sendable {
             // near that end, so they nest rather than cross (an S: across the chord; a C: in toward the other end, or out).
             if spread.slotShift != 0 {
                 let (start, end) = (s.point, e.point)
-                s = Self.shifted(s, by: spread.slotShift, toward: end, bowing: bendAxis, part: startPart)
-                e = Self.shifted(e, by: spread.slotShift, toward: start, bowing: bendAxis, part: endPart)
+                if !landed.contains(.start) { s = Self.shifted(s, by: spread.slotShift, toward: end, bowing: bendAxis, part: startPart) }
+                if !landed.contains(.end) { e = Self.shifted(e, by: spread.slotShift, toward: start, bowing: bendAxis, part: endPart) }
                 let chord = e.point - s.point
                 if chord.length > 0 { bendAxis = chord.normalized.perpendicular }
             }
@@ -795,7 +815,7 @@ private struct BoundShape {
 
 /// How an arrow is drawn among others sharing its path (Connections' `ConnectionBundle`, as Arrows reads it): bowed by a slot
 /// (`bend`, added to its own), fanned at an end (`startFan`, `endFan`: -1 the first of the fan to 1 the last, of a count), come in
-/// at a row of a shape it's bound to as a whole (`startEntry`, `endEntry`). Pure; nothing is stored.
+/// at a place of its own on a shape's side (`startLanding`, `endLanding`), come in at a row of a shape it's bound to as a whole (`startEntry`, `endEntry`). Pure; nothing is stored.
 public struct ArrowSpread: Hashable, Sendable {
     public var bend: CGFloat = 0
     /// How far a slot's ends move along their sides, world units (0 for none).
@@ -810,6 +830,10 @@ public struct ArrowSpread: Hashable, Sendable {
     public var endFanTurn = 0
     public var startEntry: PartID?
     public var endEntry: PartID?
+    /// The place an end has to itself on its shape's side (Connections' `ConnectionBundle.landings`): it comes in there level,
+    /// whatever its fan and its entry.
+    public var startLanding: ConnectionBundle.Landing?
+    public var endLanding: ConnectionBundle.Landing?
     /// A parted end's place among its row's connections to different places (steps from the middle one, down or right positive,
     /// `startSteps` from the first to the last) and the least straight stub it leaves on: what keeps them apart as they leave it,
     /// each pill on its own line in the row's band, `partingLineSpacing` a step or as many as the band holds.

@@ -437,6 +437,26 @@ import TestKit
         expectClose(cubic.end.y, 200, within: 0.5)  // row 2's middle, a head's gap off its left side
         expect(cubic.end.x < 500 && cubic.end.x > 480, "off row 2's left side: \(cubic.end)")
     },
+    test("a line with a landing comes in at it, level and with no fan's angle, at a row or down a side; an end a person aimed stays where they put it") {
+        let answers = BundleAnswers()
+        let b = try bundleBoard(answers)
+        let note = b.h.add(Roster(CGRect(x: 500, y: 300, width: 200, height: 160), rows: []))
+        let ids = (0..<3).map { b.h.add(Arrow(start: b.end(b.left, $0), end: b.whole(b.right))) } + [b.h.add(Arrow(start: b.end(b.left, 2), end: b.whole(note)))]
+        let aimed = b.h.add(Arrow(start: b.end(b.left, 1), end: .bound(ArrowBinding(shapeID: b.right, normalizedAnchor: CGPoint(x: 0.5, y: 0.9), isPrecise: true, isExact: false))))
+        let was = try b.geometry(aimed)
+        let fans = [ConnectionBundle.Fan(end: .end, index: 0, count: 3)]
+        for (index, id) in ids.prefix(3).enumerated() { answers.answers[id] = ConnectionBundle(fans: fans, landings: [.end: .row(b.rightRows[index].id)]) }
+        answers.answers[ids[3]] = ConnectionBundle(fans: fans, landings: [.end: .down(30)])
+        answers.answers[aimed] = ConnectionBundle(landings: [.end: .row(b.rightRows[0].id)])
+        b.h.editor.connectionBundlesDidChange(Set(ids + [aimed]))
+        let lines = try ids.map { try b.geometry($0) }
+        let rows = try b.rightRows.map { try require(b.h.editor.shapeContext.geometry(of: b.right)?.parts.frame($0.id)?.rect.midY) }
+        for (line, y) in zip(lines, rows + [330]) {
+            expectClose(line.end.y, y, within: 1)
+            expect(abs(line.inward(at: .end).y) < 0.25, "level: \(line.inward(at: .end))")
+        }
+        expectEqual(try b.geometry(aimed).end, was.end, "where it was aimed")
+    },
     test("two keys fanned into a row too short to hold their bars a bar's height and a gap apart stand one's marks past the other's (UX walk 4 tables-2)") {
         let answers = BundleAnswers()
         let b = try bundleBoard(answers, looks: true)
