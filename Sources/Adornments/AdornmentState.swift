@@ -643,11 +643,16 @@ final class AdornmentState {
         let near = at.insetBy(dx: -AdornmentLayout.hitMargin * scale, dy: -AdornmentLayout.hitMargin * scale)
         // Zoomed out, only tabs and the shape being edited show anything: with none edited, only the tabs near the point.
         var area = editor.drawsSkeletons && editor.editingShapeID == nil ? at : AdornmentLayout.area(around: point, scale: scale)
-        // A tab's shape meets the point grown by half the tab's height, as large on screen at every zoom.
+        // A tab may be well off its shape's edge (`giveWay`), so its shape is found by the tab.
         let tabs = hasTabs ? self.tabs(in: tabRegion(around: at)) : nil
-        if tabs != nil {
-            let reach = (AdornmentLayout.tabHeight / 2 + AdornmentLayout.hitMargin) / zoom
-            area = area.union(at.insetBy(dx: -reach, dy: -reach))
+        if let tabs {
+            let reach = AdornmentLayout.hitMargin * tabs.unit
+            for (id, tab) in tabs.tabs {
+                guard let corner = shapes.geometry(of: id)?.bounds.origin,
+                      CGRect(x: corner.x + tab.frame.minX * tabs.unit, y: corner.y + tab.frame.minY * tabs.unit, width: tab.frame.width * tabs.unit,
+                             height: tab.frame.height * tabs.unit).insetBy(dx: -reach, dy: -reach).contains(point) else { continue }
+                area = area.union(CGRect(origin: corner, size: .zero))
+            }
         }
         for record in editor.paintOrder(in: area).reversed() where include(record) {
             let skeleton = editor.drawsSkeleton(of: record.id), hasTab = tabs?.tabs[record.id] != nil

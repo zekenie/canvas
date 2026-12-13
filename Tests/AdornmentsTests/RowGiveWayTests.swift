@@ -3,6 +3,7 @@ import AppKit
 @_spi(Host) import Canvas
 import CanvasTesting
 import Geometry
+import Selection
 import TestKit
 
 // A container's tab gives way to the rows of the shapes in it, at every zoom: up off the edge (left, turned), its bottom a spacing above
@@ -107,6 +108,19 @@ private func meet(_ a: CGRect, _ b: CGRect, within gap: CGFloat = 0) -> Bool { a
         expect(innerTab.maxY < row.minY, "the inner tab clear of its box's row: \(innerTab)")
         expect(!meet(outerTab, innerTab), "the outer tab clear of the inner: \(outerTab) and \(innerTab)")
         expect(outerTab.maxY <= innerTab.minY, "above it")
+    },
+    test("a press on a risen tab is on its container, at every zoom, as far off the edge as it rose") {
+        let (h, outer) = try scene([captioned, rows { $0 }], corral: CGRect(x: 100, y: 400, width: 1940, height: 1500), zoom: 0.6)
+        let inner = h.add(Corral(CGRect(x: 140, y: 440, width: 1500, height: 1000)))
+        h.editor.put([inner], in: outer)
+        h.editor.put([h.add(Box(CGRect(x: 180, y: 480, width: 400, height: 100)))], in: inner)
+        for zoom in [0.6, 0.36, 0.3, 0.15] as [CGFloat] {
+            h.editor.camera = Camera(origin: .zero, zoom: zoom)
+            for id in [outer, inner] {
+                let tab = try tab(h, id)
+                expectEqual(h.editor.selectableShape(at: CGPoint(x: tab.midX, y: tab.midY)), id, "at \(zoom): \(tab)")
+            }
+        }
     },
     test("deleting, cutting out, or moving off the row the tab made way for places it on its edge again, the view unchanged (review U13-C1)") {
         let (h, corral) = try scene([rows { $0 }], corral: CGRect(x: 100, y: 100, width: 800, height: 500))
