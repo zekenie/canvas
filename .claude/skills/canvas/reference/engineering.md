@@ -125,6 +125,8 @@ edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds"
 
 Only endpoints start writes and reads, and only tables take them (an enum, a database, a note or a subboard takes none); anything with arrows of its own (a note, a frame, a subboard) may call an endpoint, and an endpoint calls one; a call ends at an endpoint's row, never at a subboard, note or frame as a whole. A path prefix's header is no endpoint, takes none of them, and an edge naming one is refused (`cannot_connect`). An endpoint on another board is reached through a reference for that endpoint itself, beside the API, as a key's table is: drawn on its own, below the API or level with the row, where its line crosses nothing. Drawn again, the same rows on the same channel are `unchanged`; the same rows on another channel are another arrow.
 
+On a row, `from:` and `to:` say which side its shape's reference goes on (the line leaves the row by the side facing the other end), with `channel:` or without: `edge "orders API"."GET /health" -> "refunds" channel: reads from: right via: reference`.
+
 ## Retiring and changing
 
 An endpoint is retired with `"deprecated": true` in its item (the app draws its chip hollow and its line faint; arrows into it stay), and an API with `deprecated: true`, an old version (drawn faint). Joined by method and whole path as ever, the item names only what it changes:

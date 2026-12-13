@@ -30,7 +30,8 @@ public struct PortEdgesPlugin: ListedPlugin {
 ///
 /// - `channel: <id>`: that channel, one some plugin declares; the start's kind has a dot on it (on
 ///   `from:`'s side, if named), and the end's kind takes it as a target (on `to:`'s side, if
-///   named). A named side without such a port is `invalid_value`; a kind without one, `no_channel`.
+///   named). A named side without such a port is `invalid_value` (not on a row: its ports are its row's, and a side
+///   there is where its shape's reference goes); a kind without one, `no_channel`.
 /// - `channel: none`: a plain connection, on no channel, from and to any side.
 /// - Unwritten: the first of the start's dot channels (on `from:`'s side, if named; else all its
 ///   dots', in the port table's order) that the end takes as a target (on `to:`'s side, if named).
@@ -246,11 +247,12 @@ enum EdgeChannels {
 
     /// Refuses a named side where its end's kind has no port on `channel` (a start's, with a dot; an
     /// end's, taking it). With the channel written, that's a value that doesn't fit; with it worked
-    /// out, no channel fits.
+    /// out, no channel fits. A row has no sides of its own: its ports are its kind's rows', and the side named
+    /// is where its shape's reference goes.
     private static func checkSides(_ request: EdgeRequest, from: End, to: End, on channel: ChannelID, written: Bool,
                                    in registry: Registry) throws(DrawError) {
         for (key, side, end, role) in [("from", request.fromSide, from, PortRole.source), ("to", request.toSide, to, .target)] {
-            guard let side, !end.takes(channel, as: role, side: side.port, in: registry) else { continue }
+            guard let side, !end.isPart, !end.takes(channel, as: role, side: side.port, in: registry) else { continue }
             let sides = end.sides(on: channel, as: role, in: registry).map(\.word)
             let has = sides.isEmpty ? "no \(channel) ports" : "\(channel) ports on its \(list(sides))"
             throw refuse(written ? .invalidValue : .noChannel, "\(key): \(side): \(end.described) has \(has)",

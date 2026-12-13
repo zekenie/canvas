@@ -2,6 +2,7 @@ import AppKit
 import Adornments
 import Arrows
 @_spi(Host) import Canvas
+import CanvasRPC
 import CanvasTesting
 @_spi(Host) import CanvasUI
 import Connections
@@ -483,6 +484,24 @@ private let stripeAPI = #"""
         // The pills are spaced so the labels halfway along the lines are `labelSpacing` apart; the lines' ends are not exactly at the
         // pills' middles, so a little less: never touching, which the first walk's picture had them.
         expect(labels[1].minY - labels[0].maxY >= PlacingStyle.labelSpacing / 2, "the stacked labels apart: \(labels)")
+    },
+    test("a side named on a row's end is where its reference goes, whether or not the channel is written: reads from: right, a key's to: left, far or near") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            api "C" endpoints: "GET /a\nGET /b"
+            table "t" right of "C" (gap: 200) columns: "id uuid pk"
+            table "u" below "t" (gap: 100) columns: "id uuid pk\nt_id uuid"
+            subboard "vault" below "C" (gap: 200)
+            """#, on: editor)
+        _ = try drawnInProcess(#"table "far" in "vault" columns: "id uuid pk""#, on: editor)
+        @MainActor func statuses(_ script: String) throws -> [String] {
+            ((try drawnInProcess(script, on: editor))["changes"]?.arrayValue ?? []).compactMap { $0["did"]?.stringValue }
+        }
+        expectEqual(try statuses(#"edge "C"."GET /a" -> "t" channel: reads from: right"#), ["connected"], "on a row, the channel written")
+        expectEqual(try statuses(#"edge "C"."GET /b" -> "far" channel: reads from: right via: reference"#), ["created", "connected"], "through a reference")
+        expectEqual(try statuses(#"edge "u".t_id -> "t".id channel: foreign-key to: left"#), ["connected"], "a column to a column")
+        expectEqual(arrows(editor).compactMap { $0[ChannelProperty.self]?.rawValue }.sorted(), ["foreign-key", "reads", "reads"])
     },
     test("connect 24: in one script, a clean pill is in the way of a later pill, and of a note the script restates taller afterwards: neither lands on it") {
         let w = try EmptyBoardWindow()

@@ -610,7 +610,7 @@ Beside `from:`, `to:`, `via:`, `share:` and `channel:`, an edge's attributes are
 
 ### Sides
 
-Without `from:` or `to:`, an end aims at the middle of its shape, and the line is clipped where it meets the outline. With one, the end aims at the middle of that side. If a named side faces away from the far shape, the line still leaves from the side facing it (arrows are arcs, and they clip at the outline), and a warning says so, as in `from: left: "B" is right of "A", so the line leaves "A" by its right side — name a side that faces "B", or leave from: out`. Arrows don't route around shapes, and they're never obstacles.
+Without `from:` or `to:`, an end aims at the middle of its shape, and the line is clipped where it meets the outline. With one, the end aims at the middle of that side (a row: where its shape's reference goes). If a named side faces away from the far shape, the line still leaves from the side facing it (arrows are arcs, and they clip at the outline), and a warning says so, as in `from: left: "B" is right of "A", so the line leaves "A" by its right side — name a side that faces "B", or leave from: out`. Arrows don't route around shapes, and they're never obstacles.
 
 An edge that goes through a reference has the reference at one end, and a side named for that end is the reference's own, which has ports on its left and right alone ([Through a reference](#through-a-reference)).
 
