@@ -421,14 +421,21 @@ struct Drawing {
         // the script's shapes are laid out by, and nothing is written (the records are read as the file's).
         let base = namesBeyond?.shapeContext ?? target.shapes
         let connections = provisionalConnections()
-        let context = base.layingOut(with: items.map(\.record) + connections, removing: deleted)
+        let unrestated = Set(rowDeletes.map(\.shape)).subtracting(items.map(\.record.id)).compactMap { (measuring ? namesBeyond?.document : target.document)?[$0] }
+        let context = base.layingOut(with: (items.map(\.record) + unrestated).map(withoutRowsDeleted) + connections, removing: deleted)
         for index in items.indices {
-            var sized = items[index].record
+            var sized = withoutRowsDeleted(items[index].record)
             sized.box = CGRect(origin: items[index].existing?.box?.origin ?? .zero, size: items[index].size)
             let frame = context.frame(of: sized)
             items[index].room = frame?.size ?? items[index].size
             items[index].roomOffset = frame.map { CGPoint(x: $0.minX - sized.box!.minX, y: $0.minY - sized.box!.minY) } ?? .zero
         }
+    }
+
+    /// The shape as the run leaves it: without the rows it deletes, which `apply` takes out once the shapes are written.
+    private func withoutRowsDeleted(_ record: AnyShapeRecord) -> AnyShapeRecord {
+        let gone = Set(rowDeletes.filter { $0.shape == record.id }.flatMap(\.parts))
+        return gone.isEmpty ? record : registry.removing(gone, from: record) ?? record
     }
 
     /// The arrows the run will draw or change, made as `connect` makes them (`connection(for:matches:…)`, the one
@@ -450,7 +457,7 @@ struct Drawing {
         let place = Dictionary(drawn.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
         let itemByID = Dictionary(items.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
         func record(_ id: ShapeID) -> AnyShapeRecord? {
-            itemByID[id].map { items[$0].record } ?? board?[id] ?? editor.file.record(id) ?? namesBeyond?.shape(inFile: id)
+            (itemByID[id].map { items[$0].record } ?? board?[id] ?? editor.file.record(id) ?? namesBeyond?.shape(inFile: id)).map(withoutRowsDeleted)
         }
         var made: [AnyShapeRecord] = []
         // The connections that join each pair, as `draw` keeps them while it connects: the board's, then the run's
