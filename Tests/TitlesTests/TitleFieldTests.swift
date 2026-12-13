@@ -182,6 +182,12 @@ struct SignsPlugin: CanvasPlugin {
         }
         let free = renderBitmap(editor, size: CGSize(width: 200, height: 120))
         expect(pixel(free, at: CGPoint(x: 150, y: 16))[0] < 120, "a plate to where the words end, 60 points past the sign's right edge: the board is free")
+        // Longer than a plate gets (200 points), it is cut there as well, however free the board is.
+        editor.transact { $0.update(sign) { $0[TitleProperty.self] = String(repeating: "W", count: 60) } }
+        let long = renderBitmap(editor, size: CGSize(width: 300, height: 120))
+        expect(pixel(long, at: CGPoint(x: 228, y: 21))[0] < 120 && pixel(long, at: CGPoint(x: 234, y: 21))[0] > 200, "the plate from 30 to 230")
+        expectEqual(ink(long, 225...227, 17...25), 0, "its words end before its padding")
+        editor.transact { $0.update(sign) { $0[TitleProperty.self] = "A name much longer than the sign is wide" } }
         // A neighbor from the sign's right edge: room to 4 short of it, the title cut there.
         editor.transact { $0.insert(ShapeRecord(Sign(CGRect(x: 300, y: 100, width: 100, height: 120)))) }
         let cut = renderBitmap(editor, size: CGSize(width: 200, height: 120))

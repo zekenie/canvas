@@ -364,14 +364,15 @@ enum TitleBar {
         let fill = found.tint.map { $0.style == .solid ? $0.color : $0.lightFill }, ink = found.tint?.ink ?? .white
         if zoom >= wordsZoom {
             let words = words(found.title), height = plateHeight * scale
-            let wanted = min(words.width + 2 * platePadding, AdornmentLayout.maxRun) * scale
+            let whole = (words.width + 2 * platePadding) * scale, wanted = min(whole, AdornmentLayout.maxRun * scale)
             let top = bottom - height
             // From the shape's left edge, over its card too: a plate is free to take the room past the card, as a pill runs on.
             let room = editor.adornmentRoom(of: record.id, over: CGRect(x: bounds.minX, y: top, width: wanted, height: height))
             if room >= min(wanted, AdornmentLayout.minTextRoom * scale) {
                 var line = words.line
-                if room < wanted - 0.01, let cut = CTLineCreateTruncatedLine(line, Double(room / scale - 2 * platePadding), .end, Self.words("…").line) { line = cut }
-                return Bar(rect: CGRect(x: bounds.minX, y: top, width: min(room, wanted), height: height), fill: fill, ink: ink, words: line)
+                let width = min(room, wanted)
+                if width < whole - 0.01, let cut = CTLineCreateTruncatedLine(line, Double(width / scale - 2 * platePadding), .end, Self.words("…").line) { line = cut }
+                return Bar(rect: CGRect(x: bounds.minX, y: top, width: width, height: height), fill: fill, ink: ink, words: line)
             }
         }
         let height = AdornmentLayout.rowHeight * heightFraction * scale
