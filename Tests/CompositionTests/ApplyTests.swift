@@ -12,6 +12,7 @@ import Foundation
 import LanguageModels
 import ShippedTesting
 import TestKit
+import Titles
 
 // `canvas apply` as shipped: a document drawn by key, every board it reaches in one step, again by key, and the drawing's
 // record kept in the file. Run in-process, as the app's server runs `apply`.
@@ -115,6 +116,46 @@ private func json(_ result: DocumentResult) -> JSON { (try? JSON(encoding: resul
         expectEqual(json(again)["edges"]?.arrayValue?.map { $0["did"]?.stringValue }, ["unchanged", "unchanged"])
         let arrows = editor.file[.root].shapes.filter { $0.kind == Arrow.kind }
         expectEqual(arrows.compactMap { $0.propertiesJSON?["channel"]?.stringValue }.sorted(), ["note-link", "subboard-link"])
+    },
+    test("a document's edges on channels are the arrows they were, listed in another order or with one left out; an edge whose channel changed is drawn anew, its old arrow gone") {
+        for pills in [false, true] {
+            let editor = emptyEditor()
+            func hooked(_ channels: [String]) -> String {
+                document(["drawing": "Hooked",
+                          "nodes": [["key": "a", "kind": "subboard", "props": ["title": "A"], "place": ["at": [0, 0]]],
+                                    ["key": "b", "kind": "subboard", "props": ["title": "B"], "place": ["at": [600, 0]]],
+                                    ["key": "c", "kind": "subboard", "props": ["title": "C"], "place": ["at": [0, 300]]]],
+                          "edges": .array((pills ? [["from": "c", "to": "b", "place": ["pill": ["at": [300, 400]]]]] : [])
+                              + channels.enumerated().map { index, channel in
+                                  var edge: JSONObject = ["from": "a", "to": "b", "props": ["channel": .string(channel)]]
+                                  if pills { edge["place"] = ["pill": index == 0 ? ["at": [300, 200]] : ["share": "a"]] }
+                                  return .object(edge)
+                              })])
+            }
+            @MainActor func applied(_ channels: [String]) throws -> (did: [String?], held: [String], arrows: Set<ShapeID>) {
+                let result = try apply(document: hooked(channels), dryRun: false, on: nil, program: "canvas", in: editor)
+                let a = try require(editor.file[.root].shapes.first { $0[TitleProperty.self] == "A" }?.id)
+                let arrows = editor.file[.root].shapes.filter { $0.typed(as: Arrow.self)?.props.start.binding?.shapeID == a }
+                return (Array((json(result)["edges"]?.arrayValue?.map { $0["did"]?.stringValue } ?? []).suffix(channels.count)),
+                        arrows.compactMap { $0.propertiesJSON?["channel"]?.stringValue }.sorted(), Set(arrows.map(\.id)))
+            }
+            let first = try applied(["subboard-link", "note-link"])
+            expectEqual(first.held, ["note-link", "subboard-link"])
+            if pills {
+                let ends = Set(editor.file[.root].shapes.filter { first.arrows.contains($0.id) }.compactMap { $0.typed(as: Arrow.self)?.props.end.binding?.shapeID })
+                expectEqual(ends.count, 1, "both into A's own pill, not C's")
+            }
+            let turned = try applied(["note-link", "subboard-link"])
+            expectEqual(turned.did, ["unchanged", "unchanged"])
+            expectEqual(turned.arrows, first.arrows)
+            let one = try applied(["note-link"])
+            expectEqual(one.held, ["note-link"], "the one left out is gone")
+            if !pills { expectEqual(one.did, ["unchanged"]) }
+            expectEqual(try applied(["subboard-link"]).held, ["subboard-link"], "its channel changed: one arrow still")
+            let again = try applied(["note-link", "subboard-link"])
+            expectEqual(again.held, ["note-link", "subboard-link"])
+            expectEqual(try applied(["note-link", "subboard-link"]).arrows, again.arrows)
+        }
     },
     test("a dry run says what it would do and changes nothing") {
         let editor = emptyEditor()
