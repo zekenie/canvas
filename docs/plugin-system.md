@@ -13260,7 +13260,7 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   `PlacingStyle.connectableOverShapes` (300) where the line between them runs over a shape, and nothing
   else decides (a rule about kinds would go there, and nowhere else). How far is known only once the
   run's shapes are placed, so `routeUnconnectable` asks it again then, of the edges on one board that
-  say no `via:` and aren't drawn yet, before `landPills`: no shape of the run moves for a stand-in
+  say no `via:`, nor how their line runs (an arrow's `bend:`, `DrawLinePoints.shapedBy`), and aren't drawn yet, before `landPills`: no shape of the run moves for a stand-in
   added there. One sent for the shapes its line runs over goes back to the line, which the run warns
   of, where its stand-in lands no better (`landPills(clearing:)`: on a shape, under a line, or its own
   line over a shape). Such an edge goes through a stand-in for its end, the start's others to that end

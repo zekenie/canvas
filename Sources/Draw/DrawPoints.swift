@@ -160,9 +160,13 @@ public struct DrawLinePoints {
     /// The line as drawn over `shapes`, as points along it, its ends included; empty where nothing of it is drawn (a bundle's member:
     /// its lead is drawn for it).
     let points: @MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint]
+    /// The attributes that say how the line runs (an arrow's `bend`): an edge that writes one is that line, however far, and goes
+    /// through no stand-in on one board.
+    let shapedBy: @MainActor (Registry) -> [String]
 
-    public init(points: @escaping @MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint]) {
+    public init(points: @escaping @MainActor (AnyShapeRecord, ShapeContext) -> [CGPoint], shapedBy: @escaping @MainActor (Registry) -> [String] = { _ in [] }) {
         self.points = points
+        self.shapedBy = shapedBy
     }
 }
 

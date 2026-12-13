@@ -400,6 +400,15 @@ private let peopleEdges = #"""
             expect(rects.count == 3 && rects[0].minX > editor.shapeContext.geometry(of: api)?.bounds.maxX ?? .infinity, "\(via) \(rects)")
         }
     },
+    test("an edge that says its bend is that line, however far, and goes through no reference") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(##"""
+            sticky-note "A" text: "a"
+            sticky-note "B" right of "A" (gap: 1500) text: "b"
+            edge "A" -> "B" bend: 200
+            """##, on: editor)
+        expectEqual(pills(editor).count, 0)
+    },
     test("a frame with no room for a reference the run adds has it outside, unsaid") {
         let editor = emptyEditor()
         _ = try drawnInProcess(#"""

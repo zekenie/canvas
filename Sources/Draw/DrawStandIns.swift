@@ -190,14 +190,16 @@ extension Drawing {
         hypot(max(a.minX - b.maxX, b.minX - a.maxX, 0), max(a.minY - b.maxY, b.minY - a.maxY, 0))
     }
 
-    /// Sends the run's edges on one board whose statements don't say through stand-ins, where their ends came out not really
-    /// connectable. Once its shapes are placed, so none of them moves for a stand-in; a program's run says itself what goes
-    /// through what. What nothing can stand for is drawn straight, and so is an edge no stand-in takes as it's written.
+    /// Sends the run's edges on one board whose statements don't say (`via:`, or how the line runs, as `bend:` does) through
+    /// stand-ins, where their ends came out not really connectable. Once its shapes are placed, so none of them moves for a
+    /// stand-in; a program's run says itself what goes through what. What nothing can stand for is drawn straight, and so is an edge no stand-in takes as it's written.
     ///
     /// Answers the edges sent only because their lines run over a shape: those go back to the line where the stand-in lands no
     /// better (`landPills(clearing:)`).
     mutating func routeUnconnectable() throws(DrawError) -> [Int] {
-        guard !measuring, !options.program, edges.contains(where: { $0.standIn == nil && $0.edge.via == nil }), let standIns, !standIns.makers.isEmpty else { return [] }
+        let shapedBy = edging?.line?.shapedBy(registry) ?? []
+        func saysNothing(_ edge: EdgeItem) -> Bool { edge.standIn == nil && edge.edge.via == nil && !shapedBy.contains { edge.settings[$0] != nil } }
+        guard !measuring, !options.program, edges.contains(where: saysNothing), let standIns, !standIns.makers.isEmpty else { return [] }
         let places = Dictionary(items.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
         let carried = carriedShapes()
         /// An end where the run leaves it: nil for one elsewhere, one a frame the run moves takes along, and a stand-in.
@@ -211,7 +213,7 @@ extension Drawing {
         var straight: (lines: LinesOverShapes, arrows: [Int: AnyShapeRecord])??
         for index in edges.indices {
             let edge = edges[index]
-            guard edge.standIn == nil, edge.edge.via == nil, let from = end(edge.from), let to = end(edge.to) else { continue }
+            guard saysNothing(edge), let from = end(edge.from), let to = end(edge.to) else { continue }
             var runsOver = false
             guard Self.goesThroughStandIn(from: from, to: to, runsOver: {
                 if straight == nil { straight = .some(linesAsLeft()) }

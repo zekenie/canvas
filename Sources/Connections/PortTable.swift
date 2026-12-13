@@ -292,6 +292,9 @@ extension Registry {
         return line(record, shapes)
     }
 
+    /// The properties of a connection that say how its line runs (the connector's `lineKeys`).
+    public var connectionLineKeys: [String] { connector?.lineKeys ?? [] }
+
     /// Whether the connector can start a connection from the shape `id` in `shapes` or end one there
     /// (its `canConnect`): false without a connector, or for a shape `shapes` doesn't have or keeps
     /// aside. Ask it of the document the connection will be in: a transaction's (`transaction.shapes`)

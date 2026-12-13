@@ -43,7 +43,7 @@ public struct ArrowPortsPlugin: ListedPlugin {
                            line: { record, shapes in
                                guard let arrow = record.typed(as: Arrow.self), shapes.geometry(of: record.id)?.isHidden != true else { return [] }
                                return ArrowDefinition().arrowGeometry(of: arrow, in: shapes).bodyPoints()
-                           }) { connection, editor in
+                           }, lineKeys: ["bend"]) { connection, editor in
             editor.beginArrow(from: connection.shape, part: connection.part, side: connection.side, at: connection.origin,
                               canBind: { editor.channel(of: connection, endingAt: $0) != nil },
                               // Onto a shape whose rows take the channel it'll be drawn on: the row under the end.
