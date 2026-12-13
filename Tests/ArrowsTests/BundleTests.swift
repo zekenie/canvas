@@ -335,6 +335,54 @@ import TestKit
         guard case .level(let cubic, _, _) = first.path else { return expect(false, "level: \(first.path)") }
         expectClose(first.end.x - cubic.end.x, 36 + 30, within: 1e-6)
     },
+    test("a loop between two rows of one shape runs out of its side and back: the whole body right of it, its pill in the start row's band and off the turn and the head; with no words it still bows past 24; the bend handle puts its middle where it is dragged") {
+        let answers = BundleAnswers()
+        let b = try bundleBoard(answers)
+        let side = LevelBoard.leftFrame.maxX
+        let plain = b.h.add(Arrow(start: b.end(b.left, 0), end: b.end(b.left, 1)))
+        let worded = b.h.add(Arrow(start: b.end(b.left, 0), end: b.end(b.left, 1), text: "words"))
+        answers.answers = [plain: ConnectionBundle(loop: .init()), worded: ConnectionBundle(loop: .init())]
+        b.h.editor.connectionBundlesDidChange([plain, worded])
+        let line = try b.geometry(plain).levelBody.map { $0.flattened() } ?? []
+        expect(line.dropFirst().dropLast().allSatisfy { $0.x >= side - 1e-6 }, "the body right of the side: \(line)")
+        expect((line.map(\.x).max() ?? 0) > side + 24, "a loop with no words bows more than 24 out: \(line.map(\.x).max() ?? 0)")
+        let geometry = try b.geometry(worded)
+        let body = try require(geometry.levelBody).flattened()
+        let pill = try require(b.h.editor.arrowLabelFrame(of: worded))
+        expect(pill.minX >= side, "the pill right of the side: \(pill)")
+        let row = try require(b.h.editor.shapeContext.geometry(of: b.left)?.parts.frame(b.leftRows[0].id)?.rect)
+        expect(pill.midY > row.minY && pill.midY < row.maxY, "in the start row's band (\(row.minY) to \(row.maxY)): \(pill)")
+        let turn = try require(body.max { $0.x < $1.x }), head = body.suffix(10)
+        expect(!pill.insetBy(dx: -2, dy: -2).contains(turn), "off the turn: \(pill) and \(turn)")
+        expect(head.allSatisfy { !pill.insetBy(dx: -2, dy: -2).contains($0) }, "off the head's last 10 points")
+        let (origin, axis) = (geometry.middle, geometry.bendAxis)
+        b.h.editor.selection = worded
+        b.h.press(at: b.h.view(origin))
+        b.h.drag(to: b.h.view(origin + axis * 20))
+        expect(try b.geometry(worded).middle.distance(to: origin + axis * 20) < 1, "under the pointer while dragged")
+        b.h.release()
+    },
+    test("a loop round another never touches it or its pill, and the label the person moved is still cleared") {
+        let answers = BundleAnswers()
+        let b = try bundleBoard(answers)
+        // Row 1 to row 2, and row 0 to row 2 round it; both come in at row 2, apart, the nearer one above.
+        let inner = b.h.add(Arrow(start: b.end(b.left, 1), end: b.end(b.left, 2), text: "inner"))
+        let outer = b.h.add(Arrow(start: b.end(b.left, 0), end: b.end(b.left, 2), text: "outer"))
+        answers.answers = [inner: ConnectionBundle(loop: .init(arriving: .init(end: .end, index: 0, count: 2))),
+                           outer: ConnectionBundle(loop: .init(around: [inner], arriving: .init(end: .end, index: 1, count: 2)))]
+        b.h.editor.connectionBundlesDidChange([inner, outer])
+        let inside = try require(b.geometry(inner).levelBody).flattened(), around = try require(b.geometry(outer).levelBody).flattened()
+        // Past where they come in at one row: the turns.
+        let gap = inside.filter { $0.x > LevelBoard.leftFrame.maxX + 20 }.map { p in around.map { $0.distance(to: p) }.min() ?? 0 }.min() ?? 0
+        expect(gap > 6, "the loops are clear of each other: \(gap)")
+        let pill = try require(b.h.editor.arrowLabelFrame(of: inner))
+        expect(around.allSatisfy { !pill.insetBy(dx: -2, dy: -2).contains($0) }, "the outer loop is clear of the inner one's pill: \(pill)")
+        // A label the person moved has no stack, and its loop is still drawn out past it.
+        b.h.editor.transact("Move label") { $0.update(inner, as: Arrow.self) { $0.props.labelPosition = 0.3 } }
+        let moved = try require(b.h.editor.arrowLabelFrame(of: inner)), movedBody = try require(b.geometry(inner).levelBody).flattened()
+        expect(moved.minX >= LevelBoard.leftFrame.maxX, "the moved label is outside the card too: \(moved)")
+        expect((movedBody.map(\.x).max() ?? 0) > moved.maxX, "its loop turns past the label: \(movedBody.map(\.x).max() ?? 0) and \(moved)")
+    },
     test("two keys fanned into one row, their marks staggered, never cross, whether their lines turn down or up to the other table (review U12-C2)") {
         for down in [false, true] {
             let answers = BundleAnswers()

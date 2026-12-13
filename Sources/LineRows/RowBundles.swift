@@ -463,6 +463,33 @@ final class RowBundles {
             }
         }
 
+        // Loops: connections between two rows of this shape (a call from one endpoint to another of its API, a key to a row of its own
+        // table), drawn out of their side and back, each standing out past what it goes round (`Loop.around`): the loops inside its span,
+        // the shorter first by the board's order, and any other connection's end at its side at a row from its first to its last, the
+        // pills stacked there among them. Nesting replaces the bow of a slot: two between the same rows (a call and its callback) are
+        // one inside the other, each with its head.
+        func span(_ item: Drawn) -> ClosedRange<Int>? {
+            guard item.source == item.target, let from = item.start.line, let to = item.end.line else { return nil }
+            return min(from, to)...max(from, to)
+        }
+        for loop in drawn where !members.contains(loop.arrow) {
+            guard let mine = span(loop), let side = drawnSides(loop).start else { continue }
+            var around: [ShapeID] = []
+            for item in drawn where item.arrow != loop.arrow && !members.contains(item.arrow) {
+                let sides = drawnSides(item)
+                if let theirs = span(item) {
+                    if sides.start == side, theirs.overlaps(mine), (theirs.count, item.order) < (mine.count, loop.order) { around.append(item.arrow) }
+                } else if item.source == shape, let line = item.start.line, mine.contains(line), sides.start == side {
+                    around.append(item.arrow)
+                } else if item.target == shape, let line = item.end.line, mine.contains(line), sides.end == side {
+                    around.append(item.arrow)
+                }
+            }
+            answers[loop.arrow]?.loop = ConnectionBundle.Loop(around: around)
+            answers[loop.arrow]?.slot = 0
+            answers[loop.arrow]?.slots = 1
+        }
+
         // Parting: the unmarked ends at one side of a row whose other ends are at different places (a row's writes and reads to two
         // tables, a call and its callback), ordered by where those are: the order their lines leave the row in (`RowGathering`). Their
         // pills stack out from the row in their own band (UX walk 4 evolve-1), the one whose far end is farthest above or below the
@@ -470,7 +497,7 @@ final class RowBundles {
         // others' lines. Ties by the board's order, never by a set's, which differs from one pass to the next and would swap which
         // pill steps out (review U9-C6).
         for (spot, ends) in spots where ends.count > 1 {
-            let group = ends.filter { $0.far.shape != shape && !placed.contains(Placed(arrow: $0.arrow, end: $0.end)) }
+            let group = ends.filter { !placed.contains(Placed(arrow: $0.arrow, end: $0.end)) }
             guard group.count > 1 else { continue }
             let sorted = RowGathering.ordered(group.indices.map { RowEnd(id: $0, mark: nil, zone: group[$0].zone, key: group[$0].key, order: group[$0].order) }).map { group[$0.id] }
             struct Place: Hashable { let far: Standing; let end: ConnectionBundle.End }
@@ -489,7 +516,14 @@ final class RowBundles {
             }
             for item in sorted {
                 guard let index = places.firstIndex(of: Place(far: item.far, end: item.end)) else { continue }
-                answers[item.arrow]?.parting = ConnectionBundle.Fan(end: item.end, index: index, count: places.count)
+                let fan = ConnectionBundle.Fan(end: item.end, index: index, count: places.count)
+                // A loop leaves by its start's place (a bundle keeps one `parting`, the start's, as `join` has it across shapes) and
+                // comes in by `arriving`.
+                if answers[item.arrow]?.loop != nil, item.end == .end {
+                    answers[item.arrow]?.loop?.arriving = fan
+                    continue
+                }
+                answers[item.arrow]?.parting = fan
                 answers[item.arrow]?.parted = parted
             }
         }

@@ -62,6 +62,10 @@ enum ArrowStyle {
     /// leaves well inside its own row (a kit row's 24: 6 either way), never near the line between two rows.
     nonisolated static let partingBand: CGFloat = 0.25
     nonisolated static let partingLabelGap: CGFloat = 8
+    /// A connection between two rows of one shape (`ConnectionBundle.loop`) runs this far straight out of its side before it turns (a
+    /// loop with no words still bows 32 out), and each loop stands `rowLoopStep` out past the one it goes round.
+    nonisolated static let rowLoopLeg: CGFloat = 14
+    nonisolated static let rowLoopStep: CGFloat = 12
     /// A pill of a parted connection laid along its line moves out along it, at least this much at a time and in at most
     /// `partingLabelSteps` (its cost is a bounded number of tests, however long the line), until it is clear of the lines of the
     /// connections parting beside it in their row's order (`partingNeighbors` either way: those further off are kept from it by those

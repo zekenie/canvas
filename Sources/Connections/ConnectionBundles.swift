@@ -7,7 +7,8 @@ import Canvas
 // members, drawn, hit and spoken by it. Connections with the same two drawn ends on different channels (a writes and a reads
 // from one row to one table) bow apart, each its own line and pill (a slot of several). Connections that end where others from
 // their shape end (six rows into one table, two keys into one row) are fanned: each comes in at an angle of its own and its pill
-// slides toward its other end. A line to a shape written as lines as a whole comes in at a row clear of the rows other lines end
+// slides toward its other end. A connection between two rows of one shape is a loop out of its side and back, standing out past
+// what it goes round. A line to a shape written as lines as a whole comes in at a row clear of the rows other lines end
 // at. One provider answers, the plugin that owns what is folded (LineRows); the connector reads it as it works out a
 // connection's geometry.
 
@@ -82,6 +83,23 @@ public struct ConnectionBundle: Hashable, Sendable {
     /// in across a gap too narrow for lines to run side by side (Arrows' narrow gap): each at a place of its own, keys that keep their
     /// order never crossing. Nil for one alone between its shapes.
     public var run: Fan?
+    /// A connection between two rows of one shape, drawn as a loop out of its side and back (nil for any other).
+    public var loop: Loop?
+    /// A connection between two rows of one shape: what it goes round, and where it comes in at its end's row.
+    public struct Loop: Hashable, Sendable {
+        /// The connections it goes round, the shorter loops inside it and the others with an end at rows from its first to its last
+        /// on its side: it stands out past each, so none touches it.
+        public var around: [ShapeID]
+        /// Where it comes in among the unmarked ends at its end's row, as `parting` is where it leaves (a bundle keeps one `parting`,
+        /// and both its ends are at rows of one shape). Nil where no other unmarked end is there.
+        public var arriving: Fan?
+
+        public init(around: [ShapeID] = [], arriving: Fan? = nil) {
+            self.around = around
+            self.arriving = arriving
+        }
+    }
+
     /// The marks that run's connections are drawn with at each of its two shapes, by its own end at that shape: what the turns across a
     /// narrow gap keep clear of (UX walk 5 tables-1: a line turned inside another key's circle). Empty with no `run`.
     public var runMarks: [End: RunMarks]
@@ -98,7 +116,7 @@ public struct ConnectionBundle: Hashable, Sendable {
     }
 
     public init(role: Role = .alone, slot: Int = 0, slots: Int = 1, fans: [Fan] = [], entries: [End: PartID] = [:], parting: Fan? = nil,
-                parted: [ShapeID] = [], run: Fan? = nil, runMarks: [End: RunMarks] = [:]) {
+                parted: [ShapeID] = [], run: Fan? = nil, loop: Loop? = nil, runMarks: [End: RunMarks] = [:]) {
         self.role = role
         self.slot = slot
         self.slots = slots
@@ -107,11 +125,12 @@ public struct ConnectionBundle: Hashable, Sendable {
         self.parting = parting
         self.parted = parted
         self.run = run
+        self.loop = loop
         self.runMarks = runMarks
     }
 
     /// Says nothing: drawn as ever.
-    public var isPlain: Bool { role == .alone && slots <= 1 && fans.isEmpty && entries.isEmpty && parting == nil && run == nil }
+    public var isPlain: Bool { role == .alone && slots <= 1 && fans.isEmpty && entries.isEmpty && parting == nil && run == nil && loop == nil }
 
     /// Drawn by another, its lead.
     public var lead: ShapeID? { if case .member(let lead) = role { lead } else { nil } }

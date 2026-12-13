@@ -47,6 +47,15 @@ extension ArrowDefinition {
             }
             spread = parted
         }
+        // A loop between two rows of one shape: both its stubs run out past what it goes round and its own pill, and its end comes
+        // in among the unmarked ends at its row, with no pill there to keep clear of.
+        if line == nil, let bundle, let loop = bundle.loop {
+            var looped = spread ?? ArrowSpread(), known: [ShapeID: CGFloat] = [:]
+            let stub = Self.loopStub(of: shape, bundle: bundle, known: &known, in: context)
+            (looped.startStub, looped.endStub) = (stub, stub)
+            if let arriving = loop.arriving { (looped.endShift, looped.endSteps) = (CGFloat(arriving.index) - CGFloat(arriving.count - 1) / 2, CGFloat(arriving.count - 1)) }
+            spread = looped
+        }
         let detail: ArrowDetail? = line == nil && look == nil && bundle == nil ? nil
             : ArrowDetail(line: line, look: look, width: look?.lineWidth ?? ArrowStyle.strokeWidth, spread: spread, bundle: bundle)
         let geometry = arrowGeometry(shape.props, detail: detail, in: context)
@@ -60,6 +69,27 @@ extension ArrowDefinition {
             }
         }
         return (geometry, detail, line, stacked)
+    }
+
+    /// How far straight out a loop between two rows of one shape runs before it turns: the larger of its leg, the room its own label
+    /// needs (whether or not the person moved it), its own stack's stub, and, for each connection it goes round, that loop's stub and a
+    /// step, or the stub of a pill slid to this shape's row. `known` holds those worked out, so n nested loops cost n times what they go
+    /// round, never 2^n; only records and answers are read, never another arrow's geometry.
+    static func loopStub(of shape: ShapeRecord<Arrow>, bundle: ConnectionBundle, known: inout [ShapeID: CGFloat], in context: ShapeContext) -> CGFloat {
+        if let stub = known[shape.id] { return stub }
+        let width = labelWidth(of: shape, in: context)
+        var stub = max(ArrowStyle.rowLoopLeg, width > 0 ? 2 * ArrowStyle.labelClearance + width : 0, partingStack(of: shape, bundle: bundle, in: context)?.stub ?? 0)
+        for id in bundle.loop?.around ?? [] {
+            guard let record = context.shape(id), let other = record.typed(as: Arrow.self),
+                  let answer = context.layoutInput(ConnectionBundle.input, of: record) else { continue }
+            if answer.loop != nil {
+                stub = max(stub, loopStub(of: other, bundle: answer, known: &known, in: context) + ArrowStyle.rowLoopStep)
+            } else if slidToward(answer, of: other.props) != nil {
+                stub = max(stub, partingStack(of: other, bundle: answer, in: context)?.stub ?? 0)
+            }
+        }
+        known[shape.id] = stub
+        return stub
     }
 
     /// How wide an arrow's label is at most, world units: its pill's widest face and the padding either side, and its words; 0 for

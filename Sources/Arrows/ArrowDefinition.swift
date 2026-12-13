@@ -116,6 +116,8 @@ extension ArrowDefinition: ShapeDefinition {
     /// person moved its label off halfway.
     static func slidToward(_ bundle: ConnectionBundle, of arrow: Arrow) -> ConnectionBundle.End? {
         guard arrow.labelPosition == ArrowLabelLayout.defaultPosition else { return nil }
+        // A loop's pill sits in its first row's band, where every other row's pill sits.
+        if bundle.loop != nil { return .start }
         switch (bundle.fan(at: .start) != nil, bundle.fan(at: .end) != nil) {
         case (false, true): return .start
         case (true, false): return .end
