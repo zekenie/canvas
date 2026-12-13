@@ -37,7 +37,7 @@ A key is an arrow from a column to the column it references, bound to both rows,
 edge "orders".customer_id -> "customers".id
 ```
 
-A column that refers to another table's without being a key is the same edge on `channel: none`:
+A column that holds another table's id without being a key to it is the same edge on `channel: none`:
 
 ```draw
 table "orders" columns: "referrer_id uuid"
@@ -109,7 +109,7 @@ sticky-note "Refund" right of "NewRefund" schema: "{\"type\": \"object\", \"prop
 api "orders API" below "NewRefund" (gap: wide) server: "api.shop.dev/v1 bearer" endpoints: "/orders\nGET /orders/{id} → Refund\nPOST /orders/{id}/refunds (NewRefund) → 201 Refund\nPOST /orders (customer_id, total) → 201 order\nGET /health"
 ```
 
-A body is a type (a note with a `schema:`) by its title, or its fields in the brackets; a response is one word. A title is drawn as that type's pill, never an arrow; a name no type has, and a field list, stay words in a dashed pill until one does. JSON items take the card's fields too, a header as `{"header": "/orders"}`, and a new row's `id` if you give it one (else it gets its own; a query's `endpoints` say each row's):
+A body is a type (a note with a `schema:`) by its title, or the fields themselves; a response, a type's title or a word. A type is drawn as its pill, never an arrow; fields, and a name no type has yet, are words in a dashed pill. JSON items take the card's fields too, a header as `{"header": "/orders"}`, and a new row's `id` if you give it one (else it gets its own; a query's `endpoints` say each row's):
 
 ```draw
 api "orders API" endpoints: [{"header": "/customers"}, {"method": "GET", "path": "/customers/{id}/orders", "name": "listCustomerOrders", "id": "E1C4A7B2-3D5F-4A8E-9B6C-0F2D4E6A8C1B", "responses": [{"status": "200", "type": "Refund"}]}]
