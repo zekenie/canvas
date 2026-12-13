@@ -20,10 +20,10 @@ extension Drawing {
 
     /// Lands the stand-ins of the run whose edges say nothing of where, shape by shape.
     ///
-    /// Several beside one shape, or one where others are already, are a column (`Surroundings.landing(ofColumn:beside:)`): on the side
-    /// the shapes they stand for are, where those are on this board (a column on each side where they are on both), joining the one an
-    /// earlier run left there; so is one that several rows' arrows run into. One alone lands where its line from the row is clean, as an editor's pick lands one
-    /// (`Surroundings.landing(of:joinedFrom:of:)`), and so does each for a line between rows (a key), level with its row first.
+    /// Those beside one shape are a column (`Surroundings.landing(ofColumn:beside:)`): on the side the shapes they stand for are, where
+    /// those are on this board (a column on each side where they are on both), joining the one an earlier run left there. One alone
+    /// is a column of one, so a run an edge comes to what one run of them all does. Each for a line between rows (a key) lands
+    /// where its line is clean, level with its row first, as an editor's pick lands one (`Surroundings.landing(of:joinedFrom:of:)`).
     /// Either way in the frame the shape is in where they fit there, else wholly outside it, which is said.
     mutating func landPills() {
         var beside: [ShapeID: [Int]] = [:], order: [ShapeID] = []
@@ -44,12 +44,7 @@ extension Drawing {
             guard !others.isEmpty else { continue }
             if others.allSatisfy({ items[$0].placed != nil }), stands(others, start) { continue }
             let standing = standingPills(beside: near, start, excluding: gone)
-            if others.count == 1, let index = others.first, items[index].joined?.row != nil, !pill(index, start).labelsAtRows, standing.isEmpty,
-               !items.contains(where: { $0.joined?.near == near && $0.record.id != items[index].record.id && $0.placed != nil }) {
-                landAlone(index, start, excluding: gone)
-            } else {
-                landColumns(others, start, standing: standing, excluding: gone)
-            }
+            landColumns(others, start, standing: standing, excluding: gone)
             sayOutside(others, start, standing: standing, excluding: gone)
         }
     }
@@ -104,6 +99,18 @@ extension Drawing {
         items[index].landsWhereFree = true
     }
 
+    /// One pill, an endpoint's, in the frame its shape is in, where its line from its row is clean.
+    private mutating func landInFrame(_ index: Int, _ start: PillStart, excluding gone: Set<ShapeID>) -> Bool {
+        let size = items[index].room
+        guard let frame = start.frame, frame.mayEnter, let joined = items[index].joined, let row = joined.row.flatMap({ start.rows.frame($0)?.rect }),
+              let (surroundings, avoiding) = around(size, start, but: [index], excluding: gone),
+              let found = surroundings.landing(of: size, joinedFrom: row, of: start.id, bounds: start.bounds, avoiding: avoiding, inView: false,
+                                               within: frame.rect.insetBy(dx: PlacingStyle.columnInset, dy: PlacingStyle.columnInset),
+                                               sides: sides(facing: facing(index, start)), reach: pill(index, start).reach) else { return false }
+        landed(index, found.rect, above: found.above)
+        return true
+    }
+
     /// One pill by itself: where its line from its row is clean; nowhere so, beside the shape, past what is in its way.
     private mutating func landAlone(_ index: Int, _ start: PillStart, excluding gone: Set<ShapeID>) {
         let size = items[index].room
@@ -111,18 +118,16 @@ extension Drawing {
         if let row = joined.row.flatMap({ start.rows.frame($0)?.rect }) {
             let reach = joined.level ? PlacingStyle.pillReach : pill(index, start).reach
             let sides = joined.level ? nil : self.sides(facing: facing(index, start))
-            func clean(inView: Bool, within: CGRect?) -> Landing? {
-                surroundings.landing(of: size, joinedFrom: row, of: start.id, bounds: start.bounds, avoiding: avoiding, level: joined.level,
-                                     inView: inView, within: within, sides: sides, reach: reach)
-            }
             // A pill an endpoint reaches stays in its frame where it fits; a key's, whose table is in a database, goes level with it.
-            if !joined.level, let frame = start.frame, frame.mayEnter {
-                let within = frame.rect.insetBy(dx: PlacingStyle.columnInset, dy: PlacingStyle.columnInset)
-                if let found = clean(inView: false, within: within) { return landed(index, found.rect, above: found.above) }
-            }
+            if !joined.level, landInFrame(index, start, excluding: gone) { return }
+            // Its line leaves the row's side level before it turns, so one down past the edge of another pill of the shape runs over that.
+            let beside = joined.level ? [] : items.filter { $0.joined?.near == start.id && $0.record.id != items[index].record.id }.compactMap(\.placed)
+                .map { $0.insetBy(dx: -LayoutProblem.horizontalClearance, dy: 0) }
             // In the view where a spot there is clean, and never worse for where the window is scrolled.
             for inView in [true, false] {
-                guard let found = clean(inView: inView, within: nil), start.frame.map({ $0.mayEnter || !$0.rect.intersects(found.rect) }) ?? true else { continue }
+                guard let found = surroundings.landing(of: size, joinedFrom: row, of: start.id, bounds: start.bounds, avoiding: avoiding, level: joined.level,
+                                                       labels: beside, inView: inView, sides: sides, reach: reach),
+                      start.frame.map({ $0.mayEnter || !$0.rect.intersects(found.rect) }) ?? true else { continue }
                 return landed(index, found.rect, above: found.above)
             }
         }
@@ -257,6 +262,8 @@ extension Drawing {
             guard let (surroundings, avoiding) = self.around(pills[0].size, start, but: indices.filter { !items[$0].landsWhereFree }, excluding: gone) else { continue }
             if let found = surroundings.landing(ofColumn: pills, beside: start.id, bounds: start.bounds, sides: sides(facing: side), frame: start.frame?.rect,
                                                 mayEnter: start.frame?.mayEnter ?? true, standing: standing, avoiding: avoiding, lines: around.lines, labels: around.labels) {
+                // One with no room beside the shape in its frame may have it below.
+                if !found.isInside, column.count == 1, landInFrame(column[0], start, excluding: gone) { continue }
                 for (place, index) in column.enumerated() { landed(index, found.rects[place], above: found.above[place]) }
             } else {
                 for index in column { landAlone(index, start, excluding: gone) }
@@ -264,14 +271,15 @@ extension Drawing {
         }
     }
 
-    /// Says once of a shape in a frame that its pills are outside it, with the size that would hold them.
+    /// Says once of a shape in a frame that its pills are outside it, with the size that would hold them. They are drawn, and no run
+    /// moves one unasked, so it's their edges drawn anew that go in the larger frame.
     private mutating func sayOutside(_ indices: [Int], _ start: PillStart, standing: [(rect: CGRect, pill: ColumnPill)], excluding gone: Set<ShapeID>) {
         guard let frame = start.frame, frame.mayEnter else { return }
         let outside = indices.filter { items[$0].placed.map { !frame.rect.contains($0) } ?? false }
         guard let first = outside.first else { return }
         let name = named(frame.record)
-        let what = outside.count == 1 ? subject(of: items[first])
-            : "the \(outside.count) \(items[first].kind)s from \(items.first { $0.record.id == start.id }.map(subject(of:)) ?? target.document[start.id].map { named($0) } ?? "it")"
+        let near = items.first { $0.record.id == start.id }.map(subject(of:)) ?? target.document[start.id].map { named($0) } ?? "it"
+        let one = outside.count == 1, what = one ? subject(of: items[first]) : "the \(outside.count) \(items[first].kind)s from \(near)"
         var hint = ""
         // As they would land in it, grown right and down to hold them.
         let pills = outside.map { pill($0, start) }
@@ -281,9 +289,9 @@ extension Drawing {
                                             avoiding: avoiding.filter { $0 != frame.rect }), found.isInside {
             let held = found.rects.reduce(frame.rect) { $0.union($1.insetBy(dx: -PlacingStyle.columnInset, dy: -PlacingStyle.columnInset)) }
             let size = { (length: CGFloat) in Int((length / 10).rounded(.up)) * 10 }
-            hint = " — \(frame.record.kind) \(name) \(LanguageKey.size.rawValue): \(size(held.width))x\(size(held.height)), above \(outside.count == 1 ? "its edge" : "their edges"), makes it"
+            hint = " — \(frame.record.kind) \(name) \(LanguageKey.size.rawValue): \(size(held.width))x\(size(held.height)), and \(one ? "its edge" : "their edges") deleted and drawn again, makes it"
         }
         notes.append(DrawWarning(line: items[first].statement.line,
-                                 "\(what) \(outside.count == 1 ? "is" : "are") outside \(name), which has no room for \(outside.count == 1 ? "it" : "them")\(hint)"))
+                                 "\(what) \(one ? "is" : "are") outside \(name), which has no room for \(one ? "it" : "them") beside \(near)\(hint)"))
     }
 }

@@ -42,7 +42,9 @@ import Titles
         let geometry = try require(editor.shapeContext.geometry(of: arrow.id))
         let line = geometry.outline
         for other in pills where other.record.id != pill.record.id {
-            expect(!line.contains { other.rect.contains($0) }, "\(what): an arrow runs through the reference at \(other.rect)")
+            expect(!zip(line, line.dropFirst()).contains { a, b in
+                (0...8).contains { other.rect.contains(CGPoint(x: a.x + (b.x - a.x) * CGFloat($0) / 8, y: a.y + (b.y - a.y) * CGFloat($0) / 8)) }
+            }, "\(what): an arrow runs through the reference at \(other.rect)")
         }
         let end = arrow.props.end.binding?.shapeID == pill.record.id ? line.last : line.first
         let at = try require(end)
@@ -55,6 +57,14 @@ import Titles
             labels.append(read)
         }
     }
+}
+
+/// How many columns the references stand in on the side of the board's API that has more: by the edge of each that faces it.
+@MainActor private func columns(_ editor: CanvasEditor) throws -> Int {
+    let api = try require(editor.document.shapes.first { $0.kind == API.kind }.flatMap { editor.shapeContext.geometry(of: $0.id)?.bounds })
+    let rects = pills(editor).map(\.rect)
+    expect(rects.allSatisfy { $0.maxX < api.minX || $0.minX > api.maxX }, "beside it: \(rects), \(api)")
+    return max(Set(rects.filter { $0.maxX < api.minX }.map(\.maxX)).count, Set(rects.filter { $0.minX > api.maxX }.map(\.minX)).count)
 }
 
 private let threeTables = #"""
@@ -91,6 +101,7 @@ private let peopleEdges = #"""
             }
             expectEqual(pills(editor).count, 3)
             try expectClean(editor, "\(runs.count) runs")
+            expect(try columns(editor) <= 1, "\(runs.count) runs: one column on a side at most, \(pills(editor).map(\.rect))")
             guard runs.count == 1 else { continue }
             expectEqual(Set(pills(editor).map(\.rect.minX)).count, 1, "one column")
             let first = try require(editor.document.shapes.last { $0.kind == Arrow.kind })
@@ -105,6 +116,48 @@ private let peopleEdges = #"""
             expectEqual(editor.document.shapes.last { $0.kind == Arrow.kind }?.id, first.id)
         }
     },
+    test("an endpoint's reference drawn a run each, in any order of the rows: each joins the column on a side, or starts the one on the other, and nothing runs over another") {
+        let rows = (1...8).map { "GET /\($0)" }
+        for order in [Array(rows.indices), rows.indices.reversed(), [3, 4, 2, 5, 1, 6, 0, 7]] {
+            let editor = emptyEditor()
+            _ = try drawnInProcess(#"""
+                table "a" columns: "id uuid pk"
+                table "b" below "a" columns: "id uuid pk"
+                api "API" right of "a" (gap: 700) endpoints: "\#(rows.joined(separator: "\\n"))"
+                """#, on: editor)
+            for row in order { _ = try drawnInProcess(#"edge "API"."\#(rows[row])" -> "\#(row < 4 ? "a" : "b")" channel: reads via: reference"#, on: editor) }
+            expect(try columns(editor) <= 1, "\(order): \(pills(editor).map(\.rect))")
+            try expectClean(editor, "\(order)")
+        }
+    },
+    test("an API with no room for a column on either side: its references go below it, none under another's arrow") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(#"""
+            table "orders" columns: "id uuid pk"
+            table "users" right of "orders" columns: "id uuid pk"
+            table "items" right of "users" columns: "id uuid pk"
+            api "A" below "orders" (gap: 700) endpoints: "GET /a"
+            api "B" right of "A" endpoints: "GET /a\nPOST /a\nGET /b"
+            api "C" right of "B" endpoints: "GET /a"
+            """#, on: editor)
+        _ = try drawnInProcess(#"""
+            edge "B"."GET /a" -> "orders" channel: reads via: reference
+            edge "B"."POST /a" -> "users" channel: writes via: reference
+            edge "B"."GET /b" -> "items" channel: reads via: reference
+            """#, on: editor)
+        try expectClean(editor, "between two APIs")
+    },
+    test("one reference of a shape with no room beside it in its frame goes below it there") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(#"""
+            table "t" columns: "id uuid pk"
+            frame "F" right of "t" (gap: 600) size: 520x500
+            api "A" in "F" endpoints: "GET /a\nGET /b"
+            """#, on: editor)
+        expectEqual(warnings(try drawnInProcess(#"edge "A"."GET /b" -> "t" channel: reads via: reference"#, on: editor)), [])
+        let frame = try require(editor.document.shapes.first { $0.kind == Frame.kind }?.box)
+        expect(pills(editor).allSatisfy { frame.contains($0.rect) }, "\(pills(editor).map(\.rect)) in \(frame)")
+    },
     test("references of a shape in a frame go in the frame where they fit; where they don't, wholly outside it on the side of what they stand for, said once with the size that holds them, which does") {
         @MainActor func drawn(_ size: String) throws -> (editor: CanvasEditor, warnings: [String], frame: CGRect) {
             let editor = emptyEditor()
@@ -118,9 +171,14 @@ private let peopleEdges = #"""
         expect(pills(narrow.editor).allSatisfy { $0.rect.maxX < narrow.frame.minX }, "all left of it, where the tables are: \(pills(narrow.editor).map(\.rect)) \(narrow.frame)")
         expectEqual(narrow.warnings.count, 1, "\(narrow.warnings)")
         let said = try require(narrow.warnings.first)
-        expect(said.hasPrefix(#"the 3 references from "People API" are outside "People", which has no room for them — frame "People" size: "#), said)
+        expect(said.hasPrefix(#"the 3 references from "People API" are outside "People", which has no room for them beside "People API" — frame "People" size: "#), said)
         // The size it names holds them.
         let size = try require(said.components(separatedBy: "size: ").last?.components(separatedBy: ",").first)
+        // Done as it says where they are drawn already, they go in.
+        let again = ["repositories", "repositories", "goals"].enumerated().map { #"delete edge "People API"."\#(["POST /repositories", "PATCH /repositories/{id}", "POST /repositories/{id}/goals"][$0.offset])" -> "\#($0.element)""# }
+        expectEqual(warnings(try drawnInProcess(([#"frame "People" size: \#(size)"#] + again + [peopleEdges]).joined(separator: "\n"), on: narrow.editor)), [])
+        let grown = try require(narrow.editor.document.shapes.first { $0.kind == Frame.kind }?.box)
+        expect(pills(narrow.editor).allSatisfy { grown.contains($0.rect) }, "\(pills(narrow.editor).map(\.rect)) in \(grown)")
         let wide = try drawn(size)
         expectEqual(wide.warnings, [])
         expect(pills(wide.editor).allSatisfy { wide.frame.contains($0.rect) }, "all in it: \(pills(wide.editor).map(\.rect)) \(wide.frame)")

@@ -13311,7 +13311,7 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   edges say nothing of where are landed together once the run's shapes are placed (`landPills`,
   `DrawPills.swift`), as a column in the rows' order (`Surroundings.landing(ofColumn:beside:)`), on the
   side of what they stand for, among the ones an earlier run left there, in the frame the shape is in
-  where they fit, else wholly outside it, which is said; one alone, and a key's, where its line from
+  where they fit, else wholly outside it, which is said; a key's where its line from
   the row is clean (`landing(of:joinedFrom:of:)`). Another is placed as any new shape is, and landed so
   only where an arrow or a label has no room there: right of the start where
   that's the end that stays, left of the end where that is, or on the side `from:` or `to:` names for
