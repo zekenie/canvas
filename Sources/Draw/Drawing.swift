@@ -54,6 +54,8 @@ struct ShapeItem {
     /// What it was pushed past, by name: only what it was kept clear of itself, not what a shape
     /// it moved along with was.
     var pushedPast: [String] = []
+    /// The board's shapes it would overlap, resized where it is: said of one it still does once the run has made room and settled it.
+    var resizedOver: [ShapeID] = []
     /// Whether the place it landed is the one its statement asked for, so that being kept clear of what's there is no push to say:
     /// `in "F"` and nothing else (`Drawing.contain` placed it against F's top-left: the next free place from there).
     var landsWhereFree = false
@@ -278,12 +280,6 @@ struct Drawing {
     let measuring: Bool
     /// What a program's run asks besides its script (`DrawOptions`): none for a script an agent types.
     let options: DrawOptions
-    /// The kinds whose growth in this run makes room below them (`Transaction.roomMakingKinds`): none for a run that placed every
-    /// shape (`DrawOptions.makesRoom`).
-    var roomMakingKinds: Set<ShapeKind> {
-        guard options.makesRoom else { return [] }
-        return options.byAgent ? registry.writtenRoomMakingKinds : registry.roomMakingKinds
-    }
     /// What measuring found to say (`MeasureResult.warnings`): each a line and a message.
     private(set) var measureWarnings: [(line: Int, message: String)] = []
 

@@ -192,7 +192,7 @@ extension Drawing {
         // one isn't looked at for each). The shapes that hold none go down first, each into the
         // container it lands in, then the containers, each taking in what it lands on, so what's
         // put down in one goes along if it's nudged.
-        var nudges: [ShapeID: CGPoint] = [:]
+        var nudges: [ShapeID: CGPoint] = [:], grownInPlace: [ShapeItem] = []
         if !registry.containingKinds.isEmpty, transaction.document.shapes.contains(where: registry.isContainer) {
             let holding = order.filter { registry.isContainer(items[$0].record) }
             // The stand-ins put beside one shape are a column: put down together, so one over a container's edge takes the
@@ -205,9 +205,12 @@ extension Drawing {
                 let item = items[index]
                 if let existing = item.existing, !item.moves, item.record.box?.size == existing.box?.size { continue }
                 // One that grew where it is (a table given columns) is left to making room, which grows the container
-                // holding it, rather than nudged up over the shape above it (and grows the shapes below it).
+                // holding it, rather than nudged up over the shape above it (and grows the shapes below it), and put down after.
                 if let existing = item.existing, !item.moves, transaction.makesRoom, transaction.roomMakingKinds.contains(item.record.kind),
-                   item.record.box?.origin == existing.box?.origin { continue }
+                   item.record.box?.origin == existing.box?.origin {
+                    grownInPlace.append(item)
+                    continue
+                }
                 var column: [ShapeItem] = []
                 if item.implied, let members = columns[ColumnKey(item)], members.count > 1 {
                     guard members[0] == index else { continue }
@@ -226,6 +229,8 @@ extension Drawing {
         // what pushes the shape it hangs from, never by that shape's growth a second time (a `below "orders" (gap: 20)` keeps 20).
         transaction.placedAgainstGrowth.formUnion(items.filter { $0.free != nil && $0.exact == nil }.map(\.record.id))
         let pushed = transaction.makeRoom()
+        // Room is made down alone: one over a container's edge still, at a side, goes wholly in or out.
+        for item in grownInPlace { try settle(item, in: &transaction, nudges: &nudges, warnings: &warnings) }
 
         // What it did, and what it should say, read from one context taken once every write is done (a context
         // is a snapshot, and anything worked out over one is worked out again for the next).
@@ -304,6 +309,12 @@ extension Drawing {
         }
 
         // What it should say.
+        for item in items where !item.resizedOver.isEmpty {
+            guard let at = shapes.frame(of: item.record.id),
+                  let over = item.resizedOver.first(where: { shapes.frame(of: $0).map { Self.overlaps($0, at) } ?? false }).flatMap({ transaction.document[$0] }) else { continue }
+            warnings.append(DrawWarning(line: item.statement.line,
+                                        "\(subject(of: item)) was resized where it is, and now overlaps \(named(over)) — place it to move it clear"))
+        }
         for item in items {
             guard let now = transaction.document[item.record.id] else { continue }
             warnings += namingWarnings(of: now, item, in: transaction)

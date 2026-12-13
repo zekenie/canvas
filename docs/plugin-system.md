@@ -13436,7 +13436,7 @@ only what the shape was kept clear of itself; what a shape went past is said onc
 went, so a list's members, pushed past a wall in turn, aren't also said to have gone along with
 one another past it), a named side facing away from the
 other end, a new title nearly one the board has, a shape hanging over the edge of a zone it
-sits in (a zone isn't in its way, but doesn't keep it in), a shape resized where it stays that now overlaps another, a name a shape
+sits in (a zone isn't in its way, but doesn't keep it in), a shape resized where it stays that overlaps another once the run has made room, a name a shape
 drawn holds (a mention in its text) of a shape that isn't in the file or is on a board the app
 can't show (by id, since the script wrote it: `"Plan": text names shapes that aren't in the file:
 …; they show as missing`), or a deleted subboard's boards and what was on them. A dry run's

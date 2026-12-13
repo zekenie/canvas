@@ -1061,7 +1061,7 @@ The run succeeds with these **warnings**, each with its `severity`, the `line` o
 - titles that nearly match one on the board;
 - a shape that hangs over the edge of a zone it sits on (placed against something in it, restated, or placed against the view);
 - a shape nudged into or out of a frame, over whose edge it was put down (`"N" was over the edge of "Sprint", so it was nudged in`), and how many shapes a frame put down or resized nudged across its edge;
-- a restated shape resized in place that now overlaps something;
+- a restated shape resized in place (its words or rows can do it too) that overlaps something once the run has made room below it;
 - what a shape it drew names that isn't there: a note whose `text:` mentions a shape that isn't in the file, or is on a board the app can't show (`"Plan": text names shapes that aren't in the file: <id>; they show as missing`);
 - a deleted subboard's board, and what was on it.
 
