@@ -101,8 +101,8 @@ public struct DrawResult: Encodable, Sendable {
         outOfView = outside > 0 ? outside : nil
     }
 
-    /// A row `--brief` still says: one that came back `unchanged`, or with something to look at (what its shape still needs, the
-    /// sentences a rewrite dropped). The others are counted.
+    /// A row `--brief` still says: one that came back `unchanged`, or with something to look at (what its shape still needs, what
+    /// a rewrite dropped). The others are counted.
     private func isToLookAt(_ row: DrawChange) -> Bool {
         row.did == .unchanged || row.problems?.isEmpty == false || row.dropped != nil
     }
@@ -173,7 +173,7 @@ struct DrawChange: Sendable {
     var id: String?
     /// What it was called, if the statement renamed it.
     var was: String?
-    /// The sentences of the words a restatement replaced that the new words have no sign of (`TextDropped`).
+    /// What the words a restatement replaced said that the new ones have no sign of (`TextDropped`).
     var dropped: [String]?
     /// The rest of what happened to a restated shape, when more than one thing did: `did` is the first of renamed, updated,
     /// moved, resized, and this the others, in that order.

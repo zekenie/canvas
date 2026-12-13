@@ -92,7 +92,7 @@ private let wordKinds = Contributor(id: "word-kinds") { registrar in
     registrar.shape(WordBinderDefinition()) { binder in
         binder.tool(label: "Binder", systemImage: "book", placing: binder.placement(size: CGSize(width: 100, height: 60)) { WordBinder() })
     }
-    registrar.drawTextFormat(mediaType: refsMediaType, describes: "words") { text, _ throws(DrawError) in text }
+    registrar.drawTextFormat(mediaType: refsMediaType, describes: "words", plain: { $0 }) { text, _ throws(DrawError) in text }
     registrar.drawNames(name: { record, _ in
         if let memo = record.typed(as: WordMemo.self) { return fold(memo.props.label) }
         if let dossier = record.typed(as: WordDossier.self) { return fold(dossier.props.label) }

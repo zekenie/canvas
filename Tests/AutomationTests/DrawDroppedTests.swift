@@ -1,8 +1,8 @@
 import Draw
 import TestKit
 
-// What a restatement leaves out of the words it replaces (`TextDropped`): sentences and lines, by their words, so a rewrap or a
-// reorder says nothing and a reworded sentence is named.
+// What a restatement leaves out of the words it replaces (`TextDropped`): clauses, by how much of their words is left, so a rewrap,
+// a reorder or a reworded sentence says nothing.
 
 @MainActor let drawDroppedTests = Suite("draw: words a rewrite drops", [
     test("nothing is dropped by the same words, rewrapped, reordered, or in another case") {
@@ -18,7 +18,33 @@ import TestKit
                     ["No questions asked."])
         expectEqual(TextDropped.dropped(from: "- one\n- two\n- three", to: "- one\n- three"), ["- two"])
         expectEqual(TextDropped.dropped(from: "Refunds happen that night.", to: "Refunds are paid next week."), ["Refunds happen that night."],
-                    "a reworded sentence is named")
+                    "one word kept is no sign of it")
+        expectEqual(TextDropped.dropped(from: "A late order is refunded that night.", to: "That order is the first: are the others late? Is it theirs?"),
+                    ["A late order is refunded that night."], "nor are short words any text has")
+    },
+    test("a clause gone from a sentence that stays is named alone, neighbors as one, and a name in code is a word") {
+        expectEqual(TextDropped.dropped(from: "A run claims a task, and a rejected attempt puts it back to open.", to: "A run claims a task."),
+                    ["and a rejected attempt puts it back to open."])
+        expectEqual(TextDropped.dropped(from: "Holds the truck, starts_at, ends_at; kept a year.", to: "Holds the truck, kept for a year."),
+                    ["starts_at, ends_at"])
+        expectEqual(TextDropped.dropped(from: "Holds job_id, truck_id", to: "Holds job_id, trucks"), ["truck_id"])
+    },
+    test("an ordinary rewrite that loses nothing says nothing: a word changed, a sentence reworded, merged or split, a list grown") {
+        for (old, new) in [
+            ("A patient books a slot with a doctor.", "A patient books an appointment with a doctor."),
+            ("Refunds take 3 days to arrive.", "Refunds take 5 days to arrive."),
+            ("The kitchen prints a ticket when an order is paid.", "Once an order is paid, the kitchen's printer makes a ticket."),
+            ("Order is sent to kitchens", "Orders are sent to the kitchen"),
+            ("Holds the customer, the items", "Holds the customer, the items and the tip"),
+            ("- customer\n- items", "- customer: name and phone\n- items: each with a price"),
+            ("Boats leave at six. They return by noon.", "Boats leave at six and return by noon."),
+            ("Boats leave at six and return by noon.", "Boats leave at six. They return by noon."),
+            ("Maybe Postgres, or maybe DynamoDB?", "Postgres. DynamoDB was turned down: we need joins."),
+            ("Who approves a refund?", "The shift lead approves a refund."),
+            ("Status: open", "Status: closed"),
+        ] {
+            expectEqual(TextDropped.dropped(from: old, to: new), [], new)
+        }
     },
     test("a number or an abbreviation's dot is no sentence's end") {
         expectEqual(TextDropped.dropped(from: "Costs 1.5 dollars. Ask Dr. Who.", to: "Ask Dr. Who. Costs 1.5 dollars."), [])

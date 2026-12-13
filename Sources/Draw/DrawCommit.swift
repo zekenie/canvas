@@ -756,17 +756,14 @@ extension Drawing {
         return (place, quoted(place), nil)
     }
 
-    /// The sentences of the words the statement rewrote (`text:`, a subboard's `description:`) that the new words leave out, read as a
-    /// person reads them, or nil when none is gone (`TextDropped`).
+    /// What the words the statement rewrote (`text:`, a subboard's `description:`) said that the new ones don't, both read as a
+    /// person reads them, or nil when nothing is gone (`TextDropped`).
     private func droppedWords(of item: ShapeItem, from before: AnyShapeRecord, to after: AnyShapeRecord) -> [String]? {
         let vocabulary = vocabularies[item.kind] ?? KindVocabulary(item.kind, in: registry)
         var gone: [String] = []
-        for key in item.shape.attributes.map(\.key) where vocabulary.wordsKeys.contains(key) {
-            guard case .string(let was)? = before.propertiesJSON?[key] else { continue }
-            var now = ""
-            if case .string(let text)? = after.propertiesJSON?[key] { now = text }
-            let plain = vocabulary.mediaType(of: key).flatMap { registry.drawTextFormats[$0]?.plain } ?? { $0 }
-            gone += TextDropped.dropped(from: plain(was), to: plain(now))
+        for key in item.shape.attributes.map(\.key) {
+            guard let plain = vocabulary.plain(of: key), let was = before.propertiesJSON?[key]?.stringValue else { continue }
+            gone += TextDropped.dropped(from: plain(was), to: plain(after.propertiesJSON?[key]?.stringValue ?? ""))
         }
         return gone.isEmpty ? nil : gone
     }

@@ -157,7 +157,7 @@ let refTexts = Contributor(id: "ref-texts") { registrar in
 /// `<>` is refused. A text that says `x-test-only` beside its reference may name only those kinds.
 func refFormat(mediaType: String = refsMediaType, id: PluginID = "refs") -> Contributor {
     Contributor(id: id) { registrar in
-        registrar.drawTextFormat(mediaType: mediaType, describes: "<Title> names") { text, context throws(DrawError) in
+        registrar.drawTextFormat(mediaType: mediaType, describes: "<Title> names", plain: { $0 }) { text, context throws(DrawError) in
             let only = context.schema["x-test-only"]?.arrayValue?.compactMap(\.stringValue)
             var written = "", rest = Substring(text)
             while let open = rest.firstIndex(of: "<") {
