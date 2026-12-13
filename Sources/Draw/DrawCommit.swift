@@ -5,6 +5,7 @@ import DrawScript
 import Foundation
 import Geometry
 import Queries
+import Topology
 
 // Applying a placed script, in one transaction: the deletes, the shapes (each after every script
 // shape it's drawn inside or on, or in, new ones added on top, restated ones updated in place and
@@ -141,7 +142,8 @@ extension Drawing {
             transaction.update(id) { $0 = without }
             let title = Drawing.title(of: without, names: names, naming: naming, registry: registry)
             changes.append(DrawChange(line: statement.line, did: .updated, kind: record.kind.rawValue, title: title))
-            for gone in transaction.removeParts(Set(parts.map { PartAddress(id, part: $0) })).sorted(by: { $0.description < $1.description }) {
+            let taken = transaction.removeParts(Set(parts.map { PartAddress(id, part: $0) }))
+            for gone in taken.sorted(by: { $0.description < $1.description }) {
                 // A key on another board, reached through a pill (`removeParts`), was never on this board: it is read, and its ends named,
                 // against its own board as the file had it before the run.
                 var context = before
@@ -162,7 +164,18 @@ extension Drawing {
                     changes.append(DrawChange(line: statement.line, did: .deleted, kind: connection.kind.rawValue))
                 }
             }
+            // The stand-ins that leaves with no arrow on other boards; this one's are among `deletes` (`retireEmptiedStandIns`).
+            guard let standIns else { continue }
+            let route = StandInRoute(standIns, registry: registry)
+            for board in Set(taken.compactMap(editor.file.board)).subtracting([target.board]).sorted(by: { $0.description < $1.description }) {
+                let there = transaction.contents(of: board)
+                for standIn in route.emptied(by: taken, in: editor.file[board]).compactMap({ there[$0] }) where !editor.isReadOnly(standIn, in: there) {
+                    transaction.delete([standIn.id], on: board)
+                    changes.append(DrawChange(line: statement.line, did: .deleted, kind: standIn.kind.rawValue))
+                }
+            }
         }
+        if let warning = standingForNothing(in: transaction) { warnings.append(warning) }
         // Edges, before the settle, so it judges by a transaction that holds them: an end gives its type's notes a
         // row, and the settle reads the notes at the size they will have (`Drawing.layOut()` made the same
         // arrows, laid in, to give `room`).
@@ -276,6 +289,18 @@ extension Drawing {
                 row.did = did.first ?? .unchanged
                 if did.count > 1 { row.also = Array(did.dropFirst()) }
                 if !options.program, row.did != .unchanged { row.dropped = droppedWords(of: item, from: existing, to: now) }
+                // A stand-in its edge placed again: that edge's row says it's as it was, and one other arrows run into moved for them too.
+                if item.standsFor != nil {
+                    if did.isEmpty { continue }
+                    var others: [String] = []
+                    for start in arrowStarts(at: now.id) {
+                        let said = start.said + (start.row.map(ShapeName.writtenRow) ?? "")
+                        if !others.contains(said) { others.append(said) }
+                    }
+                    if others.count > 1, did.contains(.moved) {
+                        warnings.append(DrawWarning(line: item.statement.line, "\(subject(of: item)) has arrows from \(listed(others)): it moved for \(others.count == 2 ? "both" : "all of them")"))
+                    }
+                }
             } else if let nearMiss = item.nearMiss, let title = item.title {
                 warnings.append(DrawWarning(line: item.statement.line,
                                             "created \(said(item) ?? quoted(title)); the board has \(quoted(nearMiss)) — to change that one, write its title exactly"))
@@ -774,9 +799,34 @@ extension Drawing {
         return registry.schemaViolations(of: record).map { DrawIssue($0.message, field: $0.property) }
     }
 
+    /// What a delete leaves standing for nothing, said once for the run: how many stand-ins, on whichever boards, named a shape it
+    /// took, what that was called, and the query that finds them. They stay, with their arrows: a person sees them dashed, and what
+    /// they stood for may be drawn again. With no shape to name one by, its id does (`fileShape(withID:…)`).
+    private func standingForNothing(in transaction: Transaction) -> DrawWarning? {
+        guard !deletedShapes.isEmpty, standIns != nil,
+              let line = deletes.first(where: { $0.shape.map { deletedShapes.contains($0.id) } ?? false })?.statement.line else { return nil }
+        let taken = takenBoards.boards(owned: deletedShapes, in: editor.file).sorted { $0.description < $1.description }
+        let gone = deletes.compactMap(\.shape).filter { deletedShapes.contains($0.id) } + taken.flatMap { editor.file[$0].shapes.map { $0 } }
+        var kinds: [String] = [], called: [String] = [], count = 0
+        for shape in gone {
+            let left = transaction.standIns(naming: shape.id).compactMap { transaction.contents(of: $0.board)[$0.id] }
+            guard !left.isEmpty else { continue }
+            count += left.count
+            for kind in left.map(\.kind.rawValue) where !kinds.contains(kind) { kinds.append(kind) }
+            let name = Drawing.title(of: shape, names: names, naming: naming, registry: registry).map(quoted) ?? indefinite(shape.kind)
+            if !called.contains(name) { called.append(name) }
+        }
+        guard count > 0 else { return nil }
+        let names = called.count > 4 ? called.prefix(3) + ["\(called.count - 3) more"] : called[...]
+        let query = kinds.map { "\($0):not(:edge-to(*, \(StandingEdge.id.rawValue)))" }.joined(separator: ", ")
+        let one = count == 1
+        return DrawWarning(line: line, "\(count) \(listed(kinds))\(one ? "" : "s") to \(listed(Array(names))) now \(one ? "stands" : "stand") for nothing and \(one ? "stays, with its" : "stay, with their") arrows"
+                           + " — \(program) query '\(query)' finds \(one ? "it" : "them"), and \(Keyword.delete.rawValue) \(ShapeName.idMark)<id> takes \(one ? "it" : "one")")
+    }
+
     /// A deleted connection's end, as a row names it: a stand-in by what it stands for, the shape the
     /// edge was written to. By its title; with none, by the id the statement wrote (`written`, with `id` the shape's), else
-    /// by where it is. `said` is the same for a message.
+    /// by what a stand-in calls the shape it stood for, now gone, else by where it is. `said` is the same for a message.
     private func end(_ id: ShapeID, in shapes: ShapeContext, written: [ShapeID: String]) -> (name: String, said: String, id: ShapeID?) {
         guard var record = shapes.shape(id) else { return ("a shape", quoted("a shape"), nil) }
         if standIn(at: id, in: shapes.document) != nil, let stoodFor = standsForShape(id, in: shapes.document) { record = stoodFor }
@@ -785,7 +835,7 @@ extension Drawing {
             return (title, sharedName(of: record) ?? quoted(title), mark == nil ? nil : record.id)
         }
         if let mark { return (mark, mark, record.id) }
-        let place = Drawing.location(of: record, in: shapes)
+        let place = standIns?.calls(record) ?? Drawing.location(of: record, in: shapes)
         return (place, quoted(place), nil)
     }
 
@@ -815,7 +865,7 @@ extension Drawing {
 
     /// The name of the row of the shape at an end of an arrow that the arrow is bound to, as a script writes it after the shape
     /// (`registry.parts(of:)`): of what a stand-in stands for, where an end is one. Nil for an end that is a whole shape.
-    private func rowName(_ part: PartID?, at end: ShapeID, in document: CanvasDocument) -> String? {
+    func rowName(_ part: PartID?, at end: ShapeID, in document: CanvasDocument) -> String? {
         guard let part, let record = standsForShape(end, in: document) ?? document[end] ?? editor.file.record(end) else { return nil }
         return registry.parts(of: record)?.first { $0.id == part }?.name
     }

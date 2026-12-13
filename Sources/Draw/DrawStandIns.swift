@@ -394,12 +394,12 @@ extension Drawing {
                     return found
                 }
                 // Nothing here sends it through a stand-in, so there is none to share or to place: but an edge drawn
-                // through one already is the edge, and a run again says so (`connect`).
+                // through one already is the edge, and a run again says so (`connect`), and may place it again.
                 let placed = edge.placementWritten
                 if edge.share != nil || placed != nil {
                     let drawn = boardConnections().filter { !deleted.contains($0.record.id) }
-                    guard addressedMatches(from: from.id, to: to.id, bothHeads: edge.bothHeads, among: drawn, in: target.document,
-                                           identity: identity, apart: apart, parts: parts).contains(where: { $0.standIn != nil }) else {
+                    guard let pill = addressedMatches(from: from.id, to: to.id, bothHeads: edge.bothHeads, among: drawn, in: target.document,
+                                                      identity: identity, apart: apart, parts: parts).lazy.compactMap(\.standIn).first else {
                         let kind = standInKinds.first
                         if edge.share == nil, let placed {
                             throw DrawError(statement, .invalidValue,
@@ -411,6 +411,7 @@ extension Drawing {
                                         "\(written): \(share): is for an edge that goes through \(kind.map(indefinite) ?? "a stand-in"), and this one is drawn straight",
                                         hint: (kind.map { "write \(key): \($0) to put one beside its start, or " } ?? "") + "leave \(share): out")
                     }
+                    try placeAgain(pill, edge, said: pill.place == .from ? fromName.said : toName.said, statement)
                 }
                 return nil
             }
@@ -423,7 +424,10 @@ extension Drawing {
         let drawn = boardConnections().filter { !deleted.contains($0.record.id) }
         let matches = addressedMatches(from: from.id, to: to.id, bothHeads: edge.bothHeads, among: drawn, in: target.document, identity: identity,
                                        apart: apart, parts: parts)
-        if matches.contains(where: { $0.standIn != nil }) { return nil }
+        if let pill = matches.lazy.compactMap(\.standIn).first {
+            try placeAgain(pill, edge, said: pill.place == .from ? fromName.said : toName.said, statement)
+            return nil
+        }
 
         // `via:` puts the stand-in for the end beside the start, which isn't on this board.
         if let via, case .away(let far) = from {
@@ -759,7 +763,7 @@ extension Drawing {
             return (record.id, nil)
         }
         let end = spot.after.flatMap { self.target.document[$0] }
-        let clauses = spot.clauses(near: nearTitle, after: end.map(standInName))
+        let clauses = spot.clauses(near: nearTitle, after: end.map { named($0) })
         let targets: [[ShapeItem.Found]] = end.map { end in clauses.map { _ in [.shape(end)] } } ?? [[found]]
         var standIn = ShapeItem(statement: statement, shape: ShapeStatement(word: kind.rawValue, clauses: clauses), kind: kind, title: nil,
                                 existing: nil, record: record, size: size, room: size)
@@ -772,13 +776,83 @@ extension Drawing {
         return (record.id, nil)
     }
 
-    /// A stand-in on the board, as a message names it: `the reference to "Auth"`, by the title of what it
-    /// stands for, else where it is.
-    func standInName(_ record: AnyShapeRecord) -> String {
-        guard let stoodFor = standsForShape(record.id, in: target.document),
-              let title = Drawing.title(of: stoodFor, names: names, naming: naming, registry: registry) else {
-            return "the \(Drawing.location(of: record, in: target.shapes))"
+    /// The stand-in an edge drawn already goes through, put where the edge now says (its placements and `in`), as a shape restated
+    /// with placements is: refused where it's read-only, pushed and said as one. It has no title for a script to restate it by, so
+    /// its edge's words are the only ones for it. Left where it is by an edge that says nothing of where, or that takes whichever
+    /// is there (`share:`); and by the second of two edges of a run that go through it, as where they share a new one.
+    private mutating func placeAgain(_ pill: (place: EdgePlace, id: ShapeID, kind: ShapeKind), _ edge: EdgeStatement, said: String,
+                                     _ statement: Statement) throws(DrawError) {
+        guard edge.share == nil, !edge.clauses.isEmpty || edge.container != nil, itemByID[pill.id] == nil,
+              let record = target.document[pill.id], let box = record.box else { return }
+        try writable(record, statement, named(record), so: "it can't be moved")
+        var standIn = ShapeItem(statement: statement, shape: ShapeStatement(word: pill.kind.rawValue, clauses: edge.clauses, container: edge.container),
+                                kind: pill.kind, title: nil, existing: record, record: record, size: box.size, room: box.size)
+        standIn.standsFor = said
+        let index = items.count
+        items.append(standIn)
+        itemByID[pill.id] = index
+        try contain(index)
+        // Told the frame it now sits in, as a new one is: it shows where its shape is from there.
+        if let holder = items[index].holder, let standIns {
+            var seated = items[index].record
+            standIns.seat(&seated, at: .file(container: holder.id, board: target.board), in: target.shapes)
+            if let size = seated.box?.size {
+                items[index].record = seated
+                items[index].size = size
+                items[index].room = size
+            }
         }
-        return "the \(record.kind) to \(quoted(title))"
+        try resolveTargets(index)
+    }
+
+    // MARK: Naming a stand-in
+
+    /// A stand-in on the board, as a message names it (`standInSaid`), by the title of what it stands for, else what it calls that
+    /// itself (the shape is gone, or has none); nil for any other shape.
+    func standInName(_ record: AnyShapeRecord) -> String? {
+        // Asked of the registry for a script that joins nothing and deletes nothing, which holds none of it (`standIns`).
+        let standIns = self.standIns ?? registry.standIns
+        guard let stood = StandInRoute.read(record.id, in: target.document, standIns) else { return nil }
+        let title = (target.document[stood.shape] ?? editor.file.record(stood.shape)).flatMap { Drawing.title(of: $0, names: names, naming: naming, registry: registry) }
+        guard let name = title ?? standIns.calls(record) else { return nil }
+        return standInSaid(record.id, record.kind, for: quoted(name))
+    }
+
+    /// How a message names a stand-in, which has no title and may be one of several for one shape: by what it stands for and the arrow
+    /// at it, `the reference to "tasks" from "Submit"."POST /a"`.
+    func standInSaid(_ id: ShapeID, _ kind: ShapeKind, for standsFor: String) -> String {
+        let from = arrowsStart(at: id).map { " from \($0.said)\($0.row.map(ShapeName.writtenRow) ?? "")" }
+        return "the \(kind) to \(standsFor)\(from ?? "")"
+    }
+
+    /// The one shape the arrows at a stand-in join it to, as a message names it, with the row where they are all at one. Nil where
+    /// they join it to several shapes (it is shared), or there are none.
+    func arrowsStart(at standIn: ShapeID) -> (shape: ShapeID, said: String, row: String?)? {
+        let starts = arrowStarts(at: standIn)
+        guard var first = starts.first, starts.allSatisfy({ $0.shape == first.shape }) else { return nil }
+        if !starts.allSatisfy({ $0.row == first.row }) { first.row = nil }
+        return first
+    }
+
+    /// What each arrow at a stand-in joins it to, as a message names it, and the row: the run's edges', then those of the board's
+    /// arrows the run leaves.
+    func arrowStarts(at standIn: ShapeID) -> [(shape: ShapeID, said: String, row: String?)] {
+        var found: [(shape: ShapeID, said: String, row: String?)] = []
+        for place in edgesThrough[standIn] ?? [] {
+            let edge = edges[place], atEnd = edge.standIn?.place == .from
+            let row = atEnd ? edge.edge.toRow : edge.edge.fromRow
+            found.append((atEnd ? edge.to : edge.from, (atEnd ? edge.toName : edge.fromName).said, row))
+        }
+        // A stand-in the run makes has no other arrows.
+        guard target.document[standIn] != nil else { return found }
+        for connection in connectionsNow() where !deleted.contains(connection.record.id) && (connection.from == standIn || connection.to == standIn) {
+            let atEnd = connection.from == standIn, other = atEnd ? connection.to : connection.from
+            guard let record = target.document[other] else { continue }
+            let parts = edging?.parts(connection.record, registry) ?? (from: nil, to: nil)
+            // An arrow a person drew between two stand-ins: the other is said by where it is, never by its own arrows in turn.
+            let said = StandInRoute.read(other, in: target.document, standIns ?? registry.standIns) == nil ? named(record) : Drawing.location(of: record, in: target.shapes)
+            found.append((other, said, rowName(atEnd ? parts.to : parts.from, at: other, in: target.document)))
+        }
+        return found
     }
 }

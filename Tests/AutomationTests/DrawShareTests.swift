@@ -399,11 +399,15 @@ extension CanvasEditor {
         expectEqual(changes[0]["pushedPast"], nil)
         expectEqual(changes[3], ["line": 3, "did": "connected", "kind": "link", "from": "C", "to": "Deep", "via": "relay", "shared": true, "sharedWith": "A"])
         expectEqual(messages(result), [], "nothing pushed, nothing over an edge (the pen is below the view)")
-        // A run again is the same edges: unchanged, the relay where it is, whatever the placement says now.
+        // A run again is the same edges: unchanged. Placed elsewhere, the relay goes there, for all three, which is said.
         let made = editor.file
-        let again = try drawn(script.replacingOccurrences(of: "(gap: 400)", with: "(gap: 600)"), on: editor)
+        let again = try drawn(script, on: editor)
         expectEqual(rows(again).map { $0["did"] }, ["unchanged", "unchanged", "unchanged"])
         expectEqual(editor.file, made)
+        let moved = try drawn(script.replacingOccurrences(of: "(gap: 400)", with: "(gap: 600)"), on: editor)
+        expectEqual(rows(moved).map { $0["did"] }, ["moved", "unchanged", "unchanged", "unchanged"])
+        expectEqual(editor.relays().map(\.frame.origin), [CGPoint(x: 600, y: 730)])
+        expectEqual(messages(moved), [#"the relay to "Deep" has arrows from "A", "B" and "C": it moved for all of them"#])
     },
     test("in alone puts the relay against the frame's top-left, 40 in, as a shape in one goes") {
         let (editor, fold) = try folded()
@@ -420,7 +424,29 @@ extension CanvasEditor {
         expectEqual(relay.frame.origin, CGPoint(x: b.maxX + 40, y: b.minY + 10), "pushed right, clear of B by the clearance, and still 10 below its top")
         expectEqual(rows(result).first?["pushedPast"], ["B"])
         expectEqual(messages(result),
-                    [#"the relay to "Deep" was pushed right past "B" to keep clear of it, so it no longer sits against "B" left — place it on another side"#])
+                    [#"the relay to "Deep" from "A" was pushed right past "B" to keep clear of it, so it no longer sits against "B" left — place it on another side"#])
+    },
+    test("a relay is named by the shape its arrow comes from: two that overlap are told apart, and the hint is nothing an edge refuses") {
+        let (editor, _) = try penned()
+        let two = try refused("""
+            edge "A" -> "Deep" right of "A"
+            edge "A" -> "Pier" right of "A"
+            edge "B" -> "Deep" right of "B"
+            edge "B" -> "Pier" right of "B"
+            edge "B" -> "Reef" right of "B"
+            """, on: editor)
+        expectEqual(two.message, #"the relay to "Pier" from "A" and the relay to "Deep" from "B" overlap, and nothing says which side of the other either one sits on"#)
+        expectEqual(two.hint, #"place one on another side, or move "A" and "B" apart"#)
+    },
+    test("a relay on the board is named by its arrow too; one that arrows of several shapes run into, by what it stands for") {
+        let (editor, _) = try penned()
+        _ = try drawn(#"edge "A" -> "Deep" right of "Out" (gap: 100)"#, on: editor)
+        let first = try drawn(#"tile "T" right of "Out" (gap: 110)"#, on: editor)
+        expectEqual(rows(first).last?["pushedPast"], [#"the relay to "Deep" from "A""#])
+        expect(messages(first).contains { $0.hasPrefix(#""T" was pushed right past the relay to "Deep" from "A" to keep clear of it"#) }, "\(messages(first))")
+        _ = try drawn(#"edge "B" -> "Deep" share: "A""#, on: editor)
+        let second = try drawn(#"tile "U" right of "Out" (gap: 110)"#, on: editor)
+        expectEqual(rows(second).last?["pushedPast"]?.arrayValue?.first, #"the relay to "Deep""#)
     },
     test("share: true with placements makes the relay there when there's none to share, and takes the one there is when there is") {
         let (editor, _) = try penned()
@@ -432,7 +458,7 @@ extension CanvasEditor {
         expectEqual(editor.relays().first?.frame.origin, CGPoint(x: 400, y: 730))
         expectEqual(rows(result).compactMap { $0["shared"] }, [true])
     },
-    test("an edge drawn straight places nothing: a placement on one is refused, and on one drawn through a relay already it changes nothing") {
+    test("an edge drawn straight places nothing: a placement on one is refused; one drawn through a relay already has that relay moved, via: written or not, and an edge that says nothing of where leaves it") {
         let editor = try Harbor().editor()
         let straight = try refused(#"edge "Hub" -> "Dock" right of "Gate""#, on: editor)
         expectEqual(straight.reason, "invalid_value")
@@ -440,16 +466,20 @@ extension CanvasEditor {
         expectEqual(straight.hint, #"write via: relay to put one there, or leave right of "Gate" out"#)
         expectEqual(editor.relays().count, 0)
         expect(!editor.canUndo)
-        // With via: it places one; written again, through the relay it is, the edge is unchanged and the relay stays.
+        // With via: it places one; written again, through the relay it is, the edge is unchanged and the relay goes where it says.
         _ = try drawn(#"edge "Hub" -> "Dock" via: relay below "Gate""#, on: editor)
         let relay = try require(editor.relays().first), gate = try require(shape("Gate", in: editor)?.box)
         expectEqual(relay.frame.minY, gate.maxY + 80, "below Gate")
         expectEqual(relay.frame.midX, gate.midX)
-        let made = editor.file
-        for script in [#"edge "Hub" -> "Dock" via: relay right of "Gate""#, #"edge "Hub" -> "Dock" right of "Gate""#] {
+        for script in [#"edge "Hub" -> "Dock" via: relay right of "Gate""#, #"edge "Hub" -> "Dock" below "Gate""#] {
             let again = try drawn(script, on: editor)
-            expectEqual(rows(again).map { $0["did"] }, ["unchanged"], script)
-            expectEqual(editor.file, made, script)
+            expectEqual(rows(again).map { $0["did"] }, ["moved", "unchanged"], script)
+            let now = try require(editor.relays().first)
+            expectEqual(now.id, relay.id)
+            expectEqual(script.contains("right") ? now.frame.minX : now.frame.minY, script.contains("right") ? gate.maxX + 80 : gate.maxY + 80, script)
+            expectEqual(rows(try drawn(script, on: editor)).map { $0["did"] }, ["unchanged"], "there already")
+            expectEqual(rows(try drawn(#"edge "Hub" -> "Dock""#, on: editor)).map { $0["did"] }, ["unchanged"])
+            expectEqual(editor.relays().first?.frame, now.frame)
         }
     },
     test("what its placements and in name is on the board the run draws on, or the run is refused for drawing on two") {
