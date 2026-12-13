@@ -13119,7 +13119,7 @@ against the board as the run starts:
    from them (a note's height, from its text, `DerivedProps`) is the size it's
    placed at, unless the statement gives one; a kind whose shapes are as wide as what they hold
    reads whole (Draw's `DrawnWhole`, conformed in an extension: the engineering kit's table, for its
-   columns' lines, and enum, for its values) is made that wide where it's narrower, never narrower,
+   columns' lines, enum, for its values, and API, for its endpoints) is made that wide where it's narrower, never narrower,
    when the statement makes it or sets a value of it and gives no size, as a commit of its rows
    widens it (LineRows' `widening`); given a width alone (`size: 300x`, a `Size` with no
    height), the shape is built at that width and what the kind derives is put in step there,

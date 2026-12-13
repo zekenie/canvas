@@ -291,6 +291,19 @@ extension EmptyBoardWindow {
         expect(pill > 0 && width * KitStyle.roomKeptZoom >= pill - 0.5, "the name reads whole at 50%: \(width), the pill \(pill)")
         expectEqual(changes(try drawnInProcess(#"enum-type "payment_method" values: "card\ncash""#, on: editor)), ["unchanged"], "drawn again, as it is")
     },
+    test("an API draw makes is as wide as its rows read whole, and one given a size keeps it (G26)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let rows = #"endpoints: "POST /repositories (name, git_url, default_branch, budget_cents) → repository\nPOST /repositories/{id}/goals (title) → goal""#
+        _ = try drawnInProcess("api \"People API\" \(rows)", on: editor)
+        let people = try require(editor.document.shapes.first { $0.kind == API.kind })
+        let width = try require(people.box).width
+        expect(width > 420 && width <= 760, "wide enough to read both rows whole: \(width)")
+        expectEqual(changes(try drawnInProcess("api \"People API\" \(rows)", on: editor)), ["unchanged"], "drawn again, as it is")
+        _ = try drawnInProcess("api \"Narrow\" below \"People API\" size: 300x \(rows)", on: editor)
+        let narrow = try require(editor.document.shapes.first { $0.kind == API.kind && $0.id != people.id })
+        expectEqual(try require(narrow.box).width, 300, "a size of its own stays")
+    },
     test("delete takes a row of any kind that has them: an enum's value and an API's endpoint, by its whole name, its arrows with it") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
