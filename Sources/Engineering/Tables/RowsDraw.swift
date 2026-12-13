@@ -29,7 +29,7 @@ enum RowsDraw {
         var items: [[String: JSONValue]]
         switch value {
         case .string(let text):
-            items = ColumnGrammar.read(lines: text).map { column in
+            items = columnLines(in: text).compactMap { ColumnGrammar.read($0) }.map { column in
                 var column = column
                 // A key is its arrow, the edge the line implies: its words are no column's.
                 if let key = ColumnGrammar.key(in: column.unread) { column.unread = key.rest }
@@ -64,6 +64,26 @@ enum RowsDraw {
         }
     }
 
+    /// A block's lines that say a column: a table's rule among them (`unique (a, b)`) is no column, and `notes` says so.
+    private static func columnLines(in text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline).map(String.init).filter { !ColumnGrammar.isRule($0) }
+    }
+
+    /// What a block's lines leave unread, a sentence each: a table's rule, which no column's line is, and the words of a column's
+    /// line that nothing reads (a key's own aren't: it's an edge).
+    static func unread(in value: JSONValue) -> [String] {
+        guard case .string(let text) = value else { return [] }
+        return text.split(whereSeparator: \.isNewline).compactMap { line in
+            let line = line.trimmingCharacters(in: .whitespaces)
+            if ColumnGrammar.isRule(line) { return "\"\(line)\" isn't a column and isn't read" }
+            guard var column = ColumnGrammar.read(line) else { return nil }
+            if let key = ColumnGrammar.key(in: column.unread) { column.unread = key.rest }
+            guard !column.unread.isEmpty else { return nil }
+            let hint = column.unread.lowercased().hasPrefix("references") ? " (a key is \(ColumnGrammar.arrow) table.column)" : ""
+            return "\(column.name): \"\(column.unread)\" isn't read\(hint)"
+        }
+    }
+
     /// The keys a script's lines say (`→ customers.id`), each the edge it implies from its column, on the `foreign-key` channel: to
     /// the column named, or, for a table alone (`→ customers`), its primary key's (a table the script can't find is the edge's to
     /// refuse). JSON items say none.
@@ -71,7 +91,7 @@ enum RowsDraw {
     static func keys(written value: JSONValue, _ context: DrawTextContext) throws(DrawError) -> [DrawImpliedEdge] {
         guard case .string(let text) = value else { return [] }
         var edges: [DrawImpliedEdge] = []
-        for column in ColumnGrammar.read(lines: text) {
+        for column in columnLines(in: text).compactMap({ ColumnGrammar.read($0) }) {
             guard let key = ColumnGrammar.key(in: column.unread) else { continue }
             var row = key.column
             var held: DatabaseTable?
@@ -179,7 +199,7 @@ extension PluginRegistrar {
             try RowsDraw.columns(written: value, context)
         }, implies: { value, context throws(DrawError) in
             try RowsDraw.keys(written: value, context)
-        }, merge: { written, held in
+        }, notes: { RowsDraw.unread(in: $0) }, merge: { written, held in
             RowsDraw.mergedColumns(written, onto: held)
         })
         drawValueWriter(for: "values", describes: RowsDraw.valueLines, write: { value, _ throws(DrawError) in

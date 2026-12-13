@@ -60,6 +60,9 @@ struct ShapeItem {
     /// What its statement wrote for each property a value writer joins (`DrawValueWriters`), by key, as the
     /// writer wrote it and before it joined what the shape held: what a report warns about.
     var written: JSONObject = [:]
+    /// What the writers say those values leave unplaced or unread (`DrawValueWriting.notes`), by key: said when the statement
+    /// changes the shape.
+    var notes: [String: [String]] = [:]
     /// A board shape whose title is nearly this new one's.
     var nearMiss: String?
     /// The board shapes it sits on as zones where it's placed, in paint order: each wholly holds
@@ -1221,6 +1224,7 @@ struct Drawing {
                 // set to the join, so a statement names only what it changes.
                 joined = try writtenValue(texts, of: key, vocabulary, owner: item.record.id, joining: .some(item.existing?.propertiesJSON?[key]),
                                           prefix: "\(subject): \(key)", suffix: from, statement)
+                if let notes = registry.drawValueWriters[key]?.notes?(texts), !notes.isEmpty { items[index].notes[key] = notes }
             } catch {
                 // Measuring says a name it can't find, and measures the shape without it, or with the value as written when the
                 // kind takes that.

@@ -258,6 +258,23 @@ public enum ColumnGrammar {
         text.split(whereSeparator: \.isNewline).compactMap { read(String($0)) }
     }
 
+    /// Whether a line is a rule of the table SQL writes among its columns (`unique (a, b)`, `primary key (a)`, `foreign key (a)
+    /// references …`, `check (…)`, `exclude …`, `constraint name …`), where a column's is its name and type; a column that is
+    /// called `check` or `unique` has a type after it, not a bracket.
+    public static func isRule(_ line: String) -> Bool {
+        let words = placedWords(of: line).map { $0.text.lowercased() }
+        guard let first = words.first else { return false }
+        let second = words.dropFirst().first ?? ""
+        switch first {
+        case "unique", "check": return second.hasPrefix("(")
+        case "exclude": return second.hasPrefix("(") || second == "using"
+        case _ where first.hasPrefix("unique(") || first.hasPrefix("check("): return true
+        case "primary", "foreign": return second == key || second.hasPrefix("key(")
+        case "constraint": return ["primary", "unique", "foreign", "check", "exclude"].contains(words.dropFirst(2).first ?? "")
+        default: return false
+        }
+    }
+
     /// `columns` as a block of lines, one a column.
     public static func print(lines columns: [Column]) -> String {
         columns.map(print).joined(separator: "\n")

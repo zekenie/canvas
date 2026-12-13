@@ -279,7 +279,14 @@ extension Drawing {
                 row.landed = item.free != nil && row.did != .unchanged
             }
             if !item.pushedPast.isEmpty { row.pushedPast = item.pushedPast }
-            if row.did != .unchanged { changed.append((item.statement.line, subject(of: item), now)) }
+            if row.did != .unchanged {
+                changed.append((item.statement.line, subject(of: item), now))
+                for (key, messages) in item.notes.sorted(by: { $0.key < $1.key }) {
+                    for message in messages {
+                        warnings.append(DrawWarning(line: item.statement.line, "\(subject(of: item)): \(key): \(message)", attribute: key))
+                    }
+                }
+            }
             reported.append((changes.count, item.statement.line, subject(of: item), now, row.did == .unchanged ? nil : item.written, false))
             changes.append(row)
         }

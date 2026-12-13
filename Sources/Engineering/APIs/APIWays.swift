@@ -33,7 +33,7 @@ extension PluginRegistrar {
         }, merge: { written, _ in written })
         drawValueWriter(for: "endpoints", describes: APIWords.endpointLines, write: { value, context throws(DrawError) in
             try APIWords.endpoints(written: value, context)
-        }, merge: { written, held in
+        }, notes: { APIWords.unread(in: $0) }, merge: { written, held in
             APIWords.mergedEndpoints(written, onto: held)
         })
     }
@@ -50,6 +50,25 @@ enum APIWords {
     /// A JSON item's member that says its `responses` are all the endpoint has, so one the held endpoint has that they leave out is
     /// taken away (`true`), where draw's lines and items without it leave the rest as they are.
     static let wholeResponses = "wholeResponses"
+
+    /// The words of an endpoint's lines that nothing reads, a sentence for each such line, from the scan the line's editor draws them
+    /// plain by. A response is one word: the quoted form is told when the words come right after one.
+    static func unread(in value: JSONValue) -> [String] {
+        guard case .string(let text) = value else { return [] }
+        return text.split(whereSeparator: \.isNewline).compactMap { line in
+            let scan = EndpointGrammar.scan(String(line))
+            guard case .endpoint(let endpoint)? = scan.row else { return nil }
+            let unread = scan.words.filter { $0.role == .unread }
+            guard let first = unread.first else { return nil }
+            let words = unread.map(\.text).joined(separator: " ")
+            var hint = ""
+            if let at = scan.words.firstIndex(of: first), at > 0, scan.words[at - 1].role == .response, !first.text.hasPrefix("(") {
+                let response = scan.words[at - 1]
+                hint = " (a response of several words is quoted: \(EndpointGrammar.arrow) \(EndpointGrammar.written(response.text + " " + words)))"
+            }
+            return "\([endpoint.method, endpoint.path].filter { !$0.isEmpty }.joined(separator: " ")): \"\(words)\" isn't read\(hint)"
+        }
+    }
 
     /// The server a script wrote: its line read, or its JSON as given.
     static func server(written value: JSONValue) throws(DrawError) -> JSONValue {

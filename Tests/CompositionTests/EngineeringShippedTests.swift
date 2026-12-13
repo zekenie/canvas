@@ -239,6 +239,18 @@ extension EmptyBoardWindow {
                     "total_cents after customer_id, the column written before it")
         expectEqual(changed.props.columns.filter { $0.name != "total_cents" }.map(\.id), ids, "the columns it had keep their ids")
     },
+    test("columns: a table's rule (unique (a, b), primary key, foreign key, check, constraint) is no column, and words of a line nothing reads are said once") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let script = #"table "t" columns: "id uuid pk\ncheck boolean\nunique (id, check)\nprimary key (id)\nforeign key (id) references u (id)\ncheck (id > 0)\nconstraint c unique (id)\ncustomer_id uuid references customers(id)""#
+        let said = try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue } ?? []
+        expectEqual(tables(editor).first?.props.columns.map(\.name), ["id", "check", "customer_id"], "a column called check stays; no rule is one")
+        expectEqual(said, [#""t": columns: "unique (id, check)" isn't a column and isn't read"#, #""t": columns: "primary key (id)" isn't a column and isn't read"#,
+                           #""t": columns: "foreign key (id) references u (id)" isn't a column and isn't read"#, #""t": columns: "check (id > 0)" isn't a column and isn't read"#,
+                           #""t": columns: "constraint c unique (id)" isn't a column and isn't read"#,
+                           #""t": columns: customer_id: "references customers(id)" isn't read (a key is → table.column)"#])
+        expectEqual(try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.count, 0, "a script run again says nothing")
+    },
     test("columns: as JSON items names only the members it gives: a restated column keeps the rest and its on delete unless one is given, and no two rows share an id") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

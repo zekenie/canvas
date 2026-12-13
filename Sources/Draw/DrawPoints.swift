@@ -485,6 +485,9 @@ public struct DrawValueWriting {
     /// What JSON a script writes is read as before the property's schema checks it, for a writer that takes a shorthand the
     /// stored form doesn't (a column's `"type": "uuid"` for `{"words": "uuid"}`); nil: as written.
     var reading: (@MainActor (JSONValue) -> JSONValue)? = nil
+    /// What a value as the script wrote it leaves unplaced or unread, a sentence each, said as warnings on the statement's line when
+    /// the statement changes the shape; nil: none.
+    var notes: (@MainActor (JSONValue) -> [String])? = nil
 }
 
 /// An edge a value implies (`DrawValueWriting.edges`): from the shape whose statement writes the value, at the row `fromRow`
@@ -643,11 +646,13 @@ extension PluginRegistrar {
     /// what the shape holds. At most one plugin writes each property.
     /// `describes`, for a writer that takes text as well as the property's JSON: what the text says, which `canvas
     /// kinds` shows as what the attribute takes (`lines (name type [null] …)`, then `or` and the property's own type),
-    /// and a quoted value reaches `write` as a string for it to read.
+    /// and a quoted value reaches `write` as a string for it to read. `notes`: what that text leaves unplaced or unread, a
+    /// sentence each, which a statement that changes the shape says as warnings on its line.
     public mutating func drawValueWriter(for key: PropertyKey, describes: String? = nil,
                                          write: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> JSONValue = { value, _ in value },
+                                         notes: (@MainActor (JSONValue) -> [String])? = nil,
                                          merge: @escaping @MainActor (_ written: JSONValue, _ held: JSONValue?) -> JSONValue) {
-        drawValueWriter(for: key, describes: describes, write: write) { written, held, _ in merge(written, held) }
+        drawValueWriter(for: key, describes: describes, write: write, notes: notes) { written, held, _ in merge(written, held) }
     }
 
     /// The same for a writer whose values imply edges (`DrawImpliedEdge`): `implies` gives the edges the value as written implies,
@@ -657,17 +662,20 @@ extension PluginRegistrar {
                                          reading: (@MainActor (JSONValue) -> JSONValue)? = nil,
                                          write: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> JSONValue,
                                          implies: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> [DrawImpliedEdge],
+                                         notes: (@MainActor (JSONValue) -> [String])? = nil,
                                          merge: @escaping @MainActor (_ written: JSONValue, _ held: JSONValue?) -> JSONValue) {
         contribute(DrawValueWriting(key: key.rawValue, describes: describes, write: write, merge: { written, held, _ in merge(written, held) },
-                                    edges: implies, impliesEdges: true, reading: reading), to: DrawValueWriters.self)
+                                    edges: implies, impliesEdges: true, reading: reading, notes: notes), to: DrawValueWriters.self)
     }
 
     /// The same, `merge` handed the registry too, for a join that goes by what other plugins say (Types keeps every
     /// directive plugins hold in a schema, `registry.heldDirectives`).
     public mutating func drawValueWriter(for key: PropertyKey, describes: String? = nil,
                                          write: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> JSONValue = { value, _ in value },
+                                         notes: (@MainActor (JSONValue) -> [String])? = nil,
                                          merge: @escaping @MainActor (_ written: JSONValue, _ held: JSONValue?, _ registry: Registry) -> JSONValue) {
-        contribute(DrawValueWriting(key: key.rawValue, describes: describes, write: write, merge: merge, edges: { _, _ in [] }, impliesEdges: false), to: DrawValueWriters.self)
+        contribute(DrawValueWriting(key: key.rawValue, describes: describes, write: write, merge: merge, edges: { _, _ in [] }, impliesEdges: false,
+                                    notes: notes), to: DrawValueWriters.self)
     }
 
     /// Names shapes for `canvas draw`: `name` is what a shape is called (folded, as `fold` folds a
