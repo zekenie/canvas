@@ -44,6 +44,9 @@ public struct Registry {
     /// Kinds whose shapes make room below them as they grow (`MakesRoomAsItGrows`): what `Transaction.makeRoom()`
     /// looks for among what a step changed. Without one, it does nothing.
     public let roomMakingKinds: Set<ShapeKind>
+    /// Those and the kinds that make room when an agent writes them (`MakesRoomWhenWritten`): what `makeRoom()` looks for in an
+    /// agent's step (`Transaction.roomMakingKinds`).
+    public let writtenRoomMakingKinds: Set<ShapeKind>
 
     /// The room a shape of `kind` keeps clear below it as it grows (`MakesRoomAsItGrows.roomKeptBelow`), world units: what a
     /// layout that puts such shapes down leaves below each (draw's placing, a paste's grid), so the first row typed into one covers
@@ -140,6 +143,7 @@ public struct Registry {
         boardOwningKinds = Set(definitions.filter { $0.value is any BoardOwning }.keys)
         containingKinds = Set(definitions.filter { $0.value is any ShapeContaining }.keys)
         roomMakingKinds = Set(definitions.filter { $0.value is any MakesRoomAsItGrows }.keys)
+        writtenRoomMakingKinds = roomMakingKinds.union(definitions.filter { $0.value is any MakesRoomWhenWritten }.keys)
         laidOutBoxes = definitions.compactMapValues { $0 as? any LaidOutBox }
         partedDefinitions = definitions.compactMapValues { $0 as? any PartedShape }
         // A container's edge is its box: what it holds is judged by it, and a resize edits it.

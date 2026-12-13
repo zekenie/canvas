@@ -16545,7 +16545,7 @@ extension CorralDefinition: ShapeContaining {}       // its shapes hold shapes o
   board's, where nothing glides. On the transaction's own board it's `settle(_:)`.
 - **Making room** (`MakingRoom.swift`) is settling's one exception to "a shape that grows later
   stays where it is", for the kinds that opt in (`MakesRoomAsItGrows`, a capability whose one
-  requirement has a default, `roomKeptBelow`: the engineering kit's table, enum and API, which keep
+  requirement has a default, `roomKeptBelow`: the engineering kit's table, enum and API, and a sticky note's `MakesRoomWhenWritten`, only for an agent's step (`byAgent`), never as a person types, which keep
   a row and a title's pill clear below them; `registry.roomKeptBelow(kind)` reads it, and draw's layouts
   leave it below such shapes as they put them down, a put's rows and the solver's default gap below one). When a step writes such a shape taller
   at rest (laid out without the values plugins set for it while it's handled, `setLayoutInput`: an

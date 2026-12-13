@@ -21,6 +21,9 @@ extension EditorHarness {
     fileprivate func keeper(_ x: CGFloat, _ y: CGFloat, layers: Int) -> ShapeID {
         add(Keeper(CGRect(x: x, y: y, width: 100, height: 20), layers: layers))
     }
+    fileprivate func slate(_ x: CGFloat, _ y: CGFloat, layers: Int) -> ShapeID {
+        add(Slate(CGRect(x: x, y: y, width: 100, height: 20), layers: layers))
+    }
     fileprivate func pile(_ x: CGFloat, _ y: CGFloat, layers: Int, width: CGFloat = 100) -> ShapeID {
         add(Pile(CGRect(x: x, y: y, width: width, height: 20), layers: layers))
     }
@@ -364,6 +367,36 @@ extension EditorHarness {
         }
         expectEqual(h.y(held), 80)
         expectEqual(h.editor.document[pen]?.box?.height, 120)
+    },
+    test("a kind that makes room when written does it for an agent's write, as a pile does, and for a person's never") {
+        let h = try roomHarness()
+        let slate = h.slate(0, 0, layers: 2)                // y 0…40
+        let near = h.box(0, 60)                             // a gap of 20
+        h.editor.setSlateLayers(3, of: slate, byAgent: false)
+        expectEqual(h.y(near), 60, "typed by a person: grows over what's below")
+        h.editor.setSlateLayers(4, of: slate, byAgent: true)    // bottom 80, from 60: +20
+        expectEqual(h.y(near), 80, "written by an agent: pushed by the growth, the gap kept")
+        expectEqual(h.editor.undoHistory.undoName, "Add Layer", "one step")
+        h.editor.undo()
+        expectEqual(h.y(near), 60)
+    },
+    test("a shape an agent's step placed itself, beside one it grew, isn't pushed, and a container that holds what is pushed grows") {
+        let h = try roomHarness()
+        let pen = h.add(Corral(CGRect(x: 0, y: 0, width: 300, height: 130)))
+        let slate = h.slate(16, 16, layers: 2)              // bottom 56
+        let below = h.box(16, 70)                           // 14 under it, bottom 120: 10 inside the pen
+        h.editor.put([slate, below], in: pen)
+        h.editor.setSlateLayers(5, of: slate, byAgent: true)    // +60
+        expectEqual(h.y(below), 130)
+        expectEqual(h.editor.document[pen]?.box?.height, 196, "grown to hold it, 16 inside: 180 + 16")
+        let placed = h.slate(500, 0, layers: 1)
+        let after = h.box(500, 40)
+        h.editor.transact("Both") {
+            $0.byAgent = true
+            $0.update(placed, as: Slate.self) { $0.props.layers = 3 }
+            $0.placedAgainstGrowth.insert(after)
+        }
+        expectEqual(h.y(after), 40, "placed against the growth already: it is where the step put it")
     },
     test("a kind that doesn't make room grows over what's below, as before") {
         let h = try roomHarness()

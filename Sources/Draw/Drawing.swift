@@ -276,6 +276,12 @@ struct Drawing {
     let measuring: Bool
     /// What a program's run asks besides its script (`DrawOptions`): none for a script an agent types.
     let options: DrawOptions
+    /// The kinds whose growth in this run makes room below them (`Transaction.roomMakingKinds`): none for a run that placed every
+    /// shape (`DrawOptions.makesRoom`).
+    var roomMakingKinds: Set<ShapeKind> {
+        guard options.makesRoom else { return [] }
+        return options.byAgent ? registry.writtenRoomMakingKinds : registry.roomMakingKinds
+    }
     /// What measuring found to say (`MeasureResult.warnings`): each a line and a message.
     private(set) var measureWarnings: [(line: Int, message: String)] = []
 

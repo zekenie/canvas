@@ -337,8 +337,9 @@ extension Drawing {
             items[index].record = record
             // Resized where it stays, over what's around it: not one a container the script moves
             // takes along, which doesn't stay where it is.
+            // One that makes room as it grows isn't over what's below it: that moves.
             if let existing = item.existing, !item.moves, let placed = item.placed, placed.size != context.frame(of: existing.id)?.size, !item.shape.overlapAllowed,
-               !(document.index(of: existing.id).map(carried.contains) ?? false) {
+               !roomMakingKinds.contains(existing.kind), !(document.index(of: existing.id).map(carried.contains) ?? false) {
                 // Over a container's edge, it's put down again, wholly in or out (`Transaction.settle`),
                 // and so is what a container resized holds, or reaches beside it: said then.
                 let level = registry.container(of: existing, in: document)
