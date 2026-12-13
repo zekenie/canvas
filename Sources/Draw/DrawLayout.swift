@@ -173,16 +173,20 @@ extension Drawing {
             // What holds it (`in "F"`) keeps it within.
             if let holder = item.holder {
                 let ref: LayoutProblem.Ref
-                if let other = items.firstIndex(where: { $0.record.id == holder.id }), let theirs = items[other].free {
+                // A frame the script draws or restates, as it will be: its title may have been read since `contain`.
+                let other = items.first { $0.record.id == holder.id }
+                if let theirs = other?.free {
                     ref = .free(theirs)
-                } else if let other = items.firstIndex(where: { $0.record.id == holder.id }), let placed = items[other].placed {
-                    ref = fixedShape(holder, rect: placed, gap: items[other].shape.gap)
+                } else if let other, let placed = other.placed {
+                    ref = fixedShape(holder, rect: placed, gap: other.shape.gap)
                 } else {
                     guard let bounds = context.geometry(of: holder.id)?.bounds, !bounds.isNull, bounds.isFinite else { throw broken(item, "what holds it has no bounds") }
                     ref = fixedShape(holder, rect: bounds, gap: nil)
                 }
-                free[box].holder = LayoutProblem.Holder(ref, written: "in \(named(holder))",
-                                                        restating: "\(holder.kind.rawValue) \(named(holder)) \(LanguageKey.size.rawValue):")
+                let name = other.map(subject(of:)) ?? named(holder)
+                let hasTitle = other?.title != nil || Drawing.title(of: holder, names: names, naming: naming, registry: registry) != nil
+                let written = hasTitle ? name : ShapeName.id(holder.id.description).written
+                free[box].holder = LayoutProblem.Holder(ref, written: "in \(name)", restating: "\(holder.kind.rawValue) \(written) \(LanguageKey.size.rawValue):")
             }
         }
 
@@ -337,9 +341,8 @@ extension Drawing {
             items[index].record = record
             // Resized where it stays, over what's around it: not one a container the script moves
             // takes along, which doesn't stay where it is.
-            // One that makes room as it grows isn't over what's below it: that moves.
-            if let existing = item.existing, !item.moves, let placed = item.placed, placed.size != context.frame(of: existing.id)?.size, !item.shape.overlapAllowed,
-               !roomMakingKinds.contains(existing.kind), !(document.index(of: existing.id).map(carried.contains) ?? false) {
+            if let existing = item.existing, !item.moves, let placed = item.placed, let was = context.frame(of: existing.id), placed.size != was.size,
+               !item.shape.overlapAllowed, !(document.index(of: existing.id).map(carried.contains) ?? false) {
                 // Over a container's edge, it's put down again, wholly in or out (`Transaction.settle`),
                 // and so is what a container resized holds, or reaches beside it: said then.
                 let level = registry.container(of: existing, in: document)
@@ -349,14 +352,11 @@ extension Drawing {
                     let theirs = registry.container(of: other, in: document)
                     return theirs == existing.id || theirs == level
                 }
-                let over = filed.entries(in: placed).map { filed.entries[$0] }.filter { other in
-                    other.record.id != existing.id && Self.overlaps(other.rect, placed) && !(other.rect.contains(placed) || placed.contains(other.rect))
-                        && !settles(other.record)
-                }.map(\.record)
-                if let first = over.first {
-                    notes.append(DrawWarning(line: item.statement.line,
-                                              "\(subject(of: item)) was resized where it is, and now overlaps \(named(first)) — place it to move it clear"))
-                }
+                items[index].resizedOver = filed.entries(in: placed).map { filed.entries[$0] }.filter { other in
+                    // What it sits in, or already held, it isn't over.
+                    other.record.id != existing.id && Self.overlaps(other.rect, placed) && !other.rect.contains(placed)
+                        && !(placed.contains(other.rect) && Self.overlaps(other.rect, was)) && !settles(other.record)
+                }.map(\.record.id)
             }
         }
         landPillsByTheirLines()

@@ -304,6 +304,18 @@ extension EmptyBoardWindow {
         let narrow = try require(editor.document.shapes.first { $0.kind == API.kind && $0.id != people.id })
         expectEqual(try require(narrow.box).width, 300, "a size of its own stays")
     },
+    test("an API in a frame that gains rows is widened as far as the frame has room, never over its side (G26)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"frame "F" size: 560x600"#, on: editor)
+        _ = try drawnInProcess(#"api "A" in "F" endpoints: "GET /a""#, on: editor)
+        let ids = try ["F", "A"].map { title in try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.id) }
+        let gained = try drawnInProcess(#"api "A" endpoints: "GET /a\nPOST /repositories (name, git_url, default_branch, budget_cents, more_things) → repository""#, on: editor)
+        let boxes = try ids.map { try require(editor.document[$0]?.box) }
+        expectEqual(boxes[1].maxX, boxes[0].maxX - Settlement.gap)
+        expectEqual(editor.holder(of: ids[1]), ids[0])
+        expectEqual(gained["warnings"]?.arrayValue?.count ?? 0, 0, String(describing: gained["warnings"]))
+    },
     test("a database a script draws holds the tables it puts in it, on either line, in one run (G34)") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

@@ -561,7 +561,7 @@ sticky-note "Spike" in "Sprint" right of "Sprint" left (gap: 600) below "Sprint"
 - **Nothing sits across a frame's edge.** Whatever a script puts down over one (a new shape, or one it places or resizes) goes wholly in or out of it by most of its area, nudged to 16 clear of the edge, as by hand, and a warning says which: `"Draft" was over the edge of "Sprint", so it was nudged in`. So a shape placed `inside` a frame, `on` it, or against a shape in it, that lands within it, is in it too. The row's `at` is where it ended up.
 - **A frame placed elsewhere takes what's in it along**, and what's in it is never in its way. Every other shape the script places meets what's in it where the frame takes it, never where it was, so frames moved in one script can trade places: each lands where it's placed. Placing another shape against one it takes along, in the same script, is `unsupported`: place it against the frame, or in a run of its own. Resized, a frame leaves what's in it where it is, and what's then over its edge goes wholly in or out (a warning says how many).
 - **A locked frame locks what's in it**, at any depth, and takes nothing new: `in` it, or a script that would put a shape in it, is `read_only`, and so is any change to what's in it.
-- **A frame and what's in it are one script**: `in` a frame the script draws, on any line. A frame doesn't grow to fit what's drawn in it, so give it a `size:` with room. A frame has a smallest size ([kinds.md](kinds.md)), the smallest the Frame tool draws one: a `size:` under that is `invalid_value`.
+- **A frame and what's in it are one script**: `in` a frame the script draws, on any line, and a frame in a frame too; everywhere else in the script `"Sprint" > "Draft"` names what it puts there. A frame doesn't grow to fit what's drawn in it, so give it a `size:` with room. A frame has a smallest size ([kinds.md](kinds.md)), the smallest the Frame tool draws one: a `size:` under that is `invalid_value`.
 - **Deleting a frame leaves what's in it where it is**, now in what held the frame, or on the board.
 
 ```draw-error
@@ -1063,7 +1063,7 @@ The run succeeds with these **warnings**, each with its `severity`, the `line` o
 - titles that nearly match one on the board;
 - a shape that hangs over the edge of a zone it sits on (placed against something in it, restated, or placed against the view);
 - a shape nudged into or out of a frame, over whose edge it was put down (`"N" was over the edge of "Sprint", so it was nudged in`), and how many shapes a frame put down or resized nudged across its edge;
-- a restated shape resized in place that now overlaps something;
+- a restated shape resized in place (its words or rows can do it too) that overlaps something once the run has made room below it;
 - what a shape it drew names that isn't there: a note whose `text:` mentions a shape that isn't in the file, or is on a board the app can't show (`"Plan": text names shapes that aren't in the file: <id>; they show as missing`);
 - a deleted subboard's board, and what was on it.
 

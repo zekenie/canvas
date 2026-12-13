@@ -256,6 +256,34 @@ private let shop = """
         expect(try frame(editor, ours).height > was.2.height && frame(editor, ours).contains(try frame(editor, bottom)), "the frame grew to hold it")
         expectEqual(editor.holder(of: bottom), ours)
     },
+    test("what making room leaves overlapped is said: a shape grown sideways over its neighbour, and a note grown over a locked one") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess("""
+            api "P" endpoints: "GET /a"
+            sticky-note "B" right of "P" (gap: 60)
+            sticky-note "N" below "P" left (gap: 300) size: 200x100 text: "Short."
+            sticky-note "Held" below "N" (gap: 20) size: 200x100 locked: true
+            """, on: editor)
+        @MainActor func said(_ script: String) throws -> [String?] {
+            try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.map { $0["message"]?.stringValue } ?? []
+        }
+        expectEqual(try said(#"api "P" endpoints: "GET /a\nPOST /repositories (name, git_url, default_branch, budget_cents) → repository""#),
+                    [#""P" was resized where it is, and now overlaps "B" — place it to move it clear"#])
+        let words = Array(repeating: "A line of words.", count: 12).joined(separator: "\\n")
+        expectEqual(try said(#"sticky-note "N" text: "\#(words)""#), [#""N" was resized where it is, and now overlaps "Held" — place it to move it clear"#],
+                    "wholly covered, which is no zone of it")
+    },
+    test("a note grown wider over the side of the frame it is in goes wholly in or out of it, and is said") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess("frame \"F\" size: 560x600\nsticky-note \"N\" in \"F\" right of \"F\" left (gap: 100) size: 200x100", on: editor)
+        let ids = try ["F", "N"].map { title in try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.id) }
+        let wider = try drawnInProcess(#"sticky-note "N" size: 480x"#, on: editor)
+        expectEqual(wider["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue }, [#""N" was over the edge of "F", so it was nudged in"#])
+        expect(try frame(editor, ids[0]).contains(try frame(editor, ids[1])))
+        expectEqual(editor.holder(of: ids[1]), ids[0])
+    },
     test("draw's columns: on a table at the bottom of a database grows the database, nothing nudged up over the table above; on a table above a database it pushes the database and what it holds") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }

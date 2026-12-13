@@ -13122,8 +13122,8 @@ against the board as the run starts:
    from them (a note's height, from its text, `DerivedProps`) is the size it's
    placed at, unless the statement gives one; a kind whose shapes are as wide as what they hold
    reads whole (Draw's `DrawnWhole`, conformed in an extension: the engineering kit's table, for its
-   columns' lines, enum, for its values, and API, for its endpoints) is made that wide where it's narrower, never narrower,
-   when the statement makes it or sets a value of it and gives no size, as a commit of its rows
+   columns' lines, enum, for its values, and API, for its endpoints) is made that wide where it's narrower, never narrower
+   and no wider than the frame it stays in has room, when the statement makes it or sets a value of it and gives no size, as a commit of its rows
    widens it (LineRows' `widening`); given a width alone (`size: 300x`, a `Size` with no
    height), the shape is built at that width and what the kind derives is put in step there,
    whether any property is set or not (`registry.derived(_:)`), so a note is that wide and as tall
@@ -13439,7 +13439,7 @@ only what the shape was kept clear of itself; what a shape went past is said onc
 went, so a list's members, pushed past a wall in turn, aren't also said to have gone along with
 one another past it), a named side facing away from the
 other end, a new title nearly one the board has, a shape hanging over the edge of a zone it
-sits in (a zone isn't in its way, but doesn't keep it in), a shape resized where it stays that now overlaps another, a name a shape
+sits in (a zone isn't in its way, but doesn't keep it in), a shape resized where it stays that overlaps another once the run has made room, a name a shape
 drawn holds (a mention in its text) of a shape that isn't in the file or is on a board the app
 can't show (by id, since the script wrote it: `"Plan": text names shapes that aren't in the file:
 …; they show as missing`), or a deleted subboard's boards and what was on them. A dry run's

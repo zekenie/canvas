@@ -427,6 +427,53 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         let around = try refused(#"pen "A" in "B""# + "\n" + #"pen "B" in "A""#, on: editor)
         expectEqual(around.reason, "circular")
     },
+    test("pens a script draws in one another hold what it puts in the inner one, named by title or by path, on whichever lines, and what they hold is found by its path") {
+        let editor = try penEditor()
+        let result = try drawn("""
+            tile "Out" > "In" > "T"
+            pen "In" in "Out" size: 400x300
+            tile "Beside" in "Out"
+            pen "Out" size: 700x600
+            pen "Other" right of "Out" size: 400x300
+            tile "T" in "Other"
+            edge "In" > "T" -> "Other" > "T"
+            tile "Under" below "Out" > "In" > "T"
+            """, on: editor)
+        expectEqual(Set(rows(result).map { $0["did"] }), ["created", "connected"])
+        let out = try require(shape("Out", in: editor)?.id), inner = try require(shape("In", in: editor)?.id), other = try require(shape("Other", in: editor)?.id)
+        expectEqual(editor.holder(of: inner), out)
+        expectEqual(editor.holder(of: try require(shape("Beside", in: editor)?.id)), out)
+        let tiles = editor.document.shapes.filter { $0.typed(as: Tile.self)?.props.label == "T" }.map(\.id)
+        expectEqual(Set(tiles.map { editor.holder(of: $0) }), [inner, other])
+    },
+    test("in a pen a script draws: a shape another pen of the board holds stays there, a loose one is moved in; one called as the pen is, one in a pen drawn locked, and one in a pen drawn again after its delete go in") {
+        let editor = try penEditor()
+        let board = PenBoard(editor)
+        let loose = tile("Loose", CGRect(x: 0, y: 900, width: 120, height: 80), in: editor).id
+        _ = try drawn(#"pen "New" right of "Pen" size: 400x400"# + "\n" + #"tile "M" in "New""# + "\n" + #"tile "Loose" in "New""#, on: editor)
+        let new = try require(shape("New", in: editor)?.id)
+        expectEqual(editor.holder(of: board.m), board.pen, "M stays in Pen, and New has one of its own")
+        expectEqual(editor.document.shapes.filter { $0.typed(as: Tile.self)?.props.label == "M" }.count, 2)
+        expectEqual(editor.holder(of: loose), new)
+        _ = try drawn(#"tile "Auth" in "Auth""# + "\n" + #"pen "Auth" right of "New" size: 400x300 frozen: true"#, on: editor)
+        let auth = editor.document.shapes.filter { $0.typed(as: Tile.self)?.props.label == "Auth" }
+        expectEqual(auth.count, 1)
+        expectEqual(auth.first.flatMap { editor.holder(of: $0.id) }, editor.document.shapes.first { $0.typed(as: Pen.self)?.props.label == "Auth" }?.id)
+        _ = try drawn(#"delete "New""# + "\n" + #"pen "New" below "Pen" size: 400x300"# + "\n" + #"tile "K" in "New""#, on: editor)
+        let again = try require(shape("New", in: editor)?.id)
+        expect(again != new)
+        expectEqual(editor.holder(of: try require(shape("K", in: editor)?.id)), again)
+    },
+    test("a pen in a pen, both too small, says the inner one's size first; one with no title is restated by its id in the line to write") {
+        let editor = try penEditor()
+        let inner = try refused(#"pen "O" size: 300x200"# + "\n" + #"pen "I" in "O" size: 150x100"# + "\n" + #"tile "N" in "I""#, on: editor)
+        expectEqual(inner.message, #""N" needs "I" to be 200 wide, and it's 150"#)
+        expectEqual(inner.hint, #"pen "I" size: 200x160"#)
+        let id = pen("", CGRect(x: 0, y: 0, width: 150, height: 100), in: editor)
+        let small = try refused("tile \"N\" in #\(id)", on: editor)
+        expectEqual(small.hint, "pen #\(id) size: 200x160")
+        expectEqual(rows(try drawn((small.hint ?? "") + "\ntile \"N\" in #\(id)", on: editor)).map { $0["did"] }, ["resized", "created"])
+    },
     test("in the shape itself, or one it holds, is circular") {
         let editor = try penEditor()
         _ = PenBoard(editor)
