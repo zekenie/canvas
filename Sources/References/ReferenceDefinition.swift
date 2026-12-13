@@ -96,51 +96,17 @@ extension ReferenceDefinition: CustomSkeleton {
         guard shape.frame.height * zoom >= ReferenceStyle.skeletonNameHeight else { return }
         let look = ReferenceLook(condition(of: shape, state: state, in: context)), name = look.label
         guard !name.isEmpty, !look.isPlaceholder else { return }
-        var words = SkeletonName.line(name)
-        let room = shape.frame.width * zoom - ReferenceStyle.skeletonNameRoom
-        var size = min(ReferenceStyle.skeletonNameSize, room / words.width * SkeletonName.size)
+        let names = ReferenceStyle.skeletonNames, most = ReferenceStyle.skeletonNameSize, room = shape.frame.width * zoom - ReferenceStyle.skeletonNameRoom
+        var words = names.line(name)
+        var size = min(most, room / words.width * most)
         if size < ReferenceStyle.skeletonNameLeast {
             size = ReferenceStyle.skeletonNameLeast
-            guard let cut = SkeletonName.cut(words.line, to: room / size * SkeletonName.size) else { return }
+            guard let cut = names.cut(words, to: room / size * most) else { return }
             words = cut
         }
-        let scale = size / SkeletonName.size / zoom, cg = context.cg
-        cg.saveGState()
-        cg.setFillColor(ink.cgColor)
-        // The context is scaled, not the text matrix: a scaled text matrix draws large glyphs at unscaled advances.
-        cg.translateBy(x: shape.frame.midX - words.width * scale / 2, y: shape.frame.midY + (SkeletonName.ascent + SkeletonName.descent) / 2 * scale)
-        cg.scaleBy(x: scale, y: -scale)
-        cg.textMatrix = .identity
-        cg.textPosition = .zero
-        CTLineDraw(words.line, cg)
-        cg.restoreGState()
-    }
-}
-
-/// The lines of the names written on blocks zoomed out, set once by name at 9 points and kept (4,096, then made again).
-@MainActor enum SkeletonName {
-    static let size = ReferenceStyle.skeletonNameSize
-    private static let font = NSFont.systemFont(ofSize: size, weight: .medium)
-    static let ascent = font.ascender, descent = font.descender
-    private static var kept: [String: (line: CTLine, width: CGFloat)] = [:]
-
-    static func line(_ name: String) -> (line: CTLine, width: CGFloat) {
-        if let known = kept[name] { return known }
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: name, attributes: [
-            .font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true]))
-        let made = measured(line)
-        if kept.count >= 4096 { kept = [:] }
-        kept[name] = made
-        return made
-    }
-
-    /// `line` ended with "…" to fit `width`; nil where not even that does.
-    static func cut(_ line: CTLine, to width: CGFloat) -> (line: CTLine, width: CGFloat)? {
-        CTLineCreateTruncatedLine(line, Double(width), .end, self.line("…").line).map(measured)
-    }
-
-    private static func measured(_ line: CTLine) -> (line: CTLine, width: CGFloat) {
-        (line, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
+        let scale = size / most / zoom
+        context.cg.setFillColor(ink.cgColor)
+        names.draw(words, from: CGPoint(x: shape.frame.midX - words.width * scale / 2, y: shape.frame.midY), scale: scale, in: context.cg)
     }
 }
 

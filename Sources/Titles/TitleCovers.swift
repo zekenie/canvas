@@ -318,33 +318,14 @@ enum TitleBar {
     static let plateHeight: CGFloat = 14
     static let platePadding: CGFloat = 5
     /// A plate's words: 10 points, medium.
-    static let font = NSFont.systemFont(ofSize: 10, weight: .medium)
-
-    /// A title's words set once: the line and its width, view points.
-    struct Words {
-        let line: CTLine
-        let width: CGFloat
-    }
-    private static var kept: [String: Words] = [:]
-
-    /// The words of a title, kept by it (made again from 4,096 of them), in the color the context is drawn in.
-    static func words(_ title: String) -> Words {
-        if let known = kept[title] { return known }
-        let line = CTLineCreateWithAttributedString(NSAttributedString(
-            string: TitleCoverStyle.shown(title),
-            attributes: [.font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true]))
-        let made = Words(line: line, width: CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
-        if kept.count >= 4096 { kept = [:] }
-        kept[title] = made
-        return made
-    }
+    static let names = SkeletonNames(font: .systemFont(ofSize: 10, weight: .medium))
 
     /// A bar or plate, world units: where it is, its fill (nil for the pill's gray), the ink of its words, and its words (a plate's).
     struct Bar {
         var rect: CGRect
         let fill: NSColor?
         let ink: NSColor
-        var words: CTLine?
+        var words: SkeletonNames.Line?
     }
 
     /// A titled shape's bar or plate, where its shape is drawn (moved by `offset`); nil for a kind that draws a cover, an untitled
@@ -363,16 +344,16 @@ enum TitleBar {
         let bottom = bounds.minY - (selected() ? selectedGap : gap) / zoom
         let fill = found.tint.map { $0.style == .solid ? $0.color : $0.lightFill }, ink = found.tint?.ink ?? .white
         if zoom >= wordsZoom {
-            let words = words(found.title), height = plateHeight * scale
+            var words = names.line(TitleCoverStyle.shown(found.title))
+            let height = plateHeight * scale
             let whole = (words.width + 2 * platePadding) * scale, wanted = min(whole, AdornmentLayout.maxRun * scale)
             let top = bottom - height
             // From the shape's left edge, over its card too: a plate is free to take the room past the card, as a pill runs on.
             let room = editor.adornmentRoom(of: record.id, over: CGRect(x: bounds.minX, y: top, width: wanted, height: height))
             if room >= min(wanted, AdornmentLayout.minTextRoom * scale) {
-                var line = words.line
                 let width = min(room, wanted)
-                if width < whole - 0.01, let cut = CTLineCreateTruncatedLine(line, Double(width / scale - 2 * platePadding), .end, Self.words("…").line) { line = cut }
-                return Bar(rect: CGRect(x: bounds.minX, y: top, width: width, height: height), fill: fill, ink: ink, words: line)
+                if width < whole - 0.01 { words = names.cut(words, to: width / scale - 2 * platePadding) ?? words }
+                return Bar(rect: CGRect(x: bounds.minX, y: top, width: width, height: height), fill: fill, ink: ink, words: words)
             }
         }
         let height = AdornmentLayout.rowHeight * heightFraction * scale
@@ -415,19 +396,11 @@ struct TitleBars {
         }
         fill(plain, TitleBar.fill)
         for (color, rects) in tinted { fill(rects, color) }
-        guard !words.isEmpty else { return }
-        // The context is scaled, not the text matrix: a scaled text matrix draws large glyphs at unscaled advances.
-        let scale = AdornmentLayout.scale(atZoom: zoom), font = TitleBar.font
+        let scale = AdornmentLayout.scale(atZoom: zoom)
         for bar in words {
             guard let line = bar.words else { continue }
-            cg.saveGState()
             cg.setFillColor(bar.ink.cgColor)
-            cg.translateBy(x: bar.rect.minX + TitleBar.platePadding * scale, y: bar.rect.midY + (font.ascender + font.descender) / 2 * scale)
-            cg.scaleBy(x: scale, y: -scale)
-            cg.textMatrix = .identity
-            cg.textPosition = .zero
-            CTLineDraw(line, cg)
-            cg.restoreGState()
+            TitleBar.names.draw(line, from: CGPoint(x: bar.rect.minX + TitleBar.platePadding * scale, y: bar.rect.midY), scale: scale, in: cg)
         }
     }
 }

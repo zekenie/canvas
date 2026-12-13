@@ -126,13 +126,10 @@ extension PlacingStyle {
     public static let widestReach: CGFloat = 300
     /// Past the labels at their rows, what the lines of several rows take to turn and join at the pill they run into.
     public static let labelTurnRoom: CGFloat = 40
-    /// How far apart the labels of two arrows from one row to one pill lie, their lines bowed (Arrows' slots).
-    public static let labelBow: CGFloat = 30
+    /// How far apart the labels of two arrows from one row to one pill lie: their lines bowed, and leaving the row apart (Arrows' slots and parting).
+    public static let labelBow: CGFloat = 36
     /// In from the edges of the frame a column is kept in.
     public static let columnInset: CGFloat = 16
-
-    /// From one arrow's place down a card's side to the next, the least that can be, and how far in from its ends they are (as LineRows lands them).
-    static let landingStep: (wanted: CGFloat, least: CGFloat, corner: CGFloat) = (24, 16, 14)
 
     /// How far from the shape a pill is put down whose arrows carry labels as wide as `label`: `pillReach`, or where that leaves too
     /// little of the line, far enough that its words don't wrap.
@@ -288,26 +285,12 @@ extension Surroundings {
             }
             return middles
         }
-        // Runs of pills nearer than they may be, each about the middle of what its members ask: the least they move in all. Where one is
-        // a card, the one most arrows go into is level, and the others make way over and under it.
+        // Where one is a card, the one most arrows go into is level, and the others make way over and under it.
         let most = pills.contains { $0.sideTop != nil } ? pills.map(\.arrows.count).max() ?? 0 : 0
-        var offsets: [CGFloat] = [], runs: [(sum: CGFloat, weight: CGFloat, count: Int)] = []
-        for (place, index) in order.enumerated() {
-            offsets.append(place == 0 ? 0 : offsets[place - 1] + apart(pills[order[place - 1]], pills[index]))
-            let weight: CGFloat = most > 1 && pills[index].arrows.count == most ? 1000 : 1
-            runs.append((weight * (pills[index].level - offsets[place]), weight, 1))
-            while runs.count > 1, let last = runs.last, case let before = runs[runs.count - 2], last.sum / last.weight < before.sum / before.weight {
-                runs.removeLast(2)
-                runs.append((before.sum + last.sum, before.weight + last.weight, before.count + last.count))
-            }
-        }
-        var place = 0
-        for run in runs {
-            for _ in 0..<run.count {
-                middles[order[place]] = run.sum / run.weight + offsets[place]
-                place += 1
-            }
-        }
+        let column = order.map { pills[$0] }
+        let places = Spacing.places(for: column.map(\.level), apart: zip(column, column.dropFirst()).map { apart($0, $1) },
+                                    weights: column.map { most > 1 && $0.arrows.count == most ? 1000 : 1 }) ?? []
+        for (index, place) in zip(order, places) { middles[index] = place }
         return middles
     }
 
@@ -317,8 +300,8 @@ extension Surroundings {
         let rows = pill.arrows.indices.filter { pill.arrows[$0].isRow }.sorted { (pill.arrows[$0].from.midY, $0) < (pill.arrows[$1].from.midY, $1) }
         var ends: [Int: CGFloat] = [:]
         if let top = pill.sideTop, rows.count > 1 {
-            let landing = PlacingStyle.landingStep, side = (top: rect.minY + top + landing.corner, bottom: rect.maxY - landing.corner)
-            let step = min(landing.wanted, (side.bottom - side.top) / CGFloat(rows.count - 1))
+            let landing = Spacing.landings, side = (top: rect.minY + top + landing.corner, bottom: rect.maxY - landing.corner)
+            let step = min(landing.apart, (side.bottom - side.top) / CGFloat(rows.count - 1))
             if step >= landing.least,
                let places = Spacing.places(for: rows.map { pill.arrows[$0].from.midY }, apart: Array(repeating: step, count: rows.count - 1), within: side.top...side.bottom) {
                 ends = Dictionary(uniqueKeysWithValues: zip(rows, places))

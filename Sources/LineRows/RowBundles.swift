@@ -15,8 +15,10 @@ import Topology
 //   a path. Those of one channel with an end a fold hides are a bundle: the first in the board's order leads (drawn once, its
 //   pill counting them, "writes · 9"), the rest are its members (drawn, hit, spoken and selected by it). The rest of them (a
 //   writes and a reads from one row to one table) and the leads each take a slot, bowed apart.
-// - Connections that end at one place with their other ends on one shape, at different lines (six rows into one table, two
-//   keys into one row), are fanned there: each comes in at an angle of its own, by where its other end is along that shape.
+// - Connections that end on one side of a shape come in at places of their own down it, in the order their lines come: into a
+//   shape as a whole at its rows or between them (`landings`), keys into one row by their marks (`RowGathering`). Where the side
+//   or the row is too short for them they are fanned at one place: each comes in at an angle of its own, by where its other end is.
+// - Connections from a shape to itself (a call inside one API) loop out from its side, each clear of the ones inside it.
 // - A connection to a shape written as lines as a whole comes in at a row clear of the rows other connections end at on its
 //   side (nil where its first row is: the kind's own entry), from the end of the shape nearer its other end.
 
@@ -419,14 +421,14 @@ final class RowBundles {
         struct Gathered { let arrow: ShapeID; let end: ConnectionBundle.End; let far: Standing; let zone: Int; let key: CGFloat; let order: Int }
         struct Spot: Hashable { let line: Int; let side: PartSide }
         var spots: [Spot: [Gathered]] = [:]
-        let byArrowDrawn = Dictionary(drawn.map { ($0.arrow, $0) }, uniquingKeysWith: { first, _ in first })
+        let byArrow = Dictionary(drawn.map { ($0.arrow, $0) }, uniquingKeysWith: { first, _ in first })
         // Of two ends whose others are at one place, which is the upper (`RowEnd.order`). Two that share both ends (a call and its
         // callback) as their slots bow them, each to the right of the way it goes: ordered the other way, a head comes in where the
         // other line leaves.
         func order(of item: Drawn, at end: ConnectionBundle.End, on side: PartSide, zone: Int) -> Int {
             var first = item, bow = 0
             if let answer = answers[item.arrow], answer.slots > 1 {
-                first = answer.sharing.first.flatMap { byArrowDrawn[$0] } ?? item
+                first = answer.sharing.first.flatMap { byArrow[$0] } ?? item
                 bow = (2 * answer.slot - answer.slots + 1) * ((end == .start) == (side == .right) ? 1 : -1)
             }
             return (zone == 2 ? -first.order : first.order) * 2 * drawn.count + bow
@@ -444,7 +446,7 @@ final class RowBundles {
         }
         // How an end is marked, as its connection's meaning says it looks; nil for none (or an arrowhead).
         func mark(of arrow: ShapeID, at end: ConnectionBundle.End) -> EndMark? {
-            guard let item = byArrowDrawn[arrow], let record = document[arrow] else { return nil }
+            guard let item = byArrow[arrow], let record = document[arrow] else { return nil }
             let look = registry.connectionLook(of: record, from: PartAddress(item.source, part: item.sourcePart),
                                                to: PartAddress(item.target, part: item.targetPart), in: looking)
             guard let mark = look?.mark(atStart: end == .start), mark != .none, mark != .arrowhead else { return nil }
@@ -585,7 +587,6 @@ final class RowBundles {
             runs[Between(ends: [item.source, item.target]), default: []]
                 .append((item.arrow, targetIsRight ? .end : .start, targetIsRight ? to : from))
         }
-        let byArrow = Dictionary(drawn.map { ($0.arrow, $0) }, uniquingKeysWith: { first, _ in first })
         for (_, group) in runs where group.count > 1 {
             let ordered = group.sorted { ($0.line, document.index(of: $0.arrow) ?? 0) < ($1.line, document.index(of: $1.arrow) ?? 0) }
             for (index, item) in ordered.enumerated() {

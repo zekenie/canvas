@@ -19,6 +19,7 @@ private func downs(_ landings: [ConnectionBundle.Landing]?) -> [CGFloat]? {
         expectEqual(Spacing.places(for: [50, 50, 50], apart: [24, 24]), [26, 50, 74], "spread about the place all want")
         expectEqual(Spacing.places(for: [50, 40], apart: [20]), [35, 55], "wanted out of order: in order, between the two")
         expectEqual(Spacing.places(for: [-100, -90, 80], apart: [24, 24], within: 0...100), [0, 24, 80])
+        expectEqual(Spacing.places(for: [50, 50, 50], apart: [24, 24], weights: [1, 1, 1000])?.map { $0.rounded() }, [2, 26, 50], "the one that weighs more has its place, the others make way")
         expectEqual(Spacing.places(for: [0, 0], apart: [24], within: 0...20), nil)
         expectEqual(Spacing.places(for: [], apart: []), [])
     },

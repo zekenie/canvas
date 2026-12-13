@@ -6,12 +6,9 @@ import Geometry
 // Where connections from rows come in at a shape they end at as a whole: a place each down its side, in the order their lines
 // come (`RowGathering`), as near level with their rows as the side reaches. Pure; `RowBundles` gathers them for each such shape.
 public enum RowLandings {
-    /// From one place to the next where there are no rows to come in at: a row of the kit's.
-    public static let apart: CGFloat = 24
-    /// The least two places are apart, whatever the side holds: two heads told apart.
-    public static let least: CGFloat = 16
-    /// How far in from either end of a side a place is.
-    public static let corner: CGFloat = 14
+    /// From one place to the next where there are no rows to come in at (a row of the kit's), the least two are apart whatever the side
+    /// holds (two heads told apart), and how far in from either end of a side a place is.
+    static let (apart, least, corner) = Spacing.landings
     /// How finely a side with lines' ends on it already is looked along.
     static let grain: CGFloat = 4
 

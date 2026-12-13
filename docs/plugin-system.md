@@ -13400,7 +13400,8 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   edge whatever the shape it stands for can be stood for now (it may have stopped being public), with
   `via:` or without; one drawn straight is looked for after `via:` is checked against the end. `via:`
   written over an edge drawn straight, or through a stand-in for its start, is `invalid_value` (`the
-  edge "A" -> "B" is drawn straight to "B"`), the hint saying to `delete edge` it above the line; two
+  edge "A" -> "B" is drawn straight to "B"`), the hint saying to `delete edge` it above the line, and so
+  is `via: none` over one drawn through a stand-in; two
   matches are `ambiguous_edge`, as two straight ones are.
 - **Deletes.** `delete edge` takes what matches, either way round for `<->` (a row at an end, `"orders".shipping_id`,
   narrows it to the connections bound to that row there; a whole end matches any row), `delete "X"` every

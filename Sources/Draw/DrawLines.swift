@@ -123,9 +123,12 @@ extension Drawing {
         }
         let more = found.count - said.count
         let count = found.count
+        // What those that go through a stand-in already can do is put it somewhere else.
+        let through = found.compactMap { arrow, _ in edging.ends(arrow, registry).flatMap { ends in [ends.from, ends.to].first { stoodFor($0, in: shapes) != nil } } }
+        let way = through.count == count ? through.first.flatMap { document[$0]?.kind }.map { "write a place on the edge for its \($0)" } : nil
         let text = "\(count) \(count == 1 ? "arrow runs" : "arrows run") over \(count == 1 ? "a shape that isn't its end" : "shapes that aren't their ends"): "
             + said.joined(separator: "; ") + (more > 0 ? "; and \(more) more" : "")
-            + " — move a shape, write bend:, or delete the edge and draw it via: reference"
+            + " — move a shape, write bend:, or \(way ?? "delete the edge and draw it via: reference")"
         return DrawWarning(line: nil, text)
     }
 

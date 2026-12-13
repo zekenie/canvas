@@ -564,6 +564,12 @@ extension Drawing {
             throw DrawError(statement, .invalidValue, "the edge \(pair) is drawn \(how)",
                             hint: "write delete edge \(told) above this line to draw it through \(indefinite(via))")
         }
+        if edge.edge.isStraight, let through = match?.standIn {
+            let isHere = [edge.from, edge.to].allSatisfy { document[$0] != nil || target.document[$0] != nil }
+            throw DrawError(statement, .invalidValue, "the edge \(pair) is drawn through \(indefinite(through.kind)) to \((through.place == .from ? edge.fromName : edge.toName).said)",
+                            hint: isHere ? "write delete edge \(told) above this line to draw it straight"
+                                : "an arrow can't leave its board: leave \(EdgeKey.via.rawValue): \(EdgeStatement.straight) out")
+        }
         guard match == nil || edge.standIn == nil else {
             throw DrawError(statement, .internal, "\(written) came out drawn already, with a stand-in made for it")
         }

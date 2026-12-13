@@ -484,8 +484,7 @@ struct Drawing {
         // the script's shapes are laid out by, and nothing is written (the records are read as the file's).
         let base = namesBeyond?.shapeContext ?? target.shapes
         let connections = provisionalConnections()
-        let unrestated = Set(rowDeletes.map(\.shape)).subtracting(items.map(\.record.id)).compactMap { (measuring ? namesBeyond?.document : target.document)?[$0] }
-        let context = base.layingOut(with: (items.map(\.record) + unrestated).map { withoutRowsDeleted($0) } + connections, removing: deleted)
+        let context = base.layingOut(with: items.map { withoutRowsDeleted($0.record) } + losingRows() + connections, removing: deleted)
         for index in items.indices {
             var sized = withoutRowsDeleted(items[index].record)
             sized.box = CGRect(origin: items[index].existing?.box?.origin ?? .zero, size: items[index].size)
@@ -496,13 +495,17 @@ struct Drawing {
         showCards()
     }
 
-    /// The frames, as the run leaves them, of the shapes it only deletes rows of (no statement writes them): the board's own
-    /// context has them with the rows still in, so what is placed against them, or in their way, is placed by their old height.
+    /// The shapes the run only deletes rows of (no statement writes them), as it leaves them.
+    private func losingRows() -> [AnyShapeRecord] {
+        Set(rowDeletes.map(\.shape)).subtracting(items.map(\.record.id))
+            .compactMap { (measuring ? namesBeyond?.document : target.document)?[$0] }.map { withoutRowsDeleted($0) }
+    }
+
+    /// The frames of those, as the run leaves them: the board's own context has them with the rows still in, so what is placed
+    /// against them, or in their way, is placed by their old height.
     func framesLosingRows() -> [ShapeID: CGRect] {
-        let restated = Set(items.map(\.record.id))
-        let held = Set(rowDeletes.map(\.shape)).subtracting(restated).compactMap { (measuring ? namesBeyond?.document : target.document)?[$0] }
-        guard !held.isEmpty else { return [:] }
-        let left = held.map { withoutRowsDeleted($0) }
+        let left = losingRows()
+        guard !left.isEmpty else { return [:] }
         let context = (namesBeyond?.shapeContext ?? target.shapes).layingOut(with: left)
         return Dictionary(left.compactMap { record in context.frame(of: record).map { (record.id, $0) } }, uniquingKeysWith: { first, _ in first })
     }

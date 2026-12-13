@@ -336,6 +336,17 @@ extension CanvasEditor {
         expectEqual(error?["reason"], "invalid_value")
         expectEqual(error?["message"], #"the edge "Ledger" -> "Docs" is drawn straight to "Docs""#)
         expectEqual(error?["hint"], #"write delete edge "Ledger" -> "Docs" above this line to draw it through a reference"#)
+        // And via: none over one that goes through a reference.
+        let line = try canvas(server, ["draw", #"edge "Checkout" -> "Docs" via: none"#])
+        expectEqual(line.status, 1)
+        let other = try JSON(text: line.error)["error"]
+        expectEqual(other?["reason"], "invalid_value")
+        expectEqual(other?["message"], #"the edge "Checkout" -> "Docs" is drawn through a reference to "Docs""#)
+        expectEqual(other?["hint"], #"write delete edge "Checkout" -> "Docs" above this line to draw it straight"#)
+        let drawn = try canvas(server, ["draw", #"delete edge "Checkout" -> "Docs""# + "\n" + #"edge "Checkout" -> "Docs" via: none"#])
+        expectEqual(drawn.status, 0, drawn.error)
+        expectEqual(editor.arrowEnds(), ["Ledger -> Docs", "Checkout -> Docs"])
+        expectEqual(editor.references().count, 0, "its reference went with it")
     },
 
     test("delete edge takes the arrow, and the pill it leaves with none, and so does delete of the note it starts from, unless the pill is locked; one undo brings both back") {

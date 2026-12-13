@@ -9,12 +9,13 @@ import Topology
 // Edges through stand-ins. An arrow can't leave its board, and a shape many arrows point at needs no
 // arrow from each: a stand-in (Topology's, `registry.standIns`: a pill that stands for a shape, so an
 // arrow into it is an arrow into the shape) is put beside what the edge starts from, on the board the
-// run draws on, standing for the end that's on another board. `draw` knows no kind of stand-in: it
-// asks what stands in, and for which shapes, as Topology says (`StandIns`), and the kind makes its own.
+// run draws on, standing for the end that's on another board, or far off on this one. `draw` knows no kind
+// of stand-in: it asks what stands in, and for which shapes, as Topology says (`StandIns`), and the kind makes its own.
 //
 // An edge goes through a stand-in when its statement says so (`via: <kind>`, the kind to put beside
-// the start, standing for the end) or when `goesThroughStandIn` says so, for the end that's off the
-// board the run draws on. The stand-in is a new shape of the run, placed as any new shape is (where
+// the start, standing for the end) or when `goesThroughStandIn` says so: for the end that's off the
+// board the run draws on, and on one board for the end of an edge that is far, runs over a shape or is one
+// of a crowd from one shape's rows. The stand-in is a new shape of the run, placed as any new shape is (where
 // the edge's own placements and `in` say, as a shape statement's would place it; else beside the shape
 // on the board, right of it when that's the start, left of it when it's the end, or on the side the
 // edge names for it), drawn before the arrow. An arrow already on the board between the

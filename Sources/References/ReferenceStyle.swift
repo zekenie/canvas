@@ -1,4 +1,5 @@
 import AppKit
+import Canvas
 import Chrome
 import Palette
 import TextEditing
@@ -250,6 +251,7 @@ enum ReferenceStyle {
     /// The name written on a skeleton's block, zoomed out: 9 points at most, smaller to fit the block's width less 4, cut with
     /// "…" where that is under 5 points, and none on a block under 8 points tall (about 20%), where it would not read.
     static let skeletonNameSize: CGFloat = 9
+    static let skeletonNames = SkeletonNames(font: .systemFont(ofSize: skeletonNameSize, weight: .medium))
     static let skeletonNameLeast: CGFloat = 5
     static let skeletonNameRoom: CGFloat = 4
     static let skeletonNameHeight: CGFloat = 8
@@ -259,16 +261,9 @@ enum ReferenceStyle {
     /// The ink of a name on a block of `fill` over the canvas (its alpha blended in): black or white, whichever has the more contrast,
     /// in either appearance.
     static func skeletonInk(over fill: CGColor, dark: Bool) -> NSColor {
-        let canvas = Swatch.canvas[dark: dark]
-        let parts = (fill.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil) ?? fill).components ?? []
-        guard parts.count >= 4 else { return .labelColor }
-        let alpha = Double(parts[3])
-        func linear(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
-        let red = linear(Double(parts[0]) * alpha + canvas.red * (1 - alpha)), green = linear(Double(parts[1]) * alpha + canvas.green * (1 - alpha)),
-            blue = linear(Double(parts[2]) * alpha + canvas.blue * (1 - alpha))
-        let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
-        // White's contrast is 1.05 / (L + 0.05), black's (L + 0.05) / 0.05.
-        return 1.05 / (luminance + 0.05) > (luminance + 0.05) / 0.05 ? .white : .black
+        guard let color = RGB(fill) else { return .labelColor }
+        let ground = color.over(Swatch.canvas[dark: dark], alpha: fill.alpha)
+        return ground.contrast(with: .white) > ground.contrast(with: .black) ? .white : .black
     }
 
     // MARK: Typing

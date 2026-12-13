@@ -52,6 +52,6 @@ private func warnings(_ output: String) throws -> [String] {
         let through = try canvas(server, ["draw", calls])
         expectEqual(through.status, 0, through.error)
         let said3 = try warnings(through.output).filter { $0.contains("over a shape") }
-        expect(said3.first?.contains("\"API\".\"GET /runs\" -> \"logs\" over the reference to \"runs\" — ") == true, "\(said3)")
+        expect(said3.first?.hasSuffix("\"API\".\"GET /runs\" -> \"logs\" over the reference to \"runs\" — move a shape, write bend:, or write a place on the edge for its reference") == true, "\(said3)")
     },
 ])

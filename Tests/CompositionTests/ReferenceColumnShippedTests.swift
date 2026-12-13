@@ -2,7 +2,9 @@ import Arrows
 @_spi(Host) import Canvas
 import CanvasRPC
 import CanvasTesting
+import Connections
 import CoreGraphics
+import Draw
 import Engineering
 import Foundation
 import Frames
@@ -40,7 +42,7 @@ import Titles
     for arrow in editor.document.shapes.compactMap({ $0.typed(as: Arrow.self) }) {
         guard let pill = pills.first(where: { [arrow.props.start.binding?.shapeID, arrow.props.end.binding?.shapeID].contains($0.record.id) }) else { continue }
         let geometry = try require(editor.shapeContext.geometry(of: arrow.id))
-        let line = geometry.outline
+        let line = editor.registry.connectionLine(of: try require(editor.document[arrow.id]), in: editor.shapeContext)
         for other in pills where other.record.id != pill.record.id {
             expect(!zip(line, line.dropFirst()).contains { a, b in
                 (0...8).contains { other.rect.contains(CGPoint(x: a.x + (b.x - a.x) * CGFloat($0) / 8, y: a.y + (b.y - a.y) * CGFloat($0) / 8)) }
@@ -344,6 +346,32 @@ private let peopleEdges = #"""
             expectEqual(rows?.map { $0["did"] }, ["unchanged"], written)
             expectEqual(rows?.first?["toRow"], "id", written)
         }
+    },
+    test("a reference beside a line that curves away from its place stands there: what the line is drawn over is kept clear of, not what a straight one would be") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(#"""
+            api "API" endpoints: "GET /a\nGET /b\nGET /c\nGET /d\nGET /e\nGET /f\nGET /g\nGET /h\nGET /i\nGET /j\nGET /k\nGET /l\nGET /m"
+            table "near" right of "API" (gap: 850) columns: "id uuid pk\nname text"
+            table "ledger" above "API" (gap: 2000) columns: "id uuid pk"
+            edge "API"."GET /a" -> "near" channel: reads via: none
+            """#, on: editor)
+        _ = try drawnInProcess(#"edge "API"."GET /c" -> "ledger" channel: writes"#, on: editor)
+        let api = try require(editor.document.shapes.first { $0.kind == API.kind }.flatMap { editor.shapeContext.geometry(of: $0.id)?.bounds })
+        let rect = try require(pills(editor).first?.rect)
+        expect(rect.minX > api.maxX, "on the side it goes first, under the line as it leaves level: \(rect), \(api)")
+        try expectClean(editor, "beside a curve")
+    },
+    test("the labels of a row's two arrows into one reference are as far apart as a column leaves room for") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(#"""
+            api "API" endpoints: "GET /a"
+            table "jobs" right of "API" (gap: 400) columns: "id uuid pk"
+            edge "API"."GET /a" -> "jobs" channel: reads look: pill
+            edge "API"."GET /a" -> "jobs" channel: writes look: pill
+            """#, on: editor)
+        let labels = editor.document.shapes.filter { $0.kind == Arrow.kind }.compactMap { editor.shapeContext.geometry(of: $0.id)?.label }
+        expectEqual(labels.count, 2)
+        expect(abs(abs(labels[0].midY - labels[1].midY) - PlacingStyle.labelBow) < 2, "\(labels)")
     },
     test("references to far tables on both sides of an API, one side taken by its lines, are one column on the other") {
         let editor = emptyEditor()

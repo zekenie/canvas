@@ -35,7 +35,7 @@ private func between(_ gap: CGFloat) -> [(label: String, x: CGFloat, y: CGFloat,
 }
 
 @MainActor let drawFarTests = Suite("draw: an edge whose ends are far apart goes through a stand-in", [
-    test("via: none is an edge drawn straight: never through a stand-in, the edge drawn through one left as it is, and refused across boards") {
+    test("via: none is an edge drawn straight: never through a stand-in, and refused across boards and over one drawn through a stand-in") {
         let h = Harbor(), editor = try h.editor()
         expectEqual(rows(try drawn(#"edge "Hub" -> "Dock" via: none"#, on: editor)), [["line": 1, "did": "connected", "kind": "link", "from": "Hub", "to": "Dock"]])
         expectEqual(editor.linkNames(), ["Hub -> Dock"])
@@ -47,11 +47,13 @@ private func between(_ gap: CGFloat) -> [(label: String, x: CGFloat, y: CGFloat,
         expectEqual(try refused(#"edge "Deep" -> "Hub" via: none"#, on: editor).hint, away.hint, "either end")
         expectEqual(editor.relays().count, 0)
 
-        // Drawn through one already, on two boards or on one: it's the edge, and stays.
+        // Drawn through one already: on two boards it can't be a line; on one, deleted above, it is.
         _ = try drawn(#"edge "Hub" -> "Deep""#, on: editor)
-        expectEqual(rows(try drawn(#"edge "Hub" -> "Deep" via: none"#, on: editor)), [["line": 1, "did": "unchanged", "kind": "link", "from": "Hub", "to": "Deep", "via": "relay"]])
+        let across = try refused(#"edge "Hub" -> "Deep" via: none"#, on: editor)
+        expectEqual(across.message, #"the edge "Hub" -> "Deep" is drawn through a relay to "Deep""#)
+        expectEqual(across.hint, away.hint)
         _ = try drawn(#"edge "Gate" -> "Dock" via: relay"#, on: editor)
-        expectEqual(rows(try drawn(#"edge "Gate" -> "Dock" via: none"#, on: editor)).first?["via"], "relay")
+        expectEqual(try refused(#"edge "Gate" -> "Dock" via: none"#, on: editor).hint, #"write delete edge "Gate" -> "Dock" above this line to draw it straight"#)
         expectEqual(editor.relays().count, 2)
     },
     test("via: none makes no stand-in, so it has none to share or to place") {

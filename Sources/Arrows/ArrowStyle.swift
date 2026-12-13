@@ -50,7 +50,7 @@ enum ArrowStyle {
     /// between two rows: as far apart as a kit row (24 tall) holds two bars (18 tall, 2.5 stroke) with a gap between them, the line's
     /// own stroke inside the row (a bar is longer than the row is tall, so two never fit in it; they are apart, and the lines inside).
     nonisolated static let fanMarkEdge: CGFloat = 1.5
-    /// Spread so, each place's marks stand this much further out than the one before, three columns round along its line: a bar's stroke and a gap, so two keys' bars
+    /// Spread so, each place's marks stand this much further out than the one before: a bar's stroke and a gap, so two keys' bars
     /// into one row never stand in one column end to end, read as one long stroke (UX walk 5, tables-4-2's remainder).
     nonisolated static let fanMarkNudge: CGFloat = 6
     /// Several marked ends at one row share its height: each one's bars stand `fanMarkClear` short of the next line (a stroke, and a
