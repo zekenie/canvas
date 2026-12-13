@@ -445,12 +445,14 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
     // the board shown).
     if !dryRun { editor.glide(result.nudges) }
     // Revealed on another board, that board is shown first, as following a link to it would. The rows then say whether each
-    // shape is in the view the camera is headed for (a dry run's too, of the board shown: the same answer as the run's).
+    // shape is in the view the camera is headed for (a dry run's too: the same answer as the run's).
     var view: CGRect?
-    if shouldReveal, !dryRun, editor.session == nil, editor.showBoard(board) {
-        view = reveal(result, in: editor)
-    } else if shouldReveal, dryRun, shown {
-        view = revealing(result, in: editor)?.view
+    if shouldReveal, editor.session == nil {
+        if dryRun {
+            view = revealing(result, in: editor)?.view
+        } else if editor.showBoard(board) {
+            view = reveal(result, in: editor)
+        }
     }
     result.judge(against: view)
     result.on = DrawBoard(board, in: editor)
