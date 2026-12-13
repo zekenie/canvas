@@ -142,6 +142,8 @@ public struct DrawEdging {
     /// What an edge at one of a kind's rows (`"orders".customer_id`) may carry, either way: none for a kind with no rows.
     let rows: @MainActor (ShapeKind, Registry) -> [String]
     let ends: @MainActor (AnyShapeRecord, Registry) -> (from: ShapeID, to: ShapeID)?
+    /// The rows (parts) an edge's ends are bound to: nil each for an end that is a whole shape.
+    let parts: @MainActor (AnyShapeRecord, Registry) -> (from: PartID?, to: PartID?)
     let make: @MainActor (EdgeRequest, AnyShapeRecord?, ShapeContext) throws(DrawError) -> AnyShapeRecord
 }
 
@@ -357,6 +359,8 @@ public struct DrawTextContext {
 public struct DrawTextFormatting {
     let mediaType: String
     let describes: String
+    /// A string a shape keeps as the words a person reads, for a format of words; nil for one of names (a color's, a type's).
+    let plain: (@MainActor (String) -> String)?
     let write: @MainActor (String, DrawTextContext) throws(DrawError) -> String
 }
 
@@ -693,8 +697,9 @@ extension PluginRegistrar {
                                    sides: @escaping @MainActor (ShapeKind, Registry) -> [EdgeRequest.Side: [String]],
                                    rows: @escaping @MainActor (ShapeKind, Registry) -> [String] = { _, _ in [] },
                                    ends: @escaping @MainActor (AnyShapeRecord, Registry) -> (from: ShapeID, to: ShapeID)?,
+                                   parts: @escaping @MainActor (AnyShapeRecord, Registry) -> (from: PartID?, to: PartID?) = { _, _ in (nil, nil) },
                                    make: @escaping @MainActor (EdgeRequest, AnyShapeRecord?, ShapeContext) throws(DrawError) -> AnyShapeRecord) {
-        contribute(DrawEdging(kind: kind, attributes: attributes, sides: sides, rows: rows, ends: ends, make: make), to: DrawEdges.self)
+        contribute(DrawEdging(kind: kind, attributes: attributes, sides: sides, rows: rows, ends: ends, parts: parts, make: make), to: DrawEdges.self)
     }
 
     /// Says that the property `key` of the edge kind tells two edges of one pair apart in `canvas draw`
@@ -734,10 +739,13 @@ extension PluginRegistrar {
     /// (`DrawTextContext`), and returns the text to keep, or throws a refusal, which `draw` says on
     /// the statement's line (its closure says so, `{ text, context throws(DrawError) in … }`).
     /// `describes` is said after the attribute's type in `canvas kinds`, as `text (<Title> names)`.
-    /// At most one plugin writes each media type.
+    /// `plain`, for a format of words (a color's name or a type's is none), says a string the shape keeps as a person reads it
+    /// (mention text's `@[label](shape:ID)` is `@label`): such a property holds the shape's words, and a rewrite of it says what it
+    /// dropped. At most one plugin writes each media type.
     public mutating func drawTextFormat(mediaType: String, describes: String,
+                                        plain: (@MainActor (String) -> String)? = nil,
                                         write: @escaping @MainActor (String, DrawTextContext) throws(DrawError) -> String) {
-        contribute(DrawTextFormatting(mediaType: mediaType, describes: describes, write: write), to: DrawTextFormats.self)
+        contribute(DrawTextFormatting(mediaType: mediaType, describes: describes, plain: plain, write: write), to: DrawTextFormats.self)
     }
 }
 

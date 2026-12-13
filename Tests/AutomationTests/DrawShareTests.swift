@@ -398,7 +398,7 @@ extension CanvasEditor {
         expectEqual(changes[0]["kind"], "relay")
         expectEqual(changes[0]["pushedPast"], nil)
         expectEqual(changes[3], ["line": 3, "did": "connected", "kind": "link", "from": "C", "to": "Deep", "via": "relay", "shared": true, "sharedWith": "A"])
-        expectEqual(messages(result).filter { !$0.contains("outside the view") }, [], "nothing pushed, nothing over an edge (the pen is below the view)")
+        expectEqual(messages(result), [], "nothing pushed, nothing over an edge (the pen is below the view)")
         // A run again is the same edges: unchanged, the relay where it is, whatever the placement says now.
         let made = editor.file
         let again = try drawn(script.replacingOccurrences(of: "(gap: 400)", with: "(gap: 600)"), on: editor)
@@ -419,7 +419,7 @@ extension CanvasEditor {
         let relay = try require(editor.relays().first), b = try require(shape("B", in: editor)?.box)
         expectEqual(relay.frame.origin, CGPoint(x: b.maxX + 40, y: b.minY + 10), "pushed right, clear of B by the clearance, and still 10 below its top")
         expectEqual(rows(result).first?["pushedPast"], ["B"])
-        expectEqual(messages(result).filter { !$0.contains("outside the view") },
+        expectEqual(messages(result),
                     [#"the relay to "Deep" was pushed right past "B" to keep clear of it, so it no longer sits against "B" left — place it on another side"#])
     },
     test("share: true with placements makes the relay there when there's none to share, and takes the one there is when there is") {

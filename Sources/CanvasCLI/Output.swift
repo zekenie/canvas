@@ -49,7 +49,7 @@ enum TextOutput {
     static let leading: [String: Int] = ["line": 0, "did": 1, "id": 2, "name": 3, "kind": 4, "title": 5]
     /// Members that are sentences, which a table never cuts (a warning's message ends with what to
     /// do about it, and a kind's `why` says why a script can't draw it): its last columns.
-    static let sentences = ["message", "hint", "why"]
+    static let sentences = ["message", "hint", "why", "dropped"]
     /// The most characters a table's cell shows, but for sentences.
     static let cellLimit = 60
 

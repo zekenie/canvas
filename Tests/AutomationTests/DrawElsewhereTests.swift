@@ -161,8 +161,14 @@ let namedPockets = Contributor(id: "named-pockets") { $0.optIn(Pocket.self, to: 
         expectEqual(editor.file.record(n.q), nil)
         expectEqual(editor.board, BoardID(owner: n.p))
     },
-    test("--reveal shows the board it drew on") {
+    test("--reveal shows the board it drew on, and a dry run's rows say what the run's will") {
         let n = Nest(), editor = try n.editor()
+        let far = #"tile "Far" in "P" right of board (gap: 9000)"#
+        let dry = try drawn(far, on: editor, ["--dry-run", "--reveal"])
+        expectEqual(rows(dry).first?["inView"], true)
+        expectEqual(dry["outOfView"], nil)
+        expect(editor.board != BoardID(owner: n.p), "a dry run shows nothing")
+        expectEqual(rows(try drawn(far, on: editor, ["--dry-run"])).first?["inView"], false)
         let result = try drawn(#"tile "Cache" in "P""#, on: editor, ["--reveal"])
         expectEqual(editor.board, BoardID(owner: n.p))
         expectEqual(result["on"]?["shown"], true)

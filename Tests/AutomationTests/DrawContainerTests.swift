@@ -448,7 +448,7 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         let board = PenBoard(editor)
         // 250 wide, M (150…270) is 100 of its 120 inside: nudged in, to 16 inside.
         let narrowed = try drawn(#"pen "Pen" size: 250x300"#, on: editor)
-        expectEqual(rows(narrowed).map { $0["did"] }, ["moved"])
+        expectEqual(rows(narrowed).map { $0["did"] }, ["resized"])
         expectEqual(messages(narrowed), [#"a shape over the edge of "Pen" was nudged wholly in or out of it"#])
         expectEqual(editor.document[board.m]?.box, CGRect(x: 114, y: 100, width: 120, height: 80))
         expectEqual(editor.holder(of: board.m), board.pen)

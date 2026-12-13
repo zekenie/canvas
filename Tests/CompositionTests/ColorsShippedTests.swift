@@ -178,6 +178,7 @@ import Types
         let cleared = try canvas(server, ["draw", #"sticky-note "Risk" color: null"#])
         expectEqual(cleared.status, 0, cleared.error)
         expectEqual(own("Risk"), nil, "null takes the color away")
+        expectEqual(try JSON(text: cleared.output)["changes"]?.arrayValue?.first?["dropped"], nil, "a color's name is no words dropped")
         let kinds = try JSON(text: canvas(server, ["kinds"]).output)
         let note = kinds.arrayValue?.first { $0["kind"]?.stringValue == "sticky-note" }
         expectEqual(note?["attributes"]?["color"], "text (a color's name or #RRGGBB)")

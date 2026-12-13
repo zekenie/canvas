@@ -353,7 +353,7 @@ extension CanvasEditor {
         let deleted = try canvas(server, ["draw", #"delete edge "Checkout" -> "Auth""#])
         expectEqual(deleted.status, 0, deleted.error)
         expectEqual(try JSON(text: deleted.output)["changes"]?.arrayValue,
-                    [["line": 1, "did": "deleted", "kind": "arrow", "from": "Checkout", "to": "Auth", "via": "reference"],
+                    [["line": 1, "did": "deleted", "kind": "arrow", "from": "Checkout", "to": "Auth", "channel": "note-link", "via": "reference"],
                      ["line": 1, "did": "deleted", "kind": "reference"]])
         expectEqual(editor.references().count, 0)
         expectEqual(editor.arrowEnds(), [])
@@ -365,7 +365,7 @@ extension CanvasEditor {
         expectEqual(gone.status, 0, gone.error)
         expectEqual(try JSON(text: gone.output)["changes"]?.arrayValue,
                     [["line": 1, "did": "deleted", "kind": "sticky-note", "title": "Checkout"],
-                     ["line": 1, "did": "deleted", "kind": "arrow", "from": "Checkout", "to": "Auth", "via": "reference"],
+                     ["line": 1, "did": "deleted", "kind": "arrow", "from": "Checkout", "to": "Auth", "channel": "note-link", "via": "reference"],
                      ["line": 1, "did": "deleted", "kind": "reference"]])
         expectEqual(editor.references().count, 0)
         expectEqual(editor.arrowEnds(), [])
@@ -471,7 +471,7 @@ extension CanvasEditor {
         let deleted = try canvas(server, ["draw", #"delete edge "Docs" -> "Auth""#])
         expectEqual(deleted.status, 0, deleted.error)
         expectEqual(try JSON(text: deleted.output)["changes"]?.arrayValue,
-                    [["line": 1, "did": "deleted", "kind": "arrow", "from": "Docs", "to": "Auth", "via": "reference"],
+                    [["line": 1, "did": "deleted", "kind": "arrow", "from": "Docs", "to": "Auth", "channel": "note-link", "via": "reference"],
                      ["line": 1, "did": "deleted", "kind": "reference"]])
         expectEqual(editor.references(on: gateway).count, 0)
         expectEqual(editor.arrowEnds(on: gateway), [])
