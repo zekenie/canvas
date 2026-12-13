@@ -1,6 +1,7 @@
 import Canvas
 import CoreGraphics
 import DrawScript
+import Topology
 
 // Which shapes a line runs over. A line is drawn straight to its ends and never routed round what lies between, so a run says,
 // in one warning, the lines it drew (or put a shape on) that pass over a shape that isn't one of their ends; it bends nothing.
@@ -54,19 +55,22 @@ struct LinesOverShapes {
     }
 }
 
-/// What a run asks the lines of once it is done: the arrows it drew or changed, and the shapes it made, moved or resized, which
-/// the arrows already there may now run over.
+/// What a run asks the lines of once it is done: the arrows it drew or changed, the shapes it put somewhere (made, or moved by a
+/// statement), and every shape it left somewhere else or at another size, which the arrows already there may now run over.
 struct DrawLineCheck {
     var arrows: [ShapeID] = []
+    var placed: Set<ShapeID> = []
     var touched: Set<ShapeID> = []
 }
 
 extension Drawing {
-    /// The one warning for the lines that run over shapes: the arrows the run drew or changed, and any other arrow that now runs
-    /// over a shape the run made, moved or resized. Asked of `document` and `shapes` as the run leaves them: the transaction's, on
-    /// a dry run, and the committed board's after a real one, which knows how keys that share a row are fanned.
+    /// The one warning for the lines that run over shapes: all that the arrows the run drew or changed run over, and of the other
+    /// arrows, each over a shape it was not over before, or that the run put where it is (or an end of it), so a run that tries to
+    /// clear a line hears whether it did, and one that has nothing to do with it hears nothing. Asked of `document` and `shapes` as
+    /// the run leaves them: the transaction's, on a dry run, and the committed board's after a real one, which knows how keys that
+    /// share a row are fanned.
     func lineWarning(_ check: DrawLineCheck, document: CanvasDocument, shapes: ShapeContext) -> DrawWarning? {
-        guard options.saysLines, let edgeKind, !check.arrows.isEmpty || !check.touched.isEmpty,
+        guard options.saysLines, let edging, let edgeKind, !check.arrows.isEmpty || !check.touched.isEmpty,
               let lines = LinesOverShapes(edging, document: document, shapes: shapes, registry: registry) else { return nil }
         var found: [(arrow: AnyShapeRecord, over: [AnyShapeRecord])] = []
         let own = Set(check.arrows)
@@ -75,42 +79,66 @@ extension Drawing {
         }
         if !check.touched.isEmpty {
             let rects = check.touched.compactMap { shapes.solidBounds(of: $0) }
+            // The board before the run, read only where an arrow is found that the run may have had nothing to do with.
+            var before: LinesOverShapes?
             for arrow in document.shapes where arrow.kind == edgeKind && !own.contains(arrow.id) && !arrow.isOpaque {
                 // Only an arrow that goes near what the run touched is worked out: its ends' boxes, grown by their longer side.
-                guard let ends = edging?.ends(arrow, registry), let a = document[ends.from]?.box, let b = document[ends.to]?.box else { continue }
+                guard let ends = edging.ends(arrow, registry), let a = document[ends.from]?.box, let b = document[ends.to]?.box else { continue }
                 let near = a.union(b).insetBy(dx: -max(a.union(b).width, a.union(b).height), dy: -max(a.union(b).width, a.union(b).height))
                 guard rects.contains(where: near.intersects) else { continue }
-                let over = lines.over(arrow).filter { check.touched.contains($0.id) }
+                var over = lines.over(arrow)
+                if !check.placed.contains(ends.from), !check.placed.contains(ends.to), over.contains(where: { !check.placed.contains($0.id) }),
+                   let was = target.document[arrow.id] {
+                    before = before ?? LinesOverShapes(edging, document: target.document, shapes: target.shapes, registry: registry)
+                    let had = Set((before?.over(was) ?? []).map(\.id))
+                    over.removeAll { !check.placed.contains($0.id) && had.contains($0.id) }
+                }
                 if !over.isEmpty { found.append((arrow, over)) }
             }
         }
         guard !found.isEmpty else { return nil }
-        let board = target.board
         let said = found.prefix(DrawStyle.linesSaid).map { arrow, over in
-            "\(arrowName(arrow, in: document, shapes: shapes)) over \(Self.list(over.map { brokenName($0, on: board, shapes: shapes) }))"
+            "\(arrowName(arrow, in: shapes)) over \(Self.list(over.map { lineName($0, in: shapes) }))"
         }
         let more = found.count - said.count
         let count = found.count
         let text = "\(count) \(count == 1 ? "arrow runs" : "arrows run") over \(count == 1 ? "a shape that isn't its end" : "shapes that aren't their ends"): "
             + said.joined(separator: "; ") + (more > 0 ? "; and \(more) more" : "")
-            + " — move a shape, or write bend: or via: reference"
+            + " — move a shape, write bend:, or delete the edge and draw it via: reference"
         return DrawWarning(line: nil, text)
     }
 
-    /// An arrow by its ends as a script writes them: `"runs".agent_id -> "agents".id`.
-    private func arrowName(_ arrow: AnyShapeRecord, in document: CanvasDocument, shapes: ShapeContext) -> String {
+    /// An arrow by its ends as a script writes them, a reference as the shape it stands for: `"runs".agent_id -> "agents".id`.
+    private func arrowName(_ arrow: AnyShapeRecord, in shapes: ShapeContext) -> String {
         guard let edging, let ends = edging.ends(arrow, registry) else { return "an arrow" }
         let rows = edging.parts(arrow, registry)
         func end(_ id: ShapeID, _ part: PartID?) -> String {
-            guard let shape = document[id] else { return "a shape" }
+            guard let shape = stoodFor(id, in: shapes) ?? shapes.document[id] else { return "a shape" }
             let row = part.flatMap { part in registry.parts(of: shape)?.first { $0.id == part }?.name }
-            return brokenName(shape, on: target.board, shapes: shapes) + (row.map(ShapeName.writtenRow) ?? "")
+            return shapeName(shape, in: shapes) + (row.map(ShapeName.writtenRow) ?? "")
         }
         return "\(end(ends.from, rows.from)) -> \(end(ends.to, rows.to))"
     }
 
+    /// A shape a line runs over: `"goals"`, or `the reference to "goals"`.
+    private func lineName(_ shape: AnyShapeRecord, in shapes: ShapeContext) -> String {
+        stoodFor(shape.id, in: shapes).map { "the \(shape.kind) to \(shapeName($0, in: shapes))" } ?? shapeName(shape, in: shapes)
+    }
+
+    private func shapeName(_ shape: AnyShapeRecord, in shapes: ShapeContext) -> String {
+        brokenName(shape, on: shapes.document[shape.id] != nil ? target.board : editor.file.board(containing: shape.id) ?? target.board, shapes: shapes)
+    }
+
+    /// What a stand-in stands for, wherever it is in the file. Asked of the registry, as a script that joins nothing holds no stand-ins.
+    private func stoodFor(_ id: ShapeID, in shapes: ShapeContext) -> AnyShapeRecord? {
+        StandInRoute.read(id, in: shapes.document, registry.standIns).flatMap { shapes.document[$0.shape] ?? editor.file.record($0.shape) }
+    }
+
+    /// The first few names, then how many more: a long line on a dense board runs over dozens.
     private static func list(_ names: [String]) -> String {
-        guard names.count > 1, let last = names.last else { return names.first ?? "" }
-        return names.dropLast().joined(separator: ", ") + " and " + last
+        let more = names.count - DrawStyle.linesSaid
+        let said = more > 0 ? names.prefix(DrawStyle.linesSaid) + ["\(more) more"] : names
+        guard said.count > 1, let last = said.last else { return said.first ?? "" }
+        return said.dropLast().joined(separator: ", ") + " and " + last
     }
 }

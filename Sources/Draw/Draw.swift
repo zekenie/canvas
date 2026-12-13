@@ -310,7 +310,7 @@ private struct DryRun: Error {
 
 @MainActor
 enum DrawStyle {
-    /// How many arrows over shapes the one warning names; the rest are counted.
+    /// How many arrows over shapes the one warning names, and how many shapes for each; the rest are counted.
     static let linesSaid = 5
     /// `--reveal`: the view eases to fit what was drawn, this far in from the edges of the part of
     /// the view the host leaves clear (`unobscuredViewport`: below the path's pill), no closer than

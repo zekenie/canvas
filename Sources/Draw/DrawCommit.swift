@@ -280,7 +280,9 @@ extension Drawing {
                 row.landed = item.free != nil && row.did != .unchanged
             }
             if !item.pushedPast.isEmpty { row.pushedPast = item.pushedPast }
-            if row.did == .created || ([row.did] + (row.also ?? [])).contains(where: { $0 == .moved || $0 == .resized }) { lineCheck.touched.insert(now.id) }
+            let did = Set([row.did] + (row.also ?? []))
+            if !did.isDisjoint(with: [.created, .moved]) { lineCheck.placed.insert(now.id) }
+            if !did.isDisjoint(with: [.created, .moved, .resized]) { lineCheck.touched.insert(now.id) }
             if row.did != .unchanged { changed.append((item.statement.line, subject(of: item), now)) }
             reported.append((changes.count, item.statement.line, subject(of: item), now, row.did == .unchanged ? nil : item.written, false))
             changes.append(row)
