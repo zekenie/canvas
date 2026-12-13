@@ -270,6 +270,16 @@ struct Drawing {
     /// The connections at a row a `delete "A".row` takes, which go as its shape is written without it (`removeParts`): counted as gone
     /// where a stand-in's are, and not among `deleted`, which the run deletes itself.
     private var rowArrows: Set<ShapeID> = []
+    /// The stand-ins a delete left with no arrow (`retireEmptiedStandIns`), among `deleted`.
+    private(set) var emptiedStandIns: Set<ShapeID> = []
+    /// The kind of stand-in the arrow of a row deleted went through, so a key a value implies between the same rows again goes
+    /// through one too, which its line has no word for.
+    private var rowStandIns: [RowPair: ShapeKind] = [:]
+    private struct RowPair: Hashable {
+        let from: ShapeID
+        let row: String?
+        let to: ShapeID
+    }
 
     /// Titles of statements that couldn't be resolved: whatever names them is left unresolved,
     /// without a second error.
@@ -456,7 +466,7 @@ struct Drawing {
         let base = namesBeyond?.shapeContext ?? target.shapes
         let connections = provisionalConnections()
         let unrestated = Set(rowDeletes.map(\.shape)).subtracting(items.map(\.record.id)).compactMap { (measuring ? namesBeyond?.document : target.document)?[$0] }
-        let context = base.layingOut(with: (items.map(\.record) + unrestated).map(withoutRowsDeleted) + connections, removing: deleted)
+        let context = base.layingOut(with: (items.map(\.record) + unrestated).map { withoutRowsDeleted($0) } + connections, removing: deleted)
         for index in items.indices {
             var sized = withoutRowsDeleted(items[index].record)
             sized.box = CGRect(origin: items[index].existing?.box?.origin ?? .zero, size: items[index].size)
@@ -466,10 +476,38 @@ struct Drawing {
         }
     }
 
+    /// The frames, as the run leaves them, of the shapes it only deletes rows of (no statement writes them): the board's own
+    /// context has them with the rows still in, so what is placed against them, or in their way, is placed by their old height.
+    func framesLosingRows() -> [ShapeID: CGRect] {
+        let restated = Set(items.map(\.record.id))
+        let held = Set(rowDeletes.map(\.shape)).subtracting(restated).compactMap { (measuring ? namesBeyond?.document : target.document)?[$0] }
+        guard !held.isEmpty else { return [:] }
+        let left = held.map { withoutRowsDeleted($0) }
+        let context = (namesBeyond?.shapeContext ?? target.shapes).layingOut(with: left)
+        return Dictionary(left.compactMap { record in context.frame(of: record).map { (record.id, $0) } }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// The shape as the run leaves it: without the rows it deletes, which `apply` takes out once the shapes are written.
-    private func withoutRowsDeleted(_ record: AnyShapeRecord) -> AnyShapeRecord {
-        let gone = Set(rowDeletes.filter { $0.shape == record.id }.flatMap(\.parts))
+    /// With `line`, only the rows that earlier lines delete: a row written after its delete is a new row.
+    private func withoutRowsDeleted(_ record: AnyShapeRecord, before line: Int = .max) -> AnyShapeRecord {
+        let gone = rowsDeleted(of: record.id, before: line)
         return gone.isEmpty ? record : registry.removing(gone, from: record) ?? record
+    }
+
+    private func rowsDeleted(of id: ShapeID, before line: Int) -> Set<PartID> {
+        Set(rowDeletes.filter { $0.shape == id && $0.statement.line < line }.flatMap(\.parts))
+    }
+
+    /// `value` with each id of a row earlier lines delete made a new one: a row written again as a query gave it, its id and all, is a
+    /// new row as one written without is, not the row the run takes out.
+    private func givingNewIDs(_ rows: Set<PartID>, in value: JSONValue) -> JSONValue {
+        guard !rows.isEmpty else { return value }
+        switch value {
+        case .string(let text): return UUID(uuidString: text).map { rows.contains(PartID($0)) } == true ? .string(PartID().description) : value
+        case .array(let items): return .array(items.map { givingNewIDs(rows, in: $0) })
+        case .object(let members): return .object(members.mapValues { givingNewIDs(rows, in: $0) })
+        default: return value
+        }
     }
 
     /// The arrows the run will draw or change, made as `connect` makes them (`connection(for:matches:…)`, the one
@@ -491,7 +529,7 @@ struct Drawing {
         let place = Dictionary(drawn.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
         let itemByID = Dictionary(items.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
         func record(_ id: ShapeID) -> AnyShapeRecord? {
-            (itemByID[id].map { items[$0].record } ?? board?[id] ?? editor.file.record(id) ?? namesBeyond?.shape(inFile: id)).map(withoutRowsDeleted)
+            (itemByID[id].map { items[$0].record } ?? board?[id] ?? editor.file.record(id) ?? namesBeyond?.shape(inFile: id)).map { withoutRowsDeleted($0) }
         }
         var made: [AnyShapeRecord] = []
         // The connections that join each pair, as `draw` keeps them while it connects: the board's, then the run's
@@ -710,6 +748,10 @@ struct Drawing {
                 guard let parts = edging?.parts(connection.record, registry),
                       isRow(connection.from, parts.from) || isRow(connection.to, parts.to) else { continue }
                 rowArrows.insert(connection.record.id)
+                if let pill = standIn(at: connection.to, in: target.document), let stoodFor = standsForShape(connection.to, in: target.document) {
+                    let name = target.document[connection.from].flatMap(registry.parts)?.first { $0.id == parts.from }?.name
+                    rowStandIns[RowPair(from: connection.from, row: name, to: stoodFor.id)] = pill.kind
+                }
                 for end in [connection.from, connection.to] where standIn(at: end, in: target.document) != nil {
                     standInsEmptied[end] = (statement, "\(Keyword.delete.rawValue) \(said)\(ShapeName.writtenRow(row))")
                 }
@@ -924,6 +966,7 @@ struct Drawing {
             try writable(standIn, emptied.statement, "the \(standIn.kind) that \(emptied.written) leaves with no arrow", so: "it can't be deleted")
             deletes.append(DeleteItem(statement: emptied.statement, shape: standIn, connections: []))
             deleted.insert(id)
+            emptiedStandIns.insert(id)
         }
         // Said once: a later delete (one that names an arrow's type) asks about its own.
         standInsEmptied = [:]
@@ -1253,10 +1296,11 @@ struct Drawing {
             }
             let joined: (written: JSONValue, set: JSONValue)
             do throws(DrawError) {
-                let texts = try writtenTexts(value, of: key, vocabulary, owner: item.record.id, prefix: "\(subject): \(key)", suffix: from, statement)
+                let texts = givingNewIDs(rowsDeleted(of: item.record.id, before: statement.line),
+                                         in: try writtenTexts(value, of: key, vocabulary, owner: item.record.id, prefix: "\(subject): \(key)", suffix: from, statement))
                 // A property whose owner says how a value joins what the shape holds (Types' `fieldValues`) is
                 // set to the join, so a statement names only what it changes.
-                let held = item.existing.flatMap { options.starting.contains($0.id) ? nil : $0.propertiesJSON?[key] }
+                let held = item.existing.flatMap { options.starting.contains($0.id) ? nil : withoutRowsDeleted($0, before: statement.line).propertiesJSON?[key] }
                 joined = try writtenValue(texts, of: key, vocabulary, owner: item.record.id, joining: .some(held),
                                           prefix: "\(subject): \(key)", suffix: from, statement)
                 if let notes = registry.drawValueWriters[key]?.notes?(texts, held), !notes.isEmpty { items[index].notes[key] = notes }
@@ -1772,7 +1816,11 @@ struct Drawing {
             return id
         }
         let fromPart = try part(edge.fromRow, at: fromFound, named: fromName), toPart = try part(edge.toRow, at: toFound, named: toName)
-        let via = try edge.via.map { word throws(DrawError) in try standInKind(named: word, statement, written: written) }
+        var via = try edge.via.map { word throws(DrawError) in try standInKind(named: word, statement, written: written) }
+        if implied != nil, let kind = rowStandIns[RowPair(from: from, row: edge.fromRow, to: to)],
+           let far = itemByID[to].map({ items[$0].record }) ?? target.document[to], standIns?.admits(kind, far) == true {
+            via = kind
+        }
         // The edge maker's attributes (a channel), then its kind's own, as a shape's are.
         var attributes: [String: String] = [:], settings: JSONObject = [:]
         let connector = vocabulary(of: edgeKind)

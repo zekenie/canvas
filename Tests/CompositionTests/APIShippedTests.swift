@@ -482,6 +482,15 @@ private let models = #"""
         expect(editor.document[made.id] == nil)
         expectEqual(apis(editor).first?.props.endpoints.count, 1, "one undo takes the note and the row")
     },
+    test("draw: an endpoint written ahead of held ones goes before the first of them, one written after another goes after it (G21)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"api "A" endpoints: "GET /b\nGET /c""#, on: editor)
+        _ = try drawnInProcess(#"api "A" endpoints: "GET /a\nGET /b\nGET /c\nGET /d""#, on: editor)
+        expectEqual(lines(editor), ["GET /a", "GET /b", "GET /c", "GET /d"])
+        _ = try drawnInProcess(#"api "A" endpoints: "GET /x\nGET /y\nGET /c""#, on: editor)
+        expectEqual(lines(editor), ["GET /a", "GET /b", "GET /x", "GET /y", "GET /c", "GET /d"])
+    },
     test("draw: server: a line, endpoints: whole paths under the longest header, joined by method and full path; a run again unchanged; a type named is bound, a pill, no arrow") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
@@ -502,8 +511,8 @@ private let models = #"""
         _ = try drawnInProcess(#"api "orders API" endpoints: "GET /orders/{id} → 200 Order\nDELETE /orders/{id}""#, on: editor)
         let changed = try require(apis(editor).first)
         expectEqual(changed.props.endpoints.map(EndpointGrammar.print),
-                    ["GET /health", "/orders", "GET /{id} → 200 Order", "POST /{id}/refunds (NewRefund) → 201 Refund", "DELETE /{id}"])
-        expectEqual(Array(changed.props.endpoints.map(\.id).prefix(4)), ids, "what it had keeps its ids")
+                    ["GET /health", "/orders", "GET /{id} → 200 Order", "DELETE /{id}", "POST /{id}/refunds (NewRefund) → 201 Refund"], "a new one after the one written before it")
+        expectEqual(changed.props.endpoints.map(\.id).enumerated().filter { $0.offset != 3 }.map(\.element), ids, "what it had keeps its ids")
         _ = try drawnInProcess(#"api "orders API" endpoints: [{"header": "/customers"}, {"method": "get", "path": "/customers/{id}", "name": "getCustomer", "body": "Order"}]"#, on: editor)
         let json = try require(apis(editor).first)
         expectEqual(json.props.endpoints.suffix(2).map(EndpointGrammar.print), ["/customers", "GET /{id} (Order)"])

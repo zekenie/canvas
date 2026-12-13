@@ -42,6 +42,7 @@ extension Drawing {
                 resized[existing.id] = placed
             }
         }
+        for (id, frame) in framesLosingRows() where context.solidBounds(of: id) != nil { resized[id] = frame }
         let filed = ObstacleIndex(target.paintOrder(), document: document, context: context, excluding: excluded, resized: resized)
         // The boxes that move, in script order; a container among them with what it holds, which
         // goes along with it (`carried`, by place in the document: what goes where those go).
@@ -120,7 +121,7 @@ extension Drawing {
                             throw DrawError(item.statement, .unsupported, "\(named(record)) has nothing drawn to be placed against",
                                             hint: "place \(subject(of: item)) against another shape")
                         }
-                        let bounds = geometry.bounds
+                        let bounds = resized[record.id].map { CGRect(origin: geometry.bounds.origin, size: $0.size) } ?? geometry.bounds
                         refs.append(fixedShape(record, rect: bounds, gap: nil))
                         if geometry.isClosed {
                             outline = (geometry.outline.map { CGPoint(x: $0.x - bounds.minX, y: $0.y - bounds.minY) }, CGRect(origin: .zero, size: bounds.size))

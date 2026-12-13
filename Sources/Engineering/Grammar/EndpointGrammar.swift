@@ -356,14 +356,22 @@ public enum APIGroups {
         return best?.index
     }
 
-    /// Where a new endpoint of full path `path` goes among `rows`, and its path as written there: at the end of the group of the
-    /// longest header it's under, relative to it; else at the top, after the endpoints under no header, its path whole.
-    public static func place(_ path: String, in rows: [APIRow]) -> (index: Int, path: String) {
-        if let header = longestHeader(for: path, in: rows), let prefix = rows[header].header?.prefix {
-            let end = rows[(header + 1)...].firstIndex { $0.header != nil } ?? rows.count
-            return (end, relative(path, under: prefix))
-        }
-        return (rows.firstIndex { $0.header != nil } ?? rows.count, path)
+    /// Where a new endpoint of full path `path` goes among `rows`, and its path as written there: in the group of the longest header
+    /// it's under, relative to it, else at the top, after the endpoints under no header, its path whole. Within the group where a
+    /// column goes among its table's (`Rows.after`): after the endpoint `after` names (method and full path) if the group has it, else
+    /// before the first of `before` it has, else at the end.
+    public static func place(_ path: String, in rows: [APIRow], after: (method: String, path: String)? = nil,
+                             before: [(method: String, path: String)] = []) -> (index: Int, path: String) {
+        let header = longestHeader(for: path, in: rows)
+        let start = header.map { $0 + 1 } ?? 0
+        let end = rows[start...].firstIndex { $0.header != nil } ?? rows.count
+        func name(_ method: String, _ path: String) -> String { "\(method) \(path)" }
+        let prefix = header.flatMap { rows[$0].header?.prefix } ?? ""
+        let names = rows[start..<end].map { row in row.endpoint.map { name($0.method, joined(prefix, $0.path)) } ?? "" }
+        let present = Set(names)
+        let at = start + Rows.after(after.map { name($0.method, $0.path) }, before: before.map { name($0.method, $0.path) }.filter(present.contains), in: names)
+        if let header, let prefix = rows[header].header?.prefix { return (at, relative(path, under: prefix)) }
+        return (at, path)
     }
 
     /// The index of the endpoint of `method` and full path `path`; nil for none. What a writer of full paths joins by. One pass: each

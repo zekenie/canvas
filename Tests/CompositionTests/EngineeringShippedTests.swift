@@ -278,8 +278,43 @@ extension EmptyBoardWindow {
         expectEqual(a.props.columns.dropFirst().map(\.id), ids, "what it had keeps its ids")
         expectEqual(keys(), before, "its key is the one arrow")
         expect(changes(try drawnInProcess(again, on: editor)).allSatisfy { $0 == "unchanged" }, "run again, nothing changes")
-        let refused = try refusedInProcess(#"delete "a".job_id\#ntable "a" columns: "job_id uuid → jobs.id""#, on: editor)
+        let refused = try refusedInProcess(#"table "a" columns: "job_id uuid → jobs.id"\#ndelete "a".job_id"#, on: editor)
         expectEqual(refused.hint, "leave the delete out, or the key on this line")
+    },
+    test("columns: a column deleted on an earlier line and written again is a new column in the place the script writes it, with its one key (G21)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"table "jobs"\#ntable "a" below "jobs" columns: "job_id uuid → jobs.id\nday date""#, on: editor)
+        @MainActor func a() throws -> ShapeRecord<DatabaseTable> { try require(tables(editor).first { editor.document[$0.id]?[TitleProperty.self] == "a" }) }
+        let arrows = { editor.document.shapes.filter { $0.kind == Arrow.kind }.count }
+        let old = try a().props.columns.map(\.id)
+        let made = try drawnInProcess(#"delete "a".job_id\#ntable "a" columns: "id uuid pk\njob_id uuid → jobs.id\nday date""#, on: editor)
+        expectEqual(try a().props.columns.map(\.name), ["id", "job_id", "day"])
+        expect(!old.contains(try a().props.columns[1].id), "the column is new")
+        expectEqual(old[1], try a().props.columns[2].id, "what it didn't delete keeps its id")
+        expectEqual(arrows(), 1, "one key, the new column's")
+        expect(changes(made).contains("connected"), "\(changes(made))")
+        let text = #"delete "a".day\#ndelete "a".id\#ntable "a" columns: "day date\nid uuid""#
+        _ = try drawnInProcess(text, on: editor)
+        expectEqual(try a().props.columns.map(\.name), ["job_id", "day", "id"])
+        expectEqual(arrows(), 1)
+        // As a query gives it, its id and all.
+        let held = try a().props.columns[0].id
+        _ = try drawnInProcess(#"delete "a".job_id\#ntable "a" columns: [{"id": "\#(held)", "name": "job_id", "type": "bigint"}]\#nedge "a".job_id -> "jobs".id"#, on: editor)
+        expectEqual(try a().props.columns.map(\.name), ["day", "id", "job_id"])
+        expect(try a().props.columns[2].id != held, "a new row")
+        expectEqual(arrows(), 1)
+    },
+    test("a shape placed below a table that loses rows in the same script is placed by the table's height after, as when the script restates the table (E3)") {
+        @MainActor func top(_ script: String) throws -> CGFloat {
+            let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+            editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+            _ = try drawnInProcess(#"table "t" columns: "id uuid pk\na text\nb text\nc text""#, on: editor)
+            _ = try drawnInProcess(script, on: editor)
+            return try require(editor.document.shapes.first { $0[TitleProperty.self] == "N" }?.box).minY
+        }
+        let deletes = "delete \"t\".b\ndelete \"t\".c\nsticky-note \"N\" below \"t\" text: \"under it\""
+        expectEqual(try top(deletes), try top("table \"t\" columns: \"id uuid pk\\na text\"\n" + deletes))
     },
     test("columns: as JSON items names only the members it gives: a restated column keeps the rest and its on delete unless one is given, and no two rows share an id") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
