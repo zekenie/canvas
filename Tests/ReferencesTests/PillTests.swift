@@ -145,6 +145,22 @@ private struct Places {
             }
         }
     },
+    test("zoomed out, a name too long to be read whole on its block is cut, not left out, and stays on the block") {
+        let h = try referenceHarness()
+        let name = String(repeating: "customer_subscription_", count: 3)
+        let id = h.addReference(to: h.addBox(name), label: name)
+        let zoom: CGFloat = 0.3, frame = try require(h.editor.document[id]).box ?? .zero
+        h.editor.camera = Camera(origin: .zero, zoom: zoom)
+        let drawn = render(h.editor)
+        let box = CGRect(x: frame.minX * zoom, y: frame.minY * zoom, width: frame.width * zoom, height: frame.height * zoom)
+        let fill = pixel(drawn, at: CGPoint(x: box.minX + 1, y: box.minY + 1))
+        var inked: [Int] = []
+        for x in Int(box.minX) + 1..<Int(box.maxX) - 1 {
+            if (Int(box.minY) + 2..<Int(box.maxY) - 2).contains(where: { abs(pixel(drawn, at: CGPoint(x: x, y: $0))[0] - fill[0]) > 40 }) { inked.append(x) }
+        }
+        expect(inked.count > 20, "its name, as much as fits: \(inked.count) columns of \(box.width)")
+        expect(inked.last.map { CGFloat($0) < box.maxX - 1 } == true, "and no farther")
+    },
     test("zoomed out to 32% a pill that stands for something has its name on its block, in ink that reads on it, light and dark; at 15%, for one that stands for nothing and for an empty one, none") {
         for dark in [false, true] {
             for item in cases {

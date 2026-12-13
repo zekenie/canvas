@@ -96,9 +96,14 @@ extension ReferenceDefinition: CustomSkeleton {
         guard shape.frame.height * zoom >= ReferenceStyle.skeletonNameHeight else { return }
         let look = ReferenceLook(condition(of: shape, state: state, in: context)), name = look.label
         guard !name.isEmpty, !look.isPlaceholder else { return }
-        let words = SkeletonName.line(name)
-        let size = min(ReferenceStyle.skeletonNameSize, (shape.frame.width * zoom - ReferenceStyle.skeletonNameRoom) / words.width * SkeletonName.size)
-        guard size >= ReferenceStyle.skeletonNameLeast else { return }
+        var words = SkeletonName.line(name)
+        let room = shape.frame.width * zoom - ReferenceStyle.skeletonNameRoom
+        var size = min(ReferenceStyle.skeletonNameSize, room / words.width * SkeletonName.size)
+        if size < ReferenceStyle.skeletonNameLeast {
+            size = ReferenceStyle.skeletonNameLeast
+            guard let cut = SkeletonName.cut(words.line, to: room / size * SkeletonName.size) else { return }
+            words = cut
+        }
         let scale = size / SkeletonName.size / zoom, cg = context.cg
         cg.saveGState()
         cg.setFillColor(ink.cgColor)
@@ -123,10 +128,19 @@ extension ReferenceDefinition: CustomSkeleton {
         if let known = kept[name] { return known }
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: name, attributes: [
             .font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true]))
-        let made = (line: line, width: CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
+        let made = measured(line)
         if kept.count >= 4096 { kept = [:] }
         kept[name] = made
         return made
+    }
+
+    /// `line` ended with "…" to fit `width`; nil where not even that does.
+    static func cut(_ line: CTLine, to width: CGFloat) -> (line: CTLine, width: CGFloat)? {
+        CTLineCreateTruncatedLine(line, Double(width), .end, self.line("…").line).map(measured)
+    }
+
+    private static func measured(_ line: CTLine) -> (line: CTLine, width: CGFloat) {
+        (line, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
     }
 }
 

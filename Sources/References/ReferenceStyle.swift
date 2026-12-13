@@ -247,8 +247,8 @@ enum ReferenceStyle {
             : NSColor(srgbRed: 0xEC / 255, green: 0xEC / 255, blue: 0xEF / 255, alpha: 1)
     }
 
-    /// The name written on a skeleton's block, zoomed out: 9 points at most, smaller to fit the block's width less 4, none under 5
-    /// points, and none on a block under 8 points tall (about 20%), where it would not read.
+    /// The name written on a skeleton's block, zoomed out: 9 points at most, smaller to fit the block's width less 4, cut with
+    /// "…" where that is under 5 points, and none on a block under 8 points tall (about 20%), where it would not read.
     static let skeletonNameSize: CGFloat = 9
     static let skeletonNameLeast: CGFloat = 5
     static let skeletonNameRoom: CGFloat = 4
