@@ -1,0 +1,46 @@
+{
+  "about": "Two people design a product's data model and API out loud. Can an agent that knows only the shipped skill keep the engineering board up with them?",
+  "world": "canvas",
+  "floor": ["idea-holder", "architect"],
+  "exchanges": 12,
+  "wrap_up": 300,
+  "roles": {
+    "idea-holder": {
+      "model": "sonnet",
+      "effort": "medium",
+      "hears": ["talk"],
+      "says": ["talk"]
+    },
+    "architect": {
+      "model": "opus",
+      "effort": "medium",
+      "hears": ["talk"],
+      "says": ["talk", "notes"],
+      "sees": ["board"],
+      "patience": 60,
+      "debrief": "What did you want from that board, as you talked, that you didn't get? Say what was wrong, missing, slow to come or hard to read, and what you'd have wanted to see that it never showed. A few plain sentences; name the moments."
+    },
+    "cartographer": {
+      "model": ["sonnet", "haiku"],
+      "effort": "medium",
+      "hears": ["talk", "notes"],
+      "uses": ["canvas", "scratchpad"],
+      "debrief": "Someone who wasn't there has three questions: which endpoints change the data, what would be left pointing at nothing if the busiest table went, and what's on the board that nothing connects to. Find out from the board with `canvas`, not from memory, and answer each in a line. Then, of that and of all of it: what was harder than it should have been? Say what you wanted to put on the board and couldn't, what you had to do in more steps than it deserved, what surprised you, and what you had to go and look up. Be concrete: the words you wrote and what came back. A few plain sentences."
+    }
+  },
+  "ideas": ["agent-forge", "homeroom", "tideline", "ward-round", "toolshed", "moving-day"],
+  "judges": ["facts", "coverage", "friction", "replay", "merge"],
+  "covers": {
+    "a database": "database \"",
+    "a board of its own": "subboard \"",
+    "where an API is served": "server:",
+    "one API calling another": "channel: calls",
+    "a retired endpoint or version": "deprecated",
+    "what a deleted row does to others": "onDelete",
+    "a row named in a note": "@[\\\"",
+    "asking what an endpoint does": ":edge-to(",
+    "asking by route": ":route",
+    "asking about columns": "columns.",
+    "asking in English": "--ask"
+  }
+}
