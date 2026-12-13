@@ -460,17 +460,21 @@ extension Drawing {
                     kind: ShapeKind, in document: CanvasDocument, shapes: ShapeContext) throws(DrawError) -> (record: AnyShapeRecord, ends: (from: ShapeID, to: ShapeID), reversed: Bool) {
         let statement = edge.statement, written = "\(Keyword.edge.rawValue) \(edge.edge.written)"
         let arrow = edge.edge.bothHeads ? EdgeArrow.both.rawValue : EdgeArrow.forward.rawValue
-        let pair = "\(edge.fromName.said) \(arrow) \(edge.toName.said)"
+        // With the rows it names, so a `delete edge` a hint writes takes no other row's arrow.
+        let pair = "\(edge.fromName.said)\(edge.edge.fromRow.map(ShapeName.writtenRow) ?? "") \(arrow) \(edge.toName.said)\(edge.edge.toRow.map(ShapeName.writtenRow) ?? "")"
+        // And with what it writes of what tells the pair's arrows apart, so it takes no other of those.
+        let told = ([pair] + edge.edge.attributes.filter { edge.identity?.written[$0.key] != nil || edge.apart?.written[$0.key] != nil }
+            .map { "\($0.key): \($0.value.written)" }).joined(separator: " ")
         guard matches.count < 2 else {
             let vocabulary = KindVocabulary(kind, in: registry)
-            // What tells the pair's arrows apart: the identity keys, and the attributes the arrows hold different values of.
-            let told = edging.tellsApart.keys.sorted().filter { key in Set(matches.map { $0.connection.record.propertiesJSON?[key] }).count > 1 }
-            let keys = ((identityKeys(vocabulary) ?? []) + told).map { "\($0):" }
+            // What tells the pair's arrows apart: the attributes they hold different values of, and the identity keys (those that
+            // differ, where an attribute does).
+            func differs(_ key: String) -> Bool { Set(matches.map { $0.connection.record.propertiesJSON?[key] }).count > 1 }
+            let apart = edging.tellsApart.keys.sorted().filter(differs)
+            let keys = ((identityKeys(vocabulary) ?? []).filter { apart.isEmpty || differs($0) } + apart).map { "\($0):" }
             let hint: String
             if edge.identity != nil || edge.apart != nil {
-                let said = edge.edge.attributes.filter { edge.identity?.written[$0.key] != nil || edge.apart?.written[$0.key] != nil }
-                    .map { "\($0.key): \($0.value.written)" }
-                hint = "write delete edge \(([pair] + said).joined(separator: " ")) above this line to replace them"
+                hint = "write delete edge \(told) above this line to replace them"
             } else if keys.isEmpty {
                 hint = "write delete edge \(pair) above this line to replace them"
             } else {
@@ -484,7 +488,7 @@ extension Drawing {
         if let via = edge.edge.via, let match, match.standIn?.place != .to {
             let how = match.standIn.map { "through \(indefinite($0.kind)) to \(edge.fromName.said)" } ?? "straight to \(edge.toName.said)"
             throw DrawError(statement, .invalidValue, "the edge \(pair) is drawn \(how)",
-                            hint: "write delete edge \(pair) above this line to draw it through \(indefinite(via))")
+                            hint: "write delete edge \(told) above this line to draw it through \(indefinite(via))")
         }
         guard match == nil || edge.standIn == nil else {
             throw DrawError(statement, .internal, "\(written) came out drawn already, with a stand-in made for it")

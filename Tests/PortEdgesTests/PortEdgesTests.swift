@@ -200,6 +200,7 @@ import TestKit
         expect(bare["hint"]?.stringValue?.contains("channel:") == true, "\(bare)")
         // A channel on an arrow that has one is still the same arrow, and none is not another one.
         expectEqual(try refused(#"edge "A" -> "B" channel: none"#, on: editor)["reason"], "ambiguous_edge")
+        expectEqual(try refused(#"delete edge "A" -> "B" channel: none"#, on: editor)["reason"], "nothing_to_delete", "neither is plain")
         _ = try drawn(#"delete edge "A" -> "B" channel: pipe"#, on: editor)
         expectEqual(links(in: editor), ["A -> B on wire"])
         expectEqual(try refused(#"edge "A" -> "B" channel: none"#, on: editor)["reason"], "invalid_value", "one arrow again: its channel stays")
@@ -219,6 +220,9 @@ import TestKit
         expectEqual(over["reason"], "invalid_value")
         expectEqual(over["message"], #"the edge from "A" to "B" is plain, on no channel, not on pipe"#)
         expectEqual(links(in: editor), ["A -> B"])
+        expectEqual(try refused(#"delete edge "A" -> "B" channel: pipe"#, on: editor)["reason"], "nothing_to_delete")
+        _ = try drawn(#"delete edge "A" -> "B" channel: none"#, on: editor)
+        expectEqual(links(in: editor), [], "none names the plain one")
     },
 ])
 

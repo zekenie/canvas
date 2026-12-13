@@ -132,12 +132,18 @@ struct EdgeIdentity {
 
 /// What an edge statement writes of the maker's attributes that tell two arrows of a pair apart (a channel: `DrawEdging.tellsApart`),
 /// as written: which of the pair's arrows it is about, beside its identity. nil when it writes none, or the word that says it tells
-/// none (`channel: none`), which is no other arrow than the pair's own.
+/// none (`channel: none`), which is no other arrow than the pair's own; a `delete edge` that writes that word (`takesNone`) is
+/// about the arrows that hold none.
 struct EdgeApart {
-    let written: [String: String]
+    /// By key, what it writes; nil for the word that says none.
+    let written: [String: String?]
 
-    init?(tellsApart: [String: String], attributes: [String: String]) {
-        let written = attributes.filter { key, value in tellsApart[key].map { value != $0 } ?? false }
+    init?(tellsApart: [String: String], attributes: [String: String], takesNone: Bool = false) {
+        var written: [String: String?] = [:]
+        for (key, value) in attributes {
+            guard let none = tellsApart[key], value != none || takesNone else { continue }
+            written.updateValue(value == none ? nil : value, forKey: key)
+        }
         guard !written.isEmpty else { return nil }
         self.written = written
     }
@@ -145,7 +151,7 @@ struct EdgeApart {
     /// Whether the arrow holds what the statement writes, for each key it writes.
     func matches(_ record: AnyShapeRecord) -> Bool {
         let held = record.propertiesJSON
-        return written.allSatisfy { held?[$0.key] == .string($0.value) }
+        return written.allSatisfy { key, value in value.map { held?[key] == .string($0) } ?? (held?[key] == nil || held?[key] == .null) }
     }
 
     /// Whether the arrow holds none of the keys the statement writes: a plain arrow.

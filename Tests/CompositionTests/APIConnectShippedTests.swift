@@ -565,6 +565,26 @@ private let stripeAPI = #"""
             expectEqual(rows, ["unchanged", "unchanged"], "a run again")
         }
     },
+    test("a hint that says to delete an edge between rows names the rows, so it takes no other row's arrow") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            api "A" endpoints: "PUT /x\nPUT /y"
+            table "t" right of "A" (gap: 300) columns: "id uuid pk"
+            edge "A"."PUT /x" -> "t" channel: reads
+            edge "A"."PUT /x" -> "t" channel: writes
+            edge "A"."PUT /y" -> "t" channel: reads
+            """#, on: editor)
+        let pair = #"delete edge "A"."PUT /y" -> "t" above this line"#
+        expectEqual(try refusedInProcess(#"edge "A"."PUT /y" -> "t" channel: none"#, on: editor).hint, pair + " to draw it plain, on no channel")
+        expectEqual(try refusedInProcess(#"edge "A"."PUT /y" -> "t" via: reference"#, on: editor).hint, "write " + pair + " to draw it through a reference")
+        expectEqual(try refusedInProcess(#"edge "A"."PUT /x" -> "t" channel: writes via: reference"#, on: editor).hint,
+                    #"write delete edge "A"."PUT /x" -> "t" channel: writes above this line to draw it through a reference"#, "nor the row's reads")
+        expectEqual(try refusedInProcess(#"edge "A"."PUT /x" -> "t""#, on: editor).hint,
+                    #"write channel: to say which, or delete edge "A"."PUT /x" -> "t" above this line to replace them"#)
+        let whole = try refusedInProcess(#"edge "A" -> "t" channel: reads"#, on: editor)
+        expect(whole.message.contains("an api has calls ports on its rows"), whole.message)
+    },
     test("connect 24: in one script, a clean pill is in the way of a later pill, and of a note the script restates taller afterwards: neither lands on it") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
