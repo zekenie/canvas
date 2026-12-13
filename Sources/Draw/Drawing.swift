@@ -54,6 +54,9 @@ struct ShapeItem {
     /// What it was pushed past, by name: only what it was kept clear of itself, not what a shape
     /// it moved along with was.
     var pushedPast: [String] = []
+    /// Whether the place it landed is the one its statement asked for, so that being kept clear of what's there is no push to say:
+    /// `in "F"` and nothing else (`Drawing.contain` placed it against F's top-left: the next free place from there).
+    var landsWhereFree = false
     /// What its statement wrote for each property a value writer joins (`DrawValueWriters`), by key, as the
     /// writer wrote it and before it joined what the shape held: what a report warns about.
     var written: JSONObject = [:]
@@ -273,6 +276,12 @@ struct Drawing {
     let measuring: Bool
     /// What a program's run asks besides its script (`DrawOptions`): none for a script an agent types.
     let options: DrawOptions
+    /// The kinds whose growth in this run makes room below them (`Transaction.roomMakingKinds`): none for a run that placed every
+    /// shape (`DrawOptions.makesRoom`).
+    var roomMakingKinds: Set<ShapeKind> {
+        guard options.makesRoom else { return [] }
+        return options.byAgent ? registry.writtenRoomMakingKinds : registry.roomMakingKinds
+    }
     /// What measuring found to say (`MeasureResult.warnings`): each a line and a message.
     private(set) var measureWarnings: [(line: Int, message: String)] = []
 
@@ -1011,7 +1020,13 @@ struct Drawing {
                                     hint: "leave the title out: \(shape.word) and where it goes")
                 }
                 // Two statements are one new shape only when they name the same place for it.
-                if let earlier = (itemsByTitle[title] ?? []).first(where: { items[$0].existing == nil && items[$0].holderID == holderID && items[$0].pathKey == pathKey }) {
+                // A container this script draws isn't a holder yet (its id comes with `contain`): the one `in` names says which it is.
+                func sameContainer(_ other: ShapeName?) -> Bool {
+                    guard holderID == nil else { return true }
+                    guard let one = shape.container?.title, let other = other?.title else { return shape.container == other }
+                    return fold(one) == fold(other)
+                }
+                if let earlier = (itemsByTitle[title] ?? []).first(where: { items[$0].existing == nil && items[$0].holderID == holderID && items[$0].pathKey == pathKey && sameContainer(items[$0].shape.container) }) {
                     throw DrawError(statement, .duplicate, "\(quoted(title)) is written twice, here and on line \(items[earlier].statement.line)",
                                     hint: "say everything about one shape in one statement")
                 }
@@ -1352,10 +1367,32 @@ struct Drawing {
             (said, box, found) = (path.written, .path(written), fileNames.container(path: path, board: target.board))
         }
         if case .board = found, target.isBoardReadOnly { throw readOnlyHolder(said, item.statement) }
-        guard case .shape(let id, _) = found else { return }
         let statement = item.statement, subject = subject(of: item)
-        guard let holder = target.document[id] else {
-            throw DrawError(statement, .internal, "\(said) isn't on the board \(subject) is drawn on")
+        var drawn: Int?
+        if case .none = found, case .title(let written) = name, let title = fold(written) {
+            drawn = (itemsByTitle[title] ?? []).first { items[$0].existing == nil && registry.containingKinds.contains(items[$0].kind) }
+        }
+        if let drawn {
+            // A container the script draws, in itself or through the ones it's in.
+            var chain: Int? = drawn
+            while let at = chain {
+                if at == index {
+                    throw DrawError(statement, .circular, drawn == index ? "\(subject) is in itself" : "\(subject) holds \(said), so it can't be in it",
+                                    hint: "name another shape to hold it")
+                }
+                chain = items[at].holderID.flatMap { id in items.firstIndex { $0.record.id == id } }
+            }
+        }
+        let id: ShapeID
+        let holder: AnyShapeRecord
+        if let drawn {
+            (id, holder) = (items[drawn].record.id, items[drawn].record)
+        } else {
+            guard case .shape(let shapeID, _) = found else { return }
+            guard let record = target.document[shapeID] else {
+                throw DrawError(statement, .internal, "\(said) isn't on the board \(subject) is drawn on")
+            }
+            (id, holder) = (shapeID, record)
         }
         if deletedShapes.contains(id) {
             throw DrawError(statement, name.id == nil ? .unknownTitle : .unknownID, "\(subject) is in \(said), which this script deletes",
@@ -1369,9 +1406,11 @@ struct Drawing {
         }
         if target.isReadOnly(holder) { throw readOnlyHolder(said, statement) }
         items[index].holder = holder
+        if drawn != nil { items[index].holderID = id }
         let isIn = item.existing.map { target.document.containers(of: $0.id, containingKinds: kinds).contains(id) } ?? false
         if item.shape.clauses.isEmpty, !isIn {
             items[index].shape.clauses.append(Clause(relation: .inside, targets: [Target(box, part: .topLeft)], written: "in \(said)"))
+            items[index].landsWhereFree = true
         }
     }
 

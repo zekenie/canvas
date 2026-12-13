@@ -83,7 +83,7 @@ delete "order_status".void
 
 ## Tables in a database
 
-A database holds shapes as a frame does: draw it first, with room (`size:`), then put tables in it with `in`, in a script after the one that draws it.
+A database holds shapes as a frame does: give it room (`size:`), then put tables in it with `in`, in the script that draws it or a later one.
 
 ```draw
 database "shop" below "order_status" (gap: wide) size: 900x400

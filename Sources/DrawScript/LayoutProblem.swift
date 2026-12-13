@@ -80,11 +80,14 @@ public struct LayoutProblem {
         /// there, rather than landing on one that holds others (a zone's rule c). False, as `in "F"`
         /// has it, a box that lands among a shape in the holder and what that holds sits on it.
         public var direct: Bool
+        /// How a script restates the holder to give it a size, up to the size: `frame "Ours" size:`. Nil for none.
+        public var restating: String?
 
-        public init(_ ref: Ref, written: String, direct: Bool = false) {
+        public init(_ ref: Ref, written: String, direct: Bool = false, restating: String? = nil) {
             self.ref = ref
             self.written = written
             self.direct = direct
+            self.restating = restating
         }
     }
 

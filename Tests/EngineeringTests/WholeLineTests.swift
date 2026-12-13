@@ -184,6 +184,24 @@ extension KitBench {
         expectEqual(width(), whole)
         b.press(.escape)
     },
+    test("an endpoint's path keeps its least room: the body's pill gives way first, then the response, and a short path keeps its own width (G26)") {
+        let least: CGFloat = 96, gap: CGFloat = 8, pillGap: CGFloat = 6 // APIStyle's
+        let response: CGFloat = 80, body: CGFloat = 90
+        @MainActor func shown(path: CGFloat, room: CGFloat, response: CGFloat = response, body: CGFloat = body) -> [Bool] {
+            let kept = APIDrawing.shown(path: path, response: response, body: body, room: room)
+            return [kept.response, kept.body]
+        }
+        // The path's room is what's left of `room` past the pills, less the gap, and the pill gap each pill has after it.
+        let both = response + body, spare = gap - pillGap
+        expectEqual(shown(path: 200, room: both + least + spare), [true, true], "room for everything and the least of the path")
+        expectEqual(shown(path: 200, room: both + least + spare - 1), [true, false], "a point short: the body goes")
+        expectEqual(shown(path: 200, room: response + least + spare - 1), [false, false], "a point short of the response: the path alone")
+        expectEqual(shown(path: 40, room: both + 40 + spare), [true, true], "a path shorter than the least keeps its own width")
+        expectEqual(shown(path: 40, room: both + 40 + spare - 1), [true, false])
+        expectEqual(shown(path: 200, room: body + least + spare, response: 0), [false, true], "no response: the body alone")
+        expectEqual(shown(path: 200, room: 50, response: 0, body: 0), [false, false], "nothing at the right: nothing to show")
+        expectEqual(shown(path: 200, room: body + least + spare - 1, response: 0), [false, false], "no response, no room for the body")
+    },
     test("an enum is as wide as its name reads in its pill down to 50%: a commit of its values widens it so, never narrower (UX walk 5 paste-5-1)") {
         let b = try KitBench()
         let methods = b.enumType("payment_method", ["card"])

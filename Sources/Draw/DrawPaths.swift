@@ -480,6 +480,10 @@ extension Drawing {
         if let holder = resolution.holders.first { return Placing(existing: nil, holder: holder.shapeID) }
         // Nothing to be in: a container the script draws holds nothing yet; else the path's container is missing.
         let container = path.container
+        if let container, case .title(let written) = container, let title = fold(written),
+           let drawn = (itemsByTitle[title] ?? []).first(where: { items[$0].existing == nil && registry.containingKinds.contains(items[$0].kind) }) {
+            return Placing(existing: nil, holder: items[drawn].record.id)
+        }
         if let container, drawsContainer(container) {
             throw DrawError(statement, .unsupported, "\(container.written) is drawn by this script, and a shape goes in one already on the board",
                             hint: "draw \(container.written) first, then run the shapes in it as a script of their own")

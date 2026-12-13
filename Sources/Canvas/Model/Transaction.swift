@@ -98,6 +98,9 @@ public struct Transaction {
     /// Whether `makeRoom()` makes room at all: off for a body that put every shape where it goes (a program's draw:
     /// `canvas apply` and the digest, whose plan lays each shape out at the size it will have).
     public var makesRoom = true
+    /// The kinds `makeRoom()` makes room for: those that make room as they grow, and for an agent's step (`byAgent`) the ones that
+    /// do when written (`MakesRoomWhenWritten`).
+    public var roomMakingKinds: Set<ShapeKind> { byAgent ? registry.writtenRoomMakingKinds : registry.roomMakingKinds }
     /// The shapes a transaction that made this one over another board moved or settled there, before: put where that step
     /// meant, as the shapes this one moved are (`makeRoom()` grows nothing it placed).
     var placedElsewhere: Set<ShapeID> = []

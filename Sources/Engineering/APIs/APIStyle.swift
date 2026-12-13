@@ -4,7 +4,7 @@ import Palette
 /// An API's look at rest, beside the kit's own (`KitStyle`): its paper is a table's, its first line the server (where it's
 /// served in grey code, a lock and how a client signs in at the right, a hairline under it), then a row an endpoint, 24 apart:
 /// its method in a chip of the method's color, its path in code with its parameters in the chip's color, and at the right its
-/// body's pill, an arrow, its first response's status and its type's pill (the path cut short first); a path-prefix header a
+/// body's pill, an arrow, its first response's status and its type's pill (the pills giving way before the path's least room); a path-prefix header a
 /// row of its own, a chevron and the prefix, its endpoints' count at the right, the endpoints under it indented. World units.
 /// The colors are Palette's of the frames' hues, made to read on the paper (decided 25): a chip's white text at 4.5, a
 /// parameter's color as text at 4.5 on the paper.
@@ -134,6 +134,8 @@ enum APIStyle {
     static let chevronSize: CGFloat = 10
     /// Between the things at an endpoint's right: its pills, its arrow, its status.
     static let pillGap: CGFloat = 6
+    /// The least room an endpoint's path keeps at its row's right, before the pills there give way (its own width, if less).
+    static let pathLeast: CGFloat = 96
     static let lockSymbol = "lock"
 
     /// The frames' hues of the methods; any other method a grey.

@@ -66,6 +66,42 @@ extension KeeperDefinition: MakesRoomAsItGrows {
     var roomKeptBelow: CGFloat { Keeper.kept }
 }
 
+/// A pile that makes room only when an agent writes it (`MakesRoomWhenWritten`), as a note does.
+public struct Slate: BoxShapeProps {
+    public static let kind: ShapeKind = "slate"
+    public static let properties = Properties<Slate> {
+        Property("frame", \.frame).required()
+        Property("layers", \.layers)
+    }
+    public var frame: CGRect
+    public var layers: Int
+    public init(_ frame: CGRect, layers: Int = 1) {
+        self.frame = frame
+        self.layers = layers
+    }
+}
+
+extension Slate {
+    public init() { self.init(.zero) }
+}
+
+struct SlateDefinition {}
+
+extension SlateDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Slate>, in context: RenderContext) {
+        context.cg.setFillColor(NSColor.systemGray.cgColor)
+        context.cg.fill(context.shapes.frame(of: shape))
+    }
+}
+
+extension SlateDefinition: LaidOutBox {
+    func laidOutSize(of shape: ShapeRecord<Slate>, in context: ShapeContext) -> CGSize {
+        CGSize(width: shape.frame.width, height: Pile.layer * CGFloat(max(shape.props.layers, 1)))
+    }
+}
+
+extension SlateDefinition: MakesRoomWhenWritten {}
+
 public enum Piles {
     /// A layer shown while a pile is handled, never written: what the push never counts.
     public static let waiting = LayoutInputKey<Bool>("pile-waiting")
@@ -95,6 +131,14 @@ extension CanvasEditor {
         transact("Add Layer") { $0.update(id, as: Pile.self) { $0.props.layers = layers } }
     }
 
+    /// The same for a `Slate`, written by an agent or, with `byAgent` false, as a person would.
+    public func setSlateLayers(_ layers: Int, of id: ShapeID, byAgent: Bool) {
+        transact("Add Layer") {
+            $0.byAgent = byAgent
+            $0.update(id, as: Slate.self) { $0.props.layers = layers }
+        }
+    }
+
     /// The same for a `Keeper`.
     public func setKeeperLayers(_ layers: Int, of id: ShapeID) {
         transact("Add Layer") { $0.update(id, as: Keeper.self) { $0.props.layers = layers } }
@@ -109,5 +153,6 @@ public struct PilesPlugin: CanvasPlugin {
     public func register(into registrar: inout PluginRegistrar) {
         registrar.shape(PileDefinition())
         registrar.shape(KeeperDefinition())
+        registrar.shape(SlateDefinition())
     }
 }

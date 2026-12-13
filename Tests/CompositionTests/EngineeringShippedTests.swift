@@ -291,6 +291,61 @@ extension EmptyBoardWindow {
         expect(pill > 0 && width * KitStyle.roomKeptZoom >= pill - 0.5, "the name reads whole at 50%: \(width), the pill \(pill)")
         expectEqual(changes(try drawnInProcess(#"enum-type "payment_method" values: "card\ncash""#, on: editor)), ["unchanged"], "drawn again, as it is")
     },
+    test("an API draw makes is as wide as its rows read whole, and one given a size keeps it (G26)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let rows = #"endpoints: "POST /repositories (name, git_url, default_branch, budget_cents) → repository\nPOST /repositories/{id}/goals (title) → goal""#
+        _ = try drawnInProcess("api \"People API\" \(rows)", on: editor)
+        let people = try require(editor.document.shapes.first { $0.kind == API.kind })
+        let width = try require(people.box).width
+        expect(width > 420 && width <= 760, "wide enough to read both rows whole: \(width)")
+        expectEqual(changes(try drawnInProcess("api \"People API\" \(rows)", on: editor)), ["unchanged"], "drawn again, as it is")
+        _ = try drawnInProcess("api \"Narrow\" below \"People API\" size: 300x \(rows)", on: editor)
+        let narrow = try require(editor.document.shapes.first { $0.kind == API.kind && $0.id != people.id })
+        expectEqual(try require(narrow.box).width, 300, "a size of its own stays")
+    },
+    test("a database a script draws holds the tables it puts in it, on either line, in one run (G34)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let result = try drawnInProcess("database \"D\" size: 640x400\ntable \"t\" in \"D\" columns: \"id uuid pk\"", on: editor)
+        expectEqual(changes(result), ["created", "created"])
+        let database = try require(editor.document.shapes.first { $0.kind == Database.kind })
+        let table = try require(editor.document.shapes.first { $0.kind == DatabaseTable.kind })
+        expectEqual(editor.holder(of: table.id), database.id)
+        expect(try require(database.box).contains(try require(table.box)), "inside it: \(String(describing: table.box)) in \(String(describing: database.box))")
+        let later = try drawnInProcess("table \"u\" in \"E\"\ndatabase \"E\" right of \"D\" size: 640x400", on: editor)
+        expectEqual(changes(later), ["created", "created"])
+        let other = try require(editor.document.shapes.first { $0[TitleProperty.self] == "u" })
+        expectEqual(editor.holder(of: other.id).flatMap { editor.document[$0]?.kind }, Database.kind, "the database a later line draws")
+    },
+    test("notes added to a frame that holds one go on after it, and no push is said of them (G37)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"frame "Ours" size: 460x1300"#, on: editor)
+        _ = try drawnInProcess(#"sticky-note "Buyer's app" in "Ours" size: 300x100"#, on: editor)
+        let added = try drawnInProcess("sticky-note \"POST /orders\" in \"Ours\" size: 300x100\nsticky-note \"POST /refunds\" in \"Ours\" size: 300x100\nsticky-note \"Pickup\" in \"Ours\" size: 300x100", on: editor)
+        expectEqual(changes(added), ["created", "created", "created"])
+        let boxes = try ["Buyer's app", "POST /orders", "POST /refunds", "Pickup"].map { title in try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.box) }
+        for (above, below) in zip(boxes, boxes.dropFirst()) { expect(below.minY >= above.maxY, "down the frame: \(boxes)") }
+        expect(!String(describing: added).contains("pushed"), "no push said: \(added)")
+    },
+    test("a frame or database too small for what the script puts in it says the size that holds all of it, and the line to write (G29)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"frame "Ours" size: 460x600"#, on: editor)
+        let notes = ["a", "b", "c"].map { "sticky-note \"\($0)\" in \"Ours\"" }.joined(separator: "\n")
+        let refused = try refusedInProcess(notes, on: editor)
+        expectEqual(refused.reason, "no_room")
+        expectEqual(refused.message, #"the 3 shapes in "Ours" need it to be 808 tall, and it's 600"#)
+        expectEqual(refused.hint, #"frame "Ours" size: 460x808"#)
+        let line = try require(refused.hint)
+        expectEqual(changes(try drawnInProcess(line + "\n" + notes, on: editor)), ["resized", "created", "created", "created"], "the line it says draws them")
+        // A database drawn in the same script: its line says where the size goes.
+        let tables = (1...4).map { "table \"t\($0)\" in \"D\" columns: \"id uuid pk\"" }.joined(separator: "\n")
+        let database = try refusedInProcess("database \"D\" right of \"Ours\" size: 640x300\n" + tables, on: editor)
+        expectEqual(database.reason, "no_room")
+        expect(database.hint?.hasPrefix(#"database "D" size: 640x"#) == true, String(describing: database.hint))
+    },
     test("delete takes a row of any kind that has them: an enum's value and an API's endpoint, by its whole name, its arrows with it") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

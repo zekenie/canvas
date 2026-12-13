@@ -13122,7 +13122,7 @@ against the board as the run starts:
    from them (a note's height, from its text, `DerivedProps`) is the size it's
    placed at, unless the statement gives one; a kind whose shapes are as wide as what they hold
    reads whole (Draw's `DrawnWhole`, conformed in an extension: the engineering kit's table, for its
-   columns' lines, and enum, for its values) is made that wide where it's narrower, never narrower,
+   columns' lines, enum, for its values, and API, for its endpoints) is made that wide where it's narrower, never narrower,
    when the statement makes it or sets a value of it and gives no size, as a commit of its rows
    widens it (LineRows' `widening`); given a width alone (`size: 300x`, a `Size` with no
    height), the shape is built at that width and what the kind derives is put in step there,
@@ -13198,12 +13198,14 @@ language:
 
 - **`in "X"`, for X a container**, draws on the board X is on and puts the shape in X: it's kept
   within X, 40 in from each side, as `inside` keeps a box (the layout problem's `Free.holder`,
-  checked as `inside` is, `no_room` when it can't be, unless the shape crosses the edge only on the axis its lone
+  checked as `inside` is, `no_room` when it can't be, naming the size all that goes in X needs (the whole list, and what X holds) and the line to restate it with (`Solver.holderNeed`), unless the shape crosses the edge only on the axis its lone
   direction leaves free (`right of`'s centering across, `below`'s along) and fits there: it is slid along
   that axis, keeping its side of the target, and a warning says so, `LayoutSolution.slides`), wherever its placements put it there; with
   none, and not in X already (where a restated shape stays), it's placed as `inside "X" top-left`
-  places one, a clause written `in "X"`, so several make a list down from there. X must be on the
-  board as the run starts (`unsupported` for one the script draws: draw it, then what's in it),
+  places one, a clause written `in "X"`, so several make a list down from there, kept clear of what X holds: the
+  place that clause gives is the next free one, so being kept clear is never said as a push (`ShapeItem.landsWhereFree`). X must be on the
+  board as the run starts, or a container the script draws on any line (the layout problem's `Free`
+  holder, `Drawing.contain`; a subboard it draws is `unsupported`: its board isn't there yet),
   writable (a read-only one, a locked frame, is `read_only`: nothing goes in it), and neither the
   shape nor one it holds (`circular`).
 - **What a run puts down settles as by hand**, one by one, once every shape is where it goes, so
@@ -16546,7 +16548,7 @@ extension CorralDefinition: ShapeContaining {}       // its shapes hold shapes o
   board's, where nothing glides. On the transaction's own board it's `settle(_:)`.
 - **Making room** (`MakingRoom.swift`) is settling's one exception to "a shape that grows later
   stays where it is", for the kinds that opt in (`MakesRoomAsItGrows`, a capability whose one
-  requirement has a default, `roomKeptBelow`: the engineering kit's table, enum and API, which keep
+  requirement has a default, `roomKeptBelow`: the engineering kit's table, enum and API, and a sticky note's `MakesRoomWhenWritten`, only for an agent's step (`byAgent`), never as a person types, which keep
   a row and a title's pill clear below them; `registry.roomKeptBelow(kind)` reads it, and draw's layouts
   leave it below such shapes as they put them down, a put's rows and the solver's default gap below one). When a step writes such a shape taller
   at rest (laid out without the values plugins set for it while it's handled, `setLayoutInput`: an
@@ -18158,8 +18160,7 @@ Each of these adds to the design without changing what plugins are written again
   what goes in it are two runs (`in "X"` names a shape on the file already); and moving a shape to
   another board (`in` a subboard places a new shape only; `in` a frame on the board moves a
   restated one in). `in` is containment's word, for any container: a subboard's board, a frame.
-- **More of `canvas draw`**: a container and what's in it in one run (`in` a frame the script
-  draws is `unsupported`, though `inside` it settles what's placed there in it), containers growing
+- **More of `canvas draw`**: containers growing
   to fit what's drawn in them, and groups; a placement against what a container the run moves
   takes along; edges routed around shapes; extending a
   list across runs other than by restating every member; chains (`edge "A" -> "B" -> "C"`);

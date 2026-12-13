@@ -106,6 +106,21 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         let list = try drawn(#"tile "B" in "Pen""# + "\n" + #"tile "C" in "Pen""#, on: editor)
         expectEqual(rows(list).map { $0["at"] }, [at(40, 184, 120, 80), at(40, 328, 120, 80)], "as a list, kept clear of A")
         expectEqual(["B", "C"].map { editor.holder(of: shape($0, in: editor)!.id) }, [empty, empty])
+        expectEqual(messages(list), [], "being kept clear of what's there is where a list goes, not a push")
+        expectEqual(rows(list).map { $0["pushedPast"] }, [nil, nil])
+    },
+    test("a list in a pen whose shape reaches where the list would start goes on after it, with nothing said; a shape with a placement of its own that is pushed is still said") {
+        let editor = try penEditor()
+        _ = pen("Pen", CGRect(x: 0, y: 0, width: 600, height: 900), in: editor)
+        _ = try drawn(#"tile "Held" in "Pen" size: 300x100"#, on: editor)
+        let list = try drawn(#"tile "P" in "Pen" size: 300x100"# + "\n" + #"tile "Q" in "Pen" size: 300x100"# + "\n" + #"tile "R" in "Pen" size: 300x100"#, on: editor)
+        let boxes = try ["P", "Q", "R"].map { try require(shape($0, in: editor)?.box) }
+        expect(boxes[0].minY >= 140 && boxes[1].minY >= boxes[0].maxY && boxes[2].minY >= boxes[1].maxY, "down from Held: \(boxes)")
+        expectEqual(messages(list), [])
+        expectEqual(rows(list).map { $0["pushedPast"] }, [nil, nil, nil])
+        // `inside` written by hand is a placement the script wrote: it is pushed and said.
+        let written = try drawn(#"tile "S" inside "Pen" top-left"#, on: editor)
+        expect(messages(written).contains { $0.contains(#""S" was pushed"#) }, "\(messages(written))")
     },
     test("in may name a pen that has no title by its id: the shape goes within it as for a title, a shape with none restated in it moves in, and a shape that holds nothing is cannot_contain") {
         let editor = try penEditor()
@@ -131,8 +146,8 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         expectEqual(editor.holder(of: below.id), board.pen)
         let big = try refused(#"tile "Big" in "Pen" size: 400x80"#, on: editor)
         expectEqual(big.reason, "no_room")
-        expectEqual(big.message, #""Big" is in "Pen", and there's no room left in "Pen""#)
-        expectEqual(big.hint, #"make "Pen" bigger, or this smaller"#)
+        expectEqual(big.message, #""Big" and what "Pen" holds need it to be 480 wide, and it's 400"#)
+        expectEqual(big.hint, #"pen "Pen" size: 480x444"#)
         expectEqual(try refused(#"tile "Far" in "Pen" right of "M""#, on: editor).reason, "no_room")
         expectEqual(editor.document.shapes.count, 3, "nothing drawn")
     },
@@ -199,13 +214,30 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         expectEqual(y.maxY, 460, "slid up to the inset")
         expectEqual(messages(result), [#""Y" was slid up to stay inside "Pen""#])
     },
+    test("a pen that's too small says the size that holds the whole list the script puts in it, and that size is exact") {
+        let editor = try penEditor()
+        _ = pen("Pen", CGRect(x: 0, y: 0, width: 460, height: 400), in: editor)
+        let list = [#"tile "a" in "Pen""#, #"tile "b" in "Pen""#, #"tile "c" in "Pen""#].joined(separator: "\n")
+        let short = try refused(list, on: editor)
+        expectEqual(short.reason, "no_room")
+        // Three tiles of 80, two steps of 64 between, the inset at both ends.
+        expectEqual(short.message, #"the 3 shapes in "Pen" need it to be 448 tall, and it's 400"#)
+        expectEqual(short.hint, #"pen "Pen" size: 460x448"#)
+        expectEqual(editor.document.shapes.count, 1, "nothing drawn")
+        // The hint's size draws it, and one point less doesn't.
+        expectEqual(try refused(#"pen "Pen" size: 460x447"# + "\n" + list, on: editor).reason, "no_room")
+        let fits = try drawn(short.hint.map { $0 + "\n" + list } ?? "", on: editor)
+        expectEqual(rows(fits).map { $0["did"] }, ["resized", "created", "created", "created"])
+        expectEqual(["a", "b", "c"].map { editor.holder(of: shape($0, in: editor)!.id) }.count, 3)
+    },
     test("in a pen, a shape too tall for it on the free axis is still no_room, and one that just fits slides to the inset") {
         let editor = try penEditor()
         _ = pen("Pen", CGRect(x: 0, y: 0, width: 800, height: 400), in: editor)
         _ = try drawn(#"tile "A" in "Pen""#, on: editor)
         let tall = try refused(#"tile "T" in "Pen" right of "A" size: 120x340"#, on: editor)
         expectEqual(tall.reason, "no_room")
-        expectEqual(tall.message, #""T" is in "Pen", and there's no room left in "Pen""#)
+        expectEqual(tall.message, #""T" needs "Pen" to be 420 tall, and it's 400"#)
+        expectEqual(tall.hint, #"pen "Pen" size: 800x420"#)
         expectEqual(editor.document.shapes.count, 2, "nothing drawn")
         // Fits exactly (400 - 80 = 320): slides to the inset.
         let fits = try drawn(#"tile "F" in "Pen" right of "A" size: 120x320"#, on: editor)
@@ -353,12 +385,51 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         editor.redo()
         expectEqual(["A", "N"].map { editor.holder(of: shape($0, in: editor)!.id) }, [board.pen, board.pen])
     },
-    test("in a pen this script draws is unsupported; in the shape itself, or one it holds, is circular") {
+    test("in a pen the same script draws goes in it, whichever line draws the pen, and is one step; in a tile or a pocket it draws is refused as on the board") {
         let editor = try penEditor()
         _ = PenBoard(editor)
-        let drawnHere = try refused(#"pen "New" right of "Pen""# + "\n" + #"tile "T" in "New""#, on: editor)
-        expectEqual(drawnHere.reason, "unsupported")
-        expectEqual(drawnHere.data?["line"], 2)
+        let before = editor.document
+        let script = #"pen "New" right of "Pen" size: 400x300"# + "\n" + #"tile "T" in "New""#
+        let dry = try drawn(script, on: editor, ["--dry-run"])
+        expectEqual(editor.document, before)
+        let result = try drawn(script, on: editor)
+        expectEqual(rows(result).map { $0["did"] }, ["created", "created"])
+        expectEqual(rows(result).map { $0["at"] }, rows(dry).map { $0["at"] }, "a dry run says what a run does")
+        let new = try require(shape("New", in: editor)), t = try require(shape("T", in: editor))
+        expectEqual(editor.holder(of: t.id), new.id)
+        expectEqual(try require(t.box).origin, CGPoint(x: (new.box?.minX ?? 0) + 40, y: (new.box?.minY ?? 0) + 40), "against its top-left, 40 in")
+        expectEqual(messages(result), [])
+        expectEqual(editor.undoHistory.undoName, "Draw")
+        editor.undo()
+        expectEqual(editor.document, before, "one step")
+        // The pen on a later line.
+        let reversed = try drawn(#"tile "U" in "Later""# + "\n" + #"pen "Later" right of "Pen" size: 400x300"#, on: editor)
+        expectEqual(editor.holder(of: try require(shape("U", in: editor)).id), try require(shape("Later", in: editor)).id)
+        expectEqual(rows(reversed).map { $0["did"] }, ["created", "created"])
+        // What holds nothing, or a board, is as it is for one on the board.
+        expectEqual(try refused(#"tile "Solid" right of "Pen""# + "\n" + #"tile "X" in "Solid""#, on: editor).reason, "unsupported")
+        let pocket = try refused(#"pocket "Hole" right of "Pen""# + "\n" + #"tile "X" in "Hole""#, on: editor)
+        expectEqual(pocket.reason, "unsupported")
+        expectEqual(pocket.message, #""Hole" is drawn by this script, and a shape goes in one already on the board"#)
+        expectEqual(pocket.data?["line"], 2)
+    },
+    test("two pens a script draws each hold a shape of one title, and a pen in a pen of the script, or in itself, is circular") {
+        let editor = try penEditor()
+        let result = try drawn(#"pen "P1" size: 400x300"# + "\n" + #"pen "P2" right of "P1" size: 400x300"# + "\n" + #"tile "T" in "P1""# + "\n" + #"tile "T" in "P2""#, on: editor)
+        expectEqual(rows(result).map { $0["did"] }, ["created", "created", "created", "created"], "two shapes called T, not one written twice")
+        let tiles = editor.document.shapes.filter { $0.typed(as: Tile.self)?.props.label == "T" }
+        expectEqual(Set(tiles.map { editor.holder(of: $0.id) }), Set([shape("P1", in: editor)?.id, shape("P2", in: editor)?.id]))
+        let twice = try refused(#"pen "P3" size: 400x300"# + "\n" + #"tile "U" in "P3""# + "\n" + #"tile "U" in "P3""#, on: editor)
+        expectEqual(twice.reason, "duplicate")
+        let itself = try refused(#"pen "Q" in "Q""#, on: editor)
+        expectEqual(itself.reason, "circular")
+        expectEqual(itself.message, #""Q" is in itself"#)
+        let around = try refused(#"pen "A" in "B""# + "\n" + #"pen "B" in "A""#, on: editor)
+        expectEqual(around.reason, "circular")
+    },
+    test("in the shape itself, or one it holds, is circular") {
+        let editor = try penEditor()
+        _ = PenBoard(editor)
         let itself = try refused(#"pen "Pen" in "Pen""#, on: editor)
         expectEqual(itself.reason, "circular")
         expectEqual(itself.message, #""Pen" is in itself"#)
@@ -429,7 +500,7 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         // A to (360, 0), and M with it to (460, 60), under where N would land, 40 in from A's top-left.
         let result = try drawn(#"pen "A" right of "Anchor" left (gap: 960) below "Anchor" top (gap: none)"# + "\n" + #"tile "N" in "A""#, on: editor)
         expectEqual(rows(result).map { $0["at"] }, [at(360, 0, 440, 260), at(620, 40, 120, 80)])
-        expectEqual(rows(result).last?["pushedPast"], ["M"])
+        expectEqual(rows(result).last?["pushedPast"], nil, "where the next free place is, kept clear of M: no push to say")
         expectEqual(editor.document[m]?.box, CGRect(x: 460, y: 60, width: 120, height: 80))
         expectEqual(editor.holder(of: try require(shape("N", in: editor)).id), a)
     },

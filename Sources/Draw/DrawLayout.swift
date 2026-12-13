@@ -173,15 +173,16 @@ extension Drawing {
             // What holds it (`in "F"`) keeps it within.
             if let holder = item.holder {
                 let ref: LayoutProblem.Ref
-                if let other = items.firstIndex(where: { $0.existing?.id == holder.id }), let theirs = items[other].free {
+                if let other = items.firstIndex(where: { $0.record.id == holder.id }), let theirs = items[other].free {
                     ref = .free(theirs)
-                } else if let other = items.firstIndex(where: { $0.existing?.id == holder.id }), let placed = items[other].placed {
+                } else if let other = items.firstIndex(where: { $0.record.id == holder.id }), let placed = items[other].placed {
                     ref = fixedShape(holder, rect: placed, gap: items[other].shape.gap)
                 } else {
                     guard let bounds = context.geometry(of: holder.id)?.bounds, !bounds.isNull, bounds.isFinite else { throw broken(item, "what holds it has no bounds") }
                     ref = fixedShape(holder, rect: bounds, gap: nil)
                 }
-                free[box].holder = LayoutProblem.Holder(ref, written: "in \(named(holder))")
+                free[box].holder = LayoutProblem.Holder(ref, written: "in \(named(holder))",
+                                                        restating: "\(holder.kind.rawValue) \(named(holder)) \(LanguageKey.size.rawValue):")
             }
         }
 
@@ -255,7 +256,7 @@ extension Drawing {
         var itemOf: [Int: Int] = [:]
         for index in items.indices { if let box = items[index].free { itemOf[box] = index } }
         for push in solution.pushes {
-            guard let index = itemOf[push.box] else { continue }
+            guard let index = itemOf[push.box], !items[index].landsWhereFree else { continue }
             let past = pushed(push.past)
             if let along = push.along {
                 guard let leader = itemOf[along] else { continue }
@@ -336,8 +337,9 @@ extension Drawing {
             items[index].record = record
             // Resized where it stays, over what's around it: not one a container the script moves
             // takes along, which doesn't stay where it is.
+            // One that makes room as it grows isn't over what's below it: that moves.
             if let existing = item.existing, !item.moves, let placed = item.placed, placed.size != context.frame(of: existing.id)?.size, !item.shape.overlapAllowed,
-               !(document.index(of: existing.id).map(carried.contains) ?? false) {
+               !roomMakingKinds.contains(existing.kind), !(document.index(of: existing.id).map(carried.contains) ?? false) {
                 // Over a container's edge, it's put down again, wholly in or out (`Transaction.settle`),
                 // and so is what a container resized holds, or reaches beside it: said then.
                 let level = registry.container(of: existing, in: document)

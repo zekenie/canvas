@@ -1,6 +1,7 @@
 import Adornments
 import AppKit
 import Canvas
+import Draw
 import Geometry
 import LineRows
 import Palette
@@ -11,11 +12,16 @@ import Types
 /// nothing, a lock and how a client signs in at the right, a hairline under it), then a row a line, 24 apart: a path-prefix
 /// header (a chevron, the prefix, its endpoints' count at the right) or an endpoint (its method's chip, its path in code with its
 /// parameters in the chip's color, and at the right its body's pill, an arrow, its first response's status and its type's pill,
-/// the path cut short first), an endpoint under a header indented. Its width is its own, its height its rows' (`LaidOutBox`).
+/// the pills giving way before the path's least room), an endpoint under a header indented. Its width is its own, its height its rows' (`LaidOutBox`).
 /// Its rows are its parts, an endpoint's named by its method and full path. Edited, its title is typed in its pill, its server
 /// and its rows a line each (LineRows).
 @MainActor
 struct APIDefinition {}
+
+/// Drawn by `canvas draw`, it's as wide as its rows read whole at rest, as a commit of its lines makes it.
+extension APIDefinition: DrawnWhole {
+    func wholeWidth(of shape: ShapeRecord<API>, in context: ShapeContext) -> CGFloat? { APIDrawing.wholeWidth(of: shape.props.endpoints) }
+}
 
 extension APIDefinition: ShapeDefinition {
     func render(_ shape: ShapeRecord<API>, in context: RenderContext) {
@@ -231,7 +237,7 @@ extension APIDefinition: Editable {
 
 /// What an API's lines draw at rest, world units: the server, a header, an endpoint.
 @MainActor
-enum APIDrawing {
+public enum APIDrawing {
     /// The server: its host in grey code (faint "server", slanted, while there's none), and at the right a lock and how a client
     /// signs in.
     static func drawServer(_ server: APIServer, in rect: CGRect, _ cg: CGContext) {
@@ -314,8 +320,18 @@ enum APIDrawing {
         return min(widest.rounded(.up), APIStyle.mostWholeWidth)
     }
 
+    /// Which of an endpoint's right-hand pieces its row shows, for the widths each group takes there (each piece and the gap after it)
+    /// and the `room` between its chip and its row's end: the path keeps at least `APIStyle.pathLeast` of it (its own width, if
+    /// less), so the response (its arrow, status and type, together) is kept before the body, and neither if the path needs it.
+    public static func shown(path: CGFloat, response: CGFloat, body: CGFloat, room: CGFloat) -> (response: Bool, body: Bool) {
+        let least = min(path, APIStyle.pathLeast)
+        func fits(_ pills: CGFloat) -> Bool { room - pills + APIStyle.pillGap - APIStyle.gap >= least }
+        let showsResponse = response > 0 && fits(response)
+        return (showsResponse, body > 0 && fits(body + (showsResponse ? response : 0)))
+    }
+
     /// An endpoint: its chip, its path (its parameters in the chip's color, its unread words after it), and at the right its body,
-    /// an arrow, its first response's status and type; the path cut short first.
+    /// an arrow, its first response's status and type; the pills give way before the path's least room (`shown`), the body first.
     static func drawEndpoint(_ endpoint: Endpoint, member: Bool, types: TypeIndex?, in rect: CGRect, _ cg: CGContext) {
         let start = rect.minX + APIStyle.inset + (member ? APIStyle.memberIndent : 0), end = rect.maxX - KitStyle.trailingInset
         let middle = rect.midY
@@ -325,32 +341,35 @@ enum APIDrawing {
             x = chip.maxX + APIStyle.gap
         }
         // The right side, laid from the right: the response's pill, its status, the arrow, the body's pill.
-        var right = end
-        var drawn: [@MainActor () -> Void] = []
-        func place(width: CGFloat, _ draw: @escaping @MainActor (CGFloat) -> Void) {
-            guard right - width >= x else { return }
-            right -= width
-            let at = right
-            drawn.append { draw(at) }
-            right -= APIStyle.pillGap
-        }
-        if let response = endpoint.responses.first {
-            if let type = response.type, !type.words.isEmpty {
+        var response: [(width: CGFloat, draw: @MainActor (CGFloat) -> Void)] = [], body: (width: CGFloat, draw: @MainActor (CGFloat) -> Void)?
+        if let first = endpoint.responses.first {
+            if let type = first.type, !type.words.isEmpty {
                 let label = APITypes.pill(type, types: types)
                 let size = label.contentSize
-                place(width: size.width) { at in label.draw(at: CGPoint(x: at, y: middle - size.height / 2), in: cg) }
+                response.append((size.width, { at in label.draw(at: CGPoint(x: at, y: middle - size.height / 2), in: cg) }))
             }
-            if showsStatus(of: response) {
-                let status = RowText.line(response.status, .faintCode)
-                place(width: status.width) { at in RowText.draw(status, at: at, middle: middle, in: cg) }
+            if showsStatus(of: first) {
+                let status = RowText.line(first.status, .faintCode)
+                response.append((status.width, { at in RowText.draw(status, at: at, middle: middle, in: cg) }))
             }
             let arrow = RowText.line(EndpointGrammar.arrow, .faintCode)
-            place(width: arrow.width) { at in RowText.draw(arrow, at: at, middle: middle, in: cg) }
+            response.append((arrow.width, { at in RowText.draw(arrow, at: at, middle: middle, in: cg) }))
         }
-        if let body = endpoint.body, !body.words.isEmpty {
-            let label = APITypes.pill(body, types: types)
+        if let pill = endpoint.body, !pill.words.isEmpty {
+            let label = APITypes.pill(pill, types: types)
             let size = label.contentSize
-            place(width: size.width) { at in label.draw(at: CGPoint(x: at, y: middle - size.height / 2), in: cg) }
+            body = (size.width, { at in label.draw(at: CGPoint(x: at, y: middle - size.height / 2), in: cg) })
+        }
+        let pathWidth = RowText.line(endpoint.unread.isEmpty ? endpoint.path : endpoint.path + " " + endpoint.unread, .code).width
+        let kept = shown(path: pathWidth, response: response.reduce(0) { $0 + $1.width + APIStyle.pillGap },
+                          body: body.map { $0.width + APIStyle.pillGap } ?? 0, room: end - x)
+        var right = end
+        var drawn: [@MainActor () -> Void] = []
+        for piece in (kept.response ? response : []) + (kept.body ? body.map { [$0] } ?? [] : []) {
+            right -= piece.width
+            let at = right
+            drawn.append { piece.draw(at) }
+            right -= APIStyle.pillGap
         }
         fading(endpoint.deprecated, in: cg, over: rect) {
             for draw in drawn { draw() }

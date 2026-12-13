@@ -9,6 +9,7 @@ import Engineering
 import Geometry
 import LanguageModels
 import Selection
+import StickyNotes
 import ShippedTesting
 import TestKit
 import Titles
@@ -203,6 +204,57 @@ private let shop = """
         expectEqual(moved.first?["down"]?.numberValue.map { CGFloat($0) }, now.minY - was)
         expectEqual(moved.first?["at"]?.arrayValue?.first?.arrayValue?.compactMap(\.numberValue), [Double(now.minX), Double(now.minY)])
         expect(now.minY > was)
+    },
+    test("draw's text: grows a note and pushes what's below it, as columns do (moved, a dry run says it too); the same words typed by a person push nothing") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess("""
+            sticky-note "Agreed" size: 300x text: "Short."
+            enum-type "status" below "Agreed" (gap: 70) values: "a\\nb"
+            sticky-note "Plain" right of "Agreed" size: 300x text: "Short."
+            """, on: editor)
+        let status = try require(editor.document.shapes.first { $0[TitleProperty.self] == "status" }?.id)
+        let agreed = try require(editor.document.shapes.first { $0[TitleProperty.self] == "Agreed" }?.id)
+        let long = "job_assignments: own id, driver, start and end times, status, who changed it and when.\\n\\nNo more crews: workers go on each day's assignment, one marked lead. Old crew records are kept as history and are read only.\\n\\ndamages is now incidents.\\n\\nThe database refuses overlaps for the truck and every worker."
+        let script = #"sticky-note "Agreed" text: "\#(long)""#
+        let was = try frame(editor, status), height = try frame(editor, agreed).height
+        let dry = try drawnInProcess(script, on: editor, dryRun: true)
+        expectEqual(try frame(editor, status), was, "a dry run moves nothing")
+        let run = try drawnInProcess(script, on: editor)
+        let grew = try frame(editor, agreed).height - height
+        expect(grew > 0, "the note grew")
+        expectEqual(try frame(editor, status).minY - was.minY, grew, "pushed by the growth, the gap it had kept")
+        for answer in [dry, run] {
+            let moved = try require(answer["moved"]?.arrayValue)
+            expectEqual(moved.map { $0["title"]?.stringValue }, ["status"])
+            expectEqual(moved.first?["down"]?.numberValue.map { CGFloat($0) }, grew)
+            expectEqual(answer["warnings"]?.arrayValue?.count ?? 0, 0, String(describing: answer["warnings"]))
+        }
+        // A person's typing fits the note to its words in a step of their own, which pushes nothing: it grows over what's below, as ever.
+        let below = try frame(editor, status)
+        editor.undo()
+        editor.transact("Type") { $0.update(agreed) { $0.box?.size.height += grew } }
+        expectEqual(try frame(editor, status), was, "and pushes nothing")
+        expect(below != was)
+    },
+    test("draw's text: two notes stacked in a frame, the upper grown, push the lower down once, and the frame grows to hold it") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess("""
+            frame "Ours" size: 400x520
+            sticky-note "Top" in "Ours" size: 300x120 text: "Short."
+            sticky-note "Bottom" in "Ours" size: 300x120 text: "Short."
+            """, on: editor)
+        let ids = try ["Ours", "Top", "Bottom"].map { title in try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.id) }
+        let (ours, top, bottom) = (ids[0], ids[1], ids[2])
+        let was = (try frame(editor, top), try frame(editor, bottom), try frame(editor, ours))
+        let words = Array(repeating: "A line of words that takes room.", count: 12).joined(separator: "\\n\\n")
+        _ = try drawnInProcess(#"sticky-note "Top" text: "\#(words)""#, on: editor)
+        let grew = try frame(editor, top).height - was.0.height
+        expect(grew > 0, "the upper note grew")
+        expectEqual(try frame(editor, bottom).minY - was.1.minY, grew, "pushed by the growth, once")
+        expect(try frame(editor, ours).height > was.2.height && frame(editor, ours).contains(try frame(editor, bottom)), "the frame grew to hold it")
+        expectEqual(editor.holder(of: bottom), ours)
     },
     test("draw's columns: on a table at the bottom of a database grows the database, nothing nudged up over the table above; on a table above a database it pushes the database and what it holds") {
         let w = try EmptyBoardWindow()
