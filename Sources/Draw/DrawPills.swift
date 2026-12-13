@@ -36,17 +36,18 @@ extension Drawing {
         // The shapes of the board that are not where they were, or not at all: where they go is the run's to say.
         var gone = deleted
         for item in items { if let existing = item.existing, item.placed != target.shapes.frame(of: existing.id) { gone.insert(existing.id) } }
+        let straight = straightLines()
         for near in order {
             guard let indices = beside[near], let start = pillStart(near) else { continue }
-            let sided = indices.filter { items[$0].joined?.side != nil }
-            for index in sided { landAlone(index, start, excluding: gone) }
-            let keys = indices.filter { items[$0].joined?.level == true && items[$0].joined?.row != nil && !sided.contains($0) }
+            let sided = indices.filter { [.above, .below].contains(items[$0].joined?.side) }
+            for index in sided { landAlone(index, start, straight: straight, excluding: gone) }
+            let keys = indices.filter { items[$0].joined?.level == true && items[$0].joined?.row != nil && items[$0].joined?.side == nil }
             let others = indices.filter { !keys.contains($0) && !sided.contains($0) }
-            for index in keys { landAlone(index, start, excluding: gone) }
+            for index in keys { landAlone(index, start, straight: straight, excluding: gone) }
             guard !others.isEmpty else { continue }
             if others.allSatisfy({ items[$0].placed != nil }), stands(others, start) { continue }
             let standing = standingPills(beside: near, start, excluding: gone)
-            landColumns(others, start, standing: standing, excluding: gone)
+            landColumns(others, start, standing: standing, straight: straight, excluding: gone)
             sayOutside(others, start, standing: standing, excluding: gone)
         }
     }
@@ -118,7 +119,7 @@ extension Drawing {
     }
 
     /// One pill by itself: where its line from its row is clean; nowhere so, beside the shape, past what is in its way.
-    private mutating func landAlone(_ index: Int, _ start: PillStart, excluding gone: Set<ShapeID>) {
+    private mutating func landAlone(_ index: Int, _ start: PillStart, straight: [StraightLine], excluding gone: Set<ShapeID>) {
         let size = items[index].room
         guard let (surroundings, avoiding) = around(size, start, but: [index], excluding: gone), let joined = items[index].joined else { return }
         if joined.side == nil, let row = joined.row.flatMap({ start.rows.frame($0)?.rect }) {
@@ -130,9 +131,11 @@ extension Drawing {
             // Its line leaves the row's side level before it turns, so one down past the edge of another pill of the shape runs over that.
             let beside = joined.level ? [] : items.filter { $0.joined?.near == start.id && $0.record.id != items[index].record.id }.compactMap(\.placed)
                 .map { $0.insetBy(dx: -LayoutProblem.horizontalClearance, dy: 0) }
-            // In the view where a spot there is clean, and never worse for where the window is scrolled.
-            for inView in [true, false] {
-                guard let found = surroundings.landing(of: size, joinedFrom: row, of: start.id, bounds: start.bounds, avoiding: avoiding, level: joined.level,
+            // In the view where a spot there is clean, and never worse for where the window is scrolled; one nobody asked for, under no
+            // line where there is such a spot.
+            let around = joined.isAsked ? nil : linesAround(start, straight: straight, excluding: gone)
+            for (lines, inView) in (around.map { [$0.lines + $0.others, []] } ?? [[]]).flatMap({ [($0, true), ($0, false)] }) {
+                guard let found = surroundings.landing(of: size, joinedFrom: row, of: start.id, bounds: start.bounds, avoiding: avoiding, under: lines, level: joined.level,
                                                        labels: beside, inView: inView, sides: sides, reach: reach),
                       start.frame.map({ $0.mayEnter || !$0.rect.intersects(found.rect) }) ?? true else { continue }
                 return landed(index, found.rect, above: found.above)
@@ -168,8 +171,9 @@ extension Drawing {
         return target.shapes.layingOut(with: records).over(CanvasDocument(shapes: records)).geometry(of: arrow.id)?.label?.size
     }
 
-    /// The side of `start` the shape a pill stands for is on; nil where it is on another board, or above or below.
+    /// The side of `start` its edge names, or the shape a pill stands for is on; nil where it is on another board, or above or below.
     private func facing(_ index: Int, _ start: PillStart) -> Direction? {
+        if let side = items[index].joined?.side { return side }
         guard let far = items[index].joined?.far, let rect = items.first(where: { $0.record.id == far })?.placed ?? target.shapes.geometry(of: far)?.bounds else { return nil }
         return rect.minX >= start.bounds.maxX ? .right : rect.maxX <= start.bounds.minX ? .left : nil
     }
@@ -201,8 +205,8 @@ extension Drawing {
 
     /// The lines of the arrows the run leaves near `start`, and of those it draws straight from it, with their labels: what the pills'
     /// own keep clear of where there is a choice.
-    private func linesAround(_ start: PillStart, excluding gone: Set<ShapeID>) -> (lines: [[CGPoint]], others: [[CGPoint]], labels: [CGRect]) {
-        var lines: [[CGPoint]] = [], others: [[CGPoint]] = [], labels: [CGRect] = []
+    private func linesAround(_ start: PillStart, straight: [StraightLine], excluding gone: Set<ShapeID>) -> (lines: [[CGPoint]], others: [[CGPoint]], labels: [CGRect]) {
+        var lines: [[CGPoint]] = [], labels: [CGRect] = []
         let reach = PlacingStyle.pillReach * CGFloat(PlacingStyle.pillSteps + 2)
         let region = start.bounds.insetBy(dx: -reach, dy: -reach)
         for connection in connectionsNow() where !deleted.contains(connection.record.id) && !gone.contains(connection.from) && !gone.contains(connection.to) {
@@ -220,14 +224,28 @@ extension Drawing {
         }
         // A stand-in the run put there itself is under none of the run's other straight lines, though its own line may cross them.
         guard items.contains(where: { $0.joined?.near == start.id && $0.joined?.isAsked == false }) else { return (lines, [], labels) }
-        for edge in edges where edge.standIn == nil && edge.from != edge.to && ![edge.from, edge.to].contains(start.id) {
-            guard let from = box(of: edge.from), let to = box(of: edge.to), from.union(to).intersects(region), let a = pillStart(edge.from), let b = pillStart(edge.to) else { continue }
-            let goesRight = to.midX >= from.midX
+        return (lines, straight.filter { $0.from != start.id && $0.to != start.id && $0.box.intersects(region) }.map(\.points), labels)
+    }
+
+    /// The line of an edge the run draws straight, and the box round its ends.
+    private struct StraightLine {
+        let from: ShapeID
+        let to: ShapeID
+        let box: CGRect
+        let points: [CGPoint]
+    }
+
+    /// The lines of the edges the run draws straight, for stand-ins it puts there itself: none where it puts none.
+    private func straightLines() -> [StraightLine] {
+        guard items.contains(where: { $0.joined?.isAsked == false }) else { return [] }
+        return edges.compactMap { edge in
+            guard edge.standIn == nil, edge.from != edge.to, let a = pillStart(edge.from), let b = pillStart(edge.to) else { return nil }
+            let from = a.bounds, to = b.bounds, goesRight = to.midX >= from.midX
             func middle(_ end: PillStart, _ part: PartID?) -> CGFloat { (part.flatMap { end.rows.frame($0)?.rect } ?? end.bounds).midY }
-            others.append(Surroundings.level(from: CGPoint(x: goesRight ? from.maxX : from.minX, y: middle(a, edge.fromPart)),
-                                            to: CGPoint(x: goesRight ? max(to.minX, from.maxX) : min(to.maxX, from.minX), y: middle(b, edge.toPart))))
+            return StraightLine(from: edge.from, to: edge.to, box: from.union(to),
+                                points: Surroundings.level(from: CGPoint(x: goesRight ? from.maxX : from.minX, y: middle(a, edge.fromPart)),
+                                                           to: CGPoint(x: goesRight ? max(to.minX, from.maxX) : min(to.maxX, from.minX), y: middle(b, edge.toPart))))
         }
-        return (lines, others, labels)
     }
 
     /// Whether the pills the layout listed beside a shape joined as a whole stand where their arrows read clean: each arrow's label is
@@ -257,7 +275,8 @@ extension Drawing {
 
     /// A column on each side the pills' shapes are on; those whose shapes are on neither go with the column there, else the larger,
     /// but one that several rows' arrows run into goes where they cross the fewest others.
-    private mutating func landColumns(_ indices: [Int], _ start: PillStart, standing: [(rect: CGRect, pill: ColumnPill)], excluding gone: Set<ShapeID>) {
+    private mutating func landColumns(_ indices: [Int], _ start: PillStart, standing: [(rect: CGRect, pill: ColumnPill)], straight: [StraightLine],
+                                      excluding gone: Set<ShapeID>) {
         var left = indices.filter { facing($0, start) == .left }, right = indices.filter { facing($0, start) == .right }
         let neither = indices.filter { facing($0, start) == nil }
         if !neither.isEmpty {
@@ -279,12 +298,15 @@ extension Drawing {
             }
             (left, right) = (left.sorted(), right.sorted())
         }
-        let around = linesAround(start, excluding: gone)
+        let around = linesAround(start, straight: straight, excluding: gone)
+        // One column a side, where both end on one.
+        var standing = standing
         for (column, side) in [(right, Direction.right), (left, .left)] where !column.isEmpty {
             let pills = column.map { pill($0, start) }
             guard let (surroundings, avoiding) = self.around(pills[0].size, start, but: indices.filter { !items[$0].landsWhereFree }, excluding: gone) else { continue }
+            let isNamed = column.contains { items[$0].joined?.side != nil }
             func landing(shifted: CGFloat = 0) -> ColumnLanding? {
-                surroundings.landing(ofColumn: pills, beside: start.id, bounds: start.bounds, sides: sides(facing: side), frame: start.frame?.rect,
+                surroundings.landing(ofColumn: pills, beside: start.id, bounds: start.bounds, sides: isNamed ? [side] : sides(facing: side), frame: start.frame?.rect,
                                      mayEnter: start.frame?.mayEnter ?? true, standing: standing, avoiding: avoiding, lines: around.lines, under: around.others,
                                      labels: around.labels, shifted: shifted)
             }
@@ -297,11 +319,12 @@ extension Drawing {
                 }
             }
             if let found = best {
-                // One with no room beside the shape in its frame may have it below.
-                if !found.isInside, column.count == 1, landInFrame(column[0], start, excluding: gone) { continue }
+                // One with no room beside the shape in its frame may have it below, where its edge names no side.
+                if !found.isInside, !isNamed, column.count == 1, landInFrame(column[0], start, excluding: gone) { continue }
                 for (place, index) in column.enumerated() { landed(index, found.rects[place], above: found.above[place]) }
+                standing += zip(found.rects, pills).map { (rect: $0, pill: $1) }
             } else {
-                for index in column { landAlone(index, start, excluding: gone) }
+                for index in column { landAlone(index, start, straight: straight, excluding: gone) }
             }
         }
     }

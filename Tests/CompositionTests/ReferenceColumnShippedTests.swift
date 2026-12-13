@@ -345,6 +345,61 @@ private let peopleEdges = #"""
             expectEqual(rows?.first?["toRow"], "id", written)
         }
     },
+    test("references to far tables on both sides of an API, one side taken by its lines, are one column on the other") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(##"""
+            api "API" endpoints: "GET /a\nPOST /b\nPATCH /c\nDELETE /d\nGET /e"
+            table "near" right of "API" (gap: 300) columns: "id uuid pk\nname text"
+            table "near2" below "near" columns: "id uuid pk\nname text"
+            table "east" right of "near" (gap: 1200) columns: "id uuid pk"
+            table "west" left of "API" (gap: 1400) columns: "id uuid pk"
+            edge "API"."GET /a" -> "near" channel: reads
+            edge "API"."POST /b" -> "east" channel: writes
+            edge "API"."DELETE /d" -> "near2" channel: writes
+            edge "API"."DELETE /d" -> "west" channel: writes
+            """##, on: editor)
+        let rects = pills(editor).map(\.rect), api = try require(editor.document.shapes.first { $0.kind == "api" }?.id)
+        expectEqual(rects.count, 2)
+        expect(rects.allSatisfy { $0.maxX < editor.shapeContext.geometry(of: api)?.bounds.minX ?? 0 }, "left of the API: \(rects)")
+        expectEqual(Set(rects.map(\.maxX)).count, 1, "\(rects)")
+    },
+    test("a far key's reference is on the side the far table is on, but where it would be under the table's other keys, on the other") {
+        for (others, isLeft) in [("", true), (#"""
+
+            edge "c".b_id -> "b".id
+            edge "c".b2_id -> "b".id
+            """#, false)] {
+            let editor = emptyEditor()
+            let result = try drawnInProcess(##"""
+                table "hub" columns: "id uuid pk"
+                table "b" right of "hub" (gap: 1300) columns: "id uuid pk\nname text"
+                table "c" right of "b" (gap: 300) columns: "id uuid pk\nb_id uuid\nhub_id uuid\nb2_id uuid"
+                edge "c".hub_id -> "hub".id
+                """## + others, on: editor)
+            expectEqual(warnings(result), [], others)
+            let pill = try require(pills(editor).first?.rect), c = try require(editor.document.shapes.last { $0.kind == "table" }?.id)
+            let bounds = try require(editor.shapeContext.geometry(of: c)?.bounds)
+            expectEqual(pill.maxX < bounds.minX, isLeft, "\(pill) beside \(bounds)")
+        }
+    },
+    test("far edges that name the side they leave by stand in a column there, as with via:") {
+        for via in ["", " via: reference"] {
+            let editor = emptyEditor()
+            let result = try drawnInProcess(##"""
+                api "API" endpoints: "GET /a\nGET /b\nGET /c"
+                table "t1" left of "API" (gap: 1500) columns: "id uuid pk"
+                table "t2" below "t1" columns: "id uuid pk"
+                table "t3" below "t2" columns: "id uuid pk"
+                edge "API"."GET /a" -> "t1" channel: reads from: rightVIA
+                edge "API"."GET /b" -> "t2" channel: reads from: rightVIA
+                edge "API"."GET /c" -> "t3" channel: reads from: rightVIA
+                """##.replacingOccurrences(of: "VIA", with: via), on: editor)
+            expectEqual(warnings(result), [], via)
+            let rects = pills(editor).map(\.rect), api = try require(editor.document.shapes.first { $0.kind == "api" }?.id)
+            expectEqual(Set(rects.map(\.minX)).count, 1, "\(via) \(rects)")
+            expect(rects.count == 3 && rects[0].minX > editor.shapeContext.geometry(of: api)?.bounds.maxX ?? .infinity, "\(via) \(rects)")
+        }
+    },
     test("a frame with no room for a reference the run adds has it outside, unsaid") {
         let editor = emptyEditor()
         _ = try drawnInProcess(#"""

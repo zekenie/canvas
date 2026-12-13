@@ -497,15 +497,15 @@ public struct Surroundings {
     /// line leaves the side and turns after its mark.
     ///
     /// `labels`: the labels the arrows already at `near` carry (a channel's pill, `reads`): the line crosses none of them, so a
-    /// line never runs under another arrow's label and reads as labeled by it. `inView` false for a caller that puts shapes where
-    /// the board is not shown, or where its move leaves them (a move's pills): a spot need not be in the view. A box of
+    /// line never runs under another arrow's label and reads as labeled by it. `under`: lines the pill itself is
+    /// kept off. `inView` false for a caller that puts shapes where the board is not shown, or where its move leaves them (a move's pills): a spot need not be in the view. A box of
     /// `avoiding` that holds `near` (a frame that moves with it) is a region the pill may sit on, as a shape of the board is.
     ///
     /// `within`, the box it is kept in (the frame `near` is in); `sides`, the order right and left of it are tried in, by default
     /// right first, or left for a line between rows; `reach`, how far out it goes (farther for a wider label: `PlacingStyle.reach(forLabel:)`).
     public func landing(of size: CGSize, joinedFrom row: CGRect, of near: ShapeID, bounds nearBounds: CGRect? = nil,
-                        avoiding: [CGRect] = [], level: Bool = false, labels: [CGRect] = [], inView: Bool = true, within: CGRect? = nil,
-                        sides: [Direction]? = nil, reach: CGFloat = PlacingStyle.pillReach) -> Landing? {
+                        avoiding: [CGRect] = [], under: [[CGPoint]] = [], level: Bool = false, labels: [CGRect] = [], inView: Bool = true,
+                        within: CGRect? = nil, sides: [Direction]? = nil, reach: CGFloat = PlacingStyle.pillReach) -> Landing? {
         guard size.width.isFinite, size.height.isFinite, row.isFinite, !row.isNull,
               let bounds = nearBounds ?? reading.shapes.geometry(of: near)?.bounds, bounds.isFinite, !bounds.isNull else { return nil }
         let own = obstacle(near)
@@ -570,7 +570,8 @@ public struct Surroundings {
             let wanted = spot.rect.insetBy(dx: -LayoutProblem.horizontalClearance, dy: -LayoutProblem.verticalClearance)
             guard !grid.obstacles(in: wanted).contains(where: { ($0.rect.intersects(wanted) && inWay($0)) || straddles($0, spot.rect) }),
                   !planned.contains(where: { $0.intersects(wanted) }),
-                  !regions.contains(where: { $0.intersects(spot.rect) && !$0.contains(spot.rect) }) else { continue }
+                  !regions.contains(where: { $0.intersects(spot.rect) && !$0.contains(spot.rect) }),
+                  !under.contains(where: { Self.touches($0, spot.rect) }) else { continue }
             let line = CGRect(x: min(spot.from.x, spot.to.x), y: min(spot.from.y, spot.to.y),
                               width: abs(spot.to.x - spot.from.x), height: abs(spot.to.y - spot.from.y)).insetBy(dx: -1, dy: -1)
             guard !grid.obstacles(in: line).contains(where: { inWay($0) && Self.crosses(spot.from, spot.to, $0.rect) }),
