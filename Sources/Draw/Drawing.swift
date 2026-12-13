@@ -251,6 +251,9 @@ struct Drawing {
     /// with the statement that did last, as a message says it: each goes too, once no arrow is left
     /// on it.
     private var standInsEmptied: [ShapeID: (statement: Statement, written: String)] = [:]
+    /// The connections at a row a `delete "A".row` takes, which go as its shape is written without it (`removeParts`): counted as gone
+    /// where a stand-in's are, and not among `deleted`, which the run deletes itself.
+    private var rowArrows: Set<ShapeID> = []
 
     /// Titles of statements that couldn't be resolved: whatever names them is left unresolved,
     /// without a second error.
@@ -680,6 +683,19 @@ struct Drawing {
             rowDeleteLines[PartAddress(record.id, part: part)] = statement.line
             // One entry for each statement, so a row and its keys are said on the line that took them.
             rowDeletes.append((statement, record.id, [part]))
+            // The arrows at it go with it, where its kind takes them, and so does a stand-in that leaves with none.
+            guard registry.takingBoundKinds.contains(record.kind) else { break }
+            func isRow(_ end: ShapeID, _ held: PartID?) -> Bool {
+                held == part && (end == record.id || StandInRoute.read(end, in: target.document, standIns)?.shape == record.id)
+            }
+            for connection in connections where !target.isReadOnly(connection.record) {
+                guard let parts = edging?.parts(connection.record, registry),
+                      isRow(connection.from, parts.from) || isRow(connection.to, parts.to) else { continue }
+                rowArrows.insert(connection.record.id)
+                for end in [connection.from, connection.to] where standIn(at: end, in: target.document) != nil {
+                    standInsEmptied[end] = (statement, "\(Keyword.delete.rawValue) \(said)\(ShapeName.writtenRow(row))")
+                }
+            }
         case .shape(let name):
             // What the shape is called in a message, and what the statement is called in the one a stand-in's retiring says.
             let record: AnyShapeRecord, said: String, deleting: String
@@ -707,7 +723,7 @@ struct Drawing {
                 (record, said, deleting) = (found, path.written, "\(Keyword.delete.rawValue) \(path.written)")
             case .id(let text):
                 let id = try shapeID(text, statement), mark = name.written
-                let found = try fileShape(withID: id, written: mark, statement)
+                let found = try fileShape(withID: id, written: mark, statement, deleting: true)
                 guard found.board == target.board else { throw severalBoards(said: mark, on: found.board, statement, for: "\(Keyword.delete.rawValue) names") }
                 if deletedShapes.contains(id) { throw DrawError(statement, .duplicate, "\(mark) is deleted twice", hint: "delete it once") }
                 (record, said, deleting) = (found.record, self.said(found.record, written: mark), "\(Keyword.delete.rawValue) \(mark)")
@@ -878,13 +894,13 @@ struct Drawing {
         }
     }
 
-    /// A stand-in a delete took an arrow from (`delete edge`, or `delete "X"` taking X's) goes too, if
+    /// A stand-in a delete took an arrow from (`delete edge`, or `delete "X"` or `delete "X".row` taking X's) goes too, if
     /// that leaves no arrow on it (one bound at both ends, or at one): it stood for a shape for those
     /// arrows alone.
     private mutating func retireEmptiedStandIns() throws(DrawError) {
         guard !standInsEmptied.isEmpty else { return }
         // Those no arrow the run leaves holds, bound or loose.
-        let empty: Set<ShapeID> = standIns.map { Set(StandInRoute($0, registry: registry).emptied(by: deleted, in: target.document)) } ?? []
+        let empty: Set<ShapeID> = standIns.map { Set(StandInRoute($0, registry: registry).emptied(by: deleted.union(rowArrows), in: target.document)) } ?? []
         for (id, emptied) in standInsEmptied.sorted(by: { ($0.value.statement.line, $0.key.description) < ($1.value.statement.line, $1.key.description) }) {
             guard empty.contains(id), let standIn = target.document[id] else { continue }
             try writable(standIn, emptied.statement, "the \(standIn.kind) that \(emptied.written) leaves with no arrow", so: "it can't be deleted")

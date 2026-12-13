@@ -214,7 +214,7 @@ private let shop = #"""
         let before = editor.file
         _ = try drawnInProcess(#"delete "customers".id"#, on: editor)
         expectEqual(arrows(editor, on: billing).count, 0, "billing's key through the pill went with the column")
-        expectEqual(pills(editor, on: billing).count, 1, "the pill stays, as a pill a delete empties does")
+        expectEqual(pills(editor, on: billing).count, 0, "and the pill it was the last arrow at")
         expect(!keys(editor).contains { $0.hasSuffix("-> customers.id") })
         editor.undo()
         expectEqual(editor.file[billing], before[billing], "billing as it was")

@@ -528,6 +528,63 @@ private let stripeAPI = #"""
         expectEqual(rows.last?["shared"], true, "a run again says what the first did")
         expectEqual(rows.last?["sharedWith"], "C")
     },
+    test("a row deleted takes the reference its arrow was the last into, here and on another board, and says so; one another row's arrow runs into stays; undo brings all back") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            table "orders" columns: "id uuid pk"
+            api "C" right of "orders" (gap: 300) endpoints: "GET /old\nGET /keep\nGET /more"
+            edge "C"."GET /old" -> "orders" channel: reads via: reference
+            edge "C"."GET /keep" -> "orders" channel: reads via: reference
+            edge "C"."GET /more" -> "orders" channel: reads via: reference share: "C"
+            subboard "Data" below "C"
+            """#, on: editor)
+        _ = try drawnInProcess(#"""
+            table "lines" in "Data" columns: "id uuid pk\norder uuid"
+            edge "lines"."order" -> "orders"."id" channel: foreign-key
+            """#, on: editor)
+        @MainActor func gone(_ script: String) throws -> [String] {
+            ((try drawnInProcess(script, on: editor))["changes"]?.arrayValue ?? []).filter { $0["did"]?.stringValue == "deleted" }.compactMap { $0["kind"]?.stringValue }.sorted()
+        }
+        @MainActor func references() -> Int { ([editor.file.root] + editor.file.children.values).reduce(0) { $0 + $1.shapes.filter { $0.kind == Reference.kind }.count } }
+        expectEqual(references(), 3)
+        let shared = try require(editor.document.shapes.last { $0.kind == Reference.kind })
+        // Two arrows run into one of them: it stays until both rows are gone.
+        let rows = arrows(editor).filter { $0.props.end.binding?.shapeID == shared.id }.count == 2 ? ["GET /more", "GET /keep", "GET /old"] : ["GET /more", "GET /old", "GET /keep"]
+        expectEqual(try gone("delete \"C\".\"\(rows[0])\""), ["arrow"])
+        expectEqual(try gone("delete \"C\".\"\(rows[1])\""), ["arrow", "reference"])
+        expectEqual(try gone("delete \"C\".\"\(rows[2])\""), ["arrow", "reference"])
+        expectEqual(references(), 1)
+        let before = editor.file
+        expectEqual(try gone(#"delete "orders"."id""#), ["arrow", "reference"], "the key on Data's board, and its reference there")
+        expectEqual(references(), 0)
+        editor.undo()
+        expectEqual(editor.file, before)
+    },
+    test("a shape deleted leaves the references to it, on any board, and says how many, of what, and the query that finds them; each is deleted by its id") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            table "orders" columns: "id uuid pk"
+            api "C" right of "orders" (gap: 300) endpoints: "GET /old"
+            edge "C"."GET /old" -> "orders" channel: reads via: reference
+            subboard "Data" below "C"
+            """#, on: editor)
+        _ = try drawnInProcess(#"""
+            table "lines" in "Data" columns: "id uuid pk\norder uuid"
+            edge "lines"."order" -> "orders"."id" channel: foreign-key
+            """#, on: editor)
+        let id = try require(editor.document.shapes.first { $0.kind == Reference.kind }).id
+        let held = try refusedInProcess("delete #\(id)", on: editor)
+        expectEqual(held.reason, "invalid_value", "one that stands for a shape is named by that shape")
+        let said = ((try drawnInProcess(#"delete "orders""#, on: editor))["warnings"]?.arrayValue ?? []).compactMap { $0["message"]?.stringValue }
+        expectEqual(said.count, 1)
+        expect(said[0].hasPrefix(#"2 references to "orders" now stand for nothing and stay, with their arrows"#), said[0])
+        expect(said[0].contains("query 'reference:not(:edge-to(*, stands-for))' finds them, and delete #<id> takes one"), said[0])
+        _ = try drawnInProcess("delete #\(id)", on: editor)
+        expect(editor.document[id] == nil)
+        expectEqual(arrows(editor).count, 0, "its arrow with it")
+    },
     test("an endpoint that reads and writes one table has two arrows, each unchanged written again, one named by its channel to delete; through a reference, one reference serves both") {
         @MainActor func board() throws -> CanvasEditor {
             let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())

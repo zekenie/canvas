@@ -1,6 +1,7 @@
 import Canvas
 import DrawScript
 import Foundation
+import Topology
 
 // Ids as names. A title is how a script names a shape; a shape with none is named by its id, in the query language's
 // spelling (`#7C1E2A04-4B9E-4E0C-9D8C-5B0E7F3A2C11`, what a query's row gives), wherever a statement names a shape the file
@@ -68,8 +69,9 @@ extension Drawing {
 
     /// The shape an id names, among the file's, and the board it is on: the board the run draws on first, else any board the app
     /// can show. Why it names none: no shape has it, it is on a board the app can't show, it is kept aside, or it is a shape a
-    /// script can't name (an arrow, a reference that stands for a shape it names: `registry.drawCanName(_:)`).
-    func fileShape(withID id: ShapeID, written: String, _ statement: Statement) throws(DrawError) -> (record: AnyShapeRecord, board: BoardID) {
+    /// script can't name (an arrow, a reference that stands for a shape it names: `registry.drawCanName(_:)`). A delete may name one
+    /// that stands for a shape that's gone (`deleting`): nothing else is left to name it by.
+    func fileShape(withID id: ShapeID, written: String, _ statement: Statement, deleting: Bool = false) throws(DrawError) -> (record: AnyShapeRecord, board: BoardID) {
         let found: (record: AnyShapeRecord, board: BoardID)
         if let record = target.document[id] {
             found = (record, target.board)
@@ -86,7 +88,8 @@ extension Drawing {
         guard !found.record.isOpaque else {
             throw DrawError(statement, .unknownID, "\(written) is kept aside: the app can't read it")
         }
-        guard registry.drawCanName(found.record) else { throw Drawing.unnameable(written, found.record.kind, statement) }
+        let standsForNothing = deleting && (standIns?.directTarget(of: found.record)).map { editor.file.record($0) == nil } ?? false
+        guard registry.drawCanName(found.record) || standsForNothing else { throw Drawing.unnameable(written, found.record.kind, statement) }
         return found
     }
 

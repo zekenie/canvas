@@ -13370,13 +13370,15 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   shape's other arrows already run into for the far shape, and makes one if there is none
   (Sharing, above); one that writes no identity makes a pill of its own (`share:` reuses one).
 - **Deletes.** `delete edge` takes what matches, either way round for `<->` (a row at an end, `"orders".shipping_id`,
-  narrows it to the connections bound to that row there; a whole end matches any row), and `delete "X"` every
-  connection bound to X; then each stand-in at the other end of one (a direct one, as matching reads
+  narrows it to the connections bound to that row there; a whole end matches any row), `delete "X"` every
+  connection bound to X, and `delete "X".row` those at the row; then each stand-in at the other end of one (a direct one, as matching reads
   them, never one whose answer can change) that the run leaves with no arrow at all, loose ones
   included, goes too (`standInsEmptied`): it has no title for a script to name, and it stood for its
   shape for those arrows alone. One that's read-only is `read_only` (`the reference that delete "X"
   leaves with no arrow is read-only (locked, say)`), and nothing is deleted. A stand-in for X with
-  arrows from elsewhere stays, which is what a stand-in several edges share does until the last of them goes.
+  arrows from elsewhere stays, which is what a stand-in several edges share does until the last of them goes. One
+  for X itself stays too, standing for nothing: a warning counts them and gives the query that finds them, and
+  a delete may then name one by its id (`fileShape(withID:…deleting:)`), with no shape left to name it by.
 - **The result.** An edge's row has `via` (the stand-in's kind) whenever its arrow goes through one,
   `unchanged` and `deleted` rows too (a `delete "X"`'s among them, naming the shape a stand-in stands
   for, as an edge's row does); the stand-in has a row of its own on its statement's line: `created`,
