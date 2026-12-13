@@ -120,10 +120,13 @@ extension Drawing {
             let sides = joined.level ? nil : self.sides(facing: facing(index, start))
             // A pill an endpoint reaches stays in its frame where it fits; a key's, whose table is in a database, goes level with it.
             if !joined.level, landInFrame(index, start, excluding: gone) { return }
+            // Its line leaves the row's side level before it turns, so one down past the edge of another pill of the shape runs over that.
+            let beside = joined.level ? [] : items.filter { $0.joined?.near == start.id && $0.record.id != items[index].record.id }.compactMap(\.placed)
+                .map { $0.insetBy(dx: -LayoutProblem.horizontalClearance, dy: 0) }
             // In the view where a spot there is clean, and never worse for where the window is scrolled.
             for inView in [true, false] {
                 guard let found = surroundings.landing(of: size, joinedFrom: row, of: start.id, bounds: start.bounds, avoiding: avoiding, level: joined.level,
-                                                       inView: inView, sides: sides, reach: reach),
+                                                       labels: beside, inView: inView, sides: sides, reach: reach),
                       start.frame.map({ $0.mayEnter || !$0.rect.intersects(found.rect) }) ?? true else { continue }
                 return landed(index, found.rect, above: found.above)
             }

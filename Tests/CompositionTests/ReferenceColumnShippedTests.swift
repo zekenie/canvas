@@ -130,6 +130,23 @@ private let peopleEdges = #"""
             try expectClean(editor, "\(order)")
         }
     },
+    test("an API with no room for a column on either side: its references go below it, none under another's arrow") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(#"""
+            table "orders" columns: "id uuid pk"
+            table "users" right of "orders" columns: "id uuid pk"
+            table "items" right of "users" columns: "id uuid pk"
+            api "A" below "orders" (gap: 700) endpoints: "GET /a"
+            api "B" right of "A" endpoints: "GET /a\nPOST /a\nGET /b"
+            api "C" right of "B" endpoints: "GET /a"
+            """#, on: editor)
+        _ = try drawnInProcess(#"""
+            edge "B"."GET /a" -> "orders" channel: reads via: reference
+            edge "B"."POST /a" -> "users" channel: writes via: reference
+            edge "B"."GET /b" -> "items" channel: reads via: reference
+            """#, on: editor)
+        try expectClean(editor, "between two APIs")
+    },
     test("one reference of a shape with no room beside it in its frame goes below it there") {
         let editor = emptyEditor()
         _ = try drawnInProcess(#"""
