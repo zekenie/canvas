@@ -241,13 +241,15 @@ struct TitleCoverOverlay: CanvasOverlay {
     func draw(in context: OverlayContext) {
         guard context.drawsSkeletons else { return }
         let editor = context.editor
-        let reach = context.worldDrawingReach + TitleBar.reach / context.zoom
+        // A plate runs on past its shape's right edge by as much as a pill, so a shape off the left of the view may have one in it.
+        let reach = context.worldDrawingReach + max(TitleBar.reach / context.zoom, AdornmentLayout.maxRun * AdornmentLayout.scale(atZoom: context.zoom))
         let visible = context.visibleRect.insetBy(dx: -reach, dy: -reach)
         var bars = TitleBars()
         for record in editor.paintOrder(in: visible) where context.drawsSkeleton(of: record.id) {
             // The selection's own set, asked only of a shape with a bar: a pass over the selection a shape made a frame of 10,000
             // selected 66 ms, 32.5 with the set.
-            if let bar = TitleBar.bar(of: record, in: context.shapes, offset: context.worldDrawingOffset(of: record.id), selected: { editor.isSelected(record.id) }) {
+            if let bar = TitleBar.bar(of: record, in: editor, shapes: context.shapes, offset: context.worldDrawingOffset(of: record.id),
+                                      selected: { editor.isSelected(record.id) }) {
                 bars.add(bar)
                 continue
             }
@@ -277,10 +279,11 @@ struct TitleCoverOverlay: CanvasOverlay {
     }
 }
 
-/// A title zoomed out, for a kind that asks (`title(bars: true)`): a bar where its pill is, above the shape's top-left
-/// corner, as long as its title reads, in its pill's color, so a board of tables far out reads as cards under their
-/// names' bars (E8's 30%) rather than names printed over their rows. No text, no symbol; the shapes' bars are filled a
-/// color at a time (`TitleBars`).
+/// A title zoomed out, for a kind that asks (`title(bars: true)`): above the shape's top-left corner, where its pill is, in its pill's
+/// color. From `wordsZoom` up a name plate: the title in words on a small plate, as far as the board leaves room for it (cut with
+/// "…", as the pill runs on and is cut), so a board of tables far out reads by name and the rows that say what a table is like
+/// stay uncovered (E8's 30%); where less than `AdornmentLayout.minTextRoom` is free, or farther out, a bar as long as the title
+/// reads, with no words. The shapes' plates and bars are filled a color at a time (`TitleBars`).
 @MainActor
 enum TitleBar {
     /// The bar's height, as much of the pill's.
@@ -308,40 +311,92 @@ enum TitleBar {
     /// in the dark, where the pill's dark gray would be lost on the canvas.
     static let fill = NSColor(name: nil) { $0.isDark ? NSColor(white: 0.5, alpha: 0.9) : NSColor(white: 0.25, alpha: 0.9) }
 
-    /// A titled shape's bar, world units, where its shape is drawn (moved by `offset`); nil for a kind that draws a
-    /// cover, an untitled shape, and one too small on screen to be seen (`narrowest`). It starts at the shape's left edge, as the
-    /// pill does: a container's tab gives way to it (Adornments' `RowZoomedOut`, which `kept(of:in:)` answers). `selected`: whether the
-    /// shape is selected, so its bar clears its outline and handles, asked only of a shape that has a bar.
-    static func bar(of record: AnyShapeRecord, in shapes: ShapeContext, offset: CGPoint, selected: () -> Bool = { false }) -> (rect: CGRect, color: NSColor?)? {
+    /// The zoom from which the bar is a name plate: a plate is 14 points, the list step of a table's rows 64 world units, which a plate
+    /// clears down to about 24%; where the shape above is nearer, no room is free and the bar is as it was.
+    static let wordsZoom: CGFloat = 0.2
+    /// A plate's height, view points, and the padding at each end of its words.
+    static let plateHeight: CGFloat = 14
+    static let platePadding: CGFloat = 5
+    /// A plate's words: 10 points, medium.
+    static let font = NSFont.systemFont(ofSize: 10, weight: .medium)
+
+    /// A title's words set once: the line and its width, view points.
+    struct Words {
+        let line: CTLine
+        let width: CGFloat
+    }
+    private static var kept: [String: Words] = [:]
+
+    /// The words of a title, kept by it (made again from 4,096 of them), in the color the context is drawn in.
+    static func words(_ title: String) -> Words {
+        if let known = kept[title] { return known }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(
+            string: TitleCoverStyle.shown(title),
+            attributes: [.font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true]))
+        let made = Words(line: line, width: CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
+        if kept.count >= 4096 { kept = [:] }
+        kept[title] = made
+        return made
+    }
+
+    /// A bar or plate, world units: where it is, its fill (nil for the pill's gray), the ink of its words, and its words (a plate's).
+    struct Bar {
+        var rect: CGRect
+        let fill: NSColor?
+        let ink: NSColor
+        var words: CTLine?
+    }
+
+    /// A titled shape's bar or plate, where its shape is drawn (moved by `offset`); nil for a kind that draws a cover, an untitled
+    /// shape, and one too small on screen to be seen (`narrowest`). It starts at the shape's left edge, as the pill does: a
+    /// container's tab gives way to it (Adornments' `RowZoomedOut`, which `kept(of:in:)` answers). `selected`: whether the shape is
+    /// selected, so its bar clears its outline and handles, asked only of a shape that has a bar.
+    static func bar(of record: AnyShapeRecord, in editor: CanvasEditor, shapes: ShapeContext, offset: CGPoint, selected: () -> Bool = { false }) -> Bar? {
         guard !record.isOpaque, let found = shapes.registry.titleBar(of: record), let geometry = shapes.geometry(of: record.id),
               !geometry.bounds.isNull else { return nil }
         let bounds = geometry.bounds.offsetBy(dx: offset.x, dy: offset.y), zoom = shapes.zoom
         guard bounds.width * zoom >= narrowest else { return nil }
-        let row = TitleField.pillRow(above: bounds, zoom: zoom), height = row.height * heightFraction
-        let points = lead + column * CGFloat(SkeletonText.columns(of: found.title, upTo: 80))
-        let width = min(bounds.width, points * row.height / AdornmentLayout.rowHeight)
+        let scale = AdornmentLayout.scale(atZoom: zoom)
         // Just above its own shape's top edge, `gap` clear of it, so it reads as that shape's name and never as the footer of the
         // shape above (UX walk 3 evolve-8): the pill's row is a line of text tall, which zoomed out reaches most of the way to
         // the shape above.
-        let top = bounds.minY - (selected() ? selectedGap : gap) / zoom - height
-        return (CGRect(x: row.minX, y: top, width: width, height: height), found.color)
+        let bottom = bounds.minY - (selected() ? selectedGap : gap) / zoom
+        let fill = found.tint.map { $0.style == .solid ? $0.color : $0.lightFill }, ink = found.tint?.ink ?? .white
+        if zoom >= wordsZoom {
+            let words = words(found.title), height = plateHeight * scale
+            let wanted = min(words.width + 2 * platePadding, AdornmentLayout.maxRun) * scale
+            let top = bottom - height
+            // From the shape's left edge, over its card too: a plate is free to take the room past the card, as a pill runs on.
+            let room = editor.adornmentRoom(of: record.id, over: CGRect(x: bounds.minX, y: top, width: wanted, height: height))
+            if room >= min(wanted, AdornmentLayout.minTextRoom * scale) {
+                var line = words.line
+                if room < wanted - 0.01, let cut = CTLineCreateTruncatedLine(line, Double(room / scale - 2 * platePadding), .end, Self.words("…").line) { line = cut }
+                return Bar(rect: CGRect(x: bounds.minX, y: top, width: min(room, wanted), height: height), fill: fill, ink: ink, words: line)
+            }
+        }
+        let height = AdornmentLayout.rowHeight * heightFraction * scale
+        let points = lead + column * CGFloat(SkeletonText.columns(of: found.title, upTo: 80))
+        return Bar(rect: CGRect(x: bounds.minX, y: bottom - height, width: min(bounds.width, points * scale), height: height), fill: fill, ink: ink, words: nil)
     }
 
     /// What a shape's bar keeps above it zoomed out, which a container's tab gives way to (Adornments' `RowZoomedOut`): where it is
     /// drawn starting at the shape's left edge, as far above it as a selected shape's; nil for one with no bar.
-    static func kept(of record: AnyShapeRecord, in shapes: ShapeContext) -> RowZoomedOut? {
-        guard let bar = bar(of: record, in: shapes, offset: .zero, selected: { true }) else { return nil }
+    static func kept(of record: AnyShapeRecord, in editor: CanvasEditor) -> RowZoomedOut? {
+        guard let bar = bar(of: record, in: editor, shapes: editor.shapeContext, offset: .zero, selected: { true }) else { return nil }
         return RowZoomedOut(rect: bar.rect)
     }
 }
 
-/// The bars of the shapes in view, by color: each color's filled at once, so a board of hundreds costs a fill a color.
+/// The bars and plates of the shapes in view, by color: each color's filled at once, so a board of hundreds costs a fill a color; then
+/// the plates' words, each a kept line.
 struct TitleBars {
     private var plain: [CGRect] = []
     private var tinted: [NSColor: [CGRect]] = [:]
+    private var words: [TitleBar.Bar] = []
 
-    mutating func add(_ bar: (rect: CGRect, color: NSColor?)) {
-        if let color = bar.color { tinted[color, default: []].append(bar.rect) } else { plain.append(bar.rect) }
+    mutating func add(_ bar: TitleBar.Bar) {
+        if bar.words != nil { words.append(bar) }
+        if let color = bar.fill { tinted[color, default: []].append(bar.rect) } else { plain.append(bar.rect) }
     }
 
     /// `zoom`: a bar thinner than `squareBelow` view points has corners too small to see, so it is filled as a plain rect, all of a
@@ -359,5 +414,19 @@ struct TitleBars {
         }
         fill(plain, TitleBar.fill)
         for (color, rects) in tinted { fill(rects, color) }
+        guard !words.isEmpty else { return }
+        // The context is scaled, not the text matrix: a scaled text matrix draws large glyphs at unscaled advances.
+        let scale = AdornmentLayout.scale(atZoom: zoom), font = TitleBar.font
+        for bar in words {
+            guard let line = bar.words else { continue }
+            cg.saveGState()
+            cg.setFillColor(bar.ink.cgColor)
+            cg.translateBy(x: bar.rect.minX + TitleBar.platePadding * scale, y: bar.rect.midY + (font.ascender + font.descender) / 2 * scale)
+            cg.scaleBy(x: scale, y: -scale)
+            cg.textMatrix = .identity
+            cg.textPosition = .zero
+            CTLineDraw(line, cg)
+            cg.restoreGState()
+        }
     }
 }

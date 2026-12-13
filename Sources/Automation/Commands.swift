@@ -134,7 +134,7 @@ public struct AutomationPlugin: ListedPlugin {
                 of \(view) points unless --size says. The board is the one --in or --root names, else the one the \
                 shapes are on, else the one the window shows. The result says the file, its size in pixels, the zoom, \
                 and the part of the board in it ([[x, y], [width, height]], as a draw's at says where a shape is), and \
-                warns when shapes are drawn as skeletons, without their words, or when what's asked for doesn't all fit.
+                warns when shapes are drawn as skeletons, with no words but their names, or when what's asked for doesn't all fit.
                 """,
             params: CaptureParams.self, positionals: ["file"],
             examples: [

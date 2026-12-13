@@ -2372,7 +2372,7 @@ each other. Its plugin joins the kit and gives:
 registrar.join(EngineeringKit.self)
 registrar.shape(TableDefinition()) { table in
     table.tool(label: "Table", systemImage: "tablecells", placing: table.editingPlacement(size: …) { DatabaseTable.starter() })
-    table.title(symbolInPill: true, placeholderInPill: "Table", bars: true)   // named in its pill; a bar zoomed out
+    table.title(symbolInPill: true, placeholderInPill: "Table", bars: true)   // named in its pill; a name plate zoomed out (a bar below 20%)
     table.lineRows(TableLines())                                       // its columns written a line each (LineRows)
     …
 }
@@ -6451,7 +6451,7 @@ for its bars:
 
 ```swift
 registrar.forShapes(adopting: .titlePill) { pilled in
-    pilled.rowZoomedOut { shape, shapes in TitleBar.kept(of: shape, in: shapes) }  // RowZoomedOut(rect:), or nil
+    pilled.rowZoomedOut { shape, editor in TitleBar.kept(of: shape, in: editor) }  // RowZoomedOut(rect:), or nil
 }
 ```
 

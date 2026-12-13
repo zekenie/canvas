@@ -406,7 +406,7 @@ canvas capture --board 2 /tmp/payments.png --in "Payments"                 # the
 - **The file** is any path; one that doesn't end in `.png` gets it, and one that's there is replaced. `--shape` takes a shape's name as a script writes it, once for each shape to fit: a bare title, or `"Cart" > "Checkout"` (a path, quoted), `#<id>` for a shape with none. The board pictured is theirs, else the one `--in "<subboard>"` (a title, a path or an id) or `--root` names, else the one the window shows. `canvas show` takes the same names.
 - **How big**: the whole board as it is at 100%, at most 1600 × 1200 points; shapes, or a `--zoom`, in 1200 × 800 points. `--size 1600,1000` sets it, `--scale 2` doubles the pixels (to read small text), `--dark` draws the dark appearance.
 - **`region`** is the part of the board in the picture, `[[x, y], [width, height]]`, in the units of a draw's `at`: a shape whose `at` is `[[x, y], …]` is at (x − region's x) × zoom / 100 points from the picture's left, and likewise down.
-- **Zoomed out, words aren't drawn.** Below 35% shapes are skeletons, with no text, and the result warns: picture fewer shapes (`--shape`), or zoom in.
+- **Zoomed out, only names are drawn.** Below 35% shapes are skeletons with their titles, and below 20% without: picture fewer shapes (`--shape`), or zoom in, to read more; the result warns.
 
 ## Drawing again: a drawing, and what changed since
 
@@ -472,7 +472,7 @@ sticky-note "Ship 1.0" text: "Blocked on @[Auth servce]"
 - **Frames don't grow.** A frame stays the size it was drawn, so `in` one that's full is `no_room`: restate it with a bigger `size:`.
 - **The result confirms intent, not the picture.** It tells you where each shape landed and what was pushed. It doesn't tell you how a note's text wraps (a note grows to fit its text, past any height `size:` gave it, so a note with long text grows tall: give it a width, `size: 320x`) or whether a line crosses other shapes: a picture does ([Looking at the board](#looking-at-the-board)).
 - **Edges are arcs.** They don't route around shapes. Only closed shapes are kept clear, so a shape can land across an arrow or a drawn line.
-- **Pills overlap when zoomed out.** A title's pill (and a lock's chip, in the same row just above a shape) clears the shape above it in a list down to about 42% zoom (below 35% shapes are skeletons: no pill or chip is drawn, and a title is said on the shape instead; a frame's title is a tab on its top edge, at every zoom).
+- **Pills overlap when zoomed out.** A title's pill (and a lock's chip, in the same row just above a shape) clears the shape above it in a list down to about 42% zoom (below 35% shapes are skeletons: no pill or chip is drawn, and a title is on the shape, or just above a table, enum or API; a frame's title is a tab on its top edge, at every zoom).
 - **One board per run.** A run draws on one board (`in` says which, and the window never moves), and an arrow can't leave it: an edge to a shape on another board is drawn into a reference to that shape, which only a public one (any but a private one) can have.
 
 ## Reference

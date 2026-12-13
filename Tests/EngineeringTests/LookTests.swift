@@ -36,6 +36,27 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
 }
 
 @MainActor let lookTests = Suite("The kit's looks", [
+    test("at 32% a table, an enum (in purple) and an API each have their name written on a plate above them, light and dark; at 15% a bar with no words") {
+        let h = try kitHarness()
+        _ = h.add(DatabaseTable(frame: CGRect(x: 100, y: 100, width: 260, height: 0), columns: [ColumnGrammar.read("id uuid pk")!]), titled: "orders")
+        _ = h.add(DatabaseEnum(frame: CGRect(x: 400, y: 100, width: 160, height: 68), values: [EnumValue(text: "pending"), EnumValue(text: "paid")]), titled: "order_status")
+        _ = h.add(API(frame: CGRect(x: 100, y: 400, width: 400, height: 100), endpoints: [EndpointGrammar.read("GET /orders")!]), titled: "Shop API")
+        h.editor.viewportDidResize(to: CGSize(width: 400, height: 300))
+        h.editor.camera = Camera(origin: .zero, zoom: 0.32)
+        expect(h.editor.drawsSkeletons)
+        for dark in [false, true] {
+            let rep = render(h.editor, size: CGSize(width: 400, height: 300), dark: dark)
+            // The plate: 14 tall, 1.5 above the card's top (the card at 32 for the table and 128 for the enum and the API), its padding
+            // 5 and its words white; the words are in the plate, nowhere past its padding (so not the canvas's).
+            for (name, rect) in [("orders", CGRect(x: 38, y: 19, width: 24, height: 9)), ("order_status", CGRect(x: 134, y: 19, width: 40, height: 9)),
+                                 ("Shop API", CGRect(x: 38, y: 115, width: 30, height: 9))] {
+                expect(some(rep, in: rect) { $0[0] > 200 && $0[1] > 200 }, "\(dark ? "dark" : "light"): \(name)'s words on its plate")
+            }
+        }
+        h.editor.camera = Camera(origin: .zero, zoom: 0.15)
+        let far = render(h.editor, size: CGSize(width: 400, height: 300))
+        expect(!some(far, in: CGRect(x: 17, y: 10, width: 11, height: 3)) { $0[0] > 200 }, "15%: a bar, no words")
+    },
     test("a selected table, enum or API is resized by its corners alone: no handle at a side's middle, where a row's key ends (UX walk 3 tables-3)") {
         let (h, table, values) = try board()
         for id in [table, values] {

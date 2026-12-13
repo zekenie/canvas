@@ -61,6 +61,9 @@ final class AdornmentState {
     private var leadAnswered: [ShapeID: LeadAnswer] = [:]
     /// The same, kept for the answer to be reused while the shape and what it reads are as they were (dropped as `kept` is).
     private var leadMemo: [ShapeID: LeadAnswer] = [:]
+    /// The room `room(of:over:)` answered, by shape, and the revision it holds for.
+    private var roomKept: [ShapeID: (band: CGRect, room: CGFloat)] = [:]
+    private var roomRevision = -1
     #if DEBUG
     /// How many faces have been made: labels' text set and measured, symbols' images found.
     private(set) var facesMade = 0
@@ -268,7 +271,7 @@ final class AdornmentState {
                 if found == nil {
                     found = []
                     if editor.drawsSkeleton(of: record.id) {
-                        if let row = rowZoomedOut(record.kind)?.row(record, shapes) { found = [row.rect] }
+                        if let row = rowZoomedOut(record.kind)?.row(record, editor) { found = [row.rect] }
                     } else if let laidOut = laidOut(record), let anchored = Self.anchored(of: record.id, in: shapes, zoom: zoom) {
                         self.slots(of: laidOut, id: record.id, anchored: anchored, scale: scale, tabs: nil, into: &slots)
                         found = laidOut.shown.indices.compactMap { index in
@@ -545,6 +548,19 @@ final class AdornmentState {
         placeLeads(of: laidOut, in: anchored, into: &slots)
         if laidOut.hasTab { placeTab(of: laidOut, id: id, tabs: tabs, into: &slots) }
         return shift
+    }
+
+    /// `clearRun` of a band, kept for the shape until a commit: a pan changes neither the band nor what is around it. Asked of every plate
+    /// in view each frame.
+    func room(of id: ShapeID, over band: CGRect) -> CGFloat {
+        if roomRevision != editor.revision || roomKept.count >= 8192 {
+            roomKept.removeAll(keepingCapacity: true)
+            roomRevision = editor.revision
+        }
+        if let known = roomKept[id], known.band == band { return known.room }
+        let room = clearRun(of: id, over: band)
+        roomKept[id] = (band, room)
+        return room
     }
 
     /// How much of `band` (world units: the row, right of a closed shape), from its left, no other closed shape's body or row is in, with
