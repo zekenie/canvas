@@ -53,6 +53,7 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [build](.claude/rules/build.md): the repository's commands as tasks (`mise.toml`); how `build.sh` builds, and which app a build is (a worktree's is a copy, an app of its own); the app's icon (`Icon/`, rendered ahead of time); `Package.swift`, the layers and what each may import; what ships (the list, plugins made by name, `+ shipped`, the product's text files); the parts of a module (the table, the check that type-checks each alone); what the audit refuses.
 - [benchmarks](.claude/rules/benchmarks.md): what `./build.sh bench` measures, and every budget.
 - [testing](.claude/rules/testing.md): the headless harness, views in unshown windows, the board documents a test closes, and which topic files have test guidance.
+- [rooms](.claude/rules/rooms.md): evals that give nobody a task (`scripts/rooms`): agents talk a product through, one draws it with `canvas` as it hears them, judges list what got in the way; the ledger of gaps and their scripts, replayed on the next build without a model.
 - [history](.claude/skills/history/SKILL.md): each landed session's record in `history/sessions/` (its condensed transcript and plan files), the `Session:` trailer that names it, making one at landing, the backfill that adds plans from transcripts still on this machine, and the weekly review of main's new commit messages against their sessions, which rebuilds main's history with every tree kept.
 
 **The core** (Canvas and Geometry, and the window, CanvasUI)

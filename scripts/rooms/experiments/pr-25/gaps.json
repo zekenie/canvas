@@ -1,0 +1,1759 @@
+{
+ "next": 40,
+ "gaps": [
+  {
+   "id": "G1",
+   "state": "fixed",
+   "title": "What an endpoint takes and returns ends up as prose in a note, not on its row",
+   "kind": "skill",
+   "of": "the engineering kit",
+   "cause": "An endpoint line accepts a plain field list in its brackets and draws it in a dashed pill, but engineering.md only says that a name with no type 'stays words' and gives no example with fields. One cartographer assumed it wouldn't parse and the other never tried it, so both wrote the fields in a combined note. Both were the same model (sonnet), but the missing example is the manual's. The agent-forge architect wanted each endpoint's inputs and output on the endpoint and never saw that.",
+   "fix": "Change the endpoint example already in the manual so that one row has a field list in its brackets and a plain word as its response, with no type notes. Replace the example, don't add a section.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S9",
+      "moving-day/S11"
+     ],
+     "extra": 1,
+     "left_wrong": "agent-forge: every endpoint is a bare route, with its fields matched by short names in a note far below. moving-day: POST and PATCH /assignments lack most of their inputs, and POST lacks what it returns (F61, F63)."
+    }
+   ],
+   "zoom": null,
+   "now": "The manual's API example has fields in its brackets and a plain word as its answer, so inputs and outputs go on the endpoint's row.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "9555b0b9",
+    "1efa19c6"
+   ]
+  },
+  {
+   "id": "G2",
+   "state": "fixed",
+   "title": "Rewriting a note's text drops facts, and the answer doesn't say what went",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "`text:` replaces the whole text, and the answer gives only `updated` or `moved` with the title, so a clause left out of the rewrite disappears unseen. It was the agent's own slip in both rooms. Both cartographers were sonnet, so it may be that model's way, but nothing in the answer lets any model catch it. Neither case was replayed.",
+   "fix": "When a restatement replaces a text, have its row in the answer carry the words or lines that are no longer there.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S10",
+      "moving-day/S11"
+     ],
+     "extra": 0,
+     "left_wrong": "agent-forge: nothing says a rejected attempt puts its task back to open (F58). moving-day: job_id, truck_id, driver_id, starts_at, ends_at and the returned assignment left the board (F61, F63)."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "tideline"
+     ],
+     "snags": [
+      "tideline/S10"
+     ],
+     "extra": 0,
+     "left_wrong": "tideline: the money rule that a turned-back boat's orders are refunded that night, no questions asked, was overwritten by an endpoint's text (F42). The note on the open monthly bill lost what the restaurants asked for."
+    }
+   ],
+   "zoom": null,
+   "now": "A row says what a rewritten text no longer has (`dropped`): up to three sentences, then how many more.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "ed9455f1",
+    "f2228a95"
+   ]
+  },
+  {
+   "id": "G3",
+   "state": "open",
+   "title": "Arrows run straight through tables, cards and notes",
+   "kind": "product",
+   "of": "the canvas",
+   "cause": "Arrows and keys are arcs drawn from end to end with no routing around the shapes between. The manual says so, but both rooms ran into it, and it happens with plain notes too. `bend:` clears a single line by hand, and neither room tried it.",
+   "fix": "When an arrow has no `bend:` of its own, have the app choose a bend or route that clears the shapes between its ends, if there is one.",
+   "ask": true,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S4",
+      "moving-day/S9"
+     ],
+     "extra": 2,
+     "left_wrong": "agent-forge: both arrows to the Git note cut across other endpoint cards, and the enums were moved far from their tables to get out of the keys' way. moving-day: the invoices to jobs key cuts through the Finance API's arrows, and other keys run along and through each other."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom",
+      "tideline"
+     ],
+     "snags": [
+      "homeroom/S11",
+      "tideline/S16"
+     ],
+     "extra": 1,
+     "left_wrong": "homeroom: about twenty read and write curves cross and merge, so you can't trace which endpoint writes which table. tideline: four arrows cross the whole board through the text of notes and enums, the turn-back arrow cuts across Payment Intents, and two keys pass behind catches and orders and seem to join the wrong tables."
+    }
+   ],
+   "scripts": [
+    "table \"agents\" columns: \"id uuid pk\"\ntable \"goals\" right of \"agents\" (gap: wide) columns: \"id uuid pk\\ntitle text\"\ntable \"runs\" right of \"goals\" (gap: wide) columns: \"agent_id uuid → agents.id\""
+   ],
+   "expected": "The line goes round goals, or the answer warns that the runs.agent_id arrow crosses goals.",
+   "came_to": "created: agents, goals, runs\nconnected: runs -> agents (channel foreign-key)",
+   "zoom": null,
+   "issue": 27
+  },
+  {
+   "id": "G4",
+   "state": "fixed",
+   "title": "Keys that meet at one row share a single point, so their lines and end marks overprint",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "Every key that reaches a row from the same side is anchored at the same point. The different end marks are drawn on top of each other and the lines read as one.",
+   "fix": "Spread the ends that share a row's side a few points apart, ordered by where their other ends are, so each keeps its own mark.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S7",
+      "moving-day/S9"
+     ],
+     "extra": 0,
+     "left_wrong": "agent-forge: marks pile up at agents.id, runs.id and repositories.id, and author_id and reviewer_id are hard to tell apart. moving-day: the customer_id, from_address_id and to_address_id keys can't be told apart, and the keys into workers.id stack on both sides."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom",
+      "tideline"
+     ],
+     "snags": [
+      "homeroom/S11",
+      "tideline/S16"
+     ],
+     "extra": 0,
+     "left_wrong": "homeroom: the key lines down the right of the people tables run as one bundle, and the writes into messages and flags merge, so you can't tell which line goes where. tideline: the refund writers' arrows bunch at the refunds table and can't be followed back to their endpoints."
+    }
+   ],
+   "scripts": [
+    "table \"agents\" columns: \"id uuid pk\"\ntable \"goals\" right of \"agents\" (gap: 300) columns: \"lease_agent_id uuid? → agents.id\"\ntable \"runs\" below \"goals\" (gap: 160) columns: \"agent_id uuid → agents.id\""
+   ],
+   "expected": "The two arrows meet agents.id at visibly separate points, each with its own end mark.",
+   "came_to": "created: agents, goals, runs\nconnected: goals -> agents (channel foreign-key), runs -> agents (channel foreign-key)",
+   "zoom": null,
+   "now": "Two or three keys at one side of a row each meet it at a place of their own with their own mark; four or more share one place for each kind of mark.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "9356c48e",
+    "23c0bb09"
+   ]
+  },
+  {
+   "id": "G5",
+   "state": "fixed",
+   "title": "An API's reference pills are placed one at a time, so its arrows run through its other pills",
+   "kind": "bug",
+   "of": "the engineering kit",
+   "cause": "Each row edge's reference is placed by itself beside the API, and the next is pushed past the last, so its arrow and label cross the pill before it. The manual promises the reference goes where the arrow reads clean, 'never with the line through another shape'. The crossing was replayed for moving-day; agent-forge's default pills also scattered with long crossing curves.",
+   "fix": "Lay out all of an API's references together, in a column in row order on the clearer side, re-flowing those the app placed itself when a new one arrives.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "moving-day/S4",
+      "agent-forge/S11"
+     ],
+     "extra": 6,
+     "left_wrong": "moving-day: the Dispatch & driver API's arrows still cross and merge with their reads labels clustered, so you can't tell which endpoint reads or writes assignment_workers or workers."
+    }
+   ],
+   "scripts": [
+    "api \"API\" endpoints: \"GET /d\"\ntable \"job_assignments\" above \"API\" (gap: 200)\ntable \"jobs\" right of \"job_assignments\"\ntable \"crews\" right of \"jobs\"",
+    "edge \"API\".\"GET /d\" -> \"job_assignments\" channel: reads via: reference\nedge \"API\".\"GET /d\" -> \"jobs\" channel: reads via: reference\nedge \"API\".\"GET /d\" -> \"crews\" channel: reads via: reference"
+   ],
+   "expected": "Three pills, each reached by its own arrow, with no arrow or label over another pill, and no advice to use from: on an API row.",
+   "came_to": "1. created: API, job_assignments, jobs, crews\n2. created: a reference, a reference, a reference (pushedPast ['the reference to \"jobs\"'])\nconnected: API -> job_assignments (channel reads), API -> jobs (channel reads), API -> crews (channel reads)\nwarning: the reference to \"crews\" was pushed right past the reference to \"jobs\" to keep clear of it, so it no longer sits against \"API\" — name another side for it with from: or to:",
+   "zoom": null,
+   "now": "The references from one shape stand in a column in the order of its rows, so no arrow runs through another's reference, drawn in one script or in several.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "c074fa34",
+    "a88b51e4",
+    "505f6c86"
+   ]
+  },
+  {
+   "id": "G6",
+   "state": "fixed",
+   "title": "Zoomed out, titles are cut off at their card's width",
+   "kind": "product",
+   "of": "the canvas",
+   "cause": "A title pill is never wider on screen than its shape, so at the zoom that shows a whole board ordinary names are cut with an ellipsis, even with empty space beside them. Default card sizes are too narrow for such names.",
+   "fix": "Let a title pill run past its shape up to the next pill or shape, and cut it only when there is no room.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S8",
+      "moving-day/S19"
+     ],
+     "extra": 0,
+     "left_wrong": "moving-day: a table and an enum both read 'assignment_…', and inventory_items, worker_role, crew_members and two other titles are cut. agent-forge got its titles whole only after an architect's note and fourteen restated shapes."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom",
+      "tideline"
+     ],
+     "snags": [
+      "homeroom/S6",
+      "tideline/S15"
+     ],
+     "extra": 0,
+     "left_wrong": "tideline: endpoints read 'POST /o…' and 'POST /ca…', and the pickup and weigh paths are cut even closer in. homeroom: channel_members, member_type, message_status, sender_type, student_status and sync_status are all cut."
+    }
+   ],
+   "scripts": [
+    "enum-type \"attempt_status\" values: \"in_review\\nrejected\\nmerged\"\nsticky-note \"Rule 2: no self-review\" right of \"attempt_status\" (gap: wide) text: \"x\" size: 260x\nsticky-note \"Git (outside system)\" right of \"Rule 2: no self-review\" (gap: wide) text: \"x\" size: 260x"
+   ],
+   "expected": "At --zoom 40 and 45 all three titles read in full.",
+   "came_to": "created: attempt_status, Rule 2: no self-review, Git (outside system)",
+   "zoom": 40,
+   "now": "A title too long for its card runs on past the card's edge as far as the board is free there.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "6ab83025",
+    "9dca6bdb"
+   ]
+  },
+  {
+   "id": "G7",
+   "state": "fixed",
+   "title": "A frame's title tab pushes the titles of the shapes inside it off their shapes",
+   "kind": "product",
+   "of": "the canvas",
+   "cause": "`in` places a shape directly under the frame's title tab. Zoomed out, the tab grows into the row of title pills, and they slide sideways to avoid it, under a neighbour's pill or out of the frame. At 100% nothing shows, and no answer mentions it.",
+   "fix": "Keep a title pill over its own shape at every zoom, and have `in` leave enough room under the frame's tab for it.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S1",
+      "moving-day/S13"
+     ],
+     "extra": 2,
+     "left_wrong": "moving-day: the crews title sits outside the History frame, away from its table, and is cut off at the picture's edge."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom"
+     ],
+     "snags": [
+      "homeroom/S6"
+     ],
+     "extra": 1,
+     "left_wrong": "homeroom: channel_kind's title covers part of channels' title on the final board. It had been fixed once and came back with the redraw."
+    }
+   ],
+   "scripts": [
+    "frame \"Last spring: 40 agents, one GitHub org\" size: 940x240",
+    "sticky-note \"Duplicate work\" in \"Last spring: 40 agents, one GitHub org\" text: \"Same bug twice\" size: 260x120\nsticky-note \"Self-review\" in \"Last spring: 40 agents, one GitHub org\" right of \"Duplicate work\" (gap: tight) text: \"Own work\" size: 260x120"
+   ],
+   "expected": "At --zoom 60 and 45 each title pill sits over its own note and none covers another.",
+   "came_to": "1. created: Last spring: 40 agents, one GitHub org\n2. created: Duplicate work, Self-review",
+   "zoom": 60,
+   "now": "A frame's title moves out of the way of the titles inside it, and those always start at their shape's left edge.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "0e79e5b7",
+    "d644f798",
+    "7af091ec"
+   ]
+  },
+  {
+   "id": "G8",
+   "state": "open",
+   "title": "An enum's values sit far from the tables that use them, with nothing tying the two together",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "A column shows only the name of its enum type, and the values are on a separate card with no visible link to the column. Once the card has to move, to clear the keys in one room and for want of space in the other, the reader must hunt for the matching name.",
+   "fix": "Let a column typed by an enum show that enum's values where it stands, for instance on its type pill or when the column is selected.",
+   "ask": true,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S4",
+      "moving-day/S2"
+     ],
+     "extra": 0,
+     "left_wrong": "agent-forge: seven enums in two rows far below the tables, in an unrelated order, which the architect complained of. moving-day: assignment_status is far from job_assignments, with trucks and notes between."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom",
+      "tideline"
+     ],
+     "snags": [
+      "homeroom/S5",
+      "tideline/S6"
+     ],
+     "extra": 0,
+     "left_wrong": "homeroom: staff_role, student_status and sync_status are a long way from the tables that use them. tideline: order_status sits under catches and reads as belonging to it."
+    }
+   ],
+   "zoom": null,
+   "issue": 28
+  },
+  {
+   "id": "G9",
+   "state": "fixed",
+   "title": "Nothing says an arrow crosses a shape, so crossings are found only by eye",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "The app doesn't check whether a line passes through a shape that isn't one of its ends. The draw answers with no warnings and `:invalid, :warned` counts 0. The manual says only a picture shows it, but both rooms ran into it and judging from pictures failed.",
+   "fix": "Warn in the draw's answer, and match `:warned`, when an arrow passes through a shape that isn't one of its ends, naming the arrow by its two ends and the shape.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "moving-day/S6",
+      "agent-forge/S4"
+     ],
+     "extra": 0,
+     "left_wrong": "Both boards ended with lines through cards or other arrows and `flagged 0`. moving-day's cartographer twice reported the lines clear when they weren't."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom",
+      "tideline"
+     ],
+     "snags": [
+      "homeroom/S11",
+      "tideline/S16"
+     ],
+     "extra": 0,
+     "left_wrong": "Both boards ended with lines through tables or notes and `flagged 0`, and neither cartographer knew."
+    }
+   ],
+   "scripts": [
+    "sticky-note \"A\"\nsticky-note \"B\" right of \"A\"\nsticky-note \"C\" right of \"B\"\nedge \"A\" -> \"C\""
+   ],
+   "expected": "Unchanged by design. If a crossing check is added, the draw names the arrow A to C as passing through B.",
+   "came_to": "created: A, B, C\nconnected: A -> C (channel note-link)",
+   "zoom": null,
+   "now": "A draw says in one warning which arrows run over a shape that isn't an end, once, on the run that caused it.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "da4c6121",
+    "a890e707",
+    "89663654"
+   ]
+  },
+  {
+   "id": "G10",
+   "state": "fixed",
+   "title": "References made from an API's rows land outside the API's frame",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "A row edge's reference goes wherever the arrow reads clean, without regard to the frame its API is in, and no warning says it left the frame. Naming `in` and a side on the edge does keep it inside.",
+   "fix": "Place a reference inside its source's frame by default, and warn when there is no room for it there.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge"
+     ],
+     "snags": [
+      "agent-forge/S11"
+     ],
+     "extra": 2,
+     "left_wrong": "agent-forge: to keep the pills tidy, the agents' one API was split into seven one-endpoint APIs."
+    }
+   ],
+   "scripts": [
+    "table \"repositories\" columns: \"id uuid pk\"\ntable \"goals\" below \"repositories\" (gap: 200) columns: \"id uuid pk\"\nframe \"People\" right of \"repositories\" (gap: 600) top level with \"repositories\" size: 540x260",
+    "api \"People API\" in \"People\" endpoints: \"POST /repositories\\nPATCH /repositories/{id}\\nPOST /repositories/{id}/goals\"",
+    "edge \"People API\".\"POST /repositories\" -> \"repositories\" via: reference\nedge \"People API\".\"PATCH /repositories/{id}\" -> \"repositories\" via: reference\nedge \"People API\".\"POST /repositories/{id}/goals\" -> \"goals\" via: reference"
+   ],
+   "expected": "The three pills are inside the People frame beside their rows, or a warning says they couldn't be.",
+   "came_to": "1. created: repositories, goals, People\n2. created: People API\n3. created: a reference, a reference, a reference\nconnected: People API -> repositories (channel writes), People API -> repositories (channel writes), People API -> goals (channel writes)",
+   "zoom": null,
+   "now": "References go inside the frame of the shape they're beside where they fit; else all go outside it, and where the edges said `via: reference` one warning names the size that would hold them.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "c92bd125",
+    "505f6c86"
+   ]
+  },
+  {
+   "id": "G11",
+   "state": "fixed",
+   "title": "At the size that fits a whole board, tables, enums, APIs and references have no names",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "Below 35% shapes are drawn as skeletons, and only notes and frames keep their titles. Table, enum, API and reference names become blank bars.",
+   "fix": "Write the titles of tables, enums, APIs and references on their skeletons, as is done for notes.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge"
+     ],
+     "snags": [
+      "agent-forge/S15"
+     ],
+     "extra": 0,
+     "left_wrong": "agent-forge: at 32.6% the finished board shows no table, enum, API or reference name, so it can't be followed as a whole."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "tideline"
+     ],
+     "snags": [
+      "tideline/S17"
+     ],
+     "extra": 0,
+     "left_wrong": "tideline: in the whole-board picture every table and enum is a blank grey bar. The architect never confirmed a column or type on catches, orders, order_lines or refunds."
+    }
+   ],
+   "scripts": [
+    "sticky-note \"Rules\" text: \"One claim per task\"\nframe \"People\" right of \"Rules\" size: 640x400\ntable \"repositories\" below \"Rules\" columns: \"id uuid pk\\nname text\"\nenum-type \"goal_status\" right of \"repositories\" values: \"active\\ndone\"\napi \"People API\" right of \"goal_status\" endpoints: \"POST /repositories\"\nedge \"People API\".\"POST /repositories\" -> \"repositories\" via: reference"
+   ],
+   "expected": "At --zoom 32 the table, enum, API and reference names are written on them, as 'Rules' is on the note.",
+   "came_to": "created: Rules, People, repositories, goal_status (pushedPast ['People']), People API, a reference\nconnected: People API -> repositories (channel writes)\nwarning: \"repositories\" moved down along with \"goal_status\", which was pushed past \"People\" to keep clear of it, so \"repositories\" no longer sits against \"Rules\" — place \"goal_status\" on another side, or give \"goal_status\" overlap: allow\nwarning: \"goal_status\" was pushed down past \"People\" to keep clear of it — place it on another side, or say overlap: allow\nwarning: \"People API\" moved down along with \"goal_status\", which was pushed past \"People\" to keep clear of it — place \"goal_status\" on another side, or give \"goal_status\" overlap: allow\nwarning: the reference to \"repositories\" moved down along with \"goal_status\", which was pushed past \"People\" to keep clear of it — place \"goal_status\" on another side, or give \"goal_status\" overlap: allow\nwarning: 1 shape landed outside the view — --reveal brings them into view",
+   "zoom": 32,
+   "now": "From 20% zoom a table, enum or API has its name on a small plate above its card, and a note, a subboard and a reference has it on itself.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "17d63bd8",
+    "6ab83025",
+    "dd537efb",
+    "adc98446",
+    "928e57d6"
+   ]
+  },
+  {
+   "id": "G12",
+   "state": "open",
+   "title": "No view of how a thing moves from one status to the next",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "An enum lists its values but nothing in the room showed which value follows which, or what causes the change. Nobody found a way to draw it. The architect wanted a task's life from open through attempt and review to merged or back to open, and said so only afterwards.",
+   "fix": "Let an arrow join one value of an enum to another, with a label for what causes it, so an enum can show its own transitions.",
+   "ask": true,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge"
+     ],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": "agent-forge: the loop the architect called the heart of the product was never drawn, and its step back to open on rejection is nowhere on the board (F58)."
+    }
+   ],
+   "zoom": null,
+   "issue": 29
+  },
+  {
+   "id": "G13",
+   "state": "open",
+   "title": "No clear mark for what is kept, changed or new in an existing schema",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "Tables have no state that says how they stand to what exists already. The idea holder came to keep what he had and change only what hurt, and the only signs of it were scattered notes such as 'Left as is'. Nobody found a way to mark it on the tables.",
+   "fix": "Give tables, and perhaps their columns, a mark for kept, changed or new that is drawn on the card and can be set from a script.",
+   "ask": true,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "moving-day"
+     ],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": "moving-day: the board doesn't show on each table whether it is kept, changed or new, which the architect wanted and never saw."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom"
+     ],
+     "snags": [
+      "homeroom/S13"
+     ],
+     "extra": 0,
+     "left_wrong": "homeroom: the future district-side API was never drawn and is only words in a note. The parts that would move are marked by a ◇ typed into their titles."
+    }
+   ],
+   "zoom": null,
+   "scripts": [
+    "database \"D\" color: teal\napi \"A\" color: teal\ntable \"t\" color: teal"
+   ],
+   "expected": "The three lines draw, each marked teal (or dashed as proposed).",
+   "came_to": "refused: \"D\" is a database and has color:, which isn't one of a database's attributes",
+   "issue": 30
+  },
+  {
+   "id": "G14",
+   "state": "open",
+   "title": "A table can't state a rule over several columns",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "`unique` belongs to a single column, and there is no line for a composite unique or any other table constraint. `unique (job_id, number)` is accepted without a warning as a column named `unique`.",
+   "fix": "Read a line such as `unique (a, b)` or `check (...)` among a table's columns as a rule of the table, shown under its columns.",
+   "ask": true,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "moving-day"
+     ],
+     "snags": [
+      "moving-day/S12"
+     ],
+     "extra": 0,
+     "left_wrong": "moving-day: one box number per job, one lead per assignment and no overlapping times are only words in notes, the first of them far from boxes."
+    }
+   ],
+   "scripts": [
+    "table \"boxes\" columns: \"id uuid pk\\njob_id uuid\\nnumber int\\nunique (job_id, number)\""
+   ],
+   "expected": "boxes has three columns and a table rule reading unique (job_id, number).",
+   "came_to": "created: boxes",
+   "zoom": null,
+   "issue": 31
+  },
+  {
+   "id": "G15",
+   "state": "fixed",
+   "title": "A reference already drawn can't be moved by a script",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "A placement on an edge counts only when the edge makes its reference. On an edge already drawn it is ignored and answered `unchanged` with no warning, and a script can't name the reference either. Moving the source leaves its references behind, so each adjustment means deleting the edges and drawing them again. language.md says so, but both rooms ran into it over and over.",
+   "fix": "When an edge already drawn is restated with a placement, move its reference there and report it as moved, as restating any other shape does.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S12",
+      "moving-day/S5"
+     ],
+     "extra": 3,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "table \"goals\" columns: \"id uuid pk\"\napi \"A\" right of \"goals\" (gap: 600) endpoints: \"GET /a\"",
+    "edge \"A\".\"GET /a\" -> \"goals\" channel: reads via: reference",
+    "edge \"A\".\"GET /a\" -> \"goals\" channel: reads via: reference left of \"A\" (gap: 300)"
+   ],
+   "expected": "The pill moves 300 left of A, or the answer warns that the placement was ignored and says to delete the edge first.",
+   "came_to": "1. created: goals, A\n2. created: a reference\nconnected: A -> goals (channel reads)\n3. unchanged: A -> goals (channel reads)",
+   "zoom": null,
+   "now": "An edge written again with a place moves its reference there.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "a1815479"
+   ]
+  },
+  {
+   "id": "G16",
+   "state": "fixed",
+   "title": "`from:` is refused on an API row, though the tool's own warning advises it",
+   "kind": "bug",
+   "of": "the engineering kit",
+   "cause": "With `channel:` written, `from:` on a row edge through a reference is checked against ports an API doesn't have, and refused. Without `channel:` the same line is accepted and chooses the reference's side. The push warning and the manual both offer `from:` for this, and the refusal's hint, `channel: none`, would drop the reads or writes.",
+   "fix": "Accept `from:` on a row edge as the side it leaves from and its reference goes on, whether or not a channel is written.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S14",
+      "moving-day/S7"
+     ],
+     "extra": 2,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "api \"C\" endpoints: \"GET /a\"\ntable \"t\" right of \"C\" (gap: 200)",
+    "edge \"C\".\"GET /a\" -> \"t\" channel: reads from: right via: reference"
+   ],
+   "expected": "A reads arrow leaving C's right side into a pill for t; or a hint saying to choose the side by placing the reference (right of \"C\"), not to drop the channel.",
+   "came_to": "1. created: C, t\n2. refused: from: right: an api has no reads ports",
+   "zoom": null,
+   "now": "`from:` on an API's row is taken as the side its reference goes on.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "1d07a4c4"
+   ]
+  },
+  {
+   "id": "G17",
+   "state": "fixed",
+   "title": "Refusals and warnings name a reference by its target or its coordinates, not by its arrow",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "A reference has no name of its own, so messages say 'the reference to \"tasks\"' when several share that target, or 'reference at 1571,1413'. In agent-forge the reader couldn't see that the stacks beside two neighbouring cards collided, and blamed the wrong thing. The `unordered` hint also offers `overlap: allow`, which an edge refuses. In moving-day ten interlocking push warnings named pills by coordinates.",
+   "fix": "Name a reference in every message by the shape or row it comes from and its target. When two stacks collide, hint at moving their source shapes apart, not at words an edge can't take.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S13",
+      "moving-day/S4"
+     ],
+     "extra": 1,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "table \"goals\" columns: \"id uuid pk\"\ntable \"tasks\" below \"goals\" (gap: 160) columns: \"id uuid pk\"\ntable \"reviews\" below \"tasks\" (gap: 160) columns: \"id uuid pk\"\napi \"Submit\" right of \"goals\" (gap: 600) endpoints: \"POST /a\"\napi \"Review\" below \"Submit\" (gap: 40) endpoints: \"POST /r\"",
+    "edge \"Submit\".\"POST /a\" -> \"goals\" via: reference left of \"Submit\" (gap: 160)\nedge \"Submit\".\"POST /a\" -> \"tasks\" via: reference left of \"Submit\" (gap: 160)\nedge \"Review\".\"POST /r\" -> \"reviews\" via: reference left of \"Review\" (gap: 160)\nedge \"Review\".\"POST /r\" -> \"tasks\" via: reference left of \"Review\" (gap: 160)"
+   ],
+   "expected": "The script draws, or the refusal says Submit's reference to tasks overlaps Review's reference to reviews and hints at moving Submit and Review apart.",
+   "came_to": "1. created: goals, tasks, reviews, Submit, Review\n2. refused: the reference to \"tasks\" and the reference to \"reviews\" overlap, and nothing says which side of the other either one sits on",
+   "zoom": null,
+   "now": "A message names a reference by what it stands for and the arrow at it: the reference to \"tasks\" from \"Submit\".\"POST /a\".",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "82677947"
+   ]
+  },
+  {
+   "id": "G18",
+   "state": "fixed",
+   "title": "Shapes outside the window are reported as warnings, among the real ones",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "'N shapes landed outside the view' goes into `warnings` on most draws of a board bigger than the window, though each row already has `inView: false`. It is documented, but both rooms met it again and again and learned to pass over it.",
+   "fix": "Leave it out of `warnings` and give it as a count in the result.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S3",
+      "moving-day/S18"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom",
+      "tideline"
+     ],
+     "snags": [
+      "homeroom/S18",
+      "tideline/S1"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "sticky-note \"Far\" right of origin (gap: 6000) below origin (gap: 4000) text: \"x\""
+   ],
+   "expected": "If changed, `warnings` is empty and the row's `inView: false` (or a count in the result) says it.",
+   "came_to": "created: Far\nwarning: 1 shape landed outside the view — --reveal brings them into view",
+   "zoom": null,
+   "now": "How many shapes landed outside the window is a count in the answer (`outOfView`), no longer a warning.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "57a66a50"
+   ]
+  },
+  {
+   "id": "G19",
+   "state": "fixed",
+   "title": "The answer says `moved` when a shape only changed size or content",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "`did` is `moved` whenever the bounds change, size included, and it takes the place of `updated`. A rewritten note that grew, or a table that gained a column, reads as a change of place only.",
+   "fix": "Say `updated` when text, columns or attributes changed, `resized` when only the size did, and `moved` only when the corner did. Give both when both are true.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [
+      "agent-forge/S2",
+      "moving-day/S8"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom",
+      "tideline"
+     ],
+     "snags": [
+      "homeroom/S7",
+      "tideline/S11"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "sticky-note \"N\" text: \"one\"\ntable \"t\" right of \"N\"",
+    "sticky-note \"N\" text: \"A much longer text that wraps over many lines of the note because it goes on and on, saying the same thing again and again, well past eight lines of text on a note of the default width. It goes on and on, saying the same thing again and again, well past eight lines of text on a note of the default width, and then a little more.\"\ntable \"t\" columns: \"extra text\""
+   ],
+   "expected": "Both rows say `updated` (or updated and resized).",
+   "came_to": "1. created: N, t\n2. moved: N, t",
+   "zoom": null,
+   "now": "A shape that only grew is `resized`; `moved` is only for one that moved, and `also` has the rest when several hold.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "90d8cb91",
+    "f344323f"
+   ]
+  },
+  {
+   "id": "G20",
+   "state": "fixed",
+   "title": "Deleting an endpoint leaves its references behind, and nothing can delete them",
+   "kind": "bug",
+   "of": "the engineering kit",
+   "cause": "Deleting a row removes its arrows but not the references left with none, and they stay even after the whole API is deleted. The manual says a reference goes with its last arrow. A script can't name one, so moving-day cleared its leftovers with a loop of about 45 calls that attached an arrow to each and deleted it.",
+   "fix": "When deleting a row or a shape takes a reference's last arrow, delete the reference too and report it, as `delete edge` does.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "moving-day"
+     ],
+     "snags": [
+      "moving-day/S15"
+     ],
+     "extra": 1,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "api \"C\" endpoints: \"GET /old\\nGET /keep\"\ntable \"t\" right of \"C\" (gap: 200)\nedge \"C\".\"GET /old\" -> \"t\" channel: reads via: reference",
+    "delete \"C\".\"GET /old\"",
+    "delete \"C\""
+   ],
+   "expected": "The second script also reports the reference deleted; `canvas query --count reference` is 0.",
+   "came_to": "1. created: C, t, a reference\nconnected: C -> t (channel reads)\n2. updated: C\ndeleted: C -> t\n3. deleted: C",
+   "zoom": null,
+   "now": "Deleting an endpoint or a table takes the arrows that reach it through references on its board, and the references that leaves empty; a warning counts any left on other boards and gives the query that finds them.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "c36e5536"
+   ]
+  },
+  {
+   "id": "G21",
+   "state": "fixed",
+   "title": "A table's columns can't be put in another order",
+   "kind": "cli",
+   "of": "the engineering kit",
+   "cause": "Columns join by name and keep their place, so a new `id` goes last. Deleting a column and writing it again in one script is refused or loses it, because row deletes run after the shape statements. The refusal's hint speaks of an edge the script doesn't have.",
+   "fix": "When a restatement names existing columns in a new order, put them in that order, with new ones where they are written and the keys kept.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "moving-day"
+     ],
+     "snags": [
+      "moving-day/S3"
+     ],
+     "extra": 1,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "table \"jobs\"\ntable \"a\" below \"jobs\" columns: \"job_id uuid → jobs.id\\nday date\"",
+    "delete \"a\".job_id\ntable \"a\" columns: \"id uuid pk\\njob_id uuid → jobs.id\""
+   ],
+   "expected": "One script leaves table a with id at the top, then job_id (with its key to jobs) and day; or the refusal says plainly to delete and redraw the table.",
+   "came_to": "1. created: jobs, a\nconnected: a -> jobs (channel foreign-key)\n2. refused: \"a\".job_id is deleted on line 1",
+   "zoom": null,
+   "now": "A column deleted on one line and written again on a later one goes where it's written, with its key.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "74f690d0",
+    "a2f7c434",
+    "846f4e96",
+    "55d692a9",
+    "166746c2"
+   ]
+  },
+  {
+   "id": "G22",
+   "state": "fixed",
+   "title": "SKILL.md speaks of offsets from `origin` without showing the line",
+   "kind": "skill",
+   "of": "the canvas",
+   "cause": "SKILL.md names offsets from `origin` twice, but the line itself, `right of origin (gap: x) below origin (gap: y)`, is only in reference/language.md. It works once it is found.",
+   "fix": "Write the line itself in SKILL.md in place of one of the two mentions.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge"
+     ],
+     "snags": [
+      "agent-forge/S6"
+     ],
+     "extra": 1,
+     "left_wrong": ""
+    }
+   ],
+   "zoom": null,
+   "now": "The manual shows the line itself: `right of origin (gap: 240) below origin (gap: 80)`.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "1efa19c6"
+   ]
+  },
+  {
+   "id": "G23",
+   "state": "fixed",
+   "title": "A note that grows covers what is below it without a word",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "A note grows to fit its new text, but it neither pushes what is below, as tables, enums and APIs do when they gain rows, nor warns of the overlap.",
+   "fix": "Make room below a note that grows, the way tables already do, and report what was pushed.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "moving-day"
+     ],
+     "snags": [
+      "moving-day/S14"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "tideline"
+     ],
+     "snags": [
+      "tideline/S15"
+     ],
+     "extra": 0,
+     "left_wrong": "tideline: titles still cover the cards above them in the Ours and Theirs frames, though the architect asked for them to be given room."
+    }
+   ],
+   "scripts": [
+    "sticky-note \"Agreed\" size: 300x text: \"Short.\"\nenum-type \"status\" below \"Agreed\" (gap: 70) values: \"a\\nb\"",
+    "sticky-note \"Agreed\" text: \"job_assignments: own id, driver, start and end times, status, who changed it and when.\\n\\nNo more crews: workers go on each day's assignment, one marked lead. Old crew records are kept as history and are read only.\\n\\ndamages is now incidents.\\n\\nThe database refuses overlaps for the truck and every worker.\\n\\nOld rows: fill times from the job where we can; the dispatcher checks clashes by hand.\""
+   ],
+   "expected": "The enum moves down clear of the note, or a warning says Agreed now overlaps status.",
+   "came_to": "1. created: Agreed, status\n2. moved: Agreed",
+   "zoom": null,
+   "now": "A note that grows pushes what's below it down by as much, as a table does, and the answer lists it (`moved`).",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "af37b1a4",
+    "3b352137"
+   ]
+  },
+  {
+   "id": "G24",
+   "state": "fixed",
+   "title": "`share:` refuses the edge's own start, though the manual's words include it",
+   "kind": "skill",
+   "of": "the engineering kit",
+   "cause": "SKILL.md says `share: \"X\"` is for the reference beside X. For a second row of the same API, X is the API itself, and that is refused as 'the edge's own end'. Only `share: true` or another shape's name works.",
+   "fix": "Accept the edge's own start in `share:` when another arrow from it already goes into a reference to that target. The manual's words are then true as they stand.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "moving-day"
+     ],
+     "snags": [
+      "moving-day/S16"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "api \"C\" endpoints: \"GET /a\\nGET /b\"\ntable \"t\" below \"C\"\nedge \"C\".\"GET /a\" -> \"t\" channel: reads via: reference",
+    "edge \"C\".\"GET /b\" -> \"t\" channel: reads via: reference share: \"C\""
+   ],
+   "expected": "Either GET /b's arrow goes into the pill beside C, or SKILL.md says share: names another shape and the refusal stays.",
+   "came_to": "1. created: C, t, a reference\nconnected: C -> t (channel reads)\n2. refused: edge \"C\".\"GET /b\" -> \"t\": share: \"C\" is the edge's own end",
+   "zoom": null,
+   "now": "`share: \"C\"` is taken when C is the edge's own start.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "af5b4485"
+   ]
+  },
+  {
+   "id": "G25",
+   "state": "fixed",
+   "title": "A draw can't be asked for only its refusals and warnings",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "`canvas draw` always answers with a JSON row for every statement and has no brief option, about 2.7 KB for eleven notes. moving-day's cartographer sent the answers to /dev/null and so missed a real overlap warning and a run of `unchanged`. The log doesn't say why it did so.",
+   "fix": "Add a `--brief` option that prints a count for each kind of change, then only the refusals, the warnings and the rows that came back `unchanged`.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "moving-day"
+     ],
+     "snags": [
+      "moving-day/S18"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "sticky-note \"a\"\nsticky-note \"far\" right of \"a\" (gap: 3000)\nsticky-note \"n1\" below \"a\"\nsticky-note \"n2\" below \"n1\"\nsticky-note \"n3\" below \"n2\"\nsticky-note \"n4\" below \"n3\"\nsticky-note \"n5\" below \"n4\"\nsticky-note \"n6\" below \"n5\"\nsticky-note \"n7\" below \"n6\"\nsticky-note \"n8\" below \"n7\"\nsticky-note \"n9\" below \"n8\""
+   ],
+   "expected": "A way to ask for only refusals and warnings, giving a few lines for this script.",
+   "came_to": "created: a, far, n1, n2, n3, n4, n5, n6, n7, n8, n9\nwarning: 11 shapes landed outside the view — --reveal brings them into view",
+   "zoom": null,
+   "now": "`--brief` answers the counts, the warnings and only the rows to look at.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "f646c2f7"
+   ]
+  },
+  {
+   "id": "G26",
+   "state": "fixed",
+   "title": "A long field list on an endpoint pushes its path out of sight",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "On an API card of default width, the body and response pills take the room they want and the path gets what is left, which can be nothing. Only the method and the pills are then seen. It turned up when agent-forge's S9 was replayed. No room met it, because none wrote fields on a row, but they will once the manual shows how.",
+   "fix": "Widen a card with no size of its own to fit its longest row, and where a size is set, shorten the pills before the path.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge"
+     ],
+     "snags": [
+      "agent-forge/S9"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "api \"People API\" endpoints: \"POST /repositories (name, git_url, default_branch, budget_cents) → repository\\nPOST /repositories/{id}/goals (title) → goal\""
+   ],
+   "expected": "Both rows show method, path, body and response: the card widens or the pill shortens rather than hiding /repositories.",
+   "came_to": "created: People API",
+   "zoom": null,
+   "now": "An API is drawn as wide as its rows read whole, and one with a width of its own keeps room for each path.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "59538eea",
+    "8621ffcb",
+    "dc47e054",
+    "85cf0ec1",
+    "8eaa5457"
+   ]
+  },
+  {
+   "id": "G27",
+   "state": "fixed",
+   "title": "The manual reads as if an API must have a server line, so endpoints get drawn as notes",
+   "kind": "skill",
+   "of": "the engineering kit",
+   "cause": "SKILL.md calls `server:` an api's first line and its only api example has one. Nothing says it is optional; server-less APIs appear only in examples in engineering.md, which tideline's cartographer never opened. Not wanting to invent a server, it drew every endpoint as a sticky note. Notes can't take `reads` or `writes`, so its arrows to the table were refused until it added `channel: none`. Only haiku did this and sonnet drew APIs, but the replay found the manual's wording at fault: the same endpoints went in as an api with no server at the first try.",
+   "fix": "Change SKILL.md's api example to one with no `server:` and a `writes` edge from one of its rows, and call `server:` optional where it is named.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "tideline"
+     ],
+     "snags": [
+      "tideline/S4",
+      "tideline/S13"
+     ],
+     "extra": 1,
+     "left_wrong": "tideline: no endpoint is drawn as an endpoint. What most of them take, return, read and write is only prose (F22, F25, F29-F32, F34), there is no reads or writes arrow, and they are split over three frames. The architect never saw the API as one set beside the tables."
+    }
+   ],
+   "scripts": [
+    "table \"refunds\" columns: \"id uuid pk\"\napi \"Tideline API\" right of \"refunds\" (gap: wide) endpoints: \"POST /refunds\\nGET /catches\"\nedge \"Tideline API\".\"POST /refunds\" -> \"refunds\" channel: writes\n"
+   ],
+   "zoom": null,
+   "expected": "The tool already does this. The fixed skill says `server:` is optional and shows this form, so an agent draws endpoints as api rows with writes and reads arrows instead of notes.",
+   "came_to": "created: refunds, Tideline API\nconnected: Tideline API -> refunds (channel writes)",
+   "now": "The manual's API example has no server line, and calls it optional.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "9555b0b9",
+    "1efa19c6"
+   ]
+  },
+  {
+   "id": "G28",
+   "state": "fixed",
+   "title": "Nobody found how to draw a column that refers to another table without being a key",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "The tool can do it: `channel: none` between two rows draws a plain arrow from column to column, and one column can have several targets. But kinds.md says a table's edges are at its rows only on `foreign-key`, and SKILL.md's `channel: none` has no example with rows. homeroom's cartographer wanted this, didn't try it, and drew arrows from table to table.",
+   "fix": "Correct the line in kinds.md, and add one `channel: none` edge between two columns to the keys example in engineering.md.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom"
+     ],
+     "snags": [
+      "homeroom/S4"
+     ],
+     "extra": 0,
+     "left_wrong": "homeroom: the ids that cross between the databases seem to join the wrong columns, with school_id and class_id landing on unrelated rows. member_id, sender_id and flagged_by_id stop at the edge of a People frame that was invented to give them one target."
+    }
+   ],
+   "now": "The manual shows a plain arrow from a column to a column (`channel: none`).",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "1efa19c6"
+   ]
+  },
+  {
+   "id": "G29",
+   "state": "fixed",
+   "title": "`no_room` doesn't say what size would fit, and blames one shape for a whole list",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "Frames and databases don't grow, which the manual says, but the refusal gives neither the size needed nor the size there is. For a list stacked `in` a frame it names only the first shape, which fits alone, and its hint 'or this smaller' led to narrowing notes when height was short. Both rooms, with different models, guessed sizes over several tries.",
+   "fix": "Have the refusal speak of everything the script puts in that container: the size it all needs, the size there is, and the `size:` line to write.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom",
+      "tideline"
+     ],
+     "snags": [
+      "homeroom/S1",
+      "tideline/S7",
+      "tideline/S14"
+     ],
+     "extra": 8,
+     "left_wrong": "tideline: the request and response example was moved outside the frames, where it looks like a stray. Turn-back stayed in Money rules, though the architect asked for it on our side, because the cartographer believed the frame was full when it had about 330 free."
+    }
+   ],
+   "scripts": [
+    "frame \"Ours\" size: 460x600\n",
+    "sticky-note \"a\" in \"Ours\"\nsticky-note \"b\" in \"Ours\"\nsticky-note \"c\" in \"Ours\"\n"
+   ],
+   "zoom": null,
+   "expected": "The refusal speaks of the whole list and its size, for example that 3 notes stacked in \"Ours\" need a frame 808 tall and it is 600, with the `size:` line to write.",
+   "came_to": "1. created: Ours\n2. refused: \"a\" is in \"Ours\", and there's no room left in \"Ours\"",
+   "now": "`no_room` names the size that would hold everything, and that size works.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "0f950622",
+    "390e7a22"
+   ]
+  },
+  {
+   "id": "G30",
+   "state": "open",
+   "title": "No way to show a story as steps in order across endpoints and tables",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "Reads, writes and calls arrows say what touches what, but not what happens first or what waits for what. Nobody in the room found a way to show it. The architect wanted a student's leaving as a sequence: the sync notices, the student is marked leaving, the wipe waits on open flags, the last review releases it. They never asked for it and said so only afterwards. G12 is about the statuses of one thing; this runs across several.",
+   "fix": "Let an arrow carry a step number that is drawn at its label, so a set of arrows can be read in order.",
+   "ask": true,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom"
+     ],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": "homeroom: the student-leaving story was never drawn as a sequence. It is a rule in a note and scattered arrows."
+    }
+   ],
+   "issue": 32
+  },
+  {
+   "id": "G31",
+   "state": "fixed",
+   "title": "Nothing shows that a table has no endpoint that writes to it",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "A missing arrow looks like nothing at all, and neither the board nor any answer points at a table that no endpoint fills. The architect wished afterwards that something had shown it. They call the missing endpoints their own oversight, but nobody found a way to see it on the board.",
+   "fix": "Once a board has endpoints with `writes` arrows, give tables that none of them writes a quiet mark, or a selector that finds them.",
+   "ask": true,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom"
+     ],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": "homeroom: no endpoint creates a club or staff channel or adds its members, and nobody noticed until it was over."
+    }
+   ],
+   "now": "The manual shows the query for tables that nothing writes to: `table:not(:edge-from(*, writes))`.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "1efa19c6"
+   ]
+  },
+  {
+   "id": "G32",
+   "state": "fixed",
+   "title": "A call between two endpoints of the same API is hidden behind its card",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "The arrow from one row to another of the same API is drawn as a tiny loop mostly behind the card, with no readable line or arrowhead. A negative `bend:` brings it out, but nothing says so. homeroom's cartographer guessed it wouldn't show and split the API rather than try.",
+   "fix": "Draw an arrow between two rows of one card as a loop outside the card's edge, with its label and arrowhead clear of it.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom"
+     ],
+     "snags": [
+      "homeroom/S9"
+     ],
+     "extra": 0,
+     "left_wrong": "homeroom: the one API is drawn as three, under names nobody in the room had said."
+    }
+   ],
+   "scripts": [
+    "api \"A\" endpoints: \"POST /sync\\nDELETE /students/{id}\"\nedge \"A\".\"POST /sync\" -> \"A\".\"DELETE /students/{id}\" channel: calls"
+   ],
+   "zoom": null,
+   "expected": "At 100% zoom a visible loop outside the card, running from POST /sync to an arrowhead at DELETE /students/{id}.",
+   "came_to": "created: A\nconnected: A -> A (channel calls)",
+   "now": "A call between two endpoints of one API is a loop outside its card, with its label and arrowhead clear of it.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "cfb46d0a",
+    "ca9b6373"
+   ]
+  },
+  {
+   "id": "G33",
+   "state": "fixed",
+   "title": "An endpoint can't both read and write the same table",
+   "kind": "bug",
+   "of": "the engineering kit",
+   "cause": "engineering.md says the same rows on another channel are another arrow, but the tool refuses the second one. In a later script it says the edge is on `reads`, not on `writes`; in the same script it says the edge is written twice. SKILL.md's 'never draws a second one' suggests the same limit, and the cartographer took it as given.",
+   "fix": "Treat an edge between the same two ends on another channel as another arrow, as engineering.md says.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom"
+     ],
+     "snags": [
+      "homeroom/S15"
+     ],
+     "extra": 0,
+     "left_wrong": "homeroom: DELETE /students/{id} is shown writing flags but not reading them. No stated fact was lost."
+    }
+   ],
+   "scripts": [
+    "table \"flags\"\napi \"A\" right of \"flags\" (gap: 300) endpoints: \"DELETE /students/{id}\"\nedge \"A\".\"DELETE /students/{id}\" -> \"flags\" channel: reads",
+    "edge \"A\".\"DELETE /students/{id}\" -> \"flags\" channel: writes"
+   ],
+   "zoom": null,
+   "expected": "The second script answers \"connected\", and the picture shows both a \"reads\" and a \"writes\" arrow from DELETE to flags.",
+   "came_to": "1. created: flags, A\nconnected: A -> flags (channel reads)\n2. refused: the edge from \"A\" to \"flags\" is on reads, not on writes",
+   "now": "An endpoint may read and write the same table: two arrows, each with its own line, head and label, told apart by `channel:`.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "b3566e74",
+    "cdb8d890",
+    "edad380f",
+    "3957492d",
+    "eb268dc2",
+    "921c41ef"
+   ]
+  },
+  {
+   "id": "G34",
+   "state": "fixed",
+   "title": "A frame or database can't be filled by the script that draws it",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "`draw` refuses `in` a container that the same script creates, though a script may name anything else it draws, and `canvas apply` can do both in one step. The manual says so twice and both cartographers, sonnet and haiku, had read it. One was refused anyway. The other had to cut its plan into five scripts, wrap them in JSON to rehearse them and loop over them by hand to draw them.",
+   "fix": "Accept `in` a frame or database drawn earlier in the same script, and place the container before its contents.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom",
+      "tideline"
+     ],
+     "snags": [
+      "homeroom/S3",
+      "tideline/S3"
+     ],
+     "extra": 6,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "database \"D\" size: 640x400\ntable \"t\" in \"D\""
+   ],
+   "zoom": null,
+   "expected": "Both lines draw in one run, with t inside D.",
+   "came_to": "refused: \"D\" is drawn by this script, and a shape goes in one already on the board",
+   "now": "A frame or a database and what goes in it are drawn by one script.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "2af47f1c",
+    "7929f4bd"
+   ]
+  },
+  {
+   "id": "G35",
+   "state": "fixed",
+   "title": "Extra words after an endpoint's response are put into its path without a warning",
+   "kind": "cli",
+   "of": "the engineering kit",
+   "cause": "A response is read as a single word, and the rest of the line is kept as `unread` and drawn after the path. Neither the dry run nor the draw says anything, so a trial made for exactly this question looked clean. A quoted response works, but the manual doesn't show that or say that a response is one word.",
+   "fix": "Read everything after the arrow and its status as the response, and warn with the words themselves when any part of an endpoint line can't be placed.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom"
+     ],
+     "snags": [
+      "homeroom/S8"
+     ],
+     "extra": 1,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "api \"T\" endpoints: \"POST /a/{id}/messages (body) → id, student_visible_at\\nPOST /b/{id}/sync → run id\\nGET /c → list (removed: district admins)\\nPOST /d → message (staff only)\""
+   ],
+   "zoom": null,
+   "expected": "Draw warns or refuses, naming the words it couldn't place. Alternatively the responses read \"id, student_visible_at\" and \"run id\", and the paths stay bare.",
+   "came_to": "created: T",
+   "now": "A draw says which words of an endpoint's or a column's line it didn't read, and how to write them.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "f8ccd87b",
+    "cc8f8229",
+    "ad4b7b90"
+   ]
+  },
+  {
+   "id": "G36",
+   "state": "fixed",
+   "title": "Answers name an arrow by its two shapes only, without the column or endpoint at each end",
+   "kind": "cli",
+   "of": "the engineering kit",
+   "cause": "The rows for connected and deleted arrows carry only the shapes' titles, in text and in JSON, and leave out the row and the channel. Several arrows from one API to one table read as the same line repeated, so a dry-run delete doesn't show what would be left pointing at nothing. Query answers do carry them.",
+   "fix": "Write the row at each end and the channel in every connected and deleted row, as query answers do.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom"
+     ],
+     "snags": [
+      "homeroom/S17"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "table \"messages\" columns: \"id uuid pk\"\ntable \"flags\" right of \"messages\" (gap: 300) columns: \"message_id uuid → messages.id\"\napi \"A\" below \"flags\" (gap: 200) endpoints: \"GET /m\\nPOST /m\\nDELETE /m\"\nedge \"A\".\"GET /m\" -> \"messages\" channel: reads\nedge \"A\".\"POST /m\" -> \"messages\" channel: writes\nedge \"A\".\"DELETE /m\" -> \"messages\" channel: writes",
+    "delete \"messages\""
+   ],
+   "zoom": null,
+   "expected": "Rows such as A.\"POST /m\" -> messages (writes) and flags.message_id -> messages.id.",
+   "came_to": "1. created: messages, flags, A\nconnected: flags -> messages (channel foreign-key), A -> messages (channel reads), A -> messages (channel writes), A -> messages (channel writes)\n2. deleted: messages, A -> messages, A -> messages, A -> messages, flags -> messages",
+   "now": "An arrow's row names the column or the endpoint at each end (`fromRow`, `toRow`).",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "d7d39de4"
+   ]
+  },
+  {
+   "id": "G37",
+   "state": "fixed",
+   "title": "Adding to a list in a frame starts at the top again and warns once for every note",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "A later run's `in` list starts at the frame's top corner and is pushed past what is already there. Each member gets its own warning, so one cause gave five, with a real one last. The hint to say `overlap: allow` would lay the note over the one it was avoiding.",
+   "fix": "Have an `in` list go on below what the frame already holds, with no push warning when it fits.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "tideline"
+     ],
+     "snags": [
+      "tideline/S8"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "frame \"Ours\" size: 460x1300\n",
+    "sticky-note \"Buyer's app\" in \"Ours\" size: 300x100\n",
+    "sticky-note \"POST /orders\" in \"Ours\" size: 300x100\nsticky-note \"POST /refunds\" in \"Ours\" size: 300x100\nsticky-note \"Pickup\" in \"Ours\" size: 300x100\n"
+   ],
+   "zoom": null,
+   "expected": "The last script lands the three notes under Buyer's app with no push warnings, or one for the whole list, and no hint to use overlap: allow.",
+   "came_to": "1. created: Ours\n2. created: Buyer's app\nwarning: 1 shape landed outside the view — --reveal brings them into view\n3. created: POST /orders (pushedPast [\"Buyer's app\"]), POST /refunds, Pickup\nwarning: \"POST /orders\" was pushed down past \"Buyer's app\" to keep clear of it, so it no longer sits against \"Ours\" top-left — place it on another side, or say overlap: allow\nwarning: \"POST /refunds\" moved down along with \"POST /orders\", which was pushed past \"Buyer's app\" to keep clear of it — place \"POST /orders\" on another side, or give \"POST /orders\" overlap: allow\nwarning: \"Pickup\" moved down along with \"POST /orders\", which was pushed past \"Buyer's app\" to keep clear of it — place \"POST /orders\" on another side, or give \"POST /orders\" overlap: allow",
+   "now": "What's added to a list in a frame goes to the next free place, with no warnings.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "637d6bda"
+   ]
+  },
+  {
+   "id": "G38",
+   "state": "fixed",
+   "title": "The manual doesn't say that a column may name an enum drawn later",
+   "kind": "skill",
+   "of": "the engineering kit",
+   "cause": "An enum is matched to a column by name whenever it appears, even in a later script, but neither page says anything about order. The cartographer thought the enums had to come first, so it drew them `below board`, far from the tables they belong to, and the architect had to ask for them to be moved. Only haiku did this.",
+   "fix": "In the enum example already in the manual, write the table first and place the enum below or beside it, so the example shows that order is free. Don't add a section.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "tideline"
+     ],
+     "snags": [
+      "tideline/S6"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "table \"refunds\" columns: \"id uuid pk\\nreason refund_reason\\nstatus refund_status\"\nenum-type \"refund_reason\" below \"refunds\" values: \"short_weight\\nrequested\"\n",
+    "enum-type \"refund_status\" right of \"refunds\" values: \"pending\\nfailed\"\n"
+   ],
+   "zoom": null,
+   "expected": "No change in the tool. The fixed skill says an enum may be drawn after the table that uses it, so an agent places it `below` or beside that table. The picture shows both pills and both lists next to refunds.",
+   "came_to": "1. created: refunds, refund_reason\n2. created: refund_status",
+   "now": "The manual's example names an enum before it's drawn, and says the order is free.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "1efa19c6"
+   ]
+  },
+  {
+   "id": "G39",
+   "state": "fixed",
+   "title": "With `--reveal`, rows still say `inView: false`",
+   "kind": "cli",
+   "of": "the canvas",
+   "cause": "Each row's `inView` is judged against the view as it was before the camera moved. The warning about shapes outside the view is left out, but the rows contradict it. The cartographer twice told the user that shapes might be off screen.",
+   "fix": "With `--reveal`, judge `inView` against the view the camera is moving to.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "tideline"
+     ],
+     "snags": [
+      "tideline/S2"
+     ],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "scripts": [
+    "sticky-note \"A\"\nsticky-note \"B\" right of \"A\" (gap: 3000)\n",
+    "sticky-note \"B\" text: \"x\"\n"
+   ],
+   "zoom": null,
+   "expected": "Run with --reveal, the first script's rows say inView: true, or leave inView out.",
+   "came_to": "1. created: A, B\nwarning: 2 shapes landed outside the view — --reveal brings them into view\n2. updated: B",
+   "now": "With `--reveal`, `inView` is said of the view the camera goes to.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "101bfa29",
+    "a9b2b56e"
+   ]
+  },
+  {
+   "id": "F1",
+   "state": "fixed",
+   "title": "An edge between two shapes far apart is drawn straight across the board",
+   "kind": "product",
+   "of": "the canvas",
+   "cause": "Draw sends an edge through a reference only when its ends are on two boards or the script says so. Two rooms' agents never did, and their longest arrows run 1,742 and 4,552 units, over whatever is between.",
+   "fix": "The owner's: \"we should use refs more. A little more. There are some long arrows.\" Draw sends an edge over 1,000 units long through a reference by itself, and a shorter one that could only run over other shapes; `via: none` keeps it a line.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "moving-day"
+     ],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": "homeroom: 13 arrows over 1,000 units. tideline: four endpoints to `refunds`, right across the board."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom",
+      "tideline"
+     ],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "zoom": null,
+   "now": "An edge over 1,000 long, or over 300 where its line would run over a shape, goes into a reference beside its start; `via: none` draws the line.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "f4d7868b",
+    "0e61a626",
+    "0dad7a87",
+    "cb8c7613",
+    "cbdf0878",
+    "df116182",
+    "be6f4eb3",
+    "8157b1ad",
+    "a9cab298"
+   ]
+  },
+  {
+   "id": "F2",
+   "state": "fixed",
+   "title": "Several arrows into one shape are a tangle where one reference, drawn expanded, would hold them all",
+   "kind": "product",
+   "of": "the canvas",
+   "cause": "Arrows from several endpoints of an API into one table run the same way and end in one spot. Draw never draws a reference expanded, and a script has no way to say so on an edge.",
+   "fix": "The owner's: \"In this case we could use references to the objects in the expanded reference form to declutter.\" Three or more arrows from one shape into one other go through one reference beside it; one that two or more arrows go into is drawn expanded; `look:` on the edge says otherwise.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": "moving-day: the dispatch API's four arrows into job_assignments, four into assignment_workers, two into workers. homeroom: the messaging API's three into messages."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom"
+     ],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "zoom": null,
+   "now": "Arrows from one shape to one far shape share a reference, and two or more have it drawn expanded: the far shape again, under its name, each arrow at a place of its own. Three or more from one shape's rows to a near one go through one too.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "2c406ef1",
+    "93c0903c",
+    "42d7b0e9",
+    "d159c207",
+    "0047bdc9",
+    "404d3ed6",
+    "fe052266"
+   ]
+  },
+  {
+   "id": "A1",
+   "state": "fixed",
+   "title": "What draw lays out isn't always the arrow it draws, so what it places by that arrow is off",
+   "kind": "bug",
+   "of": "the canvas",
+   "cause": "A run's layout kept the rows the run deletes, so an arrow was laid in by other rows than it is drawn at, and a table took the room it had before.",
+   "fix": "A run's layout leaves out the rows it deletes: the arrow laid in is the arrow drawn, and a table takes the room it will have.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge"
+     ],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": "Found on drawing the recorded rooms again with a debug build, which stops where the two differ. Nobody in a room noticed it."
+    }
+   ],
+   "zoom": null,
+   "now": "What draw measures an arrow by is the arrow it draws, also when a table loses a row in the same script.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "0cfc9d48"
+   ]
+  },
+  {
+   "id": "A2",
+   "state": "fixed",
+   "title": "Arrows from several rows into one shape all end in one spot",
+   "kind": "product",
+   "of": "the engineering kit",
+   "cause": "Lines from several rows into a shape as a whole fan into a single point of its side, so from halfway on they read as one thick line and nobody can say which head is whose.",
+   "fix": "Each has its own place down the side, in the order they leave, level with its row as far as the side reaches.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [
+      "agent-forge",
+      "moving-day"
+     ],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": "Nine such bundles over the six boards; the worst are moving-day's, four arrows in one spot twice."
+    },
+    {
+     "run": "2026-12-12-run-2",
+     "build": "59d15cd2cd2c-dirty-d01d3dae",
+     "rooms": [
+      "homeroom"
+     ],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": ""
+    }
+   ],
+   "zoom": null,
+   "now": "Arrows into one shape each come in at a place of their own down its side, in the order they leave, and cross nothing on the way.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "d9f9b2d5",
+    "cc6685a5",
+    "483639ed",
+    "9357fe3d"
+   ]
+  },
+  {
+   "id": "C1",
+   "state": "fixed",
+   "title": "The app sometimes quits by itself just after a board opens",
+   "kind": "product",
+   "of": "the app",
+   "cause": "Not the kit's: three observed keys of the Constraints index had identical bodies, which the optimizer merged into one, so the keys compared as each other's and the dictionary of observers stopped the app. On main since Constraints landed (3e781da1).",
+   "fix": "One key path over one enum of what is observed. 0 stops in 20 opens, where the build before had 1 in 20.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": "Not met in a room: seen while the fixes were being tried, when a command was answered with a closed connection. The build the rooms ran on has it too."
+    }
+   ],
+   "zoom": null,
+   "now": "Found and fixed: a constraint's kept answer was read after its editor was gone. 1 in 20 opens quit before, none in 20 after.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "abe7ce1b"
+   ]
+  },
+  {
+   "id": "M1",
+   "state": "fixed",
+   "title": "`canvas apply` adds an `id` column to a table that has none",
+   "kind": "cli",
+   "of": "canvas draw",
+   "cause": "It made each shape first and joined its columns onto the one a new table starts with.",
+   "fix": "What apply has only just made is joined as a script's new shape is: over nothing.",
+   "ask": false,
+   "seen": [
+    {
+     "run": "2026-12-12-run-1",
+     "build": "79f4871956f7",
+     "rooms": [],
+     "snags": [],
+     "extra": 0,
+     "left_wrong": "Found by the one who tried to break the rows' fixes, not in a room."
+    }
+   ],
+   "zoom": null,
+   "now": "`canvas apply` gives a table the columns its document says, and no `id` it doesn't.",
+   "fixed_in": "cfe348bd",
+   "commits": [
+    "f0aaa3dc"
+   ]
+  }
+ ]
+}

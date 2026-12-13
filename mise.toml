@@ -207,6 +207,26 @@ run = "python3 scripts/query-prompts/copy_prompt.py"
 # its own, CANVAS_SOCKET), their rules asked of Jev and Claude, and scored; scripts/language-rules/README.md
 # says the order. A task that has Jev asked, by its script or by the test app checking a board it draws, asks
 # first, as one that calls Claude does.
+[tasks."eval:rooms"]
+description = "Calls Claude, for hours: agents talk a product through and draw it with canvas, and judges list what got in the way"
+usage = 'arg "[args]..." help="Passed to rooms.py run: pr-25 --app APP, the build of a worktree (scripts/rooms/README.md)"'
+confirm = "This runs Claude Code sessions over the network, which costs tokens. Run it?"
+depends = ["guard"]
+run = 'eval "set -- ${usage_args:-}"; python3 scripts/rooms/rooms.py run "$@"'
+
+[tasks."eval:rooms:replay"]
+description = "Draw what a run of eval:rooms drew, and each of its gaps, on another build: RUN --app APP (no model)"
+raw_args = true
+depends = ["guard"]
+run = "python3 scripts/rooms/rooms.py replay"
+
+[tasks."eval:rooms:judge"]
+description = "Calls Claude: a run of eval:rooms judged again, by the judges as they are now"
+usage = 'arg "[args]..." help="Passed to rooms.py judge: RUN, --from JUDGE (scripts/rooms/README.md)"'
+confirm = "This runs Claude Code sessions over the network, which costs tokens. Run it?"
+depends = ["guard"]
+run = 'eval "set -- ${usage_args:-}"; python3 scripts/rooms/rooms.py judge "$@"'
+
 [tasks."eval:rules"]
 description = "Calls Jev and Claude: a prototype board's rules asked each way, a row each in results.tsv (scripts/language-rules)"
 usage = 'arg "[args]..." help="Passed to evals.py (scripts/language-rules/README.md)"'

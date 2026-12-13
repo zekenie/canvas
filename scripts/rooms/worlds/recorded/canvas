@@ -1,0 +1,27 @@
+#!/usr/bin/python3 -I
+"""`canvas` as a room's agents find it on their PATH: the app's own, run with the same words and input and
+answering the same, with each call written down (ROOM_CALLS, a JSON object a line)."""
+import json
+import os
+import subprocess
+import sys
+import time
+
+real, calls = os.environ["ROOM_CANVAS"], os.environ["ROOM_CALLS"]
+words = sys.argv[1:]
+given = sys.stdin.buffer.read() if "-" in words and not sys.stdin.isatty() else None
+began = time.time()
+run = subprocess.run([real, *words], capture_output=True, **({"stdin": subprocess.DEVNULL} if given is None else {"input": given}))
+took = time.time() - began
+text = lambda data: None if data is None else data.decode("utf-8", "replace")
+line = json.dumps({"began": began, "seconds": round(took, 3), "words": words, "given": text(given),
+                   "exit": run.returncode, "out": text(run.stdout), "err": text(run.stderr)}) + "\n"
+with open(calls, "ab", buffering=0) as file:   # before it answers, since who asked may stop reading (`| head`), and in one piece, since two calls may end together
+    file.write(line.encode())
+for data, out in ((run.stdout, 1), (run.stderr, 2)):
+    try:
+        while data:
+            data = data[os.write(out, data):]
+    except BrokenPipeError:
+        pass
+sys.exit(run.returncode)
