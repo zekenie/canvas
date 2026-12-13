@@ -304,6 +304,20 @@ extension EmptyBoardWindow {
         let narrow = try require(editor.document.shapes.first { $0.kind == API.kind && $0.id != people.id })
         expectEqual(try require(narrow.box).width, 300, "a size of its own stays")
     },
+    test("a database a script draws holds the tables it puts in it, on either line, in one run (G34)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let result = try drawnInProcess("database \"D\" size: 640x400\ntable \"t\" in \"D\" columns: \"id uuid pk\"", on: editor)
+        expectEqual(changes(result), ["created", "created"])
+        let database = try require(editor.document.shapes.first { $0.kind == Database.kind })
+        let table = try require(editor.document.shapes.first { $0.kind == DatabaseTable.kind })
+        expectEqual(editor.holder(of: table.id), database.id)
+        expect(try require(database.box).contains(try require(table.box)), "inside it: \(String(describing: table.box)) in \(String(describing: database.box))")
+        let later = try drawnInProcess("table \"u\" in \"E\"\ndatabase \"E\" right of \"D\" size: 640x400", on: editor)
+        expectEqual(changes(later), ["created", "created"])
+        let other = try require(editor.document.shapes.first { $0[TitleProperty.self] == "u" })
+        expectEqual(editor.holder(of: other.id).flatMap { editor.document[$0]?.kind }, Database.kind, "the database a later line draws")
+    },
     test("delete takes a row of any kind that has them: an enum's value and an API's endpoint, by its whole name, its arrows with it") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

@@ -353,12 +353,51 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         editor.redo()
         expectEqual(["A", "N"].map { editor.holder(of: shape($0, in: editor)!.id) }, [board.pen, board.pen])
     },
-    test("in a pen this script draws is unsupported; in the shape itself, or one it holds, is circular") {
+    test("in a pen the same script draws goes in it, whichever line draws the pen, and is one step; in a tile or a pocket it draws is refused as on the board") {
         let editor = try penEditor()
         _ = PenBoard(editor)
-        let drawnHere = try refused(#"pen "New" right of "Pen""# + "\n" + #"tile "T" in "New""#, on: editor)
-        expectEqual(drawnHere.reason, "unsupported")
-        expectEqual(drawnHere.data?["line"], 2)
+        let before = editor.document
+        let script = #"pen "New" right of "Pen" size: 400x300"# + "\n" + #"tile "T" in "New""#
+        let dry = try drawn(script, on: editor, ["--dry-run"])
+        expectEqual(editor.document, before)
+        let result = try drawn(script, on: editor)
+        expectEqual(rows(result).map { $0["did"] }, ["created", "created"])
+        expectEqual(rows(result).map { $0["at"] }, rows(dry).map { $0["at"] }, "a dry run says what a run does")
+        let new = try require(shape("New", in: editor)), t = try require(shape("T", in: editor))
+        expectEqual(editor.holder(of: t.id), new.id)
+        expectEqual(try require(t.box).origin, CGPoint(x: (new.box?.minX ?? 0) + 40, y: (new.box?.minY ?? 0) + 40), "against its top-left, 40 in")
+        expectEqual(messages(result), [])
+        expectEqual(editor.undoHistory.undoName, "Draw")
+        editor.undo()
+        expectEqual(editor.document, before, "one step")
+        // The pen on a later line.
+        let reversed = try drawn(#"tile "U" in "Later""# + "\n" + #"pen "Later" right of "Pen" size: 400x300"#, on: editor)
+        expectEqual(editor.holder(of: try require(shape("U", in: editor)).id), try require(shape("Later", in: editor)).id)
+        expectEqual(rows(reversed).map { $0["did"] }, ["created", "created"])
+        // What holds nothing, or a board, is as it is for one on the board.
+        expectEqual(try refused(#"tile "Solid" right of "Pen""# + "\n" + #"tile "X" in "Solid""#, on: editor).reason, "unsupported")
+        let pocket = try refused(#"pocket "Hole" right of "Pen""# + "\n" + #"tile "X" in "Hole""#, on: editor)
+        expectEqual(pocket.reason, "unsupported")
+        expectEqual(pocket.message, #""Hole" is drawn by this script, and a shape goes in one already on the board"#)
+        expectEqual(pocket.data?["line"], 2)
+    },
+    test("two pens a script draws each hold a shape of one title, and a pen in a pen of the script, or in itself, is circular") {
+        let editor = try penEditor()
+        let result = try drawn(#"pen "P1" size: 400x300"# + "\n" + #"pen "P2" right of "P1" size: 400x300"# + "\n" + #"tile "T" in "P1""# + "\n" + #"tile "T" in "P2""#, on: editor)
+        expectEqual(rows(result).map { $0["did"] }, ["created", "created", "created", "created"], "two shapes called T, not one written twice")
+        let tiles = editor.document.shapes.filter { $0.typed(as: Tile.self)?.props.label == "T" }
+        expectEqual(Set(tiles.map { editor.holder(of: $0.id) }), Set([shape("P1", in: editor)?.id, shape("P2", in: editor)?.id]))
+        let twice = try refused(#"pen "P3" size: 400x300"# + "\n" + #"tile "U" in "P3""# + "\n" + #"tile "U" in "P3""#, on: editor)
+        expectEqual(twice.reason, "duplicate")
+        let itself = try refused(#"pen "Q" in "Q""#, on: editor)
+        expectEqual(itself.reason, "circular")
+        expectEqual(itself.message, #""Q" is in itself"#)
+        let around = try refused(#"pen "A" in "B""# + "\n" + #"pen "B" in "A""#, on: editor)
+        expectEqual(around.reason, "circular")
+    },
+    test("in the shape itself, or one it holds, is circular") {
+        let editor = try penEditor()
+        _ = PenBoard(editor)
         let itself = try refused(#"pen "Pen" in "Pen""#, on: editor)
         expectEqual(itself.reason, "circular")
         expectEqual(itself.message, #""Pen" is in itself"#)

@@ -146,7 +146,7 @@ Each part is the shape the next is directly inside: a frame's shapes, or a subbo
 - **The first part** is the title of a frame, a database or a subboard, or `#<id>` for a container that has no title, or the word `board`, the top of the board the run draws on. Every part after it is a title. `board` and `origin` are still the targets they are where no `>` follows.
 - **A path matches every shape whose containers end with its parts**, in order, each directly inside the one before, so the first part need not be the outermost container: `"Cart" > "Checkout"` is every Checkout directly in a container called Cart, on any board, and a longer path narrows it. Exactly one match is the shape. Several are `ambiguous_title`, each listed with its kind and its path; none is `unknown_title`. As for a title, a match on the board the run draws on is the one, and a match elsewhere in the file is on another board.
 - **Every place a statement names a shape the file has takes a path**: a shape statement's own name, an edge's ends, `delete`, `delete edge`, a placement's target (`right of "Cart" > "Checkout"`), `in`, `group`, `ungroup` and `share:`'s host.
-- **A shape statement named by a path restates the shape there, or makes it directly in that container**, as `in` would put it. The container must be on the board already; one this script draws is `unsupported`. A path says where the shape is, so `in` beside it is a `syntax` error.
+- **A shape statement named by a path restates the shape there, or makes it directly in that container**, as `in` would put it. The container must be on the board already, or a frame or database this script draws; a subboard it draws is `unsupported`. A path says where the shape is, so `in` beside it is a `syntax` error.
 - **Two statements are one shape only when they name the same shape or the same new path.** Two new shapes of one title in different containers are two shapes, not `duplicate`. A lone title that two of the script's own shapes have is ambiguous to the other statements: write the path.
 - **A path that can't be read is `syntax`**: a `>` at either end, `board` or an id after the first part, a path as a `title:` value (`title:` takes one title).
 - **A message names a shape by its path** wherever its title isn't its alone, and a container with no title by its `#id`. A row is as it was: `title` is the shape's own, and `id` says which.
@@ -561,12 +561,12 @@ sticky-note "Spike" in "Sprint" right of "Sprint" left (gap: 600) below "Sprint"
 - **Nothing sits across a frame's edge.** Whatever a script puts down over one (a new shape, or one it places or resizes) goes wholly in or out of it by most of its area, nudged to 16 clear of the edge, as by hand, and a warning says which: `"Draft" was over the edge of "Sprint", so it was nudged in`. So a shape placed `inside` a frame, `on` it, or against a shape in it, that lands within it, is in it too. The row's `at` is where it ended up.
 - **A frame placed elsewhere takes what's in it along**, and what's in it is never in its way. Every other shape the script places meets what's in it where the frame takes it, never where it was, so frames moved in one script can trade places: each lands where it's placed. Placing another shape against one it takes along, in the same script, is `unsupported`: place it against the frame, or in a run of its own. Resized, a frame leaves what's in it where it is, and what's then over its edge goes wholly in or out (a warning says how many).
 - **A locked frame locks what's in it**, at any depth, and takes nothing new: `in` it, or a script that would put a shape in it, is `read_only`, and so is any change to what's in it.
-- **Draw a frame in its own script first.** `in` a frame the same script draws is `unsupported`. A frame doesn't grow to fit what's drawn in it, so give it a `size:` with room. A frame has a smallest size ([kinds.md](kinds.md)), the smallest the Frame tool draws one: a `size:` under that is `invalid_value`.
+- **A frame and what's in it are one script**: `in` a frame the script draws, on any line. A frame doesn't grow to fit what's drawn in it, so give it a `size:` with room. A frame has a smallest size ([kinds.md](kinds.md)), the smallest the Frame tool draws one: a `size:` under that is `invalid_value`.
 - **Deleting a frame leaves what's in it where it is**, now in what held the frame, or on the board.
 
 ```draw-error
 // reason: unsupported
-frame "Later" right of board
+subboard "Later" right of board
 sticky-note "Plan" in "Later"
 ```
 
@@ -1133,7 +1133,7 @@ The messages below are examples. The wording can differ, but the reason doesn't.
 | `no_names` | No plugin in this app names shapes, so titles can't be matched. | Titled statements can't work in this app. |
 | `no_groups` | No plugin in this app groups shapes: `group` and `ungroup` can't work. | Leave them out. |
 | `no_view` | `view` was named, but the board's window has no size. Under the kind's smallest it's `invalid_value`, with the size to write. | Place against a shape or `board`, or leave one shape unplaced. |
-| `unsupported` | Something the language doesn't do. `an edge joins two shapes, and this one goes on to a third` · `in` a subboard or frame this script draws · a placement against a shape in a frame the script moves · `frame: says where "N" is, and there are no coordinates here` · `x: would say where "N" is, and there are no coordinates here` · `"N" is new, and title: renames a shape` · `title: null would take the shape's title away, and a script only renames` | Leave it out, write each edge on its own line, place the shape instead, or put the title after the kind. |
+| `unsupported` | Something the language doesn't do. `an edge joins two shapes, and this one goes on to a third` · `in` a subboard this script draws · a placement against a shape in a frame the script moves · `frame: says where "N" is, and there are no coordinates here` · `x: would say where "N" is, and there are no coordinates here` · `"N" is new, and title: renames a shape` · `title: null would take the shape's title away, and a script only renames` | Leave it out, write each edge on its own line, place the shape instead, or put the title after the kind. |
 | `nothing_to_delete` | `delete edge` found no connection. | Check the direction, or use `<->`. |
 | `busy` | Someone is dragging on this board. | Try again in a moment. |
 | `empty_script` | The script has no statements (comments and styles don't count). | Write at least one shape, edge or delete. |

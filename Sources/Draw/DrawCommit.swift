@@ -642,7 +642,7 @@ extension Drawing {
     func applyOrder() -> [Int] {
         let kinds = registry.containingKinds, document = target.document
         var restated: [ShapeID: Int] = [:]
-        for index in items.indices { if let id = items[index].existing?.id { restated[id] = index } }
+        for index in items.indices { restated[items[index].record.id] = index }
         var after: [Set<Int>] = items.indices.map { index in
             var needs: Set<Int> = []
             for (clause, found) in zip(items[index].shape.clauses, items[index].targets) where clause.relation == .inside || clause.relation == .on {

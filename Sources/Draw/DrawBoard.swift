@@ -545,6 +545,11 @@ extension Drawing {
             return folded(path, naming: naming)
         })
 
+        // The titles of what the script draws that holds shapes on its own board (a frame): what `in` may name before it is on the board.
+        let holders = Set(script.statements.compactMap { statement -> String? in
+            guard case .shape(let shape) = statement.body, editor.registry.containingKinds.contains(ShapeKind(rawValue: shape.word)) else { return nil }
+            return shape.title.flatMap(naming.fold)
+        })
         var book = BoardClaims(editor: editor, names: names, naming: naming, drawn: drawn, drawnPaths: drawnPaths,
                                joinsShapes: script.statements.contains(where: \.joinsShapes))
         var errors: [DrawError] = []
@@ -553,8 +558,10 @@ extension Drawing {
         func claimPlace(_ container: ShapeName?, _ clauses: [Clause], _ statement: Statement) {
             if let name = container {
                 do throws(DrawError) {
-                    let board = try self.container(name, statement, names: names, drawn: drawn, drawnPaths: drawnPaths, naming: naming, editor: editor)
-                    book.claim(board, statement, why: "in \(name.title.map { quoted(naming.fold($0) ?? $0) } ?? name.written)")
+                    // nil: a frame the script draws, which is on the board the run draws on.
+                    if let board = try self.container(name, statement, names: names, drawn: drawn, drawnPaths: drawnPaths, holders: holders, naming: naming, editor: editor) {
+                        book.claim(board, statement, why: "in \(name.title.map { quoted(naming.fold($0) ?? $0) } ?? name.written)")
+                    }
                 } catch {
                     errors.append(error)
                 }
@@ -616,8 +623,8 @@ extension Drawing {
 
     /// The board `in "X"` puts a shape on: the one X holds (a subboard's), or the one X is on, for
     /// a container there (a frame), which the shape goes in.
-    private static func container(_ name: ShapeName, _ statement: Statement, names: FileNames, drawn: Set<String>, drawnPaths: Set<ShapePath>,
-                                  naming: DrawNaming, editor: CanvasEditor) throws(DrawError) -> BoardID {
+    private static func container(_ name: ShapeName, _ statement: Statement, names: FileNames, drawn: Set<String>, drawnPaths: Set<ShapePath>, holders: Set<String>,
+                                  naming: DrawNaming, editor: CanvasEditor) throws(DrawError) -> BoardID? {
         if case .id(let text) = name {
             guard let uuid = UUID(uuidString: text) else {
                 throw DrawError(statement, .notAnID, "\(ShapeName.idMark) takes a shape's id, and \(name.written) isn't one",
@@ -658,6 +665,7 @@ extension Drawing {
         case .board, .shape:
             return found.board!
         case .none:
+            if wasDrawn, case .title(let written) = name, let title = naming.fold(written), holders.contains(title) { return nil }
             if wasDrawn {
                 throw DrawError(statement, .unsupported, "\(said) is drawn by this script, and a shape goes in one already on the board",
                                 hint: "draw \(said) first, then run the shapes in it as a script of their own")

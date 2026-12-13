@@ -461,12 +461,14 @@ extension CanvasEditor {
         // A placement against a shape on another board, the same.
         let far = try refused(#"edge "A" -> "Deep" right of "Pier""#, on: editor)
         expectEqual(far.reason, "several_boards")
-        // A frame this script draws holds nothing yet.
-        let drawnHere = try refused("""
+        expectEqual(editor.file, before, "refused, nothing drawn")
+        // A frame this script draws is on the board the run draws on, and holds the pill the edge goes through.
+        let drawnHere = try drawn("""
             pen "Later" right of "Gate"
             edge "A" -> "Deep" in "Later"
             """, on: editor)
-        expectEqual(drawnHere.reason, "unsupported")
-        expectEqual(editor.file, before)
+        expectEqual(rows(drawnHere).map { $0["did"] }, ["created", "created", "connected"])
+        let later = try require(shape("Later", in: editor)), pill = try require(editor.document.shapes.first { $0.kind.rawValue == "relay" })
+        expectEqual(editor.holder(of: pill.id), later.id)
     },
 ])

@@ -13200,7 +13200,8 @@ language:
   that axis, keeping its side of the target, and a warning says so, `LayoutSolution.slides`), wherever its placements put it there; with
   none, and not in X already (where a restated shape stays), it's placed as `inside "X" top-left`
   places one, a clause written `in "X"`, so several make a list down from there. X must be on the
-  board as the run starts (`unsupported` for one the script draws: draw it, then what's in it),
+  board as the run starts, or a container the script draws on any line (the layout problem's `Free`
+  holder, `Drawing.contain`; a subboard it draws is `unsupported`: its board isn't there yet),
   writable (a read-only one, a locked frame, is `read_only`: nothing goes in it), and neither the
   shape nor one it holds (`circular`).
 - **What a run puts down settles as by hand**, one by one, once every shape is where it goes, so
@@ -18155,8 +18156,7 @@ Each of these adds to the design without changing what plugins are written again
   what goes in it are two runs (`in "X"` names a shape on the file already); and moving a shape to
   another board (`in` a subboard places a new shape only; `in` a frame on the board moves a
   restated one in). `in` is containment's word, for any container: a subboard's board, a frame.
-- **More of `canvas draw`**: a container and what's in it in one run (`in` a frame the script
-  draws is `unsupported`, though `inside` it settles what's placed there in it), containers growing
+- **More of `canvas draw`**: containers growing
   to fit what's drawn in them, and groups; a placement against what a container the run moves
   takes along; edges routed around shapes; extending a
   list across runs other than by restating every member; chains (`edge "A" -> "B" -> "C"`);

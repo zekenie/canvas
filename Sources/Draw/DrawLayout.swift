@@ -173,9 +173,9 @@ extension Drawing {
             // What holds it (`in "F"`) keeps it within.
             if let holder = item.holder {
                 let ref: LayoutProblem.Ref
-                if let other = items.firstIndex(where: { $0.existing?.id == holder.id }), let theirs = items[other].free {
+                if let other = items.firstIndex(where: { $0.record.id == holder.id }), let theirs = items[other].free {
                     ref = .free(theirs)
-                } else if let other = items.firstIndex(where: { $0.existing?.id == holder.id }), let placed = items[other].placed {
+                } else if let other = items.firstIndex(where: { $0.record.id == holder.id }), let placed = items[other].placed {
                     ref = fixedShape(holder, rect: placed, gap: items[other].shape.gap)
                 } else {
                     guard let bounds = context.geometry(of: holder.id)?.bounds, !bounds.isNull, bounds.isFinite else { throw broken(item, "what holds it has no bounds") }
