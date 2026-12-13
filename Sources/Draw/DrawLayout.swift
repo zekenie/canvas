@@ -199,8 +199,7 @@ extension Drawing {
             items[index].zones = solution.zones[box].compactMap { document.shapes.indices.contains($0.id) ? document.shapes[$0.id].id : nil }
         }
         try refuseCarriedTargets()
-        try routeUnconnectable()
-        landPills()
+        landPills(clearing: try routeUnconnectable())
         /// What a box was pushed past, as a row names it and as a message does.
         func pushed(_ ref: LayoutProblem.Ref) -> (plain: String, quoted: String) {
             switch ref {

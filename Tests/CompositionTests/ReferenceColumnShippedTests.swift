@@ -355,4 +355,21 @@ private let peopleEdges = #"""
         expectEqual(warnings(try drawnInProcess(#"edge "People API"."POST /repositories" -> "repositories" channel: writes"#, on: editor)), [])
         expectEqual(pills(editor).count, 1)
     },
+    test("a key more than 300 long that would run over a table goes into a reference level with its row, and over nothing it is a line") {
+        func tables(_ middle: String) -> String {
+            ##"""
+                table "agents" columns: "id uuid pk\nname text"
+                \##(middle)
+                table "attempts" right of "agents" (gap: 800) columns: "id uuid pk\nagent_id uuid → agents.id"
+                """##
+        }
+        let over = emptyEditor(), clear = emptyEditor()
+        expectEqual(warnings(try drawnInProcess(tables(##"table "goals" right of "agents" columns: "id uuid pk\ntitle text\nstatus text""##), on: over)), [])
+        let pill = try require(pills(over).first?.rect), attempts = try require(over.document.shapes.last { $0.kind == "table" }?.id)
+        let geometry = try require(over.shapeContext.geometry(of: attempts))
+        let row = try require(over.registry.parts(of: try require(over.document[attempts]))?.first { $0.name == "agent_id" }?.id)
+        expect(abs(pill.midY - (try require(geometry.parts.frame(row)?.rect)).midY) < 2, "level with its row: \(pill)")
+        expectEqual(warnings(try drawnInProcess(tables(""), on: clear)), [])
+        expectEqual(pills(clear).count, 0)
+    },
 ])

@@ -370,7 +370,7 @@ private let billing = #"""
         expectClose(two[0], middle, within: 0.5)
         expect(two.count == 2 && abs(two[1] - two[0]) >= 5, "the key and an arrow leave apart: \(two)")
         // Both arrows go below the key: the middle is still the key's alone.
-        _ = try drawnInProcess(#"edge "orders".customer_id -> "When" channel: none"#, on: editor)
+        _ = try drawnInProcess(#"edge "orders".customer_id -> "When" channel: none via: none"#, on: editor)
         let three = try starts().sorted()
         expect(three.count == 3 && zip(three, three.dropFirst()).allSatisfy { $1 - $0 >= 5 }, "three leave apart: \(three)")
         expectClose(try require(editor.arrowGeometry(of: key(editor, from: "orders", "customer_id").id)).start.y, middle, within: 0.5)

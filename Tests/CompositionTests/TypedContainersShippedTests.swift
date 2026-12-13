@@ -277,7 +277,7 @@ subboard "Billing" below "Core" is: "Project"
         _ = try drawnInProcess(#"edge "Payments" -> "Core" is: "Owns""#, on: t.editor)
         expectEqual(owns(payments), [], "a subboard-to-subboard arrow clears it")
         expectEqual(owns(billing), ["owns is needed"], "the other is as it was")
-        _ = try drawnInProcess(#"edge "Billing" -> "Ops" is: "Owns""#, on: t.editor)
+        _ = try drawnInProcess(#"edge "Billing" -> "Ops" is: "Owns" via: none"#, on: t.editor)
         expectEqual(owns(billing), [], "a subboard-to-note arrow too")
         let arrow = try require(t.editor.document.shapes.first { $0.kind == "arrow" && $0.typed(as: Arrow.self)?.props.end.binding?.shapeID == ops })
         expectEqual(t.issues(arrow.id).map(\.message), [], "and the arrow is a fit")

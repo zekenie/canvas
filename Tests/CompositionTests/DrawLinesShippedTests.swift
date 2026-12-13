@@ -23,7 +23,7 @@ private func warnings(_ output: String) throws -> [String] {
         defer { server.stop() }
         let notes = """
         sticky-note "A"
-        sticky-note "B" right of "A"
+        sticky-note "B" right of "A" size: 100x100
         sticky-note "C" right of "B"
         edge "A" -> "C"
         """
@@ -36,8 +36,8 @@ private func warnings(_ output: String) throws -> [String] {
         expectEqual(try warnings(try canvas(server, ["draw", notes]).output), [], "said once")
         let tables = """
         table "agents" columns: "id uuid pk"
-        table "goals" right of "agents" (gap: wide) columns: "id uuid pk\\ntitle text"
-        table "runs" right of "goals" (gap: wide) columns: "agent_id uuid → agents.id"
+        table "goals" right of "agents" (gap: 15) columns: "id uuid pk\\ntitle text"
+        table "runs" right of "goals" (gap: 15) columns: "agent_id uuid → agents.id"
         """
         let keyed = try canvas(server, ["draw", tables])
         expectEqual(keyed.status, 0, keyed.error)

@@ -100,11 +100,11 @@ private func messages(_ result: JSON) -> [String] { (result["warnings"]?.arrayVa
         let typed = try run(#"edge "Bo" -> "Acme" is: "Employment" fieldValues: {"role": "Analyst"}"#)
         expectEqual(printed(typed["changes"]?.arrayValue?.first),
                     ["line": 1, "did": "reconnected", "kind": "arrow", "from": "Bo", "to": "Acme", "channel": "note-link", "is": ["Employment"]], "the arrow that took the type")
-        let misfit = try run(#"edge "Ann" -> "Bo" is: "Employment""#)
+        let misfit = try run(#"edge "Ann" -> "Bo" is: "Employment" via: none"#)
         expectEqual(printed(misfit["changes"]?.arrayValue?.first),
                     ["line": 1, "did": "connected", "kind": "arrow", "from": "Ann", "to": "Bo", "channel": "note-link", "is": ["Employment"],
                      "problems": [["field": "to", "class": "wrong", "message": "Employment runs to a Company. “Bo” is a Person."]]], "the misfit's row")
-        // (This board's layout puts Bo's note across the line, which says so: the page's story has no such line.)
+        // (This board's layout puts a note across the line, so it asks for the line, and the run says so: the page's story has no such line.)
         expectEqual((misfit["warnings"]?.arrayValue ?? []).filter { $0["message"]?.stringValue?.contains("over a shape that isn't its end") != true },
                     [["line": 1, "severity": "error", "attribute": "to", "message": "edge \"Ann\" -> \"Bo\": Employment runs to a Company. “Bo” is a Person."],
                      ["line": 1, "severity": "error", "attribute": "jobs", "message": "\"Ann\": jobs has 2 notes, and should have at most 1"]],
@@ -132,7 +132,7 @@ private func messages(_ result: JSON) -> [String] { (result["warnings"]?.arrayVa
         edge "Person" -> "Mentorship" text: "mentors"
         edge "Mentorship" -> "Person" text: "mentees"
         """#)
-        _ = try run(#"edge "Ann" -> "Bo" is: "Mentorship" fieldValues: {"since": "2022-02-01"}"#)
+        _ = try run(#"edge "Ann" -> "Bo" is: "Mentorship" fieldValues: {"since": "2022-02-01"} via: none"#)
         _ = try run(#"delete edge "Ann" -> "Bo" is: "Employment""#)
         let removed = try run(#"delete edge "Ann" -> "Bo""#)
         expectEqual(removed["changes"]?.arrayValue ?? [], [["line": 1, "did": "deleted", "kind": "arrow", "from": "Ann", "to": "Bo", "channel": "note-link", "is": ["Mentorship"]]], "the deleted arrow's row")

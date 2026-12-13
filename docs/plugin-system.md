@@ -13256,12 +13256,15 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   edge across); `via: none` (`EdgeStatement.isStraight`) says the edge is drawn straight, which one
   between two boards can't be (`several_boards`). Otherwise **`Drawing.goesThroughStandIn(from:to:)` decides, the one function that
   does**, and the place to grow: an edge goes through a stand-in when its ends are on different
-  boards, or stand more than `PlacingStyle.connectable` (1,000) apart on one, box to box, and nothing
+  boards, or stand more than `PlacingStyle.connectable` (1,000) apart on one, box to box, or more than
+  `PlacingStyle.connectableOverShapes` (300) where the line between them runs over a shape, and nothing
   else decides (a rule about kinds would go there, and nowhere else). How far is known only once the
   run's shapes are placed, so `routeUnconnectable` asks it again then, of the edges on one board that
   say no `via:` and aren't drawn yet, before `landPills`: no shape of the run moves for a stand-in
-  added there. Such an edge goes through a stand-in for its end, the start's others to that end with
-  it (`hostStandIn`); one whose end nothing can stand for is drawn straight, and nothing is said of
+  added there. One sent for the shapes its line runs over goes back to the line, which the run warns
+  of, where its stand-in lands no better (`landPills(clearing:)`: on a shape, under a line, or its own
+  line over a shape). Such an edge goes through a stand-in for its end, the start's others to that end
+  with it (`hostStandIn`); one whose end nothing can stand for is drawn straight, and nothing is said of
   it. A program's run (`put`, `canvas apply`) says itself what goes through what, and is never asked.
   It goes through the first of `makers` that admits the end stood for (`standInKind(for:)`), and only
   the edge's row says so (`via`), as where `via:` asked: a warning for each edge between boards would
@@ -13271,7 +13274,7 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   its own, so a hub with many users has as many, and `share:` makes them one. `share: true` draws the
   arrow into a direct stand-in of the kind for the same end that is already in the innermost container
   of the end that stays (the frame it is in, or the board outside frames: `containerOfEnd`), the
-  board's first in document order (`StandInRoute.existing(… sharing: .any …)`, over the board's pills
+  board's nearest (`StandInRoute.existing(… sharing: .any …)`, over the board's pills
   found in one pass, deleted ones left out) or one an earlier edge of the run made (`madeStandIns`);
   with none, it makes one, as without. `share: "A"` takes the one A's own arrow goes into, A (a shape
   of the script or the board) being in that container, from A's edges above it in the script and then

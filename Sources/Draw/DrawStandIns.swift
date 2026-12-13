@@ -175,12 +175,14 @@ extension Drawing {
     /// that decides, and the place to grow. An edge whose ends are on different boards does,
     /// since an arrow can't leave its board: it's drawn into (or out of) a stand-in for the end that's
     /// off the board the run draws on, beside the end that's on it. So does one whose ends stand too far
-    /// apart on one board, into a stand-in for its end: asked again once they are placed (`routeUnconnectable`).
+    /// apart on one board, or less far where the line between them runs over another shape (`runsOver`, asked only then),
+    /// into a stand-in for its end: asked again once they are placed (`routeUnconnectable`).
     /// Whatever else makes two shapes not really connectable is for this function to say, and nothing else decides.
-    static func goesThroughStandIn(from: EdgeEnd, to: EdgeEnd) -> Bool {
+    static func goesThroughStandIn(from: EdgeEnd, to: EdgeEnd, runsOver: () -> Bool = { false }) -> Bool {
         if from.board != to.board { return true }
         guard let from = from.rect, let to = to.rect else { return false }
-        return Self.gap(from, to) > PlacingStyle.connectable
+        let gap = gap(from, to)
+        return gap > PlacingStyle.connectable || gap > PlacingStyle.connectableOverShapes && runsOver()
     }
 
     /// How far apart two boxes stand: 0 where they meet.
@@ -191,8 +193,11 @@ extension Drawing {
     /// Sends the run's edges on one board whose statements don't say through stand-ins, where their ends came out not really
     /// connectable. Once its shapes are placed, so none of them moves for a stand-in; a program's run says itself what goes
     /// through what. What nothing can stand for is drawn straight, and so is an edge no stand-in takes as it's written.
-    mutating func routeUnconnectable() throws(DrawError) {
-        guard !measuring, !options.program, edges.contains(where: { $0.standIn == nil && $0.edge.via == nil }), let standIns, !standIns.makers.isEmpty else { return }
+    ///
+    /// Answers the edges sent only because their lines run over a shape: those go back to the line where the stand-in lands no
+    /// better (`landPills(clearing:)`).
+    mutating func routeUnconnectable() throws(DrawError) -> [Int] {
+        guard !measuring, !options.program, edges.contains(where: { $0.standIn == nil && $0.edge.via == nil }), let standIns, !standIns.makers.isEmpty else { return [] }
         let places = Dictionary(items.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
         let carried = carriedShapes()
         /// An end where the run leaves it: nil for one elsewhere, one a frame the run moves takes along, and a stand-in.
@@ -201,10 +206,19 @@ extension Drawing {
                   let rect = box(of: id), rect.isFinite, !rect.isNull else { return nil }
             return EdgeEnd(record: record, board: target.board, rect: rect)
         }
-        var routed: [Int] = []
+        var routed: [Int] = [], crossed: [Int] = []
+        // The board with every edge straight, worked out for the first edge long enough to ask.
+        var straight: (lines: LinesOverShapes, arrows: [Int: AnyShapeRecord])??
         for index in edges.indices {
             let edge = edges[index]
-            guard edge.standIn == nil, edge.edge.via == nil, let from = end(edge.from), let to = end(edge.to), Self.goesThroughStandIn(from: from, to: to),
+            guard edge.standIn == nil, edge.edge.via == nil, let from = end(edge.from), let to = end(edge.to) else { continue }
+            var runsOver = false
+            guard Self.goesThroughStandIn(from: from, to: to, runsOver: {
+                if straight == nil { straight = .some(linesAsLeft()) }
+                guard let straight = straight ?? nil, let arrow = straight.arrows[index], target.document[arrow.id] == nil else { return false }
+                runsOver = !straight.lines.over(arrow).isEmpty
+                return runsOver
+            }),
                   let standIn = try routeEdge(edge.edge, edge.statement, written: "\(Keyword.edge.rawValue) \(edge.edge.written)",
                                               from: .here(edge.from, item: places[edge.from]), to: .here(edge.to, item: places[edge.to]),
                                               fromName: edge.fromName, toName: edge.toName, via: nil, identity: edge.identity, apart: edge.apart,
@@ -212,13 +226,68 @@ extension Drawing {
             edges[index].standIn = standIn
             edgesThrough[standIn.id, default: []].append(index)
             routed.append(index)
+            if runsOver { crossed.append(index) }
         }
-        guard !routed.isEmpty else { return }
+        guard !routed.isEmpty else { return [] }
         _ = provisionalConnections()
         let refused = routed.filter { edges[$0].provisional == nil }
-        guard !refused.isEmpty else { return }
+        guard !refused.isEmpty else { return crossed }
         for index in refused { straighten(index) }
         _ = provisionalConnections()
+        return crossed.filter { !refused.contains($0) }
+    }
+
+    /// Lands the stand-ins (`landPills()`), those of `crossed`, the edges sent through one because their lines run over a shape, only
+    /// where that is better: on nothing and under no line, their own lines over nothing. An edge whose stand-in isn't goes back to its line, which is
+    /// warned of, and what is left is landed again.
+    mutating func landPills(clearing crossed: [Int]) {
+        let said = notes
+        landPills()
+        var crossed = crossed
+        while !crossed.isEmpty, let (lines, arrows) = linesAsLeft() {
+            let pills = Set(crossed.compactMap { edges[$0].standIn?.id })
+            let under = lines.under(pills)
+            let worse = crossed.filter { index in
+                guard let pill = edges[index].standIn?.id, let arrow = arrows[index] else { return true }
+                return under.contains(pill) || !lines.over(arrow).isEmpty || !lines.isClear(pill)
+            }
+            guard !worse.isEmpty else { return }
+            for index in worse { straighten(index) }
+            crossed.removeAll(where: worse.contains)
+            _ = provisionalConnections()
+            for index in items.indices where items[index].landsWhereFree && items[index].joined != nil {
+                (items[index].placed, items[index].zones, items[index].landsWhereFree) = (nil, [], false)
+            }
+            notes = said
+            landPills()
+        }
+    }
+
+    /// The lines over the board as the run, as far as it is placed, leaves it, and the arrow of each of its edges there: nil where
+    /// the run draws no arrows, or its arrows have no lines to ask.
+    private func linesAsLeft() -> (lines: LinesOverShapes, arrows: [Int: AnyShapeRecord])? {
+        // Made on a copy: what an edge keeps of its arrow is what it is drawn as.
+        var copy = self
+        _ = copy.provisionalConnections()
+        let arrows = Dictionary(uniqueKeysWithValues: copy.edges.enumerated().compactMap { index, edge in edge.provisional.map { (index, $0) } })
+        var changed = items.map { item in
+            var record = item.record
+            record.box = boxWritten(of: item) ?? record.box
+            return record
+        }
+        for (id, container) in carriedShapes() {
+            guard var record = target.document[id], let from = container.box?.origin, let box = record.box,
+                  let to = items.first(where: { $0.record.id == container.id }).flatMap({ boxWritten(of: $0) })?.origin else { continue }
+            record.box = box.offsetBy(dx: to.x - from.x, dy: to.y - from.y)
+            changed.append(record)
+        }
+        changed += arrows.values
+        let byID = Dictionary(changed.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        let there = target.document.shapes.filter { !deleted.contains($0.id) }
+        let known = Set(there.map(\.id))
+        let document = CanvasDocument(shapes: there.map { byID[$0.id] ?? $0 } + byID.values.filter { !known.contains($0.id) && !deleted.contains($0.id) })
+        let shapes = target.shapes.layingOut(with: Array(byID.values), removing: deleted).over(document)
+        return LinesOverShapes(edging, document: document, shapes: shapes, registry: registry).map { ($0, arrows) }
     }
 
     /// Draws an edge the run sent through a stand-in straight after all, the stand-in gone with the last such edge.
@@ -671,17 +740,18 @@ extension Drawing {
     }
 
     /// The stand-in `share` names, if there is one: for `share: true`, a direct stand-in of `kind` for the
-    /// same end, in the same container as the end that stays, which the board has (the first) or an
+    /// same end, in the same container as the end that stays, which the board has (the nearest) or an
     /// earlier edge of the run made; for `share: "A"`, the one A's own arrow goes into, A being in that
     /// container. Nil for `share: true` with none; a named host with none is refused.
     private mutating func sharedStandIn(_ share: EdgeShare, for end: AnyShapeRecord, row: PartID? = nil, kind: ShapeKind, near: (id: ShapeID, item: Int?),
                                         container: ShapeID?, written: String, standName: EndName, nearName: EndName,
                                         _ statement: Statement) throws(DrawError) -> (id: ShapeID, host: String?)? {
-        let key = EdgeKey.share.rawValue
+        let key = EdgeKey.share.rawValue, boxes = target.shapes
         switch share {
         case .any:
             if let route, let pill = route.existing(for: end.id, row: row, kind: kind, sharing: .any, container: container, in: target.document,
-                                                    excluding: deleted, index: standInIndex(route)) {
+                                                    excluding: deleted, index: standInIndex(route),
+                                                    away: box(of: near.id).map { from in { pill in boxes.frame(of: pill).map { Self.gap(from, $0) } ?? .infinity } }) {
                 return (pill, nil)
             }
             if let made = madeStandIns.first(where: { $0.stoodFor == end.id && $0.row == row && $0.kind == kind && $0.container == container }) {

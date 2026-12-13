@@ -5,6 +5,7 @@ import CanvasTesting
 import CoreGraphics
 import Draw
 import TestKit
+import Topology
 
 // Whether an edge whose statement says nothing of it goes through a stand-in, and `via: none`, which draws it straight.
 
@@ -19,6 +20,18 @@ import TestKit
         }
     }
     return (h, editor)
+}
+
+/// The same with links that have lines, as Arrows' arrows do: each from the middle of what it joins to the middle of the other.
+@MainActor private func lined(_ tiles: [(label: String, x: CGFloat, y: CGFloat, open: Bool)]) throws -> CanvasEditor {
+    let editor = try makeEditor([namesPlugin(), edgesPlugin(lines: true), TopologyPlugin(), PocketsPlugin(), namedPockets, relaysPlugin()])
+    editor.replaceFile(with: try harbor(tiles).editor.file)
+    return editor
+}
+
+/// A tile with one between it and the tile `gap` from it, in a row of their own.
+private func between(_ gap: CGFloat) -> [(label: String, x: CGFloat, y: CGFloat, open: Bool)] {
+    [("A", 400, 900, true), ("Wall", 560, 900, false), ("B", 520 + gap, 900, true)]
 }
 
 @MainActor let drawFarTests = Suite("draw: an edge whose ends are far apart goes through a stand-in", [
@@ -103,5 +116,59 @@ import TestKit
         _ = try drawn("edge \"Hub\" -> \"Far\"\nedge \"Low\" -> \"Far\"", on: editor)
         _ = try drawn(#"edge "Far" -> "Hub""#, on: editor)
         expectEqual(editor.relays().count, 2, "\(editor.linkNames())")
+    },
+    test("ends more than 300 apart go through a relay where the line between them runs over a shape, and nearer ones are a line") {
+        let editor = try lined(between(301))
+        let result = try drawn(#"edge "A" -> "B""#, on: editor)
+        expectEqual(editor.linkNames(), ["A -> relay B"])
+        expectEqual(messages(result), [], "the relay is left of A, where nothing is")
+        expectEqual(rows(result).last, ["line": 1, "did": "connected", "kind": "link", "from": "A", "to": "B", "via": "relay"])
+        expectEqual(rows(try drawn(#"edge "A" -> "B""#, on: editor)).map { $0["did"] }, ["unchanged"])
+
+        let near = try lined(between(300))
+        expectEqual(messages(try drawn(#"edge "A" -> "B""#, on: near)).count, 1)
+        expectEqual(near.linkNames(), ["A -> B"])
+
+        let clear = try lined([("A", 400, 900, true), ("B", 1400, 900, true)])
+        expectEqual(messages(try drawn(#"edge "A" -> "B""#, on: clear)), [], "over nothing, as far apart as it likes up to 1,000")
+        expectEqual(clear.linkNames(), ["A -> B"])
+
+        let straight = try lined(between(600))
+        expectEqual(messages(try drawn(#"edge "A" -> "B" via: none"#, on: straight)).count, 1)
+        expectEqual(straight.linkNames(), ["A -> B"])
+    },
+    test("the line stays, and is warned of, where the relay would land no better: its own line over a shape, or it under another's") {
+        // Walls all round A, as far out as one is looked for.
+        let around = [-4, -3, -2, -1, 0, 1, 2, 3, 4], walls = around.flatMap { column in
+            around.compactMap { row -> (label: String, x: CGFloat, y: CGFloat, open: Bool)? in
+                column == 0 && row == 0 ? nil : ("W\(column) \(row)", 400 + 130 * CGFloat(column), 900 + 90 * CGFloat(row), false)
+            }
+        }
+        let shut = try lined([("A", 400, 900, true), ("B", 1400, 900, true)] + walls), before = shut.document.shapes.count
+        let result = try drawn(#"edge "A" -> "B""#, on: shut)
+        expectEqual(shut.linkNames(), ["A -> B"])
+        expectEqual(shut.document.shapes.count, before + 1, "no relay is left behind")
+        expectEqual(rows(result), [["line": 1, "did": "connected", "kind": "link", "from": "A", "to": "B"]])
+        expectEqual(messages(result).count, 1)
+
+        // With the only room for one left of A, it lands there, and not under a line the board has.
+        let room = walls.filter { !["W-1 0", "W-2 0"].contains($0.label) }, ends = [("A", 400, 900, true), ("B", 1400, 900, true)] as [(String, CGFloat, CGFloat, Bool)]
+        let spot = try lined(ends + room)
+        _ = try drawn(#"edge "A" -> "B""#, on: spot)
+        expectEqual(spot.linkNames(), ["A -> relay B"])
+        let relay = try require(spot.relays().first).frame
+        let under = try lined(ends + room + [("Top", relay.midX - 60, 300, false), ("Foot", relay.midX - 60, 1400, false)])
+        _ = try drawn(#"edge "Top" -> "Foot" via: none"#, on: under)
+        _ = try drawn(#"edge "A" -> "B""#, on: under)
+        expectEqual(under.linkNames(), ["Top -> Foot", "A -> B"], "\(relay) \(under.relays().map(\.frame))")
+    },
+    test("share: true takes the nearest relay for the end, not the first the board has") {
+        let (_, editor) = try harbor([("Far", 3000, 150, true), ("Low", 400, 900, false), ("Beside", 400, 1100, false)])
+        _ = try drawn(#"edge "Hub" -> "Far""#, on: editor)
+        _ = try drawn(#"edge "Low" -> "Far""#, on: editor)
+        _ = try drawn(#"edge "Beside" -> "Far" via: relay share: true"#, on: editor)
+        let ends = editor.linkEnds().map(\.to)
+        expectEqual(ends.count, 3)
+        expect(ends[2] == ends[1] && ends[2] != ends[0], "Low's, not Hub's: \(editor.linkNames())")
     },
 ])

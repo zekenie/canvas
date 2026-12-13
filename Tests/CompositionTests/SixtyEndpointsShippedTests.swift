@@ -741,7 +741,7 @@ extension EmptyBoardWindow {
             api "Stripe API" right of "refunds" (gap: 300) endpoints: "POST /v1/refunds"
             edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: writes
             edge "orders API"."POST /orders/{id}/refunds" -> "payments" channel: reads
-            edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds" channel: calls
+            edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds" channel: calls via: none
             edge "Admin API"."POST /admin/refunds" -> "Stripe API"."POST /v1/refunds" channel: calls
             """#)
         let editor = w.editor

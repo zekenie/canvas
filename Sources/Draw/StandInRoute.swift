@@ -181,20 +181,22 @@ extension StandInRoute {
                         in: document, excluding: excluding, index: index)
     }
 
-    /// The same where the container is known (of a shape the caller has yet to put down).
+    /// The same where the container is known (of a shape the caller has yet to put down). `away`, how far a pill is from what would
+    /// share it, makes it the nearest of the container's for `.any`.
     func existing(for far: ShapeID, row: PartID? = nil, kind: ShapeKind, sharing: Sharing, container: ShapeID?, in document: CanvasDocument,
-                  excluding: Set<ShapeID> = [], index: Index? = nil) -> ShapeID? {
+                  excluding: Set<ShapeID> = [], index: Index? = nil, away: ((ShapeID) -> CGFloat)? = nil) -> ShapeID? {
         switch sharing {
         case .never:
             return nil
         case .any:
             let kinds = registry.containingKinds
-            for pill in (index ?? self.index(of: document)).pills[far] ?? [] where !excluding.contains(pill) {
-                guard let record = document[pill], record.kind == kind, standIns.forwarding(of: record)?.part == row,
-                      (kinds.isEmpty ? nil : document.container(of: pill, containingKinds: kinds)) == container else { continue }
-                return pill
+            let there = ((index ?? self.index(of: document)).pills[far] ?? []).lazy.filter { pill in
+                guard !excluding.contains(pill), let record = document[pill] else { return false }
+                return record.kind == kind && standIns.forwarding(of: record)?.part == row
+                    && (kinds.isEmpty ? nil : document.container(of: pill, containingKinds: kinds)) == container
             }
-            return nil
+            guard let away else { return there.first }
+            return there.map { (pill: $0, away: away($0)) }.min { $0.away < $1.away }?.pill
         case .host(let host):
             for tie in (index ?? self.index(of: document)).tied[host] ?? [] where !excluding.contains(tie.arrow) && !excluding.contains(tie.other) {
                 guard let stood = Self.read(tie.other, in: document, standIns), stood.shape == far, stood.kind == kind,

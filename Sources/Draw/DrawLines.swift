@@ -32,10 +32,27 @@ struct LinesOverShapes {
         return over(line.points(connection, shapes), between: from, and: to)
     }
 
-    /// The shapes a straight line between the middles of two shapes would run over: for an edge not drawn yet.
-    func over(from: ShapeID, to: ShapeID) -> [AnyShapeRecord] {
-        guard let a = shapes.solidBounds(of: from), let b = shapes.solidBounds(of: to) else { return [] }
-        return over([CGPoint(x: a.midX, y: a.midY), CGPoint(x: b.midX, y: b.midY)], between: from, and: to)
+    /// The shapes of `ids` that some connection's line on the board runs over.
+    func under(_ ids: Set<ShapeID>) -> Set<ShapeID> {
+        let rects = ids.compactMap { shapes.solidBounds(of: $0) }
+        var found: Set<ShapeID> = []
+        for connection in document.shapes where !connection.isOpaque {
+            if goesNear(rects, connection) { found.formUnion(over(connection).map(\.id).filter(ids.contains)) }
+        }
+        return found
+    }
+
+    /// Whether a connection may run over any of `rects`, asked before its line is worked out: its ends' boxes, grown by their longer side.
+    func goesNear(_ rects: [CGRect], _ connection: AnyShapeRecord) -> Bool {
+        guard let (from, to) = ends(connection, registry), let a = document[from]?.box, let b = document[to]?.box else { return false }
+        let reach = max(a.union(b).width, a.union(b).height), near = a.union(b).insetBy(dx: -reach, dy: -reach)
+        return rects.contains(where: near.intersects)
+    }
+
+    /// Whether a shape is on no other, but what wholly holds it.
+    func isClear(_ id: ShapeID) -> Bool {
+        guard let rect = shapes.solidBounds(of: id) else { return false }
+        return !index.entries(in: rect).map { index.entries[$0] }.contains { $0.record.id != id && $0.rect.intersects(rect) && !$0.rect.contains(rect) }
     }
 
     private func over(_ points: [CGPoint], between from: ShapeID, and to: ShapeID) -> [AnyShapeRecord] {
@@ -82,10 +99,7 @@ extension Drawing {
             // The board before the run, read only where an arrow is found that the run may have had nothing to do with.
             var before: LinesOverShapes?
             for arrow in document.shapes where arrow.kind == edgeKind && !own.contains(arrow.id) && !arrow.isOpaque {
-                // Only an arrow that goes near what the run touched is worked out: its ends' boxes, grown by their longer side.
-                guard let ends = edging.ends(arrow, registry), let a = document[ends.from]?.box, let b = document[ends.to]?.box else { continue }
-                let near = a.union(b).insetBy(dx: -max(a.union(b).width, a.union(b).height), dy: -max(a.union(b).width, a.union(b).height))
-                guard rects.contains(where: near.intersects) else { continue }
+                guard let ends = edging.ends(arrow, registry), lines.goesNear(rects, arrow) else { continue }
                 var over = lines.over(arrow)
                 if !check.placed.contains(ends.from), !check.placed.contains(ends.to), over.contains(where: { !check.placed.contains($0.id) }),
                    let was = target.document[arrow.id] {
