@@ -219,6 +219,21 @@ func refFormat(mediaType: String = refsMediaType, id: PluginID = "refs") -> Cont
         expectEqual(kept(Remark.self, of: "Plan", in: editor)?.stored, "See <New|\(old)> and <New|\(old)>, not <Hub|\(hub)>")
     },
 
+    test("a restatement that leaves a sentence of a text out says which on its row; one that keeps them, or writes no text, says none") {
+        let editor = try refsEditor()
+        _ = try drawn(#"card "Plan" remark: "Refunds happen that night. No questions asked. Orders are held.""#, on: editor)
+        let rewritten = try drawn(#"card "Plan" remark: "Orders are held. Refunds happen that night.""#, on: editor)
+        expectEqual(rows(rewritten).first?["did"], "updated")
+        expectEqual(rows(rewritten).first?["dropped"], ["No questions asked."])
+        let kept = try drawn(#"card "Plan" remark: "Refunds happen that night. Orders are held. No questions asked.""#, on: editor)
+        expectEqual(rows(kept).first?["dropped"], nil)
+        let dry = try drawn(#"card "Plan" remark: "Orders are held.""#, on: editor, ["--dry-run"])
+        expectEqual(rows(dry).first?["dropped"], ["Refunds happen that night.", "No questions asked."])
+        let renamed = try drawn(#"card "Plan" title: "Plan B""#, on: editor)
+        expectEqual(rows(renamed).first?["dropped"], nil)
+        expectEqual(rows(try drawn(#"card "Fresh" remark: "A. B.""#, on: editor)).first?["dropped"], nil, "a new shape drops nothing")
+    },
+
     test("the board the run draws on comes first, then the board the window shows, then the rest of the file") {
         let n = Nest(), editor = try n.editor([refTexts, refFormat()])
         // On P's board, Hub is P's, though the window's board has one: the run draws there.

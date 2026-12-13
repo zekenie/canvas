@@ -135,10 +135,15 @@ struct KindVocabulary {
     /// What the format that writes a property's strings says of them, if a format does: for text, or
     /// a list of text.
     private func textFormatWords(of name: String) -> String? {
+        mediaType(of: name).flatMap { textWords[$0] }
+    }
+
+    /// The media type of the strings a property holds (or a list of them), if its schema says one.
+    func mediaType(of name: String) -> String? {
         var shape = schema.shape(of: name)
         while case .array(let items)? = shape { shape = items }
         guard case .string(_, let mediaType?, nil)? = shape else { return nil }
-        return textWords[mediaType]
+        return mediaType
     }
 
     /// The members a script writes of the object at `path` inside a property's value (an element

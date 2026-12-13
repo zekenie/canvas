@@ -156,6 +156,8 @@ struct DrawChange: Sendable {
     var id: String?
     /// What it was called, if the statement renamed it.
     var was: String?
+    /// The sentences of the words a restatement replaced that the new words have no sign of (`TextDropped`).
+    var dropped: [String]?
     /// The rest of what happened to a restated shape, when more than one thing did: `did` is the first of renamed, updated,
     /// moved, resized, and this the others, in that order.
     var also: [Did]?
@@ -200,7 +202,7 @@ extension DrawChange: Encodable {
     /// A row's own members, which an edge's attributes (written beside them) and a report's members can't be named
     /// (`DrawEdges.check`, `DrawReports.check`).
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case line, did, also, kind, title, shapes, id, was, at, inView, pushedPast, from, to, fromRow, toRow, fromId, toId, via, shared, sharedWith, problems
+        case line, did, also, kind, title, shapes, id, was, dropped, at, inView, pushedPast, from, to, fromRow, toRow, fromId, toId, via, shared, sharedWith, problems
     }
 
     private struct AttributeKey: CodingKey {
@@ -220,6 +222,7 @@ extension DrawChange: Encodable {
         try container.encodeIfPresent(shapes, forKey: .shapes)
         try container.encodeIfPresent(id, forKey: .id)
         try container.encodeIfPresent(was, forKey: .was)
+        try container.encodeIfPresent(dropped, forKey: .dropped)
         try container.encodeIfPresent(at, forKey: .at)
         try container.encodeIfPresent(inView, forKey: .inView)
         try container.encodeIfPresent(pushedPast, forKey: .pushedPast)

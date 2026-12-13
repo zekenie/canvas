@@ -22,7 +22,8 @@ public struct MentionTextsPlugin: ListedPlugin {
     public func register(into registrar: inout PluginRegistrar) {
         // A far shape with no title is called by the pill as a mention calls it: its words, else its values.
         registrar.drawLabels { record, registry in registry.mentionAppearance(of: record)?.label }
-        registrar.drawTextFormat(mediaType: MentionTextFormat.mediaType, describes: "@[Title] mentions") { text, context throws(DrawError) in
+        registrar.drawTextFormat(mediaType: MentionTextFormat.mediaType, describes: "@[Title] mentions",
+                                 plain: { MentionText.plainText(stored: $0) }) { text, context throws(DrawError) in
             let scope = context.schema[MentionTextFormat.annotationKey]?.objectValue
             let written = try MentionTextFormat.resolvingMentions(in: text) { name throws(DrawError) in
                 if let row = try Self.row(named: name, in: context, scope: scope) { return row }

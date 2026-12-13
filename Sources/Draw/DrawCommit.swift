@@ -264,6 +264,7 @@ extension Drawing {
                 if did.isEmpty, unpushed != existing { did.append(.updated) }
                 row.did = did.first ?? .unchanged
                 if did.count > 1 { row.also = Array(did.dropFirst()) }
+                if !options.program, row.did != .unchanged { row.dropped = droppedWords(of: item, from: existing, to: now) }
             } else if let nearMiss = item.nearMiss, let title = item.title {
                 warnings.append(DrawWarning(line: item.statement.line,
                                             "created \(said(item) ?? quoted(title)); the board has \(quoted(nearMiss)) — to change that one, write its title exactly"))
@@ -748,6 +749,21 @@ extension Drawing {
         if let mark { return (mark, mark, record.id) }
         let place = Drawing.location(of: record, in: shapes)
         return (place, quoted(place), nil)
+    }
+
+    /// The sentences of the words the statement rewrote (`text:`, a subboard's `description:`) that the new words leave out, read as a
+    /// person reads them, or nil when none is gone (`TextDropped`).
+    private func droppedWords(of item: ShapeItem, from before: AnyShapeRecord, to after: AnyShapeRecord) -> [String]? {
+        let vocabulary = vocabularies[item.kind] ?? KindVocabulary(item.kind, in: registry)
+        var gone: [String] = []
+        for key in item.shape.attributes.map(\.key) where vocabulary.wordsKeys.contains(key) {
+            guard case .string(let was)? = before.propertiesJSON?[key] else { continue }
+            var now = ""
+            if case .string(let text)? = after.propertiesJSON?[key] { now = text }
+            let plain = vocabulary.mediaType(of: key).flatMap { registry.drawTextFormats[$0]?.plain } ?? { $0 }
+            gone += TextDropped.dropped(from: plain(was), to: plain(now))
+        }
+        return gone.isEmpty ? nil : gone
     }
 
     /// What a row says of a deleted arrow beyond its ends' names: the row each end was bound to, and the arrow's attributes as it had
