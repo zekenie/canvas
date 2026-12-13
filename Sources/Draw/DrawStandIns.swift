@@ -743,7 +743,7 @@ extension Drawing {
             return (record.id, nil)
         }
         let end = spot.after.flatMap { self.target.document[$0] }
-        let clauses = spot.clauses(near: nearTitle, after: end.map(standInName))
+        let clauses = spot.clauses(near: nearTitle, after: end.map { named($0) })
         let targets: [[ShapeItem.Found]] = end.map { end in clauses.map { _ in [.shape(end)] } } ?? [[found]]
         var standIn = ShapeItem(statement: statement, shape: ShapeStatement(word: kind.rawValue, clauses: clauses), kind: kind, title: nil,
                                 existing: nil, record: record, size: size, room: size)
@@ -756,13 +756,53 @@ extension Drawing {
         return (record.id, nil)
     }
 
-    /// A stand-in on the board, as a message names it: `the reference to "Auth"`, by the title of what it
-    /// stands for, else where it is.
-    func standInName(_ record: AnyShapeRecord) -> String {
-        guard let stoodFor = standsForShape(record.id, in: target.document),
-              let title = Drawing.title(of: stoodFor, names: names, naming: naming, registry: registry) else {
-            return "the \(Drawing.location(of: record, in: target.shapes))"
+    // MARK: Naming a stand-in
+
+    /// A stand-in on the board, as a message names it (`standInSaid`), by the title of what it stands for, else what it calls that
+    /// itself (the shape is gone, or has none); nil for any other shape.
+    func standInName(_ record: AnyShapeRecord) -> String? {
+        // Asked of the registry for a script that joins nothing and deletes nothing, which holds none of it (`standIns`).
+        let standIns = self.standIns ?? registry.standIns
+        guard let stood = StandInRoute.read(record.id, in: target.document, standIns) else { return nil }
+        let title = (target.document[stood.shape] ?? editor.file.record(stood.shape)).flatMap { Drawing.title(of: $0, names: names, naming: naming, registry: registry) }
+        guard let name = title ?? standIns.calls(record) else { return nil }
+        return standInSaid(record.id, record.kind, for: quoted(name))
+    }
+
+    /// How a message names a stand-in, which has no title and may be one of several for one shape: by what it stands for and the arrow
+    /// at it, `the reference to "tasks" from "Submit"."POST /a"`.
+    func standInSaid(_ id: ShapeID, _ kind: ShapeKind, for standsFor: String) -> String {
+        let from = arrowsStart(at: id).map { " from \($0.said)\($0.row.map(ShapeName.writtenRow) ?? "")" }
+        return "the \(kind) to \(standsFor)\(from ?? "")"
+    }
+
+    /// The one shape the arrows at a stand-in join it to, as a message names it, with the row where they are all at one: of the run's
+    /// edges, and the board's arrows the run leaves. Nil where they join it to several shapes (it is shared), or there are none.
+    func arrowsStart(at standIn: ShapeID) -> (shape: ShapeID, said: String, row: String?)? {
+        var found: (shape: ShapeID, said: String, row: String?)?
+        func met(_ shape: ShapeID, _ said: String, _ row: String?) -> Bool {
+            guard let held = found else {
+                found = (shape, said, row)
+                return true
+            }
+            if held.row != row { found?.row = nil }
+            return held.shape == shape
         }
-        return "the \(record.kind) to \(quoted(title))"
+        for place in edgesThrough[standIn] ?? [] {
+            let edge = edges[place], atEnd = edge.standIn?.place == .from
+            let row = atEnd ? edge.edge.toRow : edge.edge.fromRow
+            guard met(atEnd ? edge.to : edge.from, (atEnd ? edge.toName : edge.fromName).said, row) else { return nil }
+        }
+        // A stand-in the run makes has no other arrows.
+        guard target.document[standIn] != nil else { return found }
+        for connection in connectionsNow() where !deleted.contains(connection.record.id) && (connection.from == standIn || connection.to == standIn) {
+            let atEnd = connection.from == standIn, other = atEnd ? connection.to : connection.from
+            guard let record = target.document[other] else { continue }
+            let parts = edging?.parts(connection.record, registry) ?? (from: nil, to: nil)
+            // An arrow a person drew between two stand-ins: the other is said by where it is, never by its own arrows in turn.
+            let said = StandInRoute.read(other, in: target.document, standIns ?? registry.standIns) == nil ? named(record) : Drawing.location(of: record, in: target.shapes)
+            guard met(other, said, rowName(atEnd ? parts.to : parts.from, at: other, in: target.document)) else { return nil }
+        }
+        return found
     }
 }

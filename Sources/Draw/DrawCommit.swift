@@ -5,6 +5,7 @@ import DrawScript
 import Foundation
 import Geometry
 import Queries
+import Topology
 
 // Applying a placed script, in one transaction: the deletes, the shapes (each after every script
 // shape it's drawn inside or on, or in, new ones added on top, restated ones updated in place and
@@ -746,7 +747,7 @@ extension Drawing {
 
     /// A deleted connection's end, as a row names it: a stand-in by what it stands for, the shape the
     /// edge was written to. By its title; with none, by the id the statement wrote (`written`, with `id` the shape's), else
-    /// by where it is. `said` is the same for a message.
+    /// by what a stand-in calls the shape it stood for, now gone, else by where it is. `said` is the same for a message.
     private func end(_ id: ShapeID, in shapes: ShapeContext, written: [ShapeID: String]) -> (name: String, said: String, id: ShapeID?) {
         guard var record = shapes.shape(id) else { return ("a shape", quoted("a shape"), nil) }
         if standIn(at: id, in: shapes.document) != nil, let stoodFor = standsForShape(id, in: shapes.document) { record = stoodFor }
@@ -755,7 +756,7 @@ extension Drawing {
             return (title, sharedName(of: record) ?? quoted(title), mark == nil ? nil : record.id)
         }
         if let mark { return (mark, mark, record.id) }
-        let place = Drawing.location(of: record, in: shapes)
+        let place = standIns?.calls(record) ?? Drawing.location(of: record, in: shapes)
         return (place, quoted(place), nil)
     }
 
@@ -785,7 +786,7 @@ extension Drawing {
 
     /// The name of the row of the shape at an end of an arrow that the arrow is bound to, as a script writes it after the shape
     /// (`registry.parts(of:)`): of what a stand-in stands for, where an end is one. Nil for an end that is a whole shape.
-    private func rowName(_ part: PartID?, at end: ShapeID, in document: CanvasDocument) -> String? {
+    func rowName(_ part: PartID?, at end: ShapeID, in document: CanvasDocument) -> String? {
         guard let part, let record = standsForShape(end, in: document) ?? document[end] ?? editor.file.record(end) else { return nil }
         return registry.parts(of: record)?.first { $0.id == part }?.name
     }

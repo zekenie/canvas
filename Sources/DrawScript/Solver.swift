@@ -1368,9 +1368,11 @@ struct Solver {
         if isHeld(a, solution, bounds) { return held(a, .free(b)) }
         if isHeld(b, solution, bounds) { return held(b, .free(a)) }
         let (earlier, later) = problem.free[a].line <= problem.free[b].line ? (a, b) : (b, a)
-        return ScriptError(line: problem.free[later].line, reason: .unordered,
-                           "\(problem.free[earlier].name) and \(problem.free[later].name) overlap, and nothing says which side of the other either one sits on",
-                           hint: "place one against the other, or say overlap: allow")
+        var error = ScriptError(line: problem.free[later].line, reason: .unordered,
+                                "\(problem.free[earlier].name) and \(problem.free[later].name) overlap, and nothing says which side of the other either one sits on",
+                                hint: "place one against the other, or say overlap: allow")
+        error.boxes = [earlier, later]
+        return error
     }
 
     /// A box that can't move off what it overlaps. `region`: where that is, when it holds the box
@@ -1391,7 +1393,12 @@ struct Solver {
             hint = "\(named) \(partly ? "holds no shape wholly yet" : "holds nothing yet"), so it's in the way: place it elsewhere, "
                 + "or, if \(named) is meant to hold shapes, place a first one inside it"
         }
-        return ScriptError(line: line, reason: .unordered, "\(free.name) \(where_) and can't move, but it overlaps \(named)", hint: hint)
+        var error = ScriptError(line: line, reason: .unordered, "\(free.name) \(where_) and can't move, but it overlaps \(named)", hint: hint)
+        if region == nil {
+            error.boxes = [box]
+            if case .free(let other) = other { error.boxes.append(other) }
+        }
+        return error
     }
 
     /// A loop of bounds that can't all hold, in the script's words.

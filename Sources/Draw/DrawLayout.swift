@@ -188,30 +188,25 @@ extension Drawing {
 
         // Solve.
         let freeNames = free.map(\.name), names = fixedNames
-        let naming = self.naming, boardNames = self.names, editor = self.editor
-        // A board shape as a message names it: its title in quotes, or its path when the title is not its alone.
-        let shapeName: (AnyShapeRecord) -> String? = { record in
-            guard let title = Drawing.title(of: record, names: boardNames, naming: naming, registry: registry) else { return nil }
-            guard (boardNames.ids[title]?.count ?? 0) > 1, let naming else { return quoted(title) }
-            return (Drawing.path(of: record.id, in: editor, naming: naming) ?? ShapePath(head: .board, rest: [title])).written
-        }
+        let naming = self.naming, boardNames = self.names
         let problem = LayoutProblem(
             free: free, fixed: fixed, obstacles: obstacles, boardBounds: boardBounds,
             viewMiddle: view.map { CGPoint(x: $0.midX, y: $0.midY) } ?? target.shapes.camera.toWorld(CGPoint.zero), view: view,
-            name: { ref in
+            name: { [drawing = self] ref in
                 switch ref {
                 case .free(let box): return freeNames[box]
                 case .fixed(let box): return names[box]
                 case .obstacle(let id):
                     guard document.shapes.indices.contains(id) else { return landedNames[id] ?? "a shape" }
-                    let record = document.shapes[id]
-                    return shapeName(record) ?? Drawing.location(of: record, in: context)
+                    return drawing.named(document.shapes[id])
                 }
             })
         let solution: LayoutSolution
         do throws(ScriptError) {
             solution = try problem.solve()
         } catch {
+            var error = error
+            if let hint = standInHint(for: items.filter { item in item.free.map(error.boxes.contains) ?? false }) { error.hint = hint }
             throw DrawError(error, statement: text(ofLine: error.line))
         }
 
@@ -231,12 +226,11 @@ extension Drawing {
             case .free(let box):
                 let item = items.first { $0.free == box }!
                 let location = "\(item.kind) at \(point(CGPoint(x: item.placed!.midX, y: item.placed!.midY)))"
-                return (item.title ?? location, subject(of: item))
+                return (item.title ?? (item.standsFor == nil ? location : subject(of: item)), subject(of: item))
             case .obstacle(let id):
                 guard document.shapes.indices.contains(id) else { let name = landedNames[id] ?? "a shape"; return (name, name) }
-                let record = document.shapes[id], title = Drawing.title(of: record, names: boardNames, naming: naming, registry: registry)
-                let location = Drawing.location(of: record, in: context)
-                return (title ?? location, shapeName(record) ?? location)
+                let record = document.shapes[id], said = named(record)
+                return (Drawing.title(of: record, names: boardNames, naming: naming, registry: registry) ?? said, said)
             case .fixed(let box):
                 return (names[box], names[box])
             }
@@ -459,6 +453,15 @@ extension Drawing {
         return "\(subject(of: item)) moved \(how) along with \(subject(of: leader)), which was pushed past \(listed(past)) to keep clear of \(them)\(so) — \(advice)"
     }
 
+    /// What to do about boxes of which nothing says the order, where one is a stand-in: an edge takes no `overlap:`, and of two beside
+    /// two shapes it's those that are too close. Nil where none is.
+    private func standInHint(for overlapping: [ShapeItem]) -> String? {
+        guard overlapping.contains(where: { $0.standsFor != nil }) else { return nil }
+        let starts = overlapping.compactMap { $0.standsFor == nil ? nil : arrowsStart(at: $0.record.id) }
+        guard starts.count == 2, starts[0].shape != starts[1].shape else { return "place \(overlapping.count == 1 ? "it" : "one") on another side" }
+        return "place one on another side, or move \(starts[0].said) and \(starts[1].said) apart"
+    }
+
     /// What a push loosened: the targets of the shape's first placement that holds it from the side
     /// it went away from (`right of` for a push right), whose gap is what grew.
     private func loosened(_ item: ShapeItem, _ way: Direction) -> [String]? {
@@ -473,7 +476,7 @@ extension Drawing {
         return item.targets[index].map { target in
             switch target {
             case .item(let other): subject(of: items[other])
-            case .shape(let record): standIn(at: record.id, in: self.target.document) != nil ? standInName(record) : named(record)
+            case .shape(let record): named(record)
             case .board: PlaceWord.board.rawValue
             case .view: PlaceWord.view.rawValue
             case .origin: PlaceWord.origin.rawValue

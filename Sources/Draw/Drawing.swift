@@ -229,6 +229,8 @@ struct Drawing {
         let from: ShapeID
         let to: ShapeID
     }
+    /// The places in `edges` of the edges that go through a stand-in, by its id: what a message names one by (`arrowsStart(at:)`).
+    private(set) var edgesThrough: [ShapeID: [Int]] = [:]
     /// The group and ungroup statements, resolved, in script order (`DrawGroups.swift`).
     var groupings: [GroupItem] = []
     /// The line of the statement that named each shape a group or ungroup names: a run says a shape's group once.
@@ -1769,6 +1771,7 @@ struct Drawing {
                                          identity: identity, apart: apart, parts: (fromPart, toPart), implied: implied != nil)
         }
         for (from, to) in edge.bothHeads ? [(from, to), (to, from)] : [(from, to)] { edgesByEnds[EdgeEnds(from: from, to: to), default: []].append(edges.count) }
+        if let standIn = item.standIn { edgesThrough[standIn.id, default: []].append(edges.count) }
         edges.append(item)
     }
 
@@ -1853,7 +1856,7 @@ struct Drawing {
 
     /// How a message names a statement's shape: `"API"`, or `the card on line 3`.
     func subject(of item: ShapeItem) -> String {
-        said(item) ?? item.idWritten ?? item.standsFor.map { "the \(item.kind) to \($0)" } ?? "the \(item.kind) on line \(item.statement.line)"
+        said(item) ?? item.idWritten ?? item.standsFor.map { standInSaid(item.record.id, item.kind, for: $0) } ?? "the \(item.kind) on line \(item.statement.line)"
     }
 
     /// A board shape's middle.
@@ -1861,11 +1864,11 @@ struct Drawing {
         (target.shapes.geometry(of: record.id)?.bounds ?? record.box).map { CGPoint(x: $0.midX, y: $0.midY) } ?? .zero
     }
 
-    /// A board shape, named for a message: `"DB"`, or `card at 400,300` (its middle); unquoted, as
-    /// a row names it.
+    /// A board shape, named for a message: `"DB"`, `the reference to "DB" from "API"` for a stand-in, or `card at 400,300` (its
+    /// middle); unquoted, as a row names it.
     func named(_ record: AnyShapeRecord, quote: Bool = true) -> String {
         guard let title = Drawing.title(of: record, names: names, naming: naming, registry: registry) else {
-            return Drawing.location(of: record, in: target.shapes)
+            return standInName(record) ?? Drawing.location(of: record, in: target.shapes)
         }
         return quote ? sharedName(of: record) ?? quoted(title) : title
     }
@@ -1884,6 +1887,12 @@ struct Drawing {
             }
         }
         return connections
+    }
+
+    /// The same for a message, which changes nothing: read for it alone where nothing has asked yet.
+    func connectionsNow() -> [BoardConnection] {
+        guard !connectionsRead, let edging, let edgeKind else { return connections }
+        return Self.connections(in: target.document, kind: edgeKind, edging: edging, registry: registry)
     }
 
     /// Whether this run moves a board shape: restates it with placements, or moves a container that

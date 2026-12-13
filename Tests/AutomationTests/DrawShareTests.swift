@@ -420,7 +420,29 @@ extension CanvasEditor {
         expectEqual(relay.frame.origin, CGPoint(x: b.maxX + 40, y: b.minY + 10), "pushed right, clear of B by the clearance, and still 10 below its top")
         expectEqual(rows(result).first?["pushedPast"], ["B"])
         expectEqual(messages(result),
-                    [#"the relay to "Deep" was pushed right past "B" to keep clear of it, so it no longer sits against "B" left — place it on another side"#])
+                    [#"the relay to "Deep" from "A" was pushed right past "B" to keep clear of it, so it no longer sits against "B" left — place it on another side"#])
+    },
+    test("a relay is named by the shape its arrow comes from: two that overlap are told apart, and the hint is nothing an edge refuses") {
+        let (editor, _) = try penned()
+        let two = try refused("""
+            edge "A" -> "Deep" right of "A"
+            edge "A" -> "Pier" right of "A"
+            edge "B" -> "Deep" right of "B"
+            edge "B" -> "Pier" right of "B"
+            edge "B" -> "Reef" right of "B"
+            """, on: editor)
+        expectEqual(two.message, #"the relay to "Pier" from "A" and the relay to "Deep" from "B" overlap, and nothing says which side of the other either one sits on"#)
+        expectEqual(two.hint, #"place one on another side, or move "A" and "B" apart"#)
+    },
+    test("a relay on the board is named by its arrow too; one that arrows of several shapes run into, by what it stands for") {
+        let (editor, _) = try penned()
+        _ = try drawn(#"edge "A" -> "Deep" right of "Out" (gap: 100)"#, on: editor)
+        let first = try drawn(#"tile "T" right of "Out" (gap: 110)"#, on: editor)
+        expectEqual(rows(first).last?["pushedPast"], [#"the relay to "Deep" from "A""#])
+        expect(messages(first).contains { $0.hasPrefix(#""T" was pushed right past the relay to "Deep" from "A" to keep clear of it"#) }, "\(messages(first))")
+        _ = try drawn(#"edge "B" -> "Deep" share: "A""#, on: editor)
+        let second = try drawn(#"tile "U" right of "Out" (gap: 110)"#, on: editor)
+        expectEqual(rows(second).last?["pushedPast"]?.arrayValue?.first, #"the relay to "Deep""#)
     },
     test("share: true with placements makes the relay there when there's none to share, and takes the one there is when there is") {
         let (editor, _) = try penned()
