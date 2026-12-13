@@ -181,7 +181,8 @@ extension Drawing {
                     guard let bounds = context.geometry(of: holder.id)?.bounds, !bounds.isNull, bounds.isFinite else { throw broken(item, "what holds it has no bounds") }
                     ref = fixedShape(holder, rect: bounds, gap: nil)
                 }
-                free[box].holder = LayoutProblem.Holder(ref, written: "in \(named(holder))")
+                free[box].holder = LayoutProblem.Holder(ref, written: "in \(named(holder))",
+                                                        restating: "\(holder.kind.rawValue) \(named(holder)) \(LanguageKey.size.rawValue):")
             }
         }
 

@@ -468,7 +468,7 @@ sticky-note "Ship 1.0" text: "Blocked on @[Auth servce]"
 - **Typing may still change.** A note the user is typing into reads as typed so far, and the query's result warns that it may still change (`editing`).
 - **Some shapes aren't in any answer**: shapes the app keeps aside (a kind this app doesn't have), and those on boards it can't show.
 - **Placement happens once.** The board doesn't remember `right of "API"`. When the user moves API, nothing follows it (but what's in a frame moves with the frame).
-- **Frames don't grow.** A frame stays the size it was drawn, so `in` one that's full is `no_room`: restate it with a bigger `size:`.
+- **Frames don't grow.** A frame stays the size it was drawn, so `in` one that's full is `no_room`, and says the `size:` to restate it with.
 - **The result confirms intent, not the picture.** It tells you where each shape landed and what was pushed. It doesn't tell you how a note's text wraps (a note grows to fit its text, past any height `size:` gave it, so a note with long text grows tall: give it a width, `size: 320x`) or whether a line crosses other shapes: a picture does ([Looking at the board](#looking-at-the-board)).
 - **Edges are arcs.** They don't route around shapes. Only closed shapes are kept clear, so a shape can land across an arrow or a drawn line.
 - **Pills overlap when zoomed out.** A title's pill (and a lock's chip, in the same row just above a shape) clears the shape above it in a list down to about 42% zoom (below 35% shapes are skeletons: no pill or chip is drawn, and a title is said on the shape instead; a frame's title is a tab on its top edge, at every zoom).

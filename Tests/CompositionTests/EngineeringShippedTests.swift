@@ -329,6 +329,23 @@ extension EmptyBoardWindow {
         for (above, below) in zip(boxes, boxes.dropFirst()) { expect(below.minY >= above.maxY, "down the frame: \(boxes)") }
         expect(!String(describing: added).contains("pushed"), "no push said: \(added)")
     },
+    test("a frame or database too small for what the script puts in it says the size that holds all of it, and the line to write (G29)") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"frame "Ours" size: 460x600"#, on: editor)
+        let notes = ["a", "b", "c"].map { "sticky-note \"\($0)\" in \"Ours\"" }.joined(separator: "\n")
+        let refused = try refusedInProcess(notes, on: editor)
+        expectEqual(refused.reason, "no_room")
+        expectEqual(refused.message, #"the 3 shapes in "Ours" need it to be 808 tall, and it's 600"#)
+        expectEqual(refused.hint, #"frame "Ours" size: 460x808"#)
+        let line = try require(refused.hint)
+        expectEqual(changes(try drawnInProcess(line + "\n" + notes, on: editor)), ["resized", "created", "created", "created"], "the line it says draws them")
+        // A database drawn in the same script: its line says where the size goes.
+        let tables = (1...4).map { "table \"t\($0)\" in \"D\" columns: \"id uuid pk\"" }.joined(separator: "\n")
+        let database = try refusedInProcess("database \"D\" right of \"Ours\" size: 640x300\n" + tables, on: editor)
+        expectEqual(database.reason, "no_room")
+        expect(database.hint?.hasPrefix(#"database "D" size: 640x"#) == true, String(describing: database.hint))
+    },
     test("delete takes a row of any kind that has them: an enum's value and an API's endpoint, by its whole name, its arrows with it") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

@@ -146,8 +146,8 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         expectEqual(editor.holder(of: below.id), board.pen)
         let big = try refused(#"tile "Big" in "Pen" size: 400x80"#, on: editor)
         expectEqual(big.reason, "no_room")
-        expectEqual(big.message, #""Big" is in "Pen", and there's no room left in "Pen""#)
-        expectEqual(big.hint, #"make "Pen" bigger, or this smaller"#)
+        expectEqual(big.message, #""Big" and what "Pen" holds need it to be 480 wide, and it's 400"#)
+        expectEqual(big.hint, #"pen "Pen" size: 480x444"#)
         expectEqual(try refused(#"tile "Far" in "Pen" right of "M""#, on: editor).reason, "no_room")
         expectEqual(editor.document.shapes.count, 3, "nothing drawn")
     },
@@ -214,13 +214,30 @@ private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
         expectEqual(y.maxY, 460, "slid up to the inset")
         expectEqual(messages(result), [#""Y" was slid up to stay inside "Pen""#])
     },
+    test("a pen that's too small says the size that holds the whole list the script puts in it, and that size is exact") {
+        let editor = try penEditor()
+        _ = pen("Pen", CGRect(x: 0, y: 0, width: 460, height: 400), in: editor)
+        let list = [#"tile "a" in "Pen""#, #"tile "b" in "Pen""#, #"tile "c" in "Pen""#].joined(separator: "\n")
+        let short = try refused(list, on: editor)
+        expectEqual(short.reason, "no_room")
+        // Three tiles of 80, two steps of 64 between, the inset at both ends.
+        expectEqual(short.message, #"the 3 shapes in "Pen" need it to be 448 tall, and it's 400"#)
+        expectEqual(short.hint, #"pen "Pen" size: 460x448"#)
+        expectEqual(editor.document.shapes.count, 1, "nothing drawn")
+        // The hint's size draws it, and one point less doesn't.
+        expectEqual(try refused(#"pen "Pen" size: 460x447"# + "\n" + list, on: editor).reason, "no_room")
+        let fits = try drawn(short.hint.map { $0 + "\n" + list } ?? "", on: editor)
+        expectEqual(rows(fits).map { $0["did"] }, ["resized", "created", "created", "created"])
+        expectEqual(["a", "b", "c"].map { editor.holder(of: shape($0, in: editor)!.id) }.count, 3)
+    },
     test("in a pen, a shape too tall for it on the free axis is still no_room, and one that just fits slides to the inset") {
         let editor = try penEditor()
         _ = pen("Pen", CGRect(x: 0, y: 0, width: 800, height: 400), in: editor)
         _ = try drawn(#"tile "A" in "Pen""#, on: editor)
         let tall = try refused(#"tile "T" in "Pen" right of "A" size: 120x340"#, on: editor)
         expectEqual(tall.reason, "no_room")
-        expectEqual(tall.message, #""T" is in "Pen", and there's no room left in "Pen""#)
+        expectEqual(tall.message, #""T" needs "Pen" to be 420 tall, and it's 400"#)
+        expectEqual(tall.hint, #"pen "Pen" size: 800x420"#)
         expectEqual(editor.document.shapes.count, 2, "nothing drawn")
         // Fits exactly (400 - 80 = 320): slides to the inset.
         let fits = try drawn(#"tile "F" in "Pen" right of "A" size: 120x320"#, on: editor)

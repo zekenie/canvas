@@ -174,8 +174,11 @@ let hub = ("Hub", rect(0, 0, 200, 100))
     test("inside stays inside: a shape that doesn't fit is no_room") {
         let board = Board([("Z", rect(0, 0, 800, 600))])
         let drawn = draw(#"card "N" inside "Z" top-left size: 900x100"#, on: board)
-        expectError(drawn, .noRoom, #""N" is inside "Z" top-left, and there's no room left in "Z""#, line: 1)
-        expectEqual(drawn.error?.hint, #"make "Z" bigger, or this smaller"#)
+        expectError(drawn, .noRoom, #""N" needs "Z" to be 980 wide, and it's 800"#, line: 1)
+        expectEqual(drawn.error?.hint, #"make "Z" 980x600"#)
+        let tall = draw(#"card "N" inside "Z" top-left size: 100x700"#, on: board)
+        expectError(tall, .noRoom, #""N" needs "Z" to be 780 tall, and it's 600"#, line: 1)
+        expectEqual(tall.error?.hint, #"make "Z" 800x780"#)
         // The view and the board can't be made bigger from a script.
         let view = draw(#"card "N" inside view top-left size: 1200x100"#, on: Board(view: rect(0, 0, 1000, 800)))
         expectError(view, .noRoom, #""N" is inside view top-left, and there's no room left in view"#, line: 1)
@@ -189,8 +192,8 @@ let hub = ("Hub", rect(0, 0, 200, 100))
         expectRect(roomy["N"], rect(40, 184, 200, 100))
         expectEqual(roomy.pushedPast("N"), ["Q"])
         let tight = draw(#"card "N" inside "Z" top-left"#, on: Board([("Z", rect(0, 0, 800, 250)), ("Q", rect(100, 60, 600, 60))]))
-        expectError(tight, .noRoom, #""N" is inside "Z" top-left, and there's no room left in "Z" clear of "Q""#)
-        expectEqual(tight.error?.hint, "place it elsewhere, or say overlap: allow")
+        expectError(tight, .noRoom, #""N" and what "Z" holds need it to be 324 tall, and it's 250"#)
+        expectEqual(tight.error?.hint, #"make "Z" 800x324"#)
     },
     test("a list inside stacks down from the corner, and a list too long for it is no_room") {
         let board = Board([("Z", rect(0, 0, 800, 600))])
@@ -201,7 +204,12 @@ let hub = ("Hub", rect(0, 0, 200, 100))
         expectRect(two.rect(onLine: 1), rect(40, 40, 200, 100))
         expectRect(two.rect(onLine: 2), rect(40, 204, 200, 100))
         let five = draw(Array(repeating: #"card inside "Z" top-left"#, count: 5).joined(separator: "\n"), on: board)
-        expectError(five, .noRoom, #"the card on line 1 is inside "Z" top-left, and there's no room left in "Z""#)
+        // Five 100 tall and four steps of 64 between, and the inset at both ends.
+        expectError(five, .noRoom, #"the 5 shapes in "Z" need it to be 836 tall, and it's 600"#)
+        expectEqual(five.error?.hint, #"make "Z" 800x836"#)
+        // Say it, and it goes in; a point less and it doesn't.
+        expectEqual(draw(Array(repeating: #"card inside "Z" top-left"#, count: 5).joined(separator: "\n"), on: Board([("Z", rect(0, 0, 800, 836))])).error?.message, nil)
+        expect(draw(Array(repeating: #"card inside "Z" top-left"#, count: 5).joined(separator: "\n"), on: Board([("Z", rect(0, 0, 800, 835))])).error != nil, "a point shorter is refused")
     },
     test("held (in), a box stays within its holder wherever its placements put it there, and may overlap it; out of it, it's no_room") {
         // Z (0, 0, 800 × 600) holds nothing else, so it's no zone; B is left of it.
