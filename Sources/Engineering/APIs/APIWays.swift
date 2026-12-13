@@ -33,7 +33,7 @@ extension PluginRegistrar {
         }, merge: { written, _ in written })
         drawValueWriter(for: "endpoints", describes: APIWords.endpointLines, write: { value, context throws(DrawError) in
             try APIWords.endpoints(written: value, context)
-        }, notes: { APIWords.unread(in: $0) }, merge: { written, held in
+        }, notes: { APIWords.unread(in: $0, held: $1) }, merge: { written, held in
             APIWords.mergedEndpoints(written, onto: held)
         })
     }
@@ -51,23 +51,31 @@ enum APIWords {
     /// taken away (`true`), where draw's lines and items without it leave the rest as they are.
     static let wholeResponses = "wholeResponses"
 
-    /// The words of an endpoint's lines that nothing reads, a sentence for each such line, from the scan the line's editor draws them
-    /// plain by. A response is one word: the quoted form is told when the words come right after one.
-    static func unread(in value: JSONValue) -> [String] {
+    /// The words of an endpoint's lines that nothing reads and the endpoint doesn't hold already (said when they were written), a
+    /// sentence for each such line with what to write for them, from the scan the line's editor draws them plain by.
+    static func unread(in value: JSONValue, held: JSONValue?) -> [String] {
         guard case .string(let text) = value else { return [] }
+        let held = held.flatMap { try? $0.decode([APIRow].self) } ?? []
         return text.split(whereSeparator: \.isNewline).compactMap { line in
             let scan = EndpointGrammar.scan(String(line))
-            guard case .endpoint(let endpoint)? = scan.row else { return nil }
-            let unread = scan.words.filter { $0.role == .unread }
-            guard let first = unread.first else { return nil }
-            let words = unread.map(\.text).joined(separator: " ")
-            var hint = ""
-            if let at = scan.words.firstIndex(of: first), at > 0, scan.words[at - 1].role == .response, !first.text.hasPrefix("(") {
-                let response = scan.words[at - 1]
-                hint = " (a response of several words is quoted: \(EndpointGrammar.arrow) \(EndpointGrammar.written(response.text + " " + words)))"
-            }
-            return "\([endpoint.method, endpoint.path].filter { !$0.isEmpty }.joined(separator: " ")): \"\(words)\" isn't read\(hint)"
+            guard case .endpoint(let endpoint)? = scan.row, !endpoint.unread.isEmpty,
+                  APIGroups.index(of: endpoint.method, endpoint.path, in: held).flatMap({ held[$0].endpoint })?.unread != endpoint.unread else { return nil }
+            let name = APIGroups.fullName(method: endpoint.method, path: endpoint.path)
+            return "\(name.isEmpty ? "" : name + ": ")\"\(endpoint.unread)\" isn't read\(hint(for: endpoint))"
         }
+    }
+
+    /// What to write for an endpoint's unread words, where a line or an item has a place for them. A response is one word, and a line
+    /// has one.
+    private static func hint(for endpoint: Endpoint) -> String {
+        if endpoint.method.isEmpty || endpoint.path.isEmpty { return " (an endpoint is METHOD /path)" }
+        if endpoint.unread.hasPrefix("(") { return "" }
+        guard let response = endpoint.responses.first else { return " (a response follows \(EndpointGrammar.arrow))" }
+        let type = response.type?.words ?? "", words = (type + " " + endpoint.unread).split(separator: " ")
+        if words.contains(where: { $0 == EndpointGrammar.arrow || EndpointGrammar.isStatus($0.trimmingCharacters(in: .punctuationCharacters)) }) {
+            return " (a line has one response; a JSON item takes more)"
+        }
+        return " (a response of several words is quoted: \(EndpointGrammar.arrow) \(EndpointGrammar.written(type + " " + endpoint.unread)))"
     }
 
     /// The server a script wrote: its line read, or its JSON as given.

@@ -66,21 +66,41 @@ enum RowsDraw {
 
     /// A block's lines that say a column: a table's rule among them (`unique (a, b)`) is no column, and `notes` says so.
     private static func columnLines(in text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline).map(String.init).filter { !ColumnGrammar.isRule($0) }
+        text.split(whereSeparator: \.isNewline).map(String.init).filter { ColumnGrammar.rule($0) == nil }
     }
 
-    /// What a block's lines leave unread, a sentence each: a table's rule, which no column's line is, and the words of a column's
-    /// line that nothing reads (a key's own aren't: it's an edge).
-    static func unread(in value: JSONValue) -> [String] {
+    /// What a block's lines leave unread, a sentence each, with what to write for it where there is something: a table's rule, which no
+    /// column's line is, and the words of a column's line that nothing reads (a key's own aren't: it's an edge) and the column
+    /// doesn't hold already, said when they were written.
+    static func unread(in value: JSONValue, held: JSONValue?) -> [String] {
         guard case .string(let text) = value else { return [] }
+        let held = held.flatMap { try? $0.decode([Column].self) } ?? []
         return text.split(whereSeparator: \.isNewline).compactMap { line in
             let line = line.trimmingCharacters(in: .whitespaces)
-            if ColumnGrammar.isRule(line) { return "\"\(line)\" isn't a column and isn't read" }
+            if let rule = ColumnGrammar.rule(line) { return "\"\(line)\" isn't a column and isn't read\(hint(forRule: rule))" }
             guard var column = ColumnGrammar.read(line) else { return nil }
-            if let key = ColumnGrammar.key(in: column.unread) { column.unread = key.rest }
-            guard !column.unread.isEmpty else { return nil }
-            let hint = column.unread.lowercased().hasPrefix("references") ? " (a key is \(ColumnGrammar.arrow) table.column)" : ""
+            let key = ColumnGrammar.key(in: column.unread)
+            if let key { column.unread = key.rest }
+            guard !column.unread.isEmpty, held.first(where: { $0.name == column.name })?.unread != column.unread else { return nil }
+            let words = column.unread.lowercased().components(separatedBy: " ")
+            let hint = if key == nil, words.contains(where: { ["references", "fk", ColumnGrammar.arrow].contains($0) }) {
+                " (a key is \(ColumnGrammar.arrow) table.column)"
+            } else if words.starts(with: ["on", "delete"]) || words.starts(with: ["on", "update"]) {
+                " (a JSON item says it: onDelete, onUpdate)"
+            } else {
+                ""
+            }
             return "\(column.name): \"\(column.unread)\" isn't read\(hint)"
+        }
+    }
+
+    /// What a column's line writes for a table's rule; nothing for one no column can say (`unique (a, b)`, `check (…)`).
+    private static func hint(forRule words: [String]) -> String {
+        switch words[0] {
+        case "primary": " (write pk on its column's line)"
+        case "foreign": " (write \(ColumnGrammar.arrow) table.column on its column's line)"
+        case "unique" where !words[1].contains(","): " (write unique on its column's line)"
+        default: ""
         }
     }
 
@@ -201,7 +221,7 @@ extension PluginRegistrar {
             try RowsDraw.columns(written: value, context)
         }, implies: { value, context throws(DrawError) in
             try RowsDraw.keys(written: value, context)
-        }, notes: { RowsDraw.unread(in: $0) }, merge: { written, held in
+        }, notes: { RowsDraw.unread(in: $0, held: $1) }, merge: { written, held in
             RowsDraw.mergedColumns(written, onto: held)
         })
         drawValueWriter(for: "values", describes: RowsDraw.valueLines, write: { value, _ throws(DrawError) in

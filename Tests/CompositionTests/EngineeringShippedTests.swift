@@ -243,14 +243,19 @@ extension EmptyBoardWindow {
     test("columns: a table's rule (unique (a, b), primary key, foreign key, check, constraint) is no column, and words of a line nothing reads are said once") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
-        let script = #"table "t" columns: "id uuid pk\ncheck boolean\nunique (id, check)\nprimary key (id)\nforeign key (id) references u (id)\ncheck (id > 0)\nconstraint c unique (id)\ncustomer_id uuid references customers(id)""#
-        let said = try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue } ?? []
+        @MainActor func said(_ script: String) throws -> [String] { try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue } ?? [] }
+        let script = #"table "t" columns: "id uuid pk\ncheck boolean\nunique (id, check)\nprimary key (id)\nforeign key (id) references u (id)\ncheck (id > 0)\nconstraint c unique(id)\ncustomer_id uuid references customers(id)""#
+        let rule = #"isn't a column and isn't read"#
+        let rules = [#""t": columns: "unique (id, check)" \#(rule)"#, #""t": columns: "primary key (id)" \#(rule) (write pk on its column's line)"#,
+                     #""t": columns: "foreign key (id) references u (id)" \#(rule) (write → table.column on its column's line)"#,
+                     #""t": columns: "check (id > 0)" \#(rule)"#, #""t": columns: "constraint c unique(id)" \#(rule) (write unique on its column's line)"#]
+        let first = try said(script)
         expectEqual(tables(editor).first?.props.columns.map(\.name), ["id", "check", "customer_id"], "a column called check stays; no rule is one")
-        expectEqual(said, [#""t": columns: "unique (id, check)" isn't a column and isn't read"#, #""t": columns: "primary key (id)" isn't a column and isn't read"#,
-                           #""t": columns: "foreign key (id) references u (id)" isn't a column and isn't read"#, #""t": columns: "check (id > 0)" isn't a column and isn't read"#,
-                           #""t": columns: "constraint c unique (id)" isn't a column and isn't read"#,
-                           #""t": columns: customer_id: "references customers(id)" isn't read (a key is → table.column)"#])
-        expectEqual(try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.count, 0, "a script run again says nothing")
+        expectEqual(first, rules + [#""t": columns: customer_id: "references customers(id)" isn't read (a key is → table.column)"#])
+        expectEqual(try said(script), [], "a script run again says nothing")
+        expectEqual(try said(script.replacingOccurrences(of: #"table "t""#, with: #"table "t" size: 500x"#)), [], "nor does one that changes the table and not its columns")
+        expectEqual(try said(#"table "t" columns: "customer_id uuid references customers(id)\nnote text on delete cascade""#),
+                    [#""t": columns: note: "on delete cascade" isn't read (a JSON item says it: onDelete, onUpdate)"#], "a line more: its own words, not the column's that holds its own")
     },
     test("columns: a column written first goes before the first held one the statement writes after it, its key kept; a key's line over a deleted row says what to do (G21)") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())

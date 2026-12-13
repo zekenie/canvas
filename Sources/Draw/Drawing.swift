@@ -61,7 +61,7 @@ struct ShapeItem {
     /// writer wrote it and before it joined what the shape held: what a report warns about.
     var written: JSONObject = [:]
     /// What the writers say those values leave unplaced or unread (`DrawValueWriting.notes`), by key: said when the statement
-    /// changes the shape.
+    /// changes that value.
     var notes: [String: [String]] = [:]
     /// A board shape whose title is nearly this new one's.
     var nearMiss: String?
@@ -1222,9 +1222,10 @@ struct Drawing {
                 let texts = try writtenTexts(value, of: key, vocabulary, owner: item.record.id, prefix: "\(subject): \(key)", suffix: from, statement)
                 // A property whose owner says how a value joins what the shape holds (Types' `fieldValues`) is
                 // set to the join, so a statement names only what it changes.
-                joined = try writtenValue(texts, of: key, vocabulary, owner: item.record.id, joining: .some(item.existing?.propertiesJSON?[key]),
+                let held = item.existing?.propertiesJSON?[key]
+                joined = try writtenValue(texts, of: key, vocabulary, owner: item.record.id, joining: .some(held),
                                           prefix: "\(subject): \(key)", suffix: from, statement)
-                if let notes = registry.drawValueWriters[key]?.notes?(texts), !notes.isEmpty { items[index].notes[key] = notes }
+                if let notes = registry.drawValueWriters[key]?.notes?(texts, held), !notes.isEmpty { items[index].notes[key] = notes }
             } catch {
                 // Measuring says a name it can't find, and measures the shape without it, or with the value as written when the
                 // kind takes that.
@@ -1254,6 +1255,7 @@ struct Drawing {
                 if value == .null, registry.drawValueWriters[key] != nil, held?[key] == nil { return false }
                 return !Self.alreadyHas(existing, key, value, now: held?[key], in: registry)
             }
+            items[index].notes = items[index].notes.filter { settings[$0.key] != nil }
         }
         // Every shape a script makes is built by the registry, as the kind's schema reads it. Given a
         // width alone (`size: 300x`), it's built at that width, and what the kind works out from the

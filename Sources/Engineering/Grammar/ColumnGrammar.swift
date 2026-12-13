@@ -258,21 +258,24 @@ public enum ColumnGrammar {
         text.split(whereSeparator: \.isNewline).compactMap { read(String($0)) }
     }
 
-    /// Whether a line is a rule of the table SQL writes among its columns (`unique (a, b)`, `primary key (a)`, `foreign key (a)
-    /// references …`, `check (…)`, `exclude …`, `constraint name …`), where a column's is its name and type; a column that is
-    /// called `check` or `unique` has a type after it, not a bracket.
-    public static func isRule(_ line: String) -> Bool {
-        let words = placedWords(of: line).map { $0.text.lowercased() }
-        guard let first = words.first else { return false }
-        let second = words.dropFirst().first ?? ""
-        switch first {
-        case "unique", "check": return second.hasPrefix("(")
-        case "exclude": return second.hasPrefix("(") || second == "using"
-        case _ where first.hasPrefix("unique(") || first.hasPrefix("check("): return true
-        case "primary", "foreign": return second == key || second.hasPrefix("key(")
-        case "constraint": return ["primary", "unique", "foreign", "check", "exclude"].contains(words.dropFirst(2).first ?? "")
-        default: return false
+    /// The words of a rule of the table SQL writes among its columns, in lower case and without a constraint's name (`unique (a, b)`,
+    /// `primary key (a)`, `foreign key (a) references …`, `check (…)`, `exclude …`, `index (a)`, `constraint name …`); nil for a
+    /// column's line, which is its name and type: a column that is called `check` or `unique` has a type after it, not a bracket.
+    public static func rule(_ line: String) -> [String]? {
+        // A bracket is a word, with a space before it or not (`check(a > 0)`).
+        var words = placedWords(of: line.lowercased()).flatMap { word -> [String] in
+            guard let open = word.text.firstIndex(of: "("), open != word.text.startIndex else { return [word.text] }
+            return [String(word.text[..<open]), String(word.text[open...])]
         }
+        if words.first == "constraint", words.count > 2 { words.removeFirst(2) }
+        guard words.count > 1 else { return nil }
+        let isRule = switch words[0] {
+        case unique, "check", "index", key: words[1].hasPrefix("(")
+        case "exclude": words[1].hasPrefix("(") || words[1] == "using"
+        case primary, "foreign": words[1] == key && words.contains { $0.hasPrefix("(") }
+        default: false
+        }
+        return isRule ? words : nil
     }
 
     /// `columns` as a block of lines, one a column.

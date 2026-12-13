@@ -486,8 +486,8 @@ public struct DrawValueWriting {
     /// stored form doesn't (a column's `"type": "uuid"` for `{"words": "uuid"}`); nil: as written.
     var reading: (@MainActor (JSONValue) -> JSONValue)? = nil
     /// What a value as the script wrote it leaves unplaced or unread, a sentence each, said as warnings on the statement's line when
-    /// the statement changes the shape; nil: none.
-    var notes: (@MainActor (JSONValue) -> [String])? = nil
+    /// the statement changes what the shape holds (`held`) of it; nil: none.
+    var notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil
 }
 
 /// An edge a value implies (`DrawValueWriting.edges`): from the shape whose statement writes the value, at the row `fromRow`
@@ -646,11 +646,11 @@ extension PluginRegistrar {
     /// what the shape holds. At most one plugin writes each property.
     /// `describes`, for a writer that takes text as well as the property's JSON: what the text says, which `canvas
     /// kinds` shows as what the attribute takes (`lines (name type [null] …)`, then `or` and the property's own type),
-    /// and a quoted value reaches `write` as a string for it to read. `notes`: what that text leaves unplaced or unread, a
-    /// sentence each, which a statement that changes the shape says as warnings on its line.
+    /// and a quoted value reaches `write` as a string for it to read. `notes`: what that text leaves unplaced or unread and `held` doesn't
+    /// hold already, a sentence each, said as warnings on the line of a statement that changes the value.
     public mutating func drawValueWriter(for key: PropertyKey, describes: String? = nil,
                                          write: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> JSONValue = { value, _ in value },
-                                         notes: (@MainActor (JSONValue) -> [String])? = nil,
+                                         notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil,
                                          merge: @escaping @MainActor (_ written: JSONValue, _ held: JSONValue?) -> JSONValue) {
         drawValueWriter(for: key, describes: describes, write: write, notes: notes) { written, held, _ in merge(written, held) }
     }
@@ -662,7 +662,7 @@ extension PluginRegistrar {
                                          reading: (@MainActor (JSONValue) -> JSONValue)? = nil,
                                          write: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> JSONValue,
                                          implies: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> [DrawImpliedEdge],
-                                         notes: (@MainActor (JSONValue) -> [String])? = nil,
+                                         notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil,
                                          merge: @escaping @MainActor (_ written: JSONValue, _ held: JSONValue?) -> JSONValue) {
         contribute(DrawValueWriting(key: key.rawValue, describes: describes, write: write, merge: { written, held, _ in merge(written, held) },
                                     edges: implies, impliesEdges: true, reading: reading, notes: notes), to: DrawValueWriters.self)
@@ -672,7 +672,7 @@ extension PluginRegistrar {
     /// directive plugins hold in a schema, `registry.heldDirectives`).
     public mutating func drawValueWriter(for key: PropertyKey, describes: String? = nil,
                                          write: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> JSONValue = { value, _ in value },
-                                         notes: (@MainActor (JSONValue) -> [String])? = nil,
+                                         notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil,
                                          merge: @escaping @MainActor (_ written: JSONValue, _ held: JSONValue?, _ registry: Registry) -> JSONValue) {
         contribute(DrawValueWriting(key: key.rawValue, describes: describes, write: write, merge: merge, edges: { _, _ in [] }, impliesEdges: false,
                                     notes: notes), to: DrawValueWriters.self)

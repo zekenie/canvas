@@ -183,12 +183,12 @@ private func ownWords(_ line: String) -> [String] {
         expect(columns[0].id != columns[1].id)
         expectEqual(ColumnGrammar.print(lines: columns), "id uuid pk\ncustomer_id uuid")
     },
-    test("a table's rule among its lines is told from a column of the same word: a bracket or `key` after it, never a type") {
-        for line in ["unique (a, b)", "UNIQUE(a)", "primary key (a)", "foreign key (a) references t (x)", "check (a > 0)", "exclude using gist (a)", "constraint c unique (a)", "constraint c check (a)"] {
-            expect(ColumnGrammar.isRule(line), line)
+    test("a table's rule among its lines is told from a column of the same word: a bracket after it, with a space before it or not, never a type") {
+        for line in ["unique (a, b)", "UNIQUE(a)", "primary key (a)", "foreign key (a) references t (x)", "check (a > 0)", "exclude using gist (a)", "constraint c unique (a)", "constraint c check (a)", "constraint c check(a > 0)", "CONSTRAINT c UNIQUE(a)", "primary key(a)", "index (a)"] {
+            expect(ColumnGrammar.rule(line) != nil, line)
         }
-        for line in ["unique boolean", "check boolean", "primary int", "constraint text", "foreign key_id uuid", "id uuid pk", ""] {
-            expect(!ColumnGrammar.isRule(line), line)
+        for line in ["unique boolean", "check boolean", "primary int", "constraint text", "constraint text unique", "check varchar(20)", "index int", "foreign key_id uuid", "id uuid pk", ""] {
+            expect(ColumnGrammar.rule(line) == nil, line)
         }
     },
     test("what a statement writes joins what the table holds by name: a column it names takes its line and keeps its id and on delete; a new one goes after the one written before it, else last; one it leaves out stays") {
