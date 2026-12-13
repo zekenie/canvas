@@ -1060,6 +1060,7 @@ The run succeeds with these **warnings**, each with its `severity`, the `line` o
 - every push;
 - a shape slid along the axis its placement leaves free to stay inside its frame (`"Search" was slid down to stay inside "Sprint"`);
 - sides that face away;
+- the arrows the run drew or changed, or a shape it put down, that run over a shape that isn't their end, as one warning with no line (`1 arrow runs over a shape that isn't its end: "A" -> "C" over "B"`, at most five arrows, then how many more), asked of the board once it has committed, as the fans of keys that share a row are worked out only then; a dry run asks of the transaction;
 - titles that nearly match one on the board;
 - a shape that hangs over the edge of a zone it sits on (placed against something in it, restated, or placed against the view);
 - a shape nudged into or out of a frame, over whose edge it was put down (`"N" was over the edge of "Sprint", so it was nudged in`), and how many shapes a frame put down or resized nudged across its edge;

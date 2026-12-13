@@ -351,6 +351,7 @@ struct DocumentRun {
                               in copy: CanvasEditor) throws(DrawError) -> DrawResult {
         var options = DrawOptions(reserved: made, places: places, keys: ids, board: board, program: true)
         options.makesRoom = false
+        options.saysLines = false
         return try Draw.draw(script: lines.joined(separator: "\n"), dryRun: dryRun, reveal: false, program: program, options: options, in: copy)
     }
 

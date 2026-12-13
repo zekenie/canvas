@@ -285,6 +285,13 @@ extension Registry {
         return parts(record)
     }
 
+    /// The points along a connection's line as drawn in `shapes`, its ends included: none for a record that isn't a connection, or
+    /// a connector that says none (and for one drawn by another's lead).
+    public func connectionLine(of record: AnyShapeRecord, in shapes: ShapeContext) -> [CGPoint] {
+        guard let connector, record.kind == connector.kind, !record.isOpaque, let line = connector.line else { return [] }
+        return line(record, shapes)
+    }
+
     /// Whether the connector can start a connection from the shape `id` in `shapes` or end one there
     /// (its `canConnect`): false without a connector, or for a shape `shapes` doesn't have or keeps
     /// aside. Ask it of the document the connection will be in: a transaction's (`transaction.shapes`)

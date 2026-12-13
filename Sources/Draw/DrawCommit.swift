@@ -231,6 +231,7 @@ extension Drawing {
         // is a snapshot, and anything worked out over one is worked out again for the next).
         let shapes = transaction.shapes
         var changed: [(line: Int, name: String, record: AnyShapeRecord)] = []
+        var lineCheck = DrawLineCheck(touched: Set(pushed.keys))
         // Each row a plugin may report on: where it is in `changes`, the shape, what its statement wrote.
         var reported: [(row: Int, line: Int, name: String, record: AnyShapeRecord, written: JSONObject?, bothHeads: Bool)] = []
         for item in items {
@@ -279,6 +280,7 @@ extension Drawing {
                 row.landed = item.free != nil && row.did != .unchanged
             }
             if !item.pushedPast.isEmpty { row.pushedPast = item.pushedPast }
+            if row.did == .created || ([row.did] + (row.also ?? [])).contains(where: { $0 == .moved || $0 == .resized }) { lineCheck.touched.insert(now.id) }
             if row.did != .unchanged { changed.append((item.statement.line, subject(of: item), now)) }
             reported.append((changes.count, item.statement.line, subject(of: item), now, row.did == .unchanged ? nil : item.written, false))
             changes.append(row)
@@ -304,7 +306,10 @@ extension Drawing {
             reported.append((changes.count, edge.statement.line, edgeName, record,
                              connected.did == .unchanged ? nil : edge.settings.filter { registry.drawValueWriters[$0.key] != nil }, edge.edge.bothHeads))
             changes.append(row)
-            if connected.did != .unchanged { changed.append((edge.statement.line, edgeName, record)) }
+            if connected.did != .unchanged {
+                changed.append((edge.statement.line, edgeName, record))
+                lineCheck.arrows.append(record.id)
+            }
             warnings += facingAway(edge, ends: connected.ends, in: shapes)
         }
 
@@ -362,6 +367,7 @@ extension Drawing {
         }
         moved.sort { ($0.at?.minY ?? 0, $0.id) < ($1.at?.minY ?? 0, $1.id) }
         var result = DrawResult(changes: rows, warnings: said, nudges: nudges, moved: moved)
+        result.lineCheck = lineCheck
         // What a second look at the issues needs, once the file's answers have come (`DrawAftermath`): only with a check to ask.
         if keepsAftermath, registry.drawCheck != nil, !wrote.isEmpty || !brings.looked.isEmpty {
             result.aftermath = DrawAftermath(written: wrote, looked: brings.looked, said: brings.said, more: brings.more, restated: rowsSay,

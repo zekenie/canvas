@@ -83,6 +83,8 @@ public struct DrawResult: Encodable, Sendable {
     /// What a second look at the issues needs of the run, once the answers a commit starts have come (`laterIssues`): never said.
     /// A dry run has none (nothing committed, so nothing comes).
     var aftermath: DrawAftermath?
+    /// What the run asks of its lines once it is done (`Drawing.lineWarning`): never said.
+    var lineCheck: DrawLineCheck?
     /// How many shapes the run put outside the view, when it put any (their rows say `inView: false`).
     var outOfView: Int?
     /// `--brief`: only the counts, and the rows to look at (`isToLookAt`); set once the run is done, so what `laterIssues` adds is in it.
@@ -308,6 +310,8 @@ private struct DryRun: Error {
 
 @MainActor
 enum DrawStyle {
+    /// How many arrows over shapes the one warning names; the rest are counted.
+    static let linesSaid = 5
     /// `--reveal`: the view eases to fit what was drawn, this far in from the edges of the part of
     /// the view the host leaves clear (`unobscuredViewport`: below the path's pill), no closer than
     /// 100%.
@@ -369,6 +373,8 @@ struct DrawOptions {
     /// Whether what the run grows makes room below it (`Transaction.makeRoom()`): not a document's (`canvas apply`, and the digest
     /// through it), whose plan puts every shape where it goes at the size it will have.
     var makesRoom = true
+    /// Whether the run says the arrows that run over shapes (`Drawing.lineWarning`): a document says none, the layout it was handed is its own.
+    var saysLines = true
     /// The undo step the run makes (`DrawStyle.stepName`, "Draw"), as its caller names it.
     var step = "Draw"
     /// Edges a put's statement implies besides what its values' writers say (`DrawPut.edges`), by the statement's line, each
@@ -443,7 +449,13 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
     var result = try apply(drawing, to: editor, dryRun: dryRun, joining: options.drawing)
     // What was nudged into or out of a container glides there, as one put down by hand does (on
     // the board shown).
-    if !dryRun { editor.glide(result.nudges) }
+    if !dryRun {
+        editor.glide(result.nudges)
+        if let check = result.lineCheck, let now = editor.reading(of: board),
+           let warning = drawing.lineWarning(check, document: now.document, shapes: now.shapes) {
+            result.warnings.append(warning)
+        }
+    }
     // Revealed on another board, that board is shown first, as following a link to it would. The rows then say whether each
     // shape is in the view the camera is headed for (a dry run's too: the same answer as the run's).
     var view: CGRect?
@@ -470,7 +482,12 @@ private func apply(_ drawing: Drawing, to editor: CanvasEditor, dryRun: Bool, jo
             // An agent's change, not the person's: what acts on a person's edits leaves it be.
             transaction.byAgent = drawing.options.byAgent
             transaction.makesRoom = drawing.options.makesRoom
-            let result = try drawing.apply(to: &transaction, keepsAftermath: !dryRun)
+            var result = try drawing.apply(to: &transaction, keepsAftermath: !dryRun)
+            // A real run asks once it has committed: the fans of keys that share a row are worked out only then.
+            if dryRun, let check = result.lineCheck,
+               let warning = drawing.lineWarning(check, document: transaction.document, shapes: transaction.shapes) {
+                result.warnings.append(warning)
+            }
             if !dryRun, let name, let records = editor.registry.drawRecording {
                 join(name, result, on: drawing.target.board, records: records, file: editor.file, registry: editor.registry, in: &transaction)
             }
