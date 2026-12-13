@@ -127,7 +127,7 @@ struct DrawBoard: Encodable, Sendable {
 /// One shape or edge a statement is about, as the board has it now.
 struct DrawChange: Sendable {
     enum Did: String, Encodable, Sendable {
-        case created, moved, updated, renamed, unchanged, deleted, connected, reconnected, grouped, ungrouped
+        case created, moved, resized, updated, renamed, unchanged, deleted, connected, reconnected, grouped, ungrouped
     }
 
     var line: Int
@@ -144,6 +144,9 @@ struct DrawChange: Sendable {
     var id: String?
     /// What it was called, if the statement renamed it.
     var was: String?
+    /// The rest of what happened to a restated shape, when more than one thing did: `did` is the first of renamed, updated,
+    /// moved, resized, and this the others, in that order.
+    var also: [Did]?
     /// Where it is: [[x, y], [width, height]], world units.
     var at: CGRect?
     /// Whether any of it is in the window's view (nil when the board isn't in a window).
@@ -180,7 +183,7 @@ extension DrawChange: Encodable {
     /// A row's own members, which an edge's attributes (written beside them) and a report's members can't be named
     /// (`DrawEdges.check`, `DrawReports.check`).
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case line, did, kind, title, shapes, id, was, at, inView, pushedPast, from, to, fromId, toId, via, shared, sharedWith, problems
+        case line, did, also, kind, title, shapes, id, was, at, inView, pushedPast, from, to, fromId, toId, via, shared, sharedWith, problems
     }
 
     private struct AttributeKey: CodingKey {
@@ -194,6 +197,7 @@ extension DrawChange: Encodable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(line, forKey: .line)
         try container.encode(did, forKey: .did)
+        try container.encodeIfPresent(also, forKey: .also)
         try container.encodeIfPresent(kind, forKey: .kind)
         try container.encodeIfPresent(title, forKey: .title)
         try container.encodeIfPresent(shapes, forKey: .shapes)

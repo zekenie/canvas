@@ -356,7 +356,7 @@ extension EmptyBoardWindow {
         let orders = try require(tables(editor).first)
         expectEqual(orders.props.columns.last?.type, TypeRef("order_status", shape: status.id))
         expectEqual(orders.props.columns.first?.type, TypeRef("uuid"), "a type of SQL's own names nothing")
-        expectEqual(changes(try drawnInProcess(#"enum-type "order_status" values: "paid\nvoid""#, on: editor)), ["moved"],
+        expectEqual(changes(try drawnInProcess(#"enum-type "order_status" values: "paid\nvoid""#, on: editor)), ["updated"],
                     "its box grew a row, as a note's does with its text")
         expectEqual(editor.document[status.id]?.typed(as: DatabaseEnum.self)?.props.values.map(\.text), ["pending", "paid", "void", "refunded"],
                     "void after paid, the value written before it")

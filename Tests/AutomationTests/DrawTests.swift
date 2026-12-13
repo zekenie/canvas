@@ -119,7 +119,7 @@ import TestKit
         let named = try drawn(#"card "Card, 100 × 60" title: "Ace""#, on: editor)
         expectEqual(rows(named).first?["was"], "Card, 100 × 60")
         expectEqual(rows(named).first?["title"], "Ace")
-        expectEqual(rows(try drawn(#"card "Ace" size: 200x100"#, on: editor)).first?["did"], "moved")
+        expectEqual(rows(try drawn(#"card "Ace" size: 200x100"#, on: editor)).first?["did"], "resized")
     },
     test("delete edge after a delete of one of its ends asks for what the delete already does, as the other way round") {
         for (lines, gone) in [([#"delete "Hub""#, #"delete edge "Hub" -> "AB""#], "Hub"), ([#"delete edge "Hub" -> "AB""#, #"delete "Hub""#], "Hub"),
@@ -673,7 +673,7 @@ extension Reading: ShapeProperty {
         let editor = try drawEditor([FreezingPlugin(log: log)])
         let small = tile("S", CGRect(x: 700, y: 500, width: 120, height: 80), in: editor)
         let zone = tile("Zone", CGRect(x: 0, y: 0, width: 600, height: 400), in: editor)
-        expectEqual(rows(try drawn(#"tile "S" inside "Zone" top-left frozen: true"#, on: editor)).first?["did"], "moved")
+        expectEqual(rows(try drawn(#"tile "S" inside "Zone" top-left frozen: true"#, on: editor)).first?["did"], "updated")
         expect(try require(editor.document.index(of: small.id)) > require(editor.document.index(of: zone.id)), "above the zone")
         expectEqual(shape("S", in: editor)?[Frozen.self], true)
         expectEqual(log.refusals, [], "nothing tried to change a read-only shape")
@@ -734,9 +734,26 @@ extension Reading: ShapeProperty {
         tile("A", CGRect(x: 200, y: 300, width: 120, height: 80), in: editor)
         tile("B", CGRect(x: 400, y: 300, width: 120, height: 80), in: editor)
         let result = try drawn(#"tile "A" size: 300x80"#, on: editor)
-        expectEqual(rows(result).first?["did"], "moved")
+        expectEqual(rows(result).first?["did"], "resized")
         expectEqual(rows(result).first?["at"], [[200, 300], [300, 80]])
         expectEqual(messages(result), [#""A" was resized where it is, and now overlaps "B" — place it to move it clear"#])
+    },
+    test("a restated shape's row says the first of what changed, updated before moved before resized, and the rest in also") {
+        let editor = try drawEditor()
+        tile("A", CGRect(x: 0, y: 300, width: 120, height: 80), in: editor)
+        tile("T", CGRect(x: 200, y: 300, width: 120, height: 80), in: editor)
+        @MainActor func said(_ script: String, _ args: [String] = []) throws -> [JSON?] {
+            let row = rows(try drawn(script, on: editor, args)).first
+            return [row?["did"], row?["also"]]
+        }
+        expectEqual(try said(#"tile "T" finish: glossy"#), ["updated", nil])
+        expectEqual(try said(#"tile "T" size: 200x80"#), ["resized", nil])
+        expectEqual(try said(#"tile "T" right of "A" (gap: 300)"#), ["moved", nil])
+        expectEqual(try said(#"tile "T" right of "A" (gap: 400) finish: matte"#), ["updated", ["moved"]])
+        expectEqual(try said(#"tile "T" size: 100x80 finish: glossy"#), ["updated", ["resized"]])
+        expectEqual(try said(#"tile "T" right of "A" (gap: 100) size: 120x60"#), ["moved", ["resized"]])
+        expectEqual(try said(#"tile "T" right of "A" (gap: 200) size: 80x80 finish: matte"#, ["--dry-run"]), ["updated", ["moved", "resized"]])
+        expectEqual(try said(#"tile "T" right of "A" (gap: 100) size: 120x60 finish: glossy"#), ["unchanged", nil])
     },
     test("a corner of a shape that isn't a rectangle is on its outline; a rectangle's is its own") {
         let editor = try drawEditor()

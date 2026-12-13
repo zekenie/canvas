@@ -13417,7 +13417,8 @@ order, and never by id, since titles are the names:
  "warnings": [{"line": 3, "message": "\"Ship v1\": Blocked: say why in the notes.", "severity": "warning", "attribute": "notes"}]}
 ```
 
-A row's `did` is `created`, `moved` (its bounds changed), `updated`, `renamed` (with `was`),
+A row's `did` is `created`, `updated` (a property changed), `moved` (its corner), `resized`, `renamed` (with `was`; the first that
+holds, the rest in `also`),
 `unchanged`, `deleted`, `connected`, `reconnected`, `grouped` or `ungrouped`. A shape's row has its `kind`, `title` and
 `at` (`[[x, y], [width, height]]`, world units), `inView` while the board is in a window, and
 `pushedPast`; an edge's has `from`, `to`, `via` where it goes through a stand-in, and the attributes

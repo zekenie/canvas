@@ -247,16 +247,22 @@ extension Drawing {
                 var unpushed = now
                 let shift = transaction.roomShift(of: now.id)
                 if shift != .zero, let box = now.box { unpushed.box = box.offsetBy(dx: 0, dy: -shift.y) }
+                // What the statement did, as many of these as are so: the first is the row's `did`, the rest its `also`.
+                var did: [DrawChange.Did] = []
+                var withTheBoxItHad = unpushed
+                withTheBoxItHad.box = existing.box
                 if item.rename != nil {
-                    row.did = .renamed
+                    did.append(.renamed)
                     row.was = item.title
-                } else if unpushed.box != existing.box {
-                    row.did = .moved
-                } else if unpushed != existing {
-                    row.did = .updated
-                } else {
-                    row.did = .unchanged
+                } else if withTheBoxItHad.propertiesJSON != existing.propertiesJSON {
+                    did.append(.updated)
                 }
+                if unpushed.box?.origin != existing.box?.origin { did.append(.moved) }
+                if unpushed.box?.size != existing.box?.size { did.append(.resized) }
+                // What changed that isn't a property or its box (the container it's in) is an update, when nothing else says what.
+                if did.isEmpty, unpushed != existing { did.append(.updated) }
+                row.did = did.first ?? .unchanged
+                if did.count > 1 { row.also = Array(did.dropFirst()) }
             } else if let nearMiss = item.nearMiss, let title = item.title {
                 warnings.append(DrawWarning(line: item.statement.line,
                                             "created \(said(item) ?? quoted(title)); the board has \(quoted(nearMiss)) — to change that one, write its title exactly"))
