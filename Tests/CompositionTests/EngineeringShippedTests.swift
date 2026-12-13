@@ -299,6 +299,17 @@ extension EmptyBoardWindow {
         expectEqual(try a().props.columns.map(\.name), ["job_id", "day", "id"])
         expectEqual(arrows(), 1)
     },
+    test("a shape placed below a table that loses rows in the same script is placed by the table's height after, as when the script restates the table (E3)") {
+        @MainActor func top(_ script: String) throws -> CGFloat {
+            let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+            editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+            _ = try drawnInProcess(#"table "t" columns: "id uuid pk\na text\nb text\nc text""#, on: editor)
+            _ = try drawnInProcess(script, on: editor)
+            return try require(editor.document.shapes.first { $0[TitleProperty.self] == "N" }?.box).minY
+        }
+        let deletes = "delete \"t\".b\ndelete \"t\".c\nsticky-note \"N\" below \"t\" text: \"under it\""
+        expectEqual(try top(deletes), try top("table \"t\" columns: \"id uuid pk\\na text\"\n" + deletes))
+    },
     test("columns: as JSON items names only the members it gives: a restated column keeps the rest and its on delete unless one is given, and no two rows share an id") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

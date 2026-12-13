@@ -455,6 +455,17 @@ struct Drawing {
         }
     }
 
+    /// The frames, as the run leaves them, of the shapes it only deletes rows of (no statement writes them): the board's own
+    /// context has them with the rows still in, so what is placed against them, or in their way, is placed by their old height.
+    func framesLosingRows() -> [ShapeID: CGRect] {
+        let restated = Set(items.map(\.record.id))
+        let held = Set(rowDeletes.map(\.shape)).subtracting(restated).compactMap { (measuring ? namesBeyond?.document : target.document)?[$0] }
+        guard !held.isEmpty else { return [:] }
+        let left = held.map { withoutRowsDeleted($0) }
+        let context = (namesBeyond?.shapeContext ?? target.shapes).layingOut(with: left)
+        return Dictionary(left.compactMap { record in context.frame(of: record).map { (record.id, $0) } }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// The shape as the run leaves it: without the rows it deletes, which `apply` takes out once the shapes are written.
     /// With `line`, only the rows that earlier lines delete: a row written after its delete is a new row.
     private func withoutRowsDeleted(_ record: AnyShapeRecord, before line: Int = .max) -> AnyShapeRecord {
