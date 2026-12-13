@@ -372,4 +372,21 @@ private let peopleEdges = #"""
         expectEqual(warnings(try drawnInProcess(tables(""), on: clear)), [])
         expectEqual(pills(clear).count, 0)
     },
+    test("a frame the script moves takes along the reference beside a table in it, outside the frame as it is") {
+        let editor = emptyEditor()
+        _ = try drawnInProcess(#"""
+            table "repositories" columns: "id uuid pk"
+            frame "People" right of "repositories" (gap: 1200) size: 540x260
+            api "People API" in "People" endpoints: "POST /repositories"
+            edge "People API"."POST /repositories" -> "repositories" channel: writes
+            """#, on: editor)
+        let before = try require(pills(editor).first?.rect)
+        let from = try require(editor.document.shapes.first { $0.kind == "frame" }?.box?.origin)
+        let result = try drawnInProcess(#"frame "People" below "repositories" (gap: 1500)"#, on: editor)
+        let to = try require(editor.document.shapes.first { $0.kind == "frame" }?.box?.origin)
+        expect(to != from)
+        expectEqual(pills(editor).map(\.rect), [before.offsetBy(dx: to.x - from.x, dy: to.y - from.y)])
+        expectEqual(warnings(result), [])
+        expectEqual(result["changes"]?.arrayValue?.map { $0["kind"] }, ["frame", "reference"])
+    },
 ])

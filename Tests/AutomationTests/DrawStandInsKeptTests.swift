@@ -6,7 +6,8 @@ import CoreGraphics
 import Draw
 import TestKit
 
-// The stand-ins a board has already, as a later run goes on around them: one gives way where the script would be refused for it.
+// The stand-ins a board has already, as a later run goes on around them: one gives way where the script would be refused for it, and goes along with
+// the shape it is beside where the script moves that.
 
 /// The harbor with a tile Far, 2,000 right of Hub, an arrow from Hub to it, drawn through a relay right of Hub, and the tiles of `more`.
 @MainActor private func relayed(_ more: [(label: String, x: CGFloat, y: CGFloat)] = []) throws -> (editor: CanvasEditor, relay: ShapeRecord<Relay>) {
@@ -63,5 +64,48 @@ import TestKit
         expectEqual(error.reason, "unordered")
         expect(error.message.contains("Dock"), error.message)
         expectEqual(editor.relays().map(\.frame), [before.frame])
+    },
+    test("a shape the script moves takes the relay only its arrows go to along, as far as it went, and the way back; drawn again nothing moves") {
+        let (editor, before) = try relayed([("Post", 600, 1200)]), hub = try tile("Hub", editor)
+        let script = #"tile "Hub" below "Post" (gap: 100)"#, result = try drawn(script, on: editor)
+        let there = try tile("Hub", editor), by = CGPoint(x: there.minX - hub.minX, y: there.minY - hub.minY)
+        expect(by != .zero)
+        expectEqual(editor.relays().map(\.frame), [before.frame.offsetBy(dx: by.x, dy: by.y)])
+        expectEqual(rows(result).map { $0["did"] }, ["moved", "moved"])
+        expectEqual(rows(result).map { $0["kind"] }, ["tile", "relay"])
+        expectEqual(messages(result), [])
+        expectEqual(rows(try drawn(script, on: editor)).map { $0["did"] }, ["unchanged"])
+        // Only its title written, or another shape moved: the relay is where it was.
+        _ = try drawn("tile \"Hub\"\ntile \"Post\" above \"Gate\" (gap: 300)", on: editor)
+        expectEqual(editor.relays().map(\.frame), [before.frame.offsetBy(dx: by.x, dy: by.y)])
+        editor.undo()
+        editor.undo()
+        expectEqual(editor.relays().map(\.frame), [before.frame])
+    },
+    test("a relay another shape's arrow goes into stays where it is") {
+        let (editor, before) = try relayed([("Post", 600, 1200), ("Low", 400, 900)])
+        _ = try drawn(#"edge "Low" -> "Far" via: relay share: true"#, on: editor)
+        expectEqual(editor.relays().count, 1)
+        expectEqual(rows(try drawn(#"tile "Hub" below "Post" (gap: 100)"#, on: editor)).map { $0["did"] }, ["moved"])
+        expectEqual(editor.relays().map(\.frame), [before.frame])
+    },
+    test("where a relay has no room as far as its shape went, it lands again beside it") {
+        // Hub goes to (400, 1300), so the relay would be where Wall is.
+        let (editor, before) = try relayed([("Post", 400, 1120), ("Wall", 600, 1300)])
+        let result = try drawn(#"tile "Hub" below "Post" (gap: 100)"#, on: editor)
+        let hub = try tile("Hub", editor), wall = try tile("Wall", editor), relay = try require(editor.relays().first)
+        expectEqual(hub.origin, CGPoint(x: 400, y: 1300))
+        expectEqual(rows(result).map { $0["did"] }, ["moved", "moved"])
+        expectEqual(relay.id, before.id)
+        expect(!relay.frame.intersects(wall) && !relay.frame.intersects(hub), "\(relay.frame)")
+        expect(abs(relay.frame.midY - hub.midY) < 300 && abs(relay.frame.midX - hub.midX) < 500, "beside Hub: \(relay.frame)")
+    },
+    test("a shape that comes to rest where it was leaves its relay there, in the way of the script's others") {
+        let (editor, before) = try relayed()
+        _ = try drawn(#"tile "Hub" left of "Dock" (gap: 280)"#, on: editor)
+        let result = try drawn("tile \"Hub\" left of \"Dock\" (gap: 280)\ntile \"Next\" right of \"Hub\"", on: editor)
+        expectEqual(rows(result).map { $0["did"] }, ["unchanged", "created"])
+        expectEqual(editor.relays().map(\.frame), [before.frame])
+        expect(!(try tile("Next", editor)).intersects(before.frame))
     },
 ])

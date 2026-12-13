@@ -49,10 +49,10 @@ struct LinesOverShapes {
         return rects.contains(where: near.intersects)
     }
 
-    /// Whether a shape is on no other, but what wholly holds it.
+    /// Whether a shape is on no other, but a container wholly round it.
     func isClear(_ id: ShapeID) -> Bool {
         guard let rect = shapes.solidBounds(of: id) else { return false }
-        return !index.entries(in: rect).map { index.entries[$0] }.contains { $0.record.id != id && $0.rect.intersects(rect) && !$0.rect.contains(rect) }
+        return !index.entries(in: rect).map { index.entries[$0] }.contains { $0.record.id != id && $0.rect.intersects(rect) && !($0.rect.contains(rect) && registry.isContainer($0.record)) }
     }
 
     private func over(_ points: [CGPoint], between from: ShapeID, and to: ShapeID) -> [AnyShapeRecord] {

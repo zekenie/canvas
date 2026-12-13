@@ -13397,11 +13397,15 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   arrows from elsewhere stays, which is what a stand-in several edges share does until the last of them goes. One
   for X itself stays too, standing for nothing: a warning counts them and gives the query that finds them, and
   a delete may then name one by its id (`fileShape(withID:…deleting:)`), with no shape left to name it by.
-- **One in the way** ([DrawStandInsKept.swift](../Sources/Draw/DrawStandInsKept.swift)). Nobody wrote
-  where most stand-ins are, so where a script would be refused, it is placed again with the board's out of
-  the way (`standingStandIns`: direct ones an arrow joins to a shape, but any the script names or may not
-  change), and each that something then lands on is landed again beside its own shape, with a `moved` row.
-  Where the script is placed round them, they stay; and where it is refused still, it says what it first did.
+- **The board's own, as a script places shapes** ([DrawStandInsKept.swift](../Sources/Draw/DrawStandInsKept.swift)).
+  One whose arrows all go to a shape the script moves (or to one in a container it moves) goes with it: out
+  of the way as the script is placed, then as far as its shape went where the board has room there, else
+  landed again beside it (`bringStandIns`), with a `moved` row. A shape that comes to rest where it was
+  leaves its own there, and one dragged by hand leaves them too. Nobody wrote where most stand-ins are, so
+  where a script would be refused, it is placed again with all the board's out of the way
+  (`standingStandIns`: direct ones an arrow joins to a shape, but any the script names or may not change),
+  and each that something then lands on is landed again in the same way. Where the script is placed round
+  them, they stay; and where it is refused still, it says what it first did.
 - **The result.** An edge's row has `via` (the stand-in's kind) whenever its arrow goes through one,
   `unchanged` and `deleted` rows too (a `delete "X"`'s among them, naming the shape a stand-in stands
   for, as an edge's row does); the stand-in has a row of its own on its statement's line: `created`,

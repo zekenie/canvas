@@ -1309,7 +1309,7 @@ extension CanvasEditor {
         expect(reef.minY != 254, "not joined below Pier's, which moved with the pen: \(reef)")
         expectEqual(reef.midY, 190, "centered on Hub")
     },
-    test("a shape the run moves leaves its column behind: its new stand-ins go beside it where it lands") {
+    test("a shape the run moves takes its column along, and its new stand-ins join it where it lands") {
         let editor = try Shoal().editor()
         _ = try drawn(#"edge "Hub" -> "Deep""#, on: editor)
         _ = try drawn("""
@@ -1318,7 +1318,7 @@ extension CanvasEditor {
             """, on: editor)
         let hub = try require(shape("Hub", in: editor)?.box)
         expectEqual(hub, CGRect(x: 300, y: 600, width: 120, height: 80))
-        expectEqual(editor.relayFrames()["Pier"], CGRect(x: 500, y: 620, width: 56, height: 40), "right of Hub where it is now, centered")
-        expectEqual(editor.relayFrames()["Deep"], CGRect(x: 600, y: 170, width: 56, height: 40), "the old column stays where it was")
+        expectEqual(editor.relayFrames()["Pier"], CGRect(x: 540, y: 592, width: 56, height: 40), "right of Hub where it is now")
+        expectEqual(editor.relayFrames()["Deep"], CGRect(x: 540, y: 648, width: 56, height: 40), "16 below it, the two centered on Hub")
     },
 ])
