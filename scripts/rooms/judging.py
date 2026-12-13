@@ -229,7 +229,7 @@ def enter(run, about, ledger, world):
             known["next"] += 1
             known["gaps"].append(old)
         gap["id"] = old["id"]
-        if gap["scripts"] and (gap["was"] != "open" or not old.get("scripts")):   # what showed an open one first still does
+        if gap["scripts"] and (gap["was"] not in ("open", "left") or not old.get("scripts")):   # what showed one that's still there first still does
             old.update({key: gap[key] for key in ("scripts", "zoom", "expected", "came_to")})
         if gap["was"] == "fixed":
             old["state"] = "open"
@@ -303,7 +303,7 @@ def report(run, about, experiment):
     if merged["gaps"]:
         lines += ["", "## Each gap"]
     for gap in merged["gaps"]:
-        seen = {"new": "new", "open": "seen before", "fixed": "**back after it was fixed**"}.get(gap["was"], gap["was"])
+        seen = {"new": "new", "open": "seen before", "left": "seen before, and left as it is", "fixed": "**back after it was fixed**"}.get(gap["was"], gap["was"])
         zoom = f" at {gap['zoom']}%" if gap.get("zoom") else ""
         picture = f" ([picture{zoom}]({gap['place']}.png))" if (run / f"{gap['place']}.png").exists() else ""
         cost = f"; it cost {gap['extra']} extra command{'s' if gap['extra'] != 1 else ''}" if gap["extra"] else ""

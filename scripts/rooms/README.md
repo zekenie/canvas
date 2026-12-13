@@ -43,7 +43,7 @@ Then no model is asked: each gap's scripts are run once more by themselves, and 
 
 ## Making it better, round by round
 
-1. `run`, and read the report. A gap marked the owner's to decide goes in a GitHub issue, with its number on the gap in the ledger (`"issue": 27`), and waits for them.
+1. `run`, and read the report. A gap marked the owner's to decide goes in a GitHub issue, with its number on the gap in the ledger (`"issue": 27`), and waits for them. One they leave as it is gets `"state": "left"`, and `now` says what there is instead.
 2. Fix the worst gaps, one commit each, and build beside the old build.
 3. `replay` the run on the new build. A fix stays when its gap's scripts come to what they should (look at the picture when it's about looks), and no script that went in is refused. Put `"state": "fixed"` on the gap in the ledger: a run that meets it again says so.
 4. `run` with ideas the last round didn't use. When one finds nothing new worth a fix, stop.

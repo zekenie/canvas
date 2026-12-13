@@ -81,7 +81,7 @@
   },
   {
    "id": "G3",
-   "state": "open",
+   "state": "left",
    "title": "Arrows run straight through tables, cards and notes",
    "kind": "product",
    "of": "the canvas",
@@ -122,9 +122,10 @@
     "table \"agents\" columns: \"id uuid pk\"\ntable \"goals\" right of \"agents\" (gap: wide) columns: \"id uuid pk\\ntitle text\"\ntable \"runs\" right of \"goals\" (gap: wide) columns: \"agent_id uuid → agents.id\""
    ],
    "expected": "The line goes round goals, or the answer warns that the runs.agent_id arrow crosses goals.",
-   "came_to": "created: agents, goals, runs\nconnected: runs -> agents (channel foreign-key)",
+   "came_to": "created: agents, goals, runs, a reference\nconnected: runs.agent_id -> agents.id (channel foreign-key, via reference)",
    "zoom": null,
-   "issue": 27
+   "issue": 27,
+   "now": "Left as it is: a script's arrow over 1,000 long, or over 300 that would run over a shape, goes to a reference beside its start (F1), a warning names what any other runs over (G9), and `bend:` takes it round."
   },
   {
    "id": "G4",
@@ -508,7 +509,7 @@
   },
   {
    "id": "G12",
-   "state": "open",
+   "state": "fixed",
    "title": "No view of how a thing moves from one status to the next",
    "kind": "product",
    "of": "the engineering kit",
@@ -528,11 +529,12 @@
     }
    ],
    "zoom": null,
-   "issue": 29
+   "issue": 29,
+   "now": "The manual draws it: a note for each status, in a frame, and an arrow for each move with what brings it about."
   },
   {
    "id": "G13",
-   "state": "open",
+   "state": "fixed",
    "title": "No clear mark for what is kept, changed or new in an existing schema",
    "kind": "product",
    "of": "the engineering kit",
@@ -565,11 +567,12 @@
    ],
    "zoom": null,
    "scripts": [
-    "database \"D\" color: teal\napi \"A\" color: teal\ntable \"t\" color: teal"
+    "database \"D\" size: 900x400\nframe \"New\" in \"D\" inside \"D\" top-right color: green size: 360x240\ntable \"t\" in \"New\""
    ],
-   "expected": "The three lines draw, each marked teal (or dashed as proposed).",
-   "came_to": "refused: \"D\" is a database and has color:, which isn't one of a database's attributes",
-   "issue": 30
+   "expected": "All three draw, the table in the green frame in the database.",
+   "came_to": "created: D, New, t",
+   "issue": 30,
+   "now": "The manual shows it with frames titled for what's new and what changes, in a database or on the board, the tables in them. A table, a database and an API still take no color and no mark."
   },
   {
    "id": "G14",
@@ -1195,7 +1198,7 @@
   },
   {
    "id": "G30",
-   "state": "open",
+   "state": "fixed",
    "title": "No way to show a story as steps in order across endpoints and tables",
    "kind": "product",
    "of": "the engineering kit",
@@ -1214,7 +1217,8 @@
      "left_wrong": "homeroom: the student-leaving story was never drawn as a sequence. It is a rule in a note and scattered arrows."
     }
    ],
-   "issue": 32
+   "issue": 32,
+   "now": "The manual numbers the arrows of a story: an arrow's `text:` is drawn after its channel's word (`text: \"1 money goes back\"`)."
   },
   {
    "id": "G31",

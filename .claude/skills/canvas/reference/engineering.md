@@ -77,7 +77,7 @@ delete "orders".placed_at
 
 ```draw
 table "orders" columns: "status order_status"
-enum-type "order_status" below "orders" values: "pending\npaid\nrefunded\nvoid"
+enum-type "order_status" below "orders" values: "pending\npaid\nshipped\ndelivered\nvoid"
 ```
 
 A value is taken out as a column is, `delete` and the enum's title, a dot and the value:
@@ -86,17 +86,39 @@ A value is taken out as a column is, `delete` and the enum's title, a dot and th
 delete "order_status".void
 ```
 
+An enum lists a status's values, not which follows which. Draw that as a note for each, in a frame of its own, and an arrow for each move, its `text:` what brings it about. A step back past a note in between takes a `bend:`, or it goes to a reference instead of the note; on an arrow going left, one below zero passes under the row:
+
+```draw
+style step size: 140x80 gap: wide
+frame "Life of an order" right of "order_status" (gap: wide) size: 1120x240
+sticky-note "pending" in "Life of an order" style: step text: "No money yet"
+sticky-note "paid" in "Life of an order" right of "pending" style: step text: "Card charged"
+sticky-note "shipped" in "Life of an order" right of "paid" style: step text: "With the courier"
+sticky-note "delivered" in "Life of an order" right of "shipped" style: step text: "Signed for"
+edge "pending" -> "paid" text: "card clears"
+edge "paid" -> "shipped" text: "leaves us"
+edge "shipped" -> "delivered" text: "arrives"
+edge "delivered" -> "paid" text: "sent back to swap" bend: -110
+```
+
 ## Tables in a database
 
 A database holds shapes as a frame does: give it room (`size:`), then put tables in it with `in`, in the script that draws it or a later one.
 
 ```draw
-database "shop" below "order_status" (gap: wide) size: 900x400
+database "shop" below "order_status" (gap: wide) size: 1200x400
 ```
 
 ```draw
 table "products" in "shop" columns: "id uuid pk\nsku text unique\ntitle text\nprice_cents int"
 table "line_items" in "shop" right of "products" columns: "id uuid pk\nproduct_id uuid\nqty int"
+```
+
+A table takes no color and no mark of its own. To show what's new and what changes in a schema that's partly there already, draw a frame for each, in the database or on the board, and put its tables `in` it (`table "products" in "Changes"` moves one there); what stays as it is needs none:
+
+```draw
+frame "New" in "shop" inside "shop" top-right color: green size: 360x240
+table "gift_cards" in "New" columns: "id uuid pk\ncode text\nbalance_cents int"
 ```
 
 ## An API
@@ -126,6 +148,13 @@ edge "orders API"."GET /orders/{id}" -> "refunds" channel: reads
 edge "orders API"."GET /customers/{id}/orders" -> "orders" channel: reads
 api "Stripe API" below "orders API" (gap: wide) endpoints: "POST /v1/refunds"
 edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds" channel: calls
+```
+
+What comes first goes on the arrows too. An arrow's `text:` is drawn after its channel's word, so number the arrows of one story, and say there what waits for what, in a few words each:
+
+```draw
+edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds" channel: calls text: "1 money goes back"
+edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: writes text: "2 kept"
 ```
 
 Only endpoints start writes and reads, and only tables take them (an enum, a database, a note or a subboard takes none); anything with arrows of its own (a note, a frame, a subboard) may call an endpoint, and an endpoint calls one, of its own API too; a call ends at an endpoint's row, never at a subboard, note or frame as a whole. A path prefix's header is no endpoint, takes none of them, and an edge naming one is refused (`cannot_connect`). An endpoint on another board is reached through a reference for that endpoint itself, beside the API, as a key's table is: drawn on its own, below the API or level with the row, where its line crosses nothing. Drawn again, the same rows on the same channel are `unchanged`; the same rows on another channel are another arrow:
@@ -180,15 +209,15 @@ sticky-note:edge-to("stripeHook", mention)
 
 ## Asking
 
-The tables in a database, and the tables no endpoint writes to:
+The tables in a database, those in a frame in it too, and the tables no endpoint writes to:
 
 ```query
-/* matches: "products", "line_items" */
+/* matches: "products", "line_items", "gift_cards" */
 "shop" table
 ```
 
 ```query
-/* matches: "customers", "orders", "products", "line_items" */
+/* matches: "customers", "orders", "products", "line_items", "gift_cards" */
 table:not(:edge-from(*, writes))
 ```
 

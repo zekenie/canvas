@@ -4,7 +4,7 @@
 
 Two agents talk a product through. A third can only listen, and draws what they decide with PR 25's command line. Judges then read everything that happened and list where the tool got in the way.
 
-**Where it stands:** the first four rooms turned up 45 gaps, and 39 are fixed in [pull request 33](https://github.com/zekenie/canvas/pull/33), on main with PR 25. The other six are the owner's to decide, each an issue listed below. The rooms themselves are in [pull request 34](https://github.com/zekenie/canvas/pull/34). The next run hasn't been held.
+**Where it stands:** the first four rooms turned up 45 gaps, and 39 are fixed in [pull request 33](https://github.com/zekenie/canvas/pull/33), on main with PR 25. The other six were the owner's to decide, each an issue below: the manual now shows how to draw three of them, one is left as it is, and two are open. The rooms themselves are in [pull request 34](https://github.com/zekenie/canvas/pull/34). The next run hasn't been held.
 
 ## How a round works
 
@@ -32,20 +32,22 @@ These were the worst of PR 25's own:
 | G5 Reference pills got in each other's way | An arrow ran through another arrow's pill, and a script couldn't move a pill once it was drawn | They stand in a column in the order of the rows, and a script can move one |
 | G20 Deleting an endpoint left its pills behind | No script could name one to delete it | They go with the endpoint |
 | G4 Keys into one column shared a single point | Their ends were drawn on top of each other | Each has its own line and end |
-| G14 A rule over two columns had nowhere to go | `unique (job_id, number)` became a column called "unique" | Left out with a warning; the rest is the owner's call |
+| G14 A rule over two columns had nowhere to go | `unique (job_id, number)` became a column called "unique" | Left out with a warning; keeping it is [#31](https://github.com/zekenie/canvas/issues/31) |
 
 ![Six of the gaps as the app drew them, before the fixes](what-it-found.png)
 
 The canvas itself got in the way too. Arrows ran through cards and nothing said so, zoomed-out titles were cut short or vanished, and a frame couldn't be filled by the script that drew it. Those are fixed too.
 
-Six gaps are choices about the product, so they wait for the owner. Each is an issue with the options and a recommendation:
+Six gaps were choices about the product, so each went to the owner as an issue:
 
-- [#27](https://github.com/zekenie/canvas/issues/27) Should arrows go round the shapes in their way?
-- [#28](https://github.com/zekenie/canvas/issues/28) Should a column show its enum's values where it stands?
-- [#29](https://github.com/zekenie/canvas/issues/29) How does a board show which status follows which?
-- [#30](https://github.com/zekenie/canvas/issues/30) Can a table, database or API say it's kept, changed or new?
-- [#31](https://github.com/zekenie/canvas/issues/31) Can a table state a rule over several columns?
-- [#32](https://github.com/zekenie/canvas/issues/32) How does a board show the order of steps across endpoints and tables?
+| Question | Where it stands |
+| --- | --- |
+| [#27](https://github.com/zekenie/canvas/issues/27) Should arrows go round the shapes in their way? | Left as it is. Long ones go to reference pills now, and a warning names what any other runs over |
+| [#28](https://github.com/zekenie/canvas/issues/28) Should a column show its enum's values where it stands? | Open. The issue recommends showing them while the pointer is on the column's type |
+| [#29](https://github.com/zekenie/canvas/issues/29) How does a board show which status follows which? | In the manual: a note for each status, and an arrow for each move |
+| [#30](https://github.com/zekenie/canvas/issues/30) Can a table, database or API say it's kept, changed or new? | In the manual: a frame says it, titled New or Changes, with the tables in it |
+| [#31](https://github.com/zekenie/canvas/issues/31) Can a table state a rule over several columns? | Open, being planned |
+| [#32](https://github.com/zekenie/canvas/issues/32) How does a board show the order of steps across endpoints and tables? | In the manual: the arrows of a story are numbered in their words |
 
 ## Making PR 25 better, round by round
 
