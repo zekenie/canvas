@@ -45,7 +45,7 @@ private struct ColumnKey: Hashable {
 extension Drawing {
     /// `keepsAftermath`: whether the result keeps what a second look needs (`DrawAftermath`); a dry run's does not, so it
     /// asks its check no more than it says.
-    func apply(to transaction: inout Transaction, reveals: Bool, keepsAftermath: Bool = true) throws(DrawError) -> DrawResult {
+    func apply(to transaction: inout Transaction, keepsAftermath: Bool = true) throws(DrawError) -> DrawResult {
         var changes: [DrawChange] = []
         var warnings = notes
         let before = target.shapes
@@ -231,7 +231,6 @@ extension Drawing {
         var changed: [(line: Int, name: String, record: AnyShapeRecord)] = []
         // Each row a plugin may report on: where it is in `changes`, the shape, what its statement wrote.
         var reported: [(row: Int, line: Int, name: String, record: AnyShapeRecord, written: JSONObject?, bothHeads: Bool)] = []
-        var outside = 0
         for item in items {
             guard let now = transaction.document[item.record.id] else {
                 throw DrawError(item.statement, .internal, "\(subject(of: item)) isn't on the board after all")
@@ -269,7 +268,7 @@ extension Drawing {
             }
             if let view, let at {
                 row.inView = view.intersects(at)
-                if !view.intersects(at), item.free != nil, row.did != .unchanged { outside += 1 }
+                row.landed = item.free != nil && row.did != .unchanged
             }
             if !item.pushedPast.isEmpty { row.pushedPast = item.pushedPast }
             if row.did != .unchanged { changed.append((item.statement.line, subject(of: item), now)) }
@@ -342,9 +341,6 @@ extension Drawing {
         let brings = brought(by: transaction, before: before, after: shapes, written: changed.map { ($0.line, $0.record.id) },
                              restated: rowsSay, keeping: keepsAftermath)
         warnings += brings.warnings
-        if outside > 0, !reveals {
-            warnings.append(DrawWarning(line: nil, "\(outside) \(outside == 1 ? "shape" : "shapes") landed outside the view — --reveal brings them into view"))
-        }
 
         let rows = changes.enumerated().sorted { ($0.element.line, $0.offset) < ($1.element.line, $1.offset) }.map(\.element)
         let said = warnings.enumerated().sorted { ($0.element.line ?? .max, $0.offset) < ($1.element.line ?? .max, $1.offset) }.map(\.element)

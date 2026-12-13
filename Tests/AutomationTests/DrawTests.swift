@@ -883,9 +883,8 @@ extension Reading: ShapeProperty {
             #""One" was pushed down past "Wall" to keep clear of it, so it no longer sits against "Head" — place it on another side, or say overlap: allow"#,
             #""Two" was pushed down past "Wall" to keep clear of it — place it on another side, or say overlap: allow"#,
             #""Three" moved down along with "One", which was pushed past "Wall" to keep clear of it — place "One" on another side, or give "One" overlap: allow"#,
-            "3 shapes landed outside the view — --reveal brings them into view",
         ])
-        expectEqual((result["warnings"]?.arrayValue ?? []).map { $0["line"] }, [1, 2, 3, nil])
+        expectEqual((result["warnings"]?.arrayValue ?? []).map { $0["line"] }, [1, 2, 3])
     },
     test("a new title nearly the same as one the board has is drawn, with a warning") {
         let editor = try drawEditor()
@@ -902,18 +901,25 @@ extension Reading: ShapeProperty {
         expectEqual(messages(slip), [#"created "Deploymnet pla"; the board has "Deployment plan" — to change that one, write its title exactly"#])
         expectEqual(messages(try drawn(#"tile "Deploymnet p" right of "Deployment plans""#, on: editor, ["--dry-run"])), [], "three letters short")
     },
-    test("shapes that land outside the view are counted; --reveal brings them into view instead") {
+    test("shapes that land outside the view are counted, not warned of; --reveal judges the rows by the view it goes to") {
         let editor = try drawEditor()
         tile("Hub", CGRect(x: 200, y: 300, width: 120, height: 80), in: editor)
         let far = try drawn(#"tile "Far" right of "Hub" (gap: 5000)"#, on: editor)
         expectEqual(rows(far).first?["inView"], false)
-        expectEqual(far["warnings"], [["message": "1 shape landed outside the view — --reveal brings them into view", "severity": "warning"]])
+        expectEqual(far["warnings"], [])
+        expectEqual(far["outOfView"], 1)
+        // A shape restated where it is isn't one the run landed there.
+        let again = try drawn(#"tile "Far" finish: glossy"#, on: editor)
+        expectEqual(rows(again).first?["inView"], false)
+        expectEqual(again["outOfView"], nil)
         let camera = editor.camera
         let script = "tile \"Farther\" right of \"Far\"\ntile \"Near\" below \"Hub\""
         let dry = try drawn(script, on: editor, ["--dry-run", "--reveal"])
         expect(editor.camera == camera && editor.cameraTarget == camera, "a dry run moves nothing")
         let revealed = try drawn(script, on: editor, ["--reveal"])
         expectEqual(revealed["warnings"], [])
+        expectEqual(revealed["outOfView"], nil)
+        expectEqual(dry["outOfView"], nil)
         expectEqual(rows(revealed).map { $0["inView"] }, [true, true], "the rows say where the camera went")
         expectEqual(rows(dry).map { $0["inView"] }, [true, true], "a dry run says what the real one does")
         expect(editor.cameraTarget != camera, "the view eases to what was drawn")

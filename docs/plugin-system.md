@@ -13421,7 +13421,7 @@ A row's `did` is `created`, `updated` (a property changed), `moved` (its corner)
 holds, the rest in `also`),
 `unchanged`, `deleted`, `connected`, `reconnected`, `grouped` or `ungrouped`. A shape's row has its `kind`, `title` and
 `at` (`[[x, y], [width, height]]`, world units), `inView` while the board is in a window (after a `--reveal`, as the camera then has it), and
-`pushedPast`; an edge's has `from`, `to`, `via` where it goes through a stand-in, and the attributes
+`pushedPast`, and the run `outOfView`, how many shapes it put outside the view; an edge's has `from`, `to`, `via` where it goes through a stand-in, and the attributes
 DrawEdges declares (`channel`; not its kind's, which are as written), but a
 deleted connection with an end left free has neither end to name. A
 warning (`line`, but none for one about the whole run; `message`; `severity`; and the property
@@ -13434,8 +13434,7 @@ only what the shape was kept clear of itself; what a shape went past is said onc
 went, so a list's members, pushed past a wall in turn, aren't also said to have gone along with
 one another past it), a named side facing away from the
 other end, a new title nearly one the board has, a shape hanging over the edge of a zone it
-sits in (a zone isn't in its way, but doesn't keep it in), how many shapes
-landed out of view, a shape resized where it stays that now overlaps another, a name a shape
+sits in (a zone isn't in its way, but doesn't keep it in), a shape resized where it stays that now overlaps another, a name a shape
 drawn holds (a mention in its text) of a shape that isn't in the file or is on a board the app
 can't show (by id, since the script wrote it: `"Plan": text names shapes that aren't in the file:
 …; they show as missing`), or a deleted subboard's boards and what was on them. A dry run's

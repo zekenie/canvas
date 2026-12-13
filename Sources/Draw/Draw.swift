@@ -83,15 +83,20 @@ public struct DrawResult: Encodable, Sendable {
     /// What a second look at the issues needs of the run, once the answers a commit starts have come (`laterIssues`): never said.
     /// A dry run has none (nothing committed, so nothing comes).
     var aftermath: DrawAftermath?
+    /// How many shapes the run put outside the view, when it put any (their rows say `inView: false`).
+    var outOfView: Int?
 
     enum CodingKeys: String, CodingKey {
-        case changes, warnings, dryRun, on, moved
+        case changes, warnings, dryRun, on, moved, outOfView
     }
 
-    /// Each row's `inView` as `view` has it (where the camera is headed), when it has one.
+    /// Each row's `inView` as `view` has it (where the camera is headed), when it has one, and `outOfView` as the rows then say it.
     mutating func judge(against view: CGRect?) {
-        guard let view else { return }
-        for index in changes.indices { if let at = changes[index].at { changes[index].inView = view.intersects(at) } }
+        if let view {
+            for index in changes.indices { if let at = changes[index].at { changes[index].inView = view.intersects(at) } }
+        }
+        let outside = changes.filter { $0.landed && $0.inView == false }.count
+        outOfView = outside > 0 ? outside : nil
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -100,6 +105,7 @@ public struct DrawResult: Encodable, Sendable {
         try container.encode(warnings, forKey: .warnings)
         try container.encodeIfPresent(dryRun, forKey: .dryRun)
         try container.encodeIfPresent(on, forKey: .on)
+        try container.encodeIfPresent(outOfView, forKey: .outOfView)
         if !moved.isEmpty { try container.encode(moved, forKey: .moved) }
     }
 }
@@ -183,6 +189,8 @@ struct DrawChange: Sendable {
     /// either; what a program's run keeps of its edges (`DrawDocument`).
     var arrow: ShapeID?
     var standIn: ShapeID?
+    /// A shape the run put where it is (a placement, not a restatement that stays): `DrawResult.outOfView` counts those out of view.
+    var landed = false
 }
 
 extension DrawChange: Encodable {
@@ -398,7 +406,7 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
     // drawn) is found only as it's applied. A run that fails, or leaves the shape as it is, leaves
     // the typing be, and so does a dry run. The shape edited is on the board shown.
     if !dryRun, shown, let editing = editor.editingShapeID, drawing.changes(editing) {
-        _ = try apply(drawing, to: editor, reveals: shouldReveal, dryRun: true)
+        _ = try apply(drawing, to: editor, dryRun: true)
         let revision = editor.revision
         editor.endEditing(discarding: false)
         if editor.revision != revision {
@@ -407,7 +415,7 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
             drawing = try worked()
         }
     }
-    var result = try apply(drawing, to: editor, reveals: shouldReveal, dryRun: dryRun, joining: options.drawing)
+    var result = try apply(drawing, to: editor, dryRun: dryRun, joining: options.drawing)
     // What was nudged into or out of a container glides there, as one put down by hand does (on
     // the board shown).
     if !dryRun { editor.glide(result.nudges) }
@@ -429,13 +437,13 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
 /// it and throws it away: what it did (or would do), or why it can't. What's thrown away, or
 /// refused, commits nothing and makes no step, so what there was to redo stays.
 @MainActor
-private func apply(_ drawing: Drawing, to editor: CanvasEditor, reveals: Bool, dryRun: Bool, joining name: String? = nil) throws(DrawError) -> DrawResult {
+private func apply(_ drawing: Drawing, to editor: CanvasEditor, dryRun: Bool, joining name: String? = nil) throws(DrawError) -> DrawResult {
     do {
         let result = try editor.transact(on: drawing.target.board, drawing.options.step) { transaction in
             // An agent's change, not the person's: what acts on a person's edits leaves it be.
             transaction.byAgent = drawing.options.byAgent
             transaction.makesRoom = drawing.options.makesRoom
-            let result = try drawing.apply(to: &transaction, reveals: reveals, keepsAftermath: !dryRun)
+            let result = try drawing.apply(to: &transaction, keepsAftermath: !dryRun)
             if !dryRun, let name, let records = editor.registry.drawRecording {
                 join(name, result, on: drawing.target.board, records: records, file: editor.file, registry: editor.registry, in: &transaction)
             }
