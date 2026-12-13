@@ -541,7 +541,8 @@ final class AdornmentState {
             if wanted > 0 {
                 let rowTop = (laidOut.hasTab ? tabTop - AdornmentLayout.tabRowLift : -AdornmentLayout.rowGap) - AdornmentLayout.rowHeight
                 let band = CGRect(x: anchored.rect.maxX, y: anchored.rect.minY + rowTop * scale, width: wanted * scale, height: AdornmentLayout.rowHeight * scale)
-                run = clearRun(of: id, over: band) / scale
+                let free = clearRun(of: id, over: band)
+                run = free == band.width ? wanted : free / scale
             }
         }
         let shift = AdornmentLayout.slots(of: laidOut.items, width: width, slant: slant, run: run, tabTop: tabTop, into: &slots)
@@ -580,7 +581,8 @@ final class AdornmentState {
             end = box.minX - gap
             if end <= band.minX { return 0 }
         }
-        return end - band.minX
+        // Free to its end, exactly as wide as was asked: the difference of the edges may come out a hair less, which is no room for it.
+        return end == band.maxX ? band.width : end - band.minX
     }
 
     /// The lead of the shape's label, where its geometry kept room for it, in the face that room is the size of;

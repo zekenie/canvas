@@ -121,6 +121,8 @@ func rect(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> CG
         expectEqual(AdornmentLayout.wantedRun(of: [Item(.aboveTopLeft, width: 260, isText: false)], width: 200), 0, "no text")
         expectEqual(AdornmentLayout.wantedRun(of: [caption(100), caption(100)], width: 150), 54, "two, and the gap between")
         expectEqual(AdornmentLayout.wantedRun(of: [Item(.onTopEdge, width: 80, isText: true), caption(260)], width: 200), 70, "from the tab's inset")
+        expectEqual(AdornmentLayout.wantedRun(of: [caption(24)], width: 20), 10, "a short one on a narrower shape: the least room text is shown in")
+        expectEqual(AdornmentLayout.frames(of: [caption(24)], width: 20, run: 10), [rect(0, -27, 24, 18)], "and it is shown, as long as it is")
         expectEqual(AdornmentLayout.frames(of: [caption(260)], width: 200, run: 60), [rect(0, -27, 260, 18)], "whole, past the edge")
         expectEqual(AdornmentLayout.frames(of: [caption(260)], width: 200, run: 30), [rect(0, -27, 230, 18)], "cut where the run ends")
         expectEqual(AdornmentLayout.frames(of: [caption(260), flag], width: 200, run: 60)[0], rect(0, -27, 178, 18), "a right end: the run is ignored")

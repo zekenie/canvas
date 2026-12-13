@@ -31,6 +31,16 @@ let name = "A caption much longer than the box is wide"
         expectEqual(run.width, whole.width, "whole")
         expect(run.maxX > 180, "past the shape's edge: \(run)")
     },
+    test("a title of a letter on a shape narrower than the least room for text is shown, wherever the shape is and at any zoom") {
+        let boxes = (0..<12).map { CGRect(x: 100.3 + CGFloat($0) * 97.7, y: 100, width: 31, height: 40) }
+        let h = try adornedHarness([everyShape(Caption.self) { _ in AdornmentLabel("r") }])
+        h.editor.viewportDidResize(to: wholeView.size)
+        let ids = boxes.map { h.add(Box($0)) }
+        for zoom in [0.9, 0.7, 0.45, 0.36] as [CGFloat] {
+            h.editor.camera = Camera(origin: .zero, zoom: zoom)
+            for id in ids { expect(!h.editor.adornmentFrames(of: id).isEmpty, "at \(zoom)") }
+        }
+    },
     test("it stops a spacing short of the next shape, whatever its height beside it, and a shape starting at its edge leaves it cut there") {
         let (h, ids) = try board([CGRect(x: 100, y: 100, width: 80, height: 60), CGRect(x: 230, y: 100, width: 60, height: 60),
                                   CGRect(x: 100, y: 300, width: 80, height: 60), CGRect(x: 180, y: 300, width: 60, height: 60)])

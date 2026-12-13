@@ -157,6 +157,20 @@ struct SignsPlugin: CanvasPlugin {
         for x in 16...30 where pixel(far, at: CGPoint(x: x, y: 11))[0] > 200 { words += 1 }
         expectEqual(words, 0, "no words on it")
     },
+    test("a name of a letter or two has its plate wherever its shape is") {
+        let (editor, sign) = try signs()
+        for zoom in [0.3, 0.27, 0.22] as [CGFloat] {
+            editor.camera = Camera(origin: .zero, zoom: zoom)
+            for step in 0..<12 {
+                let x = 80.1 + CGFloat(step) * 33.3
+                editor.transact { $0.update(sign) { $0.box = CGRect(x: x, y: 100, width: 200, height: 120); $0[TitleProperty.self] = "r" } }
+                let drawn = renderBitmap(editor, size: CGSize(width: 200, height: 120))
+                // Above a bar's 7.2 and its 1.5 of gap, where only a plate reaches.
+                let point = CGPoint(x: (x * zoom).rounded() + 3, y: (100 * zoom - 10).rounded())
+                expect(pixel(drawn, at: point)[0] < 140, "at \(zoom), \(x): \(pixel(drawn, at: point))")
+            }
+        }
+    },
     test("a plate is cut a spacing short of a neighbor, ending in an ellipsis, and where under 30 points are free it is the bar it was") {
         let (editor, sign) = try signs()
         editor.camera = Camera(origin: .zero, zoom: 0.3)

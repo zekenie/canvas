@@ -538,7 +538,7 @@ public enum AdornmentLayout {
     }
 
     /// How far past the shape's right edge the row's left end would run for its texts to show whole, in view points: what its
-    /// ungrouped items need with their gaps (from the tab's inset over a tab, and the "+N" of the group after them), less `width`;
+    /// ungrouped items need with their gaps (text no less than it is shown in, `minTextRoom` and its lead) (from the tab's inset over a tab, and the "+N" of the group after them), less `width`;
     /// 0 with anything at the right end, or no text at the left end; at most `maxRun`. Chips in a group fold as ever and never widen the row.
     public static func wantedRun(of items: [Item], width: CGFloat) -> CGFloat {
         var end: CGFloat = 0, hasText = false, inGroup = false
@@ -552,7 +552,7 @@ public enum AdornmentLayout {
                 continue
             }
             if item.isText { hasText = true }
-            end += item.width + spacing
+            end += (item.isText ? max(item.width, minTextRoom + item.lead) : item.width) + spacing
         }
         return hasText ? min(maxRun, max(0, end - spacing - width)) : 0
     }
