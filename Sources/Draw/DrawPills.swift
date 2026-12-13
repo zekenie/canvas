@@ -169,7 +169,7 @@ extension Drawing {
             let row = (atStart ? edge.fromPart : edge.toPart).flatMap { start.rows.frame($0)?.rect }
             return ColumnPill.Arrow(from: row ?? start.bounds, isRow: row != nil, label: labelSize(of: edge, pill: pill, start: start.id))
         } + (items[index].existing == nil ? [] : connectionsNow().filter { !deleted.contains($0.record.id) }.compactMap { arrow($0, at: pill.id, start) })
-        return ColumnPill(size: items[index].room, arrows: arrows, isShared: through.contains { edges[$0].edge.share != nil })
+        return ColumnPill(size: items[index].room, arrows: arrows, isShared: through.contains { ![nil, .own].contains(edges[$0].edge.share) })
     }
 
     /// How large the label is that an arrow of the run will carry, its words on one line: as the arrow is laid out between two shapes

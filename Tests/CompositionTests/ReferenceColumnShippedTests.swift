@@ -171,7 +171,7 @@ private let peopleEdges = #"""
         expect(pills(narrow.editor).allSatisfy { $0.rect.maxX < narrow.frame.minX }, "all left of it, where the tables are: \(pills(narrow.editor).map(\.rect)) \(narrow.frame)")
         expectEqual(narrow.warnings.count, 1, "\(narrow.warnings)")
         let said = try require(narrow.warnings.first)
-        expect(said.hasPrefix(#"the 3 references from "People API" are outside "People", which has no room for them beside "People API" — frame "People" size: "#), said)
+        expect(said.hasPrefix(#"the 2 references from "People API" are outside "People", which has no room for them beside "People API" — frame "People" size: "#), said)
         // The size it names holds them.
         let size = try require(said.components(separatedBy: "size: ").last?.components(separatedBy: ",").first)
         // Done as it says where they are drawn already, they go in.

@@ -536,7 +536,7 @@ private let stripeAPI = #"""
             table "goals" columns: "id uuid pk"
             api "A" right of "goals" (gap: 600) endpoints: "GET /a\nGET /b"
             edge "A"."GET /a" -> "goals" channel: reads via: reference
-            edge "A"."GET /b" -> "goals" channel: reads via: reference
+            edge "A"."GET /b" -> "goals" channel: reads via: reference share: none
             """#, on: editor)
         @MainActor func reference(of row: String) throws -> AnyShapeRecord {
             let api = try require(editor.document.shapes.first { $0.kind == API.kind })
@@ -562,7 +562,7 @@ private let stripeAPI = #"""
             table "orders" columns: "id uuid pk"
             api "C" right of "orders" (gap: 300) endpoints: "GET /old\nGET /keep\nGET /more"
             edge "C"."GET /old" -> "orders" channel: reads via: reference
-            edge "C"."GET /keep" -> "orders" channel: reads via: reference
+            edge "C"."GET /keep" -> "orders" channel: reads via: reference share: none
             edge "C"."GET /more" -> "orders" channel: reads via: reference share: "C"
             subboard "Data" below "C"
             """#, on: editor)

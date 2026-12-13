@@ -520,15 +520,15 @@ extension Drawing {
                 }
                 // Nothing here sends it through a stand-in, so there is none to share or to place: but an edge drawn
                 // through one already is the edge, and a run again says so (`connect`), and may place it again.
-                let placed = edge.placementWritten
-                if edge.share != nil || placed != nil {
+                let placed = edge.placementWritten, shares = edge.share != nil && edge.share != .own
+                if shares || placed != nil {
                     let drawn = boardConnections().filter { !deleted.contains($0.record.id) }
                     guard let pill = addressedMatches(from: from.id, to: to.id, bothHeads: edge.bothHeads, among: drawn, in: target.document,
                                                       identity: identity, apart: apart, parts: parts).lazy.compactMap(\.standIn).first else {
                         let kind = standInKinds.first
                         // Whether it would go through one isn't known until the run's shapes are placed.
                         let why = edge.isStraight ? "this one is drawn straight" : "this one doesn't say \(key):"
-                        if edge.share == nil, let placed {
+                        if !shares, let placed {
                             throw DrawError(statement, .invalidValue,
                                             "\(written): \(placed) places the \(kind ?? "stand-in") an edge goes through, and \(why)",
                                             hint: (kind.map { "write \(key): \($0) to put one there, or " } ?? "") + "leave \(placed) out")
@@ -623,28 +623,31 @@ extension Drawing {
             return named
         }
 
+        // The arrows of one shape to one end go into one stand-in (five endpoints that read one table, two relationships of Ann's with
+        // Acme), while it is still beside the shape, unless the edge says otherwise: `share: none`, `share: "A"`, a place or another
+        // side for one of its own. A program's run says what goes into what itself, and only an identity it writes does here.
+        let side = nearPlace == .from ? edge.fromSide : edge.toSide
+        let mayShare = switch edge.share {
+        case .any?: true
+        case .own?, .beside?: false
+        case nil: options.program ? identity != nil : identity != nil || edge.placementWritten == nil
+        }
+        if mayShare, let found = hostStandIn(nearID, for: standEnd.record, row: row?.id, kind: kind, at: identity == nil ? stoodFor : nil), stands(found, beside: nearID, on: edge.share == nil ? side : nil) {
+            return NewStandIn(id: found, place: stoodFor, kind: kind, shared: true)
+        }
+
         // `share:` reuses a stand-in for the same end rather than make another; a named host that has none
         // is refused, never silently given a stand-in of its own. Said by the edge's row (`shared`).
         let container = containerOfEnd(nearID, item: nearItem)
-        if let share = edge.share,
+        if let share = edge.share, share != .own,
            let found = try sharedStandIn(share, for: standEnd.record, row: row?.id, kind: kind, near: (nearID, nearItem), container: container,
                                          written: written, standName: standName, nearName: nearName, statement) {
             return NewStandIn(id: found.id, place: stoodFor, kind: kind, shared: true, sharedWith: found.host)
         }
 
-        // An edge that says which of the pair's arrows it is (`is:`) and isn't drawn yet is one more
-        // arrow between the same two shapes: it goes into the stand-in the near end's other arrows do
-        // for this end, never another beside it (two relationships of Ann's with Acme are two arrows
-        // into Ann's one pill for Acme). A statement that writes no identity key reaches none of this, but
-        // one that goes through a stand-in for how far its end is: five endpoints that read one far table
-        // are five arrows into one, where that one is still beside the shape.
-        if identity != nil || isFar, let found = hostStandIn(nearID, for: standEnd.record, row: row?.id, kind: kind), !isFar || stands(found, beside: nearID) {
-            return NewStandIn(id: found, place: stoodFor, kind: kind, shared: true)
-        }
-
-        // An edge that is the pair's arrow but for what tells arrows apart (a second channel between one row and one far table) goes
-        // into the reference that arrow goes through: the run's earlier edge, or the board's.
-        if apart != nil, let found = pairStandIn(from: from.id, to: to.id, bothHeads: edge.bothHeads, identity: identity, parts: parts),
+        // A program's run says what goes into what, but for an edge that is the pair's arrow but for what tells arrows apart (a second
+        // channel between one row and one far table): into the reference that arrow goes through, the run's earlier edge's or the board's.
+        if options.program, apart != nil, let found = pairStandIn(from: from.id, to: to.id, bothHeads: edge.bothHeads, identity: identity, parts: parts),
            found.place == stoodFor, found.kind == kind {
             return found
         }
@@ -664,7 +667,7 @@ extension Drawing {
         let label = row?.name ?? standName.title ?? farLabel(of: standEnd.record)
         let made = try addStandIn(kind, for: standEnd.record, row: row?.id, called: label, said: standName.said, beside: nearID, item: nearItem,
                                   from: nearPlace == .from ? parts.from : parts.to, level: standPart != nil && row == nil,
-                                  title: nearName.plain, nearIs: nearPlace, side: nearPlace == .from ? edge.fromSide : edge.toSide,
+                                  title: nearName.plain, nearIs: nearPlace, side: side,
                                   placed: (edge.clauses, edge.container), seatedIn: container, far: isFar, statement)
         madeStandIns.append(MadeStandIn(id: made.id, stoodFor: standEnd.record.id, container: made.holder ?? container, kind: kind, row: row?.id))
         return NewStandIn(id: made.id, place: stoodFor, kind: kind)
@@ -722,22 +725,35 @@ extension Drawing {
         items.first { $0.record.id == id }?.placed ?? target.shapes.geometry(of: id)?.bounds
     }
 
-    /// Whether a stand-in, one the run places or one the board has, stands where an arrow may run straight to it from `near`.
-    private func stands(_ pill: ShapeID, beside near: ShapeID) -> Bool {
-        guard let there = box(of: pill), let from = box(of: near) else { return true }
-        return Self.gap(there, from) <= PlacingStyle.connectable
+    /// Whether a stand-in, one the run places or one the board has, stands where an arrow may run straight to it from `near`, and on
+    /// `side` of it where the edge names one.
+    private func stands(_ pill: ShapeID, beside near: ShapeID, on side: EdgeSide?) -> Bool {
+        guard let there = box(of: pill), let from = box(of: near) else {
+            // Not placed yet: on the side the edge that made it names.
+            let its = (edgesThrough[pill] ?? []).compactMap { edges[$0].from == near ? edges[$0].edge.fromSide : edges[$0].edge.toSide }.first
+            return side == nil || side == its
+        }
+        let isThere = switch side {
+        case .left?: there.maxX <= from.minX
+        case .right?: there.minX >= from.maxX
+        case .top?: there.maxY <= from.minY
+        case .bottom?: there.minY >= from.maxY
+        case nil: true
+        }
+        return isThere && Self.gap(there, from) <= PlacingStyle.connectable
     }
 
     /// The stand-in of `kind` for `end` that an arrow of `host` already runs into: of the run's own
-    /// edges first (a stand-in one made or reused), then the board's (`StandInRoute.existing`).
-    private mutating func hostStandIn(_ host: ShapeID, for end: AnyShapeRecord, row: PartID? = nil, kind: ShapeKind) -> ShapeID? {
+    /// edges first (a stand-in one made or reused), then the board's (`StandInRoute.existing`). `at`: only an arrow it is that end of.
+    private mutating func hostStandIn(_ host: ShapeID, for end: AnyShapeRecord, row: PartID? = nil, kind: ShapeKind, at place: EdgePlace? = nil) -> ShapeID? {
         for other in edges {
-            guard let standIn = other.standIn, standIn.kind == kind, (standIn.place == .from ? other.to : other.from) == host,
+            guard let standIn = other.standIn, standIn.kind == kind, place == nil || standIn.place == place, (standIn.place == .from ? other.to : other.from) == host,
                   stands(standIn.id, for: end.id, row: row, kind: kind) else { continue }
             return standIn.id
         }
         guard let route else { return nil }
-        return route.existing(for: end.id, row: row, kind: kind, sharing: .host(host), near: host, in: target.document, excluding: deleted,
+        let otherWay = place.map { place in boardConnections().filter { (place == .to ? $0.to : $0.from) == host }.map(\.record.id) } ?? []
+        return route.existing(for: end.id, row: row, kind: kind, sharing: .host(host), near: host, in: target.document, excluding: deleted.union(otherWay),
                               index: standInIndex(route))
     }
 
@@ -750,6 +766,8 @@ extension Drawing {
                                         _ statement: Statement) throws(DrawError) -> (id: ShapeID, host: String?)? {
         let key = EdgeKey.share.rawValue, boxes = target.shapes
         switch share {
+        case .own:
+            return nil
         case .any:
             if let route, let pill = route.existing(for: end.id, row: row, kind: kind, sharing: .any, container: container, in: target.document,
                                                     excluding: deleted, index: standInIndex(route),

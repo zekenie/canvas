@@ -13263,16 +13263,20 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   say no `via:`, nor how their line runs (an arrow's `bend:`, `DrawLinePoints.shapedBy`), and aren't drawn yet, before `landPills`: no shape of the run moves for a stand-in
   added there. One sent for the shapes its line runs over goes back to the line, which the run warns
   of, where its stand-in lands no better (`landPills(clearing:)`: on a shape, under a line, or its own
-  line over a shape). Such an edge goes through a stand-in for its end, the start's others to that end
-  with it (`hostStandIn`); one whose end nothing can stand for is drawn straight, and nothing is said of
+  line over a shape). Such an edge goes through a stand-in for its end; one whose end nothing can stand for is drawn straight, and nothing is said of
   it. A program's run (`put`, `canvas apply`) says itself what goes through what, and is never asked.
   It goes through the first of `makers` that admits the end stood for (`standInKind(for:)`), and only
   the edge's row says so (`via`), as where `via:` asked: a warning for each edge between boards would
   bury the warnings that need reading in a run of many. Where no kind admits it, the edge is `several_boards`, with a hint that only such a shape can be stood for and to
   ask the user (`Drawing.standInHint`); where nothing stands in at all, the hint is the old one.
-- **Sharing** (`share: true`, `share: "A"`; `sharedStandIn`). Each edge through a stand-in makes one of
-  its own, so a hub with many users has as many, and `share:` makes them one. `share: true` draws the
-  arrow into a direct stand-in of the kind for the same end that is already in the innermost container
+- **Sharing** (`hostStandIn`; `share: true`, `share: "A"`, `share: none`, `sharedStandIn`). The edges of one shape
+  to one end go into one stand-in, whatever sends them through it, in one run or over several, while it is
+  still beside the shape and on the side the edge names, if it names one: five endpoints that read one
+  table, two typed edges from Ann to Acme. An edge that places its stand-in, or says `share: none`, has its own;
+  a program's run says what goes into what, so only an edge that writes an identity key (an arrow's `is:`)
+  shares unsaid there. Each other shape has its own, so a hub with many users has as many, and `share:` makes
+  them one. `share: true` draws the
+  arrow into the shape's own, else a direct stand-in of the kind for the same end that is already in the innermost container
   of the end that stays (the frame it is in, or the board outside frames: `containerOfEnd`), the
   board's nearest (`StandInRoute.existing(… sharing: .any …)`, over the board's pills
   found in one pass, deleted ones left out) or one an earlier edge of the run made (`madeStandIns`);
@@ -13284,11 +13288,7 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   an edge that reused one says `shared: true` and `sharedWith` (the title named); an edge drawn
   already says `unchanged` with the same flags, `shared` then meaning that an arrow from another
   shape runs to the same stand-in (`Connected.shared`, `sharing(of:match:among:)`). Nothing else
-  changes: a shared stand-in is deleted like any, once no arrow is on it. An edge that writes an
-  identity key (an arrow's `is:`) and is not drawn yet reuses without `share:`: a second typed edge
-  from Ann to the same far Acme goes into the stand-in Ann's other arrow already runs into for Acme
-  (`hostStandIn`), its row saying `shared: true`, so two relationships between Ann and Acme are two
-  arrows into Ann's one stand-in; an edge that writes no identity key makes its own, as before.
+  changes: a shared stand-in is deleted like any, once no arrow is on it.
 - **Which end.** The one off the board the run draws on; with `via:`, the arrow's end (however the
   edge is written, `<-` too), put beside the start. Either end may be the far one: a stand-in for the
   start, the arrow running out of it.
@@ -13383,10 +13383,7 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   `via:` or without; one drawn straight is looked for after `via:` is checked against the end. `via:`
   written over an edge drawn straight, or through a stand-in for its start, is `invalid_value` (`the
   edge "A" -> "B" is drawn straight to "B"`), the hint saying to `delete edge` it above the line; two
-  matches are `ambiguous_edge`, as two straight ones are. A pill stands for a shape for the near shape,
-  not for a type: an edge that writes an identity key and is not drawn yet goes into the pill the near
-  shape's other arrows already run into for the far shape, and makes one if there is none
-  (Sharing, above); one that writes no identity makes a pill of its own (`share:` reuses one).
+  matches are `ambiguous_edge`, as two straight ones are.
 - **Deletes.** `delete edge` takes what matches, either way round for `<->` (a row at an end, `"orders".shipping_id`,
   narrows it to the connections bound to that row there; a whole end matches any row), `delete "X"` every
   connection bound to X, or to a stand-in for X on its board, as a line to X goes, and `delete "X".row` those at the row; then each stand-in

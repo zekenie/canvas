@@ -688,6 +688,8 @@ extension Drawing {
             return connection.from == pill ? connection.to : connection.from
         }
         switch share {
+        case .own:
+            return (false, nil)
         case .any:
             return (!users.filter { $0 != near }.isEmpty, nil)
         case .beside(.title(let written)):

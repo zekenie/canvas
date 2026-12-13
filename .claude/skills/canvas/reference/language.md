@@ -592,7 +592,7 @@ Both ends are titles: shapes on the board, or shapes the same script draws; one 
 | `from:` | `top`, `right`, `bottom` or `left`: the side the start leaves from |
 | `to:` | `top`, `right`, `bottom` or `left`: the side the end arrives on |
 | `via:` | `reference`: the kind of shape the edge goes through ([Through a reference](#through-a-reference)) |
-| `share:` | `true`, or the title (or id) of a shape: the edge's reference is one that's there already ([Through a reference](#through-a-reference)) |
+| `share:` | `true`, or the title (or id) of a shape: the edge's reference is one that's there already; `none`: one of its own ([Through a reference](#through-a-reference)) |
 | `channel:` | a channel's id, or `none` for a plain arrow |
 | `is:` | the types the arrow is, by title, as a note's (`is: "Employment"`): a relationship, when the type is a relationship type ([relationships.md](relationships.md)). With it an edge is its pair of ends and its type: two arrows between one pair are two edges |
 | `fieldValues:` | what the arrow holds for its types' fields, a JSON object by field key, joined as a note's is (`fieldValues: {"role": "Staff engineer"}`) |
@@ -780,11 +780,10 @@ edge "Load" -> "Cutoff"
 edge "Load" -> "Cutoff" to: top
 ```
 
-**Two arrows between one pair.** An edge that writes `is:` and isn't drawn yet goes into the reference the start's other arrows already run into for that end, and makes one only if there is none: `edge "Ann" -> "Acme" is: "Mentorship"` beside Ann's `is: "Employment"` is a second arrow into Ann's one reference for Acme, not a second reference, and its row says `shared: true`. Two relationships between one pair are two arrows into one reference. An edge that writes no `is:` makes a reference of its own, as below.
+**Sharing one.** The arrows from one shape to one far shape go into one reference, whatever sends them through it, in one run or over several: five endpoints that write one table, or Ann's `is: "Employment"` and `is: "Mentorship"` with Acme. Each row but the first says `shared: true`. Another shape's arrow to Cutoff has a reference of its own, and so has one whose edge gives it a place, or a side (`from: left`) that one isn't on. `share:` says otherwise, on an edge that goes through a reference across two boards, or with `via:`:
 
-**Sharing one.** Each edge through a reference makes a reference of its own, so five shapes that point at Cutoff have five. `share:` makes them one. It goes on an edge that goes through a reference across two boards, or with `via:`, and takes two values:
-
-- **`share: true`** draws the arrow into a reference that's there already for the same end: one a line above in this run made, or one the board has (a person's, or an earlier run's), in the same container as the end of the edge that stays on the board: the same frame, or the board, when neither is in a frame. If there's none, it makes one beside the start, as without `share:`.
+- **`share: none`** makes one of its own.
+- **`share: true`** draws the arrow into a reference that's there already for the same end, whoever's: the start's own, else the nearest on the board or one a line above in this run made, in the same container as the end of the edge that stays on the board: the same frame, or the board, when neither is in a frame. If there's none, it makes one beside the start, as without `share:`.
 - **`share: "A"`** draws the arrow into the reference A's own arrow goes into, for the same end. A may be the edge's start itself (its other arrow's reference), else a shape in the same container as the start, and its edge must be above this line, in this run or an earlier one. A that has no such reference is `invalid_value`, naming A and the end: a reference is never made behind the name of another's. Use it when a frame has several references for one end and the arrow should go to a particular one (the one beside A).
 
 Load's reference for Cutoff is there already, made beside Load by the run above, so Ingest and Clean join it rather than make two more:

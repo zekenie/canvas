@@ -210,7 +210,8 @@ public struct EdgeStatement: Sendable, Equatable {
     /// stand-in that stands for its end, put beside the other: `via: reference`), or `none` (`isStraight`).
     public var via: String?
     /// `share:`, which reference an edge through one goes to: any already beside the start's container
-    /// (`share: true`), or the one beside a named shape (`share: "A"`); nil to make its own.
+    /// (`share: true`), the one beside a named shape (`share: "A"`), or one of its own (`share: none`); nil for the one its
+    /// start's other arrows go to.
     public var share: EdgeShare?
     /// Every other attribute, for the caller to check (the channel it's on, from Connections'
     /// `PortEdgesPlugin`).
@@ -260,8 +261,10 @@ public struct EdgeStatement: Sendable, Equatable {
 
 /// What `share:` says: which reference an edge that goes through one is drawn to.
 public enum EdgeShare: Sendable, Equatable {
-    /// `share: true`: one already there for the same end, in the start's container.
+    /// `share: true`: one already there for the same end, the start's own, else in the start's container.
     case any
+    /// `share: none`: one of its own.
+    case own
     /// `share: "A"`: the one beside the shape named A (a title as written, or an id), whose own arrow goes into it.
     case beside(ShapeName)
 }
