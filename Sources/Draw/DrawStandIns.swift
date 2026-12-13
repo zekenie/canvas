@@ -587,10 +587,6 @@ extension Drawing {
                 }
             }
             guard let hostID else { throw DrawError(statement, .internal, "\(written): \(key): names no shape") }
-            guard hostID != near.id else {
-                throw DrawError(statement, .invalidValue, "\(written): \(key): \(hostSaid) is the edge's own end",
-                                hint: "name another shape whose arrow goes into the reference, or write \(key): true")
-            }
             guard containerOfEnd(hostID, item: hostItem) == container else {
                 throw DrawError(statement, .invalidValue, "\(written): \(key): \(hostSaid) and \(nearName.said) aren't in the same container",
                                 hint: "a reference is shared by shapes in one frame, or none: put them in the same one, or leave \(key): out")

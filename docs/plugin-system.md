@@ -13263,7 +13263,7 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   with none, it makes one, as without. `share: "A"` takes the one A's own arrow goes into, A (a shape
   of the script or the board) being in that container, from A's edges above it in the script and then
   the board's (`existing(… sharing: .host(A) …)`), and never makes one: A with none is `invalid_value`, naming A and the end, and so is A in another
-  container, or the edge's own end. On an edge that goes through none (both ends on the board, no
+  container (A may be the edge's own near end: another arrow of it into the pill). On an edge that goes through none (both ends on the board, no
   `via:`) it is `invalid_value` too, unless the edge is drawn through a stand-in already. The row of
   an edge that reused one says `shared: true` and `sharedWith` (the title named); an edge drawn
   already says `unchanged` with the same flags, `shared` then meaning that an arrow from another

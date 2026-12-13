@@ -503,6 +503,31 @@ private let stripeAPI = #"""
         expectEqual(try statuses(#"edge "u".t_id -> "t".id channel: foreign-key to: left"#), ["connected"], "a column to a column")
         expectEqual(arrows(editor).compactMap { $0[ChannelProperty.self]?.rawValue }.sorted(), ["foreign-key", "reads", "reads"])
     },
+    test("share: names the edge's own start when another arrow of it already goes into a reference for that end: the second row's arrow goes into the first's, and a run again says the same") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            api "C" endpoints: "GET /a\nGET /b"
+            table "t" below "C" columns: "id uuid pk"
+            """#, on: editor)
+        let first = #"edge "C"."GET /a" -> "t" channel: reads via: reference"#, second = #"edge "C"."GET /b" -> "t" channel: reads via: reference share: "C""#
+        let none = try refusedInProcess(second, on: editor)
+        expectEqual(none.reason, "invalid_value")
+        expect(none.message.contains(#""C" has no reference to "t" beside it"#), none.message)
+        _ = try drawnInProcess(first, on: editor)
+        let ran = try drawnInProcess(second, on: editor)
+        let arrow = try require((ran["changes"]?.arrayValue ?? []).first { $0["did"]?.stringValue == "connected" })
+        expectEqual(arrow["shared"], true)
+        expectEqual(arrow["sharedWith"], "C")
+        let pills = editor.document.shapes.filter { $0.kind == Reference.kind }
+        expectEqual(pills.count, 1, "one reference")
+        expectEqual(arrows(editor).filter { $0.props.end.binding?.shapeID == pills.first?.id }.count, 2, "two arrows into it")
+        let again = try drawnInProcess(first + "\n" + second, on: editor)
+        let rows = (again["changes"]?.arrayValue ?? []).filter { $0["kind"]?.stringValue == "arrow" }
+        expectEqual(rows.compactMap { $0["did"]?.stringValue }, ["unchanged", "unchanged"])
+        expectEqual(rows.last?["shared"], true, "a run again says what the first did")
+        expectEqual(rows.last?["sharedWith"], "C")
+    },
     test("connect 24: in one script, a clean pill is in the way of a later pill, and of a note the script restates taller afterwards: neither lands on it") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }

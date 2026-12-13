@@ -617,10 +617,10 @@ extension Drawing {
         let users = drawn.compactMap { connection -> ShapeID? in
             guard connection.record.id != match.connection.record.id, connection.from == pill || connection.to == pill else { return nil }
             return connection.from == pill ? connection.to : connection.from
-        }.filter { $0 != near }
+        }
         switch share {
         case .any:
-            return (!users.isEmpty, nil)
+            return (!users.filter { $0 != near }.isEmpty, nil)
         case .beside(.title(let written)):
             guard let title = fold(written), boardShapes(called: title).contains(where: users.contains) else { return (false, nil) }
             return (true, title)
