@@ -69,14 +69,16 @@ extension APIDefinition: ShapeDefinition {
         }
     }
 
-    /// Its laid-out frame, and a part a row.
+    /// Its laid-out frame, a part a row, and its server's line, which is the API as a whole: a line to it comes in there (or above or
+    /// below), never beside an endpoint it says nothing of.
     func geometry(of shape: ShapeRecord<API>, in context: ShapeContext) -> ShapeGeometry {
         let frame = context.frame(of: shape), rows = KitRows(shape, in: context)
         // A header heads its endpoints and is no end of a connection: no dots, no arrow bound to it.
         let parts = shape.props.endpoints.enumerated().map {
             PartFrame(id: $1.id, rect: APIRows.rowRect(rows.line(of: $0), in: frame), isShown: rows.isShown($0), isConnectable: $1.header == nil)
         }
-        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts))
+        let server = APIRows.serverRect(in: frame)
+        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts), entries: ShapeEntry.around(frame, line: server), line: server)
     }
 
     func indicatorPath(of shape: ShapeRecord<API>, in context: ShapeContext) -> CGPath {

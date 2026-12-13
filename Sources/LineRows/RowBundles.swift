@@ -629,7 +629,9 @@ final class RowBundles {
         }
         struct Arriving { let arrow: ShapeID; let end: ConnectionBundle.End; let far: Standing }
         var arriving: [PartSide: [(item: Arriving, end: RowEnd)]] = [:], taken: [PartSide: [CGFloat]] = [:]
-        if let bounds {
+        // One with a line of its own (an expanded pill for one, by what it draws) is met there whatever comes in: no row of its rows,
+        // and no place beside them, is the whole's.
+        if let bounds, registry.lineRows(of: record.kind)?.hasOwnLine != true, met?.line == nil {
             for item in drawn where !members.contains(item.arrow) {
                 for end in [ConnectionBundle.End.start, .end] {
                     let (here, far, part) = end == .start ? (item.start, item.end, item.sourcePart) : (item.end, item.start, item.targetPart)
@@ -764,9 +766,10 @@ private struct StandingReader {
     }
 
     /// The lines of a shape a connection to it as a whole may come in at, each with the row drawn there: its rows shown, by line, a
-    /// second block's aside (a table's rules: a line come in at one would read as drawn to it).
+    /// second block's aside (a table's rules: a line come in at one would read as drawn to it); nil for a shape with a line of its
+    /// own (`LineRowsContribution.hasOwnLine`), where every one comes in.
     mutating func entryRows(of record: AnyShapeRecord) -> [(line: Int, row: PartID)]? {
-        guard let lines = lines(of: record.id), !lines.rows.isEmpty else { return nil }
+        guard registry.lineRows(of: record.kind)?.hasOwnLine != true, let lines = lines(of: record.id), !lines.rows.isEmpty else { return nil }
         let rows = lines.rows
         guard let shown = lines.shown else { return rows.enumerated().filter { !$0.element.isSecond }.map { ($0.offset, $0.element.id) } }
         return shown.lines.indices.compactMap { line in

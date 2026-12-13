@@ -40,7 +40,9 @@ public struct PortEdgesPlugin: ListedPlugin {
 /// - Unwritten: the first of the start's dot channels (on `from:`'s side, if named; else all its
 ///   dots', in the port table's order) that the end takes as a target (on `to:`'s side, if named).
 ///   With none, a plain connection if neither end starts connections where it is (no dots there: a table's sides, which only
-///   take writes and reads), else `no_channel`.
+///   take writes and reads), or if either joins anything (`joinsAnything`: the kit's kinds) and the two would share none however
+///   they were named, nor a titled one the other way round; else `no_channel`, which is how a script learns it left out a row (a
+///   key's column to a table as a whole) or wrote the edge backwards (a table to an endpoint, which writes and reads it).
 /// - A shape joined to itself takes a channel as any pair does (the connector draws it: arrows, as a
 ///   loop on the side named), and is joined on one side: `from:` and `to:` naming two is `invalid_value`.
 /// - A connection already drawn keeps its channel: `none` written over one on a channel, or a channel over a plain
@@ -132,6 +134,9 @@ enum EdgeChannels {
         }
 
         func hasPorts(in registry: Registry) -> Bool { registry.hasPorts(kind, standingFor: standsFor, onParts: isPart) }
+
+        /// Whether it may be joined to anything by a plain connection.
+        func joinsAnything(in registry: Registry) -> Bool { registry.joinsAnything(kind, standingFor: standsFor) }
 
         /// Whether it starts connections where it is (a dot on a side, or on its rows for a row): ports it only takes (a table's
         /// sides, which writes and reads end on) start none.
@@ -238,14 +243,47 @@ enum EdgeChannels {
                 // Neither starts a connection where it is (a table to a table, an enum): a plain one.
                 return nil
             } else {
+                let turned = sharedTurned(from, to, in: registry), isRowToItself = request.from == request.to && (from.isPart || to.isPart)
+                if turned.isEmpty, !isRowToItself, from.joinsAnything(in: registry) || to.joinsAnything(in: registry), !wouldShare(from, to, in: registry) {
+                    // A pair with nothing to mean, one of which joins anything (a note about a table): a plain one, as a drag draws.
+                    return nil
+                }
                 let sides = [request.fromSide.map { "from: \($0)" }, request.toSide.map { "to: \($0)" }].compactMap { $0 }
                 let ends = "\(request.fromName) and \(request.toName)" + (sides.isEmpty ? "" : " (\(sides.joined(separator: ", ")))")
+                let way = turned.isEmpty ? (sides.isEmpty ? "" : "name sides with ports on one channel, or ")
+                    : "\(list(turned.map(\.rawValue))) \(turned.count == 1 ? "goes" : "go") from \(named(request.toName, to, request.toPart, in: registry)) to \(request.fromName): write the edge that way, or "
                 throw refuse(.noChannel, "\(ends) share no channel: \(described([from, to], sides: !sides.isEmpty, in: registry))",
-                             hint: (sides.isEmpty ? "" : "name sides with ports on one channel, or ")
-                                 + "\(ChannelProperty.key): \(plain) draws a plain arrow between them anyway")
+                             hint: way + "\(ChannelProperty.key): \(plain) draws a plain arrow between them anyway")
             }
         }
         return channel
+    }
+
+    /// Whether two ends that share no channel as a statement names them would share one named otherwise: by their other sides, or,
+    /// where one is a row and the other a shape as a whole, by a row of that one too (a column to a table, an endpoint to an API).
+    private static func wouldShare(_ from: End, _ to: End, in registry: Registry) -> Bool {
+        if from.starts(side: nil, in: registry).contains(where: { to.takes($0, as: .target, in: registry) }) { return true }
+        guard from.isPart != to.isPart else { return false }
+        return registry.partDotChannels(of: from.kind, standingFor: from.standsFor).contains {
+            registry.takesOnParts(to.kind, standingFor: to.standsFor, $0, as: .target)
+        }
+    }
+
+    /// An end as a statement names it: its shape, and its row after a dot.
+    private static func named(_ name: String, _ end: End, _ part: PartID?, in registry: Registry) -> String {
+        guard let row = part.flatMap({ part in registry.parts(of: end.record)?.first { $0.id == part } })?.name else { return name }
+        return "\(name).\"\(row)\""
+    }
+
+    /// The titled channels two ends share the other way round, those the end starts of its own (a table to an endpoint, which writes
+    /// and reads it), a row of the start counting as its shape too (a column as its table), as a release's list offers them.
+    private static func sharedTurned(_ from: End, _ to: End, in registry: Registry) -> [ChannelID] {
+        guard let ports = registry.kindPorts(to.kind, standingFor: to.standsFor) else { return [] }
+        let whole = End(record: from.record, standsFor: from.standsFor)
+        return ports.ownStarts.filter { channel in
+            registry.channelTitle(channel) != nil && to.takes(channel, as: .source, in: registry)
+                && (from.takes(channel, as: .target, in: registry) || whole.takes(channel, as: .target, in: registry))
+        }
     }
 
     /// Refuses a named side where its end's kind has no port on `channel` (a start's, with a dot; an

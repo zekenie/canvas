@@ -90,12 +90,12 @@ final class ArrowTargeting {
     /// through the rest. `onto` is a shape a key picked (⌥⌘ and an arrow on a focused end: `ArrowParts`),
     /// bound to in place of the one at `point`, as an end that arrived quickly is: no pointer aimed.
     /// `reshape` changes the arrow further in the same commit, once the end is bound or free (a port's
-    /// arrow bound back to the shape it starts from is made a loop). An end onto a shape whose rows it binds (`bindsPart`,
-    /// a port's drag's; else the plugins' `ArrowPartRules`) binds the row nearest `point` across, at its side facing the
-    /// other end, lit as the hint's part (`editor.hintedPart`).
+    /// arrow bound back to the shape it starts from is made a loop). An end onto a shape whose rows it binds there (`bindsPart`,
+    /// a port's drag's; else the plugins' `ArrowPartRules`, which hear of no point for a shape a key picked) binds the row
+    /// nearest `point` across, at its side facing the other end, lit as the hint's part (`editor.hintedPart`).
     func bindTerminal(of arrowID: ShapeID, _ end: ArrowEnd, to point: CGPoint, isPrecise: Bool, modifiers: Modifiers,
                       accepting also: ((AnyShapeRecord) -> Bool)? = nil, onto picked: ConnectableShape? = nil,
-                      bindsPart: ((AnyShapeRecord) -> Bool)? = nil, then reshape: ((inout Arrow) -> Void)? = nil) {
+                      bindsPart: ((AnyShapeRecord, CGPoint) -> Bool)? = nil, then reshape: ((inout Arrow) -> Void)? = nil) {
         guard let arrow = arrow(arrowID) else { return }
         let current = arrow[end].binding
         let opposite = arrow[end.opposite].binding
@@ -108,7 +108,7 @@ final class ArrowTargeting {
             return
         }
         if let record = editor.document[target.id], let arrowRecord = editor.document[arrowID],
-           bindsPart?(record) ?? editor.registry.arrowBindsPart(arrowRecord, end, of: record, in: editor.shapeContext) {
+           bindsPart?(record, point) ?? editor.registry.arrowBindsPart(arrowRecord, end, of: record, at: picked == nil ? point : nil, in: editor.shapeContext) {
             bindPart(of: arrowID, end, on: target, near: point, arrow: arrow, then: reshape)
             return
         }
@@ -118,6 +118,8 @@ final class ArrowTargeting {
             // Arriving at a shape slowly means the user is aiming at a spot in it.
             precise = editor.pointerSpeed < ArrowStyle.slowPointerSpeed
         }
+        // On the line a shape has of its own, the end is at that line (an API's server: the API), wherever along it.
+        if target.line != nil { precise = false }
         if !isPrecise, let opposite, opposite.shapeID == target.id, opposite.isPrecise {
             // Otherwise both ends could land on the same point.
             precise = true
@@ -148,7 +150,9 @@ final class ArrowTargeting {
             $0[end] = .bound(ArrowBinding(shapeID: target.id, normalizedAnchor: normalized, isPrecise: precise, isExact: isExact, part: row))
             reshape?(&$0)
         }
+        // The shape as a whole: a row lit on the way here (an endpoint the pointer crossed to the API's server) is lit no more.
         editor.hintedShapeID = target.id
+        editor.hintedPart = nil
     }
 
     /// Binds `end` to the row of `target` nearest `point` across, at its side facing the other end (the stored anchor, where

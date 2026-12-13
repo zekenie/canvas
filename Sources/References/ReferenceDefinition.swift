@@ -32,7 +32,7 @@ extension ReferenceDefinition: ShapeDefinition {
     func geometry(of shape: ShapeRecord<Reference>, in context: ShapeContext) -> ShapeGeometry {
         let frame = context.frame(of: shape)
         let shown = Self.shownParts(of: shape, in: context)
-        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: shown.parts, entries: shown.entries.isEmpty ? ShapeEntry.around(frame) : shown.entries)
+        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: shown.parts, entries: shown.entries.isEmpty ? ShapeEntry.around(frame) : shown.entries, line: shown.line)
     }
 
     /// A pill's capsule; a mirror's laid-out frame, its corners the mat's.

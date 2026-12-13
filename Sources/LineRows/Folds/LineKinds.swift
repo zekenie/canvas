@@ -100,6 +100,9 @@ public struct LineRowsContribution {
     public let noun: LineNoun
     /// The kind's second block of rows; nil for rows of one sort.
     public let second: LineSecondBlock?
+    /// Whether every shape of the kind has a line of its own over its rows (`LineModel.fixedLine`: an API's server), where a
+    /// connection to the shape as a whole comes in (the core's `ShapeGeometry.line`), never at a row.
+    let hasOwnLine: Bool
     /// The shape's rows, in order; nil for a record of another kind.
     let rows: @MainActor (AnyShapeRecord) -> [FoldRow]?
     /// The rows the kind marks (a table's keys and unique columns), as a layout reads the file.
@@ -114,7 +117,7 @@ public struct LineRowsContribution {
     /// index among the shape's rows and its line's rect: a click there opens or closes it, a click on its words selects it.
     let opener: @MainActor (AnyShapeRecord, Int, CGRect) -> CGRect
 
-    public init(noun: LineNoun, second: LineSecondBlock? = nil, rows: @escaping @MainActor (AnyShapeRecord) -> [FoldRow]?,
+    public init(noun: LineNoun, second: LineSecondBlock? = nil, hasOwnLine: Bool = false, rows: @escaping @MainActor (AnyShapeRecord) -> [FoldRow]?,
                 marked: @escaping @MainActor (AnyShapeRecord, LayoutReading) -> Set<PartID>,
                 lineRect: @escaping @MainActor (Int, CGRect) -> CGRect,
                 card: @escaping @MainActor (CanvasEditor, AnyShapeRecord, PartID) -> LineRowCard? = { _, _, _ in nil },
@@ -122,6 +125,7 @@ public struct LineRowsContribution {
                 opener: @escaping @MainActor (AnyShapeRecord, Int, CGRect) -> CGRect = { _, _, line in line }) {
         self.noun = noun
         self.second = second
+        self.hasOwnLine = hasOwnLine
         self.rows = rows
         self.marked = marked
         self.lineRect = lineRect

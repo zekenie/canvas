@@ -12,6 +12,10 @@ import Topology
 // A contribution for every channel (`portsOnEveryChannel`) is expanded here, to each channel the
 // registry declares, in plugin order, at the place it has in the list.
 //
+// A kind may also join anything (`joinsAnything`): a connection between one of its shapes and any other is
+// drawn plain, on no channel, where the two share none. It's no channel's, so it's none of the entries; its
+// dots are on the sides no channel starts from (`dots`, a side with an empty list).
+//
 // That is a kind's ports; a shape that stands for others (Topology's stand-ins: a reference) has
 // ports of its own, instance by instance: its kind's, as far as every shape it stands for takes
 // them, in the order of the first (`standing(for:)`, and `PortState.ports(of:)`). A lookup below that
@@ -29,12 +33,17 @@ struct KindPorts {
         let sides: [PortSide]
         /// On its parts (its rows), not its sides: a connection on it starts at a row's dot, and ends on a row.
         var onParts = false
+        /// Given by the kind's plugin (`ports`), not because any kind with dots may start it (`Channel.anyKindMayStart`).
+        var isOwn = true
     }
 
     /// Each channel it has ports on, once, in plugin order.
     private(set) var entries: [Entry] = []
-    /// The channels each side's dot starts connections on, in plugin order. A side with none has no dot.
+    /// The channels each side's dot starts connections on, in plugin order: none for a dot that starts only a plain
+    /// connection (`joinsAnything`). A side that isn't here has no dot.
     private(set) var dots: [PortSide: [ChannelID]] = [:]
+    /// Whether its shapes may be joined to any other by a plain connection (`x.joinsAnything(sides:)`).
+    private(set) var joinsAnything = false
     /// The channels a part's dots start connections on, in plugin order: none, no dots on its rows.
     private(set) var partDots: [ChannelID] = []
     /// Each channel it has ports on, and what they let it be.
@@ -46,9 +55,12 @@ struct KindPorts {
     /// (`table(in:)`).
     init?(of kind: ShapeKind, in registry: Registry) {
         guard registry.definition(for: kind) != nil else { return nil }
-        var declared: [ChannelID]?
+        var declared: [ChannelID]?, plainSides: [PortSide] = []
         for contribution in registry.contributions(to: ShapePorts.self) where contribution.target == .any || contribution.target == .kind(kind) {
-            if let channel = contribution.value.channel {
+            if contribution.value.joinsAnything {
+                joinsAnything = true
+                plainSides += contribution.value.sides
+            } else if let channel = contribution.value.channel {
                 add(channel, contribution.value)
             } else {
                 // Every channel any shape may be at an end of; and, for a stand-in, whose ports follow what it stands for,
@@ -67,14 +79,21 @@ struct KindPorts {
         if !dots.isEmpty {
             let sides = PortSide.allCases.filter { dots[$0] != nil }
             for channel in registry.contributions(to: Channels.self).map(\.value) where channel.anyKindMayStart && roles[channel.id] == nil {
-                add(channel.id, .source, sides, onParts: false)
+                add(channel.id, .source, sides, onParts: false, isOwn: false)
             }
         }
-        guard !entries.isEmpty else { return nil }
+        // Its plain dots last, so they start no channel any kind may: what a kind that joins anything starts on one it says itself.
+        addPlainDots(on: plainSides)
+        guard !entries.isEmpty || joinsAnything else { return nil }
     }
 
     private init(entries: [Entry]) {
-        for entry in entries { add(entry.channel, entry.role, entry.sides, onParts: entry.onParts) }
+        for entry in entries { add(entry.channel, entry.role, entry.sides, onParts: entry.onParts, isOwn: entry.isOwn) }
+    }
+
+    /// A dot that starts a plain connection on each of `sides` that no channel starts from.
+    private mutating func addPlainDots(on sides: [PortSide]) {
+        for side in sides where dots[side] == nil { dots[side] = [] }
     }
 
     /// What a shape of this kind has ports on while it stands for shapes of `targets`' kinds (nil:
@@ -91,8 +110,11 @@ struct KindPorts {
     /// so no dot of it shows and no drag ends on it, and a connection made by name that names a row through it (a key to a
     /// column of a table on another board: the pill, with the column on the binding) is taken. A stand-in for one row
     /// (`asRow`: a pill for an endpoint) is that row: what the row takes on its rows it takes on its own sides, as a whole.
+    ///
+    /// Standing for shapes that all join anything, it does too, its own sides having a plain dot where no channel starts.
     func standing(for targets: [KindPorts?], asRow: Bool = false) -> KindPorts? {
         guard let head = targets.first, let first = head else { return nil }
+        let joins = targets.allSatisfy { $0?.joinsAnything == true }
         var shared: [Entry] = []
         for lead in first.entries {
             // A pill for a row takes what rows take, and nothing a shape takes as a whole.
@@ -107,13 +129,19 @@ struct KindPorts {
                 role = role?.shared(with: theirs.role)
                 if role == nil { break }
             }
-            if let role { shared.append(Entry(channel: lead.channel, role: role, sides: own.sides, onParts: lead.onParts && !asRow)) }
+            if let role {
+                shared.append(Entry(channel: lead.channel, role: role, sides: own.sides, onParts: lead.onParts && !asRow, isOwn: lead.isOwn))
+            }
         }
-        guard !shared.isEmpty else { return nil }
+        guard !shared.isEmpty || joins else { return nil }
         var ports = KindPorts(entries: shared)
         // A stand-in has no rows for a drag to be let go on to name one: what its shapes take on their rows is taken by name only
         // (Connect, `canvas draw`, a typed key), never by a drop on the pill, which would end a key at no row.
         for entry in shared where entry.onParts { ports.roles[entry.channel] = nil }
+        if joins {
+            ports.joinsAnything = true
+            ports.addPlainDots(on: PortSide.allCases.filter { side in entries.contains { $0.sides.contains(side) } })
+        }
         return ports
     }
 
@@ -127,10 +155,10 @@ struct KindPorts {
         add(channel, ports.role, ports.sides, onParts: ports.onParts)
     }
 
-    private mutating func add(_ channel: ChannelID, _ role: PortRole, _ sides: [PortSide], onParts: Bool) {
+    private mutating func add(_ channel: ChannelID, _ role: PortRole, _ sides: [PortSide], onParts: Bool, isOwn: Bool = true) {
         guard roles[channel] == nil else { return }
         let sides = onParts ? [] : sides.reduce(into: [PortSide]()) { sides, side in if !sides.contains(side) { sides.append(side) } }
-        entries.append(Entry(channel: channel, role: role, sides: sides, onParts: onParts))
+        entries.append(Entry(channel: channel, role: role, sides: sides, onParts: onParts, isOwn: isOwn))
         roles[channel] = role
         guard role != .target else { return }
         if onParts { partDots.append(channel) }
@@ -142,6 +170,21 @@ struct KindPorts {
 
     /// Its ports on `channel`, if it has some.
     func entry(on channel: ChannelID) -> Entry? { entries.first { $0.channel == channel } }
+
+    /// The channels a connection may start on from it, at a row of it or a side, in the port table's order.
+    var starts: [ChannelID] { startEntries.map(\.channel) }
+
+    /// Those of them it has ports on of its own: not those any kind may start (`Channel.anyKindMayStart`), which say nothing of it.
+    var ownStarts: [ChannelID] { startEntries.filter(\.isOwn).map(\.channel) }
+
+    private var startEntries: [Entry] { entries.filter { $0.role != .target && ($0.onParts || !$0.sides.isEmpty) } }
+
+    /// Whether a connection between one of its shapes and one of `other`'s may mean more than a plain one: they share a channel one
+    /// way round or the other (the other way, only one `other` starts of its own), at their sides or their rows.
+    func shares(with other: KindPorts) -> Bool {
+        entries.contains { $0.role != .target && other.entry(on: $0.channel)?.role.allows(.target) == true }
+            || other.ownStarts.contains { entry(on: $0)?.role.allows(.target) == true }
+    }
 }
 
 // MARK: Lookups
@@ -169,10 +212,16 @@ extension Registry {
         return own.standing(for: targets.map { KindPorts(of: $0, in: self) })
     }
 
-    /// Whether `kind` has ports on any channel, with any role (a stand-in of it standing for shapes
+    /// Whether `kind` has ports on any channel, with any role, or joins anything (a stand-in of it standing for shapes
     /// of the kinds `standingFor`: while it does).
     public func hasPorts(_ kind: ShapeKind, standingFor targets: [ShapeKind] = []) -> Bool {
         kindPorts(kind, standingFor: targets) != nil
+    }
+
+    /// Whether `kind`'s shapes may be joined to any other by a connection on no channel (`x.joinsAnything(sides:)`; a stand-in of
+    /// it standing for shapes of the kinds `standingFor`, while every one of them does).
+    public func joinsAnything(_ kind: ShapeKind, standingFor targets: [ShapeKind] = []) -> Bool {
+        kindPorts(kind, standingFor: targets)?.joinsAnything ?? false
     }
 
     /// The channels `kind` has ports on, with any role, in the port table's order (plugin order).
@@ -205,8 +254,8 @@ extension Registry {
     }
 
     /// The sides on which `kind` has ports on any channel, each once, in the order they were first
-    /// given: where a stand-in of it standing for shapes of the kinds `standingFor` takes
-    /// connections at all (a reference's, its left and right).
+    /// given: where a stand-in of it standing for shapes of the kinds `standingFor` takes connections on channels (a reference's, its
+    /// left and right). A plain one leaves and arrives by any side, so a side with a plain dot alone (`joinsAnything`) is none of them.
     public func portSides(of kind: ShapeKind, standingFor targets: [ShapeKind] = []) -> [PortSide] {
         guard let ports = kindPorts(kind, standingFor: targets) else { return [] }
         return ports.entries.reduce(into: [PortSide]()) { sides, entry in

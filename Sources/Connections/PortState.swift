@@ -5,7 +5,8 @@ import Selection
 import Topology
 
 /// A port's dot: its shape and the side it's on, and for a dot at an end of a row (`partPorts`), the row (its side then
-/// `.left` or `.right`). What `editor.hoveredButton` and `editor.pressedButton` are while the pointer's on one.
+/// `.left` or `.right`; any side of a shape that is all its one row, an endpoint's card, whose every dot is the row's).
+/// What `editor.hoveredButton` and `editor.pressedButton` are while the pointer's on one.
 public struct PortDot: Hashable, Sendable {
     public let shape: ShapeID
     public let side: PortSide
@@ -17,7 +18,8 @@ public struct PortDot: Hashable, Sendable {
     }
 }
 
-/// A dot where it is: its center, and the point on the shape's edge (a side's middle, a row's end) it stands out from.
+/// A dot where it is: its center, and the point on the shape's edge (a side's middle, a row's end, an end of the line a shape
+/// has of its own over its rows) it stands out from.
 struct PlacedDot {
     let dot: PortDot
     let center: CGPoint
@@ -63,6 +65,37 @@ final class PortState {
         colors = Dictionary(registry.contributions(to: Channels.self).map { ($0.value.id, $0.value.color) }) { first, _ in first }
     }
 
+    // MARK: Where a connection ends
+
+    /// Whether two shapes may be joined by a connection on no channel because one of them joins anything (`joinsAnything`; a
+    /// stand-in of either, by what it stands for, and never one that stands for nothing now): both ends of a connection, and
+    /// neither a connection itself, nor holding the other (`mayConnect`).
+    func joinsPlainly(_ a: AnyShapeRecord, _ b: AnyShapeRecord) -> Bool {
+        guard let connector, !a.isOpaque, !b.isOpaque, a.kind != connector.kind, b.kind != connector.kind,
+              ports(of: a)?.joinsAnything == true || ports(of: b)?.joinsAnything == true,
+              standingKinds(of: a) != nil, standingKinds(of: b) != nil else { return false }
+        let shapes = editor.shapeContext
+        return shapes.mayConnect(a.id, b.id) && connector.canConnect(a.id, shapes) && connector.canConnect(b.id, shapes)
+    }
+
+    /// Where `connection` ends let go at `point` of `shape`, and on what (`CanvasEditor.ending(of:at:point:)`). The channel first:
+    /// a pair that shares one is on it, as ever, and only a pair that shares none, or a shape met where it is none of its rows, is
+    /// joined plainly.
+    func ending(of connection: Connection, at shape: AnyShapeRecord, point: CGPoint?) -> ConnectionEnding? {
+        let shapes = editor.shapeContext
+        guard !shape.isOpaque, shapes.mayConnect(shape.id, connection.shape) else { return nil }
+        let ports = ports(of: shape), isOwn = shape.id == connection.shape
+        // Back on its own shape a connection from a row joins two rows or nothing: let go on the line the row came from, it's no arrow.
+        func isPlain() -> Bool { !(isOwn && connection.part != nil) && editor.document[connection.shape].map { joinsPlainly($0, shape) } == true }
+        if let channel = connection.channels.first(where: { ports?.roles[$0]?.allows(.target) == true }) {
+            guard ports?.entry(on: channel)?.onParts == true else { return ConnectionEnding(isAtPart: false, channel: channel) }
+            if let point, shapes.row(of: shape, at: point) == nil, isPlain() { return ConnectionEnding(isAtPart: false, channel: nil) }
+            return ConnectionEnding(isAtPart: true, channel: channel)
+        }
+        guard isPlain() else { return nil }
+        return ConnectionEnding(isAtPart: !isOwn && shapes.plainEndIsAtPart(of: shape, at: point), channel: nil)
+    }
+
     // MARK: A shape's ports
 
     /// The ports a shape has: its kind's, from the port table; for a shape that stands for others
@@ -71,7 +104,7 @@ final class PortState {
     /// kind's channels and roles, in its order, on the stand-in's own sides; with several, the
     /// channels every kind takes, in the first's order, with the roles all allow; with none (it
     /// stands for nothing: empty, pending, missing, private, unavailable), none, so no dots show
-    /// and no connection ends there. Kept for each stand-in until its revision in Topology changes
+    /// and no connection ends there. Standing only for shapes that join anything, it does too. Kept for each stand-in until its revision in Topology changes
     /// (re-pointed, what it stands for made private or deleted, an answer provided for it), so
     /// asking costs a dictionary hit; working them out reads the kinds it stands for, each once
     /// (`topology.standingKinds(of:)`), however many shapes it stands for.
@@ -85,6 +118,9 @@ final class PortState {
         standingPorts[record.id] = (revision, ports)
         return ports
     }
+
+    /// A kind's ports, as the port table has them (no stand-in's).
+    func kindPorts(_ kind: ShapeKind) -> KindPorts? { kinds[kind] }
 
     /// What a connection made by name (Connect) reads of a shape as an end, as a drag reads its ports:
     /// none for a shape that stands in for nothing, the kinds a stand-in stands for, and nil for a
@@ -127,22 +163,36 @@ final class PortState {
 
     /// A shape's dots, in the order of `PortSide.allCases`, with their centers in world units: just
     /// outside the middle of each side of its bounds, `PortStyle.offset` view points out; then, for `part` (a row shown,
-    /// with dots on its rows), one just outside each end of it, left then right.
+    /// with dots on its rows), one just outside each end of it, left then right. A shape with dots on its rows has its own plain
+    /// ones (`joinsAnything`) left and right where a line to it as a whole meets it (`ShapeGeometry.entries`: an API's server's
+    /// ends), and none there while a row's show, whose place they'd take. Every dot of a shape that is all its one row is its row's.
     func dots(of id: ShapeID, part: PartID? = nil) -> [PlacedDot] {
-        guard let record = editor.document[id], let ports = ports(of: record), let bounds = bounds(of: id) else { return [] }
-        let out = PortStyle.offset / editor.camera.zoom
+        guard let record = editor.document[id], let ports = ports(of: record), let bounds = bounds(of: id),
+              let geometry = editor.shapeContext.geometry(of: id) else { return [] }
+        let out = PortStyle.offset / editor.camera.zoom, hasRows = !ports.partDots.isEmpty
+        let own = hasRows ? wholeRow(of: record) : nil
         var placed: [PlacedDot] = PortSide.allCases.compactMap { side in
-            guard ports.dots[side] != nil else { return nil }
-            let edge = middle(of: side, of: bounds)
-            return PlacedDot(dot: PortDot(shape: id, side: side), center: Self.out(from: edge, on: side, by: out), edge: edge)
+            guard let channels = ports.dots[side] else { return nil }
+            var edge = middle(of: side, of: bounds)
+            if hasRows, channels.isEmpty, side == .left || side == .right {
+                guard part == nil else { return nil }
+                if let entry = geometry.entries.first(where: { $0.normal.x == (side == .left ? -1 : 1) }) { edge = entry.point }
+            }
+            return PlacedDot(dot: PortDot(shape: id, side: side, part: own), center: Self.out(from: edge, on: side, by: out), edge: edge)
         }
-        if let part, !ports.partDots.isEmpty, let frame = editor.shapeContext.geometry(of: id)?.parts.frame(part), frame.isShown {
+        if let part = part ?? own, hasRows, let frame = geometry.parts.frame(part), frame.isShown {
             for side in [PortSide.left, .right] {
                 let edge = middle(of: side, of: frame.rect)
                 placed.append(PlacedDot(dot: PortDot(shape: id, side: side, part: part), center: Self.out(from: edge, on: side, by: out), edge: edge))
             }
         }
         return placed
+    }
+
+    /// The row a shape is all of (an endpoint taken out of its API); nil for any other.
+    private func wholeRow(of record: AnyShapeRecord) -> PartID? {
+        guard editor.registry.isAllItsOneRow(record.kind) else { return nil }
+        return editor.shapeContext.geometry(of: record.id)?.parts.shownFrames.first?.id
     }
 
     /// The point `out` from `edge`, away from the shape on `side`.
@@ -156,14 +206,15 @@ final class PortState {
     }
 
     /// The row of `id` whose dots a view point is in reach of (`partPorts`): the shown row whose band across holds it, the
-    /// band as wide as the shape and a dot's reach on each side; nil for a shape with no dots on its rows, or none there.
-    /// Found by halving the rows shown (`PartFrames.shownFrames` are in reading order, top to bottom), so a long table costs a few looks.
+    /// band as wide as the shape and a dot's reach on each side; nil for a shape with no dots on its rows, or none there. A shape
+    /// that is all its one row is that row wherever the point is. Found by halving the rows shown (`PartFrames.shownFrames` are in reading order, top to bottom), so a long table costs a few looks.
     func part(of id: ShapeID, atViewPoint point: CGPoint) -> PartID? {
         guard let record = editor.document[id], ports(of: record)?.partDots.isEmpty == false,
               let geometry = editor.shapeContext.geometry(of: id) else { return nil }
         let camera = editor.camera, world = camera.toWorld(point)
         let reach = (PortStyle.offset + PortStyle.hitRadius) / camera.zoom
         guard world.x >= geometry.bounds.minX - reach, world.x <= geometry.bounds.maxX + reach else { return nil }
+        if let row = wholeRow(of: record) { return geometry.bounds.insetBy(dx: -reach, dy: -reach).contains(world) ? row : nil }
         let frames = geometry.parts.shownFrames
         var low = 0, high = frames.count
         while low < high {
@@ -294,7 +345,7 @@ final class PortState {
     /// from where the dot was pressed (world units).
     func connect(from dot: PortDot, at origin: CGPoint) -> (any Session)? {
         guard let connector, let record = editor.document[dot.shape], let ports = ports(of: record),
-              let channels = dot.part == nil ? ports.dots[dot.side] : ports.partDots, !channels.isEmpty else { return nil }
+              let channels = dot.part == nil ? ports.dots[dot.side] : ports.partDots, !channels.isEmpty || ports.joinsAnything else { return nil }
         let connection = Connection(shape: dot.shape, side: dot.side, part: dot.part, channels: channels, origin: origin)
         guard let session = connector.begin(connection, editor) else { return nil }
         self.connection = connection
@@ -311,11 +362,11 @@ final class PortState {
         return connection
     }
 
-    /// The color of a dot: its first channel's.
+    /// The color of a dot: its first channel's, and gray for a plain one, which is on none.
     func color(of dot: PortDot) -> NSColor {
         guard let record = editor.document[dot.shape], let ports = ports(of: record),
-              let channel = (dot.part == nil ? ports.dots[dot.side] : ports.partDots)?.first else { return PortStyle.fallback }
-        return colors[channel] ?? PortStyle.fallback
+              let channel = (dot.part == nil ? ports.dots[dot.side] : ports.partDots)?.first else { return PortStyle.plain }
+        return colors[channel] ?? PortStyle.plain
     }
 }
 

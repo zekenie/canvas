@@ -60,6 +60,22 @@ extension BothHeads: ShapeProperty {
     }
 }
 
+/// Cards join anything too (`joinsAnything`).
+@MainActor func joiningCards() -> Contributor { Contributor(id: "joining-cards") { $0.joinsAnything(Card.self) } }
+
+/// A titled channel tiles start and cards take.
+enum Tug {}
+extension Tug: Channel {
+    static let id: ChannelID = "tug"
+    static var title: String? { "tug" }
+}
+
+let tugs = Contributor(id: "tugs") { registrar in
+    registrar.channel(Tug.self)
+    registrar.ports(Tile.self, on: Tug.self, role: .source)
+    registrar.ports(Card.self, on: Tug.self, role: .target)
+}
+
 /// What the connector was asked for.
 @MainActor final class Requests {
     var made: [ConnectionRequest] = []

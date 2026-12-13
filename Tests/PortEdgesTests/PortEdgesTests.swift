@@ -40,6 +40,26 @@ import TestKit
         expectEqual(links(in: editor), ["C -> A"])
         expectEqual(edgeRows(plain).first?["channel"], nil, "no channel to say")
     },
+    test("where one of the two joins anything and they share no channel, it's plain without asking; a channel they share is picked as ever") {
+        let editor = try edgesEditor(more: [joiningCards()])
+        _ = try drawn(board, on: editor)
+        let result = try drawn("""
+            edge "C" -> "A"
+            edge "A" -> "C"
+            """, on: editor)
+        expectEqual(links(in: editor), ["C -> A", "A -> C on wire"])
+        expectEqual(edgeRows(result).map { $0["channel"] }, [nil, "wire"])
+    },
+    test("written the way round a titled channel of theirs doesn't go, it's no_channel, saying which way it goes; channel: none draws it as written") {
+        let editor = try edgesEditor(more: [joiningCards(), tugs])
+        _ = try drawn(board, on: editor)
+        let error = try refused(#"edge "C" -> "A""#, on: editor)
+        expectEqual(error["reason"], "no_channel")
+        expectEqual(error["hint"], #"tug goes from "A" to "C": write the edge that way, or channel: none draws a plain arrow between them anyway"#)
+        _ = try drawn(#"edge "A" -> "C" channel: tug"#, on: editor)
+        _ = try drawn(#"edge "C" -> "B" channel: none"#, on: editor)
+        expectEqual(links(in: editor), ["A -> C on tug", "C -> B"])
+    },
     test("between kinds with no ports at all, an edge is plain without asking") {
         let editor = try edgesEditor(cards: false)
         _ = try drawn(board, on: editor)

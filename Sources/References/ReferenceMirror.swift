@@ -140,23 +140,26 @@ extension ReferenceDefinition {
     /// The parts of what a mirror shows and where it draws them, in the mirror's own board's world units, each part's rect and
     /// the original's entries mapped through the mirror's transform and as wide as the mat, so a line at one ends at the card's
     /// side and not inside it: what a binding to (the mirror, a part) reads. Nothing for a pill, a mirror showing nothing and one showing a shape without parts.
-    static func shownParts(of shape: ShapeRecord<Reference>, in context: ShapeContext) -> (parts: PartFrames, entries: [ShapeEntry]) {
+    static func shownParts(of shape: ShapeRecord<Reference>, in context: ShapeContext) -> (parts: PartFrames, entries: [ShapeEntry], line: CGRect?) {
         guard shape.props.look == .mirror, let state = context.service(ReferenceState.self),
               let original = state.mirrorOriginal(of: shape.props, id: shape.id), let kind = state.editor.shape(inFile: original)?.kind,
               context.registry.isParted(kind), let transform = ReferenceDefinition().shownTransform(of: shape, in: context),
               let geometry = context.shape(original) != nil ? context.geometry(of: original) : state.editor.geometry(inFile: original),
-              !geometry.parts.isEmpty else { return (PartFrames(), []) }
+              !geometry.parts.isEmpty else { return (PartFrames(), [], nil) }
         let card = context.frame(of: shape)
+        func across(_ rect: CGRect) -> CGRect {
+            let row = rect.applying(transform)
+            return CGRect(x: card.minX, y: row.minY, width: card.width, height: row.height)
+        }
         let parts = PartFrames(geometry.parts.frames.map {
-            let row = $0.rect.applying(transform)
-            return PartFrame(id: $0.id, rect: CGRect(x: card.minX, y: row.minY, width: card.width, height: row.height), isShown: $0.isShown, isConnectable: $0.isConnectable)
+            PartFrame(id: $0.id, rect: across($0.rect), isShown: $0.isShown, isConnectable: $0.isConnectable)
         })
         let entries = geometry.entries.map { entry in
             var point = entry.point.applying(transform)
             if entry.normal.x != 0 { point.x = entry.normal.x < 0 ? card.minX : card.maxX }
             return ShapeEntry(point: point, normal: entry.normal)
         }
-        return (parts, entries)
+        return (parts, entries, geometry.line.map(across))
     }
 }
 

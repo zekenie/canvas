@@ -10,14 +10,16 @@ import Topology
 // ("shop", "archive") and `· will be made public` when the pick would do that (`FarVerdict`), and "Itself" last. Headless, as
 // `RelationPicker` is: the host feeds it the text and shows its list in a `CaretListWindow`.
 //
-// The kinds it lists are the ones the port table can join the source to, directly or through the pill that stands for a shape of
-// another board (a pill has the ports of what it stands for); a pick the source's kind does not admit (`ConnectPicks`), a shape the
-// source holds or is held by (`mayConnect`) and one that cannot be reached (`FarVerdict.cannot`) are left out. Asked once a commit,
-// not once a shape a keystroke.
+// The kinds it lists are the ones a drag from the source could end on: those the port table can join it to on a channel, and, where
+// either joins anything (`joinsAnything`), plainly, directly or through the pill that stands for a shape of another board (a pill has
+// the ports of what it stands for); the ones a connection to could mean more than a plain arrow come first, between equals. A pick
+// the source's kind does not admit (`ConnectPicks`), a shape the source holds or is held by (`mayConnect`) and one that cannot be
+// reached (`FarVerdict.cannot`) are left out. Asked once a commit, not once a shape a keystroke.
 //
-// Opened on a row (one being edited, ⌘L), it lists the rows of the shapes it lists too, as Mentions' catalog has them
-// (`listingParts`): a row by its path, its shape's name before its own (`orders cust`, `orders.cust`), those on the board shown
-// that the source's kind admits; a pick is then that row, or a shape, which the kind makes a row of (a table's primary key).
+// It lists rows too, as Mentions' catalog has them (`listingParts`): those that stand alone, by their names (an API's endpoints);
+// and, opened on a row (one being edited, ⌘L), every row that takes what a connection from that row starts on, by its path, its
+// shape's name before its own (`orders cust`, `orders.cust`: a key's far column). A pick is then that row, or a shape, which the
+// source's kind may make a row of (a table's primary key).
 
 @MainActor
 public final class ConnectPicker {
@@ -35,12 +37,10 @@ public final class ConnectPicker {
     public let sourcePart: PartID?
     /// The shape or row the picker was opened on.
     public var sourceEnd: ConnectEnd { ConnectEnd(source, part: sourcePart) }
-    /// The kinds of shape it lists.
-    public let kinds: Set<ShapeKind>
-    /// The kinds it lists the rows of alone, from a shape: those it joins only at a row that stands alone (an API's endpoints).
-    public let rowKinds: Set<ShapeKind>
+    /// What a connection from the source could end on.
+    public let reach: Reach
     /// Whether the connector can join the source to itself: Itself is listed.
-    public let canLoop: Bool
+    public var canLoop: Bool { reach.loops }
     /// What's typed.
     public private(set) var query = ""
     /// What it lists for the query, row for row as the list shows them.
@@ -54,38 +54,68 @@ public final class ConnectPicker {
     private var context: ShapeContext?
     private var admitted: [ShapeID: FarVerdict?] = [:]
     private var admittedParts: [PartAddress: Bool] = [:]
+    /// The rows of each shape asked about that the list may offer.
+    private var offered: [ShapeID: Set<PartID>] = [:]
     /// What a pill reaching a shape on another board takes, asked once for the commit, whatever the source's kind admits of the shape
     /// as a whole (a table with no primary key is no pick, though its columns are).
     private var reached: [ShapeID: FarVerdict] = [:]
 
-    /// What the connector can join `source` to: the kinds of shape, the kinds it joins only at their rows (an API's endpoints,
-    /// which take `calls` on their rows alone), and whether itself. Nil where there is nothing to pick for it: nothing makes
-    /// connections, or it ends nowhere (a pill that stands for nothing), or it joins no kind of shape and not itself. A row
-    /// starts on its rows' channels (an endpoint's `calls`, `writes`, `reads`), a shape on its sides' dots; a kind with no dots
-    /// where it starts (a table's sides, whose keys are on its rows) joins the other kinds with none, as it did before it had any.
-    static func reach(of source: ShapeID, part: PartID? = nil, in editor: CanvasEditor) -> (kinds: Set<ShapeKind>, rowKinds: Set<ShapeKind>, loops: Bool)? {
+    /// What a connection from a shape, or a row of one, could end on, as a drag from its dots could.
+    public struct Reach: Equatable, Sendable {
+        /// The kinds it joins as wholes: those that take what it starts on there, and those it may be joined to plainly.
+        public var kinds: Set<ShapeKind> = []
+        /// The kinds it joins at their rows: every row, for those whose rows take what it starts on (`takingRows`), and the rows that
+        /// stand alone (`PartName.standsAlone`: an API's endpoints).
+        public var rowKinds: Set<ShapeKind> = []
+        /// Of `rowKinds`, those whose rows take what it starts on (an endpoint's `calls`; from a column, a table's keys).
+        public var takingRows: Set<ShapeKind> = []
+        /// The kinds a connection to could be more than a plain one, whichever way round: listed first, between equals.
+        public var meant: Set<ShapeKind> = []
+        /// Whether it can be joined to itself.
+        public var loops = false
+    }
+
+    /// What the connector can join `source`, or its row `part`, to. Nil where there is nothing to pick for it: nothing makes
+    /// connections, or it ends nowhere (a pill that stands for nothing), or it joins no kind of shape and not itself. A row starts on
+    /// its rows' channels (an endpoint's `calls`, `writes`, `reads`), a shape on its sides' dots; and two kinds, neither of which has
+    /// dots where a connection would start, or one of which joins anything, are joined plainly where they share no channel. A row
+    /// joins its own shape as a whole only where the kind says what that is (`ConnectPicks`: a column to its table's own key).
+    static func reach(of source: ShapeID, part: PartID? = nil, in editor: CanvasEditor) -> Reach? {
         guard editor.registry.drawsConnections, let record = editor.document[source], let ports = editor.service(PortState.self),
-              editor.registry.canConnect(source, in: editor.shapeContext), let standing = ports.standingKinds(of: record) else { return nil }
+              editor.registry.canConnect(source, in: editor.shapeContext), ports.standingKinds(of: record) != nil else { return nil }
         let registry = editor.registry
         let connector = registry.connectorKind
         let standIns = registry.standIns.kinds
-        let starts = part != nil ? registry.partDotChannels(of: record.kind, standingFor: standing) : registry.dotChannels(of: record.kind, standingFor: standing)
-        func joins(_ kind: ShapeKind) -> (whole: Bool, rows: Bool) {
-            let whole = starts.contains { registry.takes(kind, $0, as: .target) && !registry.takesOnParts(kind, $0, as: .target) }
-            let rows = starts.contains { registry.takesOnParts(kind, $0, as: .target) }
-            // Plain: neither has dots where a connection would start.
-            let plain = starts.isEmpty && registry.dotChannels(of: kind).isEmpty
-            return (whole || plain, rows)
+        // A pill's, by what it stands for: one for a row (an endpoint) starts what the row does, at its own sides.
+        let own = ports.ports(of: record), isRow = part != nil && !standIns.contains(record.kind)
+        let starts = isRow ? own?.partDots ?? [] : own?.entries.filter { $0.role != .target && !$0.sides.isEmpty }.map(\.channel) ?? []
+        func joins(_ kind: ShapeKind, _ far: KindPorts?) -> (whole: Bool, rows: Bool) {
+            var whole = false, rows = false
+            for entry in starts.compactMap({ far?.entry(on: $0) }) where entry.role.allows(.target) {
+                if entry.onParts { rows = true } else { whole = true }
+            }
+            return (whole, rows)
         }
-        var kinds: Set<ShapeKind> = [], rowKinds: Set<ShapeKind> = []
+        func plainly(_ kind: ShapeKind, _ far: KindPorts?) -> Bool {
+            own?.joinsAnything == true || far?.joinsAnything == true || starts.isEmpty && registry.dotChannels(of: kind).isEmpty
+        }
+        var reach = Reach()
         for kind in registry.kinds where kind != connector && !standIns.contains(kind) {
-            let joined = joins(kind)
-            if joined.whole { kinds.insert(kind) } else if joined.rows { rowKinds.insert(kind) }
+            let far = ports.kindPorts(kind), joined = joins(kind, far), isPlain = plainly(kind, far)
+            if joined.whole || isPlain { reach.kinds.insert(kind) }
+            if joined.rows { reach.takingRows.insert(kind) }
+            if joined.rows || isPlain && registry.isParted(kind) { reach.rowKinds.insert(kind) }
+            if let far, own?.shares(with: far) == true { reach.meant.insert(kind) }
         }
+        let far = ports.kindPorts(record.kind), joined = joins(record.kind, far)
+        let hasPicks = !registry.contributions(to: ConnectPicks.self, for: record.kind).isEmpty
+        // From a row, a kind joined at its rows is listed whole too where the source's kind makes a row of such a pick (a table: its
+        // primary key).
+        if part != nil, hasPicks { reach.kinds.formUnion(reach.takingRows) }
         // The connector can join it to itself where it can join its kind to its kind, and the kind admits it.
-        let own = joins(record.kind)
-        let loops = (own.whole || (part != nil && own.rows)) && editor.connectPicksAdmit(from: ConnectEnd(source, part: part), to: ConnectEnd(source))
-        return kinds.isEmpty && rowKinds.isEmpty && !loops ? nil : (kinds, rowKinds, loops)
+        reach.loops = (part == nil ? joined.whole || plainly(record.kind, far) : joined.rows && hasPicks)
+            && editor.connectPicksAdmit(from: ConnectEnd(source, part: part), to: ConnectEnd(source))
+        return reach.kinds.isEmpty && reach.rowKinds.isEmpty && !reach.loops ? nil : reach
     }
 
     /// A picker for `source`, a shape of the board shown; nil where there is nothing to pick for it (`reach`).
@@ -96,18 +126,17 @@ public final class ConnectPicker {
     /// A picker for `source`, a shape of the board shown or a row of one; nil where there is nothing to pick for it (`reach`), or
     /// the row isn't one of the shape's.
     public init?(editor: CanvasEditor, source: ConnectEnd) {
-        if let part = source.part {
-            guard let record = editor.document[source.shape], editor.registry.parts(of: record)?.contains(where: { $0.id == part }) == true,
+        let source = editor.asJoined(source)
+        // A row of its own, that is an end; a pill's is the one it stands for.
+        if let part = source.part, let record = editor.document[source.shape], !editor.registry.standIns.kinds.contains(record.kind) {
+            guard editor.registry.parts(of: record)?.contains(where: { $0.id == part }) == true,
                   editor.registry.isConnectable(part: part, of: record) else { return nil }
         }
         guard let reach = Self.reach(of: source.shape, part: source.part, in: editor) else { return nil }
         self.editor = editor
         self.source = source.shape
         sourcePart = source.part
-        // From a row, a kind joined at its rows is listed whole too, which its kind's picks make a row of (a table: its primary key).
-        kinds = source.part == nil ? reach.kinds : reach.kinds.union(reach.rowKinds)
-        rowKinds = source.part == nil ? reach.rowKinds : []
-        canLoop = reach.loops
+        self.reach = reach
         setQuery("")
     }
 
@@ -136,18 +165,13 @@ public final class ConnectPicker {
             list.setRows(Self.listRows(rows, choices: []))
             return
         }
-        let source = source
-        let found = sourcePart == nil
-            ? (rowKinds.isEmpty
-                ? mentions.candidates(matching: text, in: AnyMentionable.self, for: source, kinds: kinds, listingUnnamed: true) { [self] id in admits(id) }
-                // A shape lists the rows that stand alone of the kinds it joins only there (a note: an API's endpoints, for `calls`).
-                : mentions.candidates(matching: text, in: AnyMentionable.self, for: source, kinds: kinds.union(rowKinds), listingUnnamed: true,
-                                      admitting: { [self] id in admits(id) || reachesRows(of: id) },
-                                      listingParts: { [self] address in standsAlone(address) && admits(part: address) }, ownRows: .row))
-            : mentions.candidates(matching: text, in: AnyMentionable.self, for: source, kinds: kinds, listingUnnamed: true,
-                                  admitting: { [self] id in admits(id) || reachesRows(of: id) }, listingParts: { [self] address in admits(part: address) }, ownRows: .row)
+        var rowRule: (@MainActor (PartAddress) -> Bool)?
+        if !reach.rowKinds.isEmpty { rowRule = { [self] address in admits(part: address) } }
+        let found = mentions.candidates(matching: text, in: AnyMentionable.self, for: source, kinds: reach.kinds.union(reach.rowKinds),
+                                        listingUnnamed: true, admitting: { [self] id in admits(id) || reachesRows(of: id) },
+                                        listingParts: rowRule, ownRows: .row, favoring: { [self] id in isMeant(id) })
         // A shape listed for its rows alone (a table with no primary key, whose columns can be picked and which can't as a whole) is no row.
-        let choices = mentions.choicesNamingBoardShown(found.all.filter { $0.part != nil || (admits($0.id) && !joinsOnlyRows($0.id)) })
+        let choices = mentions.choicesNamingBoardShown(found.all.filter { $0.part != nil || admits($0.id) })
         let typed = text.contains { !$0.isWhitespace }
         var rows: [Row] = choices.map { choice in
             if choice.candidate.part == nil, case .fulfils(let needs)? = admitted[choice.candidate.id] { return .shape(choice, needs: needs) }
@@ -175,35 +199,36 @@ public final class ConnectPicker {
         admitted = [:]
         admittedParts = [:]
         reached = [:]
-        alone = [:]
+        offered = [:]
     }
 
-    /// The rows of each shape asked about that stand alone (`PartName.standsAlone`), for the commit the list is judged at.
-    private var alone: [ShapeID: Set<PartID>] = [:]
+    private func kind(of id: ShapeID) -> ShapeKind? { (editor.document[id] ?? editor.shape(inFile: id))?.kind }
 
-    /// Whether a row stands alone (an endpoint), so a shape's list offers it of a kind joined only at its rows.
-    private func standsAlone(_ address: PartAddress) -> Bool {
-        guard let part = address.part else { return false }
-        if let known = alone[address.shape] { return known.contains(part) }
-        let parts = editor.shape(inFile: address.shape).flatMap { editor.registry.parts(of: $0) } ?? []
-        let found = Set(parts.filter(\.standsAlone).map(\.id))
-        alone[address.shape] = found
-        return found.contains(part)
+    /// Whether a connection to a shape could be more than a plain one (`Reach.meant`).
+    private func isMeant(_ id: ShapeID) -> Bool { kind(of: id).map(reach.meant.contains) == true }
+
+    /// The rows of a shape the list may offer, of those that are ends (`PartName.isConnectable`): all of them, where they take what a
+    /// connection from the source starts on, opened on a row; else those that stand alone, and none of the source's own.
+    private func offeredRows(of id: ShapeID) -> Set<PartID> {
+        if let known = offered[id] { return known }
+        var rows: Set<PartID> = []
+        if let record = editor.document[id] ?? editor.shape(inFile: id), reach.rowKinds.contains(record.kind) {
+            let takesAny = sourcePart != nil && reach.takingRows.contains(record.kind)
+            if takesAny || id != source {
+                rows = Set((editor.registry.parts(of: record) ?? []).lazy.filter { $0.isConnectable && (takesAny || $0.standsAlone) }.map(\.id))
+            }
+        }
+        offered[id] = rows
+        return rows
     }
 
-    /// Whether a shape is listed for its rows alone: from a shape, one of a kind it joins only at its rows (an API).
-    private func joinsOnlyRows(_ id: ShapeID) -> Bool {
-        guard !rowKinds.isEmpty, let record = editor.shape(inFile: id) else { return false }
-        return rowKinds.contains(record.kind)
-    }
-
-    /// Whether the list offers a shape: not the source, a pick its kind admits, not one the source holds or is held by, and one that
-    /// can be reached from the board shown.
+    /// Whether the list offers a shape as a whole: not the source, of a kind joined whole, a pick its kind admits, not one the source
+    /// holds or is held by, and one that can be reached from the board shown.
     private func admits(_ id: ShapeID) -> Bool {
         if id == source { return false }
         if let known = admitted[id] { return known != .cannot }
         var verdict: FarVerdict = .cannot
-        if editor.connectPicksAdmit(from: sourceEnd, to: ConnectEnd(id)) {
+        if kind(of: id).map(reach.kinds.contains) == true, editor.connectPicksAdmit(from: sourceEnd, to: ConnectEnd(id)) {
             if editor.document[id] != nil {
                 verdict = context?.mayConnect(source, id) == false ? .cannot : .here
             } else if let verdicts {
@@ -218,16 +243,18 @@ public final class ConnectPicker {
     /// (the source's own rows too: a column keyed to another of its table's), or one on another board a pill can reach (a row there is
     /// reached through a pill for its shape, or its own: `editor.connect`).
     private func reachesRows(of id: ShapeID) -> Bool {
+        guard kind(of: id).map(reach.rowKinds.contains) == true else { return false }
         if editor.document[id] != nil { return context?.mayConnect(source, id) != false }
         return farReaches(id)
     }
 
-    /// Whether the list offers a row: one of a shape on the board shown, or on another board a pill can reach; not the source's own,
-    /// that the source's kind admits, of a shape it may be joined to.
+    /// Whether the list offers a row: one it may (`offeredRows(of:)`), not the source's own, of a shape on the board shown it may be
+    /// joined to, or on another board a pill can reach, that the source's kind admits.
     private func admits(part address: PartAddress) -> Bool {
         if let known = admittedParts[address] { return known }
         let here = editor.document[address.shape] != nil
-        let admitted = (here ? context?.mayConnect(source, address.shape) != false : farReaches(address.shape)) && address != sourceEnd.address
+        let admitted = address != sourceEnd.address && address.part.map(offeredRows(of: address.shape).contains) == true
+            && (here ? context?.mayConnect(source, address.shape) != false : farReaches(address.shape))
             && editor.connectPicksAdmit(from: sourceEnd, to: ConnectEnd(address))
         admittedParts[address] = admitted
         return admitted

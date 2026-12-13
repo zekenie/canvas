@@ -61,6 +61,8 @@ enum TableStyle {
     static let deleteKeyStep = "Delete Key"
     /// ⌘L on a table, a table picked: the key column made and its key drawn.
     static let addKeyColumnStep = "Add Key Column"
+    /// A key in the list a plain arrow between two tables opens.
+    static let keyTitle = "key"
     /// A column's on delete or on update changed in its card.
     static let changeKeyActionStep = "Change Key Action"
     /// What a key does when the row it names is deleted or changes its key, as its card offers them: SQL's, the default first.

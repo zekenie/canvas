@@ -292,12 +292,12 @@ extension ArrowDefinition: CustomTranslation {
     ///   sliding with the pointer, while that point is on its shape; off it, the end lets go, and
     ///   it binds again if the point comes back.
     /// Deliberate, pre-existing deviation: the ends probe at the full delta (tldraw: delta × 0.5),
-    /// as the POC's transcript pins. And one of this app's: an end bound to a part (a row) stays bound to it, where it is,
-    /// however the arrow moves alone, since its side point is on the shape's edge and any move outward would free it.
+    /// as the POC's transcript pins. And one of this app's: an end bound to a part (a row), or at a shape's own line, stays bound to
+    /// it, where it is, however the arrow moves alone, since its side point is on the shape's edge and any move outward would free it.
     func beginTranslation(of shape: ShapeRecord<Arrow>, movingWith moving: Set<ShapeID>,
                           in transaction: inout Transaction) -> ShapeTranslation<Arrow> {
         // Ends bound to a part stay as they are; the rest go by tldraw's rules.
-        let ends = [ArrowEnd.start, .end].filter { shape.props[$0].binding?.part == nil }
+        var ends = [ArrowEnd.start, .end].filter { shape.props[$0].binding?.part == nil }
         var arrow = shape.props
         let movesWithItsShapes = [ArrowEnd.start, .end].contains { end in arrow[end].binding.map { moving.contains($0.shapeID) } ?? false }
         if movesWithItsShapes {
@@ -308,7 +308,10 @@ extension ArrowDefinition: CustomTranslation {
                 }
             }
         }
+        // Alone, an end at a shape's line stays too. Asked only here: it lays the shape out, which an arrow moved with its shapes (a
+        // drag of a whole board) has no need of.
         let connectables = Connectables(shapes: transaction.shapes)
+        ends.removeAll { connectables.isAtLine(shape.props[$0].binding) }
         let geometry = ArrowGeometry(arrow: arrow, strokeWidth: ArrowStyle.strokeWidth,
                                      spread: transaction.shapes.geometry(of: shape.id)?.arrowDetail?.spread ?? ArrowSpread()) { connectables[$0] }
         var bindings: [ArrowEnd: ArrowBinding] = [:]

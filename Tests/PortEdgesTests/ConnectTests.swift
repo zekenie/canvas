@@ -42,6 +42,18 @@ import TestKit
         editor.undo()
         expectEqual(connections(in: editor).count, 0)
     },
+    test("⌘L joins plainly what shares no channel where one of the two joins anything, also the way round their channel doesn't go, which a script has to write") {
+        for more in [[joiningCards()], [joiningCards(), tugs]] {
+            let editor = try edgesEditor(more: more)
+            let a = add(Tile(CGRect(x: 0, y: 0, width: 100, height: 60), label: "A"), to: editor)
+            let card = add(Card(CGRect(x: 300, y: 0, width: 100, height: 60), text: "C"), to: editor)
+            editor.selectedShapeIDs = [card, a]
+            editor.perform(.connect)
+            let link = try require(connections(in: editor).first)
+            expectEqual(endsList(editor.registry.connectionEnds(of: link)), [card, a], "as asked, never turned unasked")
+            expectEqual(link[ChannelProperty.self], nil)
+        }
+    },
     test("the connection-made hook runs once, after the commit and inside the Connect step; a refusal runs none") {
         var heard: [(ShapeID, Bool, String?)] = []
         let hook = Contributor(id: "heard") { registrar in

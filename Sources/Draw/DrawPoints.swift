@@ -854,13 +854,15 @@ extension Registry {
     /// in, either end in it. `standingFor` is what an end stands for when it is a stand-in
     /// (`EdgeRequest.fromStandsFor`, `toStandsFor`): the ends are then connected as what they stand for
     /// is. `beside` names the connections already joining the pair, for a maker that draws a second
-    /// apart from the first; nil: the maker reads them. `parts` are the parts of the ends it joins (rows), none for whole shapes.
+    /// apart from the first; nil: the maker reads them. `parts` are the parts of the ends it joins (rows), none for whole shapes, and
+    /// `attributes` the maker's own, as the statement would write them (`channel: none`).
     @MainActor public func drawConnection(from: ShapeID, to: ShapeID, in shapes: ShapeContext,
                                           standingFor: (from: [ShapeKind], to: [ShapeKind]) = ([], []),
-                                          beside: [ShapeID]? = nil, parts: (from: PartID?, to: PartID?) = (nil, nil)) -> AnyShapeRecord? {
+                                          beside: [ShapeID]? = nil, parts: (from: PartID?, to: PartID?) = (nil, nil),
+                                          attributes: [String: String] = [:]) -> AnyShapeRecord? {
         guard let edging = drawEdging, let kind = edging.kind(self) else { return nil }
-        let request = EdgeRequest(from: from, to: to, fromPart: parts.from, toPart: parts.to, fromStandsFor: standingFor.from,
-                                  toStandsFor: standingFor.to, beside: beside)
+        let request = EdgeRequest(from: from, to: to, fromPart: parts.from, toPart: parts.to, attributes: attributes,
+                                  fromStandsFor: standingFor.from, toStandsFor: standingFor.to, beside: beside)
         guard let made = try? edging.make(request, nil, shapes), made.kind == kind else { return nil }
         return made
     }

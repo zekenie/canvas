@@ -248,7 +248,7 @@ private let shop = #"""
         walk(w).press(.down)
         expectEqual(undoTitle(w.window), "Undo Rename Table", "a line left as it was shown writes nothing")
     },
-    test("⌘L in a row: the line written, the picker on the row; it lists tables and their columns, never an enum or a note; a pick draws the key in place of the one it had") {
+    test("⌘L in a row: the line written, the picker on the row; it lists tables and their columns, what a key goes to, before the notes and enums that match as well; a pick draws the key in place of the one it had") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
         let editor = w.editor
@@ -265,8 +265,8 @@ private let shop = #"""
         expectEqual(editor.editingShapeID, try require(table(editor, "orders")).id, "the table is still edited")
         w.type("cust", with: walk)
         let listed = (picker.picker?.list.rows ?? []).compactMap(\.item).map(\.title)
-        expect(listed.contains("customers"), "\(listed)")
-        expect(!listed.contains("customer_status") && !listed.contains("customer notes"), "no enum, no note: \(listed)")
+        expectEqual(listed.first, "customers", "the table first: \(listed)")
+        expect(listed.contains("customer_status") && listed.contains("customer notes"), "then what a plain arrow joins: \(listed)")
         // A column by its table's name and its own, a dot between them.
         w.type(".em", with: walk)
         let rows = (picker.picker?.list.rows ?? []).compactMap(\.item)
@@ -460,7 +460,8 @@ private let shop = #"""
         let picker = try require(editor.connectPicker)
         expect(picker.isOpen)
         let listed = (picker.picker?.list.rows ?? []).compactMap(\.item).map(\.title)
-        expect(!listed.contains("customer_status"), "tables only: \(listed)")
+        expectEqual(Array(listed.prefix(2)).sorted(), ["customers", "orders"], "the tables first: \(listed)")
+        expect(listed.contains("customer_status"), "then the enum, which a plain arrow joins: \(listed)")
         w.type("customers", with: walk)
         walk.press(.return)
         expectEqual(table(editor, "addresses")?.props.columns.map(ColumnGrammar.print), ["id uuid pk", "customer_id uuid", "street text", "city text"])

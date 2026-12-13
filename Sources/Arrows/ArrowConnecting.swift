@@ -29,6 +29,9 @@ public struct ArrowBindingQuery {
     /// The shapes it's judged among: the editor's, or a transaction's (what its other end is bound
     /// to, what holds what).
     public let shapes: ShapeContext
+    /// Where on the shape the end is (world units), as a rule for rows is asked (`ArrowPartRules`); nil where none was aimed at
+    /// (an end put on a shape by keys) and for a binding rule, which is of the shape.
+    public var point: CGPoint? = nil
 }
 
 extension ArrowBindingQuery {
@@ -56,8 +59,8 @@ extension Registry {
 }
 
 /// Rules for which ends bind a part of the shape they're bound to (a row: `PartedShape`), from any plugin: an end re-aimed
-/// or drawn onto a shape some rule says this of binds the row under it (the nearest by height), and is drawn at that row's
-/// side; with none, it binds the shape as a whole, as an end always has. A list.
+/// or drawn onto a shape some rule says this of, at the point it's let go, binds the row under it (the nearest by height), and is
+/// drawn at that row's side; with none, it binds the shape as a whole, as an end always has. A list.
 public enum ArrowPartRules {}
 
 extension ArrowPartRules: ExtensionPoint {
@@ -74,9 +77,11 @@ extension PluginRegistrar {
 }
 
 extension Registry {
-    /// Whether some plugin's rule (`ArrowPartRules`) says `end` of `arrow` binds a part of `shape`, among `shapes`.
-    public func arrowBindsPart(_ arrow: AnyShapeRecord, _ end: ArrowEnd, of shape: AnyShapeRecord, in shapes: ShapeContext) -> Bool {
-        let query = ArrowBindingQuery(arrow: arrow, end: end, shape: shape, registry: self, shapes: shapes)
+    /// Whether some plugin's rule (`ArrowPartRules`) says `end` of `arrow`, at `point` of `shape` (nil: aimed at no point of it),
+    /// binds a part of it, among `shapes`.
+    public func arrowBindsPart(_ arrow: AnyShapeRecord, _ end: ArrowEnd, of shape: AnyShapeRecord, at point: CGPoint? = nil,
+                               in shapes: ShapeContext) -> Bool {
+        let query = ArrowBindingQuery(arrow: arrow, end: end, shape: shape, registry: self, shapes: shapes, point: point)
         return contributions(to: ArrowPartRules.self).contains { $0.value(query) }
     }
 }
@@ -93,10 +98,12 @@ extension ShapeContext {
 @MainActor
 struct ArrowConnecting {
     let canBind: @MainActor (AnyShapeRecord) -> Bool
-    /// Whether its end binds a row of a shape it may bind to (the connection's channel is on that shape's parts).
-    var bindsPart: @MainActor (AnyShapeRecord) -> Bool = { _ in false }
-    /// The channel the arrow will be released on if its end is on this shape: what its look is asked with while it is drawn.
-    var channelAt: @MainActor (AnyShapeRecord) -> ChannelID? = { _ in nil }
+    /// Whether its end, at a point of a shape it may bind to, binds the row there (the connection's channel is on that shape's
+    /// parts, or the row stands alone).
+    var bindsPart: @MainActor (AnyShapeRecord, CGPoint) -> Bool = { _, _ in false }
+    /// The channel the arrow will be released on if its end is on this shape (a row of it, or the whole): what its look is asked
+    /// with while it is drawn.
+    var channelAt: @MainActor (AnyShapeRecord, PartID?) -> ChannelID? = { _, _ in nil }
     let complete: @MainActor (inout AnyShapeRecord, ShapeID) -> Void
     /// Called with the arrow after the transaction that completed it and before the press ends, so what it
     /// changes is the press's step (`ArrowPortsPlugin` has Types read what the arrow is and give it a type).
@@ -126,8 +133,8 @@ extension CanvasEditor {
     /// (`isBoardReadOnly`: its transaction would drop the arrow).
     func beginArrow(from shape: ShapeID, part: PartID? = nil, side: PortSide, at origin: CGPoint,
                     canBind: @escaping @MainActor (AnyShapeRecord) -> Bool,
-                    bindsPart: @escaping @MainActor (AnyShapeRecord) -> Bool = { _ in false },
-                    channelAt: @escaping @MainActor (AnyShapeRecord) -> ChannelID? = { _ in nil },
+                    bindsPart: @escaping @MainActor (AnyShapeRecord, CGPoint) -> Bool = { _, _ in false },
+                    channelAt: @escaping @MainActor (AnyShapeRecord, PartID?) -> ChannelID? = { _, _ in nil },
                     complete: @escaping @MainActor (inout AnyShapeRecord, ShapeID) -> Void,
                     finished: (@MainActor (ShapeID) -> Void)? = nil) -> (any Session)? {
         guard !isBoardReadOnly, canBindArrow(to: shape), let targeting = service(ArrowTargeting.self) else { return nil }

@@ -124,9 +124,10 @@ extension ArrowHandleDragSession {
             let reshape: ((inout Arrow) -> Void)? = connecting.map { connecting in {
                 [self] in
                 loopBack(&$0, connecting)
-                // The channel it will be released on at the shape its end is on, so its look (a key's marks) is the one it will have.
-                let shape = $0.end.binding.flatMap { targeting.editor.document[$0.shapeID] }
-                targeting.setProvisionalChannel(shape.flatMap(connecting.channelAt), for: arrowID)
+                // The channel it will be released on at the shape (or the row) its end is on, so its look (a key's marks) is the
+                // one it will have.
+                let channel = $0.end.binding.flatMap { bound in targeting.editor.document[bound.shapeID].flatMap { connecting.channelAt($0, bound.part) } }
+                targeting.setProvisionalChannel(channel, for: arrowID)
             } }
             targeting.bindTerminal(of: arrowID, end, to: point, isPrecise: isPrecise || modifiers.contains(.option), modifiers: modifiers,
                                    accepting: connecting?.canBind, bindsPart: connecting?.bindsPart, then: reshape)

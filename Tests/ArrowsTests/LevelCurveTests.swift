@@ -261,6 +261,47 @@ private let scale: CGFloat = 2
         expect(cubic.distance(to: off) > 6, "the arc is elsewhere there")
         expect(!isInked(rep, off, zoom: 0.3), "not the arc")
     },
+    test("an end at a shape with a line of its own, as a whole, is at that line, and the arrow level: beside it to the line's end, stacked straight to its top or bottom; aimed at a spot, or a loop on it, drawn as ever") {
+        // A docket (a line 30 tall, rows under it) at (100, 400), a box wherever a case puts it.
+        let frame = CGRect(x: 100, y: 400, width: 200, height: 90), line = Docket.line(in: frame)
+        let b = try LevelBoard(more: [DocketsPlugin()])
+        let docket = b.h.add(Docket(frame, rows: ["one", "two", "three"].map { RosterRow(name: $0) })), box = b.h.add(Box(CGRect(x: 500, y: 300, width: 100, height: 100)))
+        let out = b.h.add(Arrow(start: b.whole(docket), end: b.whole(box))), back = b.h.add(Arrow(start: b.whole(box), end: b.whole(docket)))
+        expectEqual(try curve(b.geometry(out)).start, CGPoint(x: line.maxX, y: line.midY), "its line's right end, never beside a row")
+        expectEqual(try curve(b.geometry(out)).end, CGPoint(x: 500, y: 350), "the middle of the side it meets")
+        expectEqual(try curve(b.geometry(back)).end, CGPoint(x: line.maxX, y: line.midY))
+        expectEqual(try b.geometry(out).startHandle, line.center, "its handle on the line")
+        // Over it and under it.
+        b.h.editor.transact { $0.update(box, as: Box.self) { $0.props.frame.origin = CGPoint(x: 150, y: 200) } }
+        expectEqual(try curve(b.geometry(out)).start, CGPoint(x: 200, y: 400))
+        expectEqual(try curve(b.geometry(out)).end, CGPoint(x: 200, y: 300), "straight up between the two")
+        b.h.editor.transact { $0.update(box, as: Box.self) { $0.props.frame.origin = CGPoint(x: 150, y: 700) } }
+        expectEqual(try curve(b.geometry(back)).end, CGPoint(x: 200, y: 490))
+        // Aimed at a spot of it, and a loop: tldraw's.
+        let aimed = b.h.add(Arrow(start: .bound(ArrowBinding(shapeID: docket, normalizedAnchor: CGPoint(x: 0.3, y: 0.7), isPrecise: true, isExact: false)), end: b.whole(box)))
+        expect(!(try b.geometry(aimed)).isLevel)
+        let onIt = b.h.add(Box(CGRect(x: 120, y: 440, width: 40, height: 30))), inside = b.h.add(Arrow(start: b.whole(docket), end: b.whole(onIt)))
+        expect(!(try b.geometry(inside)).isLevel, "a shape lying on it")
+        let loop = b.h.add(Arrow(start: b.whole(docket), end: .bound(ArrowBinding(shapeID: docket, normalizedAnchor: CGPoint(x: 1, y: 0.4), isPrecise: true, isExact: false)), bend: 40))
+        expect(!(try b.geometry(loop)).isLevel)
+    },
+    test("a shape met at a row's sides alone (a table) is met on any side by a line from a shape as a whole, and there alone by one from a row") {
+        let table = CGRect(x: 100, y: 100, width: 200, height: 100), first = CGRect(x: 100, y: 110, width: 200, height: 20)
+        let api = CGRect(x: 80, y: 400, width: 300, height: 90), line = Docket.line(in: api), row = PartID()
+        let a = ShapeID(), b = ShapeID()
+        let shapes = [a: ConnectableShape(id: a, outline: table.polygon, bounds: table, entries: ShapeEntry.sides(of: first)),
+                      b: ConnectableShape(id: b, outline: api.polygon, bounds: api, parts: PartFrames([PartFrame(id: row, rect: Docket.row(0, in: api))]),
+                                          entries: ShapeEntry.around(api, line: line), line: line)]
+        @MainActor func drawn(_ start: ArrowBinding, _ end: ArrowBinding) throws -> Cubic {
+            try curve(ArrowGeometry(arrow: Arrow(start: .bound(start), end: .bound(end)), strokeWidth: 3.5) { shapes[$0] })
+        }
+        func whole(_ id: ShapeID) -> ArrowBinding { ArrowBinding(shapeID: id, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false) }
+        let stacked = try drawn(whole(a), whole(b))
+        expectEqual([stacked.start, stacked.end], [CGPoint(x: 200, y: 200), CGPoint(x: 230, y: 400)], "its bottom, to the other's top")
+        let fromRow = try drawn(ArrowBinding(shapeID: b, normalizedAnchor: CGPoint(x: 1, y: 0.5), isPrecise: true, isExact: true, part: row), whole(a))
+        expectEqual(fromRow.start, CGPoint(x: api.minX, y: 440), "the row leaves left, toward the table's middle")
+        expectEqual(fromRow.end, CGPoint(x: table.minX, y: 120), "and comes in at its first row, by the same side")
+    },
     test("an arrow with no end at a row is drawn as it always was: straight or arced, nothing kept") {
         let b = try LevelBoard(looks: true)
         let whole = b.h.add(Arrow(start: b.whole(b.left), end: b.whole(b.right)))

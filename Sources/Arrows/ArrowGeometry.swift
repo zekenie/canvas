@@ -125,6 +125,9 @@ public struct ArrowGeometry: Sendable {
         // An end bound to a part its shape lists is at that part's side facing the other end, unclipped (a departure from
         // tldraw's: rows are met at their side). An end with no part is left exactly as above.
         let startPart = Self.part(of: arrow.start, in: startShape), endPart = Self.part(of: arrow.end, in: endShape)
+        // So is one at a shape as a whole that has a line of its own over its rows (an API's server): drawn level to it, or it would
+        // come in beside one of the rows and read as that row's. Not one from such a shape to itself, a loop, nor to one lying on it.
+        let isAtLine = relationship == .safe && (Self.line(of: arrow.start, in: startShape) != nil || Self.line(of: arrow.end, in: endShape) != nil)
         if startPart != nil || endPart != nil {
             // What each end faces: the other's part's middle (never its side, so two part ends don't hang on each other), else
             // its handle. Two parts are sided together (`PartSide.sides`), by their shapes' boxes at rest: tables one above the
@@ -144,7 +147,7 @@ public struct ArrowGeometry: Sendable {
             }
         }
 
-        if startPart != nil || endPart != nil {
+        if startPart != nil || endPart != nil || isAtLine {
             // A level curve: each end leaves along the way out of its side, rows' sides worked out above.
             let (startPoint, endPoint) = (startHandle, endHandle)
             let partStart = startSide.map { (point: startPoint, normal: Optional($0.normal)) }
@@ -156,10 +159,12 @@ public struct ArrowGeometry: Sendable {
                 guard let other, let shape else { return nil }
                 return PartSide.entered(shape.restBounds, joinedTo: other.restBounds, leavingBy: side)?.normal
             }
+            // Two shapes as wholes meet on any of their sides; one joined to a row, where a row's line comes in (a table's first row).
+            let isWhole = startPart == nil && endPart == nil
             var s = partStart ?? Self.levelAnchor(of: arrow.start, in: startShape, handle: startPoint, toward: partEnd?.point ?? endPoint,
-                                                  preferring: together(with: endSide, endShape, startShape))
+                                                  preferring: together(with: endSide, endShape, startShape), onAnySide: isWhole)
             var e = partEnd ?? Self.levelAnchor(of: arrow.end, in: endShape, handle: endPoint, toward: s.point,
-                                                preferring: together(with: startSide, startShape, endShape))
+                                                preferring: together(with: startSide, startShape, endShape), onAnySide: isWhole)
             // A marked end leaves straight along its way out for as far as its mark reaches and its clearance (`levelStub`), so the
             // mark lies level whatever the curve does after (a fan's turn, a C's, rows far across): the curve starts at the stub's end.
             var stubs = (start: s.normal == nil ? 0 : ArrowStyle.levelStub(ofMark: markReach.start),
@@ -398,6 +403,13 @@ public struct ArrowGeometry: Sendable {
         return shape.parts.frame(part)?.rect
     }
 
+    /// The line of its own the shape an end is bound to as a whole has (`ConnectableShape.line`), where the end is unless it's aimed
+    /// at a spot of the shape.
+    private static func line(of terminal: ArrowTerminal, in shape: BoundShape?) -> CGRect? {
+        guard let binding = terminal.binding, binding.part == nil, !binding.isPrecise, !binding.isExact else { return nil }
+        return shape?.line
+    }
+
     /// The side of its part an end is at (nil for an end bound to no part its shape lists): where a curve leaves it and a
     /// mark is drawn.
     public func partSide(at end: ArrowEnd) -> PartSide? { end == .start ? startSide : endSide }
@@ -515,18 +527,28 @@ public struct ArrowGeometry: Sendable {
     /// `preferring`: the way out an entry takes when the other end's row is sided with it (`ArrowGeometry.init`), if it has one.
     /// A shape met on all four sides (a reference's pill) is met at its left or right where the other end is `levelSideRoom` beyond
     /// that side, however far above or below: of several in a column beside a shape, an arrow would else run down over the others to
-    /// the top of one. An end aimed at the middle of one of those sides comes in by it.
-    private static func levelAnchor(of terminal: ArrowTerminal, in shape: BoundShape?, handle: CGPoint,
-                                    toward other: CGPoint, preferring: CGPoint? = nil) -> (point: CGPoint, normal: CGPoint?) {
+    /// the top of one. An end aimed at the middle of one of those sides comes in by it. A shape with a line of its own
+    /// (`BoundShape.line`) is met so too, but stacked with the row's shape it is met at its line's end, as a table is at its first row.
+    /// `onAnySide`: a shape met at a row's sides alone (a table) is met at the middle of its top and bottom as well: the other end is
+    /// at a shape as a whole, so a line between two stacked ones runs straight, with no row to come in beside.
+    private static func levelAnchor(of terminal: ArrowTerminal, in shape: BoundShape?, handle: CGPoint, toward other: CGPoint,
+                                    preferring: CGPoint? = nil, onAnySide: Bool = false) -> (point: CGPoint, normal: CGPoint?) {
         guard let shape, let binding = terminal.binding else { return (handle, nil) }
         let isAimed = binding.isPrecise || binding.isExact
-        if shape.entries.contains(where: { $0.normal.x == 0 }) {
+        var entries = shape.entries
+        if onAnySide, !entries.isEmpty, !entries.contains(where: { $0.normal.x == 0 }) {
+            entries += ShapeEntry.around(shape.bounds).filter { $0.normal.x == 0 }
+        }
+        let isMetAllAround = entries.contains { $0.normal.x == 0 }
+        if !isAimed, !isMetAllAround || shape.line != nil, let entry = preferring.flatMap({ way in entries.first { $0.normal == way } }) {
+            return (entry.point, entry.normal)
+        }
+        if isMetAllAround {
             func ahead(_ entry: ShapeEntry) -> CGFloat { entry.normal.dot(other - entry.point) }
-            let beside = shape.entries.filter { $0.normal.y == 0 && ahead($0) >= ArrowStyle.levelSideRoom }
-            let met = isAimed ? shape.entries.first { $0.point.distance(to: handle) < 0.5 } : (beside.isEmpty ? shape.entries : beside).max { ahead($0) < ahead($1) }
+            let beside = entries.filter { $0.normal.y == 0 && ahead($0) >= ArrowStyle.levelSideRoom }
+            let met = isAimed ? entries.first { $0.point.distance(to: handle) < 0.5 } : (beside.isEmpty ? entries : beside).max { ahead($0) < ahead($1) }
             if let met { return (met.point, met.normal) }
-        } else if !isAimed, let entry = preferring.flatMap({ way in shape.entries.first { $0.normal == way } })
-            ?? shape.entries.max(by: { $0.normal.dot(other - $0.point) < $1.normal.dot(other - $1.point) }) {
+        } else if !isAimed, let entry = entries.max(by: { $0.normal.dot(other - $0.point) < $1.normal.dot(other - $1.point) }) {
             return (entry.point, entry.normal)
         }
         let bounds = shape.bounds
@@ -560,6 +582,7 @@ public struct ArrowGeometry: Sendable {
             return point
         case .bound(let binding):
             guard let bounds = shape?.bounds else { return .zero }
+            if !forcePrecise, let line = line(of: terminal, in: shape) { return line.center }
             // Keep anchors off the exact edges so intersections stay well defined.
             let clamp = { (value: CGFloat) in min(max(value, 0.001), 0.999) }
             let anchor = binding.isPrecise || forcePrecise
@@ -819,6 +842,7 @@ private struct BoundShape {
     var outline: [CGPoint]
     var parts: PartFrames
     var entries: [ShapeEntry]
+    var line: CGRect?
     var container: CGRect?
     var isExact: Bool
     var didIntersect = false
@@ -830,6 +854,7 @@ private struct BoundShape {
         outline = shape.outline
         parts = shape.parts
         entries = shape.entries
+        line = shape.line
         container = shape.container
         self.isExact = isExact
     }

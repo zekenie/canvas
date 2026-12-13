@@ -41,6 +41,10 @@ public enum MentionRanking {
     public static let nearnessBonus = 50
     public static let nearnessScale: Double = 1000
     public static let nearnessCandidates = 200
+    /// Added for a shape or row the list favors (`candidates`' `favoring`), so it comes before the others that match as well: with
+    /// nearness still under the gap between the closest two tiers (a subsequence's most and a substring), so never before one that
+    /// matches better.
+    public static let favoredBonus = 45
 
     /// The most shapes a query lists, and an empty one of a command's kinds (`candidates`' `kinds`).
     public static let maxMatches = 50

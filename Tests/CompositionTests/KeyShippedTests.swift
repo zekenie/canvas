@@ -188,7 +188,7 @@ private let shop = #"""
         expectEqual(keys(editor).count, 3)
         expect(editor.document.shapes.allSatisfy { $0.kind != Reference.kind }, "and no pill")
     },
-    test("⌘L's picker opens on a table, as it did before its rows had ports: the other tables, enums and databases, and a pick draws a plain arrow") {
+    test("⌘L's picker opens on a table: the other tables first, then any other shape; two tables connected at once are joined plainly, and a key is offered") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
         try w.turnKitOn()
@@ -196,12 +196,15 @@ private let shop = #"""
         let orders = try require(table(w.editor, "orders"))
         expect(w.editor.connectPicker?.canOpen(on: orders.id) == true, "a table with ports only on its rows can still be picked from")
         let picker = try require(ConnectPicker(editor: w.editor, source: orders.id))
-        expect(picker.kinds.contains(DatabaseTable.kind) && picker.kinds.contains(DatabaseEnum.kind), "\(picker.kinds)")
-        expect(!picker.kinds.contains(StickyNote.kind), "a note has side ports, a table none")
+        // Everything it can be joined to: a table by a key (its meaning, so listed first), any other shape by a plain arrow.
+        expect(picker.reach.kinds.isSuperset(of: [DatabaseTable.kind, DatabaseEnum.kind, StickyNote.kind]), "\(picker.reach.kinds)")
+        expect(picker.reach.meant.contains(DatabaseTable.kind) && !picker.reach.meant.contains(StickyNote.kind), "\(picker.reach.meant)")
         let target = try require(table(w.editor, "customers"))
         let before = arrows(w.editor).count
-        w.editor.connect(ConnectEnd(orders.id), to: ConnectEnd(target.id))
+        let made = try require(w.editor.connect(ConnectEnd(orders.id), to: ConnectEnd(target.id)))
         expectEqual(arrows(w.editor).count, before + 1)
+        expect(w.editor.document[made]?[ChannelProperty.self] == nil, "plain")
+        expectEqual(w.editor.menuToPopUp?.menu.items.map(\.title), ["key", "", "Plain arrow"])
     },
     test("T5, panel 1: in customers, ⌘⌫ then ⌫ on id: the column and its key go in one step, Undo Delete Column and 1 Arrow; orders.customer_id is plain") {
         let w = try EmptyBoardWindow()
@@ -285,15 +288,24 @@ private let shop = #"""
     private var location = CGPoint.zero
 
     init(_ script: String) throws {
-        let scheduler = ManualScheduler()
-        self.scheduler = scheduler
-        editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: scheduler, model: ScriptedLanguageModel())
-        (window, canvas) = windowed(editor)
-        editor.turn(EngineeringKit.self, on: true)
-        editor.viewportDidResize(to: CGSize(width: 800, height: 600))
+        (editor, window, canvas, scheduler) = Self.opened([])
         _ = try drawnInProcess(script, on: editor)
         editor.selectedShapeIDs = []
         editor.undoHistory.seal()
+    }
+
+    init(shapes: [AnyShapeRecord]) {
+        (editor, window, canvas, scheduler) = Self.opened(shapes)
+        editor.undoHistory.seal()
+    }
+
+    private static func opened(_ shapes: [AnyShapeRecord]) -> (CanvasEditor, NSWindow, CanvasView, ManualScheduler) {
+        let scheduler = ManualScheduler()
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(shapes: shapes), scheduler: scheduler, model: ScriptedLanguageModel())
+        let (window, canvas) = windowed(editor)
+        editor.turn(EngineeringKit.self, on: true)
+        editor.viewportDidResize(to: CGSize(width: 800, height: 600))
+        return (editor, window, canvas, scheduler)
     }
 
     func wait(_ ms: Int) {
@@ -387,7 +399,7 @@ let t3Panel2 = #"""
         w.release()
         expectEqual(arrows(w.editor).count, 1, "let go on its own row: no key drawn")
     },
-    test("while it's drawn, payments and orders are outlined, the enum isn't; the dots show at the hovered row's ends only") {
+    test("while it's drawn, everything it can join is outlined, payments and orders (a key) and the enum (a plain arrow); the dots show at the hovered row's ends only") {
         let w = try KeyDragWindow(t3Panel2)
         let paymentID = try w.row("refunds", 1), reason = try w.row("refunds", 3)
         let size = CGSize(width: 800, height: 600)
@@ -411,7 +423,7 @@ let t3Panel2 = #"""
         }
         expect(changedPixels(plain, drawing, in: try top("payments")) > 0, "payments takes keys: outlined")
         expect(changedPixels(plain, drawing, in: try top("orders")) > 0, "orders too")
-        expectEqual(changedPixels(plain, drawing, in: try top("order_status")), 0, "the enum takes none")
+        expect(changedPixels(plain, drawing, in: try top("order_status")) > 0, "the enum, which a plain arrow joins")
         // The row it's drawn from keeps its band while the drag lasts; no other row of refunds has one.
         @MainActor func inside(_ row: CGRect) -> CGRect { CGRect(x: row.minX + 140, y: row.midY - 3, width: 60, height: 6) }
         expect(changedPixels(plain, drawing, in: inside(paymentID)) > 0, "payment_id banded")

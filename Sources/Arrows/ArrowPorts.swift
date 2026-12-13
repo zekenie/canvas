@@ -48,15 +48,13 @@ public struct ArrowPortsPlugin: ListedPlugin {
                                return arrow.bend == 0 && arrow.end.binding?.isPrecise == false && !arrow.startArrowhead
                            }) { connection, editor in
             editor.beginArrow(from: connection.shape, part: connection.part, side: connection.side, at: connection.origin,
-                              canBind: { editor.channel(of: connection, endingAt: $0) != nil },
-                              // Onto a shape whose rows take the channel it'll be drawn on: the row under the end.
-                              bindsPart: { shape in
-                                  editor.channel(of: connection, endingAt: shape).map { editor.registry.takesOnParts(shape.kind, $0, as: .target) } ?? false
-                              },
-                              channelAt: { editor.channel(of: connection, endingAt: $0) },
+                              canBind: { editor.ending(of: connection, at: $0, point: nil) != nil },
+                              // The row under the end, or the shape as a whole, by what the connection is there (Connections' to say).
+                              bindsPart: { editor.ending(of: connection, at: $0, point: $1)?.isAtPart ?? false },
+                              channelAt: { editor.channel(of: connection, endingAt: $0, part: $1) },
                               complete: { arrow, end in
                                   guard let shape = editor.document[end] else { return }
-                                  arrow[ChannelProperty.self] = editor.channel(of: connection, endingAt: shape)
+                                  arrow[ChannelProperty.self] = editor.channel(of: connection, endingAt: shape, part: ArrowConnections.parts(of: arrow).to)
                                   // A second arrow of a pair, aimed at the centers, is bent apart from the first (a loop is
                                   // precise at both ends, and kept as the drag made it).
                                   guard var typed = arrow.typed(as: Arrow.self), let topology = editor.topology,
@@ -78,9 +76,12 @@ public struct ArrowPortsPlugin: ListedPlugin {
                               })
         }
         // An end binds a row where the arrow's channel is on the rows of the shape it's at, in that end's role (a key's ends,
-        // column to column); a plain arrow, or one on a channel the shape takes whole, binds the shape.
+        // column to column); one on a channel the shape takes whole binds the shape, and a plain arrow the row under it only where
+        // the rows stand alone (an API's endpoints), as a port's drag does.
         registrar.arrowPartRule { query in
-            guard let channel = query.arrow[ChannelProperty.self], query.registry.declares(channel) else { return false }
+            guard let channel = query.arrow[ChannelProperty.self], query.registry.declares(channel) else {
+                return query.shapes.plainEndIsAtPart(of: query.shape, at: query.point)
+            }
             return query.registry.takesOnParts(query.shape.kind, channel, as: query.end == .start ? .source : .target)
         }
         registrar.arrowBindingRule { query in
@@ -105,7 +106,8 @@ enum ArrowConnections {
     /// whose shape isn't the one it's bound to, is bound anew (from a shape to itself, a loop on the side
     /// named, else the right, and one already made changed only for a side it isn't on); any other end keeps its binding; its
     /// heads are the request's (one at the end, and at the start too with `bothHeads`); and a
-    /// changed arrow keeps its curve, its channel and everything plugins keep about it. A new one's
+    /// changed arrow keeps its curve, its channel and everything plugins keep about it, one turned around by the request
+    /// running where it ran. A new one's
     /// channel is the request's, set before any rule is asked. Nil if an arrow can't bind to either
     /// shape in `shapes`, or a rule (`ArrowBindingRules`) won't let an end bind to its shape.
     static func arrow(for request: ConnectionRequest, existing: AnyShapeRecord?, in shapes: ShapeContext) -> AnyShapeRecord? {
@@ -142,6 +144,13 @@ enum ArrowConnections {
         } else {
             // A key from a row to itself joins nothing.
             if request.from == request.to, request.fromPart != nil, request.fromPart == request.toPart { return nil }
+            // Turned around (the request starts at the shape it ends on and ends on the one it starts at), it stays where it is drawn:
+            // its bend and its label's place are measured from its start.
+            if existing != nil, request.from != request.to, arrow.props.start.binding?.shapeID == request.to,
+               arrow.props.end.binding?.shapeID == request.from {
+                arrow.props.bend = 0 - arrow.props.bend
+                arrow.props.labelPosition = 1 - arrow.props.labelPosition
+            }
             for (end, shape, side, part) in [(ArrowEnd.start, request.from, request.fromSide, request.fromPart),
                                              (.end, request.to, request.toSide, request.toPart)]
             where side != nil || arrow.props[end].binding?.shapeID != shape || arrow.props[end].binding?.part != part {

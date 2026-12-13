@@ -84,6 +84,63 @@ public struct RostersPlugin: CanvasPlugin {
     }
 }
 
+/// A docket: rows that stand alone (`PartName.standsAlone`), 20 world units tall, under a line of the docket's own 30 tall
+/// (`ShapeGeometry.line`), which is the docket as a whole, as an API's endpoints are under its server. The fixture a connection's
+/// end at such a shape is held over.
+public struct Docket: BoxShapeProps {
+    public static let kind: ShapeKind = "docket"
+    public static let properties = Properties<Docket> {
+        Property("frame", \.frame).required()
+        Property("rows", \.rows)
+    }
+    public var frame: CGRect
+    public var rows: [RosterRow]
+
+    public init(_ frame: CGRect, rows: [RosterRow] = []) {
+        self.frame = frame
+        self.rows = rows
+    }
+
+    public init() { self.init(.zero) }
+}
+
+extension Docket {
+    /// How tall the line of its own is.
+    public static let head: CGFloat = 30
+    /// That line, and row `index`, of a docket at `frame`.
+    public static func line(in frame: CGRect) -> CGRect { CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: head) }
+    public static func row(_ index: Int, in frame: CGRect) -> CGRect {
+        CGRect(x: frame.minX, y: frame.minY + head + CGFloat(index) * Roster.rowHeight, width: frame.width, height: Roster.rowHeight)
+    }
+}
+
+struct DocketDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Docket>, in context: RenderContext) {
+        context.fillWithShadow(CGPath(rect: shape.frame, transform: nil), .systemGray)
+    }
+
+    func geometry(of shape: ShapeRecord<Docket>, in context: ShapeContext) -> ShapeGeometry {
+        let frame = shape.frame, line = Docket.line(in: frame)
+        let parts = shape.props.rows.enumerated().map { PartFrame(id: $1.id, rect: Docket.row($0, in: frame)) }
+        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts), entries: ShapeEntry.around(frame, line: line), line: line)
+    }
+}
+
+extension DocketDefinition: PartedShape {
+    func parts(of shape: ShapeRecord<Docket>) -> [PartName] {
+        shape.props.rows.map { PartName(id: $0.id, name: $0.name, kindWord: "Item", standsAlone: true) }
+    }
+}
+
+/// Dockets, in a plugin of their own so no other test's registry report changes. Install beside `FixturesPlugin`.
+public struct DocketsPlugin: CanvasPlugin {
+    public let id: PluginID
+    public init(id: PluginID = "dockets") { self.id = id }
+    public func register(into registrar: inout PluginRegistrar) {
+        registrar.shape(DocketDefinition()) { _ in }
+    }
+}
+
 /// A muster: a roster whose kind takes what's bound to it along (`TakesBoundShapes`), so a strap at one of its rows goes
 /// with the row. Its rows are `RosterRow`s, laid out as a roster's.
 public struct Muster: BoxShapeProps {

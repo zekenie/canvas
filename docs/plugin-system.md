@@ -2564,14 +2564,19 @@ extension Calls: Channel {
 }
 api.partPorts(Calls.self)                                // both ends of an endpoint's row; a header's part frame is no end
 api.partPorts(Writes.self, role: .source)
-table.ports(Writes.self, role: .target)                  // taken whole, no dots on its sides
+api.joinsAnything()                                      // the API as a whole, at its server's line, plainly
+table.ports(Writes.self, role: .target)                  // taken whole, starting none
+table.joinsAnything(sides: [.top, .bottom])
 ```
+
+Every kind of the kit [joins anything](#a-kind-that-joins-anything), so an API, a table, an enum, a database or an endpoint is
+joined to any shape by a plain arrow where the pair has nothing to mean.
 
 A drag from an endpoint's dot onto a table draws the arrow plain and the release offers writes and reads; the card's
 "relations" lines (`writes refunds`, `calls Stripe API.POST /v1/refunds`) are the endpoint's arrows read and written in
-their own steps (LineRows' `list(_:grammar:get:writing:)`), and ⌘L from an endpoint (`EndpointPicks`) reaches tables,
-and endpoints on any board (through a pill for the endpoint, drawing its method's chip); a call ends on an endpoint's row alone
-(`Calls.isOnEveryChannel` is false).
+their own steps (LineRows' `list(_:grammar:get:writing:)`), and ⌘L from an endpoint lists tables
+and endpoints first, on any board (through a pill for the endpoint, drawing its method's chip), then everything else; a call ends on an endpoint's row alone
+(`Calls.isOnEveryChannel` is false). A table drawn to an endpoint is offered writes and reads as well, and turned around by the pick.
 
 **Changing and retiring an API.** The method chip is a row's lead whose click pops the method menu (the current checked
 and highlighted); the card's method line, Change Method ▸ in the selection's menu and Space on the row are its keys, each
@@ -7522,7 +7527,8 @@ only one there, its role and its sides. A drag and a connection asked for by nam
 | Lookup | Is |
 |---|---|
 | `connectorKind`, `makesConnections` | The kind connections are (nil without a connector), and whether the connector makes them without a drag (it has `make` and `ends`). |
-| `hasPorts(kind)`, `portChannels(of: kind)` | Whether a kind has ports on any channel, and on which, in the table's order. |
+| `hasPorts(kind)`, `portChannels(of: kind)` | Whether a kind has ports on any channel or [joins anything](#a-kind-that-joins-anything), and on which channels, in the table's order. |
+| `joinsAnything(kind)` | Whether its shapes may be joined to any other by a plain connection ([below](#a-kind-that-joins-anything)). |
 | `dotChannels(of: kind, side:)` | The channels a drag from its dot on that side starts connections on, as `Connection.channels` has them; with no side, all its dots' channels, each once. A `.target` port has no dot. |
 | `takes(kind, channel, as: role, side:)`, `portSides(of: kind, on: channel, as: role)`, `portSides(of: kind)` | Whether its ports on a channel let it be a `.source` or a `.target` (on a side, if named), and on which sides; and, with no channel, on which sides it takes connections at all, each once. |
 | `connectionChannel(from: kind, fromSide:, to: target, toSide:)` | The channel a connection from a shape of `kind` to one of `target` is on when none is named, as a drag picks one (`editor.channel(of:endingAt:)`): the first of `kind`'s dot channels (on `fromSide`, if named) that `target` takes as a target (on `toSide`, if named); nil if they share none. An edge `canvas draw` draws with no channel written is on it ([`PortEdgesPlugin`](#edges-and-their-channels-portedgesplugin)). |
@@ -7540,7 +7546,8 @@ stand-in as [Ports at a stand-in](#ports-at-a-stand-in) has it, for a connection
 drawn on if it ended at a shape: the first of its channels the shape takes as a target (for a
 shape that stands for others, [what it stands for](#ports-at-a-stand-in)), and nil for the shape it
 starts from, a shape kept aside, one that takes none, and one that holds the start or that the
-start holds.
+start holds. Where the drag would end and on what, a plain connection among them, is
+`editor.ending(of: connection, at: record, point:)`, [below](#a-kind-that-joins-anything).
 
 That last is Connections' rule for every connection, `shapes.mayConnect(a, b)`: false where one
 holds the other, over the core's `nests` (a container's chain of containers, `containers(of:)`). An
@@ -7555,6 +7562,46 @@ own. Its dots stay up near its edge, not across its inside (`PortState.isNear`: 
 shape's bounds than a dot's reach, only where the shape is under the pointer), and where a press is
 on a container (its edge, its tab) a dot takes it only on its disc, while the nearest dot within
 reach still keeps its shape's dots showing as the pointer crosses the edge to it.
+
+### A kind that joins anything
+
+Channels say what a connection means, and most pairs of shapes mean nothing by one: a note about a table, an
+enum beside an API. `x.joinsAnything(sides:)` (`registrar.joinsAnything(K.self, sides:)` for another plugin's
+kind) lets a kind's shapes be joined to any other, whatever the other opted into: where the two share no
+channel, by a **plain** connection, on none. The engineering kit's five kinds say so:
+
+```swift
+table.partPorts(ForeignKey.self)                  // a key, from a column's row to a column's row
+table.ports(Writes.self, role: .target)           // what an endpoint does to it
+table.joinsAnything(sides: [.top, .bottom])       // and anything else, plainly, from a dot above it and one below
+```
+
+- **The pair decides, and a channel comes first.** Either end's opt-in is enough, either way round, so a note
+  reaches a table though nothing about notes changed; a pair that shares a channel is on it, as ever; a pair
+  of which neither joins anything (a note and a frame) shares one or isn't joined.
+- **Its dots** are gray, on each of `sides` that starts no channel, and the connection from one has no
+  channels (`Connection.channels` is empty): not even one any kind may start (`Channel.anyKindMayStart`). On a
+  shape whose rows have dots, the left and right ones are at the line it has of its own (`ShapeGeometry.line`,
+  an API's server), and give way to a row's while the pointer is on that row.
+- **Where it ends** goes by the point: `editor.ending(of: connection, at: record, point:)` is a
+  `ConnectionEnding`, at a row of the shape or the shape as a whole, and on which channel, nil for plain. A
+  plain connection ends at a row only where rows stand alone (`PartName.standsAlone`: an endpoint), and on the
+  shape as a whole anywhere else on it, its own line above all; a connection whose channel the rows take, let
+  go on that line, is plain and on the shape as a whole. The dots, the faint outlines of what a drag could end
+  on, the connector's drag and ⌘L go by it. With no point, whether it may end on the shape at all.
+- **A connection drawn backwards is offered its meaning.** A table drawn to an endpoint shares no channel that
+  way round, so the arrow is plain; the release then offers what the far end starts of its own and the near end
+  takes (writes and reads), and a pick turns the connection around (the [release list](#connecting-without-a-drag)).
+- **By name**, `canvas draw` draws such a pair plain too, with nothing to write, but where the two would share
+  a channel named otherwise (a row left out, the edge written backwards) it still says `no_channel`, and which
+  way round it goes: an agent is told what a person is shown.
+
+A shape with rows and a line of its own over them says where that is in its geometry, and an arrow to the shape
+as a whole is drawn level to it ([below](#the-connector-arrows)):
+
+```swift
+ShapeGeometry(outline: …, parts: …, entries: ShapeEntry.around(frame, line: server), line: server)
+```
 
 ### Ports on rows
 
@@ -7672,7 +7719,7 @@ one shape at a time, the host, as data-canvas's show on the hovered shape:
   out and its 12 of reach), so the pointer can leave a shape for one of its dots. None while a
   kind's own handle is under the pointer, which takes the hover from shapes as it does in
   Selection (a resize handle leaves them: a side is one along its whole length, and the pointer
-  crosses it on the way out to a dot), and none once the tool changes or the shape is deleted. A shape has dots when its kind has a side with ports that aren't `.target`, it isn't
+  crosses it on the way out to a dot), and none once the tool changes or the shape is deleted. A shape has dots when its kind has a side with ports that aren't `.target`, or joins anything, it isn't
   kept aside, and the connector can start from it (`canConnect`, asked of the editor's shapes: an
   arrow can bind to it, so it's closed and isn't an arrow).
 - **When.** In the select tool, while the pointer's over the canvas (`editor.pointerOverCanvas`)
@@ -7689,7 +7736,7 @@ one shape at a time, the host, as data-canvas's show on the hovered shape:
   A dot shows, and is pressed, only while no selectable shape painted above its own covers its
   center (an arrow leaving the shape there, a neighbor on top: `PortState.liveDots(of:)`), so what
   shows is what a press there presses, and a shape lying on a bigger one shows its dots over it.
-- **How they look.** A disc 8 points across in its channel's color at 60%, in a white ring (1.5
+- **How they look.** A disc 8 points across in its channel's color (gray for one that starts none) at 60%, in a white ring (1.5
   points); hovered or pressed, 10 points across at full color, in a halo of the color at 24% 24
   points across, its reach, as a handle's is (`PortStyle` gives the radii: 4, 5 and 12). The open hand shows over one, the closed hand while
   one's pressed.
@@ -7728,7 +7775,9 @@ ignored by the geometry, the pill met whole, and kept for Topology. Such an arro
 is a level curve, a cubic (Geometry's `Cubic`) leaving each end along the way out of its side, half the way
 ahead or a C behind, and entering a shape bound as a whole square to the side it meets, or at the entry its
 kind gives (`ShapeGeometry.entries`: a table's first row; a reference pill's four sides,
-`ShapeEntry.around`, its left or right wherever the line comes from far enough beside it); its bend moves its middle exactly by itself. An
+`ShapeEntry.around`, its left or right wherever the line comes from far enough beside it); its bend moves its middle exactly by itself. So
+is an arrow at a shape as a whole that has a line of its own over its rows (`ShapeGeometry.line`: an API's server), drawn level at that
+line, or at the shape's top or bottom, never beside a row it says nothing of. Any other
 arrow with no row end is drawn as it always was. How a connection looks, its ends' marks (`EndMark`: a
 crow's foot, bars, a bar and a circle) and its width, is asked of `ConnectionLooks` when the geometry is
 worked out and kept in it (`ArrowDetail`), so a frame draws what is kept; a marked end ignores its stored
@@ -7793,8 +7842,9 @@ registrar.arrowBindingRule { query in
   center, and its end follows the pointer, binding by tldraw's rules as a re-aimed end does
   (arriving fast, it aims at a shape's center; arriving slowly, or after a 320 ms pause, at the
   spot; ⌥ runs all the way to it, ⌘ or ⌃ binds nothing, ⇧ snaps the angle), but only to a shape
-  that takes one of the port's channels, looking through the rest to the shapes behind. Released
-  on one, the arrow keeps the channel it's drawn on; released anywhere else, or on Escape, it's
+  the connection may end on (`editor.ending(of:at:point:)`: one that takes one of the port's channels, or that a
+  [plain one](#a-kind-that-joins-anything) joins), looking through the rest to the shapes behind. Released
+  on one, the arrow keeps the channel it's drawn on, if any; released anywhere else, or on Escape, it's
   deleted, and nothing is drawn. Its binding hints are a re-aimed end's.
 - **A drawn arrow keeps to its channel** (the rule): re-aimed or moved, each end binds only to a
   shape that takes the channel at that end, the start as a source and the end as a target,
@@ -7808,7 +7858,7 @@ registrar.arrowBindingRule { query in
   scrolling](#tools-and-sessions)), where tldraw's handle drags don't, so a shape off screen can be
   linked to without zooming out (where dots don't show, under 25%). The app had
   tldraw's arrow tool (A) too, until ports became the way to connect; it's gone, and a person
-  draws arrows from ports alone, so kinds without ports (frames) are connected only
+  draws arrows from ports alone, so kinds without ports are connected only
   by `canvas draw`, on no channel.
 - **An arrow bound at both ends is an edge** ([Topology](#sources)): `connects` gives the
   connector's kind an edge source when it has `ends`, one edge from the shape it starts on to the
@@ -7894,7 +7944,8 @@ connector's `ends`: nil for anything else, or one not bound at both ends.
 center, imprecise, as a port's drag starts one, and a named side at its middle, precise but not
 exact, so the arrow stops at the outline with its head's gap, as an end dragged in slowly does. Where a named side faces away from the other shape, the arrow still leaves by the side facing
 it: an end is clipped where the line first crosses the outline, as tldraw's is. A changed arrow
-rebinds only the ends the request names a side for (or whose shape isn't the one it's bound to).
+rebinds only the ends the request names a side for (or whose shape isn't the one it's bound to); asked to run
+the other way between the shapes it joins, it is turned around and stays where it runs, its bend the other way.
 A new one's channel is set first, so the binding rules, asked of both ends
 (`registry.arrowMayBind`), see the channel it's drawn on; both ends on one shape at one anchor
 would draw nothing, so one moves off it by 0.05, as a dragged end moves off the other. Its `ends` are
@@ -7911,7 +7962,10 @@ as a script's is); with one, it opens the picker below (a list without `ConnectP
 to itself at once, the drag back onto it by keys: arrows, a loop on its right side). Both are
 `editor.connect(_:to:plan:fulfil:)`, the one writer, whose step is the plan's name ("Connect") and which runs
 the release every connection has inside it (`editor.connectionMade`, below). A reference pill is an end as what it stands for, as a drag reads its dots, and
-one that stands for nothing now is none. Where the maker refuses the pair (no channel joins them, a
+one that stands for nothing now is none; a pill for a row, and a shape that is all its one row (an endpoint
+taken out of its API), are that row. A pair that shares no channel is joined plainly where either
+[joins anything](#a-kind-that-joins-anything), as a drag joins it, also where a script would have to write
+`channel: none`. Where the maker refuses the pair (no channel joins them, a
 note and a frame; one holds the other, a frame and a note in it) or the board takes nothing, nothing
 is put down and the shapes shake. `ConnectMenuPlugin` adds the item
 that runs it to a right-click on two shapes (`MenuItem(command: .connect, when:)`), and "Connect To…" on one while the
@@ -7927,7 +7981,10 @@ the connection is selected while it's open, but for one made from a row being ed
 A row is the pill a pick would put on the line (`ConnectionChoice.pill`, an `AdornmentLabel`, shown as an image); an
 answer that says `drawnPlain` has the connection's channel taken off, in the release's step, only once the list opens. Connections answers first for titled channels (`Channel.title`, `tint`: the kit's writes, reads, calls):
 where two or more fit both ends, they're offered (the connection drawn plain until a pick), a pick `setChannel`, "Change Relation";
-one fits and it's the connection's at once. Types answers next with relationship types:
+one fits and it's the connection's at once. A plain connection is offered the titled channels its ends take the other way round
+(a table drawn to an endpoint: writes, reads), and a pick turns it around in the same step, one Undo giving back the plain arrow;
+nothing is ever turned unasked. The engineering kit answers too: two tables drawn together are offered a key, whose pick adds the
+column and puts the key in the plain arrow's place ("Add Key Column"). Types answers next with relationship types:
 
 ```swift
 public struct TypeReleasePlugin: ListedPlugin {
@@ -7946,8 +8003,11 @@ white words; the line stays ink. One pill leads a label: one that says more of t
 [ConnectPicker.swift](../Sources/Connections/ConnectPicker.swift)) is a line under the selected shape (a card
 about no shape's content, `showsZoomedOut`) holding a one-line field with a faint `→` and a caret list under it
 (`CaretListWindow`, as Jump To and References show theirs). It ranks Mentions' catalog, so the lines, their places
-(two shapes called alike say where each is) and the recent picks are the `@` picker's, over the kinds the port
-table can join the source to (`registry.connectionChannel`), on every board of the file, and **Itself** is last while anything is listed or nothing is typed (a word that finds nothing
+(two shapes called alike say where each is) and the recent picks are the `@` picker's, over the kinds a drag from the
+source could end on (`ConnectPicker.Reach`: those the port table joins it to, and, where either
+[joins anything](#a-kind-that-joins-anything), every other), with the rows that stand alone of those joined at their rows, on every
+board of the file. Those a connection to could mean something come first between equals (`candidates(…favoring:)`: from an
+endpoint the tables and endpoints, then the notes), never before one that matches what's typed better. **Itself** is last while anything is listed or nothing is typed (a word that finds nothing
 leaves the list empty, so a Return there makes no loop): the loop.
 Return and Tab pick, ↑ ↓ ⌃P ⌃N and the page keys move, Escape and ⌘. give the keyboard back to the canvas with the
 selection as it was. A pick on another board is reached through a reference pill on the board shown, reused
@@ -7971,9 +8031,9 @@ registrar.connectPicks(Table.self, admitting: { pick, editor in editor.document[
 ```
 
 `admitting` leaves picks out of the list; a plan that is nil refuses the pick (the source shakes, no step). With no
-contribution a pick is a plain `Connect`. No shipped kind contributes one yet; CompositionTests'
-`connectPickerShippedTests` hold the point with a fixture, and the engineering kit's table contributes one
-([the engineering kit](#the-engineering-kit): Add Key Column).
+contribution a pick is a plain `Connect`. The engineering kit's table is the one shipped kind that contributes one
+([the engineering kit](#the-engineering-kit): Add Key Column, for a pick of a table); CompositionTests'
+`connectPickerShippedTests` hold the point with a fixture.
 
 Opened on a row (`picker.open(on: ConnectEnd(table, part: row), returningKeyboardTo: field)`, what LineRows does on ⌘L
 in a row being edited), the picker hangs under the row and lists rows too: Mentions' catalog holds every named
@@ -14305,8 +14365,10 @@ connection runs only from a shape with a dot on its channel to one that takes it
 - **`channel: none`** is a plain connection, on no channel, from and to any side.
 - **Unwritten**, it's the first of the start's dot channels (on `from:`'s side, if named; else all
   its dots', in the table's order) that the end takes as a target (on `to:`'s side, if named):
-  `registry.connectionChannel(from:fromSide:to:toSide:)`, Connections'. With none, it's plain if neither kind has ports on anything (two frames), and
-  otherwise `no_channel`, whose hint says `channel: none` draws one anyway; a named side narrows
+  `registry.connectionChannel(from:fromSide:to:toSide:)`, Connections'. With none, it's plain if neither starts connections where it is (two enums),
+  or if either [joins anything](#a-kind-that-joins-anything) and the two would share none named otherwise, and
+  otherwise `no_channel`, whose hint says `channel: none` draws one anyway, and which way round a titled channel of
+  theirs goes where the edge was written against it; a named side narrows
   the channels, so one without a port leaves none.
 - **A connection on a channel never ends where it starts**: a shape joined to itself on one is
   `no_channel`.
@@ -17963,7 +18025,7 @@ frame-slash            /create-frame → every shape with a box
 subboard-slash         /create-subboard → every shape with a box
 reordering             command bringToFront in ReorderSection · shortcut ] → command bringToFront · command bringForward in ReorderSection · shortcut ⌥] → command bringForward · command sendBackward in ReorderSection · shortcut ⌥[ → command sendBackward · command sendToBack in ReorderSection · shortcut [ → command sendToBack · ShapeContextMenus in ReorderMenuGroup before StateMenuGroup → every shape painted in document order · /bring-to-front /send-to-back /bring-in-front-of /send-behind → every shape painted in document order
 line-rows              service LineRowsService · service RowFolds · service RowBundles · service RowCuts · layout input connection-bundle · selection units · outlines · layout input line-rows-shown · layout input line-rows-width · command foldRows in RowFoldsSection · shortcut ⌃⌘↑ → command foldRows · command unfoldRows in RowFoldsSection · shortcut ⌃⌘↓ → command unfoldRows · ShapeFaces · parts FoldLines → every shape written as lines · CanvasContextMenu in RowsMenuGroup after ShapeMenuGroup
-engineering            kit engineering · service KitNames · key hint ↩ in a Row Next Row; on an Empty Row, Finish · key hint Home or End in a Row First or Last Row · key hint ⌥↑ ⌥↓ in a Row Move the Row · key hint ⌘⌫ then ⌫ in a Row Delete the Row · key hint ⇧↩ in a Row New Shape Beside It · key hint ⌘L in a Row Connect the Row · key hint ⌘↓ in a Column Show the Column's Details · key hint ⌘↓ in an Endpoint Show the Endpoint's Details · key hint ⌥⇥ on a Table or API Select Its Rows · key hint Space on an Endpoint Change the Endpoint's Method · channel foreign-key · edge type foreign-key · channel calls · edge type calls · channel writes · edge type writes · channel reads · edge type reads · service KeyIndex · connection look · shape table v1 · label Table → table · tool table · command insert:table in KitShapes<EngineeringKit> · tint → table · property title → table · ShapeTitles → table · ContentsTitles → table · mentionable → table · ShapeResizing → table · parts resize handles → table · ContentsRows → table · ShapeDetails → table · accessibility → table · line rows (columns, rules) → table · row moves (columns) → table · items rows → table · ports foreign-key on rows → table · ports writes → table · ports reads → table · connect picks → table · RowDetails in Column first → table · shape enum-type · label Enum → enum-type · tool enum-type · command insert:enum-type in KitShapes<EngineeringKit> · tint → enum-type · property title → enum-type · ShapeTitles → enum-type · ContentsTitles → enum-type · title pill look → enum-type · mentionable → enum-type · ShapeResizing → enum-type · parts resize handles → enum-type · ContentsRows → enum-type · ShapeDetails → enum-type · accessibility → enum-type · line rows (values) → enum-type · row moves (values) → enum-type · items rows → enum-type · keeps in step → enum-type · shape api · label API → api · tool api · command insert:api in KitShapes<EngineeringKit> · tint → api · property title → api · ShapeTitles → api · ContentsTitles → api · mentionable → api · ShapeResizing → api · parts resize handles → api · ContentsRows → api · ShapeDetails → api · accessibility → api · line rows (endpoints) → api · row moves (endpoints) → api · items rows → api · ports calls on rows → api · ports writes on rows → api · ports reads on rows → api · connect picks → api · RowDetails in Endpoint first → api · shape endpoint · label Endpoint → endpoint · tint → endpoint · ShapeTitles → endpoint · ContentsTitles → endpoint · mentionable → endpoint · ShapeResizing → endpoint · parts resize handles → endpoint · ContentsRows → endpoint · ShapeDetails → endpoint · accessibility → endpoint · line rows (endpoints) → endpoint · row moves (endpoints) → endpoint · items rows → endpoint · ports calls on rows → endpoint · ports writes on rows → endpoint · ports reads on rows → endpoint · connect picks → endpoint · shape database · label Database → database · tool database · command insert:database in KitShapes<EngineeringKit> · tint → database · property title → database · ShapeTitles → database · ContentsTitles → database · title tab → database · mentionable → database · ShapeResizing → database · parts resize handles → database · ContentsRows → database · ShapeDetails → database · accessibility → database · command createDatabase · CanvasContextMenu in DatabaseMenuGroup after TransformMenuGroup · /database → the command bar's target · /table → the command bar's target · /api → the command bar's target · command newVersion · command groupByPrefix · CanvasContextMenu in APIMenuGroup after TransformMenuGroup, RowsMenuGroup after ShapeMenuGroup · /new-version → the command bar's target · /group-by-prefix → the command bar's target · draw value columns · draw value rules · draw value values · draw value server · draw value endpoints · paste reader SQL · paste reader OpenAPI
+engineering            kit engineering · service KitNames · key hint ↩ in a Row Next Row; on an Empty Row, Finish · key hint Home or End in a Row First or Last Row · key hint ⌥↑ ⌥↓ in a Row Move the Row · key hint ⌘⌫ then ⌫ in a Row Delete the Row · key hint ⇧↩ in a Row New Shape Beside It · key hint ⌘L in a Row Connect the Row · key hint ⌘↓ in a Column Show the Column's Details · key hint ⌘↓ in an Endpoint Show the Endpoint's Details · key hint ⌥⇥ on a Table or API Select Its Rows · key hint Space on an Endpoint Change the Endpoint's Method · channel foreign-key · edge type foreign-key · connection made · channel calls · edge type calls · channel writes · edge type writes · channel reads · edge type reads · service KeyIndex · connection look · shape table v1 · label Table → table · tool table · command insert:table in KitShapes<EngineeringKit> · tint → table · property title → table · ShapeTitles → table · ContentsTitles → table · mentionable → table · ShapeResizing → table · parts resize handles → table · ContentsRows → table · ShapeDetails → table · accessibility → table · line rows (columns, rules) → table · row moves (columns) → table · items rows → table · ports foreign-key on rows → table · ports writes → table · ports reads → table · ports joining anything → table · connect picks → table · RowDetails in Column first → table · shape enum-type · label Enum → enum-type · tool enum-type · command insert:enum-type in KitShapes<EngineeringKit> · tint → enum-type · property title → enum-type · ShapeTitles → enum-type · ContentsTitles → enum-type · title pill look → enum-type · mentionable → enum-type · ShapeResizing → enum-type · parts resize handles → enum-type · ContentsRows → enum-type · ShapeDetails → enum-type · accessibility → enum-type · line rows (values) → enum-type · row moves (values) → enum-type · items rows → enum-type · keeps in step → enum-type · ports joining anything → enum-type · shape api · label API → api · tool api · command insert:api in KitShapes<EngineeringKit> · tint → api · property title → api · ShapeTitles → api · ContentsTitles → api · mentionable → api · ShapeResizing → api · parts resize handles → api · ContentsRows → api · ShapeDetails → api · accessibility → api · line rows (endpoints) → api · row moves (endpoints) → api · items rows → api · ports calls on rows → api · ports writes on rows → api · ports reads on rows → api · ports joining anything → api · RowDetails in Endpoint first → api · shape endpoint · label Endpoint → endpoint · tint → endpoint · ShapeTitles → endpoint · ContentsTitles → endpoint · mentionable → endpoint · ShapeResizing → endpoint · parts resize handles → endpoint · ContentsRows → endpoint · ShapeDetails → endpoint · accessibility → endpoint · line rows (endpoints) → endpoint · row moves (endpoints) → endpoint · items rows → endpoint · ports calls on rows → endpoint · ports writes on rows → endpoint · ports reads on rows → endpoint · ports joining anything → endpoint · shape database · label Database → database · tool database · command insert:database in KitShapes<EngineeringKit> · tint → database · property title → database · ShapeTitles → database · ContentsTitles → database · title tab → database · mentionable → database · ShapeResizing → database · parts resize handles → database · ContentsRows → database · ShapeDetails → database · accessibility → database · ports joining anything → database · command createDatabase · CanvasContextMenu in DatabaseMenuGroup after TransformMenuGroup · /database → the command bar's target · /table → the command bar's target · /api → the command bar's target · command newVersion · command groupByPrefix · CanvasContextMenu in APIMenuGroup after TransformMenuGroup, RowsMenuGroup after ShapeMenuGroup · /new-version → the command bar's target · /group-by-prefix → the command bar's target · draw value columns · draw value rules · draw value values · draw value server · draw value endpoints · paste reader SQL · paste reader OpenAPI
 engineering-find       service EnumUsers · findable rows → table · findable row pills → table · findable rows → enum-type · findable rows → api
 engineering-agents     query word :route("…") members routes · query part names of table · query part names of enum-type · query part names of api · query part names of endpoint · ask fact tables · ask fact apis
 ```

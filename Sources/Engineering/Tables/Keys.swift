@@ -1,3 +1,4 @@
+import Adornments
 import AppKit
 import Canvas
 import Connections
@@ -5,6 +6,7 @@ import Draw
 import LineRows
 import Mentions
 import Palette
+import Selection
 import Titles
 import Topology
 
@@ -237,28 +239,28 @@ enum KeyArrows {
     }
 }
 
-/// What ⌘L's picker means on a table (`ConnectPicks`). Opened on a row being edited (a column), it lists the tables of the file a pill can
-/// reach, nearest first, and their columns, never an enum or any other shape: a column picked is the key's far row, a table its primary key's, and the pick
-/// draws the key in place of any the column had ("Connect"). Opened on the table, it lists the tables: one picked makes a key column
+/// What ⌘L's picker means on a table (`ConnectPicks`) by a pick of a table, or a column of one; a pick of any other shape is a plain
+/// connection. Opened on a row being edited (a column), a column picked is the key's far row, a table its primary key's, and the pick
+/// draws the key in place of any the column had ("Connect"). Opened on the table, a table picked makes a key column
 /// for it, named for it (`customer_id` for customers: the name, singular, and `_id`), typed as its primary key, after the table's own
-/// keys, with its key drawn, one step, "Add Key Column".
+/// keys, with its key drawn, one step, "Add Key Column"; one with no primary key to key to is joined plainly, as any other shape.
 @MainActor
 public enum KeyPicks {
-    /// A table of the file (one on another board reached through a pill for it, as `editor.connect` reaches one), and from a row, a
-    /// column of one or a table with a primary key; from a table, a table with one.
+    /// From a row, a column of a table of the file (one on another board reached through a pill for it, as `editor.connect` reaches
+    /// one), or a table with a primary key; from a table, any table, but none of its columns; and any other shape.
     static func admits(_ pick: ConnectPick, _ editor: CanvasEditor) -> Bool {
-        guard let far = editor.shape(inFile: pick.to.shape)?.typed(as: DatabaseTable.self) else { return false }
+        guard let far = editor.shape(inFile: pick.to.shape)?.typed(as: DatabaseTable.self) else { return true }
         if pick.from.part != nil {
             if pick.to.part != nil { return true }
             // A table as a whole is its primary key's row, which a row of its own (the primary key itself) can't key to.
             guard let key = ColumnLineGrammar.primaryKey(of: far.props) else { return false }
             return PartAddress(far.id, part: key.id) != pick.from.address
         }
-        return pick.to.part == nil && ColumnLineGrammar.primaryKey(of: far.props) != nil
+        return pick.to.part == nil
     }
 
     static func plan(_ pick: ConnectPick, _ editor: CanvasEditor) -> ConnectPlan? {
-        guard let far = editor.shape(inFile: pick.to.shape)?.typed(as: DatabaseTable.self) else { return nil }
+        guard let far = editor.shape(inFile: pick.to.shape)?.typed(as: DatabaseTable.self) else { return ConnectPlan(from: pick.from, to: pick.to) }
         let table = pick.from.shape, keys = editor.service(KeyIndex.self)
         if let column = pick.from.part {
             guard let row = pick.to.part ?? ColumnLineGrammar.primaryKey(of: far.props)?.id, PartAddress(far.id, part: row) != pick.from.address else { return nil }
@@ -272,7 +274,8 @@ public enum KeyPicks {
                 return (pick.from, target)
             }
         }
-        guard let primary = ColumnLineGrammar.primaryKey(of: far.props), let source = editor.document[table]?.typed(as: DatabaseTable.self) else { return nil }
+        guard let source = editor.document[table]?.typed(as: DatabaseTable.self) else { return nil }
+        guard let primary = ColumnLineGrammar.primaryKey(of: far.props) else { return ConnectPlan(from: pick.from, to: pick.to) }
         let name = keyColumnName(for: editor.registry.title(of: AnyShapeRecord(far)) ?? "", among: source.props.columns.map(\.name))
         let made = Column(name: name, type: TypeRef(keyType(of: primary.type.words), shape: primary.type.shape))
         let target = ConnectEnd(far.id, part: primary.id)
@@ -291,6 +294,38 @@ public enum KeyPicks {
             guard transaction.document[table]?.typed(as: DatabaseTable.self)?.props.columns == props.columns else { throw Transaction.Refused([table]) }
             return (ConnectEnd(table, part: made.id), target)
         }
+    }
+
+    /// What a plain arrow from a table, or a column of one, to a table could be, for the list its release opens (Connections'
+    /// `ConnectionMade`): a key, as ⌘L's pick of the far table makes one (from a table, with its column), put in the plain arrow's
+    /// place in the pick's own step, so one Undo returns to the plain arrow. Nothing for any other arrow, or where that pick makes no
+    /// key (a far table with no primary key).
+    static func offer(for connection: ShapeID, in editor: CanvasEditor) -> ConnectionAnswer {
+        guard keying(connection, in: editor) != nil else { return .nothing }
+        let pill = AdornmentLabel(TableStyle.keyTitle).tinted(AdornmentTint(ForeignKey.color, ink: .white, style: .solid))
+        return .offers([ConnectionChoice(title: TableStyle.keyTitle, pill: pill) { editor in
+            // Worked out again as it's picked, from the tables as they are: an arrow gone, on a channel or no longer between two tables
+            // since is no key's, and the pick changes nothing.
+            guard let (to, plan) = keying(connection, in: editor) else { return }
+            let isSubject = editor.selectedShapeIDs == [connection]
+            let key = editor.connect(plan.from, to: to, plan: ConnectPlan(step: plan.step, from: plan.from, to: to) { transaction in
+                transaction.delete([connection])
+                return (try plan.prepare?(&transaction).from ?? plan.from, to)
+            })
+            if let key, isSubject { editor.selection = key }
+        }])
+    }
+
+    /// The key a plain arrow could be: where it would end (the far table's primary key, through the pill the arrow ends on where
+    /// that's one), and the plan that draws it from the column or table it starts at.
+    private static func keying(_ connection: ShapeID, in editor: CanvasEditor) -> (to: ConnectEnd, plan: ConnectPlan)? {
+        guard let arrow = editor.document[connection], arrow[ChannelProperty.self] == nil, let ends = editor.registry.connectionEnds(of: arrow),
+              editor.document[ends.from]?.kind == DatabaseTable.kind else { return nil }
+        let far = editor.topology?.directTarget(of: ends.to) ?? ends.to, parts = editor.registry.connectionParts(of: arrow)
+        guard parts.to == nil, editor.shape(inFile: far)?.kind == DatabaseTable.kind else { return nil }
+        let pick = ConnectPick(from: ConnectEnd(ends.from, part: parts.from), to: ConnectEnd(far))
+        guard admits(pick, editor), let plan = plan(pick, editor), let row = plan.to.part else { return nil }
+        return (ConnectEnd(ends.to, part: row), plan)
     }
 
     /// `column` of `table` without the key's words its line kept (`→ customers.id`, typed before customers was made): once a key is

@@ -29,13 +29,18 @@ public struct ShapeGeometry: Sendable {
     /// its edge and the way out of it there. A connector drawn level (an arrow with an end at a row) enters the shape at the one
     /// facing its other end; empty, at the side it meets. Kept with the rest, so it follows the shape and its parts.
     public var entries: [ShapeEntry]
+    /// The line a shape made of rows has of its own over them, in world units, for a kind with one (an API's server): it is the
+    /// shape as a whole, as each row is its own. An end let go on it is at the shape, not a row, and a connector to the shape as a
+    /// whole is aimed at it and drawn level, so it never comes in beside a row it says nothing of. Nil for a shape with none.
+    public var line: CGRect?
     /// Drawn as part of another shape (an arrow bundled under its lead, which draws once for all of them): the canvas doesn't
     /// draw it, hit it or show it to VoiceOver, though it keeps its outline (an empty one would reach everywhere). False for
     /// every shape but those a plugin hides so.
     public var isHidden: Bool
 
     public init(outline: [CGPoint], bounds: CGRect? = nil, isClosed: Bool = true, label: CGRect? = nil, labelLead: CGRect? = nil,
-                detail: (any Sendable)? = nil, parts: PartFrames = PartFrames(), entries: [ShapeEntry] = [], isHidden: Bool = false) {
+                detail: (any Sendable)? = nil, parts: PartFrames = PartFrames(), entries: [ShapeEntry] = [], line: CGRect? = nil,
+                isHidden: Bool = false) {
         self.outline = outline
         self.bounds = bounds ?? CGRect(enclosing: outline)
         self.isClosed = isClosed
@@ -44,6 +49,7 @@ public struct ShapeGeometry: Sendable {
         self.detail = detail
         self.parts = parts
         self.entries = entries
+        self.line = line
         self.isHidden = isHidden
     }
 }
@@ -68,8 +74,9 @@ public struct ShapeEntry: Hashable, Sendable {
 
     /// A shape's four sides, each at its middle: for a small one that stands at the end of a line (a pill), met at its left or right
     /// wherever the line comes far enough from beside it, else above or below.
-    public static func around(_ rect: CGRect) -> [ShapeEntry] {
-        sides(of: rect) + [ShapeEntry(point: CGPoint(x: rect.midX, y: rect.minY), normal: CGPoint(x: 0, y: -1)),
+    /// `line`: a line of the shape's own (`ShapeGeometry.line`), whose ends its left and right are met at.
+    public static func around(_ rect: CGRect, line: CGRect? = nil) -> [ShapeEntry] {
+        sides(of: line ?? rect) + [ShapeEntry(point: CGPoint(x: rect.midX, y: rect.minY), normal: CGPoint(x: 0, y: -1)),
                            ShapeEntry(point: CGPoint(x: rect.midX, y: rect.maxY), normal: CGPoint(x: 0, y: 1))]
     }
 }

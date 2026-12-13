@@ -497,9 +497,9 @@ public final class MentionState {
                                             listingUnnamed: Bool = false,
                                             admitting rule: (@MainActor (ShapeID) -> Bool)? = nil,
                                             listingParts parts: (@MainActor (PartAddress) -> Bool)? = nil,
-                                            ownRows: OwnRows = .both) -> MentionCandidates {
+                                            ownRows: OwnRows = .both, favoring: (@MainActor (ShapeID) -> Bool)? = nil) -> MentionCandidates {
         candidates(matching: query, in: scope, for: owner.map { [$0] } ?? [], kinds: kinds, among: among, listingUnnamed: listingUnnamed,
-                   admitting: rule, listingParts: parts, ownRows: ownRows)
+                   admitting: rule, listingParts: parts, ownRows: ownRows, favoring: favoring)
     }
 
     /// What the `@` picker lists for `query` in text of `scope`, for `owners`: the text's shape, which
@@ -560,12 +560,16 @@ public final class MentionState {
     /// listed under its table's name, so `id` doesn't list every table's.
     ///
     /// `ownRows` says what lists a shape that is all its one row is (an endpoint taken out of its API: `PartName.isItsShape`).
+    ///
+    /// `favoring`, if given, is the shapes whose lines (and whose rows' lines) the list would sooner show, between equals (⌘L's
+    /// picker: what a connection to would mean something): first in each section of an empty query, and before the others that match
+    /// a typed one as well (`MentionRanking.favoredBonus`). The unnamed stay last.
     public func candidates<S: MentionScope>(matching query: String, in scope: S.Type, for owners: [ShapeID],
                                             kinds: Set<ShapeKind>? = nil, among: [ShapeID]? = nil,
                                             listingUnnamed: Bool = false,
                                             admitting rule: (@MainActor (ShapeID) -> Bool)? = nil,
                                             listingParts parts: (@MainActor (PartAddress) -> Bool)? = nil,
-                                            ownRows: OwnRows = .both) -> MentionCandidates {
+                                            ownRows: OwnRows = .both, favoring: (@MainActor (ShapeID) -> Bool)? = nil) -> MentionCandidates {
         refreshStale()
         let document = editor.document, file = editor.file, registry = registry
         let admitsAll = S.self == AnyMentionable.self
@@ -632,8 +636,10 @@ public final class MentionState {
             func listed(_ id: ShapeID) -> MentionCandidate {
                 ownRow(of: id).map { partCandidate($0, band: .name, q, none) } ?? candidate(id, matched: [])
             }
-            let recentShown = Array(recent.lazy.filter { (self.catalog.contains($0) || (listingUnnamed && self.catalog.unnamed[$0] != nil)) && listable($0) }
-                .prefix(MentionRanking.recentShown)).map(listed)
+            var recents = Array(recent.lazy.filter { (self.catalog.contains($0) || (listingUnnamed && self.catalog.unnamed[$0] != nil)) && listable($0) }
+                .prefix(MentionRanking.recentShown))
+            if let favoring { recents = recents.filter(favoring) + recents.filter { !favoring($0) } }
+            let recentShown = recents.map(listed)
             var taken = Set(recentShown.map(\.id))
             taken.formUnion(owners)
             // A command's kinds are few shapes, each somewhere it can go: every one, as many as a query lists.
@@ -649,6 +655,7 @@ public final class MentionState {
             if let given, nearby.count < room {
                 nearby += farther(given.ids, count: room - nearby.count, excluding: taken, admits: listable)
             }
+            if let favoring { nearby = nearby.filter(favoring) + nearby.filter { !favoring($0) } }
             // The unnamed come after every named one.
             if nearby.count < room {
                 nearby += unnamedInOrder(unnamedIds, excluding: taken.union(nearby), admits: listable, distance: distance,
@@ -758,6 +765,7 @@ public final class MentionState {
             if entry.recentRank >= 0 {
                 found[i].score += MentionRanking.recentBonus * (MentionRanking.recentKept - entry.recentRank) / MentionRanking.recentKept
             }
+            if let favoring, favoring(entry.id) { found[i].score += MentionRanking.favoredBonus }
         }
         /// The shapes whose names have the query, then those found by their paths, then the loose matches of the name; within
         /// a band: lower score, then longer label, then further back, then later in the catalog.
@@ -795,7 +803,7 @@ public final class MentionState {
         var matches: [MentionCandidate]
         if let parts {
             // The rows found, in among the shapes by band and score: a band's shapes and rows ranked together.
-            let rows = partMatches(q, matcher, listable: listable, admitting: parts, leavingOut: leavesOut ? leftOut : [])
+            let rows = partMatches(q, matcher, listable: listable, admitting: parts, leavingOut: leavesOut ? leftOut : [], favoring: favoring)
             var merged: [(band: MatchBand, score: Int, length: Int, make: () -> MentionCandidate)] = []
             var listed: Set<ShapeID> = []
             for found in ranked.prefix(MentionRanking.maxMatches) {
@@ -852,7 +860,7 @@ public final class MentionState {
     /// least one word placed before its name), in the path's band. Only the rows of shapes the list would list (`listable`), but
     /// those left out, and that `rule` admits. Two linear passes over the rows' keys, and a path row a shape.
     private func partMatches(_ q: FuzzyMatcher.Query, _ matcher: PathMatcher, listable: (ShapeID) -> Bool, admitting rule: (PartAddress) -> Bool,
-                             leavingOut leftOut: Set<ShapeID>) -> [(slot: Int, score: Int, band: MatchBand)] {
+                             leavingOut leftOut: Set<ShapeID>, favoring: ((ShapeID) -> Bool)?) -> [(slot: Int, score: Int, band: MatchBand)] {
         let rows = partCatalog.entries
         guard !rows.isEmpty else { return [] }
         var shapeListed: [ShapeID: Bool] = [:]
@@ -910,7 +918,8 @@ public final class MentionState {
                 found[slot] = (score, .path)
             }
         }
-        let ranked = found.map { (slot: $0.key, score: $0.value.score, band: $0.value.band) }.sorted { a, b in
+        func bonus(_ slot: Int) -> Int { favoring?(rows[slot].shape) == true ? MentionRanking.favoredBonus : 0 }
+        let ranked = found.map { (slot: $0.key, score: $0.value.score + bonus($0.key), band: $0.value.band) }.sorted { a, b in
             if a.band != b.band { return a.band < b.band }
             if a.score != b.score { return a.score > b.score }
             if rows[a.slot].labelLength != rows[b.slot].labelLength { return rows[a.slot].labelLength < rows[b.slot].labelLength }

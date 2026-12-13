@@ -68,7 +68,10 @@ public final class ConnectPickerHost {
     public private(set) var isPicking = false
 
     /// Whether ⌘L can open it on this shape: something to pick for it.
-    public func canOpen(on shape: ShapeID) -> Bool { ConnectPicker.reach(of: shape, in: editor) != nil }
+    public func canOpen(on shape: ShapeID) -> Bool {
+        let end = editor.asJoined(ConnectEnd(shape))
+        return ConnectPicker.reach(of: end.shape, part: end.part, in: editor) != nil
+    }
 
     /// Opens it on `shape`, under it, brought into view first if it isn't (as a nudge does, so what the key acts on shows), in
     /// place of another card, which closes `.replaced`. A shape it has nothing to pick for shakes. Opened on the shape it already
@@ -83,7 +86,8 @@ public final class ConnectPickerHost {
     /// shape stays edited), else what the core gives it back to. `didPick` is told once a pick of its rows is done, with whether it made
     /// a connection (a pick the connector refuses makes none); Escape and every other way it closes tell it nothing.
     public func open(on source: ConnectEnd, returningKeyboardTo: NSResponder? = nil, didPick: (@MainActor (Bool) -> Void)? = nil) {
-        let shape = source.shape
+        // A shape that is all its one row (an endpoint taken out of its API) is opened on as that row.
+        let source = editor.asJoined(source), shape = source.shape
         if let shown {
             if shown.picker.sourceEnd == source { return }
             close()

@@ -83,7 +83,7 @@ enum ArrowParts {
             bindNearest(end, of: id, from: from, toward: step.adjacentDirection, targeting: targeting)
             return true
         }
-        if let binding = arrow[end].binding, binding.part != nil {
+        if let binding = arrow[end].binding, binding.part != nil || targeting.connectables.isAtLine(binding) {
             stepRow(end, of: id, binding, by: step, targeting: targeting)
             return true
         }
@@ -103,19 +103,43 @@ enum ArrowParts {
     }
 
     /// ↑ ↓ on an end bound to a row: bound to the shown row above or below it on its shape, at its side as before (the side is
-    /// worked out from the far end when drawn), and VoiceOver told which. ← →, no row that way, or the row the other end is at,
-    /// leave it as it is.
+    /// worked out from the far end when drawn), and VoiceOver told which. The line a shape has of its own over its rows (an API's
+    /// server) is a stop above the first, the shape as a whole, for an arrow whose end may be either (a plain one), as a drag over
+    /// them goes. ← →, no row that way, or the row the other end is at, leave it as it is.
     private static func stepRow(_ end: ArrowEnd, of id: ShapeID, _ binding: ArrowBinding, by step: PartStep, targeting: ArrowTargeting) {
-        guard step.direction.y != 0, let part = binding.part, let shape = targeting.connectables[binding.shapeID] else { return }
+        guard step.direction.y != 0, let shape = targeting.connectables[binding.shapeID] else { return }
         let shown = shape.parts.filter { $0.isShown && $0.isConnectable }
-        guard let at = shown.firstIndex(where: { $0.id == part }) else { return }
+        let at: Int
+        if let part = binding.part {
+            guard let index = shown.firstIndex(where: { $0.id == part }) else { return }
+            at = index
+        } else {
+            at = -1
+        }
         let next = at + (step.direction.y < 0 ? -1 : 1)
+        func binds(at point: CGPoint) -> Bool {
+            guard let arrow = targeting.editor.document[id], let record = targeting.editor.document[binding.shapeID] else { return false }
+            return targeting.editor.registry.arrowBindsPart(arrow, end, of: record, at: point, in: targeting.editor.shapeContext)
+        }
+        if at == 0, next == -1, let line = shape.line, !binds(at: line.center) {
+            targeting.updateArrow(id) {
+                $0[end] = .bound(ArrowBinding(shapeID: binding.shapeID, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false))
+            }
+            if let name = targeting.editor.accessibleDescription(of: binding.shapeID)?.name { targeting.editor.announce(name) }
+            return
+        }
+        if at == -1, next == 0, let first = shown.first, !binds(at: first.rect.center) { return }
         guard shown.indices.contains(next) else { return }
         let row = shown[next]
         // Never onto the row the other end is at: a key is not a loop on one row (connect refuses it too).
         if targeting.arrow(id)?[end.opposite].binding?.address == PartAddress(binding.shapeID, part: row.id) { return }
         var moved = binding
         moved.part = row.id
+        if binding.part == nil {
+            // From the line: as an end made at a row by name is, at its right side until it's drawn.
+            moved.normalizedAnchor = CGPoint(x: 1, y: 0.5)
+            (moved.isPrecise, moved.isExact) = (true, true)
+        }
         if shape.bounds.width > 0, shape.bounds.height > 0 {
             moved.normalizedAnchor = normalizedAnchor(CGPoint(x: binding.normalizedAnchor.x * shape.bounds.width + shape.bounds.minX, y: row.rect.midY),
                                                       in: shape.bounds)

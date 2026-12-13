@@ -54,6 +54,8 @@ public struct EngineeringPlugin: ListedPlugin {
         registrar.keyHint("Space on an Endpoint", "Change the Endpoint's Method", while: .canvas)
         // Keys: arrows on the `foreign-key` channel, column to column, and the index of each table's that its rows read.
         registrar.channel(ForeignKey.self)
+        // A plain arrow drawn between two tables is offered one.
+        registrar.connectionMade { KeyPicks.offer(for: $0, in: $1) }
         // What an API does: an endpoint writes or reads a table, and something calls an endpoint; each a pill on its line.
         registrar.channel(Calls.self)
         registrar.channel(Writes.self)
@@ -81,6 +83,9 @@ public struct EngineeringPlugin: ListedPlugin {
             // An endpoint writes or reads it as a whole: it takes them on its sides, with no dots there.
             table.ports(Writes.self, role: .target)
             table.ports(Reads.self, role: .target)
+            // Anything else, plain, as every kind of the kit's is joined: a note about it, the enum it goes by. Its rows fill it and
+            // have the dots at its sides, so its own are above and below.
+            table.joinsAnything(sides: [.top, .bottom])
             // ⌘L's picker on a table: from a row, the tables and their columns, a key to the row picked (a table's, its primary key);
             // from the table, a table picked makes the key column for it ("Add Key Column").
             table.connectPicks(admitting: KeyPicks.admits, KeyPicks.plan)
@@ -103,6 +108,7 @@ public struct EngineeringPlugin: ListedPlugin {
             type.lineRows(EnumLines())
             // A name typed in its pill, or renamed, reads whole at rest as a commit of its lines makes it (UX walk 5 paste-5-1).
             type.keepsInStep(EnumDefinition.widenForTitle)
+            type.joinsAnything()
         }
         var placedAPI: Placement?
         registrar.shape(APIDefinition()) { api in
@@ -126,8 +132,9 @@ public struct EngineeringPlugin: ListedPlugin {
             api.partPorts(Calls.self)
             api.partPorts(Writes.self, role: .source)
             api.partPorts(Reads.self, role: .source)
-            // ⌘L from an endpoint: the tables it may write or read, the endpoints it may call, and what else takes a call.
-            api.connectPicks(admitting: EndpointPicks.admits, EndpointPicks.plan)
+            // The API as a whole is joined at its server, its own line: what calls the service, where the endpoint isn't known or
+            // doesn't matter.
+            api.joinsAnything()
             // An endpoint selected as the panel's subject (E6): its own tab, what its card holds, beside its Connections. A path
             // prefix has no card, so none.
             api.rowDetails(in: EndpointTab.self, id: "endpoint", when: \.isConnectable) { RowCardDetails(row: $0) }
@@ -151,7 +158,7 @@ public struct EngineeringPlugin: ListedPlugin {
             endpoint.partPorts(Calls.self)
             endpoint.partPorts(Writes.self, role: .source)
             endpoint.partPorts(Reads.self, role: .source)
-            endpoint.connectPicks(admitting: EndpointPicks.admits, EndpointPicks.plan)
+            endpoint.joinsAnything(sides: [.top, .bottom])
         }
         registrar.shape(DatabaseDefinition()) { database in
             database.label(DatabaseStyle.label, systemImage: DatabaseStyle.symbol)
@@ -168,6 +175,8 @@ public struct EngineeringPlugin: ListedPlugin {
                 editor.document[database.id] == nil ? nil
                     : AccessibleTraits(value: DatabaseStyle.accessibleContents(editor.shapeContext.contents(of: database.id).count))
             }
+            // Not on its top edge, which is its title's tab, as a frame's is.
+            database.joinsAnything(sides: [.right, .bottom, .left])
         }
         if let editedTable { registrar.tableCommands(placing: editedTable) }
         if let placedAPI { registrar.apiCommands(placing: placedAPI) }

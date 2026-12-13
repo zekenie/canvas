@@ -97,7 +97,7 @@ extension CanvasEditor {
     /// first; a shape and itself, `edge "A" -> "A"`, a loop on its right side, as a port's drag let go back on it
     /// draws one on the side of its dot), one step, "Connect". A stand-in (a reference pill) is an end as what it stands for, as a
     /// drag from a port reads it (`PortState.ports(of:)`): one that stands for nothing now is no end.
-    /// The selection stays. Where the connector refuses the pair (no channel joins them, as a note and
+    /// The selection stays. Where the connector refuses the pair (no channel joins them and neither joins anything, as a note and
     /// a frame; one holds the other, as a frame and a note in it: `mayConnect`), or the board takes
     /// nothing, nothing changes and both shake. Nothing for any other number of shapes.
     public func connect(_ ids: [ShapeID]) {
@@ -113,11 +113,16 @@ extension CanvasEditor {
     /// for it if there is one, else a new one landed beside `source`, in the same step. A target that must be made what the pill
     /// may stand for first (made public) is connected only with `fulfil`, which a person's pick passes and a script never does.
     ///
+    /// The pair is joined as a drag joins it (`ending(of:at:point:)`): an end that is all its one row, or a pill for a row, is that
+    /// row; on the channel the two share, else, where either joins anything, plain, which a script has to write (`channel: none`)
+    /// where the pair would share one some other way (a table to an endpoint: the release then offers writes and reads).
+    ///
     /// Returns the arrow. Nil, with nothing changed and no step, when nothing makes connections, `source` is not on the board
     /// shown, the target cannot be reached, the connector refuses the pair or the board takes nothing, or `plan.prepare`
     /// throws: the shapes shake.
     @discardableResult
     public func connect(_ source: ConnectEnd, to target: ConnectEnd, plan: ConnectPlan? = nil, fulfil: Bool = false) -> ShapeID? {
+        let source = asJoined(source), target = asJoined(target)
         let ids: Set<ShapeID> = [source.shape, target.shape]
         let ports = service(PortState.self)
         func standing(_ id: ShapeID) -> [ShapeKind]? { document[id].flatMap { record in ports.map { $0.standingKinds(of: record) } ?? [] } }
@@ -177,7 +182,8 @@ extension CanvasEditor {
                 var ends = (from: source, to: target)
                 var standingFor = (from: from, to: to)
                 if let prepare = plan?.prepare {
-                    ends = try prepare(&transaction)
+                    let prepared = try prepare(&transaction)
+                    ends = (asJoined(prepared.from), asJoined(prepared.to))
                     // The ends it returns are the arrow's: what each stands for is read again for an end it changed, and the far
                     // end, reached through a pill, is not one a plan may change.
                     if pill != nil, ends.to != target { throw Transaction.Refused() }
@@ -194,9 +200,18 @@ extension CanvasEditor {
                     try pill.claim(in: &transaction, registry: registry)
                     ends.to = ConnectEnd(try pill.put(in: &transaction), part: target.part)
                 }
-                guard let made = registry.drawConnection(from: ends.from.shape, to: ends.to.shape, in: transaction.shapes, standingFor: standingFor,
-                                                         parts: (ends.from.part, ends.to.part))
-                else { throw Transaction.Refused() }
+                let shapes = transaction.shapes
+                var made = registry.drawConnection(from: ends.from.shape, to: ends.to.shape, in: shapes, standingFor: standingFor,
+                                                   parts: (ends.from.part, ends.to.part))
+                if made == nil, ends.from.shape != ends.to.shape || ends.from.part == nil && ends.to.part == nil,
+                   [(ends.from, standingFor.from), (ends.to, standingFor.to)].contains(where: { end, kinds in
+                       shapes.shape(end.shape).map { registry.joinsAnything($0.kind, standingFor: kinds) } == true
+                   }) {
+                    // They share no channel, and one of them joins anything: plain, but for a row and its own shape.
+                    made = registry.drawConnection(from: ends.from.shape, to: ends.to.shape, in: shapes, standingFor: standingFor,
+                                                   parts: (ends.from.part, ends.to.part), attributes: [ChannelProperty.key.rawValue: EdgeChannels.plain])
+                }
+                guard let made else { throw Transaction.Refused() }
                 transaction.insert(made)
                 guard transaction.document[made.id] != nil else { throw Transaction.Refused() }
                 return made.id
@@ -207,6 +222,23 @@ extension CanvasEditor {
             connectionMade(made, selecting: editingShapeID == nil)
             return made
         }
+    }
+}
+
+extension CanvasEditor {
+    /// Where a connection at `end` is, as a drag's end is: at the row of a shape that is all its one row (an endpoint taken out of its
+    /// API), or of a pill for one; and at the shape as a whole for a row no connection is at (an enum's value: rows with no ports of
+    /// their own that don't stand alone). Any other end is as it is.
+    func asJoined(_ end: ConnectEnd) -> ConnectEnd {
+        guard let record = document[end.shape] ?? shape(inFile: end.shape) else { return end }
+        if let part = end.part {
+            guard registry.standIns.kinds.contains(record.kind) || registry.hasPorts(record.kind, onParts: true)
+                    || registry.parts(of: record)?.first(where: { $0.id == part })?.standsAlone != false else { return ConnectEnd(end.shape) }
+            return end
+        }
+        if registry.isAllItsOneRow(record.kind) { return ConnectEnd(end.shape, part: registry.parts(of: record)?.first?.id) }
+        guard registry.standIns.kinds.contains(record.kind), let row = topology?.directPart(of: end.shape) else { return end }
+        return ConnectEnd(end.shape, part: row)
     }
 }
 

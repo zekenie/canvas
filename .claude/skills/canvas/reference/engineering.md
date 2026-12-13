@@ -173,10 +173,17 @@ edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds"
 edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: writes text: "2 kept"
 ```
 
-Only endpoints start writes and reads, and only tables take them (an enum, a database, a note or a subboard takes none); anything with arrows of its own (a note, a frame, a subboard) may call an endpoint, and an endpoint calls one, of its own API too; a call ends at an endpoint's row, never at a subboard, note or frame as a whole. A path prefix's header is no endpoint, takes none of them, and an edge naming one is refused (`cannot_connect`). An endpoint on another board is reached through a reference for that endpoint itself, beside the API, as a key's table is: drawn on its own, below the API or level with the row, where its line crosses nothing. Drawn again, the same rows on the same channel are `unchanged`; the same rows on another channel are another arrow:
+Only endpoints start writes and reads, and only tables take them (an enum, a database, a note or a subboard takes none); anything with arrows of its own (a note, a frame, a subboard) may call an endpoint, and an endpoint calls one, of its own API too; a call ends at an endpoint's row, never at a subboard, note or frame as a whole. Write each the way it goes, from the endpoint: an edge from a table to an endpoint is refused (`no_channel`), and the hint says how to write it. A path prefix's header is no endpoint, takes none of them, and an edge naming one is refused (`cannot_connect`). An endpoint on another board is reached through a reference for that endpoint itself, beside the API, as a key's table is: drawn on its own, below the API or level with the row, where its line crosses nothing. Drawn again, the same rows on the same channel are `unchanged`; the same rows on another channel are another arrow:
 
 ```draw
 edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: reads
+```
+
+Any other two shapes, one of them of this page, are joined by a plain arrow, with no `channel:` to write: an API as a whole (which meets it at its server's line, where a row's arrow is at the endpoint), a table, an enum or a database, to or from a note, a subboard, a frame or each other. Use it for what has no word of its own, and say what it is in the arrow's `text:`:
+
+```draw
+edge "Stripe API" -> "refunds" text: "its webhooks settle them"
+edge "orders API" -> "Stripe API" text: "one key for both"
 ```
 
 On a row, `from:` and `to:` say which side its shape's reference goes on (the line leaves the row by the side facing the other end), with `channel:` or without: `edge "orders API"."GET /health" -> "refunds" channel: reads from: right via: reference`.

@@ -26,8 +26,8 @@ enum PortStyle {
     static let minZoom: CGFloat = 0.25
     /// Around each dot, so it reads over any shape.
     static let ring = NSColor.white
-    /// A dot whose channel no installed plugin declares (a kind can't have one; kept for safety).
-    static let fallback = NSColor.systemGray
+    /// A dot on no channel, which starts a plain connection (`joinsAnything`): the arrow it draws has no color of its own either.
+    static let plain = NSColor.systemGray
     /// While a connection is drawn from a port, the shapes it could end on are outlined faintly, as a hovered shape is, and the
     /// one it would end on now (the hint) boldly, over the core's hint, so it stands out among them (UX walk 3 connect-10: the
     /// hint's 1.5-point line read as the others' faint 2.5).
@@ -158,8 +158,8 @@ struct PortOverlay: CanvasOverlay {
         // One path, stroked once, as the core strokes outlines: where two cross, no darker overlap.
         let outlines = CGMutablePath()
         for record in editor.paintOrder(in: context.visibleRect)
-        where record.id != editor.hintedShapeID && state.ports(of: record) != nil
-            && editor.channel(of: connection, endingAt: record) != nil && connector.canConnect(record.id, context.shapes) {
+        where record.id != editor.hintedShapeID && record.kind != connector.kind
+            && state.ending(of: connection, at: record, point: nil) != nil && connector.canConnect(record.id, context.shapes) {
             guard let path = editor.outlinePath(of: record) else { continue }
             let offset = context.worldDrawingOffset(of: record.id)
             outlines.addPath(path, transform: CGAffineTransform(translationX: offset.x, y: offset.y))

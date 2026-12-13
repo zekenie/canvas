@@ -122,6 +122,24 @@ private struct DocksPlugin: CanvasPlugin {
         expect(b.state.candidates(matching: "orders cust", in: AnyMentionable.self, for: nil).matches.allSatisfy { $0.part == nil },
                "a list that doesn't ask for rows lists none")
     },
+    test("what a list favors comes first between equals: in what it offers with nothing typed, and before the others that match a query as well, never before one that matches better") {
+        let frames = (0..<4).map { CGRect(x: 20 + CGFloat($0) * 200, y: 40, width: 160, height: 80) }
+        let near = ShapeID(), far = ShapeID(), exact = ShapeID(), owner = ShapeID()
+        let shapes = [titled(Roster(frames[0], rows: []), "owner", id: owner), titled(Roster(frames[1], rows: []), "refund rules", id: near),
+                      titled(Roster(frames[2], rows: []), "ref", id: exact), titled(Roster(frames[3], rows: [RosterRow(name: "email")]), "refunds log", id: far)]
+        let h = try EditorHarness(plugins: mentionPlugins([CorralsPlugin(), RostersPlugin(), namedRosters]), document: CanvasDocument(shapes: shapes))
+        @MainActor func listed(_ query: String, favoring favored: Set<ShapeID>) -> [ShapeID] {
+            h.editor.mentionState.candidates(matching: query, in: AnyMentionable.self, for: owner, kinds: [Roster.kind], favoring: favored.contains).all.map(\.id)
+        }
+        expectEqual(listed("", favoring: []), [near, exact, far], "nearest first")
+        expectEqual(listed("", favoring: [far]), [far, near, exact])
+        expectEqual(listed("refund", favoring: []), [near, far])
+        expectEqual(listed("refund", favoring: [far]), [far, near], "both start with it")
+        expectEqual(listed("ref", favoring: [far]), [exact, far, near], "the one it names whole stays first")
+        // A favored shape's rows with it.
+        let rows = h.editor.mentionState.candidates(matching: "refunds email", in: AnyMentionable.self, for: owner, listingParts: { _ in true }, favoring: { $0 == far }).matches
+        expectEqual(rows.first?.id, far)
+    },
     test("a rule leaves rows out, and the shapes' own rule holds for their rows") {
         let b = try RosterBoard()
         expect(b.matches("orders cust") { $0.part != b.customerID.id }.allSatisfy { $0.part?.id != b.customerID.id })
