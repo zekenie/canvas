@@ -252,12 +252,17 @@ extension Drawing {
                 var did: [DrawChange.Did] = []
                 var withTheBoxItHad = unpushed
                 withTheBoxItHad.box = existing.box
+                var was = existing.propertiesJSON, its = withTheBoxItHad.propertiesJSON
                 if item.rename != nil {
                     did.append(.renamed)
                     row.was = item.title
-                } else if withTheBoxItHad.propertiesJSON != existing.propertiesJSON {
-                    did.append(.updated)
+                    // Its title is said already.
+                    if let naming = (vocabularies[item.kind] ?? KindVocabulary(item.kind, in: registry)).namingProperty {
+                        was?[naming] = nil
+                        its?[naming] = nil
+                    }
                 }
+                if was != its { did.append(.updated) }
                 if unpushed.box?.origin != existing.box?.origin { did.append(.moved) }
                 if unpushed.box?.size != existing.box?.size { did.append(.resized) }
                 // What changed that isn't a property or its box (the container it's in) is an update, when nothing else says what.

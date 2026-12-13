@@ -779,6 +779,8 @@ extension Reading: ShapeProperty {
         expectEqual(try said(#"tile "T" right of "A" (gap: 100) size: 120x60"#), ["moved", ["resized"]])
         expectEqual(try said(#"tile "T" right of "A" (gap: 200) size: 80x80 finish: matte"#, ["--dry-run"]), ["updated", ["moved", "resized"]])
         expectEqual(try said(#"tile "T" right of "A" (gap: 100) size: 120x60 finish: glossy"#), ["unchanged", nil])
+        expectEqual(try said(#"tile "T" title: "U""#), ["renamed", nil], "its title is a property, said by renamed")
+        expectEqual(try said(#"tile "U" title: "T" finish: matte size: 100x60"#), ["renamed", ["updated", "resized"]])
     },
     test("a corner of a shape that isn't a rectangle is on its outline; a rectangle's is its own") {
         let editor = try drawEditor()
