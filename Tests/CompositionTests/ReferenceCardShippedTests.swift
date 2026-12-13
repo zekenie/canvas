@@ -300,6 +300,24 @@ private func edge(_ row: String, _ table: String = "flags", _ rest: String = "vi
             _ = try drawnInProcess(near + "\n" + script, on: editor)
             expectEqual(references(editor).map(\.arrows), [], script)
         }
+        // One that a later run says is a line is one, whatever else it adds; and one that is drawn beside the card stays beside it.
+        let said = emptyEditor()
+        _ = try drawnInProcess(near + "\n" + edges[0] + "\n" + edges[1], on: said)
+        _ = try drawnInProcess(edges[0] + "via: none\n" + edges[2], on: said)
+        expectEqual(references(said).map(\.arrows), [])
+        _ = try drawnInProcess(edges[1] + #"text: "all of it""# + "\n" + edge("DELETE /a", "flags", "via: none"), on: said)
+        expectEqual(references(said).map(\.arrows), [])
+        let beside = emptyEditor()
+        _ = try drawnInProcess(near + "\n" + edges.joined(separator: "\n") + "\n" + edge("DELETE /a", "flags", "via: none"), on: beside)
+        _ = try drawnInProcess(#"delete edge "API"."GET /a" -> "flags""#, on: beside)
+        _ = try drawnInProcess(edges[0], on: beside)
+        expectEqual(references(beside).map(\.arrows), [3])
+        // One that the run restates has one row, its statement's, with all it says.
+        let restated = emptyEditor()
+        _ = try drawnInProcess(near + "\n" + edges[0] + "\n" + edges[1], on: restated)
+        let rows = try drawnInProcess([edges[0] + #"text: "all of it""#, edges[1], edges[2]].joined(separator: "\n"), on: restated)["changes"]?.arrayValue ?? []
+        expectEqual(rows.filter { $0["kind"] == "arrow" }.map { [$0["line"], $0["did"], $0["via"]] }, [[1, "reconnected", "reference"], [2, "reconnected", "reference"], [3, "connected", "reference"]])
+        expectEqual(restated.document.shapes.filter { $0.kind == Arrow.kind }.compactMap { $0.propertiesJSON?["text"]?.stringValue }.filter { !$0.isEmpty }, ["all of it"])
         // A line a person bent stays as they left it, and counts for nothing: the others go once they are three themselves.
         let editor = emptyEditor()
         _ = try drawnInProcess(near + "\n" + edges[0] + "\n" + edges[1], on: editor)

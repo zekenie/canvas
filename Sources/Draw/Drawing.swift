@@ -564,7 +564,8 @@ struct Drawing {
                     edges[index].provisional = nil
                     continue
                 }
-                let alone = CanvasDocument(shapes: [start, end, line])
+                // As another statement of the run leaves it, where one writes it too.
+                let line = arrows[line.id] ?? line, alone = CanvasDocument(shapes: [start, end, line])
                 edges[index].provisional = gathered(line, through: edge, in: alone, shapes: ShapeContext(document: alone, registry: registry))
                 if let arrow = edges[index].provisional { made.append(arrow) }
                 continue

@@ -13304,9 +13304,9 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
 - **Crowded** (`DrawCrowded.swift`). Three arrows (`PlacingStyle.crowded`) from rows of one shape to another as
   a whole are a bundle over what is between, however near the two are, so they go through a card beside the
   first, the board's own lines with the one that makes three (`gather`; their rows say `reconnected`). One
-  somebody bent or aimed stays as it is and counts for nothing, and lines that were three before the run stay.
-  So do those to a shape level beside the rows already, which is where the card would go, and those with no
-  room for a card: a name beside a shape that is near says less than the lines.
+  somebody bent or aimed stays as it is and counts for nothing, and lines that were three before the
+  run, or beside the card, stay. So do those to a shape level beside the rows already, which is where the card
+  would go, and those with no room for a card: a name beside a shape that is near says less than the lines.
 - **Which end.** The one off the board the run draws on; with `via:`, the arrow's end (however the
   edge is written, `<-` too), put beside the start. Either end may be the far one: a stand-in for the
   start, the arrow running out of it.

@@ -199,7 +199,9 @@ extension Drawing {
                         throw DrawError(edge.statement, .internal, "\(edge.edge.written) came out with no arrow to what it goes through")
                     }
                     transaction.update(line.id) { $0 = made }
-                    edgeRows.append((edge, Connected(record: made, did: .reconnected, ends: edge.bound, via: edge.standIn?.kind, shared: true)))
+                    let row = Connected(record: made, did: .reconnected, ends: edge.bound, via: edge.standIn?.kind, shared: true)
+                    // One a statement writes too has the one row, that statement's.
+                    if let written = edgeRows.firstIndex(where: { $0.1.record.id == line.id }) { edgeRows[written].1 = row } else { edgeRows.append((edge, row)) }
                     continue
                 }
                 let row = try connect(edge, among: drawn, beside: pairs, edging: edging, kind: edgeKind, in: &transaction)

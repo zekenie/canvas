@@ -20,7 +20,7 @@ extension Drawing {
     /// The arrows from rows of each shape the run draws one from, by the two shapes: the board's and those the run adds (`isNew`).
     mutating func rowArrows(_ isNew: (EdgeItem) -> Bool) -> [EdgeEnds: RowArrows] {
         guard let standIns, let line = edging?.line else { return [:] }
-        var found: [EdgeEnds: RowArrows] = [:], drawn: [EdgeEnds: Int] = [:]
+        var found: [EdgeEnds: RowArrows] = [:], through: [EdgeEnds: Int] = [:]
         let there = boardConnections().filter { !deleted.contains($0.record.id) }
         for edge in edges where edge.fromPart != nil && edge.toPart == nil && edge.from != edge.to && !edge.edge.bothHeads && !edge.edge.isStraight {
             guard edge.standIn != nil || isNew(edge) && addressedMatches(from: edge.from, to: edge.to, bothHeads: false, among: there, in: target.document, identity: edge.identity,
@@ -30,19 +30,27 @@ extension Drawing {
             found[pair]?.rows += [edge.fromPart].compactMap { $0 }
         }
         guard !found.isEmpty else { return [:] }
+        // A line the run says is to be one (`via: none`, `bend:`) stays.
+        let kept = Set(edges.filter { $0.standIn == nil && !isNew($0) }.flatMap { edge in
+            addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: there, in: target.document, identity: edge.identity, apart: edge.apart,
+                             parts: (edge.fromPart, edge.toPart)).map(\.connection.record.id)
+        })
         for connection in there {
             let far = target.document[connection.to].flatMap(standIns.directTarget), pair = EdgeEnds(from: connection.from, to: far ?? connection.to)
             guard found[pair] != nil, let parts = edging?.parts(connection.record, registry), let row = parts.from, parts.to == nil else { continue }
             if far == nil {
-                guard line.isUnaimed(connection.record, registry), !target.isReadOnly(connection.record) else { continue }
-                drawn[pair, default: 0] += 1
+                guard line.isUnaimed(connection.record, registry), !kept.contains(connection.record.id), !target.isReadOnly(connection.record) else { continue }
                 found[pair]?.lines.append(connection.record)
+            } else {
+                through[pair, default: 0] += 1
             }
             found[pair]?.count += 1
             found[pair]?.rows.append(row)
         }
-        // As many as crowd ran straight before the run: somebody left them so.
-        for (pair, count) in drawn where count >= PlacingStyle.crowded { found[pair] = RowArrows() }
+        for (pair, arrows) in found where !arrows.lines.isEmpty {
+            // As many as crowd ran straight before the run, or ran beside the others' card: somebody left them so.
+            if arrows.lines.count >= PlacingStyle.crowded { found[pair] = RowArrows() } else if through[pair, default: 0] > 1 { found[pair]?.lines = [] }
+        }
         // What is level beside its rows already is where a card would put it: the lines are as clear as they would be into that.
         for (pair, arrows) in found where arrows.count >= PlacingStyle.crowded && isLevel(pair.to, with: arrows.rows, of: pair.from) { found[pair] = RowArrows() }
         return found
