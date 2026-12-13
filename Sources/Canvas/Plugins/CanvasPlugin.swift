@@ -458,7 +458,7 @@ public struct Placement {
     /// or edited, and the tool stays. What a plugin puts down beside the work under way while the keyboard stays where
     /// it is: a type made for an endpoint's body while its line or card has the caret (Types' `newType(…editing: false)`).
     public func settled() -> Placement {
-        Placement(kind: kind, size: size, minimumSize: minimumSize, completion: .settled, make: make)
+        Placement(kind: kind, size: size, minimumSize: minimumSize, completion: .settled, make: make).keeping(self)
     }
 
     /// The same placement, with an added property set on every shape it places:

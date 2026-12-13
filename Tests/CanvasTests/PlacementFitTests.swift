@@ -250,7 +250,7 @@ extension FoldDefinition: ShapeContaining {}
         h.editor.undo()
         expectEqual(h.editor.document[open], nil, "one step")
     },
-    test("an open kind stays open as a placement is mapped, sized and set; a placement starts closed") {
+    test("an open kind stays open as a placement is mapped, sized, set and settled; a placement starts closed") {
         let h = try fitHarness(Pens())
         let placement = h.discPlacement
         expect(!placement.kindIsOpen)
@@ -259,6 +259,7 @@ extension FoldDefinition: ShapeContaining {}
         expect(open.mapping { $0 }.kindIsOpen)
         expect(open.sized(CGSize(width: 80, height: 80)).kindIsOpen)
         expect(open.setting(Fitted.self, to: "set").kindIsOpen)
+        expect(open.settled().kindIsOpen)
         expect(!placement.mapping { $0 }.sized(CGSize(width: 80, height: 80)).kindIsOpen)
     },
     test("a container put down around shapes is fitted where it goes, before it holds them") {
