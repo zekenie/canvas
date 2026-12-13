@@ -13347,8 +13347,9 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   placements place a shape (`addStandIn` asks `contain` and `resolveTargets`, as `complete` does, and
   what they name claims its board as a shape's does), and it's a box the script wrote, not an implied
   one (`ShapeItem.implied` false): it doesn't yield, it lists with no stand-in beside a shape, and its
-  push says to place it elsewhere. `in "F"` is the container `share: true` finds it in. An edge that
-  makes no stand-in (it shares one, or is drawn already) places nothing; `share: "A"`, which never
+  push says to place it elsewhere. `in "F"` is the container `share: true` finds it in. An edge drawn
+  through one already puts it where it now says (`placeAgain`), for every arrow into it, which is said: it
+  has no title to be restated by. One that shares a stand-in places nothing; `share: "A"`, which never
   makes one, refuses a placement as it's read, and an edge drawn straight refuses one as it does
   `share:`. It's how a tool that lays a board out (canvas-digest) puts a stand-in several shapes share
   between them, at an exact offset in their frame, the others `share:`-ing it.

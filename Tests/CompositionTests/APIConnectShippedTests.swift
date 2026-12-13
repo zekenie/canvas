@@ -11,6 +11,7 @@ import Engineering
 import Geometry
 import LanguageModels
 import LineRows
+import Locking
 import Mentions
 import Palette
 import References
@@ -527,6 +528,32 @@ private let stripeAPI = #"""
         expectEqual(rows.compactMap { $0["did"]?.stringValue }, ["unchanged", "unchanged"])
         expectEqual(rows.last?["shared"], true, "a run again says what the first did")
         expectEqual(rows.last?["sharedWith"], "C")
+    },
+    test("an edge written again with a place moves the reference its own row's arrow runs into, not the other row's; a locked one is refused") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"""
+            table "goals" columns: "id uuid pk"
+            api "A" right of "goals" (gap: 600) endpoints: "GET /a\nGET /b"
+            edge "A"."GET /a" -> "goals" channel: reads via: reference
+            edge "A"."GET /b" -> "goals" channel: reads via: reference
+            """#, on: editor)
+        @MainActor func reference(of row: String) throws -> AnyShapeRecord {
+            let api = try require(editor.document.shapes.first { $0.kind == API.kind })
+            let part = try require(editor.registry.parts(of: api)?.first { $0.name == row }?.id)
+            let arrow = try require(arrows(editor).first { $0.props.start.binding?.part == part })
+            return try require(editor.document[try require(arrow.props.end.binding?.shapeID)])
+        }
+        let first = try reference(of: "GET /a"), other = try reference(of: "GET /b")
+        let again = #"edge "A"."GET /a" -> "goals" channel: reads left of "A" (gap: 300)"#
+        let rows = (try drawnInProcess(again, on: editor))["changes"]?.arrayValue ?? []
+        expectEqual(rows.compactMap { $0["did"]?.stringValue }, ["moved", "unchanged"])
+        let api = try require(editor.document.shapes.first { $0.kind == API.kind }?.box), moved = try reference(of: "GET /a")
+        expectEqual(moved.id, first.id)
+        expectEqual(moved.box?.maxX, api.minX - 300)
+        expectEqual(try reference(of: "GET /b"), other)
+        editor.transact { $0.update(first.id) { $0[LockedProperty.self] = true } }
+        expectEqual(try refusedInProcess(again.replacingOccurrences(of: "300", with: "200"), on: editor).reason, "read_only")
     },
     test("a row deleted takes the reference its arrow was the last into, here and on another board, and says so; one another row's arrow runs into stays; undo brings all back") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())

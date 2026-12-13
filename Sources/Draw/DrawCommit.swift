@@ -283,6 +283,18 @@ extension Drawing {
                 row.did = did.first ?? .unchanged
                 if did.count > 1 { row.also = Array(did.dropFirst()) }
                 if !options.program, row.did != .unchanged { row.dropped = droppedWords(of: item, from: existing, to: now) }
+                // A stand-in its edge placed again: that edge's row says it's as it was, and one other arrows run into moved for them too.
+                if item.standsFor != nil {
+                    if did.isEmpty { continue }
+                    var others: [String] = []
+                    for start in arrowStarts(at: now.id) {
+                        let said = start.said + (start.row.map(ShapeName.writtenRow) ?? "")
+                        if !others.contains(said) { others.append(said) }
+                    }
+                    if others.count > 1, did.contains(.moved) {
+                        warnings.append(DrawWarning(line: item.statement.line, "\(subject(of: item)) has arrows from \(listed(others)): it moved for \(others.count == 2 ? "both" : "all of them")"))
+                    }
+                }
             } else if let nearMiss = item.nearMiss, let title = item.title {
                 warnings.append(DrawWarning(line: item.statement.line,
                                             "created \(said(item) ?? quoted(title)); the board has \(quoted(nearMiss)) — to change that one, write its title exactly"))

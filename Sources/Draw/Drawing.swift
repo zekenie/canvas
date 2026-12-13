@@ -219,7 +219,7 @@ struct Drawing {
     /// title in different containers, which a lone title then can't name (the path can).
     private(set) var itemsByTitle: [String: [Int]] = [:]
     /// The item of each board shape a statement restates, by id (named by its title or its id).
-    private(set) var itemByID: [ShapeID: Int] = [:]
+    var itemByID: [ShapeID: Int] = [:]
     private(set) var edges: [EdgeItem] = []
     /// The places in `edges` of the edges that run from one shape to another (both ways for a two-headed one), so a statement
     /// finds the earlier ones it could repeat without reading every edge before it: a script of thousands of edges was
@@ -955,7 +955,7 @@ struct Drawing {
                             : "did you mean \(listed(guesses.map { said + ShapeName.writtenRow($0) }, or: true))?")
     }
 
-    private func writable(_ record: AnyShapeRecord, _ statement: Statement, _ subject: String, so consequence: String) throws(DrawError) {
+    func writable(_ record: AnyShapeRecord, _ statement: Statement, _ subject: String, so consequence: String) throws(DrawError) {
         guard target.isReadOnly(record) else { return }
         throw DrawError(statement, .readOnly, "\(subject) is read-only (locked, say), so \(consequence)",
                         hint: "leave it out of the script, or ask the user to unlock it")
