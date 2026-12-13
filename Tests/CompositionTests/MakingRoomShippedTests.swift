@@ -428,4 +428,18 @@ private let shop = """
         expect(try frame(editor, a).maxY > 110, "a grew over b, as its plan has it")
         expectEqual(try frame(editor, b).minY, 110, "and b stays where the plan put it")
     },
+    test("canvas apply draws a table with the columns its document writes, not the id a new table starts with, and says unchanged of it again") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let document = #"{"drawing":"Shop","nodes":[{"key":"t:a","kind":"table","props":{"title":"tags","columns":"post_id uuid\nlabel text"},"place":{"at":[0,0]}}],"edges":[]}"#
+        @MainActor func columns() throws -> [String] {
+            try require(editor.document.shapes.first { $0.kind == DatabaseTable.kind }?.typed(as: DatabaseTable.self)).props.columns.map(ColumnGrammar.print)
+        }
+        _ = try apply(document: document, dryRun: false, on: nil, program: "canvas", in: editor)
+        expectEqual(try columns(), ["post_id uuid", "label text"])
+        let again = try apply(document: document, dryRun: false, on: nil, program: "canvas", in: editor)
+        expectEqual(try JSON(encoding: again)["nodes"]?.arrayValue?.map { $0["did"]?.stringValue }, ["unchanged"])
+        _ = try apply(document: document.replacingOccurrences(of: "label text", with: "name text"), dryRun: false, on: nil, program: "canvas", in: editor)
+        expect(try columns().contains("name text"), "what the document writes next joins what the table holds, as it did")
+    },
 ])

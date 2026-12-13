@@ -64,9 +64,17 @@ enum RowsDraw {
         }
     }
 
+    /// A block's lines, without the comma each ends with where they come from SQL (`name text,`), which would be its type's.
+    private static func lines(in text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline).map { line in
+            let line = line.trimmingCharacters(in: .whitespaces)
+            return line.hasSuffix(",") ? String(line.dropLast()) : line
+        }
+    }
+
     /// A block's lines that say a column: a table's rule among them (`unique (a, b)`) is no column, and `notes` says so.
     private static func columnLines(in text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline).map(String.init).filter { ColumnGrammar.rule($0) == nil }
+        lines(in: text).filter { ColumnGrammar.rule($0) == nil }
     }
 
     /// What a block's lines leave unread, a sentence each, with what to write for it where there is something: a table's rule, which no
@@ -75,8 +83,7 @@ enum RowsDraw {
     static func unread(in value: JSONValue, held: JSONValue?) -> [String] {
         guard case .string(let text) = value else { return [] }
         let held = held.flatMap { try? $0.decode([Column].self) } ?? []
-        return text.split(whereSeparator: \.isNewline).compactMap { line in
-            let line = line.trimmingCharacters(in: .whitespaces)
+        return lines(in: text).compactMap { line in
             if let rule = ColumnGrammar.rule(line) { return "\"\(line)\" isn't a column and isn't read\(hint(forRule: rule))" }
             guard var column = ColumnGrammar.read(line) else { return nil }
             let key = ColumnGrammar.key(in: column.unread)

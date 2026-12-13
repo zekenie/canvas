@@ -1227,7 +1227,7 @@ struct Drawing {
                 let texts = try writtenTexts(value, of: key, vocabulary, owner: item.record.id, prefix: "\(subject): \(key)", suffix: from, statement)
                 // A property whose owner says how a value joins what the shape holds (Types' `fieldValues`) is
                 // set to the join, so a statement names only what it changes.
-                let held = item.existing?.propertiesJSON?[key]
+                let held = item.existing.flatMap { options.starting.contains($0.id) ? nil : $0.propertiesJSON?[key] }
                 joined = try writtenValue(texts, of: key, vocabulary, owner: item.record.id, joining: .some(held),
                                           prefix: "\(subject): \(key)", suffix: from, statement)
                 if let notes = registry.drawValueWriters[key]?.notes?(texts, held), !notes.isEmpty { items[index].notes[key] = notes }

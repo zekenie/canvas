@@ -257,6 +257,13 @@ extension EmptyBoardWindow {
         expectEqual(try said(#"table "t" columns: "customer_id uuid references customers(id)\nnote text on delete cascade""#),
                     [#""t": columns: note: "on delete cascade" isn't read (a JSON item says it: onDelete, onUpdate)"#], "a line more: its own words, not the column's that holds its own")
     },
+    test("columns: a comma a line ends with, as SQL's do, is no part of its type") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let said = try drawnInProcess(#"table "t" columns: "id uuid primary key,\nprice numeric(10,2), \nname text""#, on: editor)
+        expectEqual(tables(editor).first?.props.columns.map(ColumnGrammar.print), ["id uuid pk", "price numeric(10,2)", "name text"])
+        expectEqual(said["warnings"]?.arrayValue?.count ?? 0, 0, String(describing: said["warnings"]))
+    },
     test("columns: a column written first goes before the first held one the statement writes after it, its key kept; a key's line over a deleted row says what to do (G21)") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

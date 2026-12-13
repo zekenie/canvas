@@ -374,6 +374,10 @@ struct DrawOptions {
     /// Edges a put's statement implies besides what its values' writers say (`DrawPut.edges`), by the statement's line, each
     /// to a far shape named by a key (`keys`): drawn as a writer's implied edges are.
     var implied: [Int: [DrawImpliedEdge]] = [:]
+    /// Shapes the caller has only just made, in a run of its own, with nothing written in them yet (`canvas apply`): what they hold
+    /// is what their kind starts one with (a table's `id`), which a value that joins what a shape holds doesn't join, as a
+    /// script's new shape doesn't keep it.
+    var starting: Set<ShapeID> = []
 
     enum Naming {
         /// A title that names none, or several, is refused (`ambiguous_title`): a script, which an agent types.
