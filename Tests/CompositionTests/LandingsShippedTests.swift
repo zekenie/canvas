@@ -160,4 +160,29 @@ private let endpoints = #"endpoints: "GET /a\nPOST /b\nPUT /c\nDELETE /d""#
         let lines = try arrows(editor, into: "T")
         expectEqual(Set(lines.map { $0.endHandle.y.rounded() }).count, 1)
     },
+    test("what is moved leaves every line as a board opened there has it: a note brought beside an API from under it, from one side of it to the other, where a row's other lines go, or from between two APIs") {
+        let one = #"""
+            table "T" right of "A" (gap: 300) above "A" (gap: 40) columns: "id uuid pk\na int"
+            edge "A"."GET /a" -> "T" channel: reads
+            edge "A"."GET /a" -> "N" channel: none
+            edge "A"."POST /b" -> "N" channel: none
+            """#
+        let two = #"""
+            api "B" left of "N" (gap: 300) \#(endpoints)
+            edge "A"."GET /a" -> "N" channel: none
+            edge "B"."GET /a" -> "N" channel: none
+            """#
+        for (start, rest, to) in [(#"below "A" (gap: 200)"#, one, CGPoint(x: 700, y: 0)), (#"right of "A" (gap: 300)"#, one, CGPoint(x: 100, y: 500)),
+                                  (#"left of "A" (gap: 300)"#, one, CGPoint(x: 700, y: 400)), (#"left of "A" (gap: 300)"#, two, CGPoint(x: 700, y: 0))] {
+            let editor = try board("api \"A\" \(endpoints)\nsticky-note \"N\" \(start) size: 200x300\n\(rest)")
+            let ids = editor.document.shapes.filter { $0.kind == Arrow.kind }.map(\.id)
+            _ = ids.map { editor.connectionBundle(of: $0) }
+            let note = try shape(editor, "N").id, api = try require(try shape(editor, "A").box)
+            editor.transact("Move") { tx in
+                tx.update(note, as: StickyNote.self) { $0.props.frame.origin = CGPoint(x: api.minX + to.x, y: api.minY + to.y) }
+            }
+            let opened = ShippedPlugins.makeEditor(document: editor.document, scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+            for id in ids { expectEqual(editor.connectionBundle(of: id), opened.connectionBundle(of: id), "from \(start)") }
+        }
+    },
 ])

@@ -442,8 +442,9 @@ final class RowBundles {
         // The marked ends at such a side: at a place of their own there (true), or all at the row's middle.
         struct Marked: Hashable { let arrow: ShapeID; let end: ConnectionBundle.End }
         var marked: [Marked: Bool] = [:]
+        // What each goes to is read, one alone at its side too: moved across, it takes its line to the others' side.
+        if drawn.count > 1 { reads.formUnion(spots.values.joined().map(\.far.shape).filter { $0 != shape }) }
         for (_, ends) in spots where ends.count > 1 {
-            for item in ends where item.far.shape != shape { reads.insert(item.far.shape) }
             let rowEnds = ends.indices.map { RowEnd(id: $0, mark: mark(of: ends[$0].arrow, at: ends[$0].end), zone: ends[$0].zone, key: ends[$0].key, order: ends[$0].order) }
             let places = RowGathering.places(rowEnds)
             for end in rowEnds where end.mark != nil { marked[Marked(arrow: ends[end.id].arrow, end: ends[end.id].end)] = !places.isEmpty }
@@ -656,9 +657,9 @@ final class RowBundles {
                 }
             }
         }
-        // Kept without one too, to be worked out again as it's moved or resized.
+        // Kept without one too, to be worked out again as it's moved or resized, wherever its lines come in now.
         guard isWritten else {
-            return Partial(answers: answers.filter { !$0.value.landings.isEmpty }, bundles: bundles, reads: arriving.values.contains { $0.count > 1 } ? [shape] : [])
+            return Partial(answers: answers.filter { !$0.value.landings.isEmpty }, bundles: bundles, reads: drawn.count > 1 ? [shape] : [])
         }
 
         // A connection to this shape as a whole: a row clear of the rows others end at on its side. Read from the boxes of the
