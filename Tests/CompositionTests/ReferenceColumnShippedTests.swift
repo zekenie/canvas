@@ -171,9 +171,14 @@ private let peopleEdges = #"""
         expect(pills(narrow.editor).allSatisfy { $0.rect.maxX < narrow.frame.minX }, "all left of it, where the tables are: \(pills(narrow.editor).map(\.rect)) \(narrow.frame)")
         expectEqual(narrow.warnings.count, 1, "\(narrow.warnings)")
         let said = try require(narrow.warnings.first)
-        expect(said.hasPrefix(#"the 3 references from "People API" are outside "People", which has no room for them — frame "People" size: "#), said)
+        expect(said.hasPrefix(#"the 3 references from "People API" are outside "People", which has no room for them beside "People API" — frame "People" size: "#), said)
         // The size it names holds them.
         let size = try require(said.components(separatedBy: "size: ").last?.components(separatedBy: ",").first)
+        // Done as it says where they are drawn already, they go in.
+        let again = ["repositories", "repositories", "goals"].enumerated().map { #"delete edge "People API"."\#(["POST /repositories", "PATCH /repositories/{id}", "POST /repositories/{id}/goals"][$0.offset])" -> "\#($0.element)""# }
+        expectEqual(warnings(try drawnInProcess(([#"frame "People" size: \#(size)"#] + again + [peopleEdges]).joined(separator: "\n"), on: narrow.editor)), [])
+        let grown = try require(narrow.editor.document.shapes.first { $0.kind == Frame.kind }?.box)
+        expect(pills(narrow.editor).allSatisfy { grown.contains($0.rect) }, "\(pills(narrow.editor).map(\.rect)) in \(grown)")
         let wide = try drawn(size)
         expectEqual(wide.warnings, [])
         expect(pills(wide.editor).allSatisfy { wide.frame.contains($0.rect) }, "all in it: \(pills(wide.editor).map(\.rect)) \(wide.frame)")

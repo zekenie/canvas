@@ -728,7 +728,7 @@ edge "Cutoff" -> "Hold"
 
 - on the side the shapes they stand for are on, where that's right or left of it on this board (both ways, a column on each side); else right of the start, or the side with fewer arrows to cross;
 - in the order of the rows, each as near level with its own as the others leave it, so no arrow runs over another's reference, and far enough out (120 and up) that each label has its line either side of it;
-- in the frame the shape is in where they fit. Where they don't, wholly outside it, with one warning for the shape: `the 3 references from "People API" are outside "People", which has no room for them — frame "People" size: 780x260, above their edges, makes it`.
+- in the frame the shape is in where they fit. Where they don't, wholly outside it, with one warning for the shape: `the 3 references from "People API" are outside "People", which has no room for them beside "People API" — frame "People" size: 780x260, and their edges deleted and drawn again, makes it`.
 
 A key's (row to row) goes level with its row instead, else below. One whose edge names a side or a place stays there, and the others keep clear of it. Beside a shape the edges leave as a whole, they go as follows, and farther out, as a column, where a label would wrap or lie on the next one's.
 

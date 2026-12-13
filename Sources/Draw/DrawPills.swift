@@ -271,14 +271,15 @@ extension Drawing {
         }
     }
 
-    /// Says once of a shape in a frame that its pills are outside it, with the size that would hold them.
+    /// Says once of a shape in a frame that its pills are outside it, with the size that would hold them. They are drawn, and no run
+    /// moves one unasked, so it's their edges drawn anew that go in the larger frame.
     private mutating func sayOutside(_ indices: [Int], _ start: PillStart, standing: [(rect: CGRect, pill: ColumnPill)], excluding gone: Set<ShapeID>) {
         guard let frame = start.frame, frame.mayEnter else { return }
         let outside = indices.filter { items[$0].placed.map { !frame.rect.contains($0) } ?? false }
         guard let first = outside.first else { return }
         let name = named(frame.record)
-        let what = outside.count == 1 ? subject(of: items[first])
-            : "the \(outside.count) \(items[first].kind)s from \(items.first { $0.record.id == start.id }.map(subject(of:)) ?? target.document[start.id].map { named($0) } ?? "it")"
+        let near = items.first { $0.record.id == start.id }.map(subject(of:)) ?? target.document[start.id].map { named($0) } ?? "it"
+        let one = outside.count == 1, what = one ? subject(of: items[first]) : "the \(outside.count) \(items[first].kind)s from \(near)"
         var hint = ""
         // As they would land in it, grown right and down to hold them.
         let pills = outside.map { pill($0, start) }
@@ -288,9 +289,9 @@ extension Drawing {
                                             avoiding: avoiding.filter { $0 != frame.rect }), found.isInside {
             let held = found.rects.reduce(frame.rect) { $0.union($1.insetBy(dx: -PlacingStyle.columnInset, dy: -PlacingStyle.columnInset)) }
             let size = { (length: CGFloat) in Int((length / 10).rounded(.up)) * 10 }
-            hint = " — \(frame.record.kind) \(name) \(LanguageKey.size.rawValue): \(size(held.width))x\(size(held.height)), above \(outside.count == 1 ? "its edge" : "their edges"), makes it"
+            hint = " — \(frame.record.kind) \(name) \(LanguageKey.size.rawValue): \(size(held.width))x\(size(held.height)), and \(one ? "its edge" : "their edges") deleted and drawn again, makes it"
         }
         notes.append(DrawWarning(line: items[first].statement.line,
-                                 "\(what) \(outside.count == 1 ? "is" : "are") outside \(name), which has no room for \(outside.count == 1 ? "it" : "them")\(hint)"))
+                                 "\(what) \(one ? "is" : "are") outside \(name), which has no room for \(one ? "it" : "them") beside \(near)\(hint)"))
     }
 }
