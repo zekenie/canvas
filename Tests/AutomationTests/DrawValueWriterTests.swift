@@ -36,6 +36,41 @@ extension FactsProperty: ShapeProperty {
     static func isNone(_ value: Facts) -> Bool { value.members.isEmpty }
 }
 
+/// Words beside a tile's facts, which a line of `facts` may hold too (`elsewhere`), each starting with `#`.
+enum AsidesProperty {}
+
+extension AsidesProperty: ShapeProperty {
+    static let key: PropertyKey = "asides"
+    static var defaultValue: [String]? { nil }
+}
+
+/// `facts` as lines (`key=value`) and `asides` as lines of their own, on tiles; a line of `facts` that starts with `#` is an aside.
+@MainActor func factsAndAsidesPlugin() -> Contributor {
+    Contributor(id: "facts") { registrar in
+        registrar.declare(FactsProperty.self)
+        registrar.declare(AsidesProperty.self)
+        registrar.optIn(Tile.self, to: FactsProperty.self)
+        registrar.optIn(Tile.self, to: AsidesProperty.self)
+        registrar.drawValueWriter(for: FactsProperty.key, describes: "lines (key=value)", write: { value, _ throws(DrawError) in
+            guard case .string(let text) = value else { return value }
+            let pairs = text.split(separator: "\n").map { $0.split(separator: "=", maxSplits: 1).map(String.init) }
+            return .object(JSONObject(uniqueKeysWithValues: pairs.map { ($0[0], .string($0.last ?? "")) }))
+        }, implies: { _, _ throws(DrawError) in [] }, elsewhere: { text in
+            let lines = text.split(separator: "\n").map(String.init)
+            let asides = lines.filter { $0.hasPrefix("#") }
+            guard !asides.isEmpty else { return nil }
+            return DrawTextApart(left: lines.filter { !$0.hasPrefix("#") }.joined(separator: "\n"), others: [AsidesProperty.key.rawValue: asides.joined(separator: "\n")])
+        }, merge: { written, held in mergedFacts(written, held) })
+        registrar.drawValueWriter(for: AsidesProperty.key, describes: "lines (#word)", write: { value, _ throws(DrawError) in
+            guard case .string(let text) = value else { return value }
+            return .array(text.split(separator: "\n").map { .string(String($0)) })
+        }, merge: { written, held in
+            let had = held?.arrayValue ?? []
+            return .array(had + (written.arrayValue ?? []).filter { !had.contains($0) })
+        })
+    }
+}
+
 /// The merge a test's plugin gives `facts`: one level, `null` removing a member; nothing left is none.
 func mergedFacts(_ written: JSONValue, _ held: JSONValue?) -> JSONValue {
     guard case .object(let members) = written else { return written }
@@ -183,6 +218,24 @@ func mergedFacts(_ written: JSONValue, _ held: JSONValue?) -> JSONValue {
         _ = try refused(#"tile "A" facts: "x=1""#, on: plain)
         let bare = try require(run(["kinds", "tile"], on: nil, registry: plain.registry).get().arrayValue?.first)
         expectEqual(bare["attributes"]?["facts"]?.stringValue?.contains("lines"), false)
+    },
+
+    test("a writer's text may hold another property's words (elsewhere): the run reads them as the statement's own words of that property, joined to those it writes, and leaves them where that one is JSON") {
+        let editor = try drawEditor([factsAndAsidesPlugin()])
+        @MainActor func asides() -> [String]? { shape("A", in: editor)?[AsidesProperty.self] }
+        let script = ##"tile "A" facts: "x=1\n#warm\ny=2""##
+        expectEqual(rows(try drawn(script, on: editor)).map { $0["did"] }, ["created"])
+        expectEqual(facts("A", in: editor), ["x": "1", "y": "2"])
+        expectEqual(asides(), ["#warm"])
+        expectEqual(rows(try drawn(script, on: editor)).map { $0["did"] }, ["unchanged"])
+        _ = try drawn(##"tile "A" asides: "#cold" facts: "#wet\n#warm""##, on: editor)
+        expectEqual(asides(), ["#warm", "#cold", "#wet"], "its own first, then those among the facts")
+        expectEqual(facts("A", in: editor), ["x": "1", "y": "2"], "and the facts as they were")
+        _ = try drawn(##"tile "A" facts: "z=3\n#dry" asides: ["#json"]"##, on: editor)
+        expectEqual(asides(), ["#warm", "#cold", "#wet", "#json"], "words can't join JSON")
+        expectEqual(facts("A", in: editor), ["x": "1", "y": "2", "z": "3", "#dry": "#dry"], "so they are the facts' own to read")
+        _ = try drawn("style plain facts: \"w=4\\n#styled\"\ntile \"B\" right of \"A\" style: plain", on: editor)
+        expectEqual(shape("B", in: editor)?[AsidesProperty.self], ["#styled"], "a style's too")
     },
 
     test("a writer that takes text and says nothing of it is a registry error: canvas kinds couldn't show what it takes") {

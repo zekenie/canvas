@@ -37,7 +37,7 @@ extension APIDefinition: ShapeDefinition {
         let server = APIRows.serverRect(in: frame)
         if context.shapes.layoutInput(LineRowsLayout.fixed, of: shape) != true { APIDrawing.drawServer(api.server, in: server, cg) }
         let hairline = server.maxY + APIStyle.hairlineDrop
-        cg.setFillColor(APIStyle.hairline.cgColor)
+        cg.setFillColor(KitStyle.hairline.cgColor)
         cg.fill(CGRect(x: frame.minX + APIStyle.inset, y: hairline, width: max(0, frame.width - APIStyle.inset - KitStyle.trailingInset), height: 1 / max(context.zoom, 1)))
         let rowsFrame = APIRows.rowsFrame(frame)
         let lines = KitPaper.rowsInView(rows.lines(api.endpoints.count), in: rowsFrame, context)

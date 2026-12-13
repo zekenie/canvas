@@ -3,11 +3,13 @@ import Foundation
 // The SQL reader: Postgres-flavored DDL read into the kit's model, pure (Foundation and the kit's Model). A tokenizer (identifiers
 // unquoted and folded to lower case, `"quoted"` and `backticked` kept as written, strings `'…'`, `E'…'` and `$tag$…$tag$`, comments
 // `--` and nested `/* */`), so a body splits safely at `;`, then a recursive-descent reader of each statement: `CREATE TABLE` (its
-// columns, their types as written, NOT NULL, NULL, UNIQUE, PRIMARY KEY, DEFAULT, REFERENCES … ON DELETE/UPDATE, each after an
-// optional CONSTRAINT name, and the table's PRIMARY KEY, UNIQUE and FOREIGN KEY), `CREATE TYPE … AS ENUM` and `ALTER TABLE … ADD`
-// a column or a key, as pg_dump writes keys. Everything else (CHECK, EXCLUDE, generated and identity clauses, COLLATE, a UNIQUE of
-// several columns, indexes, views, functions, triggers, grants, SET, INSERT, ENGINE…) is skipped without a word, and a statement
-// that doesn't read is skipped whole. It makes no shapes: the paste (`SQLPaste`) turns what it read into a draw program.
+// columns, their types as written, NOT NULL, NULL, UNIQUE, PRIMARY KEY, DEFAULT, REFERENCES … ON DELETE/UPDATE, CHECK, each after an
+// optional CONSTRAINT name, and the table's PRIMARY KEY, UNIQUE, FOREIGN KEY, CHECK and EXCLUDE), `CREATE UNIQUE INDEX`, `CREATE TYPE
+// … AS ENUM` and `ALTER TABLE … ADD` a column, a key or a rule, as pg_dump writes them. What a table's rows as a whole must be is a
+// rule of it, in the words of the rule grammar (`RuleGrammar`). Everything else (a constraint's name, how it is enforced and what an
+// index keeps beside it, generated and identity clauses, COLLATE, other indexes, views, functions, triggers, grants, SET, INSERT,
+// ENGINE…) is skipped without a word, and a statement that doesn't read is skipped whole. It makes no shapes: the paste (`SQLPaste`)
+// turns what it read into a draw program.
 
 /// A name as SQL writes it: the schema, if one is written (`public`, the default, is none), and the name. Unquoted parts are folded
 /// to lower case, as Postgres folds them; quoted parts are as written.
@@ -24,12 +26,14 @@ public struct SQLName: Hashable, Sendable, CustomStringConvertible {
 }
 
 /// A table as SQL said it: its columns, in order (each the kit's `Column`: its type as written, lower-cased, one space; null when
-/// no NOT NULL and no primary key says otherwise), the columns of its primary key in order, and its keys.
+/// no NOT NULL and no primary key says otherwise), the columns of its primary key in order, its keys, and its rules, as the rule
+/// grammar writes them, but those its columns say themselves (`UNIQUE (a)`).
 public struct SQLTable: Sendable, Equatable {
     public var name: SQLName
     public var columns: [Column]
     public var primaryKey: [String]
     public var keys: [SQLKey]
+    public var rules: [String] = []
 }
 
 /// A key: a column, and the table and column it references (nil: that table's primary key's, the one at `place` for a key of
@@ -394,6 +398,29 @@ struct Cursor {
         return true
     }
 
+    /// Takes a parenthesized group, if one comes next, for its words (`words(_:)`), its brackets among them.
+    mutating func group() -> String? {
+        let start = at
+        return skipGroup() ? words(start..<min(at, tokens.count)) : nil
+    }
+
+    /// These tokens as a rule keeps them: a word out of quotes in lower case, as Postgres reads it, a quoted name in double quotes, a
+    /// string as written (one in dollar quotes in single ones), and a space wherever the source had any, or a comment.
+    func words(_ range: Range<Int>) -> String {
+        var text = ""
+        for index in range {
+            let token = tokens[index]
+            if index > range.lowerBound, tokens[index - 1].range.upperBound < token.range.lowerBound { text += " " }
+            switch token.kind {
+            case .word: text += token.text.lowercased()
+            case .quoted: text += ColumnGrammar.quoted(token.text)
+            case .string where source[token.range].first == "$": text += "'" + token.text.replacingOccurrences(of: "'", with: "''") + "'"
+            case .string, .number, .symbol: text += source[token.range]
+            }
+        }
+        return text
+    }
+
     /// Takes `( a, b )`, a list of identifiers (each maybe with `ASC`, `DESC` or a length after it, as an index writes one); nil
     /// where none comes next or it holds something else.
     mutating func names() -> [String]? {
@@ -481,7 +508,13 @@ private struct Reading {
             _ = cursor.take("OR", "REPLACE")
             _ = cursor.take("GLOBAL") || cursor.take("LOCAL")
             _ = cursor.take("TEMPORARY") || cursor.take("TEMP") || cursor.take("UNLOGGED")
-            if cursor.take("TABLE") { createTable(&cursor) } else if cursor.take("TYPE") { createType(&cursor) }
+            if cursor.take("TABLE") {
+                createTable(&cursor)
+            } else if cursor.take("TYPE") {
+                createType(&cursor)
+            } else if cursor.take("UNIQUE", "INDEX") {
+                createUniqueIndex(&cursor)
+            }
         } else if cursor.take("ALTER", "TABLE") {
             alterTable(&cursor)
         }
@@ -507,17 +540,17 @@ private struct Reading {
     private mutating func readElement(_ cursor: inout Cursor, table: Int) {
         if readTableConstraint(&cursor, table: table) { return }
         guard let first = cursor.peek() else { return }
-        // A table's index (MySQL's `KEY name (a)`, `INDEX (a)`), and what copies or excludes (`LIKE t`, `EXCLUDE USING …`).
+        // A table's index (MySQL's `KEY name (a)`, `INDEX (a)`), and what copies (`LIKE t`).
         if first.is("KEY") || first.is("INDEX") || first.is("FULLTEXT") || first.is("SPATIAL") {
             if cursor.peek(1)?.isSymbol("(") == true { return }
             if cursor.peek(2)?.isSymbol("(") == true, cursor.peek(3)?.kind != .number { return }
         }
-        if first.is("LIKE") || (first.is("EXCLUDE") && (cursor.peek(1)?.is("USING") == true || cursor.peek(1)?.isSymbol("(") == true)) { return }
+        if first.is("LIKE") { return }
         readColumn(&cursor, table: table)
     }
 
-    /// A constraint of a table, in its element or an `ALTER TABLE … ADD`: `[CONSTRAINT n] PRIMARY KEY (a, b)`, `UNIQUE (a)`,
-    /// `FOREIGN KEY (a, b) REFERENCES t (x, y) [ON DELETE …]`; `CHECK` and `EXCLUDE` read and dropped. False where it isn't one.
+    /// A constraint of a table, in its element or an `ALTER TABLE … ADD`: `[CONSTRAINT n] PRIMARY KEY (a, b)`, `FOREIGN KEY (a, b)
+    /// REFERENCES t (x, y) [ON DELETE …]`, or a rule (`readRule`). False where it isn't one.
     private mutating func readTableConstraint(_ cursor: inout Cursor, table: Int) -> Bool {
         let start = cursor.at
         if cursor.take("CONSTRAINT") { _ = cursor.identifier() }
@@ -525,12 +558,6 @@ private struct Reading {
             if let columns = cursor.names() {
                 for column in columns where !schema.tables[table].primaryKey.contains(column) { schema.tables[table].primaryKey.append(column) }
             }
-            return true
-        }
-        if cursor.take("UNIQUE") {
-            // Postgres's `NULLS NOT DISTINCT`, MySQL's `KEY name`: whatever comes before the columns.
-            while let token = cursor.peek(), !token.isSymbol("(") { cursor.next() }
-            if let columns = cursor.names(), columns.count == 1 { mark(columns[0], in: table) { $0.unique = true } }
             return true
         }
         if cursor.take("FOREIGN", "KEY") {
@@ -544,9 +571,72 @@ private struct Reading {
             }
             return true
         }
-        if cursor.take("CHECK") || cursor.take("EXCLUDE") { return true }
+        if readRule(&cursor, table: table) { return true }
         cursor.at = start
         return false
+    }
+
+    /// A rule of a table: `UNIQUE [NULLS NOT DISTINCT] (a, b)`, `CHECK (…)`, `EXCLUDE [USING m] (…) [WHERE (…)]`; what follows one
+    /// (`INCLUDE (…)`, `NOT VALID`, `DEFERRABLE …`) says how it is kept, and is passed over. False where it isn't one: a column may
+    /// be called `exclude`.
+    private mutating func readRule(_ cursor: inout Cursor, table: Int) -> Bool {
+        if cursor.take("UNIQUE") {
+            let nulls = cursor.take("NULLS", "NOT", "DISTINCT") ? " nulls not distinct" : ""
+            // `NULLS DISTINCT`, which is the default, and MySQL's `KEY name`: whatever else comes before the columns.
+            while let token = cursor.peek(), !token.isSymbol("(") { cursor.next() }
+            if let columns = cursor.group() { keep("unique\(nulls) \(columns)", in: table) }
+            return true
+        }
+        if cursor.sees("CHECK"), cursor.peek(1)?.isSymbol("(") == true {
+            cursor.next()
+            if let condition = cursor.group() { keep("check \(condition)", in: table) }
+            return true
+        }
+        if cursor.sees("EXCLUDE"), cursor.peek(1)?.is("USING") == true || cursor.peek(1)?.isSymbol("(") == true {
+            cursor.next()
+            let method = cursor.take("USING") ? cursor.identifier().map { " using \($0)" } ?? "" : ""
+            guard let elements = cursor.group() else { return true }
+            while let token = cursor.peek(), !token.is("WHERE") { if !cursor.skipGroup() { cursor.next() } }
+            let condition = cursor.take("WHERE") ? cursor.group().map { " where \($0)" } ?? "" : ""
+            keep("exclude\(method) \(elements)\(condition)", in: table)
+            return true
+        }
+        return false
+    }
+
+    /// Keeps a rule of a table, as the rule grammar writes it, once.
+    private mutating func keep(_ rule: String, in table: Int) {
+        guard let rule = RuleGrammar.written(rule) else { return }
+        let said = schema.tables[table].rules.contains { RuleGrammar.folded($0) == RuleGrammar.folded(rule) }
+        if !said { schema.tables[table].rules.append(rule) }
+    }
+
+    // MARK: CREATE UNIQUE INDEX
+
+    /// `CREATE UNIQUE INDEX [CONCURRENTLY] [[IF NOT EXISTS] n] ON [ONLY] t [USING m] (a, b) [NULLS NOT DISTINCT] [WHERE …]`, for a table
+    /// the same text makes: the rule it holds its rows to. What else it says (`INCLUDE (…)`, `WITH (…)`, a tablespace) is how it's kept.
+    private mutating func createUniqueIndex(_ cursor: inout Cursor) {
+        _ = cursor.take("CONCURRENTLY")
+        _ = cursor.take("IF", "NOT", "EXISTS")
+        if !cursor.sees("ON") { _ = cursor.name() }
+        guard cursor.take("ON") else { return }
+        _ = cursor.take("ONLY")
+        guard let name = cursor.name(), let table = tableIndex[name] else { return }
+        if cursor.take("USING") { _ = cursor.identifier() }
+        guard let columns = cursor.group() else { return }
+        var nulls = "", condition = ""
+        while !cursor.isAtEnd {
+            if cursor.take("NULLS", "NOT", "DISTINCT") {
+                nulls = " nulls not distinct"
+            } else if cursor.take("WHERE") {
+                condition = " where \(cursor.words(cursor.at..<cursor.tokens.count))"
+                break
+            } else if !cursor.skipGroup() {
+                cursor.next()
+            }
+        }
+        keep("unique\(nulls) \(columns)\(condition)", in: table)
+        settle(table)
     }
 
     /// A column: its name, its type to the first word of a constraint, then its constraints.
@@ -572,6 +662,8 @@ private struct Reading {
                 column.unique = true
             } else if cursor.take("DEFAULT") {
                 column.default = defaultText(&cursor)
+            } else if cursor.sees("CHECK"), readRule(&cursor, table: table) {
+                continue
             } else if cursor.take("REFERENCES") {
                 guard let target = cursor.name() else { return }
                 let targets = cursor.names()
@@ -692,7 +784,8 @@ private struct Reading {
         }
     }
 
-    /// A table read whole: a primary key's columns and those NOT NULL says may not be null; every other may.
+    /// A table read whole: a primary key's columns and those NOT NULL says may not be null, every other may; and a rule that says what
+    /// its columns say themselves is their mark (`TableRules`).
     private mutating func settle(_ table: Int) {
         let primaryKey = Set(schema.tables[table].primaryKey), notNull = notNull[table] ?? []
         for index in schema.tables[table].columns.indices {
@@ -700,6 +793,9 @@ private struct Reading {
             if primaryKey.contains(name) { schema.tables[table].columns[index].primaryKey = true }
             schema.tables[table].columns[index].nullable = !(primaryKey.contains(name) || notNull.contains(name))
         }
+        var rules = schema.tables[table].rules.map { TableRule(text: $0) }
+        TableRules.settle(&schema.tables[table].columns, &rules)
+        schema.tables[table].rules = rules.map(\.text)
     }
 
     // MARK: CREATE TYPE … AS ENUM
@@ -717,8 +813,8 @@ private struct Reading {
 
     // MARK: ALTER TABLE … ADD
 
-    /// `ALTER TABLE [IF EXISTS] [ONLY] t ADD [COLUMN] …` and `ADD [CONSTRAINT n] {PRIMARY KEY | UNIQUE | FOREIGN KEY} …`, for a
-    /// table the same text makes; any other action passed over.
+    /// `ALTER TABLE [IF EXISTS] [ONLY] t ADD [COLUMN] …` and `ADD [CONSTRAINT n] {PRIMARY KEY | UNIQUE | FOREIGN KEY | CHECK | EXCLUDE}
+    /// …`, for a table the same text makes; any other action passed over.
     private mutating func alterTable(_ cursor: inout Cursor) {
         _ = cursor.take("IF", "EXISTS")
         _ = cursor.take("ONLY")

@@ -411,8 +411,7 @@ final class RowBundles {
         // stacked the same shown, captured or drawn on); a shape's middle for a shape as a whole.
         func y(of standing: Standing) -> CGFloat {
             guard let held = document[standing.shape], let box = held.box else { return 0 }
-            guard let line = standing.line, let kind = registry.lineRows(of: held.kind) else { return box.midY }
-            return kind.lineRect(line, box).midY
+            return standing.line.flatMap { reader.middle(ofLine: $0, of: held, in: box) } ?? box.midY
         }
 
         // The ends of connections at each side of each row of this shape, whichever shapes the other ends are at: the order their
@@ -756,11 +755,23 @@ private struct StandingReader {
         return (.line(id, line), hidden, hidden ? header ?? PartAddress(id, part: nil) : nil)
     }
 
-    /// The lines of a shape a connection to it as a whole may come in at, each with the row drawn there: its rows shown, by line.
+    /// The middle of `line` of a shape in `box`, as its kind places its lines; nil for a kind not written as lines.
+    mutating func middle(ofLine line: Int, of record: AnyShapeRecord, in box: CGRect) -> CGFloat? {
+        guard let kind = registry.lineRows(of: record.kind) else { return nil }
+        // Its rows are read only for where a second block starts.
+        let held = kind.second == nil ? nil : lines(of: record.id)
+        return kind.places(of: held?.rows ?? [], shown: held?.shown, in: box).rect(line).midY
+    }
+
+    /// The lines of a shape a connection to it as a whole may come in at, each with the row drawn there: its rows shown, by line, a
+    /// second block's aside (a table's rules: a line come in at one would read as drawn to it).
     mutating func entryRows(of record: AnyShapeRecord) -> [(line: Int, row: PartID)]? {
         guard let lines = lines(of: record.id), !lines.rows.isEmpty else { return nil }
-        guard let shown = lines.shown else { return lines.rows.enumerated().map { ($0.offset, $0.element.id) } }
-        return shown.lines.indices.compactMap { line in shown.row(atLine: line).map { (line, lines.rows[$0].id) } }
+        let rows = lines.rows
+        guard let shown = lines.shown else { return rows.enumerated().filter { !$0.element.isSecond }.map { ($0.offset, $0.element.id) } }
+        return shown.lines.indices.compactMap { line in
+            shown.row(atLine: line).flatMap { rows[$0].isSecond ? nil : (line, rows[$0].id) }
+        }
     }
 }
 

@@ -343,6 +343,7 @@ struct Drawing {
     init(_ script: Script, editor: CanvasEditor, on target: BoardReading, fileNames: FileNames? = nil, namesBeyond: CanvasEditor? = nil,
          measuring: Bool = false, options: DrawOptions = DrawOptions(), program: String) throws(DrawError) {
         let registry = editor.registry
+        let script = Self.sortingWords(of: script, registry.drawValueWriters)
         self.editor = editor
         self.options = options
         self.program = program
@@ -522,6 +523,15 @@ struct Drawing {
     func withoutRowsDeleted(_ record: AnyShapeRecord, before line: Int = .max) -> AnyShapeRecord {
         let gone = rowsDeleted(of: record.id, before: line)
         return gone.isEmpty ? record : registry.removing(gone, from: record) ?? record
+    }
+
+    /// `built`, a shape a statement writes over `existing`: where it wrote the rows that earlier lines delete out of their value, without
+    /// the rows its kind takes out with them too (a table's rules that name the column). Else `apply` takes out both.
+    private func withoutRowsGoneAlong(_ built: AnyShapeRecord, from existing: AnyShapeRecord, before line: Int) -> AnyShapeRecord {
+        let gone = rowsDeleted(of: existing.id, before: line)
+        guard !gone.isEmpty, registry.parts(of: built)?.contains(where: { gone.contains($0.id) }) != true else { return built }
+        let along = Set(registry.rowsGoing(along: gone, from: existing).map(\.id))
+        return along.isEmpty ? built : registry.removing(along, from: built) ?? built
     }
 
     private func rowsDeleted(of id: ShapeID, before line: Int) -> Set<PartID> {
@@ -1388,12 +1398,14 @@ struct Drawing {
         // What a restated shape already has isn't a change, though it's written without what reading
         // it makes afresh (the id of an item in a list): a script run again changes nothing.
         if let existing = item.existing {
-            let held = existing.propertiesJSON
+            let held = existing.propertiesJSON, written = settings
             settings = settings.filter { key, value in
                 // A joined value that comes to nothing, over a shape that holds nothing, changes nothing.
                 if value == .null, registry.drawValueWriters[key] != nil, held?[key] == nil { return false }
                 return !Self.alreadyHas(existing, key, value, now: held?[key], in: registry)
             }
+            let had = written.filter { key, value in settings[key] == nil && value != .null && registry.drawValueWriters[key] != nil }
+            if !settings.isEmpty, !had.isEmpty { settings = Self.joining(had, to: settings, of: existing, in: registry) }
             items[index].notes = items[index].notes.filter { settings[$0.key] != nil }
         }
         // Every shape a script makes is built by the registry, as the kind's schema reads it. Given a
@@ -1408,6 +1420,7 @@ struct Drawing {
         }
         if !settings.isEmpty || item.existing == nil {
             built = try record(built, setting: settings, item, vocabulary)
+            if let existing = item.existing { built = withoutRowsGoneAlong(built, from: existing, before: statement.line) }
             // A kind as wide as what it holds reads whole (a table's columns: `DrawnWhole`), written at no size of the statement's,
             // is made that wide where it's narrower, as a commit of its rows makes it, as far as there is room where it stays.
             if shape.size == nil { built = registry.drawnWhole(built, in: target.shapes) { roomAcross(item, as: $0) } }
@@ -1618,6 +1631,35 @@ struct Drawing {
         }
     }
 
+    /// `script` with the words its values hold of other properties (`DrawValueWriting.elsewhere`: a rule among a table's columns)
+    /// written as those properties', each once: joined to what the statement writes of one, and left where that is JSON.
+    private static func sortingWords(of script: Script, _ writers: [String: DrawValueWriting]) -> Script {
+        var script = script
+        for index in script.statements.indices {
+            guard case .shape(var shape) = script.statements[index].body else { continue }
+            for attribute in shape.attributes {
+                guard let elsewhere = writers[attribute.key]?.elsewhere, case .quoted(let text) = attribute.value, let apart = elsewhere(text) else { continue }
+                var sorted = shape.attributes
+                for (key, words) in apart.others.sorted(by: { $0.key < $1.key }) {
+                    guard let at = sorted.firstIndex(where: { $0.key == key }) else {
+                        sorted.append(Attribute(key: key, value: .quoted(words), fromStyle: attribute.fromStyle))
+                        continue
+                    }
+                    guard case .quoted(let written) = sorted[at].value else {
+                        sorted = []
+                        break
+                    }
+                    sorted[at].value = .quoted("\(written)\n\(words)")
+                }
+                guard let at = sorted.firstIndex(where: { $0.key == attribute.key }) else { continue }
+                sorted[at].value = .quoted(apart.left)
+                shape.attributes = sorted
+                script.statements[index].body = .shape(shape)
+            }
+        }
+        return script
+    }
+
     /// A value as its property's writer reads it before its schema checks it (`DrawValueWriting.reading`): JSON in a shorthand
     /// the writer takes, as the stored form says it; text, and a value of a property with no such writer, as written.
     private func read(_ value: JSONValue, _ key: String) -> JSONValue {
@@ -1696,6 +1738,19 @@ struct Drawing {
         guard let once = try? registry.shape(record, setting: [key: value]).propertiesJSON?[key],
               let twice = try? registry.shape(record, setting: [key: value]).propertiesJSON?[key] else { return false }
         return matches(once, now, fresh: twice)
+    }
+
+    /// What of a statement's values `record` is given: `settings`, each of which changes it alone, and `had`, which it holds already,
+    /// where together they come out otherwise than apart. A table's `unique (email)` is that column's mark and changes nothing
+    /// alone; beside the column's line, which doesn't say it, the two come to what the table holds.
+    private static func joining(_ had: JSONObject, to settings: JSONObject, of record: AnyShapeRecord, in registry: Registry) -> JSONObject {
+        let whole = settings.merging(had) { changed, _ in changed }
+        func comes(of settings: JSONObject) -> JSONObject? { try? registry.shape(record, setting: settings).propertiesJSON }
+        guard let with = comes(of: whole), let again = comes(of: whole) else { return settings }
+        let now = record.propertiesJSON ?? [:]
+        let changed = whole.filter { key, _ in !matches(with[key] ?? .null, now[key] ?? .null, fresh: again[key] ?? .null) }
+        guard let alone = comes(of: changed), matches(.object(with), .object(alone), fresh: .object(again)) else { return whole }
+        return changed
     }
 
     /// Whether `a` is `b` wherever `a` agrees with `fresh`, another reading of what `a` was read
@@ -2199,6 +2254,15 @@ public func quoted(_ title: String) -> String {
 public func indefinite(_ word: some CustomStringConvertible) -> String {
     let text = word.description
     return (text.first.map { "aeiou".contains($0.lowercased()) } ?? false ? "an " : "a ") + text
+}
+
+extension Registry {
+    /// The rows a shape's kind takes out with `parts` (`PartedShape.removing`: a table's rules that name a column), but those themselves.
+    func rowsGoing(along parts: Set<PartID>, from shape: AnyShapeRecord) -> [PartName] {
+        guard let without = removing(parts, from: shape) else { return [] }
+        let left = Set((self.parts(of: without) ?? []).map(\.id))
+        return (self.parts(of: shape) ?? []).filter { !left.contains($0.id) && !parts.contains($0.id) }
+    }
 }
 
 /// `a`, `a and b`, `a, b and c` (or `or`).

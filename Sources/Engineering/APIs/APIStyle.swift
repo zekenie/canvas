@@ -117,9 +117,8 @@ enum APIStyle {
     static let memberIndent: CGFloat = 18
     /// The server's band: its line (a row's height) above the hairline, and the gap under it.
     static let serverBand: CGFloat = KitStyle.rowHeight + 10
-    /// The hairline under the server, down from the server line's bottom, and its ink.
+    /// The hairline under the server, down from the server line's bottom.
     static let hairlineDrop: CGFloat = 5
-    static let hairline = NSColor(white: 0, alpha: 0.12)
 
     /// A method's chip: bold caps (`KitStyle.chipFont`), white, in a rounded rect 18 tall, 6 in.
     static let chipHeight: CGFloat = 18

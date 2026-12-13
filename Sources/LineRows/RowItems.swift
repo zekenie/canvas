@@ -44,10 +44,8 @@ extension ShapeRegistrar {
             // stays said wherever it goes (an API's endpoint its full path).
             carrier: { record, ids in
                 guard let shape = typed(record) else { return nil }
-                let wanted = Set(ids)
                 var props = shape.props
-                let all = model.rows(of: props)
-                model.setRows(model.removing(Set(all.map(model.id(of:)).filter { !wanted.contains($0) }), from: all), in: &props)
+                model.setRows(model.carrying(Set(ids), from: model.rows(of: props)), in: &props)
                 // Only the rows: no title, no other value the shape held.
                 return AnyShapeRecord(ShapeRecord(id: shape.id, props))
             },
@@ -61,11 +59,13 @@ extension ShapeRegistrar {
             takeOut: { carrier in
                 guard let shape = typed(carrier) else { return nil }
                 let all = model.rows(of: shape.props)
+                guard model.takesOut(all) else { return nil }
                 return model.takeOutShape(all, from: shape) ?? AnyShapeRecord(ShapeRecord(model.takeOut(all, from: shape)))
             },
             takeOutStep: { carrier in model.takeOutStep(of: rows(carrier)) },
             editsTitle: model.takeOutEditsTitle,
             goesWithItsRows: model.goesWithItsRows,
+            takesOut: { carrier in !model.goesWithItsRows && model.takesOut(rows(carrier)) },
             headerNoun: model.headerNoun,
             lines: { carrier, editor in
                 rows(carrier).map { row in
@@ -89,11 +89,15 @@ extension ShapeRegistrar {
                 let all = rows(record), wanted = Set(ids.compactMap { $0.base as? PartID })
                 let gone = all.filter { wanted.contains(model.id(of: $0)) }
                 guard !gone.isEmpty else { return }
-                // The row after the last one deleted is selected next (else the one before): the keys go on from where they were.
+                // The row after the last one deleted is selected next, else the one before: the keys go on from where they were, in the
+                // same block while it has a row (a table's last column deleted: the column before it, never its first rule).
                 let last = all.lastIndex { wanted.contains(model.id(of: $0)) } ?? 0, first = all.firstIndex { wanted.contains(model.id(of: $0)) } ?? 0
-                let next = all[(last + 1)...].first.map(model.id(of:)) ?? (first > 0 ? model.id(of: all[first - 1]) : nil)
+                let near = all[(last + 1)...] + all[..<first].reversed(), isSecond = model.isInSecondBlock(all[last])
+                let next = near.filter { model.isInSecondBlock($0) == isSecond } + near.filter { model.isInSecondBlock($0) != isSecond }
                 guard model.write([.delete(gone)], to: shape, in: editor) else { return }
-                editor.selectItems(next.map { [AnyHashable($0)] } ?? [], of: shape)
+                // One that went with them (a rule of a column deleted) is passed over.
+                let left = Set(editor.document[shape].map(rows)?.map(model.id(of:)) ?? [])
+                editor.selectItems(next.map(model.id(of:)).first(where: left.contains).map { [AnyHashable($0)] } ?? [], of: shape)
             },
             move: { editor, shape, ids, delta in
                 editor.moveRows(ids.compactMap { $0.base as? PartID }, of: shape, by: delta)
@@ -121,7 +125,10 @@ extension ShapeRegistrar {
                     action?.press(editor, rect)
                 }
             },
-            selectedWords: { LineFieldStyle.selected(model.noun.counted($0)) },
+            selectedWords: { _, record, ids in
+                let wanted = Set(ids.compactMap { $0.base as? PartID })
+                return LineFieldStyle.selected(model.noun(of: rows(record).filter { wanted.contains(model.id(of: $0)) }).counted(ids.count))
+            },
             pressLead: { editor, shape, item in
                 guard let id = item.base as? PartID, let record = editor.document[shape], let held = typed(record),
                       let (action, rect) = RowItems.leadAction(of: id, in: held, record, model, editor) else { return false }
@@ -159,16 +166,17 @@ enum RowItems {
             return rows[(index + 1)...].prefix { !$0.isHeader }.map { AnyHashable($0.id) }
         }
         guard let shown = shapes.layoutInput(LineRowsLayout.shown, of: record) else {
-            let parts = shapes.geometry(of: record.id)?.parts
+            let parts = shapes.geometry(of: record.id)?.parts, places = kind.places(of: rows, shown: nil, in: frame)
             return rows.enumerated().map { index, row in
-                ShapeItem(id: row.id, title: title(row.id), rect: parts?.frame(row.id)?.rect ?? kind.lineRect(index, frame),
+                ShapeItem(id: row.id, title: title(row.id), rect: parts?.frame(row.id)?.rect ?? places.rect(index),
                           outline: row.isHeader ? .open : nil, heads: members(of: index))
             }
         }
+        let places = kind.places(of: rows, shown: shown, in: frame)
         var hidden: [Int: [AnyHashable]] = [:]
         for index in rows.indices where !shown.isShown(index) { hidden[shown.line(standingFor: index), default: []].append(AnyHashable(rows[index].id)) }
         return shown.lines.enumerated().map { line, kept in
-            let rect = kind.lineRect(line, frame)
+            let rect = places.rect(line)
             switch kept {
             case .row(let index):
                 return ShapeItem(id: rows[index].id, title: title(rows[index].id), rect: rect, outline: rows[index].isHeader ? .open : nil,
@@ -178,7 +186,8 @@ enum RowItems {
                 return ShapeItem(id: rows[index].id, title: LineFoldStyle.closedItem(title(rows[index].id), hiding: hiding, noun: kind.noun), rect: rect,
                                  outline: .closed, stands: hidden[line] ?? [], heads: members(of: index))
             case .more(let count):
-                return ShapeItem(id: MoreLineItem(shape: record.id), title: LineFoldStyle.more(count, noun: kind.noun), rect: rect, outline: .closed,
+                return ShapeItem(id: MoreLineItem(shape: record.id), title: LineFoldStyle.more(count, noun: kind.noun(hiddenAt: line, of: shown, rows)),
+                                 rect: rect, outline: .closed,
                                  stands: hidden[line] ?? [])
             }
         }
@@ -236,12 +245,12 @@ enum RowItems {
         guard let selection = editor.selectedItems, subject.shapes == [selection.shape], let record = editor.document[selection.shape],
               let moving = editor.registry.rowMoving(of: record.kind) else { return nil }
         let rows = selection.acting.compactMap { $0.base as? PartID }
-        // A shape that is its rows has no take-out: it stands alone already.
-        guard !rows.isEmpty, !moving.goesWithItsRows else { return nil }
+        guard !rows.isEmpty else { return nil }
         let wanted = editor.withGroups(Set(rows), of: record)
         // Named from what moves (a lone header takes its group), as the move names and announces its step.
         let ids = (moving.rows(record) ?? []).filter(wanted.contains)
-        guard let carrier = moving.carrier(record, ids) else { return nil }
+        // A shape that is its rows has no take-out (it stands alone already), nor have rows the kind lets stand nowhere else.
+        guard let carrier = moving.carrier(record, ids), moving.takesOut(carrier) else { return nil }
         let title = editor.takeOutStep(of: carrier, noun: editor.stepNoun(of: ids, in: record, moving), count: ids.count, moving)
         return MenuItem(title, in: RowsMenuGroup.self, id: "take-out-rows", stepName: title) { ids, editor in
             editor.moveRows(rows, of: selection.shape, to: .beside(ids))

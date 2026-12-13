@@ -135,7 +135,7 @@ extension EndpointDefinition: ShapeDefinition {
 
     /// The hairline between two sections, in the gap above `rect`.
     private func hairline(above rect: CGRect, in frame: CGRect, _ cg: CGContext) {
-        cg.setFillColor(APIStyle.hairline.cgColor)
+        cg.setFillColor(KitStyle.hairline.cgColor)
         cg.fill(CGRect(x: frame.minX + APIStyle.inset, y: rect.minY - EndpointStyle.sectionGap / 2,
                        width: max(0, frame.width - APIStyle.inset - KitStyle.trailingInset), height: 1))
     }

@@ -105,7 +105,7 @@ public enum SQLPaste {
 
     // MARK: Statements
 
-    /// A table's statement: its title, its schema's database, its columns as JSON, its keys as edges.
+    /// A table's statement: its title, its schema's database, its columns and its rules as JSON, its keys as edges.
     @MainActor
     private static func table(_ table: SQLTable, of schema: SQLSchema, keys: KeyChannel, fileEnums: Set<String>) -> DrawPut.Shape {
         let keyed = Set(table.keys.map(\.column))
@@ -139,8 +139,9 @@ public enum SQLPaste {
         }
         var shape = shape(DatabaseTable.kind, table.name)
         shape.json = [(key: "columns", text: json(columns))]
+        if !table.rules.isEmpty { shape.json.append((key: "rules", text: json(table.rules.map { ["text": $0] }))) }
         shape.edges = edges
-        // As wide as its columns read whole (a pg_dump's `character varying(255)`), as a commit widens a table (Tables'), an enum
+        // As wide as its rows read whole (a pg_dump's `character varying(255)`), as a commit widens a table (Tables'), an enum
         // the paste makes or the file has measured as the pill it is drawn as, not as its words; a table the file has is widened to
         // it where it is narrower, in the paste's step, and never narrowed, so a width a person set stays unless the new lines need more.
         shape.size = DrawPut.Dimensions(width: TableDefinition.wholeWidth(of: table.columns.map { column in
@@ -148,7 +149,7 @@ public enum SQLPaste {
             let named = pastedEnum(named: column.type.words, in: schema, from: table.name.schema)?.name.name ?? (fileEnums.contains(words) ? words : nil)
             let pill = named.map { AdornmentLabel($0).tinted(TableStyle.enumPill) }
             return TableDefinition.WholeRow(name: column.name, type: words, pill: pill, nullable: column.nullable)
-        }), widens: true)
+        }, rules: table.rules), widens: true)
         return shape
     }
 

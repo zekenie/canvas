@@ -24,8 +24,9 @@ import Titles
 //
 //     shop          …01  a database holding customers, orders, refunds and order_status
 //     customers     …11  id uuid pk; email text unique; name text
-//     orders        …12  id uuid pk; customer_id uuid → customers.id; status order_status; placed_at timestamptz null
-//     refunds       …13  id uuid pk; order_id uuid → orders.id; amount_cents int
+//     orders        …12  id uuid pk; customer_id uuid → customers.id; status order_status; placed_at timestamptz null;
+//                        unique (customer_id, placed_at)
+//     refunds       …13  id uuid pk; order_id uuid → orders.id; amount_cents int; check (amount_cents > 0)
 //     order_status  …14  an enum: pending, paid, refunded
 //     audit_log     …15  outside the database: id uuid pk; actor_email text; action text
 //     orders API    …21  api.shop.dev/v1 bearer; /orders: GET /{id} → 200 Order, POST /{id}/refunds (NewRefund) → 201 Refund;
@@ -66,6 +67,7 @@ enum QueryKitBoard {
     static let ordersID = row(0x21), ordersCustomer = row(0x22), ordersStatus = row(0x23), ordersPlaced = row(0x24)
     static let refundsID = row(0x31), refundsOrder = row(0x32), refundsAmount = row(0x33)
     static let auditID = row(0x51), auditActor = row(0x52), auditAction = row(0x53)
+    static let ordersOnce = row(0x25), refundsPositive = row(0x34)
     static let ordersHeader = row(0x61), getOrder = row(0x62), postRefund = row(0x63), customersHeader = row(0x64), getCustomerOrders = row(0x65)
     static let postBillingRefund = row(0x71), getInvoice = row(0x72)
     static let getExport = row(0x81)
@@ -82,8 +84,8 @@ enum QueryKitBoard {
             let any = AnyShapeRecord(record)
             return container.map { any.copy(as: id, container: $0) } ?? any
         }
-        func table(_ id: ShapeID, _ title: String, at x: CGFloat, _ y: CGFloat, _ columns: [Column], in container: ShapeID? = shop) -> AnyShapeRecord {
-            titled(id, title, DatabaseTable(frame: CGRect(x: x, y: y, width: 280, height: 40 + 24 * CGFloat(columns.count)), columns: columns), in: container)
+        func table(_ id: ShapeID, _ title: String, at x: CGFloat, _ y: CGFloat, _ columns: [Column], rules: [TableRule] = [], in container: ShapeID? = shop) -> AnyShapeRecord {
+            titled(id, title, DatabaseTable(frame: CGRect(x: x, y: y, width: 280, height: 40 + 24 * CGFloat(columns.count)), columns: columns, rules: rules), in: container)
         }
         let shapes: [AnyShapeRecord] = [
             titled(shop, "shop", Database(frame: CGRect(x: 0, y: 0, width: 1040, height: 520))),
@@ -97,12 +99,12 @@ enum QueryKitBoard {
                 Column(id: ordersCustomer, name: "customer_id", type: TypeRef("uuid")),
                 Column(id: ordersStatus, name: "status", type: TypeRef("order_status", shape: orderStatus)),
                 Column(id: ordersPlaced, name: "placed_at", type: TypeRef("timestamptz"), nullable: true),
-            ]),
+            ], rules: [TableRule(id: ordersOnce, text: "unique (customer_id, placed_at)")]),
             table(refunds, "refunds", at: 720, 60, [
                 Column(id: refundsID, name: "id", type: TypeRef("uuid"), primaryKey: true),
                 Column(id: refundsOrder, name: "order_id", type: TypeRef("uuid")),
                 Column(id: refundsAmount, name: "amount_cents", type: TypeRef("int")),
-            ]),
+            ], rules: [TableRule(id: refundsPositive, text: "check (amount_cents > 0)")]),
             titled(orderStatus, "order_status", DatabaseEnum(frame: CGRect(x: 380, y: 300, width: 220, height: 112),
                                                              values: ["pending", "paid", "refunded"].map { EnumValue(text: $0) }), in: shop),
             table(auditLog, "audit_log", at: 1140, 60, [
@@ -223,6 +225,8 @@ enum QueryKitBoard {
         expectEqual(try ids(#"table[columns.name="email"]"#), kitIDs([K.customers]))
         expectEqual(try ids(#"table[columns.name*="email"]"#), kitIDs([K.customers, K.auditLog]))
         expectEqual(try ids(#"table[columns.type="order_status"]"#), kitIDs([K.orders]))
+        expectEqual(try ids(#"table[rules^="check"]"#), kitIDs([K.refunds]), "a rule of a table's, by its kind")
+        expectEqual(try ids(#"table[rules*="placed_at"]"#), kitIDs([K.orders]), "or by a column it names")
         expectEqual(try ids(#"enum-type[values="paid"]"#), kitIDs([K.orderStatus]))
         expectEqual(try ids(#"api[endpoints.body="NewRefund"]"#), kitIDs([K.ordersAPI]))
 
@@ -397,9 +401,9 @@ enum QueryKitBoard {
         let tablesEnd = try require(request.range(of: "\n</tables>"))
         // The table the question names first, then the rest in file order.
         expectEqual(request[tables.upperBound..<tablesEnd.lowerBound].split(separator: "\n").map(String.init), [
-            #"refunds (in "shop"): id uuid pk; order_id uuid → orders.id; amount_cents int"#,
+            #"refunds (in "shop"): id uuid pk; order_id uuid → orders.id; amount_cents int; check (amount_cents)"#,
             #"customers (in "shop"): id uuid pk; email text unique; name text"#,
-            #"orders (in "shop"): id uuid pk; customer_id uuid → customers.id; status order_status; placed_at timestamptz null"#,
+            #"orders (in "shop"): id uuid pk; customer_id uuid → customers.id; status order_status; placed_at timestamptz null; unique (customer_id, placed_at)"#,
             "order_status (enum-type): pending, paid, refunded",
             "audit_log: id uuid pk; actor_email text; action text",
         ])

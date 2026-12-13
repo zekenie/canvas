@@ -6,10 +6,10 @@ import Find
 import LineRows
 import Titles
 
-// Find over rows: a table's columns and an enum's values are found a text a row, in row order, each by its row's id (the
+// Find over rows: a table's columns and rules and an enum's values are found a text a row, in row order, each by its row's id (the
 // field), so stepping goes top to bottom and a folded table shows the rows with hits while Find is open (LineRows' peeks,
 // from `FindState.fieldsHit`). Two contributions, since a look is a contribution's: "rows", a highlighter over a column's
-// `name type` and an enum's value where they're drawn on the paper; "row pills", a ring round an enum-typed column's
+// `name type`, a rule and an enum's value where they're drawn on the paper; "row pills", a ring round an enum-typed column's
 // pill, which says the enum's name now. Results stay one per shape: a shape's rows are its texts.
 
 extension PluginID {
@@ -116,9 +116,14 @@ enum RowFind {
             shape.props.columns.map { column in
                 let pill = TableDefinition.enumName(of: column, in: shape.id, registry: context.registry, inFile: context.editor.shape(inFile:), names: context.editor.service(KitNames.self)) != nil
                 return FindableText(field: column.id.description, text: pill || column.type.words.isEmpty ? column.name : column.name + " " + column.type.words)
-            }
+            } + shape.props.rules.map { FindableText(field: $0.id.description, text: $0.text) }
         }, rects: { shape, field, ranges, context in
-            guard let (column, row, bounds) = columnRow(shape, field: field, context) else { return ranges.map { _ in [] } }
+            guard let (index, row, bounds) = tableRow(shape, field: field, context) else { return ranges.map { _ in [] } }
+            guard shape.props.columns.indices.contains(index) else {
+                let text = TableRows.text(of: shape.props.rules[index - shape.props.columns.count], in: row)
+                return ranges.map { [span(text, $0, in: row).offsetBy(dx: -bounds.minX, dy: -bounds.minY)] }
+            }
+            let column = shape.props.columns[index]
             let laid = ColumnRow(column, in: row, pill: TableDefinition.enumPill(of: column, in: shape.id, registry: context.registry, inFile: context.editor.shape(inFile:), names: context.editor.service(KitNames.self)))
             let nameLength = (column.name as NSString).length
             return ranges.map { range in
@@ -144,7 +149,8 @@ enum RowFind {
                     .map { FindableText(field: column.id.description, text: $0) }
             }
         }, rects: { shape, field, ranges, context in
-            guard let (column, row, bounds) = columnRow(shape, field: field, context),
+            guard let (index, row, bounds) = tableRow(shape, field: field, context), shape.props.columns.indices.contains(index),
+                  case let column = shape.props.columns[index],
                   let label = TableDefinition.enumPill(of: column, in: shape.id, registry: context.registry, inFile: context.editor.shape(inFile:), names: context.editor.service(KitNames.self)),
                   let pill = ColumnRow(column, in: row, pill: label).pill else { return ranges.map { _ in [] } }
             let ring = pill.rect.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
@@ -164,13 +170,14 @@ enum RowFind {
         })
     }
 
-    /// The column a field names, the rect of the line it's drawn on (or stands at, folded), and the shape's bounds.
-    private static func columnRow(_ shape: ShapeRecord<DatabaseTable>, field: String, _ context: FindContext) -> (Column, CGRect, CGRect)? {
+    /// The row a field names, by its index among the table's columns and then its rules, the rect of the line it's drawn on (or
+    /// stands at, folded), and the shape's bounds.
+    private static func tableRow(_ shape: ShapeRecord<DatabaseTable>, field: String, _ context: FindContext) -> (Int, CGRect, CGRect)? {
         let editor = context.editor
-        guard let index = shape.props.columns.firstIndex(where: { $0.id.description == field }),
+        guard let index = (shape.props.columns.map(\.id) + shape.props.rules.map(\.id)).firstIndex(where: { $0.description == field }),
               let bounds = editor.shapeContext.geometry(of: shape.id)?.bounds, !bounds.isNull else { return nil }
         let shapes = editor.shapeContext
-        return (shape.props.columns[index], KitStyle.rowRect(KitRows(shape, in: shapes).line(of: index), in: shapes.frame(of: shape)), bounds)
+        return (index, TableRows(shape, in: shapes).rect(ofRow: index, in: shapes.frame(of: shape)), bounds)
     }
 
     /// Where UTF-16 `range` of a line drawn as `text` is, in a row: as tall as the row's text, cut where the line is.

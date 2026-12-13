@@ -77,10 +77,14 @@ public struct RowsShown: Hashable, Sendable {
         return (lines.count - 1, count)
     }
 
+    /// The rows, by index, that `line` stands for and doesn't show: a closed header's, the "+N ›" line's.
+    func hidden(at line: Int) -> [Int] { standing.indices.filter { standing[$0] == line && !isShown($0) } }
+
     /// How many rows are shown on lines of their own.
     public var shownRows: Int { lines.reduce(0) { if case .row = $1 { $0 + 1 } else { $0 } } }
 
-    /// How many rows a fold that keeps none of a kind's marks keeps: the first two (an enum's `pending`, `paid`, "+4 ›").
+    /// How many rows a fold that keeps none of a kind's marks keeps: the first two (an enum's `pending`, `paid`, "+4 ›"), of the
+    /// first block where there are any.
     public static let unmarkedKept = 2
 
     /// The lines `rows` show under `fold`: a closed header's rows hidden behind it (an open one's all shown), then, folded to its
@@ -106,8 +110,8 @@ public struct RowsShown: Hashable, Sendable {
         var kept = Set<Int>()
         if fold.toMarked {
             let lines = rows.indices.filter { !rows[$0].isHeader && !grouped[$0] }
-            let marks = lines.filter { marked.contains(rows[$0].id) }
-            kept = Set(marks.isEmpty ? Array(lines.prefix(unmarkedKept)) : marks)
+            let marks = lines.filter { marked.contains(rows[$0].id) }, firsts = lines.filter { !rows[$0].isSecond }
+            kept = Set(marks.isEmpty ? Array((firsts.isEmpty ? lines : firsts).prefix(unmarkedKept)) : marks)
         }
         var lines: [Line] = [], standing = [Int](repeating: 0, count: rows.count)
         var headerLine: [Int: Int] = [:], hiddenUnder: [Int: Int] = [:], moreRows: [Int] = []
@@ -168,5 +172,26 @@ public enum LineRowsLayout {
     public static func line(of index: Int, waiting: Int?) -> Int {
         guard let waiting, index >= waiting else { return index }
         return index + 1
+    }
+}
+
+/// Where the second block of a shape's rows is drawn (`LineSecondBlock`: a table's rules, under its columns), of the lines it shows.
+public enum LineBlocks {
+    /// The line the gap is before, the block's rows starting at `start` among the shape's: folded (`shown`), the first line that is one
+    /// of them; else its first row's, the waiting line counted (`waiting`). Nil where the shape has no such rows, where a fold shows
+    /// none, and where no line comes before them.
+    public static func gapLine(before start: Int?, shown: RowsShown?, waiting: Int?) -> Int? {
+        guard let start else { return nil }
+        guard let shown else {
+            let line = LineRowsLayout.line(of: start, waiting: waiting)
+            return line == 0 ? nil : line
+        }
+        let line = shown.lines.firstIndex { line in
+            switch line {
+            case .row(let row), .header(let row, _): row >= start
+            case .more: false
+            }
+        }
+        return line == 0 ? nil : line
     }
 }

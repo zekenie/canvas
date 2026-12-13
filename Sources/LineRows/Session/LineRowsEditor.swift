@@ -134,6 +134,8 @@ final class LineSession<Model: LineModel>: LineRowsView {
     var editor: CanvasEditor { service.editor }
     /// Where the waiting line is while it has the caret: an index among the rows.
     private var waitingAt = 0
+    /// Whether the kind lays out a line for the waiting line now (`setInputs`): not before the session's first stop.
+    private var laysOutWaiting = false
     /// The row as it's stored, that the field shows (nil on the waiting line).
     private var held: Row?
     /// The line the field was given, and the row it stands for (its line read, joined onto the stored row): what a draft is
@@ -215,8 +217,14 @@ final class LineSession<Model: LineModel>: LineRowsView {
 
     private func index(of row: PartID) -> Int? { rows.firstIndex { model.id(of: $0) == row } }
 
-    /// Where the waiting line is drawn: where it has the caret, else last.
-    private var waitingLine: Int { focus == .waiting ? min(waitingAt, rows.count) : rows.count }
+    /// Where a new line opens by itself: last, or under the first block's last row (a table's last column, above its rules).
+    private var newLineAt: Int { model.newLine(among: rows) }
+
+    /// Where the waiting line is drawn: where it has the caret, else where it would open.
+    private var waitingLine: Int { focus == .waiting ? min(waitingAt, rows.count) : newLineAt }
+
+    /// The waiting line where it takes room, nil while it doesn't: the rows after it are a line down.
+    private var laidWaiting: Int? { laysOutWaiting && focus == .waiting ? waitingLine : nil }
 
     override var stops: [LineStop] {
         var stops: [LineStop] = titleField == nil ? [] : [.title]
@@ -232,7 +240,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
     /// The grammar of the stop with the caret.
     private var grammar: any LineGrammar<Row> {
         switch focus {
-        case .row(let row): model.grammar(for: rows.first { model.id(of: $0) == row }.map(model.role(of:)) ?? model.roleOfNewRow(at: rows.count, in: shape!.props))
+        case .row(let row): model.grammar(for: rows.first { model.id(of: $0) == row }.map(model.role(of:)) ?? model.roleOfNewRow(at: newLineAt, in: shape!.props))
         default: model.grammar(for: shape.map { model.roleOfNewRow(at: waitingAt, in: $0.props) } ?? "")
         }
     }
@@ -253,19 +261,19 @@ final class LineSession<Model: LineModel>: LineRowsView {
         let folded = editor.rowFolds?.foldedLines(of: id)
         editor.rowFolds?.editingWillBegin(id)
         let untitled = shape?[TitleProperty.self] == nil
-        // Before the press is placed: the rows are where the kind drew them, the waiting line last.
-        waitingAt = rows.count
+        // Before the press is placed: the rows are where the kind drew them, the waiting line where it opens.
+        waitingAt = newLineAt
         let hopped = service.startingStop(id)
-        if hopped == .last {
-            show(.waiting, at: .end, waitingAt: rows.count)
+        if hopped == .last, let last = stops.last {
+            show(last, at: .end, waitingAt: newLineAt)
         } else if hopped == .first, let first = stops.first {
-            show(first, at: .end, waitingAt: rows.count)
+            show(first, at: .end, waitingAt: newLineAt)
         } else if let point = context.startPoint, let stop = stop(at: point, folded: folded) {
-            show(stop, at: .point(point, clicks: context.startClickCount), waitingAt: rows.count)
+            show(stop, at: .point(point, clicks: context.startClickCount), waitingAt: newLineAt)
         } else if untitled, titleField != nil {
-            show(.title, at: .end, waitingAt: rows.count)
+            show(.title, at: .end, waitingAt: newLineAt)
         } else {
-            show(.waiting, at: .end, waitingAt: rows.count)
+            show(.waiting, at: .end, waitingAt: newLineAt)
         }
     }
 
@@ -276,16 +284,22 @@ final class LineSession<Model: LineModel>: LineRowsView {
         guard let paper else { return nil }
         if titleField != nil, point.y < paper.minY { return .title }
         if let fixed = model.fixedLine, point.y < fixed.rect(paper).maxY { return .fixed }
+        let rows = rows
         if let folded {
+            // As the fold drew them: read from the kind's lines, the second block's gap where the fold showed one of its rows.
+            let places = editor.document[id].flatMap { record in
+                editor.registry.lineRows(of: record.kind).map { $0.places(of: $0.rows(record) ?? [], shown: folded, in: paper) }
+            } ?? model.places(of: rows, waiting: nil, in: paper)
             for line in 0..<folded.count {
-                let rect = model.lineRect(line, in: paper)
+                let rect = places.rect(line)
                 guard point.y >= rect.minY, point.y < rect.maxY else { continue }
                 return folded.row(atLine: line).flatMap { rows.indices.contains($0) ? .row(model.id(of: rows[$0])) : nil } ?? .waiting
             }
             return .waiting
         }
+        let laidWaiting = laidWaiting, places = model.places(of: rows, waiting: laidWaiting, in: paper)
         for (index, row) in rows.enumerated() {
-            let rect = model.lineRect(LineRowsLayout.line(of: index, waiting: waitingLine), in: paper)
+            let rect = places.rect(LineRowsLayout.line(of: index, waiting: laidWaiting))
             if point.y >= rect.minY, point.y < rect.maxY { return .row(model.id(of: row)) }
         }
         return .waiting
@@ -302,11 +316,11 @@ final class LineSession<Model: LineModel>: LineRowsView {
     /// The editing frame's origin, world units: the view's bounds' origin.
     private var origin: CGPoint { context.frame?.origin ?? .zero }
 
-    /// Line `line`'s rect, in the view's coordinates.
+    /// Line `line`'s rect as the shape is laid out now, in the view's coordinates.
     private func rect(ofLine line: Int) -> CGRect? {
         guard let paper else { return nil }
         let origin = origin
-        return model.lineRect(line, in: paper).offsetBy(dx: -origin.x, dy: -origin.y)
+        return model.places(of: rows, waiting: laidWaiting, in: paper).rect(line).offsetBy(dx: -origin.x, dy: -origin.y)
     }
 
     /// The rect of a stop's line, in the view's coordinates (nil for the title).
@@ -318,7 +332,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
             let origin = origin
             return fixed.rect(paper).offsetBy(dx: -origin.x, dy: -origin.y)
         case .waiting: return rect(ofLine: waitingLine)
-        case .row(let row): return index(of: row).flatMap { rect(ofLine: LineRowsLayout.line(of: $0, waiting: waitingLine)) }
+        case .row(let row): return index(of: row).flatMap { rect(ofLine: LineRowsLayout.line(of: $0, waiting: laidWaiting)) }
         }
     }
 
@@ -522,13 +536,14 @@ final class LineSession<Model: LineModel>: LineRowsView {
             shown = nil
             let fixed = model.fixedLine
             field.substitutions = fixed?.substitutions ?? []
+            field.substitutes = nil
             field.show(shape.flatMap { shape in fixed.map { $0.print(shape.props, lineContext()) } } ?? LineText(""))
             lineChanged(reportingChange: false)
             fixedShown = field.line
         case .waiting:
             held = nil
             shown = nil
-            field.substitutions = grammar.substitutions
+            substitute(as: grammar)
             field.show(LineText(""), caret: 0)
             lineChanged(reportingChange: false)
         case .row(let row):
@@ -536,7 +551,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
             held = stored
             // Before the line is shown: the room the "›" takes is counted in the width the shape is laid out at.
             hasCard = model.showsCardChevron && stored.map { model.card(of: $0, in: lineContext(row)) != nil } == true
-            field.substitutions = grammar.substitutions
+            substitute(as: grammar)
             field.show(stored.map { grammar.print($0, in: lineContext(row)) } ?? LineText(""))
             lineChanged(reportingChange: false)
             shown = stored.map { stored in (field.line, reading?.row.map { model.merged($0, onto: stored) } ?? stored) }
@@ -575,10 +590,17 @@ final class LineSession<Model: LineModel>: LineRowsView {
         needsDisplay = true
     }
 
+    /// The field substitutes what `grammar` says, in the lines it says.
+    private func substitute(as grammar: any LineGrammar<Row>) {
+        field.substitutions = grammar.substitutions
+        field.substitutes = { grammar.substitutes(in: $0) }
+    }
+
     /// What the kind reads: where the waiting line is while it has the caret (it takes no room otherwise, as the frames
     /// draw a table whose row is being typed in), and which row the field draws.
     private func setInputs() {
-        editor.setLayoutInput(LineRowsLayout.waiting, focus == .waiting && band == nil ? waitingLine : nil, for: id)
+        laysOutWaiting = focus == .waiting && band == nil
+        editor.setLayoutInput(LineRowsLayout.waiting, laidWaiting, for: id)
         if case .row(let row) = focus, band == nil {
             editor.setLayoutInput(LineRowsLayout.focused, row, for: id)
         } else {
@@ -678,7 +700,12 @@ final class LineSession<Model: LineModel>: LineRowsView {
         case .waiting:
             guard !blank, let row = grammar.read(line, id: PartID(), in: lineContext()).row else { return nil }
             let at = min(waitingAt, rows.count)
-            guard write([.add([row], at: at)]) else { return nil }
+            guard write(adding([row], at: at, pasted: false)) else { return nil }
+            guard index(of: model.id(of: row)) != nil else {
+                // The kind keeps what it says as no row of its own (a table's `unique (email)`, the column's mark): an empty line again.
+                emptyWaiting(at: at)
+                return .waiting
+            }
             // The line is that row now: written again, it changes nothing.
             focus = .row(model.id(of: row))
             held = rows.first { model.id(of: $0) == model.id(of: row) }
@@ -689,12 +716,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
             guard let current = rows.first(where: { model.id(of: $0) == rowID }) else { return nil }
             if blank {
                 guard write([.delete([current])]) else { return nil }
-                focus = .waiting
-                waitingAt = rows.count
-                held = nil
-                shown = nil
-                refreshStop()
-                lineChanged(reportingChange: false)
+                emptyWaiting(at: newLineAt)
                 return .waiting
             }
             // A line left as it was shown writes nothing, though what it reads as may not be what's stored (an enum it names
@@ -705,12 +727,40 @@ final class LineSession<Model: LineModel>: LineRowsView {
             let before = shown?.row ?? current
             guard merged != before else { return focus }
             guard write([.change(from: before, to: merged)]) else { return nil }
+            guard index(of: rowID) != nil else {
+                // Written over as what the kind keeps as no row of its own: the row is gone, an empty line in its place.
+                emptyWaiting(at: newLineAt)
+                return .waiting
+            }
             held = rows.first { model.id(of: $0) == rowID }
             shown = held.map { (field.line, $0) }
             return .row(rowID)
         case .title:
             return nil
         }
+    }
+
+    /// The changes that put in what was typed or pasted at `index`: a row of the second block from above it goes last of its own (a
+    /// table's rule, typed on the line under the columns).
+    private func adding(_ made: [Row], at index: Int, pasted: Bool) -> [LineChange<Row>] {
+        let rows = rows, changes = pasted ? model.placing(pasted: made, at: index, among: rows) : [.add(made, at: index)]
+        guard index <= newLineAt, made.contains(where: model.isInSecondBlock) else { return changes }
+        return changes.flatMap { change -> [LineChange<Row>] in
+            guard case .add(let added, let at) = change else { return [change] }
+            let blocks = [(added.filter { !model.isInSecondBlock($0) }, at), (added.filter(model.isInSecondBlock), rows.count + made.count)]
+            return blocks.filter { !$0.0.isEmpty }.map { .add($0.0, at: $0.1) }
+        }
+    }
+
+    /// The line with the caret is no row now: the waiting line, at `index` among the rows, with nothing on it.
+    private func emptyWaiting(at index: Int) {
+        focus = .waiting
+        waitingAt = index
+        held = nil
+        shown = nil
+        if !field.string.isEmpty { field.show(LineText(""), caret: 0) }
+        refreshStop()
+        lineChanged(reportingChange: false)
     }
 
     /// The fixed line, if it changed from what it was shown as: written in one step the kind names ("Change Server"), heard by
@@ -754,11 +804,11 @@ final class LineSession<Model: LineModel>: LineRowsView {
         }
     }
 
-    /// The row with the caret is gone (another writer took it out): its line is a draft on the waiting line, last.
+    /// The row with the caret is gone (another writer took it out): its line is a draft on the waiting line, where one opens.
     private func reanchor() {
         guard case .row(let row) = focus, index(of: row) == nil else { return }
         focus = .waiting
-        waitingAt = rows.count
+        waitingAt = newLineAt
         held = nil
         shown = nil
         refreshStop()
@@ -815,7 +865,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
             // The row with the caret went (another writer): the keyboard is kept on the waiting line, VoiceOver told, the line
             // in view. A line the person had changed goes with it, a draft written only as the caret leaves; one only
             // rested on holds nothing of theirs and is emptied, so leaving never puts back what the other writer took out.
-            let drafted = hasDraft
+            let drafted = hasDraft, noun = held.map { model.noun(of: [$0]) } ?? model.noun
             isMoving = true
             defer { isMoving = false }
             if drafted {
@@ -823,10 +873,10 @@ final class LineSession<Model: LineModel>: LineRowsView {
                 field.setAccessibilityLabel("New \(model.noun.singular)")
                 NSAccessibility.post(element: focusedResponder, notification: .focusedUIElementChanged)
                 if let rect = rect(of: .waiting) { context.keepInView(rect, skippingNudges: true) }
-                editor.announce(LineFieldStyle.gone(model.noun.title, model.noun.singular, keeping: true))
+                editor.announce(LineFieldStyle.gone(noun.title, noun.singular, keeping: true))
             } else {
-                show(.waiting, at: .end, waitingAt: rows.count)
-                editor.announce(LineFieldStyle.gone(model.noun.title, model.noun.singular, keeping: false))
+                show(.waiting, at: .end, waitingAt: newLineAt)
+                editor.announce(LineFieldStyle.gone(noun.title, noun.singular, keeping: false))
             }
             needsDisplay = true
             return
@@ -877,7 +927,8 @@ final class LineSession<Model: LineModel>: LineRowsView {
         }
         setInputs()
         place()
-        editor.announce(LineFieldStyle.selected(model.noun.counted(selectedRows.count)))
+        let banded = Set(selectedRows)
+        editor.announce(LineFieldStyle.selected(model.noun(of: rows.filter { banded.contains(model.id(of: $0)) }).counted(banded.count)))
     }
 
     /// A key while rows are selected whole: ⇧↑ ⇧↓ draw the run; ⌥↑ ⌥↓ move the rows (one step a held key); ⌫ ⌦ delete them;
@@ -977,7 +1028,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
                     before = row
                 default:
                     if !blank { commitDraft() }
-                    let at = focus == .waiting ? min(waitingAt, rows.count) : rows.count
+                    let at = focus == .waiting ? min(waitingAt, rows.count) : newLineAt
                     before = rows.indices.contains(at) ? model.id(of: rows[at]) : nil
                 }
             }
@@ -988,13 +1039,23 @@ final class LineSession<Model: LineModel>: LineRowsView {
             defer { isMoving = false }
             var landed: [PartID]?
             let moving = editor.registry.rowMoving(of: payload.carrier.kind)
-            editor.undoHistory.group(moving.map { RowSteps.paste($0.noun, count: $0.rowIDs(of: payload.carrier)?.count ?? 0) }) {
+            let pasted = moving?.rowIDs(of: payload.carrier) ?? []
+            editor.undoHistory.group(moving.map { RowSteps.paste(editor.stepNoun(of: pasted, in: payload.carrier, $0), count: pasted.count) }) {
                 landed = editor.landPastedRows(payload, into: id, before: before)
                 if landed != nil, let emptied { write([.delete([emptied])]) }
             }
-            guard let last = landed?.last else { return true }
-            show(.row(last), at: .end)
+            guard let landed else { return true }
+            showLast(of: landed)
             return true
+        }
+    }
+
+    /// The caret to the end of the last of `made`, rows put in, that the shape has as rows of its own; else to the waiting line.
+    private func showLast(of made: [PartID]) {
+        if let last = made.last(where: { index(of: $0) != nil }) {
+            show(.row(last), at: .end)
+        } else {
+            show(.waiting, at: .end, waitingAt: newLineAt)
         }
     }
 
@@ -1057,29 +1118,36 @@ final class LineSession<Model: LineModel>: LineRowsView {
         let blank = field.string.trimmingCharacters(in: .whitespaces).isEmpty
         switch focus {
         case .title:
-            show(.waiting, at: .end, waitingAt: rows.count)
+            show(.waiting, at: .end, waitingAt: newLineAt)
         case .fixed:
             commitDraft()
-            show(.waiting, at: .end, waitingAt: rows.count)
+            show(.waiting, at: .end, waitingAt: newLineAt)
         case .waiting where blank:
             end()
         case .row where blank:
             end()
         case .waiting:
-            let at = min(waitingAt, rows.count)
+            let at = min(waitingAt, rows.count), isAmongFirst = at <= newLineAt
             guard let added = commitDraft() else { return }
-            // Under the row it became, wherever the kind put it (a header typed among rows regroups those around it).
-            let below = if case .row(let row) = added, let index = index(of: row) { index + 1 } else { at + 1 }
-            show(.waiting, at: .end, waitingAt: below)
+            show(.waiting, at: .end, waitingAt: below(added, typedAt: at, isAmongFirst: isAmongFirst))
         case .row(let row):
             // With the caret at the very start of the line, a text editor's Return: the line opens above it.
             let caret = field.selectedRange()
             let above = caret.location == 0 && caret.length == 0
             // A refused commit (the shape locked meanwhile) keeps the draft where it is, the shape shaking.
             guard commitDraft() != nil else { return }
-            let at = index(of: row).map { above ? $0 : $0 + 1 } ?? rows.count
+            let at = index(of: row).map { above ? $0 : $0 + 1 } ?? newLineAt
             show(.waiting, at: .end, waitingAt: at)
         }
+    }
+
+    /// Where the next line opens once the waiting line, at `at` among the rows, was written as `added`: under the row it became,
+    /// wherever the kind put it (a header typed among rows regroups those around it); but a row of the second block typed among the
+    /// first's, or under them, left for its own (a table's rule, under the columns), and so did one the kind keeps as no row: the line
+    /// stays where it was.
+    private func below(_ added: LineStop, typedAt at: Int, isAmongFirst: Bool) -> Int {
+        guard case .row(let row) = added, let index = index(of: row) else { return at }
+        return isAmongFirst && model.isInSecondBlock(rows[index]) ? at : index + 1
     }
 
     /// ↑ ↓: the stop above or below, the caret across from where it was; nothing past the ends.
@@ -1113,7 +1181,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
         if service.hop(delta > 0 ? .next : .previous, from: id) { return }
         let round = self.stops
         guard let target = delta > 0 ? round.first : round.last else { return }
-        show(target == .waiting ? .waiting : target, at: .end, waitingAt: rows.count)
+        show(target, at: .end, waitingAt: newLineAt)
     }
 
     /// The caret to `stop`, committing the line it leaves; a stop the commit changed is found again.
@@ -1126,8 +1194,8 @@ final class LineSession<Model: LineModel>: LineRowsView {
         case .title: show(.title, at: caret)
         case .fixed: show(.fixed, at: caret)
         case .row(let row) where index(of: row) != nil: show(stop, at: caret)
-        // The waiting line, or a row that went with the line it was (emptied and left): the waiting line, last.
-        default: show(.waiting, at: caret, waitingAt: rows.count)
+        // The waiting line, or a row that went with the line it was (emptied and left): the waiting line, where one opens.
+        default: show(.waiting, at: caret, waitingAt: newLineAt)
         }
     }
 
@@ -1149,6 +1217,9 @@ final class LineSession<Model: LineModel>: LineRowsView {
         guard case .row(let row) = focus, let at = index(of: row), let held = rows.first(where: { model.id(of: $0) == row }) else { return }
         let to = at + delta
         guard rows.indices.contains(to) else { return }
+        // At its block's end there is nowhere to go: no step.
+        var moved = rows
+        guard !model.applying(.move(held, to: to), to: &moved) || moved != rows else { return }
         let caret = field.selectedRange()
         guard write([.move(held, to: to)], coalescing: LineMoveRun(shape: id, row: row)) else { return }
         show(.row(row), at: .start)
@@ -1205,7 +1276,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
         switch focus {
         case .waiting:
             if !blank, let added = commitDraft(), case .row(let row) = added {
-                at = index(of: row).map { $0 + 1 } ?? rows.count
+                at = index(of: row).map { $0 + 1 } ?? newLineAt
             } else {
                 at = min(waitingAt, rows.count)
             }
@@ -1225,13 +1296,13 @@ final class LineSession<Model: LineModel>: LineRowsView {
         let grammar = model.grammar(for: shape.map { model.roleOfNewRow(at: at, in: $0.props) } ?? "")
         let made = lines.compactMap { grammar.read(LineText($0), id: PartID(), in: lineContext()).row }
         guard !made.isEmpty else { return true }
-        var changes = model.placing(pasted: made, at: at, among: rows)
+        var changes = adding(made, at: at, pasted: true)
         if let gone { changes.append(.delete([gone])) }
         isMoving = true
         defer { isMoving = false }
         // Named for the block as pasted, wherever each row went.
         guard write(changes, named: .add(made, at: at)) else { return true }
-        show(.row(model.id(of: made[made.count - 1])), at: .end)
+        showLast(of: made.map(model.id(of:)))
         return true
     }
 
@@ -1260,7 +1331,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
     /// The title's field ended: Return to the waiting line, Tab on, ⇧Tab back, Escape out.
     private func titleEnded(_ ending: TitleField.Ending) {
         switch ending {
-        case .done: show(.waiting, at: .end, waitingAt: rows.count)
+        case .done: show(.waiting, at: .end, waitingAt: newLineAt)
         case .escape:
             titleLeft()
             context.end()

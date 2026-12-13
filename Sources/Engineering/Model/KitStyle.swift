@@ -58,6 +58,9 @@ public enum KitStyle {
     /// A hue's roles drawn on the paper: the paper is the ground and the raised surface both.
     public static func onPaper(_ color: RGB) -> Swatch { Swatch(color, on: Tone(paper), raised: Tone(paper)) }
 
+    /// A thin line on the paper, between what a shape says and more of it: under an API's server, over a table's rules.
+    public static let hairline = NSColor(white: 0, alpha: 0.12)
+
     /// A key's line, world units: narrower than an arrow's 3.5, as the frames draw keys (arrow-look §0). Lines stay ink.
     public static let keyLineWidth: CGFloat = 2.5
 

@@ -130,13 +130,25 @@ extension Drawing {
         }
         // Rows deleted, once the shapes are written (a statement may restate the shape too): each shape without them, and what
         // its kind takes along with a row (a key at it) deleted in the same step (`removeParts`), each said.
+        var saidGone: Set<PartAddress> = []
         for (statement, id, parts) in rowDeletes {
             guard let record = transaction.document[id] else {
                 throw DrawError(statement, .internal, "the rows \(statement.text) names came out not in their shape")
             }
             // A row an earlier line deletes and a later one writes again is no longer in the shape: only its old key goes.
-            let held = Set(registry.parts(of: record)?.map(\.id) ?? [])
-            if !parts.isDisjoint(with: held) {
+            let rows = registry.parts(of: record) ?? []
+            // The shape the rows were in: as the run leaves it, or, where a later line wrote them out of it, as the run found it.
+            let holder = rows.contains(where: { parts.contains($0.id) }) ? record : before.document[id] ?? record
+            // Rows its kind took out with them (a rule of the column deleted), which no row of the result says.
+            let went = registry.rowsGoing(along: parts, from: holder).filter { saidGone.insert(PartAddress(id, part: $0.id)).inserted }
+            if !went.isEmpty {
+                let said = Drawing.title(of: record, names: names, naming: naming, registry: registry).map(quoted) ?? Drawing.location(of: record, in: before)
+                let named = (registry.parts(of: holder) ?? []).filter { parts.contains($0.id) }.map { quoted($0.name) }
+                for row in went {
+                    warnings.append(DrawWarning(line: statement.line, "\(said): its \(row.kindWord.lowercased()) \(quoted(row.name)) went with \(listed(named))"))
+                }
+            }
+            if rows.contains(where: { parts.contains($0.id) }) {
                 guard let without = registry.removing(parts, from: record) else {
                     throw DrawError(statement, .internal, "the rows \(statement.text) names came out not in their shape")
                 }
@@ -144,7 +156,7 @@ extension Drawing {
                 let title = Drawing.title(of: without, names: names, naming: naming, registry: registry)
                 changes.append(DrawChange(line: statement.line, did: .updated, kind: record.kind.rawValue, title: title))
             }
-            let taken = transaction.removeParts(Set(parts.map { PartAddress(id, part: $0) }))
+            let taken = transaction.removeParts(Set((Array(parts) + went.map(\.id)).map { PartAddress(id, part: $0) }))
             for gone in taken.sorted(by: { $0.description < $1.description }) {
                 // A key on another board, reached through a pill (`removeParts`), was never on this board: it is read, and its ends named,
                 // against its own board as the file had it before the run.

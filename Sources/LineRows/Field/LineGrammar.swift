@@ -211,6 +211,9 @@ public protocol LineGrammar<Row> {
     func lines(fromPasted text: String) -> [String]
     /// What's typed that becomes something else as it's typed (`->` as `→`).
     var substitutions: [LineSubstitution] { get }
+    /// Whether `line`, as it's typed so far, has its substitutions made: by default every line. A table's rule holds SQL, where `->` is
+    /// an operator.
+    func substitutes(in line: String) -> Bool
     /// What VoiceOver says of a row: "customer_id, uuid, unique".
     func spoken(_ row: Row, in context: LineContext) -> String
 }
@@ -223,6 +226,8 @@ extension LineGrammar {
     }
 
     public var substitutions: [LineSubstitution] { [] }
+
+    public func substitutes(in line: String) -> Bool { true }
 }
 
 extension LineGrammar where Row: Equatable {

@@ -102,6 +102,41 @@ private let payments = """
         editor.undo()
         expectEqual(editor.document, before, "one Undo takes the table and its key")
     },
+    test("a pg_dump's rules come under the columns they're of, pasted again nothing changes, and one added since is added alone") {
+        let w = try shopWindow()
+        defer { w.board.close() }
+        let editor = w.editor
+        let dump = """
+            CREATE TABLE public.refunds (
+                id uuid NOT NULL,
+                order_id uuid NOT NULL,
+                number integer NOT NULL,
+                amount_cents integer NOT NULL,
+                voided_at timestamp with time zone,
+                CONSTRAINT refunds_amount_check CHECK ((amount_cents > 0))
+            );
+            ALTER TABLE ONLY public.refunds ADD CONSTRAINT refunds_pkey PRIMARY KEY (id);
+            ALTER TABLE ONLY public.refunds ADD CONSTRAINT refunds_number_key UNIQUE (order_id, number);
+            CREATE UNIQUE INDEX refunds_open ON public.refunds USING btree (order_id) WHERE (voided_at IS NULL);
+            ALTER TABLE ONLY public.refunds ADD CONSTRAINT refunds_order_fk FOREIGN KEY (order_id) REFERENCES public.orders(id);
+            """
+        pasteboardHolds(dump)
+        expect(commandV(w))
+        let refunds = try require(table(editor, "refunds"))
+        expectEqual(refunds.props.columns.map(ColumnGrammar.print), ["id uuid pk", "order_id uuid", "number integer", "amount_cents integer", "voided_at timestamp with time zone null"])
+        expectEqual(refunds.props.rules.map(\.text), ["check (amount_cents > 0)", "unique (order_id, number)", "unique (order_id) where (voided_at is null)"])
+        expectEqual(Set(keys(editor).keys), ["refunds.order_id -> orders.id"])
+        let before = editor.document, step = undoTitle(w.window)
+        pasteboardHolds(dump)
+        expect(commandV(w))
+        expectEqual(editor.document, before)
+        expectEqual(undoTitle(w.window), step, "Nothing changed: no step")
+        pasteboardHolds(dump + "\nALTER TABLE ONLY public.refunds ADD CONSTRAINT refunds_number_check CHECK ((number > 0));")
+        expect(commandV(w))
+        let now = try require(table(editor, "refunds")).props.rules
+        expectEqual(now.map(\.text), refunds.props.rules.map(\.text) + ["check (number > 0)"])
+        expectEqual(now.prefix(3).map(\.id), refunds.props.rules.map(\.id))
+    },
     test("pasted again with a column added: payments updated in place, its columns' ids and its key's arrow kept, the new column after the one pasted before it, a column it doesn't say kept") {
         let w = try shopWindow()
         defer { w.board.close() }

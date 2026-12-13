@@ -86,6 +86,61 @@ extension EmptyBoardWindow {
         walk.press(.escape)
         expectEqual(tables(editor).last?.props.columns.map(ColumnGrammar.print), ["id uuid pk", "customer_id uuid"])
     },
+    test("a table's rules, by the keys alone: typed where the next column would be, its columns picked from the list, it goes under them; a rename is followed, and a column deleted takes it, each one Undo") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        let editor = w.editor
+        try w.turnKitOn()
+        let walk = w.walk()
+        @MainActor func columns() -> [String] { tables(editor).first?.props.columns.map(ColumnGrammar.print) ?? [] }
+        @MainActor func rules() -> [String] { tables(editor).first?.props.rules.map(\.text) ?? [] }
+        walk.press(Chord("/"))
+        w.type("table boxes", with: walk)
+        walk.press(.return)
+        let boxes = try require(tables(editor).first).id
+        for line in ["job_id uuid", "number int", "UNIQUE (job_id, n"] {
+            w.type(line, with: walk)
+            if line.hasPrefix("U") { break }
+            walk.press(.return)
+        }
+        expectEqual(w.lineRows?.field.listedOffers, ["number"], "the table's columns, but the one it names")
+        walk.press(.tab)
+        w.type(")", with: walk)
+        walk.press(.return)
+        expectEqual(rules(), ["unique (job_id, number)"])
+        expectEqual(undoTitle(w.window), "Undo Add Rule")
+        expectEqual(w.lineRows?.focus, .waiting, "the next line open under the columns")
+        w.type("label text?", with: walk)
+        walk.press(.return)
+        w.type("check (number > 0)", with: walk)
+        walk.press(.return)
+        expectEqual(columns(), ["id uuid pk", "job_id uuid", "number int", "label text null"])
+        expectEqual(rules(), ["unique (job_id, number)", "check (number > 0)"])
+        walk.press(.return)
+        expectEqual(editor.editingShapeID, nil, "↩ on the empty row ends editing")
+        expectEqual(editor.shapeContext.geometry(of: boxes)?.bounds.height, 172, "8, four rows, 8, two rules, 12")
+        let before = tables(editor).first?.props
+        // Return edits it at the waiting line, ↑ ↑ to number.
+        walk.press(.return)
+        walk.press(.up, times: 2)
+        expectEqual(w.lineRows?.focus, .row(try require(before?.columns[2].id)))
+        walk.press(Chord(Key.delete, .command))
+        w.type("box_number int", with: walk)
+        walk.press(.down)
+        expectEqual(undoTitle(w.window), "Undo Rename Column")
+        expectEqual(rules(), ["unique (job_id, box_number)", "check (box_number > 0)"])
+        walk.press(.up)
+        walk.press(Chord(Key.delete, .command))
+        walk.press(.delete)
+        expectEqual(undoTitle(w.window), "Undo Delete Column and 2 Rules")
+        expectEqual(rules(), [])
+        try require(w.window as? BoardWindow).undo(nil)
+        expectEqual(rules(), ["unique (job_id, box_number)", "check (box_number > 0)"], "one Undo, the column and its rules")
+        walk.press(.escape)
+        // Folded, the rules are behind the "+N ›" line with the columns no key marks.
+        walk.press(Chord(Key.up, [.control, .command]))
+        expectEqual(editor.shapeContext.geometry(of: boxes)?.bounds.height, 68, "id and +5")
+    },
     test("Edit ▸ Undo and Redo in a line: the board's step once the line has nothing of its own; an uncommitted draft is not written back by the undo that ends editing") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
@@ -240,22 +295,73 @@ extension EmptyBoardWindow {
                     "total_cents after customer_id, the column written before it")
         expectEqual(changed.props.columns.filter { $0.name != "total_cents" }.map(\.id), ids, "the columns it had keep their ids")
     },
-    test("columns: a table's rule (unique (a, b), primary key, foreign key, check, constraint) is no column, and words of a line nothing reads are said once") {
+    test("columns: a line that says a table's rule is the table's rule, as SQL writes it; a foreign key is no column, and words of a line nothing reads are said once") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
         @MainActor func said(_ script: String) throws -> [String] { try drawnInProcess(script, on: editor)["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue } ?? [] }
         let script = #"table "t" columns: "id uuid pk\ncheck boolean\nunique (id, check)\nprimary key (id)\nforeign key (id) references u (id)\ncheck (id > 0)\nconstraint c unique(id)\ncustomer_id uuid references customers(id)""#
-        let rule = #"isn't a column and isn't read"#
-        let rules = [#""t": columns: "unique (id, check)" \#(rule)"#, #""t": columns: "primary key (id)" \#(rule) (write pk on its column's line)"#,
-                     #""t": columns: "foreign key (id) references u (id)" \#(rule) (write → table.column on its column's line)"#,
-                     #""t": columns: "check (id > 0)" \#(rule)"#, #""t": columns: "constraint c unique(id)" \#(rule) (write unique on its column's line)"#]
+        let key = #""t": columns: "foreign key (id) references u (id)" isn't a column and isn't read (write → table.column on its column's line)"#
         let first = try said(script)
-        expectEqual(tables(editor).first?.props.columns.map(\.name), ["id", "check", "customer_id"], "a column called check stays; no rule is one")
-        expectEqual(first, rules + [#""t": columns: customer_id: "references customers(id)" isn't read (a key is → table.column)"#])
+        expectEqual(tables(editor).first?.props.columns.map(ColumnGrammar.print),
+                    ["id uuid unique pk", "check boolean", "customer_id uuid references customers(id)"], "a column called check stays; no rule is one")
+        expectEqual(tables(editor).first?.props.rules.map(\.text), ["unique (id, check)", "check (id > 0)"])
+        expectEqual(first, [key, #""t": columns: customer_id: "references customers(id)" isn't read (a key is → table.column)"#])
+        expectEqual(changes(try drawnInProcess(script, on: editor)), ["unchanged"])
         expectEqual(try said(script), [], "a script run again says nothing")
         expectEqual(try said(script.replacingOccurrences(of: #"table "t""#, with: #"table "t" size: 500x"#)), [], "nor does one that changes the table and not its columns")
         expectEqual(try said(#"table "t" columns: "customer_id uuid references customers(id)\nnote text on delete cascade""#),
                     [#""t": columns: note: "on delete cascade" isn't read (a JSON item says it: onDelete, onUpdate)"#], "a line more: its own words, not the column's that holds its own")
+    },
+    test("rules: takes lines or JSON, joined by what each says; with lines of columns: that say one; what says no rule is refused; a column deleted takes its rules, said; one is deleted by what it says") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        @MainActor func rules() -> [String] { tables(editor).first?.props.rules.map(\.text) ?? [] }
+        @MainActor func said(_ drawn: JSON) -> [String] { drawn["warnings"]?.arrayValue?.compactMap { $0["message"]?.stringValue } ?? [] }
+        let script = #"table "jobs" columns: "id uuid pk\nroom text\nnumber int\nUNIQUE (room, number),\nCHECK (\n  number > 0\n)" rules: "check (room <> '')""#
+        expectEqual(changes(try drawnInProcess(script, on: editor)), ["created"])
+        expectEqual(rules(), ["check (room <> '')", "unique (room, number)", "check (number > 0)"])
+        let made = try require(tables(editor).first)
+        expectEqual(editor.shapeContext.geometry(of: made.id)?.bounds.height, 172, "8, three rows, 8, three rows, 12")
+        expectEqual(changes(try drawnInProcess(script, on: editor)), ["unchanged"])
+        let more = try drawnInProcess(#"table "jobs" rules: [{"text": "Check (number>0)"}, "unique (room)", "exclude using gist (room with =)"]"#, on: editor)
+        expectEqual(changes(more), ["updated"])
+        expectEqual(rules(), ["check (room <> '')", "unique (room, number)", "check (number > 0)", "check (number>0)", "exclude using gist (room with =)"])
+        expectEqual(tables(editor).first?.props.columns.map(ColumnGrammar.print), ["id uuid pk", "room text unique", "number int"], "unique (room) is the column's own")
+        expectEqual(tables(editor).first?.props.rules.prefix(3).map(\.id), made.props.rules.map(\.id))
+        let mixed = said(try drawnInProcess(#"table "jobs" columns: "total int\ncheck (total > 0)" rules: ["check (total < 9)"]"#, on: editor))
+        expectEqual(mixed, [#""jobs": columns: "check (total > 0)" isn't a column and isn't read (write it in rules:, with the others)"#], "words can't join JSON")
+        expectEqual(rules().last, "check (total < 9)")
+        let refused = try refusedInProcess(#"table "jobs" rules: "total int""#, on: editor)
+        expectEqual(refused.reason, "invalid_value")
+        expectEqual(refused.message, #""jobs": rules: "total int" isn't a rule"#)
+        expectEqual(refused.hint, "a rule is unique (a, b), check (…) or exclude …; a column goes in columns:")
+        let key = try refusedInProcess(#"table "jobs" rules: ["foreign key (room) references rooms (id)"]"#, on: editor)
+        expectEqual(key.hint, "a key is → table.column on its column's line, in columns:")
+        let steps = editor.undoHistory.undoName
+        let gone = try drawnInProcess(#"delete "jobs".number"#, on: editor)
+        expectEqual(rules(), ["check (room <> '')", "exclude using gist (room with =)", "check (total < 9)"])
+        expectEqual(said(gone), [#""jobs": its rule "unique (room, number)" went with "number""#, #""jobs": its rule "check (number > 0)" went with "number""#,
+                                 #""jobs": its rule "check (number>0)" went with "number""#])
+        expectEqual(editor.undoHistory.undoName, steps)
+        editor.undo()
+        expectEqual(rules().count, 6, "one Undo brings them back with the column")
+        // Deleted on an earlier line than one that writes the table's rows: the rules go with it all the same, and what's written stays.
+        let both = try drawnInProcess(#"delete "jobs".number\#ntable "jobs" columns: "label text\ncheck (label <> '')""#, on: editor)
+        expectEqual(tables(editor).first?.props.columns.map(\.name), ["id", "room", "total", "label"])
+        expectEqual(rules(), ["check (room <> '')", "exclude using gist (room with =)", "check (total < 9)", "check (label <> '')"])
+        expectEqual(said(both).count, 3, "each rule that went: \(said(both))")
+        editor.undo()
+        _ = try drawnInProcess(#"delete "jobs".number\#ntable "jobs" rules: "check (total > 1)""#, on: editor)
+        expectEqual(rules(), ["check (room <> '')", "exclude using gist (room with =)", "check (total < 9)", "check (total > 1)"])
+        editor.undo()
+        let one = try drawnInProcess(#"delete "jobs"."unique (room, number)""#, on: editor)
+        expectEqual(changes(one), ["updated"])
+        expectEqual(said(one), [])
+        expectEqual(rules(), ["check (room <> '')", "check (number > 0)", "check (number>0)", "exclude using gist (room with =)", "check (total < 9)"])
+        let unknown = try refusedInProcess(#"delete "jobs"."unique (room)""#, on: editor)
+        expectEqual(unknown.reason, "unknown_row")
+        let edge = try refusedInProcess(#"table "rooms"\#nedge "jobs"."check (number > 0)" -> "rooms".id"#, on: editor)
+        expectEqual(edge.reason, "cannot_connect")
     },
     test("columns: a comma a line ends with, as SQL's do, is no part of its type") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())

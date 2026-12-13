@@ -94,8 +94,9 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
     /// An action row done (Return on it, or a click), and the range of the words it was offered for: the host does it, then
     /// those words stand for what it made (`stand(for:at:)`) and the line is written, in the action's step.
     public var onAction: ((LineAction, NSRange) -> Void)?
-    /// What's typed that becomes something else as it's typed.
+    /// What's typed that becomes something else as it's typed, and whether it does in the line as it is (nil: always).
     public var substitutions: [LineSubstitution] = []
+    public var substitutes: ((String) -> Bool)?
     /// What VoiceOver calls the list.
     public var listName = LineFieldStyle.listName
 
@@ -346,7 +347,7 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
     private func substitute() {
         guard !isShowing, !isSubstituting, !substitutions.isEmpty else { return }
         let caret = selectedRange()
-        guard caret.length == 0 else { return }
+        guard caret.length == 0, substitutes?(string) != false else { return }
         let text = string as NSString
         for substitution in substitutions {
             let typed = (substitution.typed as NSString).length

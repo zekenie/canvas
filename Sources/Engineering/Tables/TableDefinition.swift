@@ -9,10 +9,10 @@ import Titles
 
 /// A table, at rest: its paper, and a row a column, `KitStyle.rowHeight` apart: in the gutter a primary key's key, else a
 /// key's link (a column that starts a key, read from the key index), else a unique column's "1"; its name; and at the right its type in grey monospace, an enum-typed column's in a pill that says
-/// the enum's name now, and a nullable column's `?` after it. Its width is its own; its height its rows' (`LaidOutBox`),
-/// so nothing is written when rows come and go. Its rows are its parts (`PartedShape`), each where its row is in its
-/// geometry. Edited, its title is typed in its pill (`TitleField`) and its columns a line each (LineRows): it draws no row
-/// the field has and leaves the waiting line's room (`KitRows`).
+/// the enum's name now, and a nullable column's `?` after it; then, under a thin line, its rules, in the types' grey monospace
+/// (`TableRows`). Its width is its own; its height its rows' (`LaidOutBox`), so nothing is written when rows come and go. Its rows
+/// are its parts (`PartedShape`), each where its row is in its geometry. Edited, its title is typed in its pill (`TitleField`) and
+/// its rows a line each (LineRows): it draws no row the field has and leaves the waiting line's room (`KitRows`).
 @MainActor
 struct TableDefinition {}
 
@@ -20,21 +20,30 @@ extension TableDefinition: ShapeDefinition {
     func render(_ shape: ShapeRecord<DatabaseTable>, in context: RenderContext) {
         let frame = context.shapes.frame(of: shape)
         KitPaper.draw(frame, in: context)
-        let columns = shape.props.columns, rows = KitRows(shape, in: context.shapes)
-        let lines = KitPaper.rowsInView(rows.lines(columns.count), in: frame, context)
+        let columns = shape.props.columns, placed = TableRows(shape, in: context.shapes), rows = placed.rows
+        let lines = placed.inView(in: frame, context)
         // The table's keys, read once a frame and only for a table with rows in view.
         let keys = lines.isEmpty ? [:] : context.shapes.keys?.keys(of: shape.id) ?? [:]
         let more = rows.more, names = lines.isEmpty ? nil : context.service(KitNames.self)
         for line in lines {
+            let rect = placed.rect(ofLine: line, in: frame)
             if line == more?.line, let more {
-                MoreLine.draw(more.count, in: KitStyle.rowRect(line, in: frame), context)
+                MoreLine.draw(more.count, in: rect, context)
                 continue
             }
-            guard let index = rows.row(atLine: line), columns[index].id != rows.focused else { continue }
+            guard let index = rows.row(atLine: line) else { continue }
+            if let rule = placed.rule(index).map({ shape.props.rules[$0] }) {
+                guard rule.id != rows.focused else { continue }
+                let text = TableRows.text(of: rule, in: rect)
+                rows.drawing(rule.id, in: context.cg) { RowText.draw(text.line, at: text.x, middle: rect.midY, room: text.width, in: context.cg) }
+                continue
+            }
+            guard columns[index].id != rows.focused else { continue }
             rows.drawing(columns[index].id, in: context.cg) {
-                drawColumn(columns[index], of: shape.id, names: names, isKey: keys[columns[index].id] != nil, in: KitStyle.rowRect(line, in: frame), context)
+                drawColumn(columns[index], of: shape.id, names: names, isKey: keys[columns[index].id] != nil, in: rect, context)
             }
         }
+        placed.drawHairline(in: frame, context)
     }
 
     /// One column's row: its mark, its name, and its type at the right (the type wins the room: a name too long is cut).
@@ -54,15 +63,16 @@ extension TableDefinition: ShapeDefinition {
         RowText.draw(laid.name.line, at: laid.name.x, middle: middle, room: laid.name.width, in: cg)
     }
 
-    /// How wide a table is drawn for every column to read whole at rest, as `ColumnRow` lays a row out (its name, a row's gap,
-    /// `KitStyle.wholeGap`, its type or enum pill, a nullable's `?`), never narrower than a new table (`TableStyle.width`) nor wider than
-    /// `TableStyle.mostWholeWidth`: what a commit widens a table to (`TableLines.wholeWidth`) and what a pasted table is made at.
-    /// An enum the file doesn't hold (`inFile` finds none) measures as its type's words.
-    static func wholeWidth(of columns: [Column], in table: ShapeID, registry: Registry, inFile: (ShapeID) -> AnyShapeRecord?, names: KitNames?) -> CGFloat {
-        wholeWidth(of: columns.map { column in
-            WholeRow(name: column.name, type: column.type.words, pill: enumPill(of: column, in: table, registry: registry, inFile: inFile, names: names),
+    /// How wide a table is drawn for every row to read whole at rest: a column as `ColumnRow` lays it out (its name, a row's gap,
+    /// `KitStyle.wholeGap`, its type or enum pill, a nullable's `?`), at most `TableStyle.mostWholeWidth`, and a rule's text, at most
+    /// `TableStyle.mostRuleWidth`; never narrower than a new table (`TableStyle.width`). What a commit widens a table to
+    /// (`TableLines.wholeWidth`) and what a pasted table is made at. An enum the file doesn't hold (`inFile` finds none) measures as
+    /// its type's words.
+    static func wholeWidth(of table: DatabaseTable, in id: ShapeID, registry: Registry, inFile: (ShapeID) -> AnyShapeRecord?, names: KitNames?) -> CGFloat {
+        wholeWidth(of: table.columns.map { column in
+            WholeRow(name: column.name, type: column.type.words, pill: enumPill(of: column, in: id, registry: registry, inFile: inFile, names: names),
                      nullable: column.nullable)
-        })
+        }, rules: table.rules.map(\.text))
     }
 
     /// What of a column `wholeWidth` measures: its name, its type's words, the enum pill they make (nil: none, or none known yet,
@@ -74,8 +84,8 @@ extension TableDefinition: ShapeDefinition {
         let nullable: Bool
     }
 
-    /// The same, of columns as `WholeRow`s: what the SQL paste makes a table at.
-    static func wholeWidth(of rows: [WholeRow]) -> CGFloat {
+    /// The same, of columns as `WholeRow`s and rules by their texts: what the SQL paste makes a table at.
+    static func wholeWidth(of rows: [WholeRow], rules: [String]) -> CGFloat {
         var widest = TableStyle.width
         for row in rows {
             var width = KitStyle.nameInset + RowText.line(row.name, .name).width + KitStyle.wholeGap + KitStyle.trailingInset
@@ -87,7 +97,8 @@ extension TableDefinition: ShapeDefinition {
             if row.nullable { width += RowText.line(TableStyle.nullMark, .null).width }
             widest = max(widest, width)
         }
-        return min(widest.rounded(.up), TableStyle.mostWholeWidth)
+        let ruled = rules.map { KitStyle.nameInset + RowText.line($0, .rule).width + KitStyle.trailingInset }.max() ?? 0
+        return max(min(widest.rounded(.up), TableStyle.mostWholeWidth), min(ruled.rounded(.up), TableStyle.mostRuleWidth))
     }
 
     /// An enum-typed column's pill: the enum its type names, while it's in the file, by its name now.
@@ -106,12 +117,13 @@ extension TableDefinition: ShapeDefinition {
         return column.type.words
     }
 
-    /// Its laid-out frame, and a part a row.
+    /// Its laid-out frame, and a part a row; nothing is bound to a rule, so it shows no port's dots.
     func geometry(of shape: ShapeRecord<DatabaseTable>, in context: ShapeContext) -> ShapeGeometry {
-        let frame = context.frame(of: shape), rows = KitRows(shape, in: context)
-        let parts = shape.props.columns.enumerated().map { PartFrame(id: $1.id, rect: KitStyle.rowRect(rows.line(of: $0), in: frame), isShown: rows.isShown($0)) }
-        // A line to the table as a whole meets its first row, at the side facing it (E8 panel 2, T6 panel 1).
-        let entries = parts.first(where: \.isShown).map { ShapeEntry.sides(of: $0.rect) } ?? []
+        let frame = context.frame(of: shape), rows = TableRows(shape, in: context)
+        let ids = shape.props.columns.map(\.id) + shape.props.rules.map(\.id)
+        let parts = ids.enumerated().map { PartFrame(id: $1, rect: rows.rect(ofRow: $0, in: frame), isShown: rows.rows.isShown($0), isConnectable: rows.rule($0) == nil) }
+        // A line to the table as a whole meets its first column, at the side facing it (E8 panel 2, T6 panel 1).
+        let entries = parts.first(where: { $0.isShown && $0.isConnectable }).map { ShapeEntry.sides(of: $0.rect) } ?? []
         return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts), entries: entries)
     }
 
@@ -123,8 +135,8 @@ extension TableDefinition: ShapeDefinition {
 /// As wide as it stores, as tall as its rows.
 extension TableDefinition: LaidOutBox {
     func laidOutSize(of shape: ShapeRecord<DatabaseTable>, in context: ShapeContext) -> CGSize {
-        let rows = KitRows(shape, in: context)
-        return CGSize(width: rows.width(stored: shape.frame.width), height: KitStyle.height(rows: rows.lines(shape.props.columns.count)))
+        let rows = TableRows(shape, in: context)
+        return CGSize(width: rows.rows.width(stored: shape.frame.width), height: rows.height)
     }
 }
 
@@ -133,19 +145,20 @@ extension TableDefinition: MakesRoomAsItGrows {
     var roomKeptBelow: CGFloat { KitStyle.roomKeptBelow }
 }
 
-/// Its stored height is kept in step with its rows wherever it's made from properties (`canvas draw`), so the box it
-/// stores is the table as it's laid out.
+/// Wherever it's made from properties (`canvas draw`), a rule that says what its columns say themselves is their mark
+/// (`TableRules`), and its stored height is kept in step with its rows, so the box it stores is the table as it's laid out.
 extension TableDefinition: DerivedProps {
     func derive(_ table: inout DatabaseTable) {
-        table.frame.size.height = KitStyle.height(rows: table.columns.count)
+        TableRules.settle(&table.columns, &table.rules)
+        table.frame.size.height = TableRows.height(columns: table.columns.count, rules: table.rules.count)
     }
 }
 
-/// Drawn by `canvas draw`, it's as wide as its columns read whole at rest, as a commit of its lines makes it.
+/// Drawn by `canvas draw`, it's as wide as its rows read whole at rest, as a commit of its lines makes it.
 extension TableDefinition: DrawnWhole {
     func wholeWidth(of shape: ShapeRecord<DatabaseTable>, in context: ShapeContext) -> CGFloat? {
         let names = context.service(KitNames.self)
-        return Self.wholeWidth(of: shape.props.columns, in: shape.id, registry: context.registry, inFile: { context.shape($0) ?? names?.editor.shape(inFile: $0) },
+        return Self.wholeWidth(of: shape.props, in: shape.id, registry: context.registry, inFile: { context.shape($0) ?? names?.editor.shape(inFile: $0) },
                                names: names)
     }
 }
@@ -162,40 +175,50 @@ extension TableDefinition: CustomSizing {
     func resizedAxes(of shape: ShapeRecord<DatabaseTable>) -> SizeAxes { .width }
 }
 
-/// Its rows are its parts: a column each, by its name; and taken out by their ids (`canvas draw`'s `delete "orders".id`).
+/// Its rows are its parts: a column each, by its name, and a rule each, by what it says, no end of a connection; and taken out by
+/// their ids (`canvas draw`'s `delete "orders".id`), a column with the rules that name it.
 extension TableDefinition: PartedShape {
     func parts(of shape: ShapeRecord<DatabaseTable>) -> [PartName] {
         shape.props.columns.map { column in
             PartName(id: column.id, name: column.name, kindWord: "Column",
                      lead: column.primaryKey ? .symbol(TableStyle.keySymbol) : column.unique ? .symbol(TableStyle.uniqueSymbol) : .none)
-        }
+        } + shape.props.rules.map { PartName(id: $0.id, name: $0.text, kindWord: TableStyle.ruleWord, isConnectable: false) }
     }
 
     func removing(_ parts: Set<PartID>, from shape: ShapeRecord<DatabaseTable>) -> DatabaseTable? {
         var table = shape.props
         table.columns.removeAll { parts.contains($0.id) }
-        guard table.columns.count < shape.props.columns.count else { return nil }
+        table.rules.removeAll { parts.contains($0.id) }
+        guard table.columns.count < shape.props.columns.count || table.rules.count < shape.props.rules.count else { return nil }
+        TableRules.follow(shape.props.columns, columns: &table.columns, rules: &table.rules)
         derive(&table)
         return table
     }
 }
 
-/// Zoomed out: its paper, a bar a name and a bar a type in one fill, and its enums' pills in another.
+/// Zoomed out: its paper, a bar a name, a bar a type and a bar a rule in one fill, and its enums' pills in another.
 extension TableDefinition: CustomSkeleton {
     func renderSkeleton(_ shape: ShapeRecord<DatabaseTable>, in context: RenderContext) {
         let frame = context.shapes.frame(of: shape)
         KitPaper.drawSkeleton(frame, in: context)
-        let columns = shape.props.columns, rows = KitRows(shape, in: context.shapes)
+        let columns = shape.props.columns, placed = TableRows(shape, in: context.shapes), rows = placed.rows
         var text: [CGRect] = [], pills: [CGRect] = [], fadedText: [CGRect] = [], fadedPills: [CGRect] = []
         let more = rows.more, names = context.service(KitNames.self)
-        for line in KitPaper.skeletonRowsInView(rows.lines(columns.count), in: frame, context) {
+        for line in placed.skeletonInView(in: frame, context) {
+            let row = placed.rect(ofLine: line, in: frame)
             if line == more?.line, let more {
-                if let bar = MoreLine.bar(more.count, in: KitStyle.rowRect(line, in: frame)) { text.append(bar) }
+                if let bar = MoreLine.bar(more.count, in: row) { text.append(bar) }
                 continue
             }
             guard let index = rows.row(atLine: line) else { continue }
-            let column = columns[index], row = KitStyle.rowRect(line, in: frame)
             let start = row.minX + KitStyle.nameInset, end = row.maxX - KitStyle.trailingInset
+            if let rule = placed.rule(index).map({ shape.props.rules[$0] }) {
+                guard let bar = KitPaper.bar(columns: SkeletonText.columns(of: rule.text, upTo: TableStyle.skeletonMostColumns), column: TableStyle.skeletonTypeColumn,
+                                             at: start, in: row, room: end - start) else { continue }
+                if rows.faded?.contains(rule.id) == true { fadedText.append(bar) } else { text.append(bar) }
+                continue
+            }
+            let column = columns[index]
             // The rows a drag takes, as bars faded where they are.
             let taken = rows.faded?.contains(column.id) == true
             let type = KitPaper.bar(columns: SkeletonText.columns(of: column.type.words, upTo: TableStyle.skeletonMostColumns),

@@ -57,6 +57,13 @@ public protocol LineModel {
     /// Whether a row heads the rows after it, up to the next that does (a path prefix's header): a fold can close it. By
     /// default none does.
     func isHeader(_ row: Row) -> Bool
+    /// The second block of its rows, for a kind whose rows are of two sorts (a table's rules, under its columns): what they're called
+    /// and the gap before them. Nil, by default, for rows of one sort. A new line opens by itself under the first block's last row, and
+    /// the changes keep the blocks apart (`applyingPlainly`, `reordering`): a row put in or dropped in the other's goes to the nearest
+    /// place in its own. One typed above the second goes last of it.
+    var secondBlock: LineSecondBlock? { get }
+    /// Whether a row is of the second block. By default none is.
+    func isInSecondBlock(_ row: Row) -> Bool
     /// Whether row `index` of `rows`, folded away, shows while Find is open for hits at `ranges` of its found text (UTF-16): by
     /// default for any. An API's endpoint doesn't for hits only in its group's prefix, which are drawn on the group's header.
     func peeks(_ row: Row, at index: Int, of rows: [Row], hitAt ranges: [Range<Int>]) -> Bool
@@ -77,6 +84,13 @@ public protocol LineModel {
     /// menu): by default the shape's own props holding only them, so a new shape of its kind, untitled. A table's has its
     /// `id uuid pk` first.
     func takeOut(_ rows: [Row], from shape: ShapeRecord<Props>) -> Props
+    /// Whether `rows` may stand in a shape of their own. By default any may; a table's rules alone may not: they're of their table's
+    /// columns, so nothing offers their take-out and one dropped on the board lands nowhere.
+    func takesOut(_ rows: [Row]) -> Bool
+    /// `rows` with only those `wanted` names left: what moves, or is copied, as a shape of its own (a copy's, a cut's, a drag's, a
+    /// take-out's rows, each saying what it said where it was). By default the rest taken out as `applying` takes rows out (an API's
+    /// endpoints keep their full paths); a kind where taking a row out takes others says which go along.
+    func carrying(_ wanted: Set<PartID>, from rows: [Row]) -> [Row]
     /// Whether a shape taken out has its name typed at once (T5: "Name it addresses"). False by default; never for a take-out of
     /// another kind (`takeOutShape`), which its kind names.
     var takeOutEditsTitle: Bool { get }
@@ -112,7 +126,8 @@ public protocol LineModel {
     /// One change made to `rows`, as `apply` makes each: false refuses it (nothing is written, the shape shakes). By default
     /// a row put in, written over, taken out or moved plainly; a kind whose rows mean something by their neighbors (an API's
     /// path prefixes: a row's full path is its header's and its own) overrides it, so what a change leaves under another
-    /// neighbor still says what it did.
+    /// neighbor still says what it did. A row put in may come out as no row of its own (a table's `unique (email)` is the column's own
+    /// mark): the line it was typed on is empty again.
     func applying(_ change: LineChange<Row>, to rows: inout [Row]) -> Bool
     /// The changes that put the pasted rows `made` in, the block wanted at `index` of `rows`: by default the block itself, there.
     /// A kind whose rows say where they go (a full path under its header) places each where it belongs.
@@ -138,6 +153,8 @@ extension LineModel {
     public func merged(_ read: Row, onto held: Row) -> Row { read }
     public func marked(_ shape: ShapeRecord<Props>, in reading: LayoutReading) -> Set<PartID> { [] }
     public func isHeader(_ row: Row) -> Bool { false }
+    public var secondBlock: LineSecondBlock? { nil }
+    public func isInSecondBlock(_ row: Row) -> Bool { false }
     public func peeks(_ row: Row, at index: Int, of rows: [Row], hitAt ranges: [Range<Int>]) -> Bool { true }
     public var widestLine: CGFloat? { nil }
     public func wholeWidth(of shape: ShapeRecord<Props>, in editor: CanvasEditor) -> CGFloat? { nil }
@@ -159,6 +176,10 @@ extension LineModel {
         setRows(rows, in: &props)
         return props
     }
+    public func takesOut(_ rows: [Row]) -> Bool { true }
+    public func carrying(_ wanted: Set<PartID>, from rows: [Row]) -> [Row] {
+        removing(Set(rows.map(id(of:)).filter { !wanted.contains($0) }), from: rows)
+    }
     public var takeOutEditsTitle: Bool { false }
     public func takeOutShape(_ rows: [Row], from shape: ShapeRecord<Props>) -> AnyShapeRecord? { nil }
     public func takeOutStep(of rows: [Row]) -> String? { nil }
@@ -171,18 +192,46 @@ extension LineModel {
     public var fixedLine: LineFixedLine<Props>? { nil }
     public func indent(at index: Int, of rows: [Row], isNew: Bool) -> CGFloat { 0 }
     public func placing(pasted made: [Row], at index: Int, among rows: [Row]) -> [LineChange<Row>] { [.add(made, at: index)] }
-    public func accessibleLabel(of row: Row, at index: Int, among rows: [Row]) -> String { "\(noun.title) \(index + 1) of \(rows.count)" }
+    public func accessibleLabel(of row: Row, at index: Int, among rows: [Row]) -> String {
+        // Counted in its own block: "Column 2 of 5", "Rule 1 of 2".
+        let start = secondStart(of: rows) ?? rows.count
+        return index < start ? "\(noun.title) \(index + 1) of \(start)" : "\(noun(of: [row]).title) \(index - start + 1) of \(rows.count - start)"
+    }
     public func lead(of row: Row, at index: Int, among rows: [Row], line: CGRect, in context: LineContext) -> CGRect? { nil }
 
     public func reordering(_ moved: Set<PartID>, to index: Int, in rows: [Row]) -> [Row] {
         var rest = rows.filter { !moved.contains(id(of: $0)) }
         rest.insert(contentsOf: rows.filter { moved.contains(id(of: $0)) }, at: min(max(0, index), rest.count))
-        return rest
+        return inBlocks(rest)
+    }
+
+    /// `rows` with the second block's after the others, each block in its order; those of it named in `strays` last.
+    private func inBlocks(_ rows: [Row], strays: Set<PartID> = []) -> [Row] {
+        guard secondBlock != nil else { return rows }
+        let second = rows.filter(isInSecondBlock)
+        guard !second.isEmpty else { return rows }
+        return rows.filter { !isInSecondBlock($0) } + second.filter { !strays.contains(id(of: $0)) } + second.filter { strays.contains(id(of: $0)) }
+    }
+
+    /// Where the second block starts among `rows`: the index of its first row; nil where it has none.
+    func secondStart(of rows: [Row]) -> Int? { secondBlock == nil ? nil : rows.firstIndex(where: isInSecondBlock) }
+
+    /// Where a new line opens by itself among `rows`: last, under the first block's last row where there's a second.
+    func newLine(among rows: [Row]) -> Int { secondStart(of: rows) ?? rows.count }
+
+    /// What some of its rows are called: the noun, the second block's where all are of it, "rows" where they're of both.
+    func noun(of rows: some Sequence<Row>) -> LineNoun { LineNoun.naming(rows.map(isInSecondBlock), noun, secondBlock) }
+
+    /// Where the lines of a shape holding `rows` are, laid out at `frame` with every row shown, the waiting line one of them where it
+    /// takes room (`waiting`).
+    func places(of rows: [Row], waiting: Int?, in frame: CGRect) -> LinePlaces {
+        var gap: (line: Int, height: CGFloat)?
+        if let second = secondBlock, let line = LineBlocks.gapLine(before: secondStart(of: rows), shown: nil, waiting: waiting) { gap = (line, second.gap) }
+        return LinePlaces(even: { self.lineRect($0, in: $1) }, frame: frame, gap: gap)
     }
 
     /// `rows` with `gone` taken out as `applying` takes rows out (an API's endpoints keeping their full paths): what's left of a
-    /// shape whose rows move away, and, the rest taken out, what moves (a copy's, a cut's, a take-out's rows, each saying what
-    /// it said where it was).
+    /// shape whose rows move away, and, by default, the rest taken out, what moves (`carrying`).
     func removing(_ gone: Set<PartID>, from rows: [Row]) -> [Row] {
         let taken = rows.filter { gone.contains(id(of: $0)) }
         guard !taken.isEmpty else { return rows }
@@ -201,12 +250,18 @@ extension LineModel {
         return held
     }
 
-    public func applying(_ change: LineChange<Row>, to rows: inout [Row]) -> Bool {
+    public func applying(_ change: LineChange<Row>, to rows: inout [Row]) -> Bool { applyingPlainly(change, to: &rows) }
+
+    /// A change made plainly, the blocks kept apart: what a kind whose rows mean more starts from.
+    public func applyingPlainly(_ change: LineChange<Row>, to rows: inout [Row]) -> Bool {
+        // A row turned into one of the second block, above it: it goes last there, as one typed does.
+        var strays: Set<PartID> = []
         switch change {
         case .add(let added, let index):
             rows.insert(contentsOf: added, at: min(max(0, index), rows.count))
         case .change(let from, let to):
             guard let at = rows.firstIndex(where: { self.id(of: $0) == self.id(of: from) }) else { return false }
+            if !isInSecondBlock(rows[at]) { strays = [self.id(of: to)] }
             rows[at] = to
         case .delete(let gone):
             let ids = Set(gone.map(self.id(of:)))
@@ -216,17 +271,17 @@ extension LineModel {
             let moved = rows.remove(at: at)
             rows.insert(moved, at: min(max(0, index), rows.count))
         }
+        rows = inBlocks(rows, strays: strays)
         return true
     }
 
     public func apply(_ changes: [LineChange<Row>], to id: ShapeID, in transaction: inout Transaction) -> Bool {
         guard let record = transaction.document[id]?.typed(as: Props.self) else { return false }
         var rows = rows(of: record.props)
-        var removed: Set<PartAddress> = []
-        for change in changes {
-            guard applying(change, to: &rows) else { return false }
-            if case .delete(let gone) = change { removed.formUnion(gone.map { PartAddress(id, part: self.id(of: $0)) }) }
-        }
+        let held = rows.map(self.id(of:))
+        for change in changes { guard applying(change, to: &rows) else { return false } }
+        // Those taken out, and those that went with them.
+        let removed = Set(held).subtracting(rows.map(self.id(of:)))
         // A shape that is its rows goes with the last of them, and what's bound to it with it, as a delete of it takes it.
         if goesWithItsRows, rows.isEmpty {
             guard !transaction.isReadOnly(AnyShapeRecord(record)) else { return false }
@@ -237,14 +292,39 @@ extension LineModel {
         transaction.update(id, as: Props.self) { setRows(rows, in: &$0.props) }
         if transaction.document[id]?.typed(as: Props.self).map({ self.rows(of: $0.props) != rows }) ?? true { refused = true }
         guard !refused else { return false }
-        transaction.removeParts(removed)
+        transaction.removeParts(Set(removed.map { PartAddress(id, part: $0) }))
         return true
     }
 
     /// The step of `changes`, named by the first, and by what a delete took along, counted even for one ("Delete Column
-    /// and 1 Arrow": the row is the step's noun, what went is how many).
-    func stepName(of changes: [LineChange<Row>], along: [KindCount], in registry: Registry) -> String {
-        RowSteps.counted(changes.first.map(stepName(of:)) ?? noun.title, along: along, in: registry)
+    /// and 1 Arrow": the row is the step's noun, what went is how many), `went` the rows among it (a table's rules, "Delete
+    /// Column and 1 Rule").
+    func stepName(of changes: [LineChange<Row>], rows went: [Row] = [], along: [KindCount], in registry: Registry) -> String {
+        RowSteps.counted(changes.first.map(stepName(of:)) ?? noun.title, rows: (noun(of: went), went.count), along: along, in: registry)
+    }
+
+    /// A record's rows; none for one that's gone.
+    private func rows(of record: AnyShapeRecord?) -> [Row] { record?.typed(as: Props.self).map { rows(of: $0.props) } ?? [] }
+
+    /// The rows of `held` that `changes`, written, took out though none of them names them. None for a step that only puts rows in or
+    /// moves them: one that's a row no more then is said by another (a table's `unique (code)`, once there's a `code`).
+    private func wentAlong(_ changes: [LineChange<Row>], from held: [Row], to left: [Row]) -> [Row] {
+        let takes = changes.contains { change in
+            switch change {
+            case .change, .delete: true
+            case .add, .move: false
+            }
+        }
+        guard takes else { return [] }
+        var said = Set(left.map(id(of:)))
+        for change in changes {
+            switch change {
+            case .change(let from, _): said.insert(id(of: from))
+            case .delete(let gone): said.formUnion(gone.map(id(of:)))
+            case .add, .move: break
+            }
+        }
+        return held.filter { !said.contains(id(of: $0)) }
     }
 
     /// One step of `changes` to shape `id`, named as `stepName(of:along:in:)` names it (by `naming` where the changes are how a
@@ -256,10 +336,12 @@ extension LineModel {
         var name = ""
         let registry = editor.registry
         let written: Bool? = editor.transactWhole(nil, coalescing: key, shaking: [id]) { transaction in
+            let held = rows(of: transaction.document[id])
             guard apply(changes, to: id, in: &transaction) else { throw Transaction.Refused([id]) }
             // As wide as its rows read whole at rest, in the same step.
             if let wider = transaction.document[id].flatMap({ widening($0, in: editor) }) { transaction.update(id) { $0 = wider } }
-            name = stepName(of: naming.map { [$0] } ?? changes, along: transaction.deletedAlong, in: registry)
+            name = stepName(of: naming.map { [$0] } ?? changes, rows: wentAlong(changes, from: held, to: rows(of: transaction.document[id])),
+                            along: transaction.deletedAlong, in: registry)
             transaction.stepName = name
             return true
         }

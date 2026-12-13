@@ -3,25 +3,35 @@ import CanvasRPC
 import CoreGraphics
 import Foundation
 
-// The engineering kit's kinds as they're kept: a table, an enum and a database. Each is complete at version 0:
-// every member a later landing reads is here now, so the rows those landings write and the keys they draw change
-// no encoding. A table and an enum store their width (the frame's) and lay their height out from their rows, so a
-// fold, later, is a layout input and writes nothing; a database is a region, as a frame is.
+// The engineering kit's kinds as they're kept: a table, an enum and a database. An enum and a database are complete at
+// version 0; a table is at version 1, since it keeps its rules (`TableRule`) beside its columns. A table and an enum store
+// their width (the frame's) and lay their height out from their rows, so a fold is a layout input and writes nothing; a
+// database is a region, as a frame is.
 
-/// A database table: its columns, in order. Its name is Titles' (`title`). Only its frame's width is its own: its
-/// height is laid out from its rows (`TableDefinition`, a `LaidOutBox`), and kept in step where a script makes one.
+/// A database table: its columns, in order, and its rules, which are of the table as a whole. Its name is Titles' (`title`).
+/// Only its frame's width is its own: its height is laid out from its rows (`TableDefinition`, a `LaidOutBox`), and kept in
+/// step where a script makes one.
 public struct DatabaseTable: BoxShapeProps {
     public static let kind: ShapeKind = "table"
+    /// Append only. The count is the version boards record.
+    public static let migrations = [
+        // It keeps its rules: a member that's new, so a table saved before it has none, as it showed none.
+        PropsMigration("rules"),
+    ]
     public static let properties = Properties<DatabaseTable>(title: "Table") {
         Property("frame", \.frame).required()
         Property("columns", \.columns).description("Its columns, in order.")
+        Property("rules", \.rules).description("Its rules: unique over several columns, check, exclude.")
     }
     public var frame: CGRect
     public var columns: [Column]
+    /// What its rows as a whole must be, under its columns: `unique (job_id, number)`, `check (total >= 0)`.
+    public var rules: [TableRule]
 
-    public init(frame: CGRect = .zero, columns: [Column] = []) {
+    public init(frame: CGRect = .zero, columns: [Column] = [], rules: [TableRule] = []) {
         self.frame = frame
         self.columns = columns
+        self.rules = rules
     }
 
     public init() { self.init(frame: .zero) }
@@ -76,6 +86,25 @@ public struct Column: SchemaDefined, Hashable, Sendable {
 
 /// Its type's words may name an enum, which a copy renames.
 extension Column: ShapeNaming {}
+
+/// One rule of a table: a row under its columns, with an id of the table's own that a copy keeps. Its words are SQL's, as the
+/// rule grammar writes them (`RuleGrammar`), and name columns by their names: a column renamed or taken out is followed in
+/// them as the change is made.
+public struct TableRule: SchemaDefined, Hashable, Sendable {
+    public static let properties = Properties<TableRule>(definition: "table-rule", readsAs: "text") {
+        Property("id", \.id).required()
+        Property("text", \.text).description("The rule as SQL writes it: unique (a, b), check (…), exclude …")
+    }
+    public var id: PartID
+    public var text: String
+
+    public init(id: PartID = PartID(), text: String) {
+        self.id = id
+        self.text = text
+    }
+
+    public init() { self.init(text: "") }
+}
 
 /// A type as its words say it, and the shape those words name once one matches (a column's enum): a name, not a
 /// binding, so it may be on any board, outlives its shape (its words stay) and a copy renames it, as a reference's

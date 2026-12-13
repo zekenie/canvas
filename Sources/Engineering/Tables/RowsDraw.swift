@@ -9,11 +9,14 @@ import Foundation
 // shape holds by name (a column) or text (a value), so a statement names only what it changes, the rows it leaves out
 // stay, and a script run again is `unchanged`. A column's type that names an enum of the file is bound to it. A line's key,
 // `→ customers.id`, is an edge the value implies (`implies`), drawn as `edge "orders".customer_id -> "customers".id channel:
-// foreign-key` on the statement's line, so the column keeps none of its words; a line without one leaves a key alone.
+// foreign-key` on the statement's line, so the column keeps none of its words; a line without one leaves a key alone. A table's
+// rules are a line each too (`rules: "unique (job_id, number)"`), joined by what they say, and as SQL writes them among the columns:
+// a line of `columns:` that says one is `rules:`' (`elsewhere`).
 
 /// What the writers say the text takes, which `canvas kinds` shows.
 enum RowsDraw {
     static let columnLines = "lines (name type [null] [unique] [default …] [pk] [→ table.column])"
+    static let ruleLines = "lines (unique (a, b), check (…), exclude …)"
     static let valueLines = "lines (a value each)"
     static let reason = "invalid_value"
     /// What a name two shapes answer to is refused as (draw's own, for every name).
@@ -64,22 +67,61 @@ enum RowsDraw {
         }
     }
 
-    /// A block's lines, without the comma each ends with where they come from SQL (`name text,`), which would be its type's.
+    /// A block's lines, a rule written over several made one, without the comma each ends with where they come from SQL (`name text,`),
+    /// which would be its type's.
     private static func lines(in text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline).map { line in
-            let line = line.trimmingCharacters(in: .whitespaces)
-            return line.hasSuffix(",") ? String(line.dropLast()) : line
-        }
+        RuleGrammar.joined(text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }).map { $0.hasSuffix(",") ? String($0.dropLast()) : $0 }
     }
 
-    /// A block's lines that say a column: a table's rule among them (`unique (a, b)`) is no column, and `notes` says so.
+    /// A block's lines that say a column: one SQL writes among them that isn't one (`foreign key (a) references b`) is said by `unread`.
     private static func columnLines(in text: String) -> [String] {
         lines(in: text).filter { ColumnGrammar.rule($0) == nil }
     }
 
-    /// What a block's lines leave unread, a sentence each, with what to write for it where there is something: a table's rule, which no
-    /// column's line is, and the words of a column's line that nothing reads (a key's own aren't: it's an edge) and the column
-    /// doesn't hold already, said when they were written.
+    /// The columns' lines apart from those that say a rule the table keeps, which are `rules:`' to write.
+    static func rulesApart(in text: String) -> DrawTextApart? {
+        let lines = lines(in: text), rules = lines.filter { RuleGrammar.kind(of: $0) != nil }
+        guard !rules.isEmpty else { return nil }
+        return DrawTextApart(left: lines.filter { RuleGrammar.kind(of: $0) == nil }.joined(separator: "\n"), others: ["rules": rules.joined(separator: "\n")])
+    }
+
+    /// The rules a script wrote, its lines' or its JSON items', each the way a rule is written; what says no rule is refused.
+    @MainActor
+    static func rules(written value: JSONValue) throws(DrawError) -> JSONValue {
+        func written(_ rule: TableRule) throws(DrawError) -> TableRule {
+            if let text = RuleGrammar.written(rule.text) { return TableRule(id: rule.id, text: text) }
+            let key = ColumnGrammar.rule(rule.text)?.first == "foreign"
+            throw DrawError("\"\(rule.text)\" isn't a rule", reason: reason,
+                            hint: key ? "a key is \(ColumnGrammar.arrow) table.column on its column's line, in columns:"
+                                : "a rule is unique (a, b), check (…) or exclude …; a column goes in columns:")
+        }
+        let rules: [TableRule]
+        switch value {
+        case .string(let text): rules = try lines(in: text).filter { !$0.isEmpty }.map { line throws(DrawError) in try written(TableRule(text: line)) }
+        case .array(let items): rules = try items.map { item throws(DrawError) in try written(decoded(item, as: TableRule.self).row) }
+        default: return value
+        }
+        return (try? JSONValue(encoding: rules)) ?? value
+    }
+
+    /// JSON rules as the writer reads them: each the object a rule is kept as, or its words alone.
+    static func readingRules(_ value: JSONValue) -> JSONValue {
+        guard case .array(let items) = value else { return value }
+        return .array(items.map { item in item.stringValue.map { .object(["text": .string($0)]) } ?? item })
+    }
+
+    /// The rules `written` says joined onto `held` by what each says, a new one whose id another has given one of its own.
+    static func mergedRules(_ written: JSONValue, onto held: JSONValue?) -> JSONValue {
+        guard var rules = try? written.decode([TableRule].self) else { return written }
+        let held = held.flatMap { try? $0.decode([TableRule].self) } ?? []
+        var taken = Set(held.map(\.id))
+        for index in rules.indices where !taken.insert(rules[index].id).inserted { rules[index].id = PartID() }
+        return (try? JSONValue(encoding: RuleGrammar.merge(rules, onto: held))) ?? written
+    }
+
+    /// What a block's lines leave unread, a sentence each, with what to write for it where there is something: what SQL writes among
+    /// them that no column's line is, and the words of a column's line that nothing reads (a key's own aren't: it's an edge) and the
+    /// column doesn't hold already, said when they were written.
     static func unread(in value: JSONValue, held: JSONValue?) -> [String] {
         guard case .string(let text) = value else { return [] }
         let held = held.flatMap { try? $0.decode([Column].self) } ?? []
@@ -94,6 +136,8 @@ enum RowsDraw {
                 " (a key is \(ColumnGrammar.arrow) table.column)"
             } else if words.starts(with: ["on", "delete"]) || words.starts(with: ["on", "update"]) {
                 " (a JSON item says it: onDelete, onUpdate)"
+            } else if words.contains(where: { $0 == "check" || $0.hasPrefix("check(") }) {
+                " (write check (…) on a line of its own)"
             } else {
                 ""
             }
@@ -101,13 +145,12 @@ enum RowsDraw {
         }
     }
 
-    /// What a column's line writes for a table's rule; nothing for one no column can say (`unique (a, b)`, `check (…)`).
+    /// What says it instead: a key's line, or, for a rule left among the columns because `rules:` is written as JSON beside them, that.
     private static func hint(forRule words: [String]) -> String {
         switch words[0] {
-        case "primary": " (write pk on its column's line)"
         case "foreign": " (write \(ColumnGrammar.arrow) table.column on its column's line)"
-        case "unique" where !words[1].contains(","): " (write unique on its column's line)"
-        default: ""
+        case "index", ColumnGrammar.key: ""
+        default: " (write it in rules:, with the others)"
         }
     }
 
@@ -222,14 +265,19 @@ enum RowsDraw {
 }
 
 extension PluginRegistrar {
-    /// The writers of a table's `columns:` and an enum's `values:`.
+    /// The writers of a table's `columns:` and `rules:` and an enum's `values:`.
     mutating func rowsDraw() {
         drawValueWriter(for: "columns", describes: RowsDraw.columnLines, reading: RowsDraw.reading, write: { value, context throws(DrawError) in
             try RowsDraw.columns(written: value, context)
         }, implies: { value, context throws(DrawError) in
             try RowsDraw.keys(written: value, context)
-        }, notes: { RowsDraw.unread(in: $0, held: $1) }, merge: { written, held in
+        }, notes: { RowsDraw.unread(in: $0, held: $1) }, elsewhere: { RowsDraw.rulesApart(in: $0) }, merge: { written, held in
             RowsDraw.mergedColumns(written, onto: held)
+        })
+        drawValueWriter(for: "rules", describes: RowsDraw.ruleLines, reading: RowsDraw.readingRules, write: { value, _ throws(DrawError) in
+            try RowsDraw.rules(written: value)
+        }, merge: { written, held in
+            RowsDraw.mergedRules(written, onto: held)
         })
         drawValueWriter(for: "values", describes: RowsDraw.valueLines, write: { value, _ throws(DrawError) in
             try RowsDraw.values(written: value)

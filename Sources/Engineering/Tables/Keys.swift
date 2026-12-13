@@ -279,17 +279,16 @@ public enum KeyPicks {
         let keyed = Set(keys?.keys(of: table).keys.map { $0 } ?? [])
         return ConnectPlan(step: TableStyle.addKeyColumnStep, from: pick.from, to: target) { transaction in
             guard let held = transaction.document[table]?.typed(as: DatabaseTable.self) else { throw Transaction.Refused([table]) }
-            var columns = held.props.columns
+            var props = held.props
             // After the table's own keys: its primary key's columns and those that have a key already.
-            let after = columns.lastIndex { $0.primaryKey || keyed.contains($0.id) }.map { $0 + 1 } ?? 0
-            columns.insert(made, at: after)
-            // As wide as its columns read whole at rest, as a line's commit widens it (`TableLines.wholeWidth`), never narrower.
-            let whole = TableDefinition.wholeWidth(of: columns, in: table, registry: editor.registry, inFile: editor.shape(inFile:), names: editor.service(KitNames.self))
-            transaction.update(table, as: DatabaseTable.self) {
-                $0.props.columns = columns
-                if whole > $0.props.frame.width { $0.props.frame.size.width = whole }
-            }
-            guard transaction.document[table]?.typed(as: DatabaseTable.self)?.props.columns == columns else { throw Transaction.Refused([table]) }
+            let after = props.columns.lastIndex { $0.primaryKey || keyed.contains($0.id) }.map { $0 + 1 } ?? 0
+            props.columns.insert(made, at: after)
+            TableRules.settle(&props.columns, &props.rules)
+            // As wide as its rows read whole at rest, as a line's commit widens it (`TableLines.wholeWidth`), never narrower.
+            let whole = TableDefinition.wholeWidth(of: props, in: table, registry: editor.registry, inFile: editor.shape(inFile:), names: editor.service(KitNames.self))
+            props.frame.size.width = max(props.frame.width, whole)
+            transaction.update(table, as: DatabaseTable.self) { $0.props = props }
+            guard transaction.document[table]?.typed(as: DatabaseTable.self)?.props.columns == props.columns else { throw Transaction.Refused([table]) }
             return (ConnectEnd(table, part: made.id), target)
         }
     }

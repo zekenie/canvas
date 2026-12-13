@@ -576,7 +576,7 @@
   },
   {
    "id": "G14",
-   "state": "open",
+   "state": "fixed",
    "title": "A table can't state a rule over several columns",
    "kind": "product",
    "of": "the engineering kit",
@@ -603,7 +603,8 @@
    "expected": "boxes has three columns and a table rule reading unique (job_id, number).",
    "came_to": "created: boxes",
    "zoom": null,
-   "issue": 31
+   "issue": 31,
+   "now": "A line among a table's columns that says a rule (`unique (job_id, number)`, `check (…)`, `exclude …`) is the table's, shown under its columns, and so is one in pasted SQL."
   },
   {
    "id": "G15",

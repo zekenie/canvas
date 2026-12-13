@@ -18,10 +18,22 @@ enum TableStyle {
     /// The widest a commit or a paste makes a table for its columns to read whole (`TableDefinition.wholeWidth`): past it, a
     /// long type is cut short, as at any width the person leaves it.
     static let mostWholeWidth: CGFloat = 560
+    /// The widest one of its rules makes it: past it the rule is cut short until the caret is in it, since a condition can run on
+    /// past any width.
+    static let mostRuleWidth: CGFloat = 460
+    /// The room between its columns and the rules under them, a thin line in its middle (`KitStyle.hairline`).
+    static let rulesGap: CGFloat = 8
+    /// Where that line starts, from the paper's left edge.
+    static let hairlineInset: CGFloat = 14
+    /// What kind of part a rule is.
+    static let ruleWord = "Rule"
     /// The narrowest it's resized to: a name and a short type.
     static let minimumWidth: CGFloat = 120
-    /// What its rows are, said by VoiceOver: "5 columns".
-    static func accessibleRows(_ count: Int) -> String { count == 1 ? "1 column" : "\(count.formatted()) columns" }
+    /// What its rows are, said by VoiceOver: "5 columns", "5 columns, 2 rules".
+    static func accessibleRows(_ columns: Int, rules: Int) -> String {
+        func counted(_ count: Int, _ word: String) -> String { count == 1 ? "1 \(word)" : "\(count.formatted()) \(word)s" }
+        return rules == 0 ? counted(columns, "column") : "\(counted(columns, "column")), \(counted(rules, "rule"))"
+    }
     /// What VoiceOver calls the field a new table's name is typed in.
     static let titleFieldName = "Table name"
     static let addStep = "Add Table"
@@ -34,6 +46,15 @@ enum TableStyle {
     static let deleteColumnStep = "Delete Column"
     static let deleteColumnsStep = "Delete Columns"
     static let moveColumnStep = "Move Column"
+    /// A rule's, and a block's of both.
+    static let addRuleStep = "Add Rule"
+    static let pasteRulesStep = "Paste Rules"
+    static let changeRuleStep = "Change Rule"
+    static let deleteRuleStep = "Delete Rule"
+    static let deleteRulesStep = "Delete Rules"
+    static let moveRuleStep = "Move Rule"
+    static let pasteRowsStep = "Paste Rows"
+    static let deleteRowsStep = "Delete Rows"
     /// A line's `→` the only change: a key made, re-aimed, or taken out.
     static let addKeyStep = "Add Key"
     static let changeKeyStep = "Change Key"

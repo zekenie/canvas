@@ -21,9 +21,10 @@ extension ShapeRegistrar {
     public mutating func lineRows<Model: LineModel>(_ model: Model) where Model.Props == Definition.Props {
         contribute(LineRowsContribution(
             noun: model.noun,
+            second: model.secondBlock,
             rows: { record in
                 record.typed(as: Model.Props.self).map { shape in
-                    model.rows(of: shape.props).map { FoldRow(id: model.id(of: $0), isHeader: model.isHeader($0)) }
+                    model.rows(of: shape.props).map { FoldRow(id: model.id(of: $0), isHeader: model.isHeader($0), isSecond: model.isInSecondBlock($0)) }
                 }
             },
             marked: { record, reading in record.typed(as: Model.Props.self).map { model.marked($0, in: reading) } ?? [] },
@@ -156,8 +157,8 @@ enum Folding {
                 // An API's groups: "orders API folded, 7 groups closed".
                 editor.announce(LineFoldStyle.foldedGroups(editor.registry.title(of: record), closed: closed))
             } else {
-                let total = rows.filter { !$0.isHeader }.count
-                editor.announce(LineFoldStyle.folded(editor.registry.title(of: record), shown: shown.shownRows, of: total, noun: kind.noun))
+                let counted = rows.filter { !$0.isHeader }
+                editor.announce(LineFoldStyle.folded(editor.registry.title(of: record), shown: shown.shownRows, of: counted.count, noun: kind.noun(of: counted)))
             }
         } else if hiding.isEmpty {
             editor.announce(LineFoldStyle.nothingToFold)
@@ -171,7 +172,8 @@ enum Folding {
         // VoiceOver hears what changed, as a fold says it: the one shape unfolded and how many rows it shows, or how many.
         let unfolded = folds.unfold(ids)
         if unfolded.count == 1, let record = editor.document[unfolded[0]], let kind = editor.registry.lineRows(of: record.kind) {
-            editor.announce(LineFoldStyle.unfolded(editor.registry.title(of: record), rows: kind.rows(record)?.filter { !$0.isHeader }.count ?? 0, noun: kind.noun))
+            let counted = kind.rows(record)?.filter { !$0.isHeader } ?? []
+            editor.announce(LineFoldStyle.unfolded(editor.registry.title(of: record), rows: counted.count, noun: kind.noun(of: counted)))
         } else if unfolded.isEmpty {
             editor.announce(LineFoldStyle.nothingToUnfold)
         } else {
@@ -184,12 +186,13 @@ enum Folding {
         guard let folds = editor.rowFolds, folds.isFolded(record.id), let kind = editor.registry.lineRows(of: record.kind) else { return nil }
         let epoch = folds.epoch, shapes = editor.shapeContext
         guard let shown = shapes.layoutInput(LineRowsLayout.shown, of: record), let frame = shapes.frame(of: record) else { return nil }
-        for (index, line) in shown.lines.enumerated() where kind.lineRect(index, frame).contains(point) {
+        let places = kind.places(of: kind.rows(record) ?? [], shown: shown, in: frame)
+        for (index, line) in shown.lines.enumerated() where places.rect(index).contains(point) {
             switch line {
             case .more: return Line(shape: record.id, header: nil, epoch: epoch)
             case .header(let row, _):
                 // Only its opener (the chevron) opens it: a click on its words is the item ladder's, selecting the header.
-                guard kind.opener(record, row, kind.lineRect(index, frame)).contains(point) else { return nil }
+                guard kind.opener(record, row, places.rect(index)).contains(point) else { return nil }
                 return Line(shape: record.id, header: shown.ids[row], epoch: epoch)
             case .row: return nil
             }
@@ -216,7 +219,8 @@ enum Folding {
         }
         let shown = editor.shapeContext.layoutInput(LineRowsLayout.shown, of: record)
         guard let header else {
-            return LineFoldStyle.moreShown(shown?.more?.count ?? 0, noun: kind.noun)
+            guard let shown, let more = shown.more else { return LineFoldStyle.moreShown(0, noun: kind.noun) }
+            return LineFoldStyle.moreShown(more.count, noun: kind.noun(hiddenAt: more.line, of: shown, kind.rows(record) ?? []))
         }
         let name = editor.registry.parts(of: record)?.first { $0.id == header }?.name ?? ""
         guard opening else { return LineFoldStyle.headerClosed(name) }
@@ -237,13 +241,15 @@ enum Folding {
         guard let folds = editor.rowFolds, folds.isFolded(record.id), let kind = editor.registry.lineRows(of: record.kind) else { return [] }
         let epoch = folds.epoch, shapes = editor.shapeContext
         guard let shown = shapes.layoutInput(LineRowsLayout.shown, of: record), let frame = shapes.frame(of: record) else { return [] }
+        let rows = kind.rows(record) ?? [], places = kind.places(of: rows, shown: shown, in: frame)
         var parts: [ShapePart] = []
         for (index, line) in shown.lines.enumerated() {
-            let rect = kind.lineRect(index, frame)
+            let rect = places.rect(index)
             switch line {
             case .more(let count):
                 let opened = Line(shape: record.id, header: nil, epoch: epoch)
-                parts.append(ShapePart(id: opened, title: LineFoldStyle.more(count, noun: kind.noun), rect: rect) { open(opened, in: $0) })
+                let noun = kind.noun(hiddenAt: index, of: shown, rows)
+                parts.append(ShapePart(id: opened, title: LineFoldStyle.more(count, noun: noun), rect: rect) { open(opened, in: $0) })
             case .header(let row, let hiding):
                 let opened = Line(shape: record.id, header: shown.ids[row], epoch: epoch)
                 let name = editor.accessibleName(of: PartAddress(record.id, part: shown.ids[row])) ?? ""

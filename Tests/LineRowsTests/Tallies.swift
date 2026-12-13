@@ -13,7 +13,9 @@ import TextEditing
 // The fixture LineRows is held over, a kind of its own as TypesTests' `Memo` is: a tally, a box of entries written a line
 // each, `label [count] [name of another tally] [anything]`. Its count is a number; a name of another tally stands for it
 // (a reference, as an enum's name in a column does), printed as that tally is called now. It offers numbers and the
-// other tallies' names after a label, each tally lit while its name is highlighted.
+// other tallies' names after a label, each tally lit while its name is highlighted. With totals (`Bench(totals: true)`) its rows
+// are of two sorts, as a table's columns and rules are: a label that starts with "=" is a total's, in a second block under the
+// entries after a gap; `=of LABEL` is of the entry called that, and goes with it; `=star LABEL` is no row: it stars that entry.
 
 /// A tally: its name (its own, so the fixture needs no Titles) and its entries.
 struct Tally: BoxShapeProps {
@@ -84,6 +86,21 @@ final class TallyLog {
 
 struct TallyDefinition: ShapeDefinition, LaidOutBox {
     let log: TallyLog
+    var lines = TallyLines()
+
+    /// Where each line is in `frame`: the totals' a gap further down.
+    func place(of shape: ShapeRecord<Tally>, in shapes: ShapeContext) -> @MainActor (Int, CGRect) -> CGRect {
+        let gap = gapLine(of: shape, in: shapes)
+        return { line, frame in
+            let rect = TallyLines.line(line, in: frame)
+            return gap.map { line >= $0 } == true ? rect.offsetBy(dx: 0, dy: TallyLines.gap) : rect
+        }
+    }
+
+    func gapLine(of shape: ShapeRecord<Tally>, in shapes: ShapeContext) -> Int? {
+        LineBlocks.gapLine(before: shape.props.rows.firstIndex(where: lines.isInSecondBlock), shown: shapes.layoutInput(LineRowsLayout.shown, of: shape),
+                           waiting: shapes.layoutInput(LineRowsLayout.waiting, of: shape))
+    }
 
     /// White, and a black bar at the left of each entry's line (faded while a drag takes it: logged "~label").
     func render(_ shape: ShapeRecord<Tally>, in context: RenderContext) {
@@ -93,10 +110,10 @@ struct TallyDefinition: ShapeDefinition, LaidOutBox {
         let focused = context.shapes.layoutInput(LineRowsLayout.focused, of: shape)
         let shown = context.shapes.layoutInput(LineRowsLayout.shown, of: shape)
         let faded = context.shapes.layoutInput(LineRowsLayout.faded, of: shape) ?? []
-        let waiting = context.shapes.layoutInput(LineRowsLayout.waiting, of: shape)
+        let waiting = context.shapes.layoutInput(LineRowsLayout.waiting, of: shape), place = place(of: shape, in: context.shapes)
         for (index, row) in shape.props.rows.enumerated() where row.id != focused && shown?.isShown(index) != false {
             log.drawn.append(faded.contains(row.id) ? "~" + row.label : row.label)
-            let line = TallyLines.line(shown?.line(standingFor: index) ?? LineRowsLayout.line(of: index, waiting: waiting), in: frame)
+            let line = place(shown?.line(standingFor: index) ?? LineRowsLayout.line(of: index, waiting: waiting), frame)
             cg.setFillColor(NSColor.black.withAlphaComponent(faded.contains(row.id) ? RowDragStyle.fadedOpacity : 1).cgColor)
             cg.fill(Tally.bar(in: line))
         }
@@ -107,14 +124,15 @@ struct TallyDefinition: ShapeDefinition, LaidOutBox {
         let shown = context.layoutInput(LineRowsLayout.shown, of: shape)
         let lines = shown?.count ?? shape.props.rows.count + (context.layoutInput(LineRowsLayout.waiting, of: shape) == nil ? 0 : 1)
         let width = max(shape.frame.width, context.layoutInput(LineRowsLayout.width, of: shape) ?? 0)
-        return CGSize(width: width, height: Tally.head * 2 + Tally.rowHeight * CGFloat(max(lines, 1)))
+        let gap = gapLine(of: shape, in: context) == nil ? 0 : TallyLines.gap
+        return CGSize(width: width, height: Tally.head * 2 + Tally.rowHeight * CGFloat(max(lines, 1)) + gap)
     }
 
     func geometry(of shape: ShapeRecord<Tally>, in context: ShapeContext) -> ShapeGeometry {
         let frame = context.frame(of: shape), waiting = context.layoutInput(LineRowsLayout.waiting, of: shape)
-        let shown = context.layoutInput(LineRowsLayout.shown, of: shape)
+        let shown = context.layoutInput(LineRowsLayout.shown, of: shape), place = place(of: shape, in: context)
         let parts = shape.props.rows.enumerated().map { index, row in
-            PartFrame(id: row.id, rect: TallyLines.line(shown?.line(standingFor: index) ?? LineRowsLayout.line(of: index, waiting: waiting), in: frame),
+            PartFrame(id: row.id, rect: place(shown?.line(standingFor: index) ?? LineRowsLayout.line(of: index, waiting: waiting), frame),
                       isShown: shown?.isShown(index) ?? true)
         }
         return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts))
@@ -126,7 +144,7 @@ extension TallyDefinition: MakesRoomAsItGrows {}
 
 extension TallyDefinition: Editable {
     func makeEditingView(for shape: ShapeRecord<Tally>, context: EditContext<Tally>) -> EditingView {
-        LineRowsView.make(shape, context: context, model: TallyLines(), title: nil)
+        LineRowsView.make(shape, context: context, model: lines, title: nil)
     }
 }
 
@@ -196,6 +214,8 @@ struct TallyGrammar: LineGrammar {
     }
 
     var substitutions: [LineSubstitution] { [LineSubstitution("->", becomes: "→")] }
+    /// A total's line keeps what's typed as it is.
+    func substitutes(in line: String) -> Bool { !line.hasPrefix("=") }
 
     func spoken(_ row: TallyRow, in context: LineContext) -> String {
         ([row.label] + (row.count.map { ["\($0)"] } ?? [])).joined(separator: ", ")
@@ -223,7 +243,26 @@ struct TallyLines: LineModel {
     typealias Props = Tally
     typealias Row = TallyRow
 
+    /// Whether its rows are of two sorts: entries, and totals under them.
+    var totals = false
+    static let gap: CGFloat = 6
+
     var noun: LineNoun { LineNoun("entry", plural: "entries") }
+    var secondBlock: LineSecondBlock? { totals ? LineSecondBlock(noun: LineNoun("total"), gap: Self.gap) : nil }
+    func isInSecondBlock(_ row: TallyRow) -> Bool { totals && row.label.hasPrefix("=") }
+    func takesOut(_ rows: [TallyRow]) -> Bool { !rows.allSatisfy(isInSecondBlock) }
+    /// Each with the words it had: a total is carried whether or not its entry is.
+    func carrying(_ wanted: Set<PartID>, from rows: [TallyRow]) -> [TallyRow] { rows.filter { wanted.contains($0.id) } }
+    func applying(_ change: LineChange<TallyRow>, to rows: inout [TallyRow]) -> Bool {
+        guard applyingPlainly(change, to: &rows) else { return false }
+        guard totals else { return true }
+        for star in rows where star.label == "=star" {
+            if let at = rows.firstIndex(where: { $0.label == star.unread }) { rows[at].starred = true }
+        }
+        rows.removeAll { $0.label == "=star" }
+        if case .delete(let gone) = change { rows.removeAll { row in row.label == "=of" && gone.contains { $0.label == row.unread } } }
+        return true
+    }
     var style: LineStyle {
         LineStyle(font: .systemFont(ofSize: 13), codeFont: .monospacedSystemFont(ofSize: 12, weight: .regular), ink: .black, secondaryInk: .gray,
                   textInset: 24, trailingInset: 8, gutterMiddle: 12, markSize: 10)
@@ -293,6 +332,7 @@ struct TallyLines: LineModel {
 
     func stepName(of change: LineChange<TallyRow>) -> String {
         switch change {
+        case .add(let rows, _) where rows.allSatisfy(isInSecondBlock): rows.count == 1 ? "Add Total" : "Paste Totals"
         case .add(let rows, _): rows.count == 1 ? "Add Entry" : "Paste Entries"
         case .change(let from, let to):
             if Self.only(\.label, from, to) { "Rename Entry" } else if Self.only(\.starred, from, to) { "Star Entry" }
@@ -306,13 +346,15 @@ struct TallyLines: LineModel {
 /// Tallies, with a tool (so ⇧↩ and hops have a kind to put down and walk), written as lines.
 struct TalliesPlugin: CanvasPlugin {
     let log: TallyLog
+    var totals = false
     var id: PluginID { "tallies" }
 
     func register(into registrar: inout PluginRegistrar) {
-        registrar.shape(TallyDefinition(log: log)) { tally in
+        let lines = TallyLines(totals: totals)
+        registrar.shape(TallyDefinition(log: log, lines: lines)) { tally in
             tally.label("Tally", systemImage: "number")
             tally.tool(label: "Tally", systemImage: "number", placing: tally.editingPlacement(size: CGSize(width: 240, height: 40)) { Tally() })
-            tally.lineRows(TallyLines())
+            tally.lineRows(lines)
         }
     }
 }

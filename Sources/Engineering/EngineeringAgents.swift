@@ -28,7 +28,9 @@ public struct EngineeringAgentsPlugin: ListedPlugin {
                                        return routes.isEmpty ? [:] : [RouteWord.member: .array(routes.map(JSON.string))]
                                    })
         registrar.queryPartNames(of: DatabaseTable.kind) { record, part in
-            record.typed(as: DatabaseTable.self)?.props.columns.first { $0.id == part }?.name
+            record.typed(as: DatabaseTable.self).flatMap { table in
+                table.props.columns.first { $0.id == part }?.name ?? table.props.rules.first { $0.id == part }?.text
+            }
         }
         registrar.queryPartNames(of: DatabaseEnum.kind) { record, part in
             record.typed(as: DatabaseEnum.self)?.props.values.first { $0.id == part }?.text

@@ -121,7 +121,7 @@ Called Sticky note, placed by the Note tool
 | `locked` | true\|false |
 | `private` | true\|false |
 | `relationship` | true\|false |
-| `rules` | JSON {…} (what must be true of a type's shapes, and the formula that checks it) |
+| `rules` | lines (unique (a, b), check (…), exclude …) or JSON {…} |
 | `schema` | text |
 | `text` | text (@[Title] mentions) |
 
@@ -174,6 +174,7 @@ Called Table, placed by the Table tool
 | `columns` | lines (name type [null] [unique] [default …] [pk] [→ table.column]) or JSON [{default, id, name, nullable, onDelete, onUpdate, primaryKey, type, unique, unread}] |
 | `locked` | true\|false |
 | `private` | true\|false |
+| `rules` | lines (unique (a, b), check (…), exclude …) or JSON [{id, text}] |
 
 **edges**: at its rows only (`"T".row`), on `foreign-key`, `none`
 

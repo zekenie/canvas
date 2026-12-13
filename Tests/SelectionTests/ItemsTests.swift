@@ -71,9 +71,9 @@ import TestKit
                     guard log.hasLead, let f = shape.box, point.x >= f.minX, point.x < f.minX + 40, point.y >= f.minY, point.y < f.minY + 20 else { return nil }
                     return ItemLead(item: "r0") { _, _ in log.led.append("r0") }
                 },
-                selectedWords: { count in
-                    log.said.append(count)
-                    return "\(count) rows selected"
+                selectedWords: { _, _, items in
+                    log.said.append(items.count)
+                    return "\(items.count) rows selected"
                 }))
         }
     }

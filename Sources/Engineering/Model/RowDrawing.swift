@@ -22,11 +22,13 @@ enum RowText {
         case coloredCode(UInt32)
         /// A deprecated endpoint's method, in its chip's color by its RGB's hex (the chip hollow).
         case hollowChip(UInt32)
+        /// A table's rule: as a type, on the line its text sits on while it's typed.
+        case rule
 
         @MainActor var font: NSFont {
             switch self {
             case .name, .null, .more: KitStyle.nameFont
-            case .type: KitStyle.typeFont
+            case .type, .rule: KitStyle.typeFont
             case .value: KitStyle.valueFont
             case .code, .faintCode, .coloredCode: KitStyle.codeFont
             case .chip, .hollowChip: KitStyle.chipFont
@@ -37,11 +39,15 @@ enum RowText {
         @MainActor var ink: CGColor {
             switch self {
             case .name, .null, .value, .code: KitStyle.ink.cgColor
-            case .type, .more, .faintCode, .placeholder: KitStyle.secondaryInk.cgColor
+            case .type, .rule, .more, .faintCode, .placeholder: KitStyle.secondaryInk.cgColor
             case .chip: CGColor(gray: 1, alpha: 1)
             case .coloredCode(let hex), .hollowChip(let hex): RGB(hex: hex).cgColor
             }
         }
+
+        /// The font whose middle is on the row's, which its baseline is worked out from: its own, but a rule's the names', whose
+        /// baseline every line of a table is typed on, so nothing moves as the caret comes onto it.
+        @MainActor var lineFont: NSFont { self == .rule ? KitStyle.nameFont : font }
     }
 
     /// A line set: the line, how wide it is and how far its baseline is from its middle (world units).
@@ -70,7 +76,8 @@ enum RowText {
         let line = CTLineCreateWithAttributedString(string)
         var ascent: CGFloat = 0, descent: CGFloat = 0
         let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, nil))
-        let set = Line(line: line, role: role, width: width, baselineDrop: (ascent - descent) / 2)
+        let drop = role.lineFont == role.font ? ascent - descent : role.lineFont.ascender + role.lineFont.descender
+        let set = Line(line: line, role: role, width: width, baselineDrop: drop / 2)
         kept[key] = set
         return set
     }
@@ -140,17 +147,20 @@ enum KitPaper {
         cg.fillPath(using: .evenOdd)
     }
 
-    /// The rows of `count` that the context's drawing reaches, so a long table costs the rows in view.
-    static func rowsInView(_ count: Int, in frame: CGRect, _ context: RenderContext) -> Range<Int> {
-        KitStyle.rows(count, in: frame, reaching: context.cg.boundingBoxOfClipPath)
+    /// The rows of `count` that the context's drawing reaches, so a long table costs the rows in view; `gap` is how much further
+    /// down than even rows some of them are drawn (a table's rules).
+    static func rowsInView(_ count: Int, in frame: CGRect, gap: CGFloat = 0, _ context: RenderContext) -> Range<Int> {
+        let visible = context.cg.boundingBoxOfClipPath
+        guard gap > 0 else { return KitStyle.rows(count, in: frame, reaching: visible) }
+        return KitStyle.rows(count, in: frame, reaching: CGRect(x: visible.minX, y: visible.minY - gap, width: visible.width, height: visible.height + gap))
     }
 
     /// The rows a skeleton draws bars for: those of `rowsInView`, none while a row is under `KitStyle.skeletonLeastRow` view
     /// points tall, where its bars would be a smear of fractions of a pixel the paper alone says as well, so a board of
     /// thousands of tables far out costs a card each, and not a bar a row of every one.
-    static func skeletonRowsInView(_ count: Int, in frame: CGRect, _ context: RenderContext) -> Range<Int> {
+    static func skeletonRowsInView(_ count: Int, in frame: CGRect, gap: CGFloat = 0, _ context: RenderContext) -> Range<Int> {
         guard KitStyle.rowHeight * context.zoom >= KitStyle.skeletonLeastRow else { return 0..<0 }
-        return rowsInView(count, in: frame, context)
+        return rowsInView(count, in: frame, gap: gap, context)
     }
 
     /// A bar of `columns` columns of `column` wide each, from `x` (or ending at it, `trailing`), in row `row`'s middle.

@@ -113,9 +113,9 @@ public struct ShapeItemActions {
     public var drag: (@MainActor (CanvasEditor, ShapeID, [AnyHashable], CGPoint) -> (any Session)?)?
     /// The item's lead under a world point, pressed before faces: a click runs its click, a drag drags that item.
     public var lead: (@MainActor (CanvasEditor, AnyShapeRecord, CGPoint) -> ItemLead?)?
-    /// What VoiceOver hears as the run of selected items grows or shrinks by key or click, from how many there are now:
+    /// What VoiceOver hears as the run of selected items grows or shrinks by key or click, from the items there are now:
     /// "3 columns selected". Nil: nothing is said.
-    public var selectedWords: (@MainActor (Int) -> String)?
+    public var selectedWords: (@MainActor (CanvasEditor, AnyShapeRecord, [AnyHashable]) -> String)?
     /// Space on the one item selected that hides nothing, and VoiceOver's press on its lead: what the item's lead does besides
     /// selecting it (an endpoint's method chip: its method menu). Whether it had one to do.
     public var pressLead: (@MainActor (CanvasEditor, ShapeID, AnyHashable) -> Bool)?
@@ -132,7 +132,7 @@ public struct ShapeItemActions {
                 setOpen: (@MainActor (CanvasEditor, ShapeID, AnyHashable, Bool) -> Void)? = nil,
                 drag: (@MainActor (CanvasEditor, ShapeID, [AnyHashable], CGPoint) -> (any Session)?)? = nil,
                 lead: (@MainActor (CanvasEditor, AnyShapeRecord, CGPoint) -> ItemLead?)? = nil,
-                selectedWords: (@MainActor (Int) -> String)? = nil,
+                selectedWords: (@MainActor (CanvasEditor, AnyShapeRecord, [AnyHashable]) -> String)? = nil,
                 pressLead: (@MainActor (CanvasEditor, ShapeID, AnyHashable) -> Bool)? = nil,
                 leadTitles: (@MainActor (CanvasEditor, AnyShapeRecord) -> [AnyHashable: String])? = nil,
                 pressWhole: (@MainActor (CanvasEditor, ShapeID) -> Bool)? = nil) {
@@ -240,7 +240,7 @@ extension CanvasEditor {
     func announceItems(from before: Int) {
         guard let selection = selectedItems, selection.ids.count > 1 || before > 1, let record = document[selection.shape],
               let words = itemSource(of: record.kind)?.actions.selectedWords else { return }
-        announce(words(selection.ids.count))
+        announce(words(self, record, selection.ids))
     }
 }
 

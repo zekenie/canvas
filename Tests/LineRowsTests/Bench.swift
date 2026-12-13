@@ -24,11 +24,12 @@ final class Bench {
     let pasteboard = NSPasteboard.withUniqueName()
 
     /// With `find`, Find and the tallies' entries as its texts, a text an entry by its id.
-    /// With `extras`, plugins of the test's own after the rest (corrals, straps that bind rows).
-    init(find: Bool = false, extras: [any CanvasPlugin] = []) throws {
+    /// With `totals`, tallies whose rows are of two sorts. With `extras`, plugins of the test's own after the rest (corrals, straps that
+    /// bind rows).
+    init(find: Bool = false, totals: Bool = false, extras: [any CanvasPlugin] = []) throws {
         let finding: [any CanvasPlugin] = find ? [FindPlugin(), TallyFindPlugin()] : []
         h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), ContextMenusPlugin()] + finding
-                              + [LineRowsPlugin(), TalliesPlugin(log: log), FreezingPlugin(log: refusals), PasteboardPlugin(pasteboard: pasteboard)] + extras)
+                              + [LineRowsPlugin(), TalliesPlugin(log: log, totals: totals), FreezingPlugin(log: refusals), PasteboardPlugin(pasteboard: pasteboard)] + extras)
         window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         canvas = CanvasView(editor: h.editor)
@@ -46,7 +47,7 @@ final class Bench {
         let rows = lines.map { line -> TallyRow in
             let words = line.split(separator: " ").map(String.init)
             var row = TallyRow(words[0])
-            if words.count > 1, let count = Int(words[1]) { row.count = count }
+            if words.count > 1 { if let count = Int(words[1]) { row.count = count } else { row.unread = words[1] } }
             return row
         }
         let id = h.add(Tally(CGRect(origin: origin, size: CGSize(width: 240, height: 40)), name: name, rows: rows))

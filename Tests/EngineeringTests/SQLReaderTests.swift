@@ -47,7 +47,8 @@ import TestKit
         expectEqual((try column(payments, "status")).default, "'pending'::text", "the default's text as written, to the next keyword")
         expect(!(try column(payments, "status")).nullable)
         expectEqual((try column(payments, "created_at")).default, "now()")
-        expectEqual((try column(payments, "ratio")).default, "(1.0 / 3)", "to CHECK, which is passed over")
+        expectEqual((try column(payments, "ratio")).default, "(1.0 / 3)", "to CHECK, the table's")
+        expectEqual(payments.rules, ["check (ratio > 0)"])
         expectEqual(payments.keys, [])
     },
     test("REFERENCES t (c) ON DELETE and ON UPDATE, a key on the column; REFERENCES t alone names t's primary key; the actions are the column's") {
@@ -71,7 +72,7 @@ import TestKit
         expectEqual(key.target(primaryKey: ["id"]), "id", "the table's primary key's")
         expectEqual(key.target(primaryKey: ["a", "b"]), nil, "a key of one column to a primary key of two names none")
     },
-    test("table constraints: PRIMARY KEY (a, b) marks each, UNIQUE (a) one, UNIQUE (a, b) none, FOREIGN KEY (a, b) REFERENCES t (x, y) a key a pair; CHECK and EXCLUDE passed over") {
+    test("table constraints: PRIMARY KEY (a, b) marks each, UNIQUE (a) one, FOREIGN KEY (a, b) REFERENCES t (x, y) a key a pair; UNIQUE (a, b), CHECK and EXCLUDE its rules") {
         let schema = SQLReader.read("""
             CREATE TABLE line_items (
               order_id uuid,
@@ -92,7 +93,8 @@ import TestKit
         expectEqual(items.columns.map(\.name), ["order_id", "line", "sku", "warehouse", "bin"])
         expectEqual(items.primaryKey, ["order_id", "line"])
         expectEqual(items.columns.filter(\.primaryKey).map(\.name), ["order_id", "line"])
-        expectEqual(items.columns.filter(\.unique).map(\.name), ["sku"], "a UNIQUE of several columns is passed over")
+        expectEqual(items.columns.filter(\.unique).map(\.name), ["sku"], "a UNIQUE of several columns is a rule of the table's")
+        expectEqual(items.rules, ["unique (warehouse, bin)", "check (line > 0)", "exclude using gist (bin with =)"])
         expectEqual(items.columns.filter { !$0.nullable }.map(\.name), ["order_id", "line"])
         expectEqual(items.keys.map(\.column), ["warehouse", "bin", "order_id"])
         expectEqual(items.keys.map(\.targetColumn), ["warehouse", "code", nil])
@@ -101,6 +103,54 @@ import TestKit
         let pair = SQLReader.read("CREATE TABLE notes (a int, b int, FOREIGN KEY (a, b) REFERENCES line_items);")
         let keys = try table(pair, "notes").keys
         expectEqual(keys.map { $0.target(primaryKey: ["order_id", "line"]) }, ["order_id", "line"])
+    },
+    test("rules: each written one way, its constraint's name and how it's enforced left out, once; a unique index is one, with its WHERE; a column may be called check or exclude") {
+        let schema = SQLReader.read("""
+            CREATE TABLE public.jobs (
+                id uuid NOT NULL,
+                number integer NOT NULL CONSTRAINT numbered CHECK (number > 0) NO INHERIT,
+                "Order Date" date,
+                room text,
+                during tsrange,
+                deleted_at timestamptz,
+                email text,
+                status character varying(20) DEFAULT 'a;b'::character varying NOT NULL,
+                "check" boolean,
+                exclude boolean,
+                CONSTRAINT jobs_number UNIQUE (ID, "Order Date"), -- both
+                UNIQUE (id, "Order Date"),
+                UNIQUE NULLS NOT DISTINCT (room, number) INCLUDE (email) WITH (fillfactor=70) DEFERRABLE INITIALLY DEFERRED,
+                CHECK ( Status  IN ('Pending', E'it\\'s', $$don't$$)/* as sent */OR deleted_at IS NOT NULL ) NOT VALID,
+                EXCLUDE USING gist (room WITH =, during WITH &&) WITH (fillfactor=70) WHERE (deleted_at IS NULL) DEFERRABLE
+            );
+            CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS jobs_live ON ONLY public.jobs USING btree (room, number DESC) INCLUDE (email) NULLS NOT DISTINCT WITH (fillfactor=70) WHERE (deleted_at IS NULL);
+            CREATE UNIQUE INDEX jobs_email ON public.jobs USING btree (lower(email));
+            CREATE UNIQUE INDEX ON public.jobs (status);
+            CREATE UNIQUE INDEX ghosts_one ON public.ghosts (id, number);
+            CREATE INDEX jobs_room ON public.jobs (room) WHERE (deleted_at IS NULL);
+            ALTER TABLE ONLY public.jobs
+                ADD CONSTRAINT positive CHECK ((number < 1000)) NOT VALID,
+                ADD CONSTRAINT one_room UNIQUE (room, during),
+                ADD CONSTRAINT by_index UNIQUE USING INDEX jobs_email;
+            """)
+        let jobs = try table(schema, "jobs")
+        expectEqual(jobs.columns.map(\.name), ["id", "number", "Order Date", "room", "during", "deleted_at", "email", "status", "check", "exclude"])
+        expectEqual(jobs.rules, [
+            "check (number > 0)",
+            "unique (id, \"Order Date\")",
+            "unique nulls not distinct (room, number)",
+            "check (status in ('Pending', E'it\\'s', 'don''t') or deleted_at is not null)",
+            "exclude using gist (room with =, during with &&) where (deleted_at is null)",
+            "unique nulls not distinct (room, number desc) where (deleted_at is null)",
+            "unique (lower(email))",
+            "check (number < 1000)",
+            "unique (room, during)",
+        ])
+        expectEqual(jobs.columns.filter(\.unique).map(\.name), ["status"], "an index of one column is the column's own")
+        expectEqual((try column(jobs, "status")).default, "'a;b'::character varying")
+        let mysql = try table(SQLReader.read("CREATE TABLE `t` (`a` int, `b` varchar(20), UNIQUE KEY `n` (`a`, `b`(10)), UNIQUE KEY `m` (`b`), CONSTRAINT `c` CHECK (`a` > 0));"), "t")
+        expectEqual(mysql.rules, ["unique (a, b(10))", "check (a > 0)"])
+        expectEqual(mysql.columns.filter(\.unique).map(\.name), ["b"])
     },
     test("CREATE TYPE … AS ENUM: its values in order, each as written; the tables and enums in the order they're made") {
         let schema = SQLReader.read("""

@@ -153,6 +153,8 @@ extension CanvasEditor {
         guard let pasteboard, let record = document[shape], let moving = registry.rowMoving(of: record.kind),
               var payload = rowsPayload(rows, of: shape, cut: true) else { return false }
         let ids = moving.rows(payload.carrier) ?? []
+        // Called what was cut, never what goes along (a rule of the columns cut).
+        let wanted = withGroups(Set(rows), of: record), named = ids.filter(wanted.contains)
         var name = ""
         var far: [FarArrow] = []
         let registry = registry
@@ -161,12 +163,16 @@ extension CanvasEditor {
             far = []
             guard let fresh = transaction.document[shape] else { throw Transaction.Refused([shape]) }
             // A shape that is its rows (an endpoint of its own) goes with the last of them, once what was bound to them is taken.
-            let emptied = moving.goesWithItsRows && Set(moving.rows(fresh) ?? []).isSubset(of: Set(ids))
+            let held = moving.rows(fresh) ?? []
+            var went: [PartID] = []
+            let emptied = moving.goesWithItsRows && Set(held).isSubset(of: Set(ids))
             if emptied {
                 guard !transaction.isReadOnly(fresh) else { throw Transaction.Refused([shape]) }
             } else {
                 guard let without = moving.removing(fresh, Set(ids)) else { throw Transaction.Refused([shape]) }
                 transaction.update(shape) { $0 = without }
+                let left = Set(moving.rows(without) ?? []).union(ids)
+                went = held.filter { !left.contains($0) }
             }
             guard transaction.refusedShapes.isEmpty else { throw Transaction.Refused([shape]) }
             // The arrows bound to them go with them, counted: those cut with them, and what the core takes along for the rest.
@@ -178,13 +184,14 @@ extension CanvasEditor {
             }
             transaction.delete(arrows)
             let keys = Self.keysThroughPills(to: Set(ids), of: shape, in: transaction, registry: registry)
-            let gone = transaction.removeParts(Set(ids.map { PartAddress(shape, part: $0) }))
+            let gone = transaction.removeParts(Set((ids + went).map { PartAddress(shape, part: $0) }))
             far = keys.filter { gone.contains($0.record.id) }
             if emptied { transaction.delete([shape]) }
             for item in transaction.deletedAlong {
                 if let at = counts.firstIndex(where: { $0.kind == item.kind }) { counts[at].count += item.count } else { counts.append(item) }
             }
-            name = RowSteps.cut(stepNoun(of: ids, in: record, moving), count: ids.count, along: counts, in: registry)
+            name = RowSteps.cut(stepNoun(of: named, in: record, moving), count: named.count,
+                                rows: (stepNoun(of: went, in: record, moving), went.count), along: counts, in: registry)
             transaction.stepName = name
             return true
         }

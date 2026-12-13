@@ -50,6 +50,8 @@ public struct LineRowsMoving {
     let editsTitle: Bool
     /// Whether a shape of the kind is its rows (an endpoint of its own): it goes as the last of them goes, and has no take-out.
     public let goesWithItsRows: Bool
+    /// Whether a carrier's rows may stand in a shape of their own (`takeOut` gives one).
+    let takesOut: @MainActor (AnyShapeRecord) -> Bool
     /// What a block of only headers is called in steps (an API's "path prefix"); nil for the noun.
     let headerNoun: LineNoun?
     /// A carrier's rows as their lines print, one a line: what goes on the pasteboard as text beside them.
@@ -63,7 +65,8 @@ public struct LineRowsMoving {
                 inserting: @escaping @MainActor (AnyShapeRecord, AnyShapeRecord, Int, [PartID: PartID]) -> AnyShapeRecord?,
                 reordering: @escaping @MainActor (AnyShapeRecord, [PartID], Int) -> AnyShapeRecord?,
                 takeOut: @escaping @MainActor (AnyShapeRecord) -> AnyShapeRecord?, takeOutStep: @escaping @MainActor (AnyShapeRecord) -> String? = { _ in nil },
-                editsTitle: Bool, goesWithItsRows: Bool = false, headerNoun: LineNoun? = nil,
+                editsTitle: Bool, goesWithItsRows: Bool = false, takesOut: @escaping @MainActor (AnyShapeRecord) -> Bool = { _ in true },
+                headerNoun: LineNoun? = nil,
                 lines: @escaping @MainActor (AnyShapeRecord, CanvasEditor) -> [String],
                 widening: @escaping @MainActor (AnyShapeRecord, CanvasEditor) -> AnyShapeRecord? = { _, _ in nil }) {
         self.widening = widening
@@ -78,6 +81,7 @@ public struct LineRowsMoving {
         self.takeOutStep = takeOutStep
         self.editsTitle = editsTitle
         self.goesWithItsRows = goesWithItsRows
+        self.takesOut = takesOut
         self.headerNoun = headerNoun
         self.lines = lines
     }
@@ -115,9 +119,12 @@ public enum RowSteps {
     /// "Paste Columns".
     public static func paste(_ noun: LineNoun, count: Int) -> String { "Paste \(title(noun, count))" }
     /// "Cut Columns", and what went along: "Cut Columns and 2 Arrows".
-    public static func cut(_ noun: LineNoun, count: Int, along: [KindCount], in registry: Registry) -> String {
-        counted("Cut \(title(noun, count))", along: along, in: registry)
+    static func cut(_ noun: LineNoun, count: Int, rows went: WentAlong? = nil, along: [KindCount], in registry: Registry) -> String {
+        counted("Cut \(title(noun, count))", rows: went, along: along, in: registry)
     }
+
+    /// Rows that went with those a step names, though it names none of them: the rules that named a column taken out.
+    typealias WentAlong = (noun: LineNoun, count: Int)
 
     /// "2 Arrows left out": what a cut took with its rows and a paste could not bring back (its other end isn't on the board).
     public static func leftOut(_ along: [KindCount], in registry: Registry) -> String {
@@ -131,15 +138,16 @@ public enum RowSteps {
     /// "Column" or "Columns".
     static func title(_ noun: LineNoun, _ count: Int) -> String { count == 1 ? noun.title : noun.pluralTitle }
 
-    /// `name` and what went along, each kind counted even for one: "Delete Column and 1 Arrow".
-    public static func counted(_ name: String, along: [KindCount], in registry: Registry) -> String {
-        let counted = along.filter { $0.count > 0 }
-        guard !counted.isEmpty else { return name }
-        let parts = counted.map { item in
+    /// `name` and what went along, rows then each kind, counted even for one: "Delete Column and 1 Arrow", "Delete Column, 1 Rule
+    /// and 1 Arrow".
+    static func counted(_ name: String, rows went: WentAlong? = nil, along: [KindCount], in registry: Registry) -> String {
+        var parts = [name]
+        if let went, went.count > 0 { parts.append("\(went.count) \(title(went.noun, went.count))") }
+        for item in along where item.count > 0 {
             let label = registry.label(of: item.kind).name
-            return "\(item.count) \(item.count == 1 ? label : DeleteSteps.plural(label))"
+            parts.append("\(item.count) \(item.count == 1 ? label : DeleteSteps.plural(label))")
         }
-        return "\(name) and \(DeleteSteps.list(parts))"
+        return DeleteSteps.list(parts)
     }
 }
 
@@ -310,6 +318,9 @@ extension CanvasEditor {
                     } else {
                         guard let without = from.removing(fresh, Set(rows)) else { throw Transaction.Refused([source]) }
                         transaction.update(source) { $0 = without }
+                        // Those that went with them and didn't move (a rule of a column moved that names one that stays).
+                        let left = Set(from.rows(without) ?? []).union(rows)
+                        transaction.removeParts(Set((from.rows(fresh) ?? []).filter { !left.contains($0) }.map { PartAddress(source, part: $0) }))
                     }
                 }
                 switch landing {
@@ -440,13 +451,14 @@ extension CanvasEditor {
         return block
     }
 
-    /// What the steps of moving `ids` of `record` call them: the kind's noun, or its header noun for a block of only headers (a
-    /// path prefix moved with nothing under it is no endpoint).
+    /// What the steps of moving `ids` of `record` call them: the kind's noun for those rows (a table's are columns, rules, or, of
+    /// both, rows), or its header noun for a block of only headers (a path prefix moved with nothing under it is no endpoint).
     func stepNoun(of ids: [PartID], in record: AnyShapeRecord, _ moving: LineRowsMoving) -> LineNoun {
-        guard let header = moving.headerNoun, let rows = registry.lineRows(of: record.kind)?.rows(record) else { return moving.noun }
+        guard let kind = registry.lineRows(of: record.kind), let rows = kind.rows(record) else { return moving.noun }
         let wanted = Set(ids)
         let chosen = rows.filter { wanted.contains($0.id) }
-        return !chosen.isEmpty && chosen.allSatisfy(\.isHeader) ? header : moving.noun
+        if let header = moving.headerNoun, !chosen.isEmpty, chosen.allSatisfy(\.isHeader) { return header }
+        return kind.noun(of: chosen)
     }
 
     /// What taking a carrier's rows out is called: the kind's own name for it ("Take Out Endpoint"), else the noun's ("Move Columns

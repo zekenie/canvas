@@ -2,11 +2,11 @@
 <!-- setup: take-out-endpoint -->
 # Tables, enums, databases and APIs
 
-The engineering kit draws a database's tables and a REST API the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`); an **enum** is a card of values, a line each; a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server if it has one. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
+The engineering kit draws a database's tables and a REST API the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`), with its rules under them (`unique (room, number)`); an **enum** is a card of values, a line each; a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server if it has one. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
 
 ## A table and its columns
 
-`columns:` takes the columns as lines in quotes, one a column, `\n` between them, each `name type [null] [unique] [default …] [pk] [→ table.column]`: its name, its type as SQL writes it, then any of `null` (it may be null; a `?` after the type says it too), `unique`, `default` and the word after it, `pk` (part of the primary key), and a key, `→` (or `->`) and the column it references (below), in any order. Words a line can't place stay in the column as written, shown plain, and come back as a warning; a table's rule among the lines (`unique (a, b)`, `check (…)`, `primary key (…)`) is no column and isn't kept. A type of several words is written as SQL writes it (`timestamp with time zone`, `character varying(255)`, `double precision`), and so is a default that casts to one (`''::character varying`); a name, an enum's name or a default of several words otherwise goes in double quotes (`\"order date\"`, written `\"` inside the quoted lines), a quote in it doubled. A new table drawn with no `columns:` has one, `id uuid pk`.
+`columns:` takes the columns as lines in quotes, one a column, `\n` between them, each `name type [null] [unique] [default …] [pk] [→ table.column]`: its name, its type as SQL writes it, then any of `null` (it may be null; a `?` after the type says it too), `unique`, `default` and the word after it, `pk` (part of the primary key), and a key, `→` (or `->`) and the column it references (below), in any order. Words a line can't place stay in the column as written, shown plain, and come back as a warning; a line that says a rule of the table's (`unique (a, b)`, `check (…)`) is [a rule](#a-tables-rules), no column. A type of several words is written as SQL writes it (`timestamp with time zone`, `character varying(255)`, `double precision`), and so is a default that casts to one (`''::character varying`); a name, an enum's name or a default of several words otherwise goes in double quotes (`\"order date\"`, written `\"` inside the quoted lines), a quote in it doubled. A new table drawn with no `columns:` has one, `id uuid pk`.
 
 ```draw
 table "customers" columns: "id uuid pk\nemail text unique\nname text\ncreated_at timestamp with time zone default now()\n\"display name\" character varying(255) default ''::character varying"
@@ -69,6 +69,22 @@ Deleting a table deletes its keys, either way; deleting a column deletes the key
 
 ```draw
 delete "orders".placed_at
+```
+
+## A table's rules
+
+What a table asks of its rows that no one column says is a rule, written as SQL writes it: `unique (a, b)`, `check (…)` or `exclude …`, with `where …` after it for one that holds of some rows only. It is a line among the `columns:` (or in `rules:`, which takes lines or JSON, `["check (…)"]`, and only rules), and is drawn under the columns, in the order written:
+
+```draw
+table "orders" columns: "number int\nunique (customer_id, number)\ncheck (total_cents >= 0)"
+```
+
+A statement joins its rules onto the table's by what each says, so it writes only new ones and run again changes nothing. Each is kept one way: keywords in lower case, one space, values and quoted names as written, and no `constraint` name. What one column says alone is that column's: `unique (sku)` marks sku `unique`, `primary key (a, b)` marks both `pk`, and a `foreign key` is the `→` on its column's line.
+
+A rule names its columns by name, so `delete "orders".number` takes the rules that name it too, each said in a warning (a column renamed in the app is renamed in them). One rule is deleted by what it says; it takes no edge:
+
+```draw
+delete "orders"."check (total_cents >= 0)"
 ```
 
 ## An enum
@@ -312,6 +328,13 @@ table[columns.unique=true]
 ```query
 /* matches: "orders" */
 table[columns.type="order_status"]
+```
+
+Its rules are its `rules`, each read as what it says, so it starts with its kind and names its columns: `[rules^="check"]`, `[rules*="total_cents"]`. A column's own `unique` is no rule (`[columns.unique=true]`):
+
+```query
+/* matches: "orders" */
+table[rules^="unique"]
 ```
 
 ```query

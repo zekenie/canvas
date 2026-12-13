@@ -66,7 +66,8 @@ enum QueryPrompt {
         ":edge-from(:selected, arrow)", #"arrow:between("Auth", "API gateway")"#, ":start-of(arrow[channel=note-link])",
         ":end-of(arrow[channel=note-link])",
         // Tables and APIs (the story has none: each answers nothing).
-        #"table[columns.name="email"]"#, #"[columns.type="uuid"]"#, "[columns.unique=true]", #"enum-type[values="paid"]"#,
+        #"table[columns.name="email"]"#, #"[columns.type="uuid"]"#, "[columns.unique=true]", #"table[rules^="check"]"#, #"[rules*="total"]"#,
+        #"enum-type[values="paid"]"#,
         #":route("POST /orders/{id}/refunds")"#, "arrow[channel=writes]",
         // Combining.
         #"sticky-note[locked]:mentions("Checkout")"#, "sticky-note, subboard", "sticky-note:not(:mentions(*))",

@@ -5,10 +5,11 @@ import Titles
 import Topology
 
 // What `--ask` is told of the kit's shapes, beside the titles: `<tables>`, each table a line, its columns in their grammar with
-// their keys (`customer_id uuid → customers.id`) and the database it's in, and each enum its values; `<apis>`, each API a line
-// (its server) and its routes a line each, whole paths, with what each writes, reads and calls and what calls it. So a question
+// their keys (`customer_id uuid → customers.id`), its rules and the database it's in, and each enum its values; `<apis>`, each API a
+// line (its server) and its routes a line each, whole paths, with what each writes, reads and calls and what calls it. So a question
 // about a column or an endpoint finds the table or the API that holds it. Names, types and paths only, as a table's or an API's
-// lines show them, a column's default only as the word: never a note's text or a value, nor a word a row kept unread. An
+// lines show them, a column's default only as the word, a rule only its kind and the columns it names (`check (status)`): never a
+// note's text or a value, nor a word a row kept unread. An
 // endpoint taken out of an API is in `<apis>` as an API of one route. Each block at most `blockLimit` characters, the shapes
 // whose words the question names first, then in file order; past the limit, the rest named on a last line, as many as fit.
 
@@ -27,8 +28,8 @@ enum KitAskFacts {
         var words: Set<String>
     }
 
-    /// `<tables>`: a table a line, `orders (in "shop"): id uuid pk; customer_id uuid → customers.id`, and an enum a line,
-    /// `order_status (enum-type): pending, paid, refunded`. Empty for a file with neither.
+    /// `<tables>`: a table a line, `orders (in "shop"): id uuid pk; customer_id uuid → customers.id; unique (customer_id, number)`, and
+    /// an enum a line, `order_status (enum-type): pending, paid, refunded`. Empty for a file with neither.
     static func tables(in editor: CanvasEditor, question: String) -> String {
         guard let snapshot = editor.topology?.snapshot() else { return "" }
         let registry = editor.registry, keys = editor.service(KeyIndex.self), names = editor.service(KitNames.self)
@@ -49,8 +50,10 @@ enum KitAskFacts {
                 }
                 let database = record.container.flatMap { snapshot.shape($0) }.flatMap { $0.kind == Database.kind ? registry.title(of: $0) : nil }
                 let head = name + (database.map { " (in \(quoted($0)))" } ?? "")
-                entries.append(Entry(name: name, lines: [columns.isEmpty ? head : head + ": " + columns.map(\.1).joined(separator: "; ")],
-                                     words: words(in: ([name] + columns.map(\.0.name) + columns.map(\.0.type.words)).joined(separator: " "))))
+                let names = table.props.columns.map(\.name), rules = table.props.rules.map { RuleGrammar.summary(of: $0.text, among: names) }
+                let rows = columns.map(\.1) + rules
+                entries.append(Entry(name: name, lines: [rows.isEmpty ? head : head + ": " + rows.joined(separator: "; ")],
+                                     words: words(in: ([name] + names + columns.map(\.0.type.words) + rules).joined(separator: " "))))
             } else if let type = record.typed(as: DatabaseEnum.self) {
                 let name = self.name(of: record, registry)
                 let values = type.props.values.map(\.text)

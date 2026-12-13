@@ -54,6 +54,8 @@ final class RowDragSession {
     /// Where the take-out is a shape of another kind (one endpoint out of an API: an endpoint of its own), that shape, the ghost
     /// while the rows would go onto the board, and the middle of its first line; nil where it's the rows' own kind.
     private var outGhost: (record: AnyShapeRecord, firstLineMiddle: CGFloat)?
+    /// Whether the rows may stand in a shape of their own: off every shape that takes them, nothing where they may not.
+    private let takesOut: Bool
     private(set) var drop: Drop = .none
     /// The last place worked out, and where they'd land there: one event at the same gap costs no landing.
     private var landed: (target: ShapeID, revision: Int, gap: Int, drop: Drop)?
@@ -78,7 +80,8 @@ final class RowDragSession {
         var ghost = carrier.copy(as: ShapeID())
         ghost.box = CGRect(origin: origin, size: size)
         self.ghost = ghost
-        if !moving.goesWithItsRows, let out = moving.takeOut(carrier), out.kind != carrier.kind,
+        takesOut = moving.takesOut(carrier)
+        if takesOut, let out = moving.takeOut(carrier), out.kind != carrier.kind,
            let middle = Self.firstPartMiddle(of: out, in: editor.registry) {
             outGhost = (out, middle)
         }
@@ -110,8 +113,8 @@ final class RowDragSession {
         let next: Drop
         if let target {
             next = editor.isReadOnly(target) ? .refused(target) : landing(at: point, in: target, editor) ?? .none
-        } else if moving.goesWithItsRows {
-            // A shape that is its rows has no take-out: off every shape that takes them, nothing.
+        } else if !takesOut {
+            // A shape that is its rows has no take-out, nor has a table's rule alone: off every shape that takes them, nothing.
             next = .none
         } else {
             next = .board((outGhost?.record ?? ghost).box?.origin ?? point)
@@ -130,7 +133,8 @@ final class RowDragSession {
         let order = into.rows(record) ?? []
         let shown = shapes.layoutInput(LineRowsLayout.shown, of: record)
         let lines = shown?.count ?? order.count
-        func gapY(_ gap: Int) -> CGFloat { gap < max(lines, 1) ? kind.lineRect(gap, frame).minY : kind.lineRect(lines - 1, frame).maxY }
+        let places = kind.places(of: kind.rows(record) ?? [], shown: shown, in: frame)
+        func gapY(_ gap: Int) -> CGFloat { gap < max(lines, 1) ? places.rect(gap).minY : places.rect(lines - 1).maxY }
         // The gap nearest the pointer: the lines go down the shape, so it's found by halves.
         var low = 0, high = lines
         while low < high {
@@ -157,7 +161,7 @@ final class RowDragSession {
         guard let into = editor.registry.rowMoving(of: record.kind), let kind = editor.registry.lineRows(of: record.kind),
               let frame = editor.shapeContext.frame(of: record) else { return nil }
         let block = Set(rows)
-        let after: [PartID]
+        let after: [FoldRow]
         let rest: [PartID]
         let first: PartID
         if record.id == source {
@@ -165,7 +169,7 @@ final class RowDragSession {
             rest = order.filter { !block.contains($0) }
             let index = before.flatMap { rest.firstIndex(of: $0) } ?? rest.count
             guard let reordered = into.reordering(record, rows, index), reordered != record else { return nil }
-            after = into.rows(reordered) ?? []
+            after = kind.rows(reordered) ?? []
             first = rows[0]
         } else {
             guard let carrier = editor.document[source].flatMap({ moving.carrier($0, rows) }) else { return nil }
@@ -175,24 +179,31 @@ final class RowDragSession {
             for row in rows where taken.contains(row) { renaming[row] = PartID() }
             let index = before.flatMap { order.firstIndex(of: $0) } ?? order.count
             guard let filled = into.inserting(record, carrier, index, renaming) else { return nil }
-            after = into.rows(filled) ?? []
+            after = kind.rows(filled) ?? []
             first = renaming[rows[0]] ?? rows[0]
         }
-        guard let at = after.firstIndex(of: first) else { return nil }
+        guard let at = after.firstIndex(where: { $0.id == first }) else { return nil }
         // Among the rows that were there, how many come before the first that landed: the line goes above the next of them.
-        let landedIDs = Set(after).subtracting(rest)
-        let ahead = after[..<at].filter { !landedIDs.contains($0) }.count
-        let shown = editor.shapeContext.layoutInput(LineRowsLayout.shown, of: record)
-        let line: Int
+        let landedIDs = Set(after.map(\.id)).subtracting(rest)
+        let ahead = after[..<at].filter { !landedIDs.contains($0.id) }.count
+        let held = kind.rows(record) ?? []
+        let shown = editor.shapeContext.layoutInput(LineRowsLayout.shown, of: record), places = kind.places(of: held, shown: shown, in: frame)
+        var line: Int
         let y: CGFloat
         if ahead < rest.count, let index = order.firstIndex(of: rest[ahead]) {
             line = shown?.line(standingFor: index) ?? index
-            y = kind.lineRect(line, frame).minY
+            if line > 0, held[index].isSecond, !after[at].isSecond {
+                // Last of the first block: under its last row, above the gap.
+                line -= 1
+                y = places.rect(line).maxY
+            } else {
+                y = places.rect(line).minY
+            }
         } else {
             line = max(0, (shown?.count ?? order.count) - 1)
-            y = order.isEmpty ? kind.lineRect(0, frame).minY : kind.lineRect(line, frame).maxY
+            y = order.isEmpty ? places.rect(0).minY : places.rect(line).maxY
         }
-        let rect = kind.lineRect(line, frame)
+        let rect = places.rect(line)
         let inset = RowDragStyle.lineInset
         return .into(record.id, before: before, line: CGRect(x: rect.minX + inset, y: y, width: max(0, rect.width - 2 * inset), height: 0))
     }

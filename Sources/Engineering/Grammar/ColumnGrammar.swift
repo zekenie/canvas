@@ -259,8 +259,9 @@ public enum ColumnGrammar {
     }
 
     /// The words of a rule of the table SQL writes among its columns, in lower case and without a constraint's name (`unique (a, b)`,
-    /// `primary key (a)`, `foreign key (a) references …`, `check (…)`, `exclude …`, `index (a)`, `constraint name …`); nil for a
-    /// column's line, which is its name and type: a column that is called `check` or `unique` has a type after it, not a bracket.
+    /// `unique nulls not distinct (a, b)`, `primary key (a)`, `foreign key (a) references …`, `check (…)`, `exclude …`, `index (a)`,
+    /// `constraint name …`); nil for a column's line, which is its name and type: a column that is called `check` or `unique` has a
+    /// type after it, not a bracket. Which of them a table keeps, and how it writes them, is the rule grammar's (`RuleGrammar`).
     public static func rule(_ line: String) -> [String]? {
         // A bracket is a word, with a space before it or not (`check(a > 0)`).
         var words = placedWords(of: line.lowercased()).flatMap { word -> [String] in
@@ -270,6 +271,7 @@ public enum ColumnGrammar {
         if words.first == "constraint", words.count > 2 { words.removeFirst(2) }
         guard words.count > 1 else { return nil }
         let isRule = switch words[0] {
+        case unique where words[1] == "nulls": words.contains { $0.hasPrefix("(") }
         case unique, "check", "index", key: words[1].hasPrefix("(")
         case "exclude": words[1].hasPrefix("(") || words[1] == "using"
         case primary, "foreign": words[1] == key && words.contains { $0.hasPrefix("(") }

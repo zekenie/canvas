@@ -123,6 +123,33 @@ private let paymentsSQL = """
         try paste(migrated.replacingOccurrences(of: "(128)", with: "(129)"), in: h)
         expectEqual(h.editor.document[shipments]?.box?.width, 600, "a table wider than its lines need is never narrowed")
     },
+    test("a table's rules come with it, under its columns, the table wide enough for them; pasted again nothing changes, and a table that has rules keeps them, with the new one after the one before it") {
+        let h = try pasteHarness()
+        let sql = """
+            CREATE TABLE jobs (
+              id uuid PRIMARY KEY,
+              room text NOT NULL,
+              number int NOT NULL CHECK (number > 0),
+              email text,
+              UNIQUE (room, number),
+              UNIQUE (email)
+            );
+            CREATE UNIQUE INDEX jobs_live ON jobs (room, email) WHERE number > 0 AND email IS NOT NULL;
+            """
+        let jobs = try require(try paste(sql, in: h).first)
+        let made = try require(h.editor.document[jobs]?.typed(as: DatabaseTable.self)?.props)
+        expectEqual(made.rules.map(\.text), ["check (number > 0)", "unique (room, number)", "unique (room, email) where number > 0 and email is not null"])
+        expectEqual(made.columns.map(ColumnGrammar.print), ["id uuid pk", "room text", "number int", "email text null unique"])
+        expectEqual(made.frame.height, 196, "8, four rows, 8, three rows, 12")
+        expect(made.frame.width > 400 && made.frame.width <= 460, "as wide as its longest rule reads: \(made.frame.width)")
+        let before = h.editor.document
+        try paste(sql, in: h)
+        expectEqual(h.editor.document, before, "pasted again, nothing changes")
+        try paste("CREATE TABLE jobs (id uuid PRIMARY KEY, CHECK (number > 0), CHECK (room <> ''), UNIQUE (room, number));", in: h)
+        let again = try require(h.editor.document[jobs]?.typed(as: DatabaseTable.self)?.props)
+        expectEqual(again.rules.map(\.text), ["check (number > 0)", "check (room <> '')", "unique (room, number)", "unique (room, email) where number > 0 and email is not null"])
+        expectEqual(again.rules.filter { $0.text != "check (room <> '')" }.map(\.id), made.rules.map(\.id), "those it had, as they were")
+    },
     test("pasted again beside the table it widens, with a new table: the new one is placed against the width the table keeps, never under it") {
         let h = try pasteHarness()
         let first = try paste("CREATE TABLE shipments (id uuid PRIMARY KEY, note text);", in: h)

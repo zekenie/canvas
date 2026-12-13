@@ -74,7 +74,7 @@ public struct EngineeringPlugin: ListedPlugin {
             table.resizable(minimumSize: CGSize(width: TableStyle.minimumWidth, height: KitStyle.height(rows: 1)))
             table.contentsRow { _, _ in ContentsLabel("", placeholder: TableStyle.placeholder, systemImage: TableStyle.symbol) }
             table.details(header: { $table in TitleHeader($table, placeholder: TableStyle.placeholder, systemImage: TableStyle.symbol) }) {}
-            table.accessibility { table, _ in AccessibleTraits(value: TableStyle.accessibleRows(table.props.columns.count)) }
+            table.accessibility { table, _ in AccessibleTraits(value: TableStyle.accessibleRows(table.props.columns.count, rules: table.props.rules.count)) }
             table.lineRows(TableLines())
             // Its columns take keys both ways: a dot at each end of the row the pointer is on, and a key's end on a row.
             table.partPorts(ForeignKey.self)
@@ -84,8 +84,9 @@ public struct EngineeringPlugin: ListedPlugin {
             // ⌘L's picker on a table: from a row, the tables and their columns, a key to the row picked (a table's, its primary key);
             // from the table, a table picked makes the key column for it ("Add Key Column").
             table.connectPicks(admitting: KeyPicks.admits, KeyPicks.plan)
-            // A column selected as the panel's subject: its own tab, what its card holds, beside its Connections.
-            table.rowDetails(in: ColumnTab.self, id: "column") { RowCardDetails(row: $0) }
+            // A column selected as the panel's subject: its own tab, what its card holds, beside its Connections. A rule has no card, so
+            // none.
+            table.rowDetails(in: ColumnTab.self, id: "column", when: \.isConnectable) { RowCardDetails(row: $0) }
         }
         registrar.shape(EnumDefinition()) { type in
             type.label(EnumStyle.label, systemImage: EnumStyle.symbol)

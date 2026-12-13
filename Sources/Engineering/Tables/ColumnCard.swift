@@ -12,24 +12,39 @@ import Palette
 // has nothing more than its line, so no card.
 
 extension TableLines {
-    func card(of row: ColumnLine, in context: LineContext) -> LineCard<ColumnLine>? {
-        let column = row.column
-        let keyed = ColumnLineGrammar.key(of: row, in: context) != nil
+    /// None for a rule: its line says all of it.
+    func card(of row: TableLine, in context: LineContext) -> LineCard<TableLine>? {
+        guard let line = row.column else { return nil }
+        let column = line.column
+        let keyed = ColumnLineGrammar.key(of: line, in: context) != nil
         let mark: LineMark? = column.primaryKey ? LineMark(symbol: TableStyle.keySymbol, color: NSColor(TableStyle.keyColor))
             : keyed ? LineMark(symbol: TableStyle.linkSymbol, color: NSColor(TableStyle.linkColor))
             : column.unique ? LineMark(symbol: TableStyle.uniqueSymbol, color: NSColor(TableStyle.uniqueColor)) : nil
         return LineCard(header: LineCardHeader(name: column.name, mark: mark), lines: [
-            .field(TableStyle.typeLine, grammar: ColumnTypeGrammar(), get: { line, _ in line.column.type.words.isEmpty ? nil : line.column.type },
-                   set: { line, type, _ in line.column = ColumnCard.retyped(line.column, type) }),
-            .field(TableStyle.referencesLine, grammar: ColumnReferenceGrammar(), get: ColumnCard.reference(of:in:), set: ColumnCard.setReference),
-            .toggle(TableStyle.nullLine, get: \.column.nullable, set: { $0.column.nullable = $1 }),
-            .toggle(TableStyle.uniqueLine, get: \.column.unique, set: { $0.column.unique = $1 }),
-            .toggle(TableStyle.primaryKeyLine, get: \.column.primaryKey, set: { $0.column.primaryKey = $1 }),
-            .field(TableStyle.defaultLine, grammar: ColumnDefaultGrammar(), get: { line, _ in line.column.default },
-                   set: { line, value, _ in line.column = ColumnCard.defaulted(line.column, value) }),
-            .choice(TableStyle.onDeleteLine, options: TableStyle.keyActions, get: \.column.onDelete, set: { $0.column.onDelete = $1 }),
-            .choice(TableStyle.onUpdateLine, options: TableStyle.keyActions, get: \.column.onUpdate, set: { $0.column.onUpdate = $1 }),
+            .field(TableStyle.typeLine, grammar: ColumnTypeGrammar(), get: { row, _ in row.written.type.words.isEmpty ? nil : row.written.type },
+                   set: { row, type, _ in row.written = ColumnCard.retyped(row.written, type) }),
+            .field(TableStyle.referencesLine, grammar: ColumnReferenceGrammar(), get: { row, context in row.column.flatMap { ColumnCard.reference(of: $0, in: context) } },
+                   set: { row, reference, context in
+                       guard var line = row.column else { return }
+                       ColumnCard.setReference(&line, reference, context)
+                       row = .column(line)
+                   }),
+            .toggle(TableStyle.nullLine, get: \.written.nullable, set: { $0.written.nullable = $1 }),
+            .toggle(TableStyle.uniqueLine, get: \.written.unique, set: { $0.written.unique = $1 }),
+            .toggle(TableStyle.primaryKeyLine, get: \.written.primaryKey, set: { $0.written.primaryKey = $1 }),
+            .field(TableStyle.defaultLine, grammar: ColumnDefaultGrammar(), get: { row, _ in row.written.default },
+                   set: { row, value, _ in row.written = ColumnCard.defaulted(row.written, value) }),
+            .choice(TableStyle.onDeleteLine, options: TableStyle.keyActions, get: \.written.onDelete, set: { $0.written.onDelete = $1 }),
+            .choice(TableStyle.onUpdateLine, options: TableStyle.keyActions, get: \.written.onUpdate, set: { $0.written.onUpdate = $1 }),
         ])
+    }
+}
+
+extension TableLine {
+    /// The column a column's card writes.
+    fileprivate var written: Column {
+        get { column?.column ?? Column() }
+        set { column?.column = newValue }
     }
 }
 

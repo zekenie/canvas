@@ -520,6 +520,24 @@ public struct DrawValueWriting {
     /// What a value as the script wrote it leaves unplaced or unread, a sentence each, said as warnings on the statement's line when
     /// the statement changes what the shape holds (`held`) of it; nil: none.
     var notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil
+    /// What of a text is other properties' to write, for a writer whose words are written among another's (a table's `columns:`, whose
+    /// lines may say its rules): nil, or nil from it, for none.
+    var elsewhere: (@MainActor (_ text: String) -> DrawTextApart?)? = nil
+}
+
+/// A text a script gives one property, some of whose words are others' (`DrawValueWriting.elsewhere`): the run reads the statement as
+/// if it had written each itself, joined to what it writes of it. Left whole where the statement writes one of the others as JSON,
+/// which words can't join.
+public struct DrawTextApart: Hashable, Sendable {
+    /// What is left for the property it was written for.
+    public var left: String
+    /// Each other property's text, by key.
+    public var others: [String: String]
+
+    public init(left: String, others: [String: String]) {
+        self.left = left
+        self.others = others
+    }
 }
 
 /// An edge a value implies (`DrawValueWriting.edges`): from the shape whose statement writes the value, at the row `fromRow`
@@ -679,25 +697,29 @@ extension PluginRegistrar {
     /// `describes`, for a writer that takes text as well as the property's JSON: what the text says, which `canvas
     /// kinds` shows as what the attribute takes (`lines (name type [null] …)`, then `or` and the property's own type),
     /// and a quoted value reaches `write` as a string for it to read. `notes`: what that text leaves unplaced or unread and `held` doesn't
-    /// hold already, a sentence each, said as warnings on the line of a statement that changes the value.
+    /// hold already, a sentence each, said as warnings on the line of a statement that changes the value. `reading`, for a writer that
+    /// takes a shorthand in its JSON the stored form doesn't: what the JSON is read as before the property's schema checks it.
     public mutating func drawValueWriter(for key: PropertyKey, describes: String? = nil,
+                                         reading: (@MainActor (JSONValue) -> JSONValue)? = nil,
                                          write: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> JSONValue = { value, _ in value },
                                          notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil,
                                          merge: @escaping @MainActor (_ written: JSONValue, _ held: JSONValue?) -> JSONValue) {
-        drawValueWriter(for: key, describes: describes, write: write, notes: notes) { written, held, _ in merge(written, held) }
+        contribute(DrawValueWriting(key: key.rawValue, describes: describes, write: write, merge: { written, held, _ in merge(written, held) },
+                                    edges: { _, _ in [] }, impliesEdges: false, reading: reading, notes: notes), to: DrawValueWriters.self)
     }
 
     /// The same for a writer whose values imply edges (`DrawImpliedEdge`): `implies` gives the edges the value as written implies,
-    /// from the shape its statement draws, which the run draws with the script's own. `reading`, for a writer that takes a
-    /// shorthand in its JSON the stored form doesn't: what the JSON is read as before the property's schema checks it.
+    /// from the shape its statement draws, which the run draws with the script's own. `elsewhere`, for a writer whose text may hold
+    /// words of another property's: which are whose.
     public mutating func drawValueWriter(for key: PropertyKey, describes: String? = nil,
                                          reading: (@MainActor (JSONValue) -> JSONValue)? = nil,
                                          write: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> JSONValue,
                                          implies: @escaping @MainActor (JSONValue, DrawTextContext) throws(DrawError) -> [DrawImpliedEdge],
                                          notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil,
+                                         elsewhere: (@MainActor (_ text: String) -> DrawTextApart?)? = nil,
                                          merge: @escaping @MainActor (_ written: JSONValue, _ held: JSONValue?) -> JSONValue) {
         contribute(DrawValueWriting(key: key.rawValue, describes: describes, write: write, merge: { written, held, _ in merge(written, held) },
-                                    edges: implies, impliesEdges: true, reading: reading, notes: notes), to: DrawValueWriters.self)
+                                    edges: implies, impliesEdges: true, reading: reading, notes: notes, elsewhere: elsewhere), to: DrawValueWriters.self)
     }
 
     /// The same, `merge` handed the registry too, for a join that goes by what other plugins say (Types keeps every

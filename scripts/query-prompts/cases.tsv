@@ -126,6 +126,8 @@ k11	kit	every arrow where an endpoint writes a table	-	00000000-0000-4000-8000-0
 k12	kit	add a deleted_at column to orders	-	UNANSWERABLE	unanswerable	-
 k13	kit	which endpoint serves GET /customers/export?	-	exportCustomers	engineering	:route("GET /customers/export")
 k14	kit	what reads the customers table?	-	exportCustomers	engineering	:edge-to("customers", reads)
+k15	kit	which tables have a check constraint?	-	refunds	engineering	table[rules^="check"]
+k16	kit	which tables have a unique constraint on more than one column?	-	orders	engineering	table[rules^="unique"]
 a01	accepts	only tasks	-	Write docs, Fix login, Ship v2	accepts	:is-a("Task")
 a02	accepts	no bugs	-	Task, Bug, Person, Write docs, Fix login, Ship v2, Ann, Bo, Meeting notes, Idea, Sky idea, Archive, Design	accepts	:not(:is-a("Bug"))
 a03	accepts	only tasks and bugs	-	Write docs, Fix login, Ship v2, Crash on save, Slow search	accepts	:is-a("Task"), :is-a("Bug")

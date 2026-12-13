@@ -26,16 +26,58 @@ public struct LineNoun: Hashable, Sendable {
 
     /// "1 column", "37 columns".
     public func counted(_ count: Int) -> String { "\(count) \(count == 1 ? singular : plural)" }
+
+    /// What rows are called together, each in the second block or not (`seconds`): the kind's noun, the second block's where all
+    /// are in it, and "rows" where they're of both.
+    static func naming(_ seconds: some Sequence<Bool>, _ noun: LineNoun, _ second: LineSecondBlock?) -> LineNoun {
+        guard let second else { return noun }
+        var firsts = false, others = false
+        for isSecond in seconds { if isSecond { others = true } else { firsts = true } }
+        return others ? (firsts ? LineNoun("row") : second.noun) : noun
+    }
 }
 
-/// A row as a fold reads it: its id, and whether it heads the rows after it (a path prefix's header, later).
+/// A second block of a kind's rows, for one whose rows are of two sorts: drawn under the others after a gap (a table's rules, under
+/// its columns).
+public struct LineSecondBlock: Hashable, Sendable {
+    /// What its rows are called.
+    public var noun: LineNoun
+    /// The room before it, world units: its lines are that much further down than the kind's `lineRect` says, and the kind draws
+    /// them so (`LineBlocks.gapLine`).
+    public var gap: CGFloat
+
+    public init(noun: LineNoun, gap: CGFloat) {
+        self.noun = noun
+        self.gap = gap
+    }
+}
+
+/// A row as a fold reads it: its id, whether it heads the rows after it (a path prefix's header), and whether it's of the kind's
+/// second block.
 public struct FoldRow: Hashable, Sendable {
     public let id: PartID
     public let isHeader: Bool
+    public let isSecond: Bool
 
-    public init(id: PartID, isHeader: Bool = false) {
+    public init(id: PartID, isHeader: Bool = false, isSecond: Bool = false) {
         self.id = id
         self.isHeader = isHeader
+        self.isSecond = isSecond
+    }
+}
+
+/// Where a shape's lines are, laid out at a frame, world units: each as its kind draws it, the second block's a gap further down.
+@MainActor
+struct LinePlaces {
+    let even: @MainActor (Int, CGRect) -> CGRect
+    let frame: CGRect
+    /// The second block's first line, and the gap before it.
+    let gap: (line: Int, height: CGFloat)?
+
+    func rect(_ line: Int) -> CGRect {
+        let rect = even(line, frame)
+        guard let gap, line >= gap.line else { return rect }
+        return rect.offsetBy(dx: 0, dy: gap.height)
     }
 }
 
@@ -47,7 +89,7 @@ extension LineRowsKinds: KeyedExtensionPoint {
     public static var owner: PluginID { .lineRows }
     public static func uniqueKeys(of _: LineRowsContribution, for target: ShapeTarget) -> [AnyHashable] { [target] }
     public static func summary(of contribution: LineRowsContribution, for target: ShapeTarget) -> String {
-        "line rows (\(contribution.noun.plural)) → \(target)"
+        "line rows (\([contribution.noun, contribution.second?.noun].compactMap { $0?.plural }.joined(separator: ", "))) → \(target)"
     }
 }
 
@@ -56,11 +98,13 @@ extension LineRowsKinds: KeyedExtensionPoint {
 @MainActor
 public struct LineRowsContribution {
     public let noun: LineNoun
+    /// The kind's second block of rows; nil for rows of one sort.
+    public let second: LineSecondBlock?
     /// The shape's rows, in order; nil for a record of another kind.
     let rows: @MainActor (AnyShapeRecord) -> [FoldRow]?
     /// The rows the kind marks (a table's keys and unique columns), as a layout reads the file.
     let marked: @MainActor (AnyShapeRecord, LayoutReading) -> Set<PartID>
-    /// Line n of a shape laid out at a frame, world units.
+    /// Line n of a shape laid out at a frame, world units, before any gap: `places(of:shown:in:)` says where it is.
     let lineRect: @MainActor (Int, CGRect) -> CGRect
     /// A row's card, printed (`CanvasEditor.lineRowCard(of:)`); nil for a row with none.
     let card: @MainActor (CanvasEditor, AnyShapeRecord, PartID) -> LineRowCard?
@@ -70,19 +114,35 @@ public struct LineRowsContribution {
     /// index among the shape's rows and its line's rect: a click there opens or closes it, a click on its words selects it.
     let opener: @MainActor (AnyShapeRecord, Int, CGRect) -> CGRect
 
-    public init(noun: LineNoun, rows: @escaping @MainActor (AnyShapeRecord) -> [FoldRow]?,
+    public init(noun: LineNoun, second: LineSecondBlock? = nil, rows: @escaping @MainActor (AnyShapeRecord) -> [FoldRow]?,
                 marked: @escaping @MainActor (AnyShapeRecord, LayoutReading) -> Set<PartID>,
                 lineRect: @escaping @MainActor (Int, CGRect) -> CGRect,
                 card: @escaping @MainActor (CanvasEditor, AnyShapeRecord, PartID) -> LineRowCard? = { _, _, _ in nil },
                 peeks: @escaping @MainActor (AnyShapeRecord, PartID, [Range<Int>]) -> Bool = { _, _, _ in true },
                 opener: @escaping @MainActor (AnyShapeRecord, Int, CGRect) -> CGRect = { _, _, line in line }) {
         self.noun = noun
+        self.second = second
         self.rows = rows
         self.marked = marked
         self.lineRect = lineRect
         self.card = card
         self.peeks = peeks
         self.opener = opener
+    }
+
+    /// What some of a shape's rows are called.
+    func noun(of rows: some Sequence<FoldRow>) -> LineNoun { LineNoun.naming(rows.lazy.map(\.isSecond), noun, second) }
+
+    /// What the rows a fold's line stands for and hides are called ("+2 ›" over rules: "2 more rules").
+    func noun(hiddenAt line: Int, of shown: RowsShown, _ rows: [FoldRow]) -> LineNoun {
+        noun(of: shown.hidden(at: line).filter(rows.indices.contains).map { rows[$0] })
+    }
+
+    /// Where the lines of a shape at rest are, its rows `rows`, laid out at `frame`: every row a line, or a fold's (`shown`).
+    func places(of rows: [FoldRow], shown: RowsShown?, in frame: CGRect) -> LinePlaces {
+        var gap: (line: Int, height: CGFloat)?
+        if let second, let line = LineBlocks.gapLine(before: rows.firstIndex(where: \.isSecond), shown: shown, waiting: nil) { gap = (line, second.gap) }
+        return LinePlaces(even: lineRect, frame: frame, gap: gap)
     }
 }
 

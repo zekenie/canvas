@@ -10,7 +10,8 @@ import Titles
 
 // A table's columns and an enum's values written as lines (LineRows): the column grammar and the enum's, as a line being
 // typed reads them (the spans its words are drawn in, the gutter's mark, what fits at the caret), and the models that
-// write a commit to the shape and name its step. One reader each, the Grammar part's, shared with `canvas draw`.
+// write a commit to the shape and name its step. One reader each, the Grammar part's, shared with `canvas draw`. A table's
+// rules, which its model writes under its columns, are RuleLines.swift's.
 
 // MARK: Columns
 
@@ -337,11 +338,13 @@ struct ColumnLineGrammar: LineGrammar {
     }
 }
 
-/// A table written as lines: its columns, the column grammar, and its steps. A line's key is written with its column, in the
-/// same step: the arrow made, re-aimed or deleted (the key index says what the board has, for the table being edited).
+/// A table written as lines: its columns and, a second block under them, its rules, in one grammar that tells them apart by what
+/// a line says, and its steps. A line's key is written with its column, in the same step: the arrow made, re-aimed or deleted
+/// (the key index says what the board has, for the table being edited); what a column's change does to the rules that name it is
+/// done with it (`TableRules`).
 struct TableLines: LineModel {
     typealias Props = DatabaseTable
-    typealias Row = ColumnLine
+    typealias Row = TableLine
 
     /// The table being edited, and the keys its rows have: nil where the model is only named (the registry's).
     var table: ShapeID?
@@ -353,108 +356,178 @@ struct TableLines: LineModel {
     }
 
     var noun: LineNoun { LineNoun("column") }
+    var secondBlock: LineSecondBlock? { LineSecondBlock(noun: LineNoun("rule"), gap: TableStyle.rulesGap) }
+    func isInSecondBlock(_ row: TableLine) -> Bool { row.rule != nil }
     var style: LineStyle { LineLooks.table }
-    /// As wide as every column's name and type read whole at rest (`TableDefinition.wholeWidth`): a commit widens it so.
+    /// As wide as every column and rule reads whole at rest (`TableDefinition.wholeWidth`): a commit widens it so.
     func wholeWidth(of shape: ShapeRecord<DatabaseTable>, in editor: CanvasEditor) -> CGFloat? {
-        TableDefinition.wholeWidth(of: shape.props.columns, in: shape.id, registry: editor.registry, inFile: editor.shape(inFile:), names: editor.service(KitNames.self))
+        TableDefinition.wholeWidth(of: shape.props, in: shape.id, registry: editor.registry, inFile: editor.shape(inFile:), names: editor.service(KitNames.self))
     }
-    func rows(of props: DatabaseTable) -> [ColumnLine] { props.columns.map { ColumnLine($0) } }
-    func setRows(_ rows: [ColumnLine], in props: inout DatabaseTable) { props.columns = rows.map(\.column) }
-    func id(of row: ColumnLine) -> PartID { row.column.id }
-    func renaming(_ row: ColumnLine, to id: PartID) -> ColumnLine {
-        var row = row
-        row.column.id = id
-        return row
+    func rows(of props: DatabaseTable) -> [TableLine] { props.columns.map { .column(ColumnLine($0)) } + props.rules.map(TableLine.rule) }
+    func setRows(_ rows: [TableLine], in props: inout DatabaseTable) {
+        props.columns = rows.compactMap { $0.column?.column }
+        props.rules = rows.compactMap(\.rule)
     }
-    func role(of row: ColumnLine) -> LineRole { LineLooks.column }
+    func id(of row: TableLine) -> PartID { row.id }
+    func renaming(_ row: TableLine, to id: PartID) -> TableLine {
+        switch row {
+        case .column(var line):
+            line.column.id = id
+            return .column(line)
+        case .rule(let rule): return .rule(TableRule(id: id, text: rule.text))
+        }
+    }
+    func role(of row: TableLine) -> LineRole { LineLooks.column }
     func roleOfNewRow(at index: Int, in props: DatabaseTable) -> LineRole { LineLooks.column }
-    func grammar(for role: LineRole) -> any LineGrammar<ColumnLine> { ColumnLineGrammar() }
+    func grammar(for role: LineRole) -> any LineGrammar<TableLine> { TableLineGrammar() }
     func lineRect(_ line: Int, in frame: CGRect) -> CGRect { KitStyle.rowRect(line, in: frame) }
 
     /// Columns taken out are a new table (T5 panel 4: `addresses`): its own `id uuid pk` first, then the columns, as wide as
-    /// the table they came from; its name typed at once. Columns that already hold the key (one named `id`, or any primary key)
-    /// are the table's own: no second `id uuid pk` is put before them.
-    func takeOut(_ rows: [ColumnLine], from shape: ShapeRecord<DatabaseTable>) -> DatabaseTable {
+    /// the table they came from, and the rules that went with them; its name typed at once. Columns that already hold the key (one
+    /// named `id`, or any primary key) are the table's own: no second `id uuid pk` is put before them.
+    func takeOut(_ rows: [TableLine], from shape: ShapeRecord<DatabaseTable>) -> DatabaseTable {
         var table = DatabaseTable.starter()
-        if rows.contains(where: { $0.column.primaryKey || $0.column.name == "id" }) { table.columns = [] }
-        table.columns += rows.map(\.column)
-        table.frame.size = CGSize(width: shape.props.frame.width, height: KitStyle.height(rows: table.columns.count))
+        let columns = rows.compactMap { $0.column?.column }
+        if columns.contains(where: { $0.primaryKey || $0.name == "id" }) { table.columns = [] }
+        table.columns += columns
+        table.rules = rows.compactMap(\.rule)
+        table.frame.size = CGSize(width: shape.props.frame.width, height: TableRows.height(columns: table.columns.count, rules: table.rules.count))
         return table
     }
     var takeOutEditsTitle: Bool { true }
+    /// Rules are of their table's columns: alone they make no table.
+    func takesOut(_ rows: [TableLine]) -> Bool { rows.contains { $0.column != nil } }
+
+    /// Columns go with the rules that name no other: `unique (street, city)` with street and city. A rule chosen itself goes
+    /// whatever it names.
+    func carrying(_ wanted: Set<PartID>, from rows: [TableLine]) -> [TableLine] {
+        let columns = rows.compactMap { $0.column?.column }, names = columns.map(\.name)
+        let carried = Set(columns.filter { wanted.contains($0.id) }.map(\.name))
+        return rows.filter { row in
+            guard !wanted.contains(row.id) else { return true }
+            guard let rule = row.rule else { return false }
+            let named = RuleGrammar.columns(in: rule.text, among: names)
+            return !named.isEmpty && named.allSatisfy(carried.contains)
+        }
+    }
+
+    /// Columns pasted bring the rules that came with them, but those the table says already.
+    func placing(pasted made: [TableLine], at index: Int, among rows: [TableLine]) -> [LineChange<TableLine>] {
+        guard made.contains(where: { $0.column != nil }) else { return [.add(made, at: index)] }
+        let said = Set(rows.compactMap(\.rule).map { RuleGrammar.folded($0.text) })
+        return [.add(made.filter { $0.rule.map { !said.contains(RuleGrammar.folded($0.text)) } ?? true }, at: index)]
+    }
 
     /// A column's lead is its mark in the gutter (a primary key's key, a key's link, a unique column's "1"): a press there drags
     /// the column, selected or not. A column with no mark has none: its row drags once it's selected.
-    func lead(of row: ColumnLine, at index: Int, among rows: [ColumnLine], line: CGRect, in context: LineContext) -> CGRect? {
-        let column = row.column
+    func lead(of row: TableLine, at index: Int, among rows: [TableLine], line: CGRect, in context: LineContext) -> CGRect? {
+        guard let column = row.column?.column else { return nil }
         guard column.primaryKey || column.unique || context.editor.service(KeyIndex.self)?.keys(of: context.shape)[column.id] != nil else { return nil }
         let side = KitStyle.leadSide
         return CGRect(x: line.minX + KitStyle.gutterMiddle - side / 2, y: line.midY - side / 2, width: side, height: side)
     }
 
     /// What a line doesn't say stays: on delete, on update.
-    func merged(_ read: ColumnLine, onto held: ColumnLine) -> ColumnLine {
-        var line = read
+    func merged(_ read: TableLine, onto held: TableLine) -> TableLine {
+        guard case .column(var line) = read, let held = held.column else { return read }
         line.column.id = held.column.id
         line.column.onDelete = held.column.onDelete
         line.column.onUpdate = held.column.onUpdate
-        return line
+        return .column(line)
     }
 
-    /// The columns written as the changes say, and each line's key with its column: a key made, re-aimed (the arrow's far end moved
-    /// to the row named) or deleted where the line says otherwise than the board, all in the row's transaction; rows taken out handed
-    /// to the core (`removeParts`), their keys going with them. False writes nothing (a locked table, a key that can't be drawn).
-    func apply(_ changes: [LineChange<ColumnLine>], to id: ShapeID, in transaction: inout Transaction) -> Bool {
+    /// A change, and what it does to the rules: a column given another name is called so in them, one taken out takes those that
+    /// name it, and a rule that says what its columns say themselves (`unique (email)`) is their mark, no row.
+    func applying(_ change: LineChange<TableLine>, to rows: inout [TableLine]) -> Bool {
+        let held = rows.compactMap { $0.column?.column }
+        guard applyingPlainly(change, to: &rows) else { return false }
+        var written: [TableLine] = []
+        switch change {
+        case .add(let added, _): written = added
+        case .change(_, let to): written = [to]
+        case .delete: break
+        case .move: return true
+        }
+        var lines = rows.compactMap(\.column), rules = rows.compactMap(\.rule)
+        guard !rules.isEmpty else { return true }
+        var columns = lines.map(\.column)
+        TableRules.follow(held, columns: &columns, rules: &rules, written: Set(written.compactMap(\.rule?.id)))
+        for index in lines.indices { lines[index].column = columns[index] }
+        rows = lines.map(TableLine.column) + rules.map(TableLine.rule)
+        return true
+    }
+
+    /// The columns and rules written as the changes leave them (`applying`), and each line's key with its column: a key made,
+    /// re-aimed (the arrow's far end moved to the row named) or deleted where the line says otherwise than the board, all in the
+    /// row's transaction; every row taken out, a rule that went with its column and a column written over as a rule among them,
+    /// handed to the core (`removeParts`), their keys going with them. False writes nothing (a locked table, a key that can't be
+    /// drawn).
+    func apply(_ changes: [LineChange<TableLine>], to id: ShapeID, in transaction: inout Transaction) -> Bool {
         guard let held = transaction.document[id], let record = held.typed(as: DatabaseTable.self) else { return false }
         // A locked table takes no key either: the columns can be as they were while a key is new.
         guard !transaction.isReadOnly(held) else { return false }
-        var columns = record.props.columns
-        var removed: Set<PartAddress> = []
-        var keyed: [(column: PartID, key: ColumnKey)] = []
+        var rows = rows(of: record.props), keyed: [ColumnLine] = []
         for change in changes {
+            guard applying(change, to: &rows) else { return false }
             switch change {
-            case .add(let added, let index):
-                columns.insert(contentsOf: added.map(\.column), at: min(max(0, index), columns.count))
-                keyed += added.map { ($0.column.id, $0.key) }
-            case .change(_, let to):
-                guard let at = columns.firstIndex(where: { $0.id == to.column.id }) else { return false }
-                columns[at] = to.column
-                keyed.append((to.column.id, to.key))
-            case .delete(let gone):
-                let ids = Set(gone.map(\.column.id))
-                columns.removeAll { ids.contains($0.id) }
-                removed.formUnion(ids.map { PartAddress(id, part: $0) })
-            case .move(let line, let index):
-                guard let at = columns.firstIndex(where: { $0.id == line.column.id }) else { return false }
-                let moved = columns.remove(at: at)
-                columns.insert(moved, at: min(max(0, index), columns.count))
+            case .add(let added, _): keyed += added.compactMap(\.column)
+            case .change(_, let to): keyed += [to].compactMap(\.column)
+            case .delete, .move: break
             }
         }
-        transaction.update(id, as: DatabaseTable.self) { $0.props.columns = columns }
-        guard transaction.document[id]?.typed(as: DatabaseTable.self)?.props.columns == columns else { return false }
-        transaction.removeParts(removed)
-        for (column, key) in keyed {
-            guard KeyArrows.write(key, from: column, of: id, keys: keys, in: &transaction) else { return false }
+        var table = record.props
+        setRows(rows, in: &table)
+        transaction.update(id, as: DatabaseTable.self) { ($0.props.columns, $0.props.rules) = (table.columns, table.rules) }
+        guard let now = transaction.document[id]?.typed(as: DatabaseTable.self)?.props, now.columns == table.columns, now.rules == table.rules else { return false }
+        let removed = Set(record.props.columns.map(\.id)).subtracting(table.columns.map(\.id))
+            .union(Set(record.props.rules.map(\.id)).subtracting(rows.map(\.id)))
+        transaction.removeParts(Set(removed.map { PartAddress(id, part: $0) }))
+        for line in keyed {
+            guard KeyArrows.write(line.key, from: line.column.id, of: id, keys: keys, in: &transaction) else { return false }
         }
         return true
     }
 
     /// Add Column, Paste Columns, Rename Column (only its name changed), Add Key, Change Key and Delete Key (only its key changed),
-    /// Change Key Action (only its on delete or on update, from its card), Change Column, Delete Column, Move Column.
-    func stepName(of change: LineChange<ColumnLine>) -> String {
+    /// Change Key Action (only its on delete or on update, from its card), Change Column, Delete Column, Move Column; a rule's Add,
+    /// Paste, Change, Delete and Move Rule, a column written over as one adding it; and Paste Rows and Delete Rows for both.
+    func stepName(of change: LineChange<TableLine>) -> String {
         switch change {
-        case .add(let rows, _): rows.count == 1 ? TableStyle.addColumnStep : TableStyle.pasteColumnsStep
-        case .change(let from, let to):
-            switch (held(from), resolved(to)) {
-            case let (was, now) where was == now:
-                Self.onlyRenamed(from.column, to.column) ? TableStyle.renameColumnStep
-                    : Self.onlyKeyActions(from.column, to.column) ? TableStyle.changeKeyActionStep : TableStyle.changeColumnStep
-            case let (was, now) where from.column == to.column:
-                was == nil ? TableStyle.addKeyStep : now == nil ? TableStyle.deleteKeyStep : TableStyle.changeKeyStep
-            default: TableStyle.changeColumnStep
+        case .add(let rows, _):
+            switch Self.sorts(of: rows) {
+            case .columns: rows.count == 1 ? TableStyle.addColumnStep : TableStyle.pasteColumnsStep
+            case .rules: rows.count == 1 ? TableStyle.addRuleStep : TableStyle.pasteRulesStep
+            case .both: TableStyle.pasteRowsStep
             }
-        case .delete(let rows): rows.count == 1 ? TableStyle.deleteColumnStep : TableStyle.deleteColumnsStep
-        case .move: TableStyle.moveColumnStep
+        case .change(.column(let from), .column(let to)): stepName(from, to)
+        case .change(.rule, .column): TableStyle.addColumnStep
+        case .change(.column, .rule): TableStyle.addRuleStep
+        case .change(.rule, .rule): TableStyle.changeRuleStep
+        case .delete(let rows):
+            switch Self.sorts(of: rows) {
+            case .columns: rows.count == 1 ? TableStyle.deleteColumnStep : TableStyle.deleteColumnsStep
+            case .rules: rows.count == 1 ? TableStyle.deleteRuleStep : TableStyle.deleteRulesStep
+            case .both: TableStyle.deleteRowsStep
+            }
+        case .move(let row, _): row.rule == nil ? TableStyle.moveColumnStep : TableStyle.moveRuleStep
+        }
+    }
+
+    /// What a block of rows holds.
+    private enum Sorts { case columns, rules, both }
+    private static func sorts(of rows: [TableLine]) -> Sorts {
+        rows.allSatisfy { $0.rule == nil } ? .columns : rows.allSatisfy { $0.column == nil } ? .rules : .both
+    }
+
+    /// What a column's line written over is called.
+    private func stepName(_ from: ColumnLine, _ to: ColumnLine) -> String {
+        switch (held(from), resolved(to)) {
+        case let (was, now) where was == now:
+            Self.onlyRenamed(from.column, to.column) ? TableStyle.renameColumnStep
+                : Self.onlyKeyActions(from.column, to.column) ? TableStyle.changeKeyActionStep : TableStyle.changeColumnStep
+        case let (was, now) where from.column == to.column:
+            was == nil ? TableStyle.addKeyStep : now == nil ? TableStyle.deleteKeyStep : TableStyle.changeKeyStep
+        default: TableStyle.changeColumnStep
         }
     }
 
@@ -480,7 +553,7 @@ struct TableLines: LineModel {
     }
 
     /// What a fold keeps (⌃⌘↑): its keys (a primary key, a column that starts a key, read from the key index) and its
-    /// unique columns, as T6 folds products to `id` and `sku`.
+    /// unique columns, as T6 folds products to `id` and `sku`. Its rules are behind the "+N ›" line with the rest.
     func marked(_ shape: ShapeRecord<DatabaseTable>, in reading: LayoutReading) -> Set<PartID> {
         let keys = reading.service(KeyIndex.self)?.keys(of: shape.id, in: reading) ?? [:]
         return Set(shape.props.columns.lazy.filter { $0.primaryKey || $0.unique || keys[$0.id] != nil }.map(\.id))
@@ -564,6 +637,8 @@ struct EnumLines: LineModel {
 public enum EngineeringLines {
     /// A column's line.
     public static var columns: any LineGrammar<ColumnLine> { ColumnLineGrammar() }
+    /// A table's line: a column's, or a rule's.
+    public static var table: any LineGrammar<TableLine> { TableLineGrammar() }
     /// An enum's value's line.
     public static var values: any LineGrammar<EnumValue> { EnumLineGrammar() }
     /// A column as its card writes it where it gives its type, its default (`ColumnCard`): the columns the card can make.

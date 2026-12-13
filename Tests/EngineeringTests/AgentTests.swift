@@ -202,6 +202,25 @@ extension EditorHarness {
         ])
         expect(try h.fact("tables", "which customers have an email?").hasPrefix("customers: "), "the tables the question names first")
     },
+    test("a table's rules: found by their words, a kind at the start and a column anywhere; <tables> says each one's kind and columns, never a value in it, and the tables with one first") {
+        let h = try agentHarness()
+        h.table("customers", ["id uuid pk", "email text unique"])
+        let jobs = h.table("jobs", ["id uuid pk", "room text", "number int", "status text"], at: 300)
+        let texts = ["unique (room, number)", "check (status in ('sk_live', 'done') and number < 4242)", "exclude using gist (room with =)", "check (true)"]
+        h.editor.transact { $0.update(jobs, as: DatabaseTable.self) { $0.props.rules = texts.map { TableRule(text: $0) } } }
+        expectEqual(try h.ask(#"table[rules^="check"]"#).rows.map(\.id), [jobs])
+        expectEqual(try h.ask(#"table[rules^="unique"]"#).rows.map(\.id), [jobs], "a column's own unique is no rule")
+        expectEqual(try h.ask(#"table[rules*="room"]"#).rows.map(\.id), [jobs])
+        expectEqual(try h.ask(#"table[rules="check (true)"]"#).rows.map(\.id), [jobs], "a rule read as its words")
+        expectEqual(try h.ask(#"table:not([rules])"#).rows.count, 1)
+        let text = try h.fact("tables")
+        expectEqual(text.split(separator: "\n").map(String.init), [
+            "customers: id uuid pk; email text unique",
+            "jobs: id uuid pk; room text; number int; status text; unique (room, number); check (status, number); exclude (room); check",
+        ])
+        expect(!text.contains("sk_live") && !text.contains("4242"))
+        expect(try h.fact("tables", "what has an exclude rule?").hasPrefix("jobs: "))
+    },
     test("<tables> says a column's default as the word and not its value, and neither block says a word a row kept unread") {
         let h = try agentHarness()
         h.table("people", ["id uuid pk", "token text default 'sk_live_abc' extra words kept"], at: 300)

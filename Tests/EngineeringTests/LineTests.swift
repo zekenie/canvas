@@ -24,8 +24,13 @@ final class KitBench {
     /// The menus a row's card asked to pop up (never on screen).
     var menus: [NSMenu] = []
 
-    init() throws {
-        h = try kitHarness()
+    /// `straps`: straps draw keys, as arrows do when the kit ships; without, nothing draws a connection.
+    init(straps: Bool = false) throws {
+        h = straps ? try EditorHarness(plugins: kitPlugins() + [StrapsPlugin(), strapConnector()]) : try kitHarness()
+        if straps {
+            h.editor.turn(EngineeringKit.self, on: true)
+            h.editor.undoHistory.seal()
+        }
         window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         canvas = CanvasView(editor: h.editor)
