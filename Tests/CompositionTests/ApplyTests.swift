@@ -1,4 +1,5 @@
 import Adornments
+import Arrows
 import Automation
 import Canvas
 import CanvasRPC
@@ -94,6 +95,26 @@ private func json(_ result: DocumentResult) -> JSON { (try? JSON(encoding: resul
         let titles = editor.file[.root].shapes.compactMap { $0.propertiesJSON?["title"]?.stringValue }
         expect(!titles.contains("Ship it"), "the note whose key is gone is deleted")
         expect(titles.contains("Mine"), "a shape outside the drawing stays")
+    },
+    test("two edges of one pair on two channels are two arrows, each kept by a key of its own, and one edge keeps the key it had") {
+        let editor = emptyEditor()
+        func hooked(_ channels: [String]) -> String {
+            document(["drawing": "Hooked",
+                      "nodes": [["key": "a", "kind": "subboard", "props": ["title": "A"], "place": ["at": [0, 0]]],
+                                ["key": "b", "kind": "subboard", "props": ["title": "B"], "place": ["at": [600, 0]]]],
+                      "edges": .array(channels.map { ["from": "a", "to": "b", "props": ["channel": .string($0)]] })])
+        }
+        _ = try apply(document: hooked(["subboard-link"]), dryRun: false, on: nil, program: "canvas", in: editor)
+        let keyOf = { @MainActor in (editor.file[DrawingsProperty.self].drawings["Hooked"]?.shapes.values.map(\.key) ?? []).filter { $0.hasPrefix("edge ") }.sorted() }
+        let before = keyOf()
+        let two = try apply(document: hooked(["subboard-link", "note-link"]), dryRun: false, on: nil, program: "canvas", in: editor)
+        expectEqual(json(two)["edges"]?.arrayValue?.map { $0["did"]?.stringValue }, ["unchanged", "created"])
+        expectEqual(before, ["edge a -> b"])
+        expectEqual(keyOf(), ["edge a -> b", "edge a -> b channel \"note-link\""], "the first keeps its key, the second is told apart by its channel")
+        let again = try apply(document: hooked(["subboard-link", "note-link"]), dryRun: false, on: nil, program: "canvas", in: editor)
+        expectEqual(json(again)["edges"]?.arrayValue?.map { $0["did"]?.stringValue }, ["unchanged", "unchanged"])
+        let arrows = editor.file[.root].shapes.filter { $0.kind == Arrow.kind }
+        expectEqual(arrows.compactMap { $0.propertiesJSON?["channel"]?.stringValue }.sorted(), ["note-link", "subboard-link"])
     },
     test("a dry run says what it would do and changes nothing") {
         let editor = emptyEditor()

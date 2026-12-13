@@ -130,6 +130,36 @@ struct EdgeIdentity {
     }
 }
 
+/// What an edge statement writes of the maker's attributes that tell two arrows of a pair apart (a channel: `DrawEdging.tellsApart`),
+/// as written: which of the pair's arrows it is about, beside its identity. nil when it writes none, or the word that says it tells
+/// none (`channel: none`), which is no other arrow than the pair's own.
+struct EdgeApart {
+    let written: [String: String]
+
+    init?(tellsApart: [String: String], attributes: [String: String]) {
+        let written = attributes.filter { key, value in tellsApart[key].map { value != $0 } ?? false }
+        guard !written.isEmpty else { return nil }
+        self.written = written
+    }
+
+    /// Whether the arrow holds what the statement writes, for each key it writes.
+    func matches(_ record: AnyShapeRecord) -> Bool {
+        let held = record.propertiesJSON
+        return written.allSatisfy { held?[$0.key] == .string($0.value) }
+    }
+
+    /// Whether the arrow holds none of the keys the statement writes: a plain arrow.
+    func isPlain(_ record: AnyShapeRecord) -> Bool {
+        let held = record.propertiesJSON
+        return written.keys.allSatisfy { held?[$0] == nil || held?[$0] == .null }
+    }
+
+    /// Whether another statement writes a different value for a key both write.
+    func differs(from other: EdgeApart) -> Bool {
+        written.contains { key, value in other.written[key].map { $0 != value } ?? false }
+    }
+}
+
 extension Drawing {
     // MARK: The decision
 
@@ -235,10 +265,10 @@ extension Drawing {
     /// `from` to `to` (either way round, if `bothHeads`): drawn straight between them, or between one
     /// and a stand-in whose record stands for exactly the other. Never one between two stand-ins. The
     /// one rule for which arrows are an edge, whichever board it's asked of (the board the run draws on,
-    /// or one it's choosing among: `Drawing.board(for:in:)`). With `identity`, only those of the pair
-    /// that hold what it writes (nil: any of the pair).
+    /// or one it's choosing among: `Drawing.board(for:in:)`). With `identity` and `apart`, only those of the pair
+    /// that hold what they write (nil: any of the pair).
     static func edgeMatches(from: ShapeID, to: ShapeID, bothHeads: Bool, among connections: [BoardConnection],
-                            in document: CanvasDocument, standIns: StandIns?, identity: EdgeIdentity? = nil) -> [EdgeMatch] {
+                            in document: CanvasDocument, standIns: StandIns?, identity: EdgeIdentity? = nil, apart: EdgeApart? = nil) -> [EdgeMatch] {
         var found: [EdgeMatch] = []
         for connection in connections {
             // Only an arrow that has one of the ends can be the edge, straight or through a stand-in
@@ -249,7 +279,7 @@ extension Drawing {
             let forward = a.id == from && b.id == to
             let backward = bothHeads && from != to && a.id == to && b.id == from
             guard forward || backward else { continue }
-            guard identity?.matches(connection.record) ?? true else { continue }
+            guard identity?.matches(connection.record) ?? true, apart?.matches(connection.record) ?? true else { continue }
             var standIn: (place: EdgePlace, id: ShapeID, kind: ShapeKind)?
             if let pill = a.standIn {
                 standIn = (forward ? .from : .to, pill.id, pill.kind)
@@ -263,8 +293,8 @@ extension Drawing {
 
     /// The same for the board the run draws on, by the stand-ins it knows.
     func edgeMatches(from: ShapeID, to: ShapeID, bothHeads: Bool, among connections: [BoardConnection],
-                     in document: CanvasDocument, identity: EdgeIdentity? = nil) -> [EdgeMatch] {
-        Self.edgeMatches(from: from, to: to, bothHeads: bothHeads, among: connections, in: document, standIns: standIns, identity: identity)
+                     in document: CanvasDocument, identity: EdgeIdentity? = nil, apart: EdgeApart? = nil) -> [EdgeMatch] {
+        Self.edgeMatches(from: from, to: to, bothHeads: bothHeads, among: connections, in: document, standIns: standIns, identity: identity, apart: apart)
     }
 
     /// The arrows of a pair an edge statement addresses (`candidates`: the pair's, by `edgeMatches`). A
@@ -272,8 +302,16 @@ extension Drawing {
     /// that hold what it writes; failing that, if what it writes isn't none and the pair has exactly
     /// one plain arrow, that arrow, which then takes it; failing that, none: a new arrow. `is: null`
     /// addresses the plain arrows alone. A run asks of the pair's arrows as the statements before it left them
-    /// (`apply`): the plain arrow one statement typed is no longer plain for the next.
-    static func addressed(_ candidates: [EdgeMatch], by identity: EdgeIdentity?) -> [EdgeMatch] {
+    /// (`apply`): the plain arrow one statement typed is no longer plain for the next. What it writes of `apart` (a channel)
+    /// narrows the pair's arrows first, the same way: those that hold it; failing that, the pair's one arrow that holds none
+    /// of it (which then takes it, or is refused); failing that, none: another arrow.
+    static func addressed(_ candidates: [EdgeMatch], by identity: EdgeIdentity?, apart: EdgeApart? = nil) -> [EdgeMatch] {
+        var candidates = candidates
+        if let apart {
+            let held = candidates.filter { apart.matches($0.connection.record) }
+            let plain = candidates.filter { apart.isPlain($0.connection.record) }
+            candidates = !held.isEmpty ? held : plain.count == 1 ? plain : []
+        }
         guard let identity else { return candidates }
         let exact = candidates.filter { identity.matches($0.connection.record) }
         guard exact.isEmpty, !identity.isNone else { return exact }
@@ -284,12 +322,13 @@ extension Drawing {
     /// The arrows of the pair that a statement with this identity addresses (`addressed`), at the rows it names (`parts`:
     /// none for whole shapes): a key between two rows of a pair of tables is another edge than one between two others.
     func addressedMatches(from: ShapeID, to: ShapeID, bothHeads: Bool, among connections: [BoardConnection],
-                          in document: CanvasDocument, identity: EdgeIdentity?, parts: (from: PartID?, to: PartID?) = (nil, nil)) -> [EdgeMatch] {
+                          in document: CanvasDocument, identity: EdgeIdentity?, apart: EdgeApart? = nil,
+                          parts: (from: PartID?, to: PartID?) = (nil, nil)) -> [EdgeMatch] {
         let atRows = edgeMatches(from: from, to: to, bothHeads: bothHeads, among: connections, in: document).filter { match in
             let held = registry.edges(of: match.connection.record).first(where: \.isConnection)?.parts ?? .none
             return held == (match.reversed ? EdgeParts(source: parts.to, target: parts.from) : EdgeParts(source: parts.from, target: parts.to))
         }
-        return Self.addressed(atRows, by: identity)
+        return Self.addressed(atRows, by: identity, apart: apart)
     }
 
     /// The kinds of what a connection's end stands for, if it's a stand-in standing for one shape:
@@ -326,7 +365,7 @@ extension Drawing {
     /// for the row's shape (a column's table), or, for a row that stands alone (an endpoint), a pill of its own; found again by its
     /// rows, so a run again draws nothing twice.
     mutating func routeEdge(_ edge: EdgeStatement, _ statement: Statement, written: String, from: EdgeEndFound, to: EdgeEndFound,
-                            fromName: EndName, toName: EndName, via: ShapeKind?, identity: EdgeIdentity?,
+                            fromName: EndName, toName: EndName, via: ShapeKind?, identity: EdgeIdentity?, apart: EdgeApart? = nil,
                             parts: (from: PartID?, to: PartID?) = (nil, nil), implied: Bool = false) throws(DrawError) -> NewStandIn? {
         let drawnTo = "\(written) is drawn to"
         let key = EdgeKey.via.rawValue
@@ -346,7 +385,7 @@ extension Drawing {
                 if edge.share != nil || placed != nil {
                     let drawn = boardConnections().filter { !deleted.contains($0.record.id) }
                     guard addressedMatches(from: from.id, to: to.id, bothHeads: edge.bothHeads, among: drawn, in: target.document,
-                                           identity: identity).contains(where: { $0.standIn != nil }) else {
+                                           identity: identity, apart: apart).contains(where: { $0.standIn != nil }) else {
                         let kind = standInKinds.first
                         if edge.share == nil, let placed {
                             throw DrawError(statement, .invalidValue,
@@ -369,7 +408,7 @@ extension Drawing {
         // looked for before anything is decided: a run again is `unchanged` (`connect`).
         let drawn = boardConnections().filter { !deleted.contains($0.record.id) }
         let matches = addressedMatches(from: from.id, to: to.id, bothHeads: edge.bothHeads, among: drawn, in: target.document, identity: identity,
-                                       parts: parts)
+                                       apart: apart, parts: parts)
         if matches.contains(where: { $0.standIn != nil }) { return nil }
 
         // `via:` puts the stand-in for the end beside the start, which isn't on this board.
@@ -449,6 +488,13 @@ extension Drawing {
             return NewStandIn(id: found, place: stoodFor, kind: kind, shared: true)
         }
 
+        // An edge that is the pair's arrow but for what tells arrows apart (a second channel between one row and one far table) goes
+        // into the reference that arrow goes through: the run's earlier edge, or the board's.
+        if apart != nil, let found = pairStandIn(from: from.id, to: to.id, bothHeads: edge.bothHeads, identity: identity, parts: parts,
+                                                 place: stoodFor, kind: kind) {
+            return NewStandIn(id: found, place: stoodFor, kind: kind, shared: true)
+        }
+
         // An edge a value implies (a pasted table's key, a `columns:` line's `→`) shares a stand-in for the same far shape as
         // `share: true` would: the board's, or one this run made, so ten keys to one far table are one pill, as typed keys are.
         if implied, edge.share == nil,
@@ -471,6 +517,18 @@ extension Drawing {
     }
 
     // MARK: Sharing a stand-in
+
+    /// The stand-in of `kind` at `place` that an arrow of the pair, at these rows, runs into already, whatever it is told apart by:
+    /// of the run's own edges first, then the board's.
+    private mutating func pairStandIn(from: ShapeID, to: ShapeID, bothHeads: Bool, identity: EdgeIdentity?, parts: (from: PartID?, to: PartID?),
+                             place: EdgePlace, kind: ShapeKind) -> ShapeID? {
+        for other in edges where other.from == from && other.to == to && other.fromPart == parts.from && other.toPart == parts.to {
+            if let standIn = other.standIn, standIn.place == place, standIn.kind == kind { return standIn.id }
+        }
+        let drawn = boardConnections().filter { !deleted.contains($0.record.id) }
+        return addressedMatches(from: from, to: to, bothHeads: bothHeads, among: drawn, in: target.document, identity: identity, parts: parts)
+            .lazy.compactMap { $0.standIn }.first { $0.place == place && $0.kind == kind }?.id
+    }
 
     /// The kinds that can be made to stand for a shape, by name, for a message.
     private var standInKinds: [String] { (standIns?.makers ?? []).map(\.rawValue) }
@@ -587,10 +645,6 @@ extension Drawing {
                 }
             }
             guard let hostID else { throw DrawError(statement, .internal, "\(written): \(key): names no shape") }
-            guard hostID != near.id else {
-                throw DrawError(statement, .invalidValue, "\(written): \(key): \(hostSaid) is the edge's own end",
-                                hint: "name another shape whose arrow goes into the reference, or write \(key): true")
-            }
             guard containerOfEnd(hostID, item: hostItem) == container else {
                 throw DrawError(statement, .invalidValue, "\(written): \(key): \(hostSaid) and \(nearName.said) aren't in the same container",
                                 hint: "a reference is shared by shapes in one frame, or none: put them in the same one, or leave \(key): out")

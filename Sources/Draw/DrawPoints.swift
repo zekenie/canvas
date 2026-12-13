@@ -138,6 +138,9 @@ public struct EdgeRequest: Hashable, Sendable {
 public struct DrawEdging {
     let kind: @MainActor (Registry) -> ShapeKind?
     let attributes: [String]
+    /// The attributes that tell two edges of one pair apart, each with the word that says it tells none (a channel's `none`):
+    /// an edge that writes one with another value than an arrow of the pair holds is another arrow, not a change of it.
+    let tellsApart: [String: String]
     let sides: @MainActor (ShapeKind, Registry) -> [EdgeRequest.Side: [String]]
     /// What an edge at one of a kind's rows (`"orders".customer_id`) may carry, either way: none for a kind with no rows.
     let rows: @MainActor (ShapeKind, Registry) -> [String]
@@ -164,6 +167,9 @@ extension DrawEdges: KeyedExtensionPoint {
         let rowKeys = Set(DrawChange.CodingKeys.allCases.map(\.stringValue))
         for edging in registry.contributions(to: DrawEdges.self).map(\.value) {
             var seen: Set<String> = []
+            for key in edging.tellsApart.keys where !edging.attributes.contains(key) {
+                throw RegistryError.invalid(point: "DrawEdges", reason: "attribute \(key): it tells edges apart and is no attribute of the maker's")
+            }
             for key in edging.attributes {
                 func refuse(_ reason: String) -> RegistryError { .invalid(point: "DrawEdges", reason: "attribute \(key): \(reason)") }
                 guard isScriptKey(key) else {
@@ -692,14 +698,17 @@ extension PluginRegistrar {
     /// can't do, with a reason (`no_channel`, `cannot_connect`, `invalid_value`); `draw` says which
     /// line. Its closure says so, `{ request, existing, shapes throws(DrawError) in … }`, as a
     /// command's does. `shapes` is the board as the script leaves it, so either end may be new. At
-    /// most one plugin makes edges.
+    /// most one plugin makes edges. `tellsApart` names those of `attributes` that tell two edges of one pair apart, each
+    /// with the word that says it tells none: an edge that writes one is another arrow than the pair's that hold another
+    /// value of it (two channels between one endpoint and one table).
     public mutating func drawEdges(kind: @escaping @MainActor (Registry) -> ShapeKind?, attributes: [String] = [],
+                                   tellsApart: [String: String] = [:],
                                    sides: @escaping @MainActor (ShapeKind, Registry) -> [EdgeRequest.Side: [String]],
                                    rows: @escaping @MainActor (ShapeKind, Registry) -> [String] = { _, _ in [] },
                                    ends: @escaping @MainActor (AnyShapeRecord, Registry) -> (from: ShapeID, to: ShapeID)?,
                                    parts: @escaping @MainActor (AnyShapeRecord, Registry) -> (from: PartID?, to: PartID?) = { _, _ in (nil, nil) },
                                    make: @escaping @MainActor (EdgeRequest, AnyShapeRecord?, ShapeContext) throws(DrawError) -> AnyShapeRecord) {
-        contribute(DrawEdging(kind: kind, attributes: attributes, sides: sides, rows: rows, ends: ends, parts: parts, make: make), to: DrawEdges.self)
+        contribute(DrawEdging(kind: kind, attributes: attributes, tellsApart: tellsApart, sides: sides, rows: rows, ends: ends, parts: parts, make: make), to: DrawEdges.self)
     }
 
     /// Says that the property `key` of the edge kind tells two edges of one pair apart in `canvas draw`
@@ -796,6 +805,8 @@ extension Registry {
     /// What names shapes, if something does.
     public var drawNaming: DrawNaming? { contributions(to: DrawNames.self).first?.value }
     var drawEdging: DrawEdging? { contributions(to: DrawEdges.self).first?.value }
+    /// The attributes of the maker that tell the edges of one pair apart, each with the word that says it tells none.
+    var drawEdgeApart: [String: String] { drawEdging?.tellsApart ?? [:] }
     /// The property keys that tell the edges of one pair apart, in plugin order.
     var drawEdgeIdentityKeys: [String] { contributions(to: DrawEdgeIdentities.self).map(\.value.key) }
     var drawCheck: DrawCheck? { contributions(to: DrawChecks.self).first?.value }

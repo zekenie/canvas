@@ -530,6 +530,22 @@ private let shop = #"""
         expectEqual(ghost.reason, "invalid_value")
         expect(!ghost.message.contains("has no primary key"), ghost.message)
     },
+    test("draw: a run that deletes a row and writes a key on the same table lays the table out, and its key, as it will be: without the row") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        _ = try drawnInProcess(#"table "goals" columns: "id uuid pk\ntitle text\nbudget_cents integer\nstatus text""#, on: editor)
+        // Debug builds hold the arrow `layOut()` lays in to the one `connect` makes.
+        let run = try drawnInProcess("""
+            table "repositories" above "goals" (gap: 120) columns: "id uuid pk"
+            delete "goals".budget_cents
+            table "goals" columns: "repo_id uuid → repositories.id"
+            """, on: editor)
+        expectEqual(table(editor, "goals")?.props.columns.map(\.name), ["id", "title", "status", "repo_id"])
+        expectEqual(keys(editor), ["goals.repo_id -> repositories.id"])
+        let said = try require((run["changes"]?.arrayValue ?? []).first { $0["title"]?.stringValue == "goals" && $0["kind"]?.stringValue != "arrow" && $0["at"] != nil })
+        let box = try require(editor.shapeContext.geometry(of: try require(table(editor, "goals")).id)?.bounds)
+        expectEqual(said["at"]?.arrayValue?.last?.arrayValue?.last?.numberValue, Double(box.height), "the room it takes is the table's height without the deleted row")
+    },
     test("canvas apply: a node's columns with → draw their keys once, a second apply is unchanged, and a version without the → leaves the key") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))

@@ -610,7 +610,7 @@ Beside `from:`, `to:`, `via:`, `share:` and `channel:`, an edge's attributes are
 
 ### Sides
 
-Without `from:` or `to:`, an end aims at the middle of its shape, and the line is clipped where it meets the outline. With one, the end aims at the middle of that side. If a named side faces away from the far shape, the line still leaves from the side facing it (arrows are arcs, and they clip at the outline), and a warning says so, as in `from: left: "B" is right of "A", so the line leaves "A" by its right side — name a side that faces "B", or leave from: out`. Arrows don't route around shapes, and they're never obstacles.
+Without `from:` or `to:`, an end aims at the middle of its shape, and the line is clipped where it meets the outline. With one, the end aims at the middle of that side (a row: where its shape's reference goes). If a named side faces away from the far shape, the line still leaves from the side facing it (arrows are arcs, and they clip at the outline), and a warning says so, as in `from: left: "B" is right of "A", so the line leaves "A" by its right side — name a side that faces "B", or leave from: out`. Arrows don't route around shapes, and they're never obstacles.
 
 An edge that goes through a reference has the reference at one end, and a side named for that end is the reference's own, which has ports on its left and right alone ([Through a reference](#through-a-reference)).
 
@@ -671,11 +671,11 @@ edge "Ingest" -> "Sprint"
 An edge statement means "A is connected to B" (with `<->`, in either direction). It looks for the connections already drawn between the two, straight between them or [through a reference](#through-a-reference) that stands for the other end:
 
 - **None**: it draws one (`did: "connected"`).
-- **One**: it updates only what the statement writes. A named side re-aims that end, and an unnamed side keeps the end as it was. The heads follow the arrow (`->` a head at the end only, `<->` both), and the bend and the text stay unless written (`text: null` takes the text away). The channel stays too: a different `channel:` is refused (`invalid_value`), with the hint to write `delete edge` above the line and draw it again. Nothing different is `did: "unchanged"`; otherwise it's `did: "reconnected"`.
-- **Two or more** is `ambiguous_edge`. Say which with `is:` (below), or delete them (`delete edge "A" -> "B"`) above the line and draw one again.
+- **One**: it updates only what the statement writes. A named side re-aims that end, and an unnamed side keeps the end as it was. The heads follow the arrow (`->` a head at the end only, `<->` both), and the bend and the text stay unless written (`text: null` takes the text away). The channel stays too: `channel: none` over an arrow on one, or a channel over a plain arrow, is refused (`invalid_value`), with the hint to write `delete edge` above the line and draw it again; a channel over an arrow on another is [another arrow](#which-one-with-channel). Nothing different is `did: "unchanged"`; otherwise it's `did: "reconnected"`.
+- **Two or more** is `ambiguous_edge`. Say which with `is:` or `channel:` (below), or delete them (`delete edge "A" -> "B"`) above the line and draw one again.
 - **A locked connection** refuses a change (`read_only`), but a statement that wouldn't change it is fine.
 
-`delete edge "A" -> "B"` followed by `edge "A" -> "B"` in one script redraws it, since deletes happen first. Two edge statements for the same pair, the same way round (or either way, when one is `<->`), in one script is `duplicate`, unless both write `is:` and differently.
+`delete edge "A" -> "B"` followed by `edge "A" -> "B"` in one script redraws it, since deletes happen first. Two edge statements for the same pair, the same way round (or either way, when one is `<->`), in one script is `duplicate`, unless both write `is:`, or both `channel:`, and differently.
 
 **Which one, with `is:`.** An arrow is of the types its `is:` names, and two arrows between the same two shapes are two edges when they are of different types. A statement that writes `is:` is about the arrow of the pair that is of those types:
 
@@ -685,6 +685,8 @@ An edge statement means "A is connected to B" (with `<->`, in either direction).
 - **`is: null`** is about the arrow of no type, never a typed one: `edge "A" -> "B" is: null` beside `is: "Friendship"` draws a second arrow.
 
 So `edge "Ann" -> "Bo" is: "Friendship"` and `edge "Ann" -> "Bo" is: "Mentorship"` in one script draw two arrows, and written again both are `unchanged`. A statement that doesn't write `is:` is about the pair, as above: one arrow, updated; two, `ambiguous_edge`, with a hint to write `is:`. The arrow's type is not changed by writing another `is:`: to retype one, `delete edge "A" -> "B" is: "Old"` above `edge "A" -> "B" is: "New"`.
+
+**Which one, with `channel:`.** Two arrows between the same ends (the same rows) on two channels are two edges: `channel: reads` and `channel: writes` from one endpoint to one table draw two, each `unchanged` written again, and `delete edge … channel: reads` takes that one. A statement that writes none is about the pair. Through references, the second goes into the first's reference (`shared: true`). A plain arrow and an arrow on a channel are one edge, so `channel: none` over one on a channel is refused.
 
 ```draw
 edge "Ingest" -> "Clean" from: right to: left
@@ -775,7 +777,7 @@ edge "Load" -> "Cutoff" to: top
 **Sharing one.** Each edge through a reference makes a reference of its own, so five shapes that point at Cutoff have five. `share:` makes them one. It goes on an edge that goes through a reference (across two boards, or with `via:`), and takes two values:
 
 - **`share: true`** draws the arrow into a reference that's there already for the same end: one a line above in this run made, or one the board has (a person's, or an earlier run's), in the same container as the end of the edge that stays on the board: the same frame, or the board, when neither is in a frame. If there's none, it makes one beside the start, as without `share:`.
-- **`share: "A"`** draws the arrow into the reference A's own arrow goes into, for the same end. A must be in the same container as the edge's start, and its edge must be above this line, in this run or an earlier one. A that has no such reference is `invalid_value`, naming A and the end: a reference is never made behind the name of another's. Use it when a frame has several references for one end and the arrow should go to a particular one (the one beside A).
+- **`share: "A"`** draws the arrow into the reference A's own arrow goes into, for the same end. A may be the edge's start itself (its other arrow's reference), else a shape in the same container as the start, and its edge must be above this line, in this run or an earlier one. A that has no such reference is `invalid_value`, naming A and the end: a reference is never made behind the name of another's. Use it when a frame has several references for one end and the arrow should go to a particular one (the one beside A).
 
 Load's reference for Cutoff is there already, made beside Load by the run above, so Ingest and Clean join it rather than make two more:
 
@@ -1117,7 +1119,7 @@ The messages below are examples. The wording can differ, but the reason doesn't.
 | `several_boards` | The script lands on two boards, and a run draws on one. `this script draws on "Payments"'s board ("Retry", line 1) and on the root board ("Ingest")` · a placement between shapes on two boards · an edge between shapes on two boards that a reference can't join, because neither end is public (`this script draws on the root board ("Hold", line 2) and on "Monday"'s board ("Scratch")`, whose hint says only a public shape can be reached and to ask the user to make one public) · `via:` with a start on a board the run doesn't draw on · a `group` of shapes on two boards | Split it into a run for each board. An edge joins shapes on one board, or goes into a reference for a public shape on another: if the user wants the edge, ask them to make that shape public. |
 | `cannot_contain` | `in` names a shape that holds no shapes: no subboard, no frame and no database. `"Notes" is a sticky-note, which holds no shapes` · `in` names a frame or subboard (or one whose type says so) that doesn't accept a shape the file already has, in its words: `Open bugs accepts only bugs.` (a shape the script makes there goes in, flagged, and a real run's warnings say it once the app's checks answer; a dry run can't; `canvas query ':invalid'` lists it) | Name a subboard, a frame or a database. To put a shape over another, use `inside` or `on`. For a place that refuses it, draw a shape that fits, or leave the shape where it is. |
 | `board_shown` | A delete would take the board the window shows, or one above it: `"Payments" holds the board the window shows, so it can't be deleted` | `canvas show --root` (or a board above it) first, if the user wants it gone. |
-| `ambiguous_edge` | `"A" -> "B" is drawn 2 times` (straight, or through references) | Write `is:` to say which, or `delete edge "A" -> "B"` above the line, then draw it once. |
+| `ambiguous_edge` | `"A" -> "B" is drawn 2 times` (straight, or through references) | Write `is:` or `channel:` to say which, or `delete edge "A" -> "B"` above the line, then draw it once. |
 | `untitlable` | The kind can't be given a title: `a <kind>'s title is worked out from what it is`, or `a <kind> has no title` | Leave the title out, and don't plan to name it later. |
 | `renames` | The change would take away the name of a shape whose name comes from what it is (`this would leave "Row" without a title`); no shipped kind's name is | Keep what names it. |
 | `wrong_kind` | The title belongs to a shape of another kind. `"Ingest" is a sticky-note` | Use its kind, or change it with `delete "Ingest"` and a new statement in the same script. |

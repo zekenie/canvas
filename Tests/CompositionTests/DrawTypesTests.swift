@@ -285,6 +285,6 @@ import Types
         expectEqual(try arrows("Friendship"), 0)
         expectEqual(try arrows("Mentorship"), 1)
         let other = try canvas(server, ["draw", #"delete edge "Ann" -> "Bo" text: "x""#])
-        expect(other.status != 0 && other.error.contains("delete edge takes is: and no other attribute"), other.error)
+        expect(other.status != 0 && other.error.contains("delete edge takes is:, channel: and no other attribute"), other.error)
     },
 ])

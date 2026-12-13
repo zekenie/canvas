@@ -138,14 +138,14 @@ extension CanvasEditor {
         let dry = try refused(#"edge "Dock" -> "Deep" share: "Hub""#, on: editor, ["--dry-run"])
         expectEqual(dry.message, other.message)
     },
-    test("share: \"A\" names a shape that is there, other than the edge's own start, and with its own relay: else it is refused, saying how") {
+    test("share: \"A\" names a shape that is there, and with its own relay beside it (the edge's own start too): else it is refused, saying how") {
         let editor = try Harbor().editor()
         let none = try refused(#"edge "Dock" -> "Deep" share: "Nobody""#, on: editor)
         expectEqual(none.reason, "unknown_title")
         expectEqual(none.message, #"there's no shape called "Nobody""#)
         let own = try refused(#"edge "Dock" -> "Deep" share: "Dock""#, on: editor)
         expectEqual(own.reason, "invalid_value")
-        expectEqual(own.message, #"edge "Dock" -> "Deep": share: "Dock" is the edge's own end"#)
+        expectEqual(own.message, #"edge "Dock" -> "Deep": share: "Dock" has no relay to "Deep" beside it"#)
         expectEqual(editor.relays().count, 0)
         expect(!editor.canUndo)
     },
