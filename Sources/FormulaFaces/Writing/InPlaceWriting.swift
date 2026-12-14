@@ -292,6 +292,21 @@ public final class InPlaceWriting {
         takeBackName(session)
     }
 
+    // MARK: Waiting
+
+    /// The one way the field waits for anything (`EditorService`'s rule). A window can close during any wait, and the editor holds this
+    /// service, which holds the editor `unowned`: so `wait` runs holding nothing of the field, which it must not name `self` in, and
+    /// `land` is handed the field, looked up then, with what came of it, only where the session is still the open one and the task wasn't
+    /// cancelled.
+    func waiting<Value>(for session: WritingSession, on wait: @escaping @MainActor () async -> Value,
+                        then land: @escaping @MainActor (InPlaceWriting, WritingSession, Value) -> Void) -> Task<Void, Never> {
+        Task { @MainActor [weak self, weak session] in
+            let value = await wait()
+            guard !Task.isCancelled, let self, let session, self.session === session, !session.isEnding else { return }
+            land(self, session, value)
+        }
+    }
+
     // MARK: The file
 
     /// Writes the file: the change that is heard of it is the field's own.

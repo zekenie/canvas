@@ -63,7 +63,8 @@ final class SuggestionFacts {
     let key: FormulaNamesKey
     let names: FormulaNames?
     let index: FormulaIndex
-    private unowned let editor: CanvasEditor
+    /// Weak: a name is worked out by pointing over several waits, and reads these after them, when the window may have closed.
+    private weak var editor: CanvasEditor?
     /// What each list of the sample holds, by its name: its rows and what every shape has.
     private var held: [String: [ShapeID]] = [:]
 
@@ -133,7 +134,7 @@ final class SuggestionFacts {
 
     /// What one shape answers to: its types' and its own.
     func set(of shape: ShapeID) -> NameSet {
-        guard let record = editor.shape(inFile: shape), let key = index.key(of: record) else { return NameSet() }
+        guard let record = editor?.shape(inFile: shape), let key = index.key(of: record) else { return NameSet() }
         var set = self.set(of: key)
         set.values += own(of: record, besides: Set(set.values.map(\.key)))
         return set
@@ -150,7 +151,7 @@ final class SuggestionFacts {
             guard seen.insert(shape).inserted else { continue }
             looked += 1
             set.add(self.set(of: shape))
-            if let kind = editor.shape(inFile: shape)?.kind, editor.registry.containingKinds.contains(kind) {
+            if let editor, let kind = editor.shape(inFile: shape)?.kind, editor.registry.containingKinds.contains(kind) {
                 todo += (editor.topology?.children(of: shape) ?? []).filter { child in editor.shape(inFile: child).map { index.key(of: $0) != nil } ?? false }
             }
         }
@@ -179,7 +180,7 @@ final class SuggestionFacts {
 
     /// The formulas the values of the shape have, its own and its types', as it words them.
     private(set) lazy var formulas: [String] = {
-        let given = names?.values.compactMap(\.formula) ?? [], own = sample.flatMap { editor.shape(inFile: $0)?[FormulasProperty.self]?.bySlot.values.compactMap(\.formula) } ?? []
+        let given = names?.values.compactMap(\.formula) ?? [], own = sample.flatMap { editor?.shape(inFile: $0)?[FormulasProperty.self]?.bySlot.values.compactMap(\.formula) } ?? []
         return (given + own).map { index.worded($0, for: key).text }
     }()
 
@@ -188,7 +189,7 @@ final class SuggestionFacts {
         guard !key.givers.isEmpty else { return [:] }
         var found: [String: [Double]] = [:]
         for shape in shapes {
-            guard let record = editor.shape(inFile: shape) else { continue }
+            guard let record = editor?.shape(inFile: shape) else { continue }
             for value in values where value.kind == .number {
                 if case .number(let number)? = index.value(in: value.key, on: record) { found[value.label, default: []].append(number) }
             }
@@ -199,7 +200,7 @@ final class SuggestionFacts {
     /// What the types of the file are called, in order.
     private(set) lazy var typeTitles: [String] = types.map(\.title)
 
-    private lazy var types: [(title: String, id: ShapeID)] = (editor.types?.types ?? []).compactMap { id in editor.types?.name(of: id).map { (title: $0, id: id) } }
+    private lazy var types: [(title: String, id: ShapeID)] = (editor?.types?.types ?? []).compactMap { id in editor?.types?.name(of: id).map { (title: $0, id: id) } }
         .sorted { ($0.title, $0.id.rawValue.uuidString) < ($1.title, $1.id.rawValue.uuidString) }
 
     /// What the shapes of a few types of the file answer to, each type's apart.

@@ -22,6 +22,20 @@ struct WritingSpot: Hashable, Sendable {
     let cell: FormulaCell
 }
 
+/// What naming a value goes by of the value itself, read of the board before anything is waited for.
+struct PointTarget {
+    let cell: FormulaCell
+    /// Its row's words, and what a name of it ends in: `color`, `title`, or those words as a formula says them.
+    let words: String
+    let end: String
+    let title: String
+    /// Its shape's types and what they are built on; nil where the shape is gone.
+    let types: Set<ShapeID>?
+}
+
+/// What says which shapes a type's formula reaches from: the file's types, and its edges as written and as read.
+typealias PointKin = (types: Set<ShapeID>, literal: TopologySnapshot, resolved: TopologySnapshot)
+
 /// The value pointed at, what a click would write for it, and what that name reads.
 struct Pointed: Equatable {
     var cell: FormulaCell
@@ -117,16 +131,21 @@ extension InPlaceWriting {
         if let pointed = session.pointed, pointed.cell == cell, pointed.hole == hole { return }
         session.aiming?.cancel()
         session.aimingCell = cell
-        session.aiming = Task { @MainActor [weak self, weak session] in
-            guard let self, let session else { return }
-            let said = await wouldSay(cell, in: session)
-            guard !Task.isCancelled, self.session === session, !session.isEnding, session.aimingCell == cell else { return }
+        let target = target(cell), index = index
+        session.aiming = waiting(for: session) { [weak session, weak editor] () -> (name: String, cells: [FormulaCell])? in
+            guard let session, let index else { return nil }
+            return await Self.wouldSay(target, at: hole.lowerBound, in: session, index: index) {
+                guard let editor, let literal = editor.topology?.snapshot(.literal), let resolved = editor.topology?.snapshot() else { return nil }
+                return (editor.types?.types ?? [], literal, resolved)
+            }
+        } then: { field, session, said in
+            guard session.aimingCell == cell else { return }
             session.aimingCell = nil
-            guard let said, self.hole(of: session) == hole else { return }
+            guard let said, field.hole(of: session) == hole else { return }
             session.pointed = Pointed(cell: cell, name: said.name, cells: said.cells, hole: hole, isByKeys: byKeys)
-            holdHover(session)
-            editor.setNeedsDisplay()
-            if byKeys { editor.announce("\(said.name), \(valueWords(of: cell))") }
+            field.holdHover(session)
+            field.editor.setNeedsDisplay()
+            if byKeys { field.editor.announce("\(said.name), \(field.valueWords(of: cell))") }
         }
     }
 
@@ -183,10 +202,21 @@ extension InPlaceWriting {
 
     // MARK: What a name would be
 
+    // Working one out waits for the engine again and again, so none of it is the field's (`waiting(for:on:then:)`): it is given what it
+    // goes by of the value, and reads the session and what the engine says.
+
+    private func target(_ cell: FormulaCell) -> PointTarget {
+        let givers = editor.shape(inFile: cell.shape).map { index?.key(of: $0)?.givers ?? [] }
+        let types = givers.map { givers in Set(givers + givers.flatMap { editor.types?.lineage(of: $0) ?? [] }) }
+        return PointTarget(cell: cell, words: words(of: cell.slot, on: cell.shape), end: endWord(of: cell), title: title(of: cell.shape), types: types)
+    }
+
     /// The shortest name that reads a value from the shape the formula is for, and every value that name reads; for a type's formula, as one of
     /// its shapes says it. Where one value goes and the name reads several, and where the formula says the name already, the one shape's by
     /// its title. Nil where nothing reads it: a field of a type no relationship leads to, a shape whose title is another's too.
-    private func wouldSay(_ target: FormulaCell, in session: WritingSession) async -> (name: String, cells: [FormulaCell])? {
+    /// `place` is where in the text the name would go.
+    private static func wouldSay(_ value: PointTarget, at place: Int, in session: WritingSession, index: FormulaIndex,
+                                 kin: @MainActor () -> PointKin?) async -> (name: String, cells: [FormulaCell])? {
         // Each reading is waited for once: one that ended without landing (the field closed) is no reason to look again, which a task already
         // done answers at once, never giving the main actor up.
         var waited: Task<Void, Never>?
@@ -194,15 +224,15 @@ extension InPlaceWriting {
             waited = reading
             await reading.value
         }
-        guard let facts = session.facts, let index, !Task.isCancelled else { return nil }
-        let end = endWord(of: target)
-        if target.content == .field { return session.giver.flatMap { path(from: $0, to: target.shape) }.map { (name: $0 + end, cells: [target]) } }
-        guard let sample = facts.sample, let record = editor.shape(inFile: target.shape) else { return nil }
+        guard let facts = session.facts, !Task.isCancelled else { return nil }
+        let target = value.cell, end = value.end
+        if target.content == .field { return session.giver.flatMap { path(from: $0, to: target.shape, facts: facts) }.map { (name: $0 + end, cells: [target]) } }
+        guard let sample = facts.sample, let types = value.types else { return nil }
         let own = end.hasPrefix("'") ? "me." + end : end.isEmpty ? "me" : end
         /// The value by its shape's title, where no other shape is called so.
         func alone() async -> (name: String, cells: [FormulaCell])? {
-            let title = title(of: target.shape), query = "{" + SuggestionReading.title(title) + "}"
-            guard !title.isEmpty, let told = await index.workings([FormulaAsk(FormulaText("count(\(query))", order: .labelsFirst), on: sample)]),
+            let query = "{" + SuggestionReading.title(value.title) + "}"
+            guard !value.title.isEmpty, let told = await index.workings([FormulaAsk(FormulaText("count(\(query))", order: .labelsFirst), on: sample)]),
                   told.first?.working?.reads.first?.items.map(\.shape) == [target.shape] else { return nil }
             return (query + (end.isEmpty ? "" : "." + end), [target])
         }
@@ -211,26 +241,26 @@ extension InPlaceWriting {
             if target.shape == sample { return (own.hasPrefix("me") ? own : "me." + own, [target]) }
             guard spot.tested.count == 1, let told = await index.workings([FormulaAsk(FormulaText("count(\(spot.tested[0].text))", order: .labelsFirst), on: sample)]),
                   let items = told.first?.working?.reads.first?.items.compactMap(\.shape), items.contains(target.shape) else { return await alone() }
-            return (FormulaText.saying(words(of: target.slot, on: target.shape), afterDot: true), items.map { FormulaCell($0, target.slot) })
+            return (FormulaText.saying(value.words, afterDot: true), items.map { FormulaCell($0, target.slot) })
         }
         if target.shape == sample { return (own, [target]) }
         var from = [sample]
         if let giver = session.giver {
             // Every shape of the type says its own value by the plain name.
-            if (index.key(of: record)?.givers ?? []).contains(where: { editor.types?.lineage(of: $0).contains(giver) == true || $0 == giver }) { return (own, [target]) }
-            guard let literal = editor.topology?.snapshot(.literal), let resolved = editor.topology?.snapshot() else { return nil }
-            from += await TypeShapes.near(target.shape, of: giver, types: editor.types?.types ?? [], in: literal, readIn: resolved).filter { $0 != sample }
+            if types.contains(giver) { return (own, [target]) }
+            guard let kin = kin() else { return nil }
+            from += await TypeShapes.near(target.shape, of: giver, types: kin.types, in: kin.literal, readIn: kin.resolved).filter { $0 != sample }
         }
         var found: (path: String, shapes: [ShapeID])?
         for shape in from where found == nil {
-            found = await route(from: shape, to: target.shape, facts: facts)
+            found = await route(from: shape, to: target.shape, facts: facts, index: index)
             if Task.isCancelled { return nil }
         }
         guard let found else { return await alone() }
         let name = found.path + (end.isEmpty ? "" : "." + end)
         // Where a value goes and not a list, a name that reads several is none of it; and one the formula says already is the one shape's.
-        let call = SuggestionReading.call(in: session.text, around: session.view.entry.caret), isList = call.map(Self.listFunctions.contains) ?? false
-        if found.shapes.count > 1, (session.giver == nil && !isList) || says(name, before: hole(of: session)?.lowerBound ?? 0, in: session) { return await alone() }
+        let call = SuggestionReading.call(in: session.text, around: session.view.entry.caret), isList = call.map(listFunctions.contains) ?? false
+        if found.shapes.count > 1, (session.giver == nil && !isList) || says(name, in: session.text.prefix(place)) { return await alone() }
         return (name, found.shapes.map { FormulaCell($0, target.slot) })
     }
 
@@ -249,11 +279,10 @@ extension InPlaceWriting {
 
     /// The path of rows that leads from the shapes of a type to those of another, up to the name that ends it (`orders.`); empty for the type
     /// itself, nil where none does.
-    private func path(from type: ShapeID, to far: ShapeID) -> String? {
-        guard let facts = session?.facts else { return nil }
+    private static func path(from type: ShapeID, to far: ShapeID, facts: SuggestionFacts) -> String? {
         if type == far { return "" }
         var seen: Set<ShapeID> = [type], front: [(type: ShapeID, path: String)] = [(type, "")]
-        for _ in 0..<Self.routeDepth {
+        for _ in 0..<routeDepth {
             var next: [(type: ShapeID, path: String)] = []
             for (type, path) in front {
                 for row in facts.set(of: FormulaNamesKey([type])).rows {
@@ -271,16 +300,15 @@ extension InPlaceWriting {
 
     /// The path of lists and rows that leads from a shape to another, as a formula says it: the first that does, trying every name the
     /// shape answers to, then every name of what those lead to, three steps at most.
-    private func route(from me: ShapeID, to target: ShapeID, facts: SuggestionFacts) async -> (path: String, shapes: [ShapeID])? {
-        guard let index else { return nil }
+    private static func route(from me: ShapeID, to target: ShapeID, facts: SuggestionFacts, index: FormulaIndex) async -> (path: String, shapes: [ShapeID])? {
         var seen: Set<ShapeID> = [me], said = Set<String>()
         var front: [(at: ShapeID, path: String)] = [(me, "")]
-        for depth in 0..<Self.routeDepth {
+        for depth in 0..<routeDepth {
             var paths: [String] = []
             for (at, path) in front {
                 for word in facts.set(of: at).rows.map(\.label) + FormulaNames.everyShapesLists {
                     let path = path + FormulaText.saying(word, afterDot: !path.isEmpty)
-                    if paths.count < Self.routeAsks, said.insert(path).inserted { paths.append(path) }
+                    if paths.count < routeAsks, said.insert(path).inserted { paths.append(path) }
                 }
             }
             var found: [[ShapeID]] = []
@@ -293,7 +321,7 @@ extension InPlaceWriting {
             if let at = found.firstIndex(where: { $0.contains(target) }) { return (paths[at], found[at]) }
             var next: [(at: ShapeID, path: String)] = []
             // Of what a path leads to, a few say what names go on from it.
-            for (path, shapes) in zip(paths, found) { for shape in shapes.prefix(Self.routeFront) where seen.insert(shape).inserted { next.append((shape, path + ".")) } }
+            for (path, shapes) in zip(paths, found) { for shape in shapes.prefix(routeFront) where seen.insert(shape).inserted { next.append((shape, path + ".")) } }
             front = next
         }
         return nil
@@ -303,9 +331,9 @@ extension InPlaceWriting {
     static let routeAsks = 60
     static let routeFront = 3
 
-    /// Whether the text before a place already reads a name.
-    private func says(_ name: String, before place: Int, in session: WritingSession) -> Bool {
-        var before = String(session.text.prefix(place)).trimmed
+    /// Whether a text already reads a name.
+    private static func says(_ name: String, in text: Substring) -> Bool {
+        var before = String(text).trimmed
         while let last = before.last, "(,+-*/<>=&[ ".contains(last) { before.removeLast() }
         guard let tree = try? FormulaTree(reading: SuggestionReading.closed(before)) else { return false }
         let characters = Array(tree.text), wanted = SuggestionReading.plain(name)

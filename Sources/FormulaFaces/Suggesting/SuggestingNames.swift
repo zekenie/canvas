@@ -162,14 +162,14 @@ extension InPlaceWriting {
     private func titles(for session: WritingSession) -> FileTitles? {
         guard let index, session.titles == nil || session.areTitlesOld, session.titlesTask == nil else { return session.titles }
         session.areTitlesOld = false
-        session.titlesTask = Task { @MainActor [weak self, weak session] in
-            guard let self else { return }
-            let titles = await FileTitles.read(editor, index)
-            guard let session, !Task.isCancelled, self.session === session, !session.isEnding else { return }
+        session.titlesTask = waiting(for: session) { [weak editor] () -> FileTitles? in
+            guard let editor else { return nil }
+            return await FileTitles.read(editor, index)
+        } then: { field, session, titles in
             session.titlesTask = nil
             guard let titles else { return }
             session.titles = titles
-            refresh(session)
+            field.refresh(session)
         }
         return session.titles
     }

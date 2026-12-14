@@ -51,35 +51,34 @@ extension InPlaceWriting {
         for ask in asks where !session.asked.contains(ask.key) && seen.insert(ask.key).inserted { missing.append(ask) }
         guard !missing.isEmpty else { return }
         session.asked.formUnion(missing.map(\.key))
-        answering(session) { @MainActor [weak self, weak session] in
-            let told = await index.workings(missing.map {
-                FormulaAsk(FormulaText($0.text, order: .labelsFirst), filling: $0.fills, on: sample, allowsSeveral: $0.isItems, isExplained: false)
-            })
+        let formulas = missing.map { FormulaAsk(FormulaText($0.text, order: .labelsFirst), filling: $0.fills, on: sample, allowsSeveral: $0.isItems, isExplained: false) }
+        answering(session, formulas, from: index) { field, session, told in
             // Asked of another shape than the list is of now.
-            guard let self, let session, let told, self.session === session, !session.isEnding, session.sample == sample else { return }
-            for (ask, evaluation) in zip(missing, told) { session.answers[ask.key] = said(evaluation, for: ask) }
+            guard session.sample == sample else { return }
+            for (ask, evaluation) in zip(missing, told) { session.answers[ask.key] = field.said(evaluation, for: ask) }
         }
     }
 
     /// What a query in braces finds, as the engine says; none while it is asked.
     func found(by query: String, in session: WritingSession) -> [ShapeID] {
         guard let index, let sample = session.sample, session.asked.insert("{" + query).inserted else { return session.found[query] ?? [] }
-        answering(session) { @MainActor [weak self, weak session] in
-            let told = await index.workings([FormulaAsk(FormulaText("count({\(query)})", order: .labelsFirst), on: sample)])
-            guard let self, let session, let told, self.session === session, !session.isEnding, session.sample == sample else { return }
+        answering(session, [FormulaAsk(FormulaText("count({\(query)})", order: .labelsFirst), on: sample)], from: index) { _, session, told in
+            guard session.sample == sample else { return }
             session.found[query] = told.first?.working?.reads.first?.items.compactMap(\.shape) ?? []
         }
         return session.found[query] ?? []
     }
 
     /// Asks the engine something for the list, which is made again once that has landed.
-    private func answering(_ session: WritingSession, _ ask: @escaping @MainActor () async -> Void) {
+    private func answering(_ session: WritingSession, _ asks: [FormulaAsk], from index: FormulaIndex,
+                           _ take: @escaping @MainActor (InPlaceWriting, WritingSession, [FormulaEvaluation]) -> Void) {
         session.answering += 1
-        Task { @MainActor [weak self, weak session] in
-            await ask()
-            guard let self, let session else { return }
+        _ = waiting(for: session) {
+            await index.workings(asks)
+        } then: { field, session, told in
             session.answering -= 1
-            if self.session === session, !session.isEnding { refresh(session) }
+            if let told { take(field, session, told) }
+            field.refresh(session)
         }
     }
 

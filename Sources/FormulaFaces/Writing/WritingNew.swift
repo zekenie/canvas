@@ -162,10 +162,10 @@ extension InPlaceWriting {
         }
         guard let index else { return }
         let formula = FormulaText(session.text, order: .labelsFirst), shape = session.shape, property = property(named: session.name.trimmed, in: session)
-        session.asking = Task { @MainActor [weak self, weak session] in
-            let evaluation = await index.working(formula, filling: property, on: shape)
-            guard let self, let session, !Task.isCancelled, self.session === session, !session.isEnding else { return }
-            answer(evaluation?.value?.shown(today: index.today()) ?? "", in: session)
+        session.asking = waiting(for: session) {
+            await index.working(formula, filling: property, on: shape)
+        } then: { field, session, evaluation in
+            field.answer(evaluation?.value?.shown(today: index.today()) ?? "", in: session)
         }
     }
 

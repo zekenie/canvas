@@ -75,10 +75,11 @@ extension InPlaceWriting {
     private func readFacts(_ session: WritingSession) {
         guard let index, let key = names(for: session) else { return }
         session.factsTask?.cancel()
-        session.factsTask = Task { @MainActor [weak self, weak session] in
-            guard let self, let shape = session?.shape else { return }
-            let facts = await SuggestionFacts.read(key, for: shape, ofType: session?.giver, index: index, editor: editor)
-            guard let session, !Task.isCancelled, self.session === session, !session.isEnding else { return }
+        let shape = session.shape, giver = session.giver
+        session.factsTask = waiting(for: session) { [weak editor] () -> SuggestionFacts? in
+            guard let editor else { return nil }
+            return await SuggestionFacts.read(key, for: shape, ofType: giver, index: index, editor: editor)
+        } then: { field, session, facts in
             session.factsTask = nil
             guard let facts else { return }
             // What the rows came to on another shape is nothing to show while they are worked out on this one.
@@ -86,7 +87,7 @@ extension InPlaceWriting {
             session.facts = facts
             session.ideasKey = ""
             session.asked = []
-            refresh(session)
+            field.refresh(session)
         }
     }
 
@@ -349,15 +350,16 @@ extension InPlaceWriting {
         guard let sample = session.sample else { return }
         let text = session.text
         session.evaluatingText = text
-        session.evaluating = Task { @MainActor [weak self, weak session] in
-            let told = await index.workings([FormulaAsk(FormulaText(text, order: .labelsFirst), on: sample, isExplained: false)])
-            guard let self, let session, !Task.isCancelled, self.session === session, !session.isEnding, session.evaluatingText == text else { return }
+        session.evaluating = waiting(for: session) {
+            await index.workings([FormulaAsk(FormulaText(text, order: .labelsFirst), on: sample, isExplained: false)])
+        } then: { field, session, told in
+            guard session.evaluatingText == text else { return }
             session.evaluatingText = nil
             let problem = told?.first?.problem
             let many = problem.flatMap { $0.kind == .value && !$0.options.isEmpty ? $0 : nil }
             guard many != session.many else { return }
             session.many = many
-            refresh(session)
+            field.refresh(session)
         }
     }
 

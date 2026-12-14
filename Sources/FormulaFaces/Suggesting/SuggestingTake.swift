@@ -89,18 +89,17 @@ extension InPlaceWriting {
         session.askFailure = nil
         session.isListShut = false
         let slot = slot(askedOf: session), sample = session.sample
-        session.words = Task { @MainActor [weak self, weak session] in
-            let answer: Result<String, FormulaWordsProblem>
-            do throws(FormulaWordsProblem) { answer = .success(try await model.ask(words, for: key, filling: slot, on: sample)) } catch { answer = .failure(error) }
-            guard let self, let session, session.words != nil, self.session === session, !session.isEnding else { return }
+        session.words = waiting(for: session) { () -> Result<String, FormulaWordsProblem> in
+            do throws(FormulaWordsProblem) { return .success(try await model.ask(words, for: key, filling: slot, on: sample)) } catch { return .failure(error) }
+        } then: { field, session, answer in
             session.words = nil
             switch answer {
             case .success(let text):
                 session.view.entry.show(text)
-                textChanged(in: session)
+                field.textChanged(in: session)
             case .failure(let problem):
                 session.askFailure = problem.words
-                refresh(session)
+                field.refresh(session)
             }
         }
         refresh(session)
