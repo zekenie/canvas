@@ -693,7 +693,8 @@ extension Drawing {
         // boards would bury the warnings that need reading.
         // The pill is called what the shape is: its title, else what Mentions calls it (a note with none is called by its words
         // or its values), else its kind's name.
-        let label = row?.name ?? standName.title ?? farLabel(of: standEnd.record)
+        let called = standName.title ?? farLabel(of: standEnd.record)
+        let label = row.map { $0.name(in: called) } ?? called
         let made = try addStandIn(kind, for: standEnd.record, row: row?.id, called: label, said: standName.said, beside: nearID, item: nearItem,
                                   from: nearPlace == .from ? parts.from : parts.to, level: standPart != nil && row == nil,
                                   title: nearName.plain, nearIs: nearPlace, side: side,

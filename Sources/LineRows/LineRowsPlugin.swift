@@ -22,7 +22,7 @@ extension ShapeRegistrar {
         contribute(LineRowsContribution(
             noun: model.noun,
             second: model.secondBlock,
-            hasOwnLine: model.fixedLine != nil,
+            hasOwnLine: model.hasOwnLine,
             rows: { record in
                 record.typed(as: Model.Props.self).map { shape in
                     model.rows(of: shape.props).map { FoldRow(id: model.id(of: $0), isHeader: model.isHeader($0), isSecond: model.isInSecondBlock($0)) }

@@ -73,9 +73,12 @@ extension QueryBoardNames: KeyedExtensionPoint {
 
 /// What a part of a kind's shapes is called, for queries: a connection's end bound to a row says the row (`QueryEnd.row`,
 /// "customer_id", "POST /orders/{id}/refunds"), read off the main actor from the record, as a named shape's name is. Nil for
-/// a part the record doesn't hold, or one with no name. Only the sugar makes one (`registrar.queryPartNames`).
+/// a part the record doesn't hold, or one with no name. And which of them stand alone, which is what a walk goes from row to row
+/// by (`LayeredWalk`). Only the sugar makes one (`registrar.queryPartNames`).
 public struct QueryPartNaming: Sendable {
     let name: @Sendable (AnyShapeRecord, PartID) -> String?
+    /// Whether a part stands alone (`PartName.standsAlone`), as the kind's `PartedShape.parts(of:)` says it on the main actor.
+    let standsAlone: @Sendable (AnyShapeRecord, PartID) -> Bool
 }
 
 /// What names the parts of a kind's shapes for queries: one plugin a kind, contributed for that kind.
@@ -666,8 +669,13 @@ extension PluginRegistrar {
     /// anywhere (off the main actor, as a query's rows are made), and says the part's whole name, as `PartedShape.parts(of:)`
     /// does ("customer_id"); nil for a part the record doesn't hold. A connection's end bound to a part says it (`QueryEnd.row`).
     /// One plugin a kind: the one that defines it.
-    public mutating func queryPartNames(of kind: ShapeKind, _ name: @escaping @Sendable (AnyShapeRecord, PartID) -> String?) {
-        contribute(QueryPartNaming(name: name), to: QueryPartNames.self, for: .kind(kind))
+    ///
+    /// `standAlone` says which parts stand alone, as `PartName.standsAlone` does on the main actor (an API's endpoints), read
+    /// anywhere too: what comes in at one goes on from it (`:downstream-of`, `:upstream-of` and a hover's reach), where an edge
+    /// at any other is at its shape as a whole. None, unless a kind says.
+    public mutating func queryPartNames(of kind: ShapeKind, standAlone: @escaping @Sendable (AnyShapeRecord, PartID) -> Bool = { _, _ in false },
+                                        _ name: @escaping @Sendable (AnyShapeRecord, PartID) -> String?) {
+        contribute(QueryPartNaming(name: name, standsAlone: standAlone), to: QueryPartNames.self, for: .kind(kind))
     }
 
     /// What a board is called while its owner has no name, per board-owning kind, asked once per

@@ -1,4 +1,5 @@
 import AppKit
+import Canvas
 import Palette
 
 /// Every number of the reach's look and timing: how a shape's strength
@@ -15,6 +16,9 @@ enum ReachStyle {
     /// A ring's width in view points at strength 1, and at none: 1 + 2.5 × strength.
     nonisolated static let widest: CGFloat = 3.5
     nonisolated static let narrowest: CGFloat = 1
+    /// How opaque a row's mark is at no strength, from which it goes to 1: more than a ring keeps, since it is a thin line on a shape
+    /// the dim fades with it, and a path is followed by its rows however far it goes.
+    nonisolated static let rowFaintest: CGFloat = 0.5
     /// The strengths a shape kept by the dim is drawn at, past hop 1 (which is always 1): the nearest of
     /// these. People tell three or four ordered steps apart, and each step the core draws is a layer.
     nonisolated static let fadeSteps: [CGFloat] = [0.65, 0.35, 0.12]
@@ -41,6 +45,11 @@ enum ReachStyle {
     /// How long commits must have stopped before the reach is asked again (as the panel's lists wait).
     nonisolated static let settle: Duration = .milliseconds(100)
 
+    /// What a share of the reach counts for, followed from `subject`: itself from a shape as a whole, whose reach thins out as it
+    /// spreads; from a row, nothing. A request doesn't divide among what each step of it does (a method that writes two tables
+    /// writes both), so what is in it is told by its hop alone, however much the methods on the way do.
+    nonisolated static func counted(_ share: Double, from subject: PartAddress) -> Double { subject.part == nil ? share : 1 }
+
     /// A shape's strength from its hop (1 and on) and its share of the reach.
     nonisolated static func strength(hop: Int, share: Double) -> Double {
         guard hop > 1 else { return 1 }
@@ -64,6 +73,12 @@ enum ReachStyle {
         guard hop > 1, strength < 1 else { return 1 }
         let s = CGFloat(strength)
         return fadeSteps.min { abs($0 - s) < abs($1 - s) } ?? 1
+    }
+
+    /// A light's color on a row at a ring step: translucent by its strength, since a row lies on its shape's paper, light on the
+    /// dark canvas too, where a color mixed toward the canvas would stand out the more the fainter it is.
+    nonisolated static func rowColor(_ color: NSColor, step: Int) -> NSColor {
+        step < ringSteps ? color.fading(to: rowFaintest + (1 - rowFaintest) * strength(ofStep: step)) : color
     }
 
     /// A light's color at a ring step: mixed toward the canvas by its strength, opaque, so an arrow's

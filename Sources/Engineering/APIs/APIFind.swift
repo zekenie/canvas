@@ -1,6 +1,5 @@
 import AppKit
 import Canvas
-import CoreText
 import Find
 import LineRows
 
@@ -80,7 +79,7 @@ enum APIFind {
             switch rows[index] {
             case .header(let header):
                 let text = RowText.line(header.prefix, .code)
-                found.append(span(text, at: start + APIStyle.memberIndent, range.clamped(to: laid.prefix), in: line))
+                found.append(hit(text, at: start + APIStyle.memberIndent, range.clamped(to: laid.prefix), on: line))
             case .endpoint(let endpoint):
                 let member = header != nil
                 if range.overlaps(laid.method), let chip = APIDrawing.chipRect(endpoint.method, member: member, in: line) {
@@ -90,26 +89,22 @@ enum APIFind {
                     // The prefix drawn on its header, from where the prefix begins.
                     let headerLine = APIRows.rowRect(kit.line(of: header), in: frame)
                     let local = (range.clamped(to: laid.prefix).lowerBound - laid.prefix.lowerBound)..<(range.clamped(to: laid.prefix).upperBound - laid.prefix.lowerBound)
-                    found.append(span(RowText.line(group.prefix, .code), at: headerLine.minX + APIStyle.inset + APIStyle.memberIndent, local, in: headerLine))
+                    found.append(hit(RowText.line(group.prefix, .code), at: headerLine.minX + APIStyle.inset + APIStyle.memberIndent, local, on: headerLine))
                 }
                 if range.overlaps(laid.own) {
                     let x = APIDrawing.chipRect(endpoint.method, member: member, in: line).map { $0.maxX + APIStyle.gap }
                         ?? start + (member ? APIStyle.memberIndent : 0)
                     let clamped = range.clamped(to: laid.own)
                     let from = max(0, clamped.lowerBound - laid.own.lowerBound - laid.ownSkip), to = max(from, clamped.upperBound - laid.own.lowerBound - laid.ownSkip)
-                    found.append(span(RowText.line(endpoint.path, .code), at: x, from..<to, in: line))
+                    found.append(hit(RowText.line(endpoint.path, .code), at: x, from..<to, on: line))
                 }
             }
             return found.map { $0.offsetBy(dx: -bounds.minX, dy: -bounds.minY) }
         }
     }
 
-    /// Where UTF-16 `range` of `text`, drawn from `x` on `row`, is: as tall as a row's hit.
-    private static func span(_ text: RowText.Line, at x: CGFloat, _ range: Range<Int>, in row: CGRect) -> CGRect {
-        let from = CTLineGetOffsetForStringIndex(text.line, range.lowerBound, nil)
-        let to = CTLineGetOffsetForStringIndex(text.line, range.upperBound, nil)
-        let height = KitStyle.findHitHeight
-        let right = min(x + to, row.maxX - KitStyle.trailingInset)
-        return CGRect(x: x + from, y: row.midY - height / 2, width: max(0, right - x - from), height: height)
+    /// Where UTF-16 `range` of `text`, drawn from `x`, is on `row`: cut at the row's end.
+    private static func hit(_ text: RowText.Line, at x: CGFloat, _ range: Range<Int>, on row: CGRect) -> CGRect {
+        RowText.hit(range, of: text, at: x, room: max(0, row.maxX - KitStyle.trailingInset - x), on: row)
     }
 }

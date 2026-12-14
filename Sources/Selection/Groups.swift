@@ -244,6 +244,19 @@ extension CanvasEditor {
         return state.unit(of: id, within: state.focus)
     }
 
+    /// The shapes of the board shown that are drawn as part of another (`ShapeGeometry.isHidden`: a closed group's arrows, one line),
+    /// each with the one drawn for them all: what shows where a plugin would light one of them. O(those shapes); nothing where none is.
+    public var shapesDrawnByOthers: [ShapeID: ShapeID] {
+        guard hasHiddenShapes, let state = selectionState else { return [:] }
+        let hidden = hiddenShapes
+        var drawnBy: [ShapeID: ShapeID] = [:]
+        for id in hidden where drawnBy[id] == nil {
+            guard let unit = state.pluginUnit(of: id), let drawn = unit.first(where: { !hidden.contains($0) }) else { continue }
+            for member in unit where member != drawn { drawnBy[member] = drawn }
+        }
+        return drawnBy
+    }
+
     /// The groups the selection is inside, outermost first (`SelectionGroups`, tldraw's focused
     /// group): a click in them selects their parts. Empty when it's in none.
     public var selectionFocus: [AnyHashable] { selectionState?.focus ?? [] }

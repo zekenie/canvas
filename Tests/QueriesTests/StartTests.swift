@@ -435,7 +435,7 @@ func randomQuery(_ dice: inout Dice, scoped: Bool) -> String { selector(&dice, s
         #if DEBUG
         expectEqual(heavy.count, 6, "the word is asked of each chore once, for six requests")
         #endif
-        let again = try batched(requests + requests.map { QueryMatchRequest(text, scope: $0.scope, edges: .literal) }, on: h)
+        let again = try batched(requests + requests.map { QueryMatchRequest(text, scope: $0.scope?.shape, edges: .literal) }, on: h)
         expectEqual(again.prefix(6).map { found($0)?.ids }, answers.map { found($0)?.ids })
         expectEqual(again.suffix(6).map { found($0)?.ids }, answers.map { found($0)?.ids })
         #if DEBUG

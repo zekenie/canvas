@@ -1,7 +1,6 @@
 import Adornments
 import AppKit
 import Canvas
-import CoreText
 import Find
 import LineRows
 import Titles
@@ -16,102 +15,11 @@ extension PluginID {
     public static let engineeringFind: PluginID = "engineering-find"
 }
 
-/// Which tables of the file name which shapes in a column's type (an enum, whether it is in the file or not), and which words
-/// their types say (what an enum made later is found by at rest), so a commit that reaches a shape reads again the tables that
-/// name it, by its id or its name, wherever they are, at the cost of what the commit touched. Built from the file when Find first
-/// asks, and followed on every commit after; a file put in place is read afresh.
-@MainActor
-final class EnumUsers {
-    private unowned let editor: CanvasEditor
-    private var built = false
-    /// For each shape named in a column's type, the tables that name it.
-    private var users: [ShapeID: Set<ShapeID>] = [:]
-    /// For each table, the shapes its columns name.
-    private var named: [ShapeID: Set<ShapeID>] = [:]
-    /// For each type's words, the tables with a column of that type; and for each table, its columns' types' words.
-    private var wordUsers: [String: Set<ShapeID>] = [:]
-    private var words: [ShapeID: Set<String>] = [:]
-
-    init(editor: CanvasEditor) {
-        self.editor = editor
-    }
-
-    /// The tables that name a shape `changes` reaches: an enum renamed, deleted, restored or created, on any board, by its id or
-    /// by its name, before the commit or after.
-    func tablesNaming(_ changes: ChangeSet) -> Set<ShapeID> {
-        build()
-        var tables = Set<ShapeID>()
-        for id in touched(by: changes) {
-            tables.formUnion(users[id] ?? [])
-            for record in [editor.shape(inFile: id), changes.before(id)].compactMap({ $0 }) where record.kind == DatabaseEnum.kind {
-                if let name = editor.registry.title(of: record) { tables.formUnion(wordUsers[name] ?? []) }
-            }
-        }
-        return tables
-    }
-
-    /// What a commit reached other than by moving it.
-    private func touched(by changes: ChangeSet) -> Set<ShapeID> {
-        changes.added.union(changes.removed).union(changes.elsewhere).union(changes.changed.subtracting(changes.moved))
-    }
-
-    private func build() {
-        guard !built else { return }
-        built = true
-        users = [:]
-        named = [:]
-        wordUsers = [:]
-        words = [:]
-        let file = editor.file
-        for board in file.everyBoard {
-            for record in file[board].shapes { read(record) }
-        }
-    }
-
-    /// Takes `record` into the index, or, not a table, out of it.
-    private func read(_ record: AnyShapeRecord?, id: ShapeID? = nil) {
-        guard let id = record?.id ?? id else { return }
-        for shape in named.removeValue(forKey: id) ?? [] {
-            users[shape]?.remove(id)
-            if users[shape]?.isEmpty == true { users[shape] = nil }
-        }
-        for word in words.removeValue(forKey: id) ?? [] {
-            wordUsers[word]?.remove(id)
-            if wordUsers[word]?.isEmpty == true { wordUsers[word] = nil }
-        }
-        guard let table = record?.typed(as: DatabaseTable.self) else { return }
-        let said = Set(table.props.columns.map(\.type.words).filter { !$0.isEmpty })
-        if !said.isEmpty {
-            words[id] = said
-            for word in said { wordUsers[word, default: []].insert(id) }
-        }
-        let shapes = Set(table.props.columns.compactMap(\.type.shape))
-        guard !shapes.isEmpty else { return }
-        named[id] = shapes
-        for shape in shapes { users[shape, default: []].insert(id) }
-    }
-}
-
-extension EnumUsers: EditorService {
-    func documentDidChange(_ changes: ChangeSet, in editor: CanvasEditor) {
-        guard built else { return }
-        if changes.replacedDocument {
-            built = false
-            return
-        }
-        for id in touched(by: changes) { read(editor.shape(inFile: id), id: id) }
-    }
-
-    func boardDidChange(_ change: BoardChange, in editor: CanvasEditor) {
-        if change.isFileReplaced { built = false }
-    }
-}
-
 @MainActor
 enum RowFind {
     static func register(into registrar: inout PluginRegistrar) {
         registrar.findableTexts("rows", of: DatabaseTable.self, affected: { changes, context in
-            context.service(EnumUsers.self)?.tablesNaming(changes) ?? []
+            context.service(RowTypeUsers.self)?.naming(changes, among: DatabaseTable.kind) { $0.kind == DatabaseEnum.kind } ?? []
         }, texts: { shape, context in
             shape.props.columns.map { column in
                 let pill = TableDefinition.enumName(of: column, in: shape.id, registry: context.registry, inFile: context.editor.shape(inFile:), names: context.editor.service(KitNames.self)) != nil
@@ -121,7 +29,7 @@ enum RowFind {
             guard let (index, row, bounds) = tableRow(shape, field: field, context) else { return ranges.map { _ in [] } }
             guard shape.props.columns.indices.contains(index) else {
                 let text = TableRows.text(of: shape.props.rules[index - shape.props.columns.count], in: row)
-                return ranges.map { [span(text, $0, in: row).offsetBy(dx: -bounds.minX, dy: -bounds.minY)] }
+                return ranges.map { [RowText.hit($0, of: text.line, at: text.x, room: text.width, on: row).offsetBy(dx: -bounds.minX, dy: -bounds.minY)] }
             }
             let column = shape.props.columns[index]
             let laid = ColumnRow(column, in: row, pill: TableDefinition.enumPill(of: column, in: shape.id, registry: context.registry, inFile: context.editor.shape(inFile:), names: context.editor.service(KitNames.self)))
@@ -129,11 +37,11 @@ enum RowFind {
             return ranges.map { range in
                 var rects: [CGRect] = []
                 if range.lowerBound < nameLength {
-                    rects.append(span(laid.name, range.clamped(to: 0..<nameLength), in: row))
+                    rects.append(RowText.hit(range.clamped(to: 0..<nameLength), of: laid.name.line, at: laid.name.x, room: laid.name.width, on: row))
                 }
                 if let type = laid.type, range.upperBound > nameLength + 1 {
                     let start = max(range.lowerBound, nameLength + 1) - nameLength - 1, end = range.upperBound - nameLength - 1
-                    rects.append(span(type, start..<end, in: row))
+                    rects.append(RowText.hit(start..<end, of: type.line, at: type.x, room: type.width, on: row))
                 }
                 return rects.map { $0.offsetBy(dx: -bounds.minX, dy: -bounds.minY) }
             }
@@ -142,7 +50,7 @@ enum RowFind {
         // back (an undo) or made changes both with no commit to the table, so a commit that reaches an enum reads again the
         // tables of the file that name it.
         registrar.findableTexts("row pills", of: DatabaseTable.self, look: .ring, affected: { changes, context in
-            context.service(EnumUsers.self)?.tablesNaming(changes) ?? []
+            context.service(RowTypeUsers.self)?.naming(changes, among: DatabaseTable.kind) { $0.kind == DatabaseEnum.kind } ?? []
         }, texts: { shape, context in
             shape.props.columns.compactMap { column in
                 TableDefinition.enumName(of: column, in: shape.id, registry: context.registry, inFile: context.editor.shape(inFile:), names: context.editor.service(KitNames.self))
@@ -166,7 +74,7 @@ enum RowFind {
             let row = KitStyle.rowRect(KitRows(shape, in: shapes).line(of: index), in: frame), start = row.minX + KitStyle.nameInset
             let text = ColumnRow.Text(line: RowText.line(shape.props.values[index].text, .value), x: start, width: row.maxX - KitStyle.trailingInset - start)
             let length = (shape.props.values[index].text as NSString).length
-            return ranges.map { [span(text, $0.clamped(to: 0..<length), in: row).offsetBy(dx: -bounds.minX, dy: -bounds.minY)] }
+            return ranges.map { [RowText.hit($0.clamped(to: 0..<length), of: text.line, at: text.x, room: text.width, on: row).offsetBy(dx: -bounds.minX, dy: -bounds.minY)] }
         })
     }
 
@@ -178,14 +86,5 @@ enum RowFind {
               let bounds = editor.shapeContext.geometry(of: shape.id)?.bounds, !bounds.isNull else { return nil }
         let shapes = editor.shapeContext
         return (index, TableRows(shape, in: shapes).rect(ofRow: index, in: shapes.frame(of: shape)), bounds)
-    }
-
-    /// Where UTF-16 `range` of a line drawn as `text` is, in a row: as tall as the row's text, cut where the line is.
-    private static func span(_ text: ColumnRow.Text, _ range: Range<Int>, in row: CGRect) -> CGRect {
-        let from = CTLineGetOffsetForStringIndex(text.line.line, range.lowerBound, nil)
-        let to = CTLineGetOffsetForStringIndex(text.line.line, range.upperBound, nil)
-        let left = text.x + min(from, text.width), right = text.x + min(to, text.width)
-        let height = KitStyle.findHitHeight
-        return CGRect(x: left, y: row.midY - height / 2, width: max(0, right - left), height: height)
     }
 }

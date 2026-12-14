@@ -14,8 +14,9 @@ import QueryLanguage
 /// What a query is asked about, besides the file: a thing its words may name that the asker binds.
 /// A query that uses a word bound to something the asker didn't bind is refused (`unsupported`).
 public enum QueryBinding: Hashable, Sendable {
-    /// A shape: `:scope` is that shape, `:scope-start` where the connection it carries starts and
-    /// `:scope-end` where it ends. Each request of a batch has its own (`QueryMatchRequest.scope`).
+    /// A shape, or one of its rows: `:scope` is that shape, `:scope-start` where the connection it
+    /// carries starts and `:scope-end` where it ends. Each request of a batch has its own
+    /// (`QueryMatchRequest.scope`).
     case scope
 }
 
@@ -31,6 +32,10 @@ public enum QueryBinding: Hashable, Sendable {
 /// They test a compound (`:scope`, `chore:not(:scope)`, `link:starts-at(:scope-start)`) and are the
 /// anchor of an edge word (`chore:connected-to(:scope)`, `:end-of(:scope)`). The plan keeps the
 /// word, never the id, so one plan answers every request that carries its text.
+///
+/// Bound to a row (a place of a walk, `LayeredWalk`), `:scope` is still the shape, and an edge word
+/// anchored at it alone reads the edges a walk follows from that row: those at the row, and those at
+/// its shape as a whole, which are said of each of its rows (`Evaluation.follows(_:from:readRows:)`).
 enum ScopeWord: String, Sendable {
     case scope
     case start = "scope-start"

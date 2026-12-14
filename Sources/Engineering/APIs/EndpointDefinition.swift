@@ -127,7 +127,7 @@ extension EndpointDefinition: ShapeDefinition {
     private func drawTyped(_ type: TypeRef, at x: CGFloat, in rect: CGRect, end: CGFloat, types: TypeIndex?, _ cg: CGContext) {
         let arrow = RowText.line(EndpointGrammar.arrow, .faintCode)
         RowText.draw(arrow, at: x, middle: rect.midY, in: cg)
-        let label = APITypes.pill(type, types: types)
+        let label = RowTypes.pill(type, types: types)
         let size = label.contentSize, left = x + arrow.width + APIStyle.pillGap
         guard left + size.width <= end else { return }
         label.draw(at: CGPoint(x: left, y: rect.midY - size.height / 2), in: cg)

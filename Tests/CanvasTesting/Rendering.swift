@@ -2,10 +2,10 @@ import AppKit
 @_spi(Host) import Canvas
 import Geometry
 
-/// Draws an editor offscreen, as the canvas view would, and returns the bitmap. With `clip` (view
-/// points), only that is drawn, as AppKit clips a view to its dirty rect.
+/// Draws an editor offscreen, as the canvas view would, in the light appearance or the `dark` one, and returns the bitmap. With
+/// `clip` (view points), only that is drawn, as AppKit clips a view to its dirty rect.
 @MainActor
-public func renderBitmap(_ editor: CanvasEditor, size: CGSize, scale: CGFloat = 1, clip: CGRect? = nil) -> NSBitmapImageRep {
+public func renderBitmap(_ editor: CanvasEditor, size: CGSize, scale: CGFloat = 1, dark: Bool = false, clip: CGRect? = nil) -> NSBitmapImageRep {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale),
                                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -15,7 +15,7 @@ public func renderBitmap(_ editor: CanvasEditor, size: CGSize, scale: CGFloat = 
     cg.scaleBy(x: scale, y: -scale)
     let bounds = CGRect(origin: .zero, size: size)
     if let clip { cg.clip(to: clip) }
-    NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
+    NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance {
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: true)
         editor.draw(in: cg, bounds: bounds, dirtyRect: clip ?? bounds)

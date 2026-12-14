@@ -192,11 +192,12 @@ func namesPlugin() -> Contributor {
 }
 
 /// An editor of `file` with the keyboard and the selection (a hover), Topology, the fixtures and the
-/// engine, then Neighbors (the reach, with `settings`) and a plugin that gives it `lights`.
+/// engine, then Neighbors (the reach, with `settings`), a plugin that gives it `lights`, and `more`.
 @MainActor func neighborHarness(_ file: CanvasFile, lights: [NeighborLight] = testLights(), queries: Bool = true,
                                   settings: ReachSettings = reachSettings(), more: [any CanvasPlugin] = []) throws -> EditorHarness {
     try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), FixturesPlugin(), LinksPlugin(), PocketsPlugin(), CorralsPlugin(),
-                                NamingPlugin(), graphPlugin()] + (queries ? [QueriesPlugin()] : []) + [NeighborsPlugin(reach: settings), lightsPlugin(lights)], file: file)
+                                NamingPlugin(), graphPlugin()] + (queries ? [QueriesPlugin()] : []) + [NeighborsPlugin(reach: settings), lightsPlugin(lights)]
+                          + more, file: file)
 }
 
 /// The same editor with the detail panel, the lists of what's connected to a shape in it

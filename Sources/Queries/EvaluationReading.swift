@@ -85,7 +85,7 @@ extension Evaluation {
         if let refusal = plan.unbound(by: bound == nil ? nil : .scope) { throw .refused(refusal) }
         try prepared(for: plan)
         try checkNames(of: plan)
-        scope = bound
+        scope = bound.map { PartAddress($0) }
         try checkScope(of: plan)
         let key = SharedPlan(text: plan.text, view: snapshot.topology.view)
         sharing = shared.removeValue(forKey: key) ?? [:]
@@ -131,7 +131,7 @@ extension Evaluation {
         if let refusal = plan.unbound(by: bound == nil ? nil : .scope) { throw .refused(refusal) }
         try prepared(for: plan)
         if !judged.isEmpty, shapes.contains(where: { isJudgedFromAfar($0, judged, beside: shapes) }) { return nil }
-        scope = bound
+        scope = bound.map { PartAddress($0) }
         reading = nil
         sets.removeAll(keepingCapacity: true)
         sets.merge(kept) { first, _ in first }

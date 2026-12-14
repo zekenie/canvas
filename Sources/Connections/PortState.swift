@@ -87,9 +87,14 @@ final class PortState {
         let ports = ports(of: shape), isOwn = shape.id == connection.shape
         // Back on its own shape a connection from a row joins two rows or nothing: let go on the line the row came from, it's no arrow.
         func isPlain() -> Bool { !(isOwn && connection.part != nil) && editor.document[connection.shape].map { joinsPlainly($0, shape) } == true }
-        if let channel = connection.channels.first(where: { ports?.roles[$0]?.allows(.target) == true }) {
-            guard ports?.entry(on: channel)?.onParts == true else { return ConnectionEnding(isAtPart: false, channel: channel) }
-            if let point, shapes.row(of: shape, at: point) == nil, isPlain() { return ConnectionEnding(isAtPart: false, channel: nil) }
+        if let channel = connection.channels.first(where: { ports?.roles[$0]?.allows(.target) == true }), let entry = ports?.entry(on: channel) {
+            guard entry.onParts else { return ConnectionEnding(isAtPart: false, channel: channel) }
+            // On no row of it (the line it has of its own, or it shows none), or back from its dots as a whole: it as a whole, on the
+            // channel where it takes it so, else plain.
+            if let point, shapes.row(of: shape, at: point) == nil || isOwn && connection.part == nil {
+                if entry.isWhole, !(isOwn && connection.part != nil) { return ConnectionEnding(isAtPart: false, channel: channel) }
+                if isPlain() { return ConnectionEnding(isAtPart: false, channel: nil) }
+            }
             return ConnectionEnding(isAtPart: true, channel: channel)
         }
         guard isPlain() else { return nil }
@@ -163,8 +168,8 @@ final class PortState {
 
     /// A shape's dots, in the order of `PortSide.allCases`, with their centers in world units: just
     /// outside the middle of each side of its bounds, `PortStyle.offset` view points out; then, for `part` (a row shown,
-    /// with dots on its rows), one just outside each end of it, left then right. A shape with dots on its rows has its own plain
-    /// ones (`joinsAnything`) left and right where a line to it as a whole meets it (`ShapeGeometry.entries`: an API's server's
+    /// with dots on its rows), one just outside each end of it, left then right. A shape with dots on its rows has its own
+    /// ones left and right where a line to it as a whole meets it (`ShapeGeometry.entries`: an API's server's
     /// ends), and none there while a row's show, whose place they'd take. Every dot of a shape that is all its one row is its row's.
     func dots(of id: ShapeID, part: PartID? = nil) -> [PlacedDot] {
         guard let record = editor.document[id], let ports = ports(of: record), let bounds = bounds(of: id),
@@ -172,9 +177,9 @@ final class PortState {
         let out = PortStyle.offset / editor.camera.zoom, hasRows = !ports.partDots.isEmpty
         let own = hasRows ? wholeRow(of: record) : nil
         var placed: [PlacedDot] = PortSide.allCases.compactMap { side in
-            guard let channels = ports.dots[side] else { return nil }
+            guard ports.dots[side] != nil else { return nil }
             var edge = middle(of: side, of: bounds)
-            if hasRows, channels.isEmpty, side == .left || side == .right {
+            if hasRows, side == .left || side == .right {
                 guard part == nil else { return nil }
                 if let entry = geometry.entries.first(where: { $0.normal.x == (side == .left ? -1 : 1) }) { edge = entry.point }
             }
@@ -207,7 +212,7 @@ final class PortState {
 
     /// The row of `id` whose dots a view point is in reach of (`partPorts`): the shown row whose band across holds it, the
     /// band as wide as the shape and a dot's reach on each side; nil for a shape with no dots on its rows, or none there. A shape
-    /// that is all its one row is that row wherever the point is. Found by halving the rows shown (`PartFrames.shownFrames` are in reading order, top to bottom), so a long table costs a few looks.
+    /// that is all its one row is that row wherever the point is.
     func part(of id: ShapeID, atViewPoint point: CGPoint) -> PartID? {
         guard let record = editor.document[id], ports(of: record)?.partDots.isEmpty == false,
               let geometry = editor.shapeContext.geometry(of: id) else { return nil }
@@ -215,15 +220,8 @@ final class PortState {
         let reach = (PortStyle.offset + PortStyle.hitRadius) / camera.zoom
         guard world.x >= geometry.bounds.minX - reach, world.x <= geometry.bounds.maxX + reach else { return nil }
         if let row = wholeRow(of: record) { return geometry.bounds.insetBy(dx: -reach, dy: -reach).contains(world) ? row : nil }
-        let frames = geometry.parts.shownFrames
-        var low = 0, high = frames.count
-        while low < high {
-            let middle = (low + high) / 2
-            if frames[middle].rect.maxY <= world.y { low = middle + 1 } else { high = middle }
-        }
         // A part that is no end (a path prefix's header) has no dots.
-        guard low < frames.count, frames[low].rect.minY <= world.y, frames[low].isConnectable else { return nil }
-        return frames[low].id
+        return geometry.parts.shownFrame(atY: world.y).flatMap { $0.isConnectable ? $0.id : nil }
     }
 
     private func bounds(of id: ShapeID) -> CGRect? {

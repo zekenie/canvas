@@ -42,6 +42,8 @@ public final class ConnectPickerHost {
         let field: ConnectPickerTextView
         /// Told once a pick is done, whether it made a connection.
         let didPick: (@MainActor (Bool) -> Void)?
+        /// Where the port's drag that opened it let go, and the connection as it was drawn then.
+        let letGo: ConnectLetGo?
     }
 
     init(editor: CanvasEditor) {
@@ -86,18 +88,29 @@ public final class ConnectPickerHost {
     /// shape stays edited), else what the core gives it back to. `didPick` is told once a pick of its rows is done, with whether it made
     /// a connection (a pick the connector refuses makes none); Escape and every other way it closes tell it nothing.
     public func open(on source: ConnectEnd, returningKeyboardTo: NSResponder? = nil, didPick: (@MainActor (Bool) -> Void)? = nil) {
+        open(on: source, returningKeyboardTo: returningKeyboardTo, letGo: nil, didPick: didPick)
+    }
+
+    /// Opens it where a port's drag from `source` let go on nothing (`CanvasEditor.connectionLetGo`): hung under that point, what could
+    /// be made listed first, the connection still drawn to there while it shows, and what's made put down there.
+    func open(on source: ConnectEnd, letGo: ConnectLetGo) {
+        open(on: source, returningKeyboardTo: nil, letGo: letGo, didPick: nil)
+    }
+
+    private func open(on source: ConnectEnd, returningKeyboardTo: NSResponder?, letGo: ConnectLetGo?, didPick: (@MainActor (Bool) -> Void)?) {
         // A shape that is all its one row (an endpoint taken out of its API) is opened on as that row.
         let source = editor.asJoined(source), shape = source.shape
         if let shown {
-            if shown.picker.sourceEnd == source { return }
+            if shown.picker.sourceEnd == source, letGo == nil { return }
             close()
         }
-        guard let picker = ConnectPicker(editor: editor, source: source) else {
+        guard let picker = ConnectPicker(editor: editor, source: source, makesFirst: letGo != nil) else {
             editor.refuseChanges(to: [shape])
             return
         }
-        editor.revealIfOffscreen([shape])
-        guard let anchor = anchor(of: source) else { return }
+        // A drag may have gone far from where it started: the list is where it let go.
+        if letGo == nil { editor.revealIfOffscreen([shape]) }
+        guard let anchor = anchor(of: source, letGo: letGo) else { return }
         let field = ConnectPickerTextView(picker: picker)
         // Each acts only while its own field is the picker's: a field being taken down is not heard as the one that replaced it.
         field.onEscape = { [weak self, weak field] in self?.close(ifFieldIs: field) }
@@ -109,13 +122,14 @@ public final class ConnectPickerHost {
         field.closeByList = { [weak self, weak field] in self?.close(ifFieldIs: field) }
         // "Connect from order_items", "Connect from customer_id in orders".
         let name = (source.part != nil ? editor.accessibleName(of: source.address) : nil) ?? editor.accessibleDescription(of: shape)?.name ?? ""
-        let view = ConnectPickerView(field: field)
+        let view = ConnectPickerView(field: field), width = picker.list.metrics.width
         let card = CanvasCard(id: ConnectPickerCard(), about: shape, anchor: anchor, view: view, firstResponder: field,
                               returnsKeyboardTo: returningKeyboardTo, showsZoomedOut: true,
                               accessibilityLabel: ConnectionsStyle.cardLabel(name),
-                              size: { room in CGSize(width: min(ConnectionsStyle.pickerFieldWidth, room.width), height: ConnectionsStyle.pickerFieldHeight) },
+                              size: { room in CGSize(width: min(width, room.width), height: ConnectionsStyle.pickerFieldHeight) },
+                              ghosts: { letGo.map { [$0.drawn] } ?? [] },
                               didClose: { [weak self, weak field] reason in self?.didClose(field, reason) })
-        shown = Shown(picker: picker, field: field, didPick: didPick)
+        shown = Shown(picker: picker, field: field, didPick: didPick, letGo: letGo)
         guard editor.showCard(card) else {
             shown = nil
             return
@@ -150,13 +164,32 @@ public final class ConnectPickerHost {
     /// A pick of a row, as Return on it is: it closes first, so the connection is made from the canvas as from a key, then what the pick means is done
     /// (`ConnectPlan`), in one step, and said.
     public func pick(row: Int) {
-        guard let shown, let target = shown.picker.pickEnd(row: row) else { return }
+        guard let shown else { return }
+        if let making = shown.picker.making(row: row) { return make(making, shown) }
+        guard let target = shown.picker.pickEnd(row: row) else { return }
         let source = shown.picker.sourceEnd, didPick = shown.didPick
         isPicking = true
         close()
         let made = commit(from: source, to: target)
         isPicking = false
         didPick?(made)
+    }
+
+    /// A pick of something to make (`ConnectMaking`): closed first, as a pick of a shape is, then made and joined in one step, said,
+    /// and brought into view with what it was joined from. Then the keyboard goes where it says.
+    private func make(_ making: ConnectMaking, _ shown: Shown) {
+        let source = shown.picker.sourceEnd, row = anchor(of: source)
+        isPicking = true
+        close()
+        let made = editor.make(making, from: source, letGo: shown.letGo?.point)
+        isPicking = false
+        if made != nil { editor.announce(making.step) }
+        shown.didPick?(made != nil)
+        // Made by keys, the keyboard going on from it: a pointer left on what it was made from lights nothing until it moves.
+        if made != nil, shown.letGo == nil { editor.hovered = nil }
+        guard let made, editor.document[made.shape] != nil else { return }
+        editor.revealIfOffscreen([made.shape], keepingFirstOf: [editor.shapeContext.bounds(of: [source.shape]), row].compactMap { $0 })
+        making.goesOn?(made, editor)
     }
 
     /// What a pick of `target` on `source` is: its plan (the kind's, else a plain connection) made, a person's pick being allowed to
@@ -180,8 +213,12 @@ public final class ConnectPickerHost {
     // MARK: Where it hangs
 
     /// The shape's bounds out to the outline drawn round it (none zoomed out, where outlines stand off nothing), so it sits clear of
-    /// the selection's line; a row's own rect, for a picker opened on a row.
-    private func anchor(of source: ConnectEnd) -> CGRect? {
+    /// the selection's line; a row's own rect, for a picker opened on a row; where a drag let go, for one that opened it.
+    private func anchor(of source: ConnectEnd, letGo: ConnectLetGo? = nil) -> CGRect? {
+        if let letGo {
+            let zoom = editor.cameraTarget.zoom, reach = zoom > 0 ? ConnectionsStyle.letGoHead / zoom : 0
+            return CGRect(x: letGo.point.x - reach, y: letGo.point.y - reach, width: 2 * reach, height: 2 * reach)
+        }
         if let part = source.part, let row = editor.shapeContext.geometry(of: source.shape)?.parts.frame(part) { return row.rect }
         guard let bounds = editor.shapeContext.bounds(of: [source.shape]) else { return nil }
         let zoom = editor.cameraTarget.zoom
@@ -192,11 +229,12 @@ public final class ConnectPickerHost {
 
 extension ConnectPickerHost: EditorService {
     /// A commit changed what it lists or moved the shape: the list is made again for what's typed, the highlight staying on its shape,
-    /// and it follows the shape.
+    /// and it follows the shape. One that took out the row it was opened on leaves nothing to connect from: it closes.
     public func documentDidSettle(_ changes: ChangeSet, in editor: CanvasEditor) {
         guard let shown, editor.card?.id == AnyHashable(ConnectPickerCard()) else { return }
+        guard shown.picker.hasSource else { return close() }
         shown.picker.relistAfterCommit(shown.field.string)
-        if let anchor = anchor(of: shown.picker.sourceEnd) { editor.moveCard(to: anchor) }
+        if let anchor = anchor(of: shown.picker.sourceEnd, letGo: shown.letGo) { editor.moveCard(to: anchor) }
     }
 }
 

@@ -9,7 +9,8 @@ import Titles
 
 // What agents read of the kit (K18): `:route("…")`, the APIs with an endpoint of that method and whole path (a parameter is any
 // parameter, no method any method), each row with the endpoints it matched; tests inside its kinds' list attributes and the values
-// that read as one of their members (a column's type its words, an enum's value its text); and `--ask`'s `<tables>` and `<apis>`.
+// that read as one of their members (a column's type its words, an enum's value its text, a method its name); and `--ask`'s
+// `<tables>`, `<apis>` and `<classes>`.
 // No connector here: a key's `→` on a table's line, an endpoint's relations and the rows at a connection's ends are CompositionTests'
 // (`queryKitBoardTests`).
 
@@ -30,6 +31,11 @@ extension EditorHarness {
     @discardableResult
     fileprivate func api(_ name: String, _ lines: [String], server: APIServer = APIServer(), at y: CGFloat = 400) -> ShapeID {
         add(API(frame: CGRect(x: 500, y: y, width: 400, height: 100), server: server, endpoints: lines.compactMap { EndpointGrammar.read($0) }), titled: name)
+    }
+
+    @discardableResult
+    fileprivate func code(_ name: String, _ lines: [String], at y: CGFloat = 700) -> ShapeID {
+        add(CodeClass(frame: CGRect(x: 900, y: y, width: 300, height: 100), methods: lines.compactMap { MethodGrammar.read($0) }), titled: name)
     }
 
     /// What a query matches, by id, and its rows.
@@ -244,6 +250,20 @@ extension EditorHarness {
             "old API (deprecated)",
             "- GET /v0/orders",
         ])
+    },
+    test("<classes>: a class a line, its methods a line each as written, no word kept unread and none with no name yet; a class found by a method's name and by what one gives back") {
+        let h = try agentHarness()
+        expectEqual(try h.fact("classes"), "")
+        let service = h.code("RefundsService", ["create(order, amount: Int) throws → Promise<Refund>", "valid?"])
+        let gateway = h.code("PaymentsGateway", ["refund(charge)"], at: 900)
+        h.editor.transact("Add Method") { $0.update(gateway, as: CodeClass.self) { $0.props.methods.append(ClassMethod(name: "")) } }
+        expectEqual(try h.fact("classes").split(separator: "\n").map(String.init), [
+            "RefundsService", "- create(order, amount: Int) → Promise<Refund>", "- valid?", "PaymentsGateway", "- refund(charge)",
+        ])
+        expect(try h.fact("classes", "what takes a charge?").hasPrefix("PaymentsGateway"), "the one the question names a word of, first")
+        expectEqual(try h.ask(#"class[methods.name="create"]"#).rows.map(\.id), [service])
+        expectEqual(try h.ask(#"class[methods.returns*="Refund"]"#).rows.map(\.id), [service])
+        expectEqual(try h.ask(#"class[methods="refund"]"#).rows.map(\.id), [gateway], "a method reads as its name")
     },
     test("full paths in one pass are each row's own: under a header, under none, a header itself, and a row found by its id") {
         let rows = ["GET /top", "/orders", "GET /{id}", "POST /{id}/refunds", "/", "GET /", "/customers/", "GET /{n}/orders"].compactMap { EndpointGrammar.read($0) }

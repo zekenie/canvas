@@ -301,12 +301,12 @@ extension MentionResolution {
 
 extension MentionAppearance {
     /// How a row shows where it's mentioned: by its full name, an endpoint's method and full path ("POST /orders/{id}/refunds"),
-    /// and a row that doesn't stand alone with its shape's name before it ("orders.customer_id", as draw names one and the picker
-    /// finds one); its lead (a method's chip) before the name, else its lead's symbol, else its shape's; its kind word
+    /// and a row read with its shape with the shape's name before it ("orders.customer_id", "RefundsService.create", as draw names
+    /// one and the picker finds one); its lead (a method's chip) before the name, else its lead's symbol, else its shape's; its kind word
     /// ("Endpoint") its kind's name; in its shape's tint.
     public static func row(_ part: PartName, of shape: MentionAppearance) -> MentionAppearance {
         let symbol: String = if case .symbol(let name) = part.lead { name } else { shape.systemImage }
-        return MentionAppearance(label: part.standsAlone ? part.name : shape.label + "." + part.name, systemImage: symbol,
+        return MentionAppearance(label: part.name(in: shape.label), systemImage: symbol,
                                  kindName: part.kindWord, detail: part.kindWord, tint: shape.tint, lead: part.lead)
     }
 }

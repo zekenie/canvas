@@ -46,10 +46,11 @@ public final class ClosingLog {
 /// logging its closings in `closings`; `showsZoomedOut` as a card's.
 @MainActor
 public func probeCard(_ id: String, about shape: ShapeID? = nil, anchor: CGRect, placement: CanvasCard.Placement = .under, stepName: String? = nil,
-                      adoptsPress: Bool = false, showsZoomedOut: Bool = false, probe: CardProbe, closings: ClosingLog) -> CanvasCard {
+                      adoptsPress: Bool = false, showsZoomedOut: Bool = false, ghosts: [AnyShapeRecord] = [], probe: CardProbe, closings: ClosingLog) -> CanvasCard {
     CanvasCard(id: id, about: shape, anchor: anchor, placement: placement, view: probe, firstResponder: probe, stepName: stepName,
                adoptsPress: adoptsPress, showsZoomedOut: showsZoomedOut,
                size: { [unowned probe] in probe.size(in: $0) },
+               ghosts: { ghosts },
                didClose: { [unowned closings] in
                    closings.closings.append($0)
                    closings.heard($0)

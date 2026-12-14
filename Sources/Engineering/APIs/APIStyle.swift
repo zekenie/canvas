@@ -55,26 +55,13 @@ enum APIStyle {
     static let deletePrefixesStep = "Delete Path Prefixes"
     static let pastePrefixesStep = "Paste Path Prefixes"
     static let movePrefixStep = "Move Path Prefix"
-    /// An endpoint's connection lines written (its card): one made, one's relation changed alone, one re-aimed, one taken out.
-    static let connectStep = "Connect"
-    static let changeRelationStep = "Change Relation"
-    static let changeConnectionStep = "Change Connection"
-    static let deleteArrowStep = "Delete Arrow"
-    /// What the card's connection lines are called.
-    static let connectionsLine = "relations"
     /// The server line written.
     static let changeServerStep = "Change Server"
-    /// A type note made from a line's or a card's list ("New type Problem"), with the words that name it: Types' step's name.
-    static let newTypeStep = "New Type"
-    /// What the list's action row says: "New type Problem".
-    static func newTypeOffer(_ name: String) -> String { "New type \(name)" }
     /// What a path segment's offers say after them: a table's name, another path's rest.
     static let tableDetail = "table"
     static let pathDetail = "path"
     /// How strong the band behind the row with the caret is, so a header's chevron and count show through it.
     static let bandAlpha: CGFloat = 0.7
-    /// How strong a type's color is behind its name in a line, as a light pill's is.
-    static let pillFill: CGFloat = 0.14
     /// A row's kind words, in Mentions' catalog, the picker, VoiceOver.
     static let endpointWord = "Endpoint"
     static let prefixWord = "Path Prefix"
@@ -82,10 +69,8 @@ enum APIStyle {
     /// The server line: its placeholder, faint and slanted, while it says nothing (E1 panel 2), and what VoiceOver calls it.
     static let serverPlaceholder = "server"
     static let serverName = "Server"
-    /// An endpoint's card is wider than the usual: a summary is a sentence, a response a status and a type's pill.
-    static let cardWidth: CGFloat = 360
     /// The lines of an endpoint's card.
-    static let nameLine = "name", summaryLine = "summary", authLine = "auth", bodyLine = "body", responsesLine = "responses"
+    static let nameLine = "name", authLine = "auth", bodyLine = "body", responsesLine = "responses"
     static let deprecatedLine = "deprecated"
     static let methodLine = "method"
     /// The card's deprecated toggled on, and off.

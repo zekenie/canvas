@@ -171,9 +171,22 @@ final class Evaluation {
     /// The same for the plan and view of the request being answered in a batch, taken out of `shared`
     /// for its time; nil where nothing is shared.
     var sharing: [PlanNodeID: Set<ShapeID>]?
-    /// The shape the request being answered is bound to (`QueryMatchRequest.scope`): what `:scope`,
-    /// `:scope-start` and `:scope-end` name. Nil for an answer of `run`, which binds nothing.
-    var scope: ShapeID?
+    /// The shape the request being answered is bound to, or one of its rows (`QueryMatchRequest.scope`,
+    /// the place a reach steps from): what `:scope`, `:scope-start` and `:scope-end` name. Nil for an
+    /// answer of `run`, which binds nothing.
+    var scope: PartAddress?
+    /// Whether the edges at the rows read with the scope's shape are followed from it, as `LayeredWalk`
+    /// has it: for a place a reach steps from, the walk says; for any other scope they are.
+    private var readRows = true
+    /// Where the edges at `:scope` come in, while an answer goes by it (a reach's step, a request that
+    /// `findsParts`): each place an edge word anchored there leads to. Nil for any other answer, which
+    /// notes nothing.
+    private var arrivals: LayeredWalk.Steps?
+    /// Whether each row an edge was found at stands alone, by its shape.
+    private var alone: [PartAddress: Bool] = [:]
+    /// The edges at each row of the shapes a walk stepped from a row of, read once for all of a shape's rows
+    /// (`edges(around:_:types:)`).
+    var edgesByRow: [RowEdges: [PartID?: [Edge]]] = [:]
     /// Each file relation's shapes by those they're related to (`reversed`), by word.
     private var reversedRelations: [String: [ShapeID: [ShapeID]]] = [:]
     /// Names read, named or derived: nil for none.
@@ -470,6 +483,7 @@ final class Evaluation {
             }
             if !answering {
                 sets.removeAll(keepingCapacity: true)
+                arrivals = query.request.findsParts ? [:] : nil
                 emptyNameTests.removeAll()
                 read.removeAll()
                 answering = true
@@ -498,8 +512,9 @@ final class Evaluation {
                     }
                 }
                 let ids = Array(try inFileOrder(kept).prefix(max(query.request.limit, 1)))
+                let parts = arrivals.map { rows(among: $0, of: Set(ids)) } ?? []
                 admittedAnswers.append(.success(QueryMatches(canonical: query.plan.canonical, ids: ids, count: kept.count, heldBack: heldBack,
-                                                             revision: snapshot.revision)))
+                                                             parts: parts, revision: snapshot.revision)))
                 answering = false
             } catch {
                 guard case .refused(let refusal) = error else { throw error }
@@ -581,56 +596,60 @@ final class Evaluation {
         return reachAnswers
     }
 
-    /// A reach part way: its walk, the connections found so far, and the place in the layer being
-    /// stepped from of the shape to step from next. Kept when the reach stops for the main actor,
+    /// A reach part way: its walk, the connections found so far, and where in the layer being
+    /// stepped from the place to step from next is. Kept when the reach stops for the main actor,
     /// so it goes on from the step that stopped.
     private final class ReachProgress {
         var walk: LayeredWalk
         var runs: [Run] = []
         var position = 0
 
-        init(start: ShapeID) {
-            walk = LayeredWalk(starts: [start], tracksShares: true)
+        init(starts: [PartAddress]) {
+            walk = LayeredWalk(starts: starts)
         }
     }
 
-    /// A connection a reach found from a shape it stepped from: the carrier, the shape and the end it
-    /// runs to, and the stand-in that end was as drawn, if it was one.
+    /// A connection a reach found from a place it stepped from: the carrier, where in the walk that
+    /// place is and the layer it was stepped from in, the place the connection runs to, and the
+    /// stand-in that end was as drawn, if it was one.
     private struct Run {
         let carrier: ShapeID
-        let from: ShapeID
-        let to: ShapeID
+        let from: Int
+        let layer: Int
+        let to: PartAddress
         let standIn: ShapeID?
     }
 
-    /// The layered walk of one request (`LayeredWalk`), from its start: each shape first met in the
+    /// The layered walk of one request (`LayeredWalk`), from its start, or its several: each place first met in the
     /// last layer is stepped from, the step's query evaluated bound to it (`scope`), and every shape
-    /// it matches is new (its hop this layer's), met again in this layer (one more way in) or met
-    /// before, in an earlier layer, this one or as the start, and left alone: so a cycle ends where it
-    /// began and the start is never in the answer. The connections the `between` query finds from a
-    /// shape stepped from are kept with the end they run to and sorted after the walk: from a layer
-    /// to the next is travelled (lit at its far end's hop and share), any other between two shapes of
-    /// the reach is spared. A travelled connection whose far end, as its carrier emitted it, was a
-    /// stand-in for the shape it leads to (an arrow bound to a pill; the resolved view forwards it,
-    /// and an edge remembers where) adds that stand-in to the answer, at the hop and share of what
-    /// it stands for: the pill the reach goes into lights, one that only stands for a shape reached
-    /// elsewhere does not.
+    /// it matches is come to where the edges at the scope come in (`arrivals`), at a row of it or as
+    /// a whole, and as a whole where none does (a step that follows no edge). A place met is new (its
+    /// hop this layer's), met again in this layer (one more way in) or met before, in an earlier
+    /// layer, this one or as the start, and left alone: so a cycle ends where it began and the start's
+    /// shape is never in the answer. The connections the `between` query finds from a place stepped
+    /// from are kept with the end they run to and sorted after the walk: from a layer to the next is
+    /// travelled (lit at its far end's hop and share), any other between two places of the reach is
+    /// spared. A travelled connection whose far end, as its carrier emitted it, was a stand-in for the
+    /// shape it leads to (an arrow bound to a pill; the resolved view forwards it, and an edge
+    /// remembers where) adds that stand-in to the answer, at the hop and share of what it stands for:
+    /// the pill the reach goes into lights, one that only stands for a shape reached elsewhere does
+    /// not.
     ///
     /// A step that is one transitive relation of `:scope` (`:is-a(:scope)`) is evaluated once, from
     /// the start: its matches are all at hop 1, and expanding them finds nothing new.
     private func reach(_ query: BatchedReach) throws(EvaluationStop) -> QueryReach {
-        let start = query.request.start
-        guard entry(start) != nil else { throw .refused(unknownID(start, span: nil)) }
+        let starts = query.request.starts
+        for start in starts where entry(start.shape) == nil { throw .refused(unknownID(start.shape, span: nil)) }
         let progress: ReachProgress
         if let begun = reaching {
             progress = begun
         } else {
-            scope = start
+            scope = starts.first
             emptyNameTests.removeAll()
             sets.removeAll(keepingCapacity: true)
             try checkNames(in: query.step)
             if let between = query.between { try checkNames(in: between) }
-            progress = ReachProgress(start: start)
+            progress = ReachProgress(starts: starts)
             reaching = progress
         }
         let once = isTransitiveRelation(query.step)
@@ -638,32 +657,39 @@ final class Evaluation {
         // arrows are its own, so their far ends are hop 1 as a one-hop ask of both views finds them, and goes on in the resolved view.
         let base = snapshot, literal = snapshot.reading(.literal)
         let startsAtStandIn = base.topology.view == .resolved && base.topologies[.literal] != nil
-            && entry(start).map { base.topology.standInKinds.contains($0.record.kind) } == true
+            && starts.contains { entry($0.shape).map { base.topology.standInKinds.contains($0.record.kind) } == true }
         repeat {
-            let frontier = progress.walk.frontier
+            let frontier = progress.walk.frontier, layer = progress.walk.layer
             while progress.position < frontier.count {
-                let from = frontier[progress.position]
+                let at = frontier[progress.position], place = progress.walk.met[at].place
                 try checkCancelled()
-                scope = from
-                var found: [ShapeID] = [], seen: Set<ShapeID> = [], runs: [Run] = []
-                let views = startsAtStandIn && progress.walk.layer == 1 ? [literal, base] : [base]
+                scope = place
+                readRows = progress.walk.followsReadRows(of: place)
+                var found: LayeredWalk.Steps = [:], runs: [Run] = []
+                let views = startsAtStandIn && layer == 1 ? [literal, base] : [base]
                 for view in views {
                     snapshot = view
                     sets.removeAll(keepingCapacity: true)
-                    for id in try matches(query.step.root, among: .all) where seen.insert(id).inserted { found.append(id) }
+                    arrivals = [:]
+                    let matched = try matches(query.step.root, among: .all)
+                    found.merge(places(of: matched)) { $0 || $1 }
                     guard let between = query.between else { continue }
                     // What each node matched is its plan's: the between query's nodes are numbered as the step's are.
                     sets.removeAll(keepingCapacity: true)
                     for carrier in try matches(between.root, among: .all) {
                         try tick()
                         for edge in snapshot.topology.edges(carriedBy: carrier) where edge.isConnection {
-                            guard edge.source != edge.target else { continue }
-                            if edge.source == from {
-                                runs.append(Run(carrier: carrier, from: from, to: edge.target,
-                                                standIn: edge.literalTarget == edge.target ? nil : edge.literalTarget))
-                            } else if edge.target == from {
-                                runs.append(Run(carrier: carrier, from: from, to: edge.source,
-                                                standIn: edge.literalSource == edge.source ? nil : edge.literalSource))
+                            func run(from part: PartID?, to: PartAddress, drawnTo literal: ShapeID) {
+                                // Between two rows of the shape, it runs the way the step goes.
+                                guard follows(part, from: place, readRows: readRows), to != place, edge.source != edge.target || found[to] != nil
+                                else { return }
+                                runs.append(Run(carrier: carrier, from: at, layer: layer, to: to, standIn: literal == to.shape ? nil : literal))
+                            }
+                            if edge.source == place.shape {
+                                run(from: edge.sourcePart, to: self.place(edge.target, at: edge.targetPart), drawnTo: edge.literalTarget)
+                            }
+                            if edge.target == place.shape {
+                                run(from: edge.targetPart, to: self.place(edge.source, at: edge.sourcePart), drawnTo: edge.literalSource)
                             }
                         }
                     }
@@ -673,25 +699,43 @@ final class Evaluation {
                 stats.reachSteps += views.count
                 #endif
                 progress.runs += runs
-                progress.walk.meet(found, from: from)
+                progress.walk.meet(found, from: at)
                 progress.position += 1
             }
             progress.position = 0
         } while !once && progress.walk.advance()
         scope = nil
+        readRows = true
+        arrivals = nil
         reaching = nil
-        return sorted(progress.walk, progress.runs, start: start, strength: query.request.strength)
+        return sorted(progress.walk, progress.runs, from: Set(starts.map(\.shape)), strength: query.request.strength)
     }
 
-    /// What the walk met and the connections it found, as a reach: travelled, spared, and the stand-ins
-    /// gone into added, nearest hop first.
-    private func sorted(_ walk: LayeredWalk, _ runs: [Run], start: ShapeID, strength: (@Sendable (Int, Double) -> Double)?) -> QueryReach {
-        var lit: [ShapeID: (hop: Int, share: Double)] = [:], carriers: [ShapeID] = []
-        var standIns: [ShapeID: (hop: Int, share: Double, ways: Int)] = [:], standInOrder: [ShapeID] = []
+    /// Where a step comes to the shapes it matched: at the places the edges at the scope lead to (`arrivals`), and as a whole
+    /// where none leads to the shape.
+    private func places(of matched: Set<ShapeID>) -> LayeredWalk.Steps {
+        var places: LayeredWalk.Steps = [:], led: Set<ShapeID> = []
+        for (place, alongReadRow) in arrivals ?? [:] where matched.contains(place.shape) {
+            places[place] = alongReadRow
+            led.insert(place.shape)
+        }
+        for shape in matched where !led.contains(shape) { places[PartAddress(shape)] = false }
+        return places
+    }
+
+    /// The rows among the places some steps lead to, of these shapes.
+    private func rows(among places: LayeredWalk.Steps, of shapes: Set<ShapeID>) -> [PartAddress] {
+        places.keys.filter { $0.part != nil && shapes.contains($0.shape) }
+    }
+
+    /// What the walk met and the connections it found, as a reach: the shapes by the nearest of their
+    /// places, the rows come in at, the connections travelled and spared, and the stand-ins gone into
+    /// added, nearest hop first.
+    private func sorted(_ walk: LayeredWalk, _ runs: [Run], from starts: Set<ShapeID>, strength: (@Sendable (Int, Double) -> Double)?) -> QueryReach {
+        var lit: [ShapeID: QueryReach.End] = [:], carriers: [ShapeID] = []
         var spared: [QueryReach.Spared] = [], sparing: [ShapeID: Int] = [:]
-        func end(_ shape: ShapeID) -> QueryReach.End? { walk.hop[shape].map { QueryReach.End(hop: $0, share: walk.share[shape] ?? 1) } }
         /// Whether a is stronger by the request's measure, else nearer, or as near and greater in share.
-        func stronger(_ a: (hop: Int, share: Double), than b: (hop: Int, share: Double)) -> Bool {
+        func stronger(_ a: QueryReach.End, than b: QueryReach.End) -> Bool {
             if let strength {
                 let x = strength(a.hop, a.share), y = strength(b.hop, b.share)
                 if x != y, !x.isNaN, !y.isNaN { return x > y }
@@ -699,66 +743,81 @@ final class Evaluation {
             return a.hop != b.hop ? a.hop < b.hop : a.share > b.share
         }
         /// The weaker of the two ends of a run.
-        func weaker(_ a: QueryReach.End, _ b: QueryReach.End) -> QueryReach.End { stronger((a.hop, a.share), than: (b.hop, b.share)) ? b : a }
+        func weaker(_ a: QueryReach.End, _ b: QueryReach.End) -> QueryReach.End { stronger(a, than: b) ? b : a }
+
+        // The shapes, each at the hop of the nearest of its places, with what reaches it there at any of them.
+        var found: [(id: ShapeID, at: QueryReach.End, ways: Int)] = [], position: [ShapeID: Int] = [:]
+        var parts: [(id: PartAddress, at: QueryReach.End)] = []
+        for met in walk.met where met.hop > 0 {
+            let at = QueryReach.End(hop: met.hop, share: met.share), shape = met.place.shape
+            if met.place.part != nil { parts.append((met.place, at)) }
+            if starts.contains(shape) { continue }
+            if let known = position[shape] {
+                if found[known].at.hop == at.hop, at.hop > 1 { found[known].at.share += at.share }
+            } else {
+                position[shape] = found.count
+                found.append((shape, at, 0))
+            }
+        }
+        var counted: Set<Way> = []
+        for step in walk.steps {
+            let from = walk.met[step.from].place.shape, to = walk.met[step.to]
+            if let known = position[to.place.shape], found[known].at.hop == to.hop, counted.insert(Way(from: from, to: to.place.shape)).inserted {
+                found[known].ways += 1
+            }
+        }
+        func ways(into shape: ShapeID) -> Int { position[shape].map { found[$0].ways } ?? 1 }
+
+        var standIns: [ShapeID: Int] = [:], standInParts: Set<PartAddress> = []
         for run in runs {
-            guard let near = end(run.from), let far = end(run.to) else { continue }
-            if far.hop == near.hop + 1 {
-                let here = (far.hop, far.share)
+            guard let met = walk[run.to] else { continue }
+            let near = QueryReach.End(hop: walk.met[run.from].hop, share: walk.met[run.from].share), far = QueryReach.End(hop: met.hop, share: met.share)
+            if met.hop == run.layer {
                 if let known = lit[run.carrier] {
-                    if stronger(here, than: known) { lit[run.carrier] = here }
+                    if stronger(far, than: known) { lit[run.carrier] = far }
                 } else {
-                    lit[run.carrier] = here
+                    lit[run.carrier] = far
                     carriers.append(run.carrier)
                 }
-                if let standIn = run.standIn, standIn != start, walk.hop[standIn] == nil, entry(standIn) != nil {
-                    let ways = walk.ways[run.to] ?? 1
-                    if let known = standIns[standIn] {
-                        if stronger(here, than: (known.hop, known.share)) { standIns[standIn] = (far.hop, far.share, ways) }
-                    } else {
-                        standIns[standIn] = (far.hop, far.share, ways)
-                        standInOrder.append(standIn)
-                    }
+                guard let standIn = run.standIn, !starts.contains(standIn), entry(standIn) != nil else { continue }
+                if let known = standIns[standIn] {
+                    if stronger(far, than: found[known].at) { (found[known].at, found[known].ways) = (far, ways(into: run.to.shape)) }
+                } else if position[standIn] == nil {
+                    standIns[standIn] = found.count
+                    found.append((standIn, far, ways(into: run.to.shape)))
+                }
+                // One drawn with its shape's rows shows the row come in at.
+                if let part = met.place.part, standInParts.insert(PartAddress(standIn, part: part)).inserted {
+                    parts.append((PartAddress(standIn, part: part), far))
                 }
             } else if let known = sparing[run.carrier] {
                 let old = weaker(spared[known].from, spared[known].to), new = weaker(near, far)
-                if stronger((new.hop, new.share), than: (old.hop, old.share)) { spared[known] = QueryReach.Spared(carrier: run.carrier, from: near, to: far) }
+                if stronger(new, than: old) { spared[known] = QueryReach.Spared(carrier: run.carrier, from: near, to: far) }
             } else {
                 sparing[run.carrier] = spared.count
                 spared.append(QueryReach.Spared(carrier: run.carrier, from: near, to: far))
             }
         }
         spared.removeAll { lit[$0.carrier] != nil }
-        var ids = walk.order, hops = ids.map { walk.hop[$0] ?? 0 }, ways = ids.map { walk.ways[$0] ?? 1 }, shares = ids.map { walk.share[$0] ?? 1 }
-        if !standInOrder.isEmpty {
-            for standIn in standInOrder {
-                guard let found = standIns[standIn] else { continue }
-                ids.append(standIn)
-                hops.append(found.hop)
-                ways.append(found.ways)
-                shares.append(found.share)
-            }
-            // Nearest hop first: the walk's are, so the stand-ins go in among them.
-            let order = ids.indices.sorted { hops[$0] != hops[$1] ? hops[$0] < hops[$1] : $0 < $1 }
-            ids = order.map { ids[$0] }
-            hops = order.map { hops[$0] }
-            ways = order.map { ways[$0] }
-            shares = order.map { shares[$0] }
-        }
-        return QueryReach(ids: ids, hops: hops, ways: ways, shares: shares, carriers: carriers,
-                          carrierHops: carriers.map { lit[$0]?.hop ?? 0 }, carrierShares: carriers.map { lit[$0]?.share ?? 1 },
+        // Nearest hop first: what the walk met is, so the stand-ins go in among it.
+        if !standIns.isEmpty { found = found.enumerated().sorted { ($0.element.at.hop, $0.offset) < ($1.element.at.hop, $1.offset) }.map(\.element) }
+        if !standInParts.isEmpty { parts = parts.enumerated().sorted { ($0.element.at.hop, $0.offset) < ($1.element.at.hop, $1.offset) }.map(\.element) }
+        return QueryReach(ids: found.map(\.id), hops: found.map(\.at.hop), ways: found.map(\.ways), shares: found.map(\.at.share),
+                          parts: parts.map(\.id), partHops: parts.map(\.at.hop), partShares: parts.map(\.at.share),
+                          carriers: carriers, carrierHops: carriers.map { lit[$0]?.hop ?? 0 }, carrierShares: carriers.map { lit[$0]?.share ?? 1 },
                           spared: spared, revision: snapshot.revision)
+    }
+
+    /// A shape a step leads to another from: one of its ways in.
+    private struct Way: Hashable {
+        let from: ShapeID
+        let to: ShapeID
     }
 
     /// Whether a step is one transitive relation of `:scope` alone (`:is-a(:scope)`): what it finds
     /// from the start is all it finds, so a reach evaluates it once.
     private func isTransitiveRelation(_ plan: QueryPlan) -> Bool {
-        func unwrapped(_ node: PlanNode) -> PlanNode {
-            var node = node
-            while case .and(let nodes) = node.op, nodes.count == 1 { node = nodes[0] }
-            return node
-        }
-        guard plan.root.items.count == 1, case .fileRelation(let word, let anchor) = unwrapped(plan.root.items[0]).op,
-              anchor.items.count == 1, case .scope(.scope) = unwrapped(anchor.items[0]).op,
+        guard plan.root.items.count == 1, case .fileRelation(let word, let anchor) = plan.root.items[0].unwrapped.op, anchor.isScope,
               case .fileRelation(let relation)? = vocabulary.contributedWords[word]?.meaning else { return false }
         return relation.transitive
     }
@@ -912,8 +971,8 @@ final class Evaluation {
     /// The shape a request is bound to is named where its query says `:scope`, as an id is: a problem for each place, while it
     /// is no shape the query ranges over.
     private func unknownScope(of plan: QueryPlan) -> [QueryError] {
-        guard let scope, entry(scope) == nil else { return [] }
-        return plan.uses.scope.map { unknownID(scope, span: $0.span) }
+        guard let scope, entry(scope.shape) == nil else { return [] }
+        return plan.uses.scope.map { unknownID(scope.shape, span: $0.span) }
     }
 
     /// Why an id names no shape the query ranges over: gone from the file, on a board the app can't
@@ -1344,47 +1403,9 @@ final class Evaluation {
         case .scope(let word):
             return try bound(word, among: candidates)
         case .edges(let word, let anchor, let second, let types, let part):
-            let anchors = try matches(anchor, among: .all)
-            // A row's edges alone, where the anchor names one: an edge into it is at the row when its target's part is the row, one
-            // out of it when its source's is; a connection read at its ends (`:start-of`, `:end-of`) when the end read is the row.
-            if let part {
-                switch word {
-                case .edgeTo: return try adjacent(.outgoing, to: anchors, types: types, among: candidates) { $0.targetPart == part }
-                case .edgeFrom: return try adjacent(.incoming, to: anchors, types: types, among: candidates) { $0.sourcePart == part }
-                case .startsAt:
-                    return try connections(from: anchors, .outgoing, types: types, among: candidates) { anchors.contains($0.source) && $0.sourcePart == part }
-                case .endsAt:
-                    return try connections(from: anchors, .incoming, types: types, among: candidates) { anchors.contains($0.target) && $0.targetPart == part }
-                case .startOf: return try ends(of: anchors, .outgoing, types: types, among: candidates) { $0.sourcePart == part }
-                case .endOf: return try ends(of: anchors, .incoming, types: types, among: candidates) { $0.targetPart == part }
-                default: return []
-                }
-            }
-            switch word {
-            case .edgeTo: return try adjacent(.outgoing, to: anchors, types: types, among: candidates)
-            case .edgeFrom: return try adjacent(.incoming, to: anchors, types: types, among: candidates)
-            case .connectedTo: return try adjacent(.either, to: anchors, types: types, among: candidates)
-            case .downstreamOf: return restrict(try reached(.outgoing, from: anchors, types: types), to: candidates)
-            case .upstreamOf: return restrict(try reached(.incoming, from: anchors, types: types), to: candidates)
-            case .componentOf: return restrict(try component(of: anchors, types: types), to: candidates)
-            case .startsAt:
-                return try connections(from: anchors, .outgoing, types: types, among: candidates) { anchors.contains($0.source) }
-            case .endsAt:
-                return try connections(from: anchors, .incoming, types: types, among: candidates) { anchors.contains($0.target) }
-            case .startOf: return try ends(of: anchors, .outgoing, types: types, among: candidates)
-            case .endOf: return try ends(of: anchors, .incoming, types: types, among: candidates)
-            case .between:
-                guard let second else { return [] }
-                let others = try matches(second, among: .all)
-                return try connections(from: anchors, .either, types: types, among: candidates) { edge in
-                    (anchors.contains(edge.source) && others.contains(edge.target)) || (others.contains(edge.source) && anchors.contains(edge.target))
-                }
-            default:
-                return []
-            }
+            return try edges(word, at: anchor, part: part, and: second, types: types, among: candidates)
         case .relation(_, let anchor, let types, let direction):
-            let anchors = try matches(anchor, among: .all)
-            return try adjacent(direction, to: anchors, types: types, among: candidates)
+            return try adjacent(direction, to: anchor, types: types, among: candidates)
         case .fileRelation(let word, let anchor):
             let anchors = try matches(anchor, among: .all)
             return try related(word, to: anchors, among: candidates)
@@ -1917,6 +1938,17 @@ final class Evaluation {
 
     // MARK: Edges
 
+    /// Whether a part of a shape stands alone, as its kind says off the main actor (`registrar.queryPartNames`): a stand-in drawn
+    /// with the rows of what it stands for, as that does.
+    func standsAlone(_ part: PartID, of shape: ShapeID) -> Bool {
+        let address = PartAddress(shape, part: part)
+        if let known = alone[address] { return known }
+        let stands = entry(shape).flatMap { vocabulary.standsAlone(part: part, of: $0.record) }
+            ?? snapshot.topology.forwards(of: shape).contains { standsAlone(part, of: $0) }
+        alone[address] = stands
+        return stands
+    }
+
     /// Notes the ends of the edges `id` carries, of the types `types` admits, as they read in the view and as they were drawn.
     /// An edge that changes is told of by its ends, never by what carries it: a stand-in at one may come to stand for another
     /// shape with nothing written of the carrier.
@@ -1954,32 +1986,99 @@ final class Evaluation {
         return !startsWithCandidates
     }
 
-    /// Shapes with an edge, as `direction` reads it from them, to an anchor (`.outgoing`: the shape
-    /// → the anchor; `.incoming`: the anchor → the shape): from the candidates' own edges when there are
-    /// fewer to read than the anchors', else from the anchors'.
-    private func adjacent(_ direction: EdgeDirection, to anchors: Set<ShapeID>, types: PlanEdgeTypes,
-                          among candidates: Candidates, at end: (Edge) -> Bool = { _ in true }) throws(EvaluationStop) -> Set<ShapeID> {
+    /// What one of the language's edge words matches. Anchored at a row (`#S::part(R)`), a word reads the edges whose end at the
+    /// anchor is that row: of `:edge-to` the target's, of `:edge-from` the source's, of a connection read at its ends
+    /// (`:start-of`, `:end-of`) the end read. One that follows edges as far as they go starts at the row.
+    private func edges(_ word: Word, at anchor: PlanList, part: PartID?, and second: PlanList?, types: PlanEdgeTypes,
+                       among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
+        switch word {
+        case .edgeTo: return try adjacent(.outgoing, to: anchor, part: part, types: types, among: candidates)
+        case .edgeFrom: return try adjacent(.incoming, to: anchor, part: part, types: types, among: candidates)
+        case .connectedTo: return try adjacent(.either, to: anchor, part: part, types: types, among: candidates)
+        case .downstreamOf: return try reached(.outgoing, from: anchor, part: part, types: types, among: candidates)
+        case .upstreamOf: return try reached(.incoming, from: anchor, part: part, types: types, among: candidates)
+        default: break
+        }
+        let anchors = try matches(anchor, among: .all), place = steppedFrom(anchor)
+        /// Whether a connection whose end at an anchor is at `row` counts.
+        func counts(_ row: PartID?) -> Bool {
+            if let part { return row == part }
+            return place.map { follows(row, from: $0, readRows: readRows) } ?? true
+        }
+        switch word {
+        case .componentOf: return restrict(try component(of: anchors, types: types), to: candidates)
+        case .startsAt:
+            return try connections(from: anchors, at: place, .outgoing, types: types, among: candidates) { anchors.contains($0.source) && counts($0.sourcePart) }
+        case .endsAt:
+            return try connections(from: anchors, at: place, .incoming, types: types, among: candidates) { anchors.contains($0.target) && counts($0.targetPart) }
+        case .startOf, .endOf:
+            let direction: EdgeDirection = word == .startOf ? .outgoing : .incoming
+            if let place { return try steps(among: candidates) { forEachEnd(of: place.shape, direction, types: types, $0) } }
+            return try ends(of: anchors, direction, types: types, among: candidates) { edge in
+                part == nil || (word == .startOf ? edge.sourcePart : edge.targetPart) == part
+            }
+        case .between:
+            guard let second else { return [] }
+            let others = try matches(second, among: .all)
+            return try connections(from: anchors, at: place, .either, types: types, among: candidates) { edge in
+                (anchors.contains(edge.source) && counts(edge.sourcePart) && others.contains(edge.target))
+                    || (others.contains(edge.source) && anchors.contains(edge.target) && counts(edge.targetPart))
+            }
+        default:
+            return []
+        }
+    }
+
+    /// The place a word anchored at `anchor` reads its edges from as a walk there does (`LayeredWalk`): the one the request is
+    /// bound to, where the anchor is `:scope` and nothing else, and the request is bound to a row or goes by where those edges
+    /// come in. Nil for any other, which reads the edges of the shapes its anchor matches.
+    private func steppedFrom(_ anchor: PlanList) -> PartAddress? {
+        guard anchor.isScope, let scope, scope.part != nil || arrivals != nil, entry(scope.shape) != nil else { return nil }
+        return scope
+    }
+
+    /// The shapes some edges followed from the scope lead to, and where each comes in kept, if the answer goes by it.
+    private func steps(among candidates: Candidates,
+                       _ each: ((PartAddress, _ alongReadRow: Bool) -> Void) throws(EvaluationStop) -> Void) throws(EvaluationStop) -> Set<ShapeID> {
+        var found: Set<ShapeID> = []
+        try each { place, alongReadRow in
+            guard admits(place.shape, candidates), entry(place.shape) != nil else { return }
+            found.insert(place.shape)
+            if let known = arrivals?[place], known || !alongReadRow { return }
+            arrivals?[place] = alongReadRow
+        }
+        return found
+    }
+
+    /// Shapes with an edge, as `direction` reads it from them, to what `anchor` matches (`.outgoing`: the
+    /// shape → the anchor; `.incoming`: the anchor → the shape), at `part` of it if it names one: from the
+    /// candidates' own edges when there are fewer to read than the anchors', else from the anchors'.
+    private func adjacent(_ direction: EdgeDirection, to anchor: PlanList, part: PartID? = nil, types: PlanEdgeTypes,
+                          among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
+        let anchors = try matches(anchor, among: .all)
+        if let place = steppedFrom(anchor) {
+            reading?.noteEdges(of: place.shape)
+            return try steps(among: candidates) { forEachStep(from: place, readRows: readRows, direction.reversed, types: types.filter, $0) }
+        }
         let topology = snapshot.topology, filter = types.filter
         var found: Set<ShapeID> = []
         if case .only(let ids) = candidates, isCheaper(from: ids, topology.carrierCount, than: anchors, topology.carrierCount) {
             for id in ids {
                 try tick()
                 reading?.noteEdges(of: id)
-                if topology.hasEdges(of: id, direction, types: filter, where: { anchors.contains(Self.far($0, from: id, direction)) && end($0) }) {
+                if topology.hasEdges(of: id, direction, types: filter, where: {
+                    anchors.contains(Self.far($0, from: id, direction)) && (part == nil || $0.otherPart(from: id, direction) == part)
+                }) {
                     found.insert(id)
                 }
             }
             return found
         }
-        let reverse: EdgeDirection = switch direction {
-        case .outgoing: .incoming
-        case .incoming: .outgoing
-        case .either: .either
-        }
+        let reverse = direction.reversed
         for anchor in anchors {
             try tick()
             reading?.noteEdges(of: anchor)
-            for edge in topology.edges(of: anchor, reverse, types: filter) where end(edge) {
+            for edge in topology.edges(of: anchor, reverse, types: filter) where part == nil || edge.part(at: anchor, reverse) == part {
                 let shape = Self.far(edge, from: anchor, reverse)
                 if admits(shape, candidates), entry(shape) != nil { found.insert(shape) }
             }
@@ -2057,26 +2156,33 @@ final class Evaluation {
         return back
     }
 
-    /// What a path of one edge or more, each followed as `direction` says, reaches from the
-    /// anchors: an anchor only if such a path leads back to it. The layered walk every transitive
-    /// word goes by (`LayeredWalk`), each shape stepped from once; every end an edge leads to is
-    /// reached, the walk's own hops (an anchor's edge to another anchor is within a hop) unused.
-    private func reached(_ direction: EdgeDirection, from anchors: Set<ShapeID>, types: PlanEdgeTypes) throws(EvaluationStop) -> Set<ShapeID> {
-        let topology = snapshot.topology, filter = types.filter
-        var walk = LayeredWalk(starts: anchors), reached: Set<ShapeID> = []
-        repeat {
-            for shape in walk.frontier {
-                try tick()
-                reading?.noteEdges(of: shape)
-                for edge in topology.edges(of: shape, direction, types: filter) {
-                    let other = Self.far(edge, from: shape, direction)
-                    guard entry(other) != nil else { continue }
-                    reached.insert(other)
-                    walk.meet(other)
+    /// What a path of one edge or more, each followed as `direction` says, reaches from what `anchor`
+    /// matches (from `part` of it, if it names one): an anchor only if such a path leads back to it. The
+    /// layered walk every transitive word goes by (`LayeredWalk`), each place stepped from once; every
+    /// end an edge leads to is reached, the walk's own hops (an anchor's edge to another anchor is
+    /// within a hop) unused.
+    private func reached(_ direction: EdgeDirection, from anchor: PlanList, part: PartID?, types: PlanEdgeTypes,
+                         among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
+        let place = steppedFrom(anchor), starts = try matches(anchor, among: .all).map { PartAddress($0, part: place?.part ?? part) }
+        func walked(_ body: (PartAddress, _ alongReadRow: Bool) -> Void) throws(EvaluationStop) {
+            var walk = LayeredWalk(starts: starts)
+            repeat {
+                for at in walk.frontier {
+                    let from = walk.met[at].place
+                    try tick()
+                    reading?.noteEdges(of: from.shape)
+                    forEachStep(from: from, readRows: walk.followsReadRows(of: from), direction, types: types.filter) { to, alongReadRow in
+                        guard entry(to.shape) != nil else { return }
+                        walk.meet(to, alongReadRow: alongReadRow)
+                        body(to, alongReadRow)
+                    }
                 }
-            }
-        } while walk.advance()
-        return reached
+            } while walk.advance()
+        }
+        if place != nil { return try steps(among: candidates, walked) }
+        var reached: Set<ShapeID> = []
+        try walked { to, _ in reached.insert(to.shape) }
+        return restrict(reached, to: candidates)
     }
 
     /// `:component-of`: what a path of one edge or more, either way, joins to an anchor other than
@@ -2111,9 +2217,10 @@ final class Evaluation {
 
     /// Connections (shapes that carry an edge in slot `""`: an arrow) whose own edge `runs` says
     /// yes to: from the candidates' carried edges when there are fewer to read than the anchors' own,
-    /// else from those (`direction` from the anchor), their carriers.
-    private func connections(from anchors: Set<ShapeID>, _ direction: EdgeDirection, types: PlanEdgeTypes, among candidates: Candidates,
-                             where runs: (Edge) -> Bool) throws(EvaluationStop) -> Set<ShapeID> {
+    /// else from those (`direction` from the anchor; from `place`, where the one anchor is a place of a
+    /// walk), their carriers.
+    private func connections(from anchors: Set<ShapeID>, at place: PartAddress?, _ direction: EdgeDirection, types: PlanEdgeTypes,
+                             among candidates: Candidates, where runs: (Edge) -> Bool) throws(EvaluationStop) -> Set<ShapeID> {
         let topology = snapshot.topology
         func counts(_ edge: Edge) -> Bool { types.admitsConnection(edge) && runs(edge) }
         var found: Set<ShapeID> = []
@@ -2129,7 +2236,7 @@ final class Evaluation {
         for anchor in anchors {
             try tick()
             reading?.noteEdges(of: anchor)
-            for edge in topology.edges(of: anchor, direction, types: types.filter) where counts(edge) {
+            for edge in edges(around: place ?? PartAddress(anchor), direction, types: types.filter) where counts(edge) {
                 if admits(edge.carrier, candidates), entry(edge.carrier) != nil { found.insert(edge.carrier) }
             }
         }
@@ -2174,11 +2281,11 @@ final class Evaluation {
     /// every edge type, in the request's edge view: none for a shape that carries no connection.
     /// Nothing for an answer that binds nothing (`QueryPlan.unbound(by:)` refuses those first).
     private func bound(_ word: ScopeWord, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
-        guard let scope, entry(scope) != nil else { return [] }
+        guard let shape = scope?.shape, entry(shape) != nil else { return [] }
         switch word {
-        case .scope: return restrict([scope], to: candidates)
-        case .start: return try ends(of: [scope], .outgoing, types: .all, among: candidates)
-        case .end: return try ends(of: [scope], .incoming, types: .all, among: candidates)
+        case .scope: return restrict([shape], to: candidates)
+        case .start: return try ends(of: [shape], .outgoing, types: .all, among: candidates)
+        case .end: return try ends(of: [shape], .incoming, types: .all, among: candidates)
         }
     }
 
@@ -2334,7 +2441,7 @@ final class Evaluation {
     /// its kind names its parts.
     private func end(_ id: ShapeID, part: PartID? = nil) -> QueryEnd {
         QueryEnd(id: id, title: name(id), row: part.flatMap { part in
-            entry(id).flatMap { entry in vocabulary.partNames[entry.record.kind]?(entry.record, part) }.flatMap { $0.isEmpty ? nil : $0 }
+            entry(id).flatMap { entry in vocabulary.parts[entry.record.kind]?.name(entry.record, part) }.flatMap { $0.isEmpty ? nil : $0 }
         })
     }
 

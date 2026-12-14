@@ -22,11 +22,11 @@ import Topology
 
 // Any software shape joins anything, either way round, by a drag from a dot and by ⌘L, the two agreeing: where the pair has a
 // meaning, on its channel or offered the ones that fit (writes and reads between an endpoint and a table, whichever it's drawn
-// from; calls to an endpoint; a key between two tables), else a plain arrow. Held for every pair of the kinds, as a table a person
+// from; calls to an endpoint, a method or a class; a key between two tables), else a plain arrow. Held for every pair of the kinds, as a table a person
 // can read; then what an offer does, and an API met at its own line.
 
-private let kinds = ["note", "subboard", "frame", "table", "enum", "database", "api", "endpoint"]
-private let software: Set<String> = ["table", "enum", "database", "api", "endpoint"]
+private let kinds = ["note", "subboard", "frame", "table", "enum", "database", "api", "endpoint", "class"]
+private let software: Set<String> = ["table", "enum", "database", "api", "endpoint", "class"]
 
 @MainActor private func titled(_ record: some ShapeProps, _ title: String) -> AnyShapeRecord {
     var made = ShapeRecord(record)
@@ -47,6 +47,8 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
     case "api":
         return titled(API(frame: CGRect(x: x, y: y, width: 340, height: 82), server: APIServer(host: "api.shop.dev/v1"),
                           endpoints: [.endpoint(Endpoint(method: "GET", path: "/orders")), .endpoint(Endpoint(method: "POST", path: "/orders"))]), title)
+    case "class":
+        return titled(CodeClass(frame: CGRect(x: x, y: y, width: 260, height: 78), methods: [ClassMethod(name: "call", arguments: [MethodArgument("order")]), ClassMethod(name: "call_later")]), title)
     default:
         return AnyShapeRecord(ShapeRecord(StandaloneEndpoint(frame: CGRect(x: x, y: y, width: 340, height: 24), endpoint: Endpoint(method: "POST", path: "/refunds", name: title))))
     }
@@ -124,9 +126,9 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
     let byKey = w.said(since: before, names)
     if byKey != whole { said.append("⌘L: " + byKey) }
     let picker = ConnectPicker(editor: editor, source: a.id)
-    // Typed as each is called: B, and an API's endpoints by their path.
+    // Typed as each is called: B, an API's endpoints by their path, and a class's methods.
     var listed: Set<String> = []
-    for word in ["B", "orders"] {
+    for word in ["B", "orders", "call"] {
         picker?.setQuery(word)
         for index in picker?.rows.indices ?? 0..<0 {
             guard let end = picker?.end(row: index), end.shape == b.id else { continue }
@@ -151,16 +153,19 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         note -> database: A -> B plain; lists B
         note -> api: A -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         note -> endpoint: A -> B.row calls; lists B.row
+        note -> class: A -> B.row calls; top line: A -> B calls; ⌘L: A -> B calls; lists B B.row
         subboard -> table: A -> B plain; lists B
         subboard -> enum: A -> B plain; lists B
         subboard -> database: A -> B plain; lists B
         subboard -> api: A -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         subboard -> endpoint: A -> B.row calls; lists B.row
+        subboard -> class: A -> B.row calls; top line: A -> B calls; ⌘L: A -> B calls; lists B B.row
         frame -> table: A -> B plain; lists B
         frame -> enum: A -> B plain; lists B
         frame -> database: A -> B plain; lists B
         frame -> api: A -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         frame -> endpoint: A -> B.row calls; lists B.row
+        frame -> class: A -> B.row calls; top line: A -> B calls; ⌘L: A -> B calls; lists B B.row
         table -> note: A -> B plain; row: A.row -> B plain; lists B
         table -> subboard: A -> B plain; row: A.row -> B plain; lists B
         table -> frame: A -> B plain; row: A.row -> B plain; lists B
@@ -169,6 +174,7 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         table -> database: A -> B plain; row: A.row -> B plain; lists B
         table -> api: A -> B.row plain or writes, reads; row: A.row -> B.row plain or writes, reads; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         table -> endpoint: A -> B.row plain or writes, reads; row: A.row -> B.row plain or writes, reads; lists B.row
+        table -> class: A -> B.row plain or writes, reads; row: A.row -> B.row plain or writes, reads; top line: A -> B plain or writes, reads; ⌘L: A -> B plain or writes, reads; lists B B.row
         enum -> note: A -> B plain; lists B
         enum -> subboard: A -> B plain; lists B
         enum -> frame: A -> B plain; lists B
@@ -177,6 +183,7 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         enum -> database: A -> B plain; lists B
         enum -> api: A -> B.row plain; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         enum -> endpoint: A -> B.row plain; lists B.row
+        enum -> class: A -> B.row plain; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         database -> note: A -> B plain; lists B
         database -> subboard: A -> B plain; lists B
         database -> frame: A -> B plain; lists B
@@ -185,6 +192,7 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         database -> database: A -> B plain; lists B
         database -> api: A -> B.row plain; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         database -> endpoint: A -> B.row plain; lists B.row
+        database -> class: A -> B.row plain; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         api -> note: A -> B plain; row: A.row -> B plain; lists B
         api -> subboard: A -> B plain; row: A.row -> B plain; lists B
         api -> frame: A -> B plain; row: A.row -> B plain; lists B
@@ -193,6 +201,7 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         api -> database: A -> B plain; row: A.row -> B plain; lists B
         api -> api: A -> B.row plain; row: A.row -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         api -> endpoint: A -> B.row plain; row: A.row -> B.row calls; lists B.row
+        api -> class: A -> B.row plain; row: A.row -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         endpoint -> note: A.row -> B plain; lists B
         endpoint -> subboard: A.row -> B plain; lists B
         endpoint -> frame: A.row -> B plain; lists B
@@ -201,6 +210,16 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         endpoint -> database: A.row -> B plain; lists B
         endpoint -> api: A.row -> B.row calls; top line: A.row -> B plain; ⌘L: A.row -> B plain; lists B B.row
         endpoint -> endpoint: A.row -> B.row calls; lists B.row
+        endpoint -> class: A.row -> B.row calls; top line: A.row -> B calls; ⌘L: A.row -> B calls; lists B B.row
+        class -> note: A -> B plain; row: A.row -> B plain; lists B
+        class -> subboard: A -> B plain; row: A.row -> B plain; lists B
+        class -> frame: A -> B plain; row: A.row -> B plain; lists B
+        class -> table: A -> B plain or writes, reads; row: A.row -> B plain or writes, reads; lists B
+        class -> enum: A -> B plain; row: A.row -> B plain; lists B
+        class -> database: A -> B plain; row: A.row -> B plain; lists B
+        class -> api: A -> B.row calls; row: A.row -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
+        class -> endpoint: A -> B.row calls; row: A.row -> B.row calls; lists B.row
+        class -> class: A -> B.row calls; row: A.row -> B.row calls; top line: A -> B calls; ⌘L: A -> B calls; lists B B.row
         """)
     },
     test("notes, frames and subboards keep their own rules with each other: a note and a frame share no channel, so no drag joins them, and ⌘L refuses") {
@@ -461,8 +480,9 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
             try require(ConnectPicker(editor: editor, source: end)).list.rows.compactMap { $0.item?.title }
         }
         let get = try require(shapes[3].typed(as: API.self)?.props.endpoints.first?.id)
-        expectEqual(try titles(ConnectEnd(shapes[3].id, part: get)), ["orders", "near note", "status"], "from an endpoint: the table, though it's farthest")
-        expectEqual(try titles(ConnectEnd(shapes[3].id)), ["orders", "near note", "status", "Itself"], "from the API")
+        expectEqual(try titles(ConnectEnd(shapes[3].id, part: get)), ["orders", "near note", "status", "New class", "New table", "New API"],
+                    "from an endpoint: the table, though it's farthest; then what it could go on to that isn't there")
+        expectEqual(try titles(ConnectEnd(shapes[3].id)), ["orders", "near note", "status", "New class", "New table", "New API", "Itself"], "from the API")
         expectEqual(try titles(ConnectEnd(shapes[2].id)).first, "orders API", "from the table: the API, whose endpoints write and read it")
         expectEqual(try titles(ConnectEnd(shapes[0].id)).first, "orders API", "from a note: the API, whose endpoints it calls")
         let alone = shape("endpoint", "refund", at: 40, 500)

@@ -78,6 +78,10 @@ public protocol Channel {
     /// What a connection on it is called (`writes`): its pill on the line, in `tint`, and its row in the list a release opens
     /// where several fit. Nil (the default): no pill, and never offered (a key, a note link).
     static var title: String? { get }
+    /// Whether one connection on it says the title on its line: true (the default). False for what an arrow between its ends means
+    /// unless it says otherwise (a call, from a method to a method), which would be the same word on every line of a board: it's
+    /// said where several are drawn as one ("calls · 9"), in lists, and by VoiceOver.
+    static var isSaidOnLine: Bool { get }
     /// The pill's capsule, white text on it, the same in both appearances; nil (the default): its dots' `color`.
     static var tint: NSColor? { get }
 }
@@ -88,6 +92,7 @@ extension Channel {
     public static var isOnEveryChannel: Bool { true }
     public static var anyKindMayStart: Bool { false }
     public static var title: String? { nil }
+    public static var isSaidOnLine: Bool { true }
     public static var tint: NSColor? { nil }
 }
 
@@ -110,8 +115,10 @@ public struct ChannelDeclaration {
     let isOnEveryChannel: Bool
     /// Whether every kind with dots starts connections on it (`Channel.anyKindMayStart`).
     var anyKindMayStart = false
-    /// What a connection on it is called, and its pill's capsule (`Channel.title`, `tint`).
+    /// What a connection on it is called, whether one alone says so on its line, and its pill's capsule (`Channel.title`,
+    /// `isSaidOnLine`, `tint`).
     var title: String? = nil
+    var isSaidOnLine = true
     var tint: NSColor? = nil
 }
 
@@ -174,15 +181,15 @@ public struct PortContribution {
     var joinsAnything = false
 }
 
-/// Which kinds have ports, on which channels, where. One contribution per kind and channel; a kind may
-/// have ports on several.
+/// Which kinds have ports, on which channels, where. One contribution per kind and channel, its rows and the shape as a whole said
+/// apart; a kind may have ports on several.
 public enum ShapePorts {}
 
 extension ShapePorts: KeyedExtensionPoint {
     public typealias Contribution = PortContribution
     public static var owner: PluginID { .ports }
     public static func uniqueKeys(of ports: PortContribution, for target: ShapeTarget) -> [AnyHashable] {
-        [PortKey(target: target, channel: ports.channel, joinsAnything: ports.joinsAnything)]
+        [PortKey(target: target, channel: ports.channel, joinsAnything: ports.joinsAnything, onParts: ports.onParts)]
     }
     public static func summary(of ports: PortContribution, for target: ShapeTarget) -> String {
         "ports " + (ports.joinsAnything ? "joining anything" : ports.channel.map(\.rawValue) ?? "on every channel") + (ports.onParts ? " on rows" : "")
@@ -190,11 +197,20 @@ extension ShapePorts: KeyedExtensionPoint {
     }
 
     /// Every channel a kind has ports on is declared, and the connector's own kind has none: a
-    /// connection doesn't start or end on another; and only a kind with parts (`PartedShape`) has ports on its parts.
+    /// connection doesn't start or end on another; only a kind with parts (`PartedShape`) has ports on its parts; and one with a
+    /// channel on its rows and on the shape as a whole has it in one role.
     public static func check(_ registry: Registry) throws(RegistryError) {
         let declared = Set(registry.contributions(to: Channels.self).map(\.value.id))
         let connector = registry.connectorKind
+        var roles: [PortKey: PortRole] = [:]
         for ports in registry.contributions(to: ShapePorts.self) {
+            if let channel = ports.value.channel {
+                let other = PortKey(target: ports.target, channel: channel, joinsAnything: false, onParts: !ports.value.onParts)
+                if let role = roles[other], role != ports.value.role {
+                    throw .invalid(point: "ShapePorts", reason: "\(ports.pluginID) gives \(ports.target) ports on channel \(channel) in one role on its rows and another as a whole")
+                }
+                roles[PortKey(target: ports.target, channel: channel, joinsAnything: false, onParts: ports.value.onParts)] = ports.value.role
+            }
             if ports.value.onParts, case .kind(let kind) = ports.target, !registry.partedKinds.contains(kind) {
                 throw .invalid(point: "ShapePorts", reason: "\(ports.pluginID) gives \(kind) ports on its parts, but its shapes have none (PartedShape)")
             }
@@ -213,7 +229,11 @@ struct PortKey: Hashable, CustomStringConvertible {
     /// Nil: on every channel, or on none (`joinsAnything`).
     let channel: ChannelID?
     let joinsAnything: Bool
-    var description: String { "\(target)'s ports " + (joinsAnything ? "joining anything" : "on " + (channel.map(\.rawValue) ?? "every channel")) }
+    /// On its rows, said apart from the shape as a whole: a kind may have a channel on both.
+    let onParts: Bool
+    var description: String {
+        "\(target)'s ports " + (joinsAnything ? "joining anything" : "on " + (channel.map(\.rawValue) ?? "every channel")) + (onParts ? " on rows" : "")
+    }
 }
 
 // MARK: The connector
@@ -337,7 +357,8 @@ extension ShapeRegistrar {
     /// Gives this kind's parts (its rows: the kind must be a `PartedShape`) ports on `channel`: the row the pointer is on
     /// shows a dot at each end, from which a drag draws a connection on the channel starting at that row (unless `role` is
     /// `.target`); and a connection on it ending on one of its shapes binds the row under its end (unless `role` is
-    /// `.source`). A table's columns: `table.partPorts(ForeignKey.self)`.
+    /// `.source`). A table's columns: `table.partPorts(ForeignKey.self)`. With `ports` on the same channel besides, its shapes take
+    /// it as a whole too: at the line they have of their own over their rows, or where they show no row (the kit's class).
     public mutating func partPorts<C: Channel>(_ channel: C.Type, role: PortRole = .both) {
         contribute(PortContribution(channel: C.id, sides: [], role: role, onParts: true), to: ShapePorts.self)
     }
@@ -358,7 +379,7 @@ extension PluginRegistrar {
     /// connector draws (a root without a connector): a connection drawn on it is an edge of that type.
     public mutating func channel<C: Channel>(_ channel: C.Type) {
         contribute(ChannelDeclaration(id: C.id, color: C.color, isOnEveryChannel: C.isOnEveryChannel, anyKindMayStart: C.anyKindMayStart,
-                                      title: C.title, tint: C.tint ?? (C.title == nil ? nil : C.color)), to: Channels.self)
+                                      title: C.title, isSaidOnLine: C.isSaidOnLine, tint: C.tint ?? (C.title == nil ? nil : C.color)), to: Channels.self)
         edgeType(EdgeTypeID(C.id), parent: { $0.connector?.edgeType }, summary: C.summary)
     }
 
@@ -509,11 +530,28 @@ extension ShapeContext {
     /// itself, which is another rule's. O(the shapes' depth).
     public func mayConnect(_ a: ShapeID, _ b: ShapeID) -> Bool { !nests(a, b) }
 
+    /// Whether a connection may join two ends on one shape: a row and another row, or the shape to itself, never a row and the shape
+    /// it is a row of (a class's method doesn't call its class). True for ends on two shapes, which `mayConnect` is asked of.
+    public func mayConnect(_ a: PartAddress, _ b: PartAddress) -> Bool { a.shape != b.shape || (a.part == nil) == (b.part == nil) }
+
     /// Whether the end of a connection on no channel let go at `point` (world units) of `shape` is at the row there, not the shape
     /// as a whole: where its rows stand alone (an API's endpoints), but on the line it has of its own over them (its server, which
     /// is the API). With no point (an end put on a shape by keys), only for a shape that is all its one row.
     public func plainEndIsAtPart(of shape: AnyShapeRecord, at point: CGPoint?) -> Bool {
         registry.isAllItsOneRow(shape.kind) || point.flatMap { row(of: shape, at: $0) }?.standsAlone == true
+    }
+
+    /// Whether the end, in `role`, of a connection on `channel` let go at `point` (world units) of `shape` is at the row there, not
+    /// the shape as a whole: where its kind takes the channel on its rows, but, for one that takes it as a whole too (a class), not on
+    /// the line it has of its own over them, nor where it shows none, nor with no point (an end put on a shape by keys). A stand-in for
+    /// one of those is taken at the rows it shows (a class's, its pill expanded), else as it.
+    public func channelEndIsAtPart(of shape: AnyShapeRecord, on channel: ChannelID, as role: PortRole, at point: CGPoint?) -> Bool {
+        func isOnRow() -> Bool { point.flatMap { row(of: shape, at: $0) } != nil }
+        guard registry.takesOnParts(shape.kind, channel, as: role) else {
+            guard registry.standIns.kinds.contains(shape.kind), let stood = service(PortState.self)?.standingKinds(of: shape), !stood.isEmpty else { return false }
+            return registry.takesOnParts(shape.kind, standingFor: stood, channel, as: role) && registry.takesAsWhole(shape.kind, standingFor: stood, channel, as: role) && isOnRow()
+        }
+        return !registry.takesAsWhole(shape.kind, channel, as: role) || isOnRow()
     }
 
     /// The row of `shape` an end let go at `point` would be at, the nearest that is one (`PartFrames.frame(nearestY:)`), and
@@ -523,7 +561,7 @@ extension ShapeContext {
         guard let geometry = geometry(of: shape.id), let row = geometry.parts.frame(nearestY: point.y) else { return nil }
         if registry.isAllItsOneRow(shape.kind) { return (row.id, true) }
         if let line = geometry.line, point.y < line.maxY { return nil }
-        return (row.id, registry.parts(of: shape)?.first { $0.id == row.id }?.standsAlone == true)
+        return (row.id, registry.standsAlone(part: row.id, of: shape))
     }
 }
 

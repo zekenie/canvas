@@ -26,6 +26,30 @@ Called API, placed by the API tool
 
 **via**: `reference` (needs `public`) can stand for it
 
+## `class`
+
+Called Class, placed by the Class tool
+
+- **size**: `260x32`
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `locked` | true\|false |
+| `methods` | lines (name[(argument[: Type], …)] [→ Type]) or JSON [{arguments, id, name, returns, summary, unread}] |
+| `private` | true\|false |
+
+| edges leave by | channels |
+|---|---|
+| top | `calls`, `writes`, `reads` |
+| right | `calls`, `writes`, `reads` |
+| bottom | `calls`, `writes`, `reads` |
+| left | `calls`, `writes`, `reads` |
+
+**edges at its rows** (`"T".row`): `calls`, `writes`, `reads`
+
+**via**: `reference` (needs `public`) can stand for it
+
 ## `database`
 
 Called Database, placed by the Database tool

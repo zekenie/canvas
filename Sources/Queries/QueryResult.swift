@@ -65,7 +65,12 @@ public struct QueryMatchRequest: Sendable {
     /// shapes is one text in one batch. A query that uses those words and has none is refused
     /// (`unsupported`) alone, and a shape that is none the query ranges over (gone, kept aside, on a
     /// board the app can't show) is refused `unknown_id`, as `#<id>` would be. Nil: bound to nothing.
-    public var scope: ShapeID?
+    /// Or one of the shape's rows: the edge words anchored at `:scope` then read the edges a walk follows
+    /// from that row (`LayeredWalk`), those at it and those at its shape as a whole.
+    public var scope: PartAddress?
+    /// Whether the answer says which rows of its matches the edges at `:scope` come in at
+    /// (`QueryMatches.parts`): what a hover marks of the shapes one step away.
+    public var findsParts = false
     /// The edges its edge words see: `.recorded` for a stand-in's own query, which asks what to
     /// stand for and so can't see through itself.
     public var edges: EdgeView
@@ -84,11 +89,19 @@ public struct QueryMatchRequest: Sendable {
                 admitting: @escaping @Sendable (AnyShapeRecord) -> Bool = { _ in true },
                 holdingBack: (@Sendable (AnyShapeRecord) -> Bool)? = nil) {
         self.text = text
-        self.scope = scope
+        self.scope = scope.map { PartAddress($0) }
         self.edges = edges
         self.limit = limit
         self.admitting = admitting
         self.holdingBack = holdingBack
+    }
+
+    /// Every match for a place a walk can be, a shape or one of its rows, with the rows the edges there come in at
+    /// (`findsParts`): one step of a walk (`QueryState.reaches(_:)` is the whole of it).
+    public init(_ text: String, steppingFrom place: PartAddress, edges: EdgeView = .resolved) {
+        self.init(text, edges: edges)
+        scope = place
+        findsParts = true
     }
 
     /// The `limit` of a request for every match, however many: what a plugin that shows or stands for
@@ -107,14 +120,18 @@ public struct QueryMatches: Sendable, Equatable {
     /// How many shapes match and are held back: turned away by `admitting`, taken by the request's
     /// `holdingBack`. 0 for a request that holds none back.
     public var heldBack: Int
+    /// For a request that asks (`findsParts`), the rows of the shapes in `ids` that the edges at `:scope`
+    /// come in at, of those that stand alone, each once: none for a shape they come to as a whole.
+    public var parts: [PartAddress]
     /// `editor.revision` as the file was taken up: every request of a batch has the same.
     public var revision: Int
 
-    public init(canonical: String, ids: [ShapeID], count: Int, heldBack: Int = 0, revision: Int) {
+    public init(canonical: String, ids: [ShapeID], count: Int, heldBack: Int = 0, parts: [PartAddress] = [], revision: Int) {
         self.canonical = canonical
         self.ids = ids
         self.count = count
         self.heldBack = heldBack
+        self.parts = parts
         self.revision = revision
     }
 }

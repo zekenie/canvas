@@ -46,7 +46,6 @@ enum APIWords {
     static let serverText = "a line (host[/path] [bearer | basic | apikey NAME | oauth2])"
     static let endpointLines = "lines (METHOD /whole/path/{param} [(Body)] [→ [status] [Response]]; a path alone a header)"
     static let reason = "invalid_value"
-    static let ambiguousReason = "ambiguous_title"
     /// A JSON item's member that says its `responses` are all the endpoint has, so one the held endpoint has that they leave out is
     /// taken away (`true`), where draw's lines and items without it leave the rest as they are.
     static let wholeResponses = "wholeResponses"
@@ -147,23 +146,13 @@ enum APIWords {
         return members
     }
 
-    /// A type as written, bound to the type note its words name, if one does.
+    /// A type as written, bound to the type note its words name, if one does (`RowTypes.drawn`).
     @MainActor
     private static func bound(_ type: [String: JSONValue], _ context: DrawTextContext) throws(DrawError) -> [String: JSONValue] {
-        guard type["shape"] == nil, let words = type["words"]?.stringValue, !words.isEmpty else { return type }
-        do throws(DrawError) {
-            // A type is a note that holds a schema: one the same script draws with `schema:` is one, though its record has none yet
-            // and the file's index hasn't heard of it.
-            let found = try context.shape(called: words, admitting: { record, writing in
-                record[TypeSchemaProperty.self] != nil || writing.contains(TypeSchemaProperty.key.rawValue) ? nil : "which isn't a type"
-            })
-            var bound = type
-            bound["shape"] = .string(found.id.description)
-            return bound
-        } catch {
-            if error.reason == ambiguousReason { throw error }
-            return type
-        }
+        guard type["shape"] == nil, let words = type["words"]?.stringValue, let note = try RowTypes.drawn(words, context) else { return type }
+        var bound = type
+        bound["shape"] = .string(note.description)
+        return bound
     }
 
     /// The rows `written` says (paths whole) joined onto `held` (paths under their headers): a header by its prefix, kept where it

@@ -26,17 +26,19 @@ private let lineMiddle = CGPoint(x: line.midX, y: line.midY), lineRight = CGPoin
 private let docketTop = CGPoint(x: docketFrame.midX, y: docketFrame.minY - 12), docketBottom = CGPoint(x: docketFrame.midX, y: docketFrame.maxY + 12)
 private func row(_ index: Int) -> CGRect { Docket.row(index, in: docketFrame) }
 
-/// Dockets join anything, their rows on the hail; boxes are on the wire; discs join nothing but by their pipe.
+/// Dockets join anything, their rows on the hail, and they as wholes too with `whole`; boxes are on the wire; discs join nothing but by
+/// their pipe.
 @MainActor private struct Docks {
     let h: EditorHarness
     let connections = ConnectionLog()
     let docket: ShapeID
     let rows = ["one", "two", "three"].map { RosterRow(name: $0) }
 
-    init(more: [any CanvasPlugin] = []) throws {
+    init(whole: Bool = false, more: [any CanvasPlugin] = []) throws {
         let hails = Contributor(id: "hails") { registrar in
             registrar.channel(Hail.self)
             registrar.partPorts(Docket.self, on: Hail.self)
+            if whole { registrar.ports(Docket.self, on: Hail.self) }
             registrar.joinsAnything(Docket.self)
         }
         h = try portsHarness(connections, more: [DocketsPlugin(), hails] + more)
@@ -141,5 +143,86 @@ private func row(_ index: Int) -> CGRect { Docket.row(index, in: docketFrame) }
         expectEqual(try docks.ending(from: disc, on: [Pipe.id], at: forBox), nil)
         expectEqual(try docks.ending(from: docks.docket, on: [], at: forBox), plain, "the docket joins anything")
         expectEqual(try docks.ending(from: docks.docket, on: [], at: forNothing), nil, "but nothing that stands for nothing")
+    },
+    test("a channel on its rows and on the shape as a whole: the report and the registry say both, and one role for the two") {
+        let registry = try Docks(whole: true).h.editor.registry
+        expectEqual(reportLine(registry, "hails"), "channel hail · edge type hail · ports hail on rows → docket · ports hail → docket · ports joining anything → docket")
+        expectEqual(registry.portChannels(of: Docket.kind), [Hail.id], "once")
+        expectEqual(registry.partDotChannels(of: Docket.kind), [Hail.id])
+        expectEqual(registry.dotChannels(of: Docket.kind), [Hail.id])
+        expectEqual(registry.dotChannels(of: Docket.kind, side: .top), [Hail.id], "so no side is left a plain dot")
+        expect(registry.takesOnParts(Docket.kind, Hail.id, as: .target) && registry.takes(Docket.kind, Hail.id, as: .target, side: .left))
+        expect(registry.hasPorts(Docket.kind, onParts: true) && registry.hasPorts(Docket.kind, onParts: false))
+        expectEqual(registry.connectionChannel(from: Docket.kind, to: Docket.kind), Hail.id)
+        let swapped = try portsHarness(more: [DocketsPlugin(), Contributor(id: "hails") {
+            $0.channel(Hail.self)
+            $0.ports(Docket.self, on: Hail.self, sides: [.left])
+            $0.partPorts(Docket.self, on: Hail.self)
+        }]).editor.registry
+        expectEqual(swapped.portSides(of: Docket.kind, on: Hail.id, as: .target), [.left], "whichever is said first")
+        expectEqual(swapped.partDotChannels(of: Docket.kind), [Hail.id])
+        expectThrows(RegistryError.invalid(point: "ShapePorts", reason: "hails gives docket ports on channel hail in one role on its rows and another as a whole")) {
+            _ = try portsHarness(more: [DocketsPlugin(), Contributor(id: "hails") {
+                $0.channel(Hail.self)
+                $0.partPorts(Docket.self, on: Hail.self)
+                $0.ports(Docket.self, on: Hail.self, role: .source)
+            }])
+        }
+    },
+    test("its dots are on the channel left and right at the line it has of its own, and above and below; over a row, the row's take those at its sides") {
+        let docks = try Docks(whole: true), h = docks.h
+        let plain = render(h)
+        h.move(to: lineMiddle)
+        let hovered = render(h)
+        for dot in [lineLeft, lineRight, docketTop, docketBottom] {
+            expectEqual(dotPixels(plain, hovered, at: dot), 16, "\(dot)")
+            let color = pixel(hovered, at: dot)
+            expect(color[1] > color[0] + 40, "the hail's green: \(color)")
+        }
+        h.move(to: CGPoint(x: row(1).midX, y: row(1).midY))
+        let onRow = render(h)
+        expectEqual(dotPixels(plain, onRow, at: lineRight), 0)
+        expectEqual(dotPixels(plain, onRow, at: CGPoint(x: row(1).maxX + 12, y: row(1).midY)), 16)
+        h.connect(from: lineRight, to: CGPoint(x: 400, y: 300), via: lineMiddle)
+        expectEqual(docks.connections.begun.map(\.channels), [[Hail.id]])
+        expectEqual(docks.connections.begun.map(\.part), [nil])
+    },
+    test("where it ends goes by the point: on its line, or where it shows no row, the docket on the channel; on a row, the row; back on itself, two rows or the whole") {
+        let docks = try Docks(whole: true), h = docks.h
+        let box = h.add(Box(CGRect(x: 400, y: 100, width: 100, height: 100)))
+        let bare = h.add(Docket(CGRect(x: 100, y: 400, width: 200, height: 30), rows: []))
+        let onRow = CGPoint(x: row(2).midX, y: row(2).midY)
+        let whole = ConnectionEnding(isAtPart: false, channel: Hail.id), atRow = ConnectionEnding(isAtPart: true, channel: Hail.id)
+        expectEqual(try docks.ending(from: box, on: [Wire.id, Hail.id], at: docks.docket, lineMiddle), whole)
+        expectEqual(try docks.ending(from: box, on: [Wire.id, Hail.id], at: docks.docket, onRow), atRow)
+        expectEqual(try docks.ending(from: docks.docket, part: docks.rows[0].id, on: [Hail.id], at: bare, CGPoint(x: 200, y: 410)), whole, "none to be at")
+        // Its own dot back on it is the docket to itself, wherever on it; a row's, another row and never its own docket.
+        expectEqual(try docks.ending(from: docks.docket, on: [Hail.id], at: docks.docket, onRow), whole)
+        expectEqual(try docks.ending(from: docks.docket, part: docks.rows[0].id, on: [Hail.id], at: docks.docket, onRow), atRow)
+        expectEqual(try docks.ending(from: docks.docket, part: docks.rows[0].id, on: [Hail.id], at: docks.docket, lineMiddle), atRow)
+        // What a connection drawn already goes by, as an end of it is moved.
+        let record = try require(h.editor.document[docks.docket]), shapes = h.editor.shapeContext
+        expect(!shapes.channelEndIsAtPart(of: record, on: Hail.id, as: .target, at: lineMiddle))
+        expect(shapes.channelEndIsAtPart(of: record, on: Hail.id, as: .target, at: onRow))
+        expect(!shapes.channelEndIsAtPart(of: record, on: Hail.id, as: .target, at: nil), "put there by keys, the docket")
+        let rowsOnly = try Docks()
+        expect(rowsOnly.h.editor.shapeContext.channelEndIsAtPart(of: try require(rowsOnly.h.editor.document[rowsOnly.docket]), on: Hail.id, as: .target, at: lineMiddle),
+               "a docket whose rows alone take it")
+    },
+    test("a stand-in for one takes it as a whole, on its own sides, and a row of one by name; a stand-in for one of each takes what both do") {
+        let discs = Contributor(id: "hailed-discs") { $0.ports(Disc.self, on: Hail.self) }
+        let docks = try Docks(whole: true, more: [relaysPlugin(), discs]), h = docks.h
+        let box = h.add(Box(aboveFrame))
+        let relay = h.add(Relay(CGRect(x: 600, y: 100, width: 100, height: 40), stands: [docks.docket]))
+        expectEqual(try docks.ending(from: box, on: [Wire.id, Hail.id], at: relay, CGPoint(x: 650, y: 110)), ConnectionEnding(isAtPart: false, channel: Hail.id), "a drop on the pill is the docket")
+        let registry = h.editor.registry
+        expectEqual(registry.dotChannels(of: Relay.kind, standingFor: [Docket.kind]), [Hail.id])
+        expect(registry.takesOnParts(Relay.kind, standingFor: [Docket.kind], Hail.id, as: .target), "a row of it, named")
+        expectEqual(registry.dotChannels(of: Relay.kind, standingFor: [Docket.kind, Disc.kind]), [Hail.id], "a docket and a disc: as wholes")
+        expect(!registry.takesOnParts(Relay.kind, standingFor: [Docket.kind, Disc.kind], Hail.id, as: .target), "a disc has no rows")
+        let rowsOnly = try Docks(more: [relaysPlugin(), discs])
+        expect(!rowsOnly.h.editor.registry.takes(Relay.kind, standingFor: [Docket.kind, Disc.kind], Hail.id, as: .target), "the one's rows and the other's whole share nothing")
+        let its = rowsOnly.h.add(Relay(CGRect(x: 600, y: 100, width: 100, height: 40), stands: [rowsOnly.docket]))
+        expectEqual(try rowsOnly.ending(from: rowsOnly.docket, part: rowsOnly.rows[0].id, on: [Hail.id], at: its)?.channel, nil, "never at no row")
     },
 ])

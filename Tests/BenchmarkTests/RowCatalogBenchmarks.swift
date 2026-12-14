@@ -93,4 +93,35 @@ import Titles
             }
         }
     },
+    test("a call written out in ⌘L's list, from a class's method: looked for as typed and by what it calls, and what could be made, over 10,000 shapes and 5,000 methods") {
+        for size in sizes {
+            let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
+            let board = generatedBoard(shapes: size)
+            let names = ["create(order, amount) → Refund", "find(id)", "cancel(refund)", "notify(user)", "validate(order)", "total(lines)", "retry", "capture(charge)",
+                         "void(charge)", "perform(id)"]
+            let classes = (0..<500).map { index in
+                var code = ShapeRecord(CodeClass(frame: CGRect(x: CGFloat(index % 25) * 320, y: 40_000 + CGFloat(index / 25) * 320, width: 260, height: 270),
+                                                 methods: names.compactMap { MethodGrammar.read($0) }))
+                code[TitleProperty.self] = "Service\(index)"
+                return AnyShapeRecord(code)
+            }
+            let editor = CanvasEditor(registry: registry, file: CanvasFile(root: CanvasDocument(shapes: board.shapes + classes)), scheduler: ManualScheduler())
+            editor.turn(EngineeringKit.self, on: true)
+            let method = try require(classes[0].typed(as: CodeClass.self)?.props.methods.first?.id)
+            let picker = try require(ConnectPicker(editor: editor, source: ConnectEnd(classes[0].id, part: method)))
+            var slowest = (query: "", ms: 0.0)
+            for query in ["S", "Service41", "Service41.", "Service41.cre", "Service41.create(o", "Service41::create(order)", "self.capture(charge)", "Nobody.create(order)", "zzzzq"] {
+                let before = String(query.dropLast())
+                let ms = median(runs: 21, prepare: { picker.setQuery(before) }, onThread: true) { picker.setQuery(query) }
+                if ms > slowest.ms { slowest = (query, ms) }
+            }
+            picker.setQuery("Service41::create(order)")
+            expect(picker.rows.first.map { if case .shape(let choice, _) = $0 { choice.candidate.part?.name == "create" } else { false } } == true, "the call finds its method")
+            picker.setQuery("Nobody.create(order)")
+            expect(picker.rows.contains { if case .making(_, let title) = $0 { title == "New class Nobody" } else { false } }, "and one of nobody's is offered")
+            report(String(format: "%6d shapes and 5,000 methods: the slowest keystroke of a call in ⌘L's list %6.3f ms (\"%@\") (budget %.0f)",
+                          size, slowest.ms, slowest.query, Budget.connectPickerKeystroke))
+            if holdsToBudgets { expect(slowest.ms < Budget.connectPickerKeystroke, "\(slowest.query) in ⌘L's list over \(size) shapes took \(slowest.ms) ms") }
+        }
+    },
 ])

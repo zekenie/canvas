@@ -189,7 +189,7 @@ private struct Kinds {
                "Neighbors, then arrows' lights, then mentions', then types', then the tab that lists them")
         expect(registry.report.contains("neighbors"))
         // After them the engineering kit's, a row's alone; the six of shapes are these.
-        expectEqual(registry.neighborLights.filter { $0.serves == .rows }.map(\.title), ["Calls It", "Writes", "Reads", "Keys To", "Keyed By"])
+        expectEqual(registry.neighborLights.filter { $0.serves == .rows }.map(\.title), ["Calls It", "Calls", "Writes", "Reads", "Keys To", "Keyed By"])
         expectEqual(registry.neighborLights.firstIndex { $0.serves == .rows }, 6, "after the six")
         let lights = registry.neighborLights.filter { $0.serves != .rows }
         expectEqual(lights.count, 6)

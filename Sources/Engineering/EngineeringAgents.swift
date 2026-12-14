@@ -3,16 +3,17 @@ import CanvasRPC
 import Queries
 
 // What agents read of the kit's shapes, through Queries' points: `:route("POST /orders/{id}/refunds")`, the APIs that serve a
-// route and the endpoints taken out of one that are it; the names of a table's columns, an enum's values, an API's rows and an
-// endpoint's own row, so a connection's end bound to one says it (`"row": "customer_id"`); and what `--ask` is told, `<tables>`
-// and `<apis>`. A plugin value of its own, after Queries, and in
-// no kit: words never switch, so a file with the kit off is asked about its tables as one with it on.
+// route and the endpoints taken out of one that are it; the names of a table's columns, an enum's values, an API's rows, an
+// endpoint's own row and a class's methods, so a connection's end bound to one says it (`"row": "customer_id"`), and that an
+// endpoint and a method stand alone, so `:downstream-of` and a hover follow one request from row to row; and what `--ask` is told,
+// `<tables>`, `<apis>` and `<classes>`. A plugin value of its own, after Queries, and in no kit: words never switch, so a file with
+// the kit off is asked about its tables as one with it on.
 
 extension PluginID {
     public static let engineeringAgents: PluginID = "engineering-agents"
 }
 
-/// The kit's words for agents' queries, its kinds' row names, and `--ask`'s `<tables>` and `<apis>`.
+/// The kit's words for agents' queries, its kinds' row names, and `--ask`'s `<tables>`, `<apis>` and `<classes>`.
 public struct EngineeringAgentsPlugin: ListedPlugin {
     public init() {}
     public var id: PluginID { .engineeringAgents }
@@ -35,17 +36,25 @@ public struct EngineeringAgentsPlugin: ListedPlugin {
         registrar.queryPartNames(of: DatabaseEnum.kind) { record, part in
             record.typed(as: DatabaseEnum.self)?.props.values.first { $0.id == part }?.text
         }
-        registrar.queryPartNames(of: API.kind) { record, part in
+        registrar.queryPartNames(of: API.kind, standAlone: { record, part in
+            record.typed(as: API.self)?.props.endpoints.contains { $0.endpoint?.id == part } == true
+        }) { record, part in
             record.typed(as: API.self).flatMap { APIGroups.fullName(ofRow: part, in: $0.props.endpoints) }
         }
         // An endpoint taken out of an API keeps its row, named as it was there: its method and whole path.
-        registrar.queryPartNames(of: StandaloneEndpoint.kind) { record, part in
+        registrar.queryPartNames(of: StandaloneEndpoint.kind, standAlone: { _, _ in true }) { record, part in
             record.typed(as: StandaloneEndpoint.self).flatMap { alone in
                 alone.props.endpoint.id == part ? APIGroups.fullName(method: alone.props.endpoint.method, path: alone.props.endpoint.path) : nil
             }
         }
+        registrar.queryPartNames(of: CodeClass.kind, standAlone: { record, part in
+            record.typed(as: CodeClass.self)?.props.methods.contains { $0.id == part } == true
+        }) { record, part in
+            record.typed(as: CodeClass.self)?.props.methods.first { $0.id == part }?.name
+        }
         registrar.queryAskFact(tag: KitAskFacts.tablesTag) { editor, question in KitAskFacts.tables(in: editor, question: question) }
         registrar.queryAskFact(tag: KitAskFacts.apisTag) { editor, question in KitAskFacts.apis(in: editor, question: question) }
+        registrar.queryAskFact(tag: KitAskFacts.classesTag) { editor, question in KitAskFacts.classes(in: editor, question: question) }
     }
 }
 

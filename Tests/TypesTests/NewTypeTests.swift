@@ -302,6 +302,12 @@ private struct NewChitsPlugin: CanvasPlugin {
         expect(TypeChips.label(forType: ann, named: "Ann", in: types).isMissing, "a shape that is no type")
         expectEqual(types.types(named: " Refund "), [made], "found by its name, folded")
         expectEqual(types.types(named: "Nothing"), [])
+        editor.transact("Rename") { $0.update(made) { $0[TitleProperty.self] = "Repayment" } }
+        expectEqual([types.types(named: "Refund"), types.types(named: "Repayment")], [[], [made]], "by the name it has now")
+        editor.transact("Delete") { $0.delete([made]) }
+        expectEqual(types.types(named: "Repayment"), [])
+        editor.undo()
+        expectEqual(types.types(named: "Repayment"), [made])
     },
     test("a new type made empty asks the model nothing; words typed after it are read as for any type") {
         let model = ScriptedLanguageModel(), scheduler = ManualScheduler()

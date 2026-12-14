@@ -100,6 +100,16 @@ func hops(_ pairs: KeyValuePairs<Int, Int>) -> [Int: Int] { Dictionary(uniqueKey
         expectEqual(try reached(from: 5, on: h).ids, [], "nothing downstream of the end")
         expectEqual(try reached(from: 5, on: h).revision, h.editor.revision)
     },
+    test("from several shapes at once: what each leads to, one walk, none of them in the answer though one leads to another, and one gone refuses it") {
+        let h = try graphHarness(7, [(1, 3), (2, 4), (3, 5), (4, 5), (5, 1), (1, 2), (6, 7)])
+        guard case .success(let reach) = try reaching([QueryReachRequest(step: downStep, between: downBetween, starts: [1, 2].map { PartAddress(id($0)) })], on: h)[0]
+        else { return expect(false, "refused") }
+        expectEqual(reach.met, [3: Met(hop: 1, ways: 1, share: 1), 4: Met(hop: 1, ways: 1, share: 1), 5: Met(hop: 2, ways: 2, share: 2)])
+        expectEqual(reach.carriers.map(number).sorted(), [100, 101, 102, 103])
+        expectEqual(reach.spared.map { number($0.carrier) }.sorted(), [104, 105], "back to a start, and from one to the other")
+        let gone = try reaching([QueryReachRequest(step: downStep, starts: [PartAddress(id(1)), PartAddress(id(50))])], on: h)[0]
+        expect(reachRefusal(gone) != nil)
+    },
     test("a diamond: the shape both sides lead to has two ways in and the sum of their shares, which its own child takes whole") {
         let h = try graphHarness(5, [(1, 2), (1, 3), (2, 4), (3, 4), (4, 5)])
         let reach = try reached(from: 1, on: h)

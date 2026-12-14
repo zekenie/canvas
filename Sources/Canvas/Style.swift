@@ -100,6 +100,10 @@ public enum Style {
     static let hintedPartRadius: CGFloat = 5
     static let hintedPartWidth: CGFloat = 2
     static let hintedPartFillOpacity: CGFloat = 0.16
+    /// A row lit in a tinted group's color (`TintedOutlines.parts`): its rect as far inside and as round as the hinted one's,
+    /// stroked thinner and filled fainter, since several may be lit at once and each has words to read.
+    static let tintedPartWidth: CGFloat = 1.5
+    static let tintedPartFillOpacity: CGFloat = 0.12
     /// A faint outline beside tinted ones (`Outlines.tinted`) is stronger than alone: it's the shape
     /// they're about (the one hovered, when they're a hover's lights), and has to read above them.
     static let tintedFaintIndicatorOpacity: CGFloat = 0.85

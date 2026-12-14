@@ -66,7 +66,7 @@ extension ArrowHandleDragSession: Session {
     }
 
     /// An arrow drawn for a port's drag: bound, it's finished by `ArrowPortsPlugin` and told (`finished`, still in
-    /// the press, so what it does is the press's step); free, it's deleted, so nothing is drawn. One bound back to the
+    /// the press, so what it does is the press's step); free, it's deleted, so nothing is drawn, and told (`letGo`). One bound back to the
     /// shape it starts from is the loop the drag showed (`loopBack`). The selection is left as it was. However it ends,
     /// the relationships are told the drag is over (`connectionReleased`): the arrow was bound and unbound at every hover
     /// and counted only now.
@@ -78,8 +78,10 @@ extension ArrowHandleDragSession: Session {
         // Let go on the row it started from, it joins nothing.
         let onItsOwnRow = connecting.start.part != nil && bound?.address == connecting.start.address
         guard let target = bound?.shapeID, !onItsOwnRow else {
+            let drawn = bound == nil ? editor.document[arrowID] : nil, end = targeting.arrow(arrowID)?.end
             editor.transact { $0.delete([arrowID]) }
             editor.connectionReleased(arrowID)
+            if let drawn, case .free(let point)? = end { connecting.letGo?(drawn, point) }
             return
         }
         editor.transact { $0.update(arrowID) { connecting.complete(&$0, target) } }

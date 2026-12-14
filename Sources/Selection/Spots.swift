@@ -88,6 +88,23 @@ extension CanvasEditor {
     /// color on a chip); nil where it would be on none. What a plugin draws and has pressed beside a shape (a port's dot) gives way to one.
     public func drawnPart(at point: CGPoint) -> ShapeSpot? { selectableHit(at: point).flatMap(partHit(on:)) }
 
+    /// The row of the shape hovered that the pointer is on, where the row stands alone (`PartName.standsAlone`: an API's endpoint):
+    /// what is shown for the shape hovered is then that row's (the lights of its own connections). The select tool finds it as the
+    /// pointer moves over the shape itself. Nil where the shape is drawn as a skeleton, whose rows are too small to aim at, on the
+    /// line that is the shape as a whole (an API's server), on one that heads others or stands for some folded away, on a row read
+    /// with its shape (a table's column), on a shape that is all its one row, and on what is drawn for a shape outside it. It goes
+    /// with the hover, and a commit or a fold that puts another row under a pointer left at rest changes it. Observed. Without the
+    /// Selection plugin, always nil.
+    public var hoveredRow: PartAddress? { selectionState?.hoveredRow }
+
+    /// The row a point found is on, where it stands alone (`hoveredRow`).
+    func rowHit(on hit: SelectableHit, at point: CGPoint) -> PartAddress? {
+        guard hit.isOnShape, let record = document[hit.id], registry.isParted(record.kind), !registry.isAllItsOneRow(record.kind),
+              !drawsSkeleton(of: hit.id), let row = shapeContext.geometry(of: hit.id)?.parts.shownFrame(atY: point.y), row.isConnectable,
+              registry.standsAlone(part: row.id, of: record) else { return nil }
+        return PartAddress(hit.id, part: row.id)
+    }
+
     /// The part a point found is on, of a shape drawn in full.
     func partHit(on hit: SelectableHit) -> ShapeSpot? {
         hit.part.flatMap { drawsSkeleton(of: hit.id) ? nil : ShapeSpot(part: $0, on: hit.id) }

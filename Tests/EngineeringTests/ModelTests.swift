@@ -20,14 +20,15 @@ import Titles
                      "shape enum-type", "title pill look → enum-type", "shape database", "title tab → database", "command createDatabase",
                      "CanvasContextMenu in DatabaseMenuGroup", "/database → the command bar's target", "/table → the command bar's target",
                      "draw value columns", "draw value values", "shape api", "tool api", "/api → the command bar's target",
-                     "draw value server", "draw value endpoints", "line rows (endpoints) → api"] {
+                     "draw value server", "draw value endpoints", "line rows (endpoints) → api", "shape class", "label Class → class", "tool class",
+                     "/class → the command bar's target", "draw value methods", "line rows (methods) → class", "row moves (methods) → class"] {
             expect(line.contains(said), "the report says \(said): \(line)")
         }
         expectEqual(registry.kits.map(\.id), [EngineeringKit.id])
         expectEqual(registry.kits.map(\.title), ["Engineering"])
-        expectEqual(registry.tools.filter { registry.kit(ofTool: $0.id) == EngineeringKit.id }.map(\.label), ["Table", "Enum", "API", "Database"])
+        expectEqual(registry.tools.filter { registry.kit(ofTool: $0.id) == EngineeringKit.id }.map(\.label), ["Table", "Enum", "API", "Class", "Database"])
         expectEqual(registry.containingKinds.contains(Database.kind), true)
-        expectEqual(Set(registry.partedKinds), [DatabaseTable.kind, DatabaseEnum.kind, API.kind, StandaloneEndpoint.kind])
+        expectEqual(Set(registry.partedKinds), [DatabaseTable.kind, DatabaseEnum.kind, API.kind, StandaloneEndpoint.kind, CodeClass.kind])
         expectEqual(registry.label(of: DatabaseTable.kind).systemImage, "tablecells")
     },
     test("each kind's props round-trip through a board, every member kept, a column's enum by its id") {

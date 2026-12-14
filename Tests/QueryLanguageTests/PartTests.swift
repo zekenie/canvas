@@ -3,8 +3,8 @@ import QueryLanguage
 import TestKit
 
 // `#<shape>::part(<row>)`: a row of a shape, CSS's own pseudo-element, which only an edge word's anchor takes (`:edge-to`,
-// `:edge-from`, `:starts-at`, `:ends-at`, `:start-of`, `:end-of`), after a shape's id alone; printed canonically, the ids in capitals;
-// refused anywhere else with a message that says where it goes.
+// `:edge-from`, `:starts-at`, `:ends-at`, `:start-of`, `:end-of`, and `:downstream-of` and `:upstream-of`, which start there), after a
+// shape's id alone; printed canonically, the ids in capitals; refused anywhere else with a message that says where it goes.
 
 private let shape = "7C1E2A04-1B2C-4D3E-8F90-0A1B2C3D4E5F"
 private let row = "5A1E0000-0000-4000-8000-00000000A0B1"
@@ -16,7 +16,7 @@ private let row = "5A1E0000-0000-4000-8000-00000000A0B1"
               case .anchored(let anchors, _) = pseudo.argument else { return expect(false, "an anchored word") }
         expectEqual(anchors.first?.compounds.first?.part?.id, UUID(uuidString: row))
         expectCanonical(":edge-to(#\(shape.lowercased())::part( \(row.lowercased()) ), calls)", ":edge-to(#\(shape)::part(\(row)), calls)")
-        for word in ["edge-from", "starts-at", "ends-at", "start-of", "end-of"] {
+        for word in ["edge-from", "starts-at", "ends-at", "start-of", "end-of", "downstream-of", "upstream-of"] {
             expectCanonical(":\(word)(#\(shape)::PART(\(row)))", ":\(word)(#\(shape)::part(\(row)))")
         }
     },
@@ -32,6 +32,7 @@ private let row = "5A1E0000-0000-4000-8000-00000000A0B1"
             Refused(":has(> :edge-to(:is(#\(shape)::part(\(row)))))", .unsupported, elsewhere, hint: hint, at: 57, 44),
             Refused(":connected-to(#\(shape)::part(\(row)))", .unsupported, elsewhere, hint: hint, at: 51, 44),
             Refused(":between(#\(shape)::part(\(row)), \"B\")", .unsupported, elsewhere, hint: hint, at: 46, 44),
+            Refused(":component-of(#\(shape)::part(\(row)))", .unsupported, elsewhere, hint: hint, at: 51, 44),
             Refused(":edge-to(\"orders\"::part(\(row)))", .badArgument, "::part(…) follows a shape's id alone: #<shape>::part(<row>).", at: 17, 44),
             Refused(":edge-to(#\(shape)[x]::part(\(row)))", .badArgument, "::part(…) follows a shape's id alone: #<shape>::part(<row>).", at: 49, 44),
             Refused(":edge-to(#\(shape)::part(customer_id))", .badArgument, "::part takes a row's id: ::part(<row>), the row's UUID.", at: 46, 19),

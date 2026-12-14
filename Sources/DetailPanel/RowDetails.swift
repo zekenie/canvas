@@ -169,8 +169,8 @@ public struct DetailRowHeader: View, Equatable {
         return part.name
     }
 
-    /// The line under the name: the kind word of a row read with its shape, none for one that stands alone.
-    public var subtitle: String? { part.standsAlone ? nil : part.kindWord }
+    /// The line under the name: the kind word of a row read with its shape, none for one whose name is enough.
+    public var subtitle: String? { part.isNamedAlone ? nil : part.kindWord }
 
     public var body: some View {
         HStack(spacing: DetailStyle.pairSpacing) {

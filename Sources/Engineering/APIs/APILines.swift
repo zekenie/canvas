@@ -30,8 +30,8 @@ struct APILineGrammar: LineGrammar {
         let bodyWords = scan.words.filter { $0.role == .body }
         if let first = bodyWords.first, let last = bodyWords.last {
             let range = NSRange(location: first.range.location, length: NSMaxRange(last.range) - first.range.location)
-            body = APITypes.bound((line.string as NSString).substring(with: range), at: range, in: line, near: context.shape, editor)
-            spans.append(LineSpan(range, APITypes.look(of: body, editor, onPaper: true)))
+            body = RowTypes.bound((line.string as NSString).substring(with: range), at: range, in: line, near: context.shape, editor)
+            spans.append(LineSpan(range, RowTypes.look(of: body, editor, onPaper: true)))
         }
         for word in scan.words {
             switch word.role {
@@ -40,8 +40,8 @@ struct APILineGrammar: LineGrammar {
             case .bracket, .arrow, .status: spans.append(LineSpan(word.range, .keyword))
             case .body: break
             case .response:
-                response = APITypes.bound(word.text, at: word.range, in: line, near: context.shape, editor)
-                spans.append(LineSpan(word.range, APITypes.look(of: response, editor, onPaper: true)))
+                response = RowTypes.bound(word.text, at: word.range, in: line, near: context.shape, editor)
+                spans.append(LineSpan(word.range, RowTypes.look(of: response, editor, onPaper: true)))
             case .unread: spans.append(LineSpan(word.range, .plain))
             }
         }
@@ -87,12 +87,12 @@ struct APILineGrammar: LineGrammar {
         let editor = context.editor
         // What a type is called now, and the note its words name (written before one was, or made another way since).
         if let body = endpoint.body {
-            endpoint.body?.words = APITypes.printed(body, editor)
-            endpoint.body?.shape = APITypes.resolved(body, types: editor.types)
+            endpoint.body?.words = RowTypes.printed(body, editor)
+            endpoint.body?.shape = RowTypes.resolved(body, types: editor.types)
         }
         if let type = endpoint.responses.first?.type {
-            endpoint.responses[0].type?.words = APITypes.printed(type, editor)
-            endpoint.responses[0].type?.shape = APITypes.resolved(type, types: editor.types)
+            endpoint.responses[0].type?.words = RowTypes.printed(type, editor)
+            endpoint.responses[0].type?.shape = RowTypes.resolved(type, types: editor.types)
         }
         let string = EndpointGrammar.print(endpoint)
         var references: [LineReference] = []
@@ -126,21 +126,21 @@ struct APILineGrammar: LineGrammar {
         if let word, word.text.hasPrefix("/"), index == 1, EndpointGrammar.method(words[0].text) != nil {
             return pathOffers(typed, word: word, context)
         }
-        let stems = APITypes.stems(ofPath: APITypes.fullPath(reading.row?.endpoint?.path ?? "", in: context))
+        let stems = RowTypes.stems(ofPath: RowTypes.fullPath(reading.row?.endpoint?.path ?? "", in: context))
         let scan = EndpointGrammar.scan(line.string)
         // A body's type, after its bracket: its words, as far as they're typed.
         let bodyWords = scan.words.filter { $0.role == .body }
         if let first = bodyWords.first, let last = bodyWords.last, caret >= first.range.location, caret <= NSMaxRange(last.range) {
             let range = NSRange(location: first.range.location, length: NSMaxRange(last.range) - first.range.location)
             let typed = (line.string as NSString).substring(with: NSRange(location: range.location, length: caret - range.location))
-            return APITypes.offers(typed, range: range, stems: stems, context)
+            return RowTypes.offers(typed, range: range, stems: stems, context)
         }
         if let word, word.text.hasPrefix("(") {
             let inner = String(typed.dropFirst())
             let start = word.range.location + 1
             let end = word.text.hasSuffix(")") && word.text.count > 1 ? NSMaxRange(word.range) - 1 : NSMaxRange(word.range)
             guard caret >= start, caret <= end else { return nil }
-            return APITypes.offers(inner, range: NSRange(location: start, length: end - start), stems: stems, context)
+            return RowTypes.offers(inner, range: NSRange(location: start, length: end - start), stems: stems, context)
         }
         // A response's type: after the arrow, past a status; its words, as far as they're typed, quoted where they're several.
         guard let arrow = words.firstIndex(where: { $0.text == EndpointGrammar.arrow || $0.text == EndpointGrammar.typedArrow }),
@@ -148,7 +148,7 @@ struct APILineGrammar: LineGrammar {
         var first = arrow + 1
         if first < words.count, EndpointGrammar.isStatus(words[first].text), caret > NSMaxRange(words[first].range) { first += 1 }
         if first >= words.count || caret < words[first].range.location {
-            return APITypes.offers("", range: NSRange(location: caret, length: 0), quoting: true, stems: stems, context)
+            return RowTypes.offers("", range: NSRange(location: caret, length: 0), quoting: true, stems: stems, context)
         }
         // The type is one word, or a quoted run: past it, words are no type's.
         let begin = words[first].range.location
@@ -162,7 +162,7 @@ struct APILineGrammar: LineGrammar {
             if query.last == quote { query.removeLast() }
         }
         guard !EndpointGrammar.isStatusPrefix(query) else { return nil }
-        var offers = APITypes.offers(query, range: words[first].range, quoting: true, stems: stems, context)
+        var offers = RowTypes.offers(query, range: words[first].range, quoting: true, stems: stems, context)
         // The list sits at the name's first letter, past the opening quote, with the caret before or after the closing one.
         if quoted { offers?.anchor = begin + 1 }
         return offers
@@ -263,6 +263,10 @@ struct APILines: LineModel {
     func grammar(for role: LineRole) -> any LineGrammar<APIRow> { APILineGrammar() }
     func lineRect(_ line: Int, in frame: CGRect) -> CGRect { APIRows.rowRect(line, in: frame) }
     func isHeader(_ row: APIRow) -> Bool { row.header != nil }
+    /// What a fold keeps of the endpoints under no header: those an arrow is at. With none, the first two.
+    func marked(_ shape: ShapeRecord<API>, in reading: LayoutReading) -> Set<PartID> {
+        reading.service(RowArrows.self)?.rows(of: shape.id, in: reading) ?? []
+    }
     /// A folded endpoint shows while Find is open for hits in its method or its own path; a hit only in its group's prefix is drawn
     /// on the header, which stays closed (E8 panel 3).
     func peeks(_ row: APIRow, at index: Int, of rows: [APIRow], hitAt ranges: [Range<Int>]) -> Bool {
@@ -528,7 +532,7 @@ struct APILines: LineModel {
             .field(APIStyle.nameLine, grammar: WordsGrammar(), get: { row, _ in row.endpoint.flatMap { $0.name.isEmpty ? nil : $0.name } },
                    set: { row, value, _ in row = Self.changing(row) { $0.name = value ?? "" } }),
 
-            .field(APIStyle.summaryLine, grammar: WordsGrammar(), get: { row, _ in row.endpoint.flatMap { $0.summary.isEmpty ? nil : $0.summary } },
+            .field(RowStyle.summaryLine, grammar: WordsGrammar(), get: { row, _ in row.endpoint.flatMap { $0.summary.isEmpty ? nil : $0.summary } },
                    set: { row, value, _ in row = Self.changing(row) { $0.summary = value ?? "" } }),
             .field(APIStyle.authLine, grammar: WordsGrammar(code: true), get: { row, _ in row.endpoint.flatMap { $0.authScope.isEmpty ? nil : $0.authScope } },
                    set: { row, value, _ in row = Self.changing(row) { $0.authScope = value ?? "" } }),
@@ -549,11 +553,11 @@ struct APILines: LineModel {
             // Space: "Deprecate Endpoint" (E5 panel 3), the row's chip hollow and its words faint.
             .toggle(APIStyle.deprecatedLine, get: { $0.endpoint?.deprecated ?? false }, set: { row, on in row = Self.changing(row) { $0.deprecated = on } }),
             // Its connections, a line each (`writes refunds`): each its arrow, written in a step of the line's own.
-            .list(APIStyle.connectionsLine, grammar: EndpointLinkGrammar(),
-                  get: { row, context in EndpointLinks.shown(row.id, of: context.shape, in: context.editor) },
-                  writing: { links, unread, row, context in EndpointLinks.write(links, unreadLines: unread, for: row.id, of: context.shape, in: context.editor) }),
+            .list(RowStyle.connectionsLine, grammar: RowLinkGrammar(),
+                  get: { row, context in RowLinks.shown(row.id, of: context.shape, in: context.editor) },
+                  writing: { links, unread, row, context in RowLinks.write(links, unreadLines: unread, for: row.id, of: context.shape, in: context.editor) }),
         ]
-        return LineCard(header: LineCardHeader(name: full), lines: lines, width: APIStyle.cardWidth)
+        return LineCard(header: LineCardHeader(name: full), lines: lines, width: RowStyle.cardWidth)
     }
 
     /// `row`, an endpoint, changed by `change`; a header as it is.
@@ -624,5 +628,5 @@ public enum EngineeringAPILines {
     /// An API's server line.
     public static var server: any LineGrammar<APIServer> { ServerLineGrammar() }
     /// An endpoint's connection line, in its card: `writes refunds`, `calls Stripe API.POST /v1/refunds`.
-    public static var links: any LineGrammar<EndpointLink> { EndpointLinkGrammar() }
+    public static var links: any LineGrammar<RowLink> { RowLinkGrammar() }
 }

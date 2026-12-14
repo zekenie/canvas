@@ -326,18 +326,22 @@ let parts: KeyValuePairs<String, [String]> = [
     "LineRows/Card": ["Field", "Folds", "Moves", "Session"],
     // Engineering: the kinds' props, looks' constants and how a row is drawn on the paper, and the file's tables and enums
     // by name; the line grammars a column, an enum's values and an API's rows and server are written in, read and printed
-    // (pure); the table, the enum and the database, drawn, placed and written; the API, the same.
+    // (pure); the table, the enum and the database, drawn, placed and written; the API, the same; the class, the same.
     "Engineering/Model": [],
     "Engineering/Grammar": ["Model"],
     "Engineering/Tables": ["Model", "Grammar"],
-    "Engineering/APIs": ["Model", "Grammar"],
+    // What the rows that do something share, an API's endpoints and a class's methods: the type notes they name, and what they write,
+    // read and call, read from the board's arrows and written as them.
+    "Engineering/Rows": ["Model", "Grammar"],
+    "Engineering/APIs": ["Model", "Grammar", "Rows"],
+    "Engineering/Classes": ["Model", "Grammar", "Rows"],
     // The readers of what's pasted, each put down by Draw as a draw program: SQL's tables and enums; YAML (a subset, into Types'
     // ordered values) and OpenAPI's API and types, grouped by the Grammar part's one rule, the API as wide as its rows (APIs'),
     // a table as wide as its columns (Tables').
-    "Engineering/Readers": ["Model", "Grammar", "APIs", "Tables"],
+    "Engineering/Readers": ["Model", "Grammar", "Rows", "APIs", "Tables"],
     // What agents read of the kit's shapes beside its kinds: the routes `:route` asks for (pure), and what `--ask` is told of the
-    // file's tables, with their keys, and its APIs, with what each endpoint writes, reads and calls.
-    "Engineering/Agents": ["Model", "Grammar", "Tables", "APIs"],
+    // file's tables, with their keys, and its APIs and classes, with what each endpoint and method writes, reads and calls.
+    "Engineering/Agents": ["Model", "Grammar", "Rows", "Tables", "APIs", "Classes"],
 ]
 
 let package = Package(

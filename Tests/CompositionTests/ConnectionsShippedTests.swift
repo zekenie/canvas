@@ -139,17 +139,18 @@ extension ConnectionGroup {
         let database = editor.add(Database(frame: CGRect(x: 1200, y: 300, width: 400, height: 300)))
         let api = editor.add(API(frame: CGRect(x: 1700, y: 300, width: 420, height: 78)))
         let endpoint = editor.add(StandaloneEndpoint(frame: CGRect(x: 2200, y: 300, width: 420, height: 44), endpoint: Endpoint(method: "GET", path: "/a")))
+        let codeClass = editor.add(CodeClass(frame: CGRect(x: 2700, y: 300, width: 260, height: 54), methods: [ClassMethod(name: "create")]))
         let panel = try require(editor.detailPanel)
         var kinds: Set<ShapeKind> = []
         var tabs: [[String]] = []
-        for id in [note, subboard, frame, arrow, reference, type, table, enumType, database, api, endpoint] {
+        for id in [note, subboard, frame, arrow, reference, type, table, enumType, database, api, endpoint, codeClass] {
             let record = try require(editor.document[id])
             kinds.insert(record.kind)
             tabs.append(panel.layout(for: record).tabs.map(\.title))
         }
         expectEqual(kinds, Set(editor.registry.kinds), "every kind there is")
         expectEqual(tabs, [["Connections", "Style"], ["Description", "Connections", "Style"], ["Connections", "Style"], ["Connections", "Style"], ["Connections"],
-                           ["Connections", "Schema", "Rules", "Style"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"]])
+                           ["Connections", "Schema", "Rules", "Style"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"]])
     },
 
     test("a note with an arrow out and an arrow in lists the notes at the other ends under Points To and Pointed To By, and no arrow, with a count each") {
@@ -285,8 +286,8 @@ extension ConnectionGroup {
         let list = try require(h.editor.neighborList)
         // The engineering kit's lists are a row's alone (`serves: .rows`): a shape's panel never shows them.
         expectEqual(list.groups.map(\.title), ["Points To", "Pointed To By", "Mentions", "Mentioned By", "Instances", "Subtypes",
-                                               "Calls It", "Writes", "Reads", "Keys To", "Keyed By", "Inside", "Contains"])
-        expectEqual(list.groups.map { $0.color != nil }, [true, true, true, true, true, true, true, true, true, true, true, false, false],
+                                               "Calls It", "Calls", "Writes", "Reads", "Keys To", "Keyed By", "Inside", "Contains"])
+        expectEqual(list.groups.map { $0.color != nil }, [true, true, true, true, true, true, true, true, true, true, true, true, false, false],
                     "a light's list has its color; the two besides have none")
         let hub = try h.editor.connections(of: x)
         expectEqual(hub.map(\.title), ["Points To", "Pointed To By", "Mentions", "Mentioned By", "Inside"])
@@ -718,8 +719,8 @@ extension ConnectionGroup {
         w.window.settle()
         driver.send(.down)
         // The reach hears the hover on the scheduler's next turn, so wait for it too, not only for the hover.
-        w.window.spin { w.editor.hovered == b && reach.showing == b }
-        expectEqual(reach.showing, b, "Beta's line is the hover the reach follows")
+        w.window.spin { w.editor.hovered == b && reach.showing?.shape == b }
+        expectEqual(reach.showing?.shape, b, "Beta's line is the hover the reach follows")
         w.window.spin { reach.dims && reach.hasReach && w.editor.outlines.tinted.contains { $0.shapes.contains(d) } }
         let lit = Set(w.editor.outlines.tinted.flatMap(\.shapes))
         expect(lit.isSuperset(of: [c, d]), "Gamma and, a hop on, Delta")

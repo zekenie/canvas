@@ -1,7 +1,9 @@
 import AppKit
+import Arrows
 @_spi(Host) import Canvas
 import CanvasTesting
 import CoreGraphics
+import Engineering
 import Foundation
 import Geometry
 import LanguageModels
@@ -15,7 +17,7 @@ import TestKit
 
 // The whole reach's budgets (the only hover; [neighbors](neighbors.md)): what a hover costs the main actor to its hop-1 lights and to
 // the reach landing, on a 10,000-shape board for a shape with a few dozen reached and for a hub; the engine's walk off the main actor
-// (`queries.reaches`, with the arrows between); the landing's main-actor cost with 20,000 and 200,000 lit
+// (`queries.reaches`, with the arrows between), from shape to shape and from row to row; the landing's main-actor cost with 20,000 and 200,000 lit
 // (`BENCH_SIZES=20000,200000 ./build.sh bench`, which holds no budget, the figures are said on the constants); a pulse step; and a frame of the canvas with the
 // dim, at 100% and at 10%, the reach settled in its three fade steps, over the same frame unhovered, and one drawn while the camera moves, which
 // leaves the dim out (`Style.dimCameraRest`), over the same. The lights are the shipped ones
@@ -38,6 +40,11 @@ extension Budget {
     /// all, costs some 9 µs a shape with its between (about 190 ms at 20,000), so this is set to what it measures with room for a busy machine.
     static let reachWalk10k = 120.0
     static let reachWalk20k = 300.0
+    /// The same from row to row (`LayeredWalk`): 400 APIs of 30 endpoints, each calling two of the next API's, from one endpoint, which comes in
+    /// at some 11,600 rows along 23,000 arrows. Some 95 to 180 ms by the machine's load, twice a chain of as many shapes, each row having two
+    /// arrows out: an API's edges are sorted by row once for all of its endpoints (`Evaluation.edges(around:_:types:)`), and read again for
+    /// each they cost three times that.
+    static let reachWalkRows = 300.0
     /// The main actor's time for that walk: the capture and the answer taken up.
     static let reachWalkMain = 1.0
     /// A hover's main-actor time with 20,000 lit (a chain and a fan-out), from the hover to the reach landed: the landing's.
@@ -99,6 +106,26 @@ private enum Reaching {
         for i in 1..<count { shapes.append(arrow(from: ids[(i - 1) / 10], to: ids[i])) }
     }
     return (CanvasDocument(shapes: shapes), ids[0])
+}
+
+/// `count` APIs of `each` endpoints in a row, each endpoint calling two of the next API's, the one at its own place and the one after it: from the first
+/// API's first endpoint the calls spread a row an API, until they come in at every row there is.
+@MainActor private func callingBoard(apis count: Int, endpoints each: Int) -> (document: CanvasDocument, subject: PartAddress) {
+    let apis = (0..<count).map { index in
+        ShapeRecord(API(frame: CGRect(x: CGFloat(index) * 500, y: 0, width: 320, height: 800),
+                        endpoints: (0..<each).map { .endpoint(Endpoint(method: "GET", path: "/items/\($0)")) }))
+    }
+    func end(_ api: Int, _ row: Int, _ side: CGFloat) -> ArrowTerminal {
+        .bound(ArrowBinding(shapeID: apis[api].id, normalizedAnchor: CGPoint(x: side, y: 0.5), isPrecise: true, isExact: true, part: apis[api].props.endpoints[row].id))
+    }
+    var shapes = apis.map { AnyShapeRecord($0) }
+    shapes.reserveCapacity(count + (count - 1) * each * 2)
+    for api in 0..<(count - 1) {
+        for row in 0..<each {
+            for next in [row, (row + 1) % each] { shapes.append(AnyShapeRecord(ShapeRecord(Arrow(start: end(api, row, 1), end: end(api + 1, next, 0))))) }
+        }
+    }
+    return (CanvasDocument(shapes: shapes), PartAddress(apis[0].id, part: apis[0].props.endpoints[0].id))
 }
 
 /// The shipped list with the reach's settings of the benchmark's own (settled at once when `pulse` is off, as Reduce Motion shows it).
@@ -208,6 +235,39 @@ private func nanos() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) 
                     expect(middle(offs) < budget, "the walk of \(count) reached, a \(what), took \(middle(offs)) ms off the main actor")
                     expect(middle(mains) < Budget.reachWalkMain, "the walk of \(count) reached took \(middle(mains)) ms of the main actor")
                 }
+            }
+        }
+    },
+    test("the engine's walk off the main actor from row to row: 400 APIs of 30 endpoints calling each other, from one endpoint") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        #if DEBUG
+        let (apis, each) = (20, 10)
+        #else
+        let (apis, each) = (400, 30)
+        #endif
+        let (document, subject) = callingBoard(apis: apis, endpoints: each)
+        let h = try reachEditor(document, pasteboard: pasteboard)
+        let queries = try require(h.editor.queries)
+        let light = try require(h.editor.registry.neighborLights.first)
+        for (what, start) in [("one endpoint", subject), ("the API as a whole", PartAddress(subject.shape))] {
+            let request = QueryReachRequest(step: light.query(":scope"), between: light.between?(":scope"), start: start)
+            var mains: [Double] = [], offs: [Double] = []
+            var rows = 0, carriers = 0
+            for _ in 0..<measuredRuns(5, debugRuns: 3) {
+                let (answer, main, off) = try cpu { await queries.reaches([request]) }
+                let reach = try require(answer.first).get()
+                expectEqual(reach.ids.count, apis - 1, "every API after the first")
+                rows = reach.parts.count
+                carriers = reach.carriers.count
+                mains.append(main)
+                offs.append(off)
+            }
+            report(String(format: "%6d rows of %d APIs come in at from %@ (%d arrows between): %6.1f ms off the main actor (budget %.0f), main %5.3f ms (budget %.1f)",
+                          rows, apis, what, carriers, middle(offs), Budget.reachWalkRows, middle(mains), Budget.reachWalkMain))
+            if holdsToBudgets {
+                expect(middle(offs) < Budget.reachWalkRows, "the walk over \(rows) rows took \(middle(offs)) ms off the main actor")
+                expect(middle(mains) < Budget.reachWalkMain, "the walk over \(rows) rows took \(middle(mains)) ms of the main actor")
             }
         }
     },

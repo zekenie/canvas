@@ -141,9 +141,28 @@ private struct BadgeDefinition: ShapeDefinition {
         expectEqual(topology.directTarget(of: badge), right)
         expectEqual(topology.directPart(of: badge), rows[1].id)
         expectEqual(topology.standIns(naming: right), [badge], "named, as a stand-in for a shape is")
-        expectEqual(topology.edges(of: right, part: rows[1].id, .incoming).map(\.carrier), [plain], "the badge's row")
+        expectEqual(topology.edges(of: right, part: rows[1].id, .incoming, types: .only(WireEdge.id)).map(\.carrier), [plain], "the badge's row")
         expectEqual(topology.edges(of: right, part: rows[2].id, .incoming).map(\.carrier), [named], "the binding's part wins")
         expectEqual(topology.edges(carriedBy: plain, view: .literal).first?.targetPart, nil, "literally, the edge names no part")
+    },
+    test("a stand-in's own edge to what it stands for reaches the row it stands for, and the shape as a whole where it stands for that") {
+        let (h, _, right, rows) = try badgeGraph()
+        let badge = h.add(Badge(roster: right, row: rows[1].id)), pill = h.add(Proxy(unit, stands: [Citation(right)]))
+        let topology = try require(h.editor.topology), standing = EdgeTypeFilter.only(StandingEdge.id)
+        expectEqual(topology.edges(of: badge, .outgoing).map(\.targetPart), [rows[1].id])
+        expectEqual(topology.edges(carriedBy: badge).map(\.targetPart), [rows[1].id])
+        expectEqual(topology.edges(of: pill, .outgoing).map(\.targetPart), [nil])
+        expectEqual(topology.edges(of: right, part: rows[1].id, .incoming, types: standing).map(\.carrier), [badge], "among the row's edges")
+        expectEqual(topology.edges(of: right, part: nil, .incoming, types: standing).map(\.carrier), [pill])
+        expectEqual(topology.edges(ofType: standing).map(\.targetPart), [rows[1].id, nil])
+        expectEqual(topology.snapshot().edges(of: right, part: rows[1].id, .incoming, types: standing).map(\.carrier), [badge], "a snapshot alike")
+        // Another row: another edge, and the shape is touched.
+        var touched: [EdgeTypeID: Set<ShapeID>] = [:]
+        let following = topology.follow { touched.merge($0.touchedByType) { $0.union($1) } }
+        h.editor.transact { $0.update(badge, as: Badge.self) { $0.props.row = rows[0].id } }
+        expectEqual(topology.edges(of: badge, .outgoing).map(\.targetPart), [rows[0].id])
+        expectEqual(touched[StandingEdge.id], [badge, right])
+        following.cancel()
     },
     test("a stand-in re-pointed to another row of the same shape: its edges reach the new row, and the change touches the shape") {
         let (h, left, right, rows) = try badgeGraph()
@@ -153,7 +172,7 @@ private struct BadgeDefinition: ShapeDefinition {
         var touched: Set<ShapeID> = []
         let following = topology.follow { touched.formUnion($0.touched) }
         h.editor.transact { $0.update(badge, as: Badge.self) { $0.props.row = rows[0].id } }
-        expectEqual(topology.edges(of: right, part: rows[0].id, .incoming).map(\.carrier), [strap])
+        expectEqual(topology.edges(of: right, part: rows[0].id, .incoming, types: .only(WireEdge.id)).map(\.carrier), [strap])
         expectEqual(topology.edges(of: right, part: rows[1].id, .incoming).count, 0)
         expect(touched.contains(right), "the shape it stands for is touched: its row's edges changed")
         following.cancel()
@@ -164,14 +183,14 @@ private struct BadgeDefinition: ShapeDefinition {
         let strap = h.add(Strap(from: PartAddress(left), to: PartAddress(badge)))
         let topology = try require(h.editor.topology)
         expectEqual(topology.forwarding(of: badge), .record([right]))
-        expectEqual(topology.edges(of: right, part: rows[1].id, .incoming).map(\.carrier), [strap])
+        expectEqual(topology.edges(of: right, part: rows[1].id, .incoming, types: .only(WireEdge.id)).map(\.carrier), [strap])
         h.editor.transact { $0.update(right, as: Roster.self) { $0.props.rows = [rows[0], rows[2]] } }
         expectEqual(topology.forwarding(of: badge), .record([]), "it stands for nothing")
         expectEqual(topology.edges(of: right, .incoming, types: .only(WireEdge.id)).count, 0, "no edge into the roster through it")
         expectEqual(topology.edges(of: badge, .incoming, types: .only(WireEdge.id)).map(\.carrier), [strap], "the arrow stays at the pill")
         h.editor.undo()
         expectEqual(topology.forwarding(of: badge), .record([right]))
-        expectEqual(topology.edges(of: right, part: rows[1].id, .incoming).map(\.carrier), [strap])
+        expectEqual(topology.edges(of: right, part: rows[1].id, .incoming, types: .only(WireEdge.id)).map(\.carrier), [strap])
     },
     test("the core's stand-in lookup is Topology's: the stand-ins naming a shape, a row's among them") {
         let (h, _, right, rows) = try badgeGraph()

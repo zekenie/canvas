@@ -355,6 +355,11 @@ struct TableLines: LineModel {
         self.keys = keys
     }
 
+    /// A table put down from another with no name yet (⌘L's New table) gave it a column for its key: called by the name as it's typed.
+    func firstNamed(_ id: ShapeID, _ now: String?, after was: String?, in transaction: inout Transaction, _ editor: CanvasEditor) {
+        KeyPicks.rename(keysTo: id, now ?? "", after: was ?? "", in: &transaction, editor)
+    }
+
     var noun: LineNoun { LineNoun("column") }
     var secondBlock: LineSecondBlock? { LineSecondBlock(noun: LineNoun("rule"), gap: TableStyle.rulesGap) }
     func isInSecondBlock(_ row: TableLine) -> Bool { row.rule != nil }

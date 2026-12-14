@@ -8,7 +8,8 @@ import Topology
 //
 // That order is plugin order: the order of the `ShapePorts` contributions in the plugin list (as
 // `registry.contributions(to:)` gives them), whether a contribution is for the kind or for every
-// kind; and a kind's first contribution on a channel is its only one there, its role and its sides.
+// kind; and a kind's first contribution on a channel is its only one there, its role and its sides, but that its rows and the
+// shape as a whole are said apart (`partPorts` and `ports`), and a kind may take a channel on both.
 // A contribution for every channel (`portsOnEveryChannel`) is expanded here, to each channel the
 // registry declares, in plugin order, at the place it has in the list.
 //
@@ -26,15 +27,18 @@ import Topology
 /// A kind's ports, as the port table has them. Only `KindPorts(of:in:)` makes one.
 @MainActor
 struct KindPorts {
-    /// Ports on one channel: what they let the kind be, and on which sides (no side twice).
+    /// Ports on one channel: what they let the kind be, and where: on which sides (no side twice), on its rows, or both.
     struct Entry {
         let channel: ChannelID
         let role: PortRole
         let sides: [PortSide]
-        /// On its parts (its rows), not its sides: a connection on it starts at a row's dot, and ends on a row.
+        /// On its parts (its rows): a connection on it starts at a row's dot, and ends on a row.
         var onParts = false
         /// Given by the kind's plugin (`ports`), not because any kind with dots may start it (`Channel.anyKindMayStart`).
         var isOwn = true
+        /// On the shape as a whole, at its sides: a kind may take a channel there as well as on its rows (the kit's class: a call
+        /// to one of its methods, or to the class).
+        var isWhole: Bool { !onParts || !sides.isEmpty }
     }
 
     /// Each channel it has ports on, once, in plugin order.
@@ -79,7 +83,7 @@ struct KindPorts {
         if !dots.isEmpty {
             let sides = PortSide.allCases.filter { dots[$0] != nil }
             for channel in registry.contributions(to: Channels.self).map(\.value) where channel.anyKindMayStart && roles[channel.id] == nil {
-                add(channel.id, .source, sides, onParts: false, isOwn: false)
+                add(Entry(channel: channel.id, role: .source, sides: sides, isOwn: false))
             }
         }
         // Its plain dots last, so they start no channel any kind may: what a kind that joins anything starts on one it says itself.
@@ -88,7 +92,7 @@ struct KindPorts {
     }
 
     private init(entries: [Entry]) {
-        for entry in entries { add(entry.channel, entry.role, entry.sides, onParts: entry.onParts, isOwn: entry.isOwn) }
+        for entry in entries { add(entry) }
     }
 
     /// A dot that starts a plain connection on each of `sides` that no channel starts from.
@@ -108,7 +112,8 @@ struct KindPorts {
     ///
     /// A channel the shapes take on their rows (a table's keys) the stand-in takes on its parts too, as they do: it has no rows,
     /// so no dot of it shows and no drag ends on it, and a connection made by name that names a row through it (a key to a
-    /// column of a table on another board: the pill, with the column on the binding) is taken. A stand-in for one row
+    /// column of a table on another board: the pill, with the column on the binding) is taken. One they take as a whole it takes
+    /// on its own sides, as a whole, and one they take both ways, both. A stand-in for one row
     /// (`asRow`: a pill for an endpoint) is that row: what the row takes on its rows it takes on its own sides, as a whole.
     ///
     /// Standing for shapes that all join anything, it does too, its own sides having a plain dot where no channel starts.
@@ -120,24 +125,27 @@ struct KindPorts {
             // A pill for a row takes what rows take, and nothing a shape takes as a whole.
             if asRow, !lead.onParts { continue }
             guard let own = entry(on: lead.channel) else { continue }
-            var role: PortRole? = own.role
+            var role: PortRole? = own.role, rows = true, whole = true
             for target in targets {
                 guard let theirs = target?.entry(on: lead.channel) else {
                     role = nil
                     break
                 }
+                rows = rows && theirs.onParts
+                whole = whole && theirs.isWhole
                 role = role?.shared(with: theirs.role)
                 if role == nil { break }
             }
-            if let role {
-                shared.append(Entry(channel: lead.channel, role: role, sides: own.sides, onParts: lead.onParts && !asRow, isOwn: lead.isOwn))
+            if asRow { (rows, whole) = (false, true) }
+            if let role, rows || whole {
+                shared.append(Entry(channel: lead.channel, role: role, sides: whole ? own.sides : [], onParts: rows, isOwn: lead.isOwn))
             }
         }
         guard !shared.isEmpty || joins else { return nil }
         var ports = KindPorts(entries: shared)
-        // A stand-in has no rows for a drag to be let go on to name one: what its shapes take on their rows is taken by name only
-        // (Connect, `canvas draw`, a typed key), never by a drop on the pill, which would end a key at no row.
-        for entry in shared where entry.onParts { ports.roles[entry.channel] = nil }
+        // A stand-in has no rows for a drag to be let go on to name one: what its shapes take on their rows alone is taken by name
+        // only (Connect, `canvas draw`, a typed key), never by a drop on the pill, which would end a key at no row.
+        for entry in shared where !entry.isWhole { ports.roles[entry.channel] = nil }
         if joins {
             ports.joinsAnything = true
             ports.addPlainDots(on: PortSide.allCases.filter { side in entries.contains { $0.sides.contains(side) } })
@@ -150,19 +158,31 @@ struct KindPorts {
         Dictionary(registry.kinds.compactMap { kind in KindPorts(of: kind, in: registry).map { (kind, $0) } }) { first, _ in first }
     }
 
-    /// Ports on a channel, unless an earlier contribution gave the kind ports on it.
+    /// Ports on a channel, unless an earlier contribution gave the kind ports on it there. Its rows and the shape as a whole are
+    /// said apart (`partPorts` and `ports`), and the one said second joins the first, at its place in the order.
     private mutating func add(_ channel: ChannelID, _ ports: PortContribution) {
-        add(channel, ports.role, ports.sides, onParts: ports.onParts)
+        let added = Entry(channel: channel, role: ports.role, sides: ports.sides, onParts: ports.onParts)
+        guard let at = entries.firstIndex(where: { $0.channel == channel }) else { return add(added) }
+        let held = entries[at]
+        guard ports.channel != nil, held.onParts != added.onParts, held.isWhole != added.isWhole else { return }
+        entries[at] = Entry(channel: channel, role: held.role, sides: held.sides + added.sides, onParts: true)
+        addDots(added)
     }
 
-    private mutating func add(_ channel: ChannelID, _ role: PortRole, _ sides: [PortSide], onParts: Bool, isOwn: Bool = true) {
-        guard roles[channel] == nil else { return }
-        let sides = onParts ? [] : sides.reduce(into: [PortSide]()) { sides, side in if !sides.contains(side) { sides.append(side) } }
-        entries.append(Entry(channel: channel, role: role, sides: sides, onParts: onParts, isOwn: isOwn))
-        roles[channel] = role
-        guard role != .target else { return }
-        if onParts { partDots.append(channel) }
-        for side in sides { dots[side, default: []].append(channel) }
+    private mutating func add(_ entry: Entry) {
+        guard roles[entry.channel] == nil else { return }
+        let sides = entry.sides.reduce(into: [PortSide]()) { sides, side in if !sides.contains(side) { sides.append(side) } }
+        let entry = Entry(channel: entry.channel, role: entry.role, sides: sides, onParts: entry.onParts, isOwn: entry.isOwn)
+        entries.append(entry)
+        roles[entry.channel] = entry.role
+        addDots(entry)
+    }
+
+    /// The dots an entry's connections start from: its rows', and one on each of its sides.
+    private mutating func addDots(_ entry: Entry) {
+        guard entry.role != .target else { return }
+        if entry.onParts { partDots.append(entry.channel) }
+        for side in entry.sides where dots[side]?.contains(entry.channel) != true { dots[side, default: []].append(entry.channel) }
     }
 
     /// Whether it has any dot: on a side, or on its rows.
@@ -277,16 +297,23 @@ extension Registry {
         }
     }
 
+    /// Whether `kind` has ports on `channel` on the shape as a whole that let it be `role`, on `side` if one is named: false for a
+    /// channel it takes on its rows alone (`takesOnParts`). A kind may take one both ways.
+    func takesAsWhole(_ kind: ShapeKind, standingFor targets: [ShapeKind] = [], _ channel: ChannelID, as role: PortRole, side: PortSide? = nil) -> Bool {
+        guard let entry = kindPorts(kind, standingFor: targets)?.entry(on: channel), entry.isWhole, entry.role.allows(role) else { return false }
+        return side.map(entry.sides.contains) ?? true
+    }
+
     /// Whether `kind` has ports on `channel` on its parts (its rows: `partPorts`) that let it be `role`: a connection on it
-    /// that starts or ends on one of its shapes is at a row, not the shape as a whole.
+    /// may start or end at a row of one of its shapes.
     public func takesOnParts(_ kind: ShapeKind, standingFor targets: [ShapeKind] = [], _ channel: ChannelID, as role: PortRole) -> Bool {
         guard let entry = kindPorts(kind, standingFor: targets)?.entry(on: channel) else { return false }
         return entry.onParts && entry.role.allows(role)
     }
 
-    /// Whether `kind` has ports on its parts (`onParts`) or on its sides (or, for a stand-in, on what it stands for).
+    /// Whether `kind` has ports on its parts (`onParts`) or on the shape as a whole (or, for a stand-in, on what it stands for).
     public func hasPorts(_ kind: ShapeKind, standingFor targets: [ShapeKind] = [], onParts: Bool) -> Bool {
-        kindPorts(kind, standingFor: targets)?.entries.contains { $0.onParts == onParts } ?? false
+        kindPorts(kind, standingFor: targets)?.entries.contains { onParts ? $0.onParts : $0.isWhole } ?? false
     }
 
     /// The channels `kind` has ports on on its parts (its rows), whatever their role, in the port table's order.
@@ -311,10 +338,15 @@ extension Registry {
         contributions(to: Channels.self).contains { $0.value.id == channel }
     }
 
-    /// What a connection on `channel` is called (`Channel.title`: its pill on the line, its row in a release's list); nil for an
+    /// What a connection on `channel` is called (`Channel.title`: its pill, its row in a release's list); nil for an
     /// untitled channel, or one no plugin declares.
     public func channelTitle(_ channel: ChannelID) -> String? {
         contributions(to: Channels.self).first { $0.value.id == channel }?.value.title
+    }
+
+    /// Whether one connection on `channel` says its title on its line (`Channel.isSaidOnLine`); true for one no plugin declares.
+    func isChannelSaidOnLine(_ channel: ChannelID) -> Bool {
+        contributions(to: Channels.self).first { $0.value.id == channel }?.value.isSaidOnLine ?? true
     }
 
     /// The capsule of a titled channel's pill (`Channel.tint`, else its dots' color); nil for an untitled one.

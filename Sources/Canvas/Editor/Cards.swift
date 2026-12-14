@@ -56,6 +56,10 @@ public struct CanvasCard {
     public let claimsPress: (@MainActor (_ world: CGPoint) -> Bool)?
     /// A press it claimed: what its plugin does with it. The press goes no further, so no tool hears it.
     public let pressed: (@MainActor (_ world: CGPoint) -> Void)?
+    /// Shapes not on the board drawn while it shows, over the board's shapes as a drag's are (`Session.ghosts`): the connection a drag
+    /// let go of, which the list it opened may yet finish. One bound to a shape of the board is drawn at it. Asked each frame; each under
+    /// an id none of the board's has.
+    public let ghosts: @MainActor () -> [AnyShapeRecord]
     /// Where it is, beside the rect it hangs from.
     public enum Placement: Equatable, Sendable {
         /// Under it, left edges together, in the bubble every card has: over it where there is more room there.
@@ -76,6 +80,7 @@ public struct CanvasCard {
                                          adoptsPress: Bool = false, showsZoomedOut: Bool = false, accessibilityLabel: String? = nil,
                                          size: @escaping @MainActor (CGSize) -> CGSize,
                                          claimsPress: (@MainActor (CGPoint) -> Bool)? = nil, pressed: (@MainActor (CGPoint) -> Void)? = nil,
+                                         ghosts: @escaping @MainActor () -> [AnyShapeRecord] = { [] },
                                          didClose: @escaping @MainActor (CanvasCardClosing) -> Void = { _ in }) {
         self.id = AnyHashable(id)
         self.shape = shape
@@ -91,6 +96,7 @@ public struct CanvasCard {
         self.size = size
         self.claimsPress = claimsPress
         self.pressed = pressed
+        self.ghosts = ghosts
         self.didClose = didClose
     }
 }

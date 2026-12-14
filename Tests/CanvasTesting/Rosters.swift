@@ -85,20 +85,26 @@ public struct RostersPlugin: CanvasPlugin {
 }
 
 /// A docket: rows that stand alone (`PartName.standsAlone`), 20 world units tall, under a line of the docket's own 30 tall
-/// (`ShapeGeometry.line`), which is the docket as a whole, as an API's endpoints are under its server. The fixture a connection's
-/// end at such a shape is held over.
+/// (`ShapeGeometry.line`), which is the docket as a whole, as an API's endpoints are under its server. A row whose name ends in a
+/// colon heads those after it, as an API's path prefix does: it doesn't stand alone and is no end of a connection. The rows folded
+/// away (`folded`) are on one line more, under the last shown, which is no row's. The fixture a connection's end at such a shape,
+/// and what is hovered of one, are held over.
 public struct Docket: BoxShapeProps {
     public static let kind: ShapeKind = "docket"
     public static let properties = Properties<Docket> {
         Property("frame", \.frame).required()
         Property("rows", \.rows)
+        Property("folded", \.folded)
     }
     public var frame: CGRect
     public var rows: [RosterRow]
+    /// How many rows, from the end, are folded away.
+    public var folded: Int
 
-    public init(_ frame: CGRect, rows: [RosterRow] = []) {
+    public init(_ frame: CGRect, rows: [RosterRow] = [], folded: Int = 0) {
         self.frame = frame
         self.rows = rows
+        self.folded = folded
     }
 
     public init() { self.init(.zero) }
@@ -120,15 +126,22 @@ struct DocketDefinition: ShapeDefinition {
     }
 
     func geometry(of shape: ShapeRecord<Docket>, in context: ShapeContext) -> ShapeGeometry {
-        let frame = shape.frame, line = Docket.line(in: frame)
-        let parts = shape.props.rows.enumerated().map { PartFrame(id: $1.id, rect: Docket.row($0, in: frame)) }
+        let frame = shape.frame, line = Docket.line(in: frame), shown = max(0, shape.props.rows.count - shape.props.folded)
+        let parts = shape.props.rows.enumerated().map { index, row in
+            PartFrame(id: row.id, rect: Docket.row(min(index, shown), in: frame), isShown: index < shown, isConnectable: !row.heads)
+        }
         return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts), entries: ShapeEntry.around(frame, line: line), line: line)
     }
 }
 
+extension RosterRow {
+    /// Whether it heads the docket's rows after it.
+    fileprivate var heads: Bool { name.hasSuffix(":") }
+}
+
 extension DocketDefinition: PartedShape {
     func parts(of shape: ShapeRecord<Docket>) -> [PartName] {
-        shape.props.rows.map { PartName(id: $0.id, name: $0.name, kindWord: "Item", standsAlone: true) }
+        shape.props.rows.map { PartName(id: $0.id, name: $0.name, kindWord: "Item", standsAlone: !$0.heads, isConnectable: !$0.heads) }
     }
 }
 

@@ -115,7 +115,9 @@ public struct AnyShapeRecord: Identifiable, Equatable, Sendable {
         }
     }
 
-    mutating func modify<P: ShapeProps>(as _: P.Type, _ body: (inout ShapeRecord<P>) -> Void) {
+    /// Changes it as a shape of `P`: its props and what plugins add to it, its place, container and meta kept. Nothing for a shape of
+    /// another kind.
+    public mutating func modify<P: ShapeProps>(as _: P.Type, _ body: (inout ShapeRecord<P>) -> Void) {
         guard var shape = typed(as: P.self) else { return }
         body(&shape)
         props = shape.props

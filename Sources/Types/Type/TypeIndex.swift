@@ -127,6 +127,8 @@ public final class TypeIndex {
     @ObservationIgnored private var entries: [ShapeID: Entry] = [:] {
         didSet { SchemaReadings.expect(types: entries.count, from: ObjectIdentifier(self)) }
     }
+    /// The types by name, made as first asked after one came, went or was renamed (`types(named:)`).
+    @ObservationIgnored private var byName: [String: [ShapeID]]?
     @ObservationIgnored private var revisions = 0
     /// The kinds that can be types: every other shape is passed over at once.
     @ObservationIgnored private let kinds: Set<ShapeKind>
@@ -203,10 +205,15 @@ public final class TypeIndex {
     public func name(of id: ShapeID) -> String? { entries[id]?.name }
 
     /// The types called `name` (as `canvas draw` finds a title: whitespace folded), in no order: what words that name a type
-    /// (an endpoint's body) bind to. O(the types).
+    /// (an endpoint's body, what a method takes) bind to: asked of each row in view whose words no type is bound to, so kept by name.
     public func types(named name: String) -> [ShapeID] {
-        guard let folded = TitleProperty.folded(name) else { return [] }
-        return entries.compactMap { $0.value.name == folded ? $0.key : nil }
+        guard !entries.isEmpty, let folded = TitleProperty.folded(name) else { return [] }
+        if byName == nil {
+            var named: [String: [ShapeID]] = [:]
+            for (id, entry) in entries { if let name = entry.name { named[name, default: []].append(id) } }
+            byName = named
+        }
+        return byName?[folded] ?? []
     }
 
     /// How a type's color is drawn: the color its shape holds where the file has it, else one of
@@ -583,6 +590,7 @@ public final class TypeIndex {
 
     private func put(_ id: ShapeID, _ entry: Entry) {
         graphRevision &+= 1
+        if entries[id].map({ $0.name != entry.name }) ?? true { byName = nil }
         entries[id] = entry
         kept.names[id] = entry.name
         kept.types.insert(id)
@@ -594,6 +602,7 @@ public final class TypeIndex {
     private func drop(_ id: ShapeID, heard: inout Heard) {
         kept.names[id] = nil
         guard let entry = entries.removeValue(forKey: id) else { return }
+        byName = nil
         graphRevision &+= 1
         kept.types.remove(id)
         kept.relationshipTypes.remove(id)

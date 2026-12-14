@@ -96,6 +96,27 @@ enum RowText {
         CTLineDraw(drawn, cg)
         cg.restoreGState()
     }
+
+    /// Where UTF-16 `range` of `line`, drawn from `x` in `room`, is on `row`: as tall as a hit of Find's, cut where the line is.
+    static func hit(_ range: Range<Int>, of line: Line, at x: CGFloat, room: CGFloat = .greatestFiniteMagnitude, on row: CGRect) -> CGRect {
+        let from = CTLineGetOffsetForStringIndex(line.line, range.lowerBound, nil), to = CTLineGetOffsetForStringIndex(line.line, range.upperBound, nil)
+        let left = x + min(from, room), right = x + min(to, room), height = KitStyle.findHitHeight
+        return CGRect(x: left, y: row.midY - height / 2, width: max(0, right - left), height: height)
+    }
+
+    /// The room each of several pieces of one text is drawn in, from the left, for their `widths` side by side in `room`: its own
+    /// width, but for the last there is room for, which has less than it needs where it or what follows it doesn't fit, so it ends in
+    /// an ellipsis. A text cut between two pieces says so too, and never reads as a shorter one.
+    nonisolated static func rooms(of widths: [CGFloat], in room: CGFloat, ellipsis: CGFloat) -> [CGFloat] {
+        var rest = room, after = widths.reduce(0, +), rooms: [CGFloat] = []
+        for width in widths {
+            after -= width
+            guard width + after <= rest || width + ellipsis <= rest && after > 0 else { return rooms + [min(rest, width - 0.5)] }
+            rooms.append(width)
+            rest -= width
+        }
+        return rooms
+    }
 }
 
 /// The gutter's marks, SF Symbols in their colors, made once each.
@@ -246,13 +267,14 @@ struct KitRows {
 enum MoreLine {
     static func text(_ count: Int) -> String { "+\(count) \(KitStyle.moreChevron)" }
 
-    static func draw(_ count: Int, in row: CGRect, _ context: RenderContext) {
-        let start = row.minX + KitStyle.nameInset
+    /// `inset`: where the kind's rows start from the paper's left.
+    static func draw(_ count: Int, in row: CGRect, at inset: CGFloat = KitStyle.nameInset, _ context: RenderContext) {
+        let start = row.minX + inset
         RowText.draw(RowText.line(text(count), .more), at: start, middle: row.midY, room: row.maxX - KitStyle.trailingInset - start, in: context.cg)
     }
 
-    static func bar(_ count: Int, in row: CGRect) -> CGRect? {
-        let start = row.minX + KitStyle.nameInset
+    static func bar(_ count: Int, in row: CGRect, at inset: CGFloat = KitStyle.nameInset) -> CGRect? {
+        let start = row.minX + inset
         return KitPaper.bar(columns: SkeletonText.columns(of: text(count), upTo: KitStyle.skeletonMostColumns), column: KitStyle.skeletonNameColumn,
                             at: start, in: row, room: row.maxX - KitStyle.trailingInset - start)
     }

@@ -120,6 +120,7 @@ extension CanvasEditor {
     /// Returns the arrow. Nil, with nothing changed and no step, when nothing makes connections, `source` is not on the board
     /// shown, the target cannot be reached, the connector refuses the pair or the board takes nothing, or `plan.prepare`
     /// throws: the shapes shake.
+    /// The plan's `adding` is a row the far shape hasn't yet, which the arrow ends at: written first, in the step.
     @discardableResult
     public func connect(_ source: ConnectEnd, to target: ConnectEnd, plan: ConnectPlan? = nil, fulfil: Bool = false) -> ShapeID? {
         let source = asJoined(source), target = asJoined(target)
@@ -152,18 +153,20 @@ extension CanvasEditor {
                 // A row of a shape on another board: a row that stands alone (an endpoint) gets a pill of its own; any other (a
                 // column) is reached through a pill for its shape, the board's one for it if it has one. Either way the row is on
                 // the arrow's binding, which Topology reads as the edge's end.
-                guard let route = verdicts.route, let far = shape(inFile: target.shape) else {
+                guard let route = verdicts.route, var far = shape(inFile: target.shape) else {
                     refuseChanges(to: ids)
                     return nil
                 }
+                plan?.adding?(&far)
                 let part = target.part.flatMap { part in registry.parts(of: far)?.first { $0.id == part } }
                 if target.part != nil, part == nil {
                     refuseChanges(to: ids)
                     return nil
                 }
                 let alone = part?.standsAlone == true && verdicts.kind(for: far).map { registry.standIns.makesRows($0.kind) } == true
+                let called = registry.mentionAppearance(of: far)?.label ?? ""
                 guard let placed = route.placePill(standingFor: target.shape, row: alone ? part?.id : nil, onBinding: alone ? nil : part?.id,
-                                                   label: alone ? part?.name ?? "" : registry.mentionAppearance(of: far)?.label ?? "",
+                                                   label: alone ? part?.name(in: called) ?? "" : called,
                                                    beside: source.shape, from: source.part, edgeIs: .from, sharing: .any, verdicts: verdicts, in: self) else {
                     refuseChanges(to: ids)
                     return nil
@@ -181,6 +184,10 @@ extension CanvasEditor {
             let made: ShapeID? = transactWhole(step, shaking: ids) { transaction in
                 var ends = (from: source, to: target)
                 var standingFor = (from: from, to: to)
+                if let adding = plan?.adding {
+                    transaction.update(inFile: target.shape, adding)
+                    guard transaction.refusedShapes.isEmpty else { throw Transaction.Refused([target.shape]) }
+                }
                 if let prepare = plan?.prepare {
                     let prepared = try prepare(&transaction)
                     ends = (asJoined(prepared.from), asJoined(prepared.to))
@@ -261,4 +268,9 @@ public enum ConnectionsStyle {
     static let partPad: CGFloat = 6
     /// How much of an arrow, from where it leaves a shape, its part takes in, in view points.
     static let partLength: CGFloat = 48
+    /// How far from its dot, in view points, a port's drag let go on nothing is more than one given up (`connectionLetGo`): past every
+    /// dot of the shape near it.
+    static let letGoReach: CGFloat = 40
+    /// Half the head of the connection let go, in view points: what the list that opens there hangs under.
+    static let letGoHead: CGFloat = 8
 }

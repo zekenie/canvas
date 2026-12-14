@@ -82,11 +82,14 @@ struct PlanList: Sendable {
     /// out once, as the plan is made. What a list that doesn't matches among every shape is the same
     /// for every request of the plan.
     let mentionsScope: Bool
+    /// Whether it is `:scope` and nothing else: as a word's anchor, the place the request is bound to.
+    let isScope: Bool
 
     init(id: PlanNodeID, items: [PlanNode]) {
         self.id = id
         self.items = items
         mentionsScope = items.contains { $0.mentionsScope }
+        isScope = if items.count == 1, case .scope(.scope) = items[0].unwrapped.op { true } else { false }
     }
 }
 
@@ -106,6 +109,11 @@ struct PlanNode: Sendable {
         self.op = op
         self.span = span
         mentionsScope = op.mentionsScope
+    }
+
+    /// The node a compound of one is, or itself.
+    var unwrapped: PlanNode {
+        if case .and(let nodes) = op, nodes.count == 1 { nodes[0].unwrapped } else { self }
     }
 }
 
@@ -145,7 +153,8 @@ indirect enum PlanOp: Sendable {
     case scope(ScopeWord)
     /// One of the language's edge words (`:edge-to` … `:between`): its anchors (`second` only for
     /// `:between`) and the edge types it follows; `part`, the row its anchor names (`#S::part(R)`), whose
-    /// edges alone count: those whose end at the anchor is that row.
+    /// edges alone count: those whose end at the anchor is that row; a word that follows edges as far as
+    /// they go starts at the row (`LayeredWalk`).
     case edges(word: Word, anchor: PlanList, second: PlanList?, types: PlanEdgeTypes, part: PartID?)
     /// A plugin's relation answered from a fact of the file (`:is-a(S)`): the result is related to a
     /// shape the anchor matches, as the plugin's `related` says, however far when it's transitive.

@@ -8,7 +8,8 @@ extension PluginID {
 
 /// Neighbors: hover a shape, on the canvas or by its row in the table of contents, and everything it
 /// leads to is outlined in a color that says how, each shape fading with its distance, and the rest of
-/// the board dimmed once the pointer rests (`ReachState`); select one and its panel lists what is
+/// the board dimmed once the pointer rests (`ReachState`); hover one row of it that stands alone (an
+/// API's endpoint) and what that row leads to is, row to row; select one and its panel lists what is
 /// connected to it, one step away and by how (`NeighborDetailsPlugin`). A **light** is one color, a
 /// title, the keys held while hovering that show it and the question that finds its shapes
 /// (`NeighborLight`): the shapes it points to (a plain hover), the shapes that point to it (⌥), what it
@@ -30,10 +31,10 @@ public struct NeighborLight: Sendable {
     /// light names (⇧ for a click that adds to the selection) changes nothing. The panel lists every
     /// light whatever is held.
     public var keys: Modifiers
-    /// The query that finds the shapes at the other end, one step, given the selector that names the
-    /// shape hovered or selected (`#`, then its id, as the query language writes one, or `:scope` for
-    /// the shape a reach steps from): what's outlined at hop 1 and what the panel lists, and the step
-    /// the reach repeats.
+    /// The query that finds the shapes at the other end, one step, given the selector that names what it
+    /// is asked of: `:scope` for the shape hovered, and for each the reach steps from (or the row of it:
+    /// an edge word anchored at it alone then reads that row's edges), and `#`, then its id, for the one
+    /// selected. What's outlined at hop 1 and what the panel lists, and the step the reach repeats.
     public var query: @Sendable (String) -> String
     /// The query that finds what runs between the shape and those (an arrow), given the same
     /// selector: outlined with them, in the same color, and never listed. Nil for none.
@@ -44,8 +45,8 @@ public struct NeighborLight: Sendable {
     /// The subject is the shape, or the row (`PartAddress.part`), whose list it is.
     public var caption: (@MainActor @Sendable (_ editor: CanvasEditor, _ subject: PartAddress, _ neighbor: ShapeID) -> String?)?
     /// What it's asked about: shapes (hovered, and selected), rows (a row selected, whose panel lists its connections: `#S::part(R)`
-    /// is the selector its query is given), or both. Shapes, by default. Hovering asks only those that serve shapes, and a row's
-    /// list only those that serve rows.
+    /// is the selector its query is given), or both. Shapes, by default. Hovering asks only those that serve shapes, of a shape or of
+    /// the row of it under the pointer, and a row's list only those that serve rows.
     public var serves: NeighborSubjects
 
     public init(_ title: String, color: NSColor, keys: Modifiers = [], serves: NeighborSubjects = .shapes,

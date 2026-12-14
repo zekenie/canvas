@@ -37,7 +37,7 @@ private let censusFields = #"{"type": "object", "properties": {"role": {"type": 
 /// A board with a shape of every shipped kind in a window, the first minute's types and notes among them (`Minute`):
 /// two types with typed notes, a relationship type with fields, a relating arrow, a locked note, a private note that
 /// mentions it, an arrow between those two, a reference standing for the locked note, a frame, a subboard, and the engineering kit's table, enum,
-/// database and API, with the kit on so its ways in are swept too.
+/// database, API and class, with the kit on so its ways in are swept too.
 @MainActor
 final class CensusBoard {
     let m: Minute
@@ -95,6 +95,9 @@ final class CensusBoard {
         // An endpoint taken out of an API, standing alone: titled by its name.
         let endpoint = ShapeRecord(StandaloneEndpoint(frame: CGRect(x: 2400, y: 1460, width: 380, height: 44),
                                                       endpoint: Endpoint(method: "POST", path: "/orders/{id}/cancel", name: "cancelOrder")))
+        var service = ShapeRecord(CodeClass(frame: CGRect(x: 2000, y: 1240, width: 320, height: 78),
+                                            methods: ["create(order, amount) → Refund", "cancel"].compactMap { MethodGrammar.read($0) }))
+        service[TitleProperty.self] = "RefundsService"
         editor.turn(EngineeringKit.self, on: true)
         // A note of more types than its chips have room for: a "+N" chip.
         let account = editor.addTypeNote(#"{"type": "object", "properties": {}}"#, title: "Customer Account",
@@ -118,6 +121,7 @@ final class CensusBoard {
             t.insert(database)
             t.insert(api)
             t.insert(endpoint)
+            t.insert(service)
             t.insert(arrow)
             t.insert(gig)
         }
@@ -127,7 +131,7 @@ final class CensusBoard {
         var names = [m.feature: "Feature", m.layer: "Layer", m.featureNote: "the Feature note", m.layerNote: "the Layer note", made: "in",
                  budget.id: "Budget", ask.id: "Ask", pill.id: "the reference", frame.id: "Plans", subboard.id: "Ship", tucked.id: "Tucked",
                      account: "Customer Account", gig.id: "Gig", table.id: "orders", values.id: "order_status",
-                     database.id: "shop", api.id: "orders API", endpoint.id: "cancelOrder"]
+                     database.id: "shop", api.id: "orders API", endpoint.id: "cancelOrder", service.id: "RefundsService"]
         for arrow in m.arrows {
             let from = arrow.props.start.binding.flatMap { names[$0.shapeID] } ?? "?", to = arrow.props.end.binding.flatMap { names[$0.shapeID] } ?? "?"
             names[arrow.id] = "the arrow from \(from) to \(to)"

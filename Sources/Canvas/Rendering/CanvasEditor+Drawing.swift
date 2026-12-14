@@ -152,7 +152,10 @@ extension CanvasEditor {
             }
         }
         drawOutlines(outlines, hint: hint, tinted: tinted, in: context, shapes: shapes, around: drawn, skeletonPixel: skeletons ? ink.pixel : nil)
-        if let hint, let part = hintedPart { drawHintedPart(part, of: hint, in: context, shapes: shapes) }
+        // The hinted shape's lit part (`hintedPart`: the row a connection would end on).
+        if let hint, let part = hintedPart {
+            drawPart(part, of: hint, in: Style.accent, width: Style.hintedPartWidth, fill: Style.hintedPartFillOpacity, context: context, shapes: shapes)
+        }
         // The shapes waiting to be placed (`placeLater`), faint, over the board's and its outlines, under what
         // overlays draw (which decorate them too): a context over them alone, so each has its geometry, laid out
         // as shapes of the file where they'd land.
@@ -166,6 +169,16 @@ extension CanvasEditor {
         // A drag's ghosts (`Session.ghosts`), nearly opaque, bare: no overlay decorates them.
         if let ghosts = session?.ghosts, !ghosts.isEmpty {
             let ghostContext = shapes.layingOut(with: ghosts).over(CanvasDocument(shapes: ghosts))
+            Self.drawingPending(in: context, opacity: Style.ghostOpacity) {
+                for record in ghosts { drawShape(record, in: ghostContext) }
+            }
+        }
+        // A card's (`CanvasCard.ghosts`): laid out over the board with them in it, so a connection let go of is drawn from the shape it
+        // starts at.
+        if let ghosts = card?.ghosts(), !ghosts.isEmpty {
+            var board = document
+            for record in ghosts where board[record.id] == nil { board.append(record) }
+            let ghostContext = shapes.layingOut(with: ghosts).over(board)
             Self.drawingPending(in: context, opacity: Style.ghostOpacity) {
                 for record in ghosts { drawShape(record, in: ghostContext) }
             }
@@ -324,10 +337,10 @@ extension CanvasEditor {
         return (outlines, hint)
     }
 
-    /// The hinted shape's lit part (`hintedPart`: the row a connection would end on), from its kept geometry: its rect a little
-    /// inside, rounded, filled faintly and stroked in the hint's color, as the shape's outline is (`Style.hintedPart…`), where
-    /// the shape is drawn. Nothing for a part the geometry doesn't list, or one it shows none of.
-    private func drawHintedPart(_ part: PartID, of id: ShapeID, in context: CGContext, shapes: ShapeContext) {
+    /// A lit part of a shape (a row), from its kept geometry: its rect a little inside, rounded, stroked in `color` (`width` in
+    /// view points) and filled with `fill` of it, where the shape is drawn. Nothing for a part the geometry doesn't list, or one it
+    /// shows none of.
+    private func drawPart(_ part: PartID, of id: ShapeID, in color: NSColor, width: CGFloat, fill: CGFloat, context: CGContext, shapes: ShapeContext) {
         guard let frame = shapes.geometry(of: id)?.parts.frame(part), frame.isShown else { return }
         let zoom = camera.zoom, offset = drawingOffset(of: id)
         let inset = Style.hintedPartInset / zoom, radius = Style.hintedPartRadius / zoom
@@ -336,11 +349,12 @@ extension CanvasEditor {
         let path = CGPath(roundedRect: rect, cornerWidth: min(radius, rect.width / 2), cornerHeight: min(radius, rect.height / 2), transform: nil)
         context.saveGState()
         context.addPath(path)
-        context.setFillColor(Style.accent.withAlphaComponent(Style.hintedPartFillOpacity).cgColor)
+        let ink = color.cgColor
+        context.setFillColor(ink.copy(alpha: ink.alpha * fill) ?? ink)
         context.fillPath()
         context.addPath(path)
-        context.setStrokeColor(Style.accent.cgColor)
-        context.setLineWidth(Style.hintedPartWidth / zoom)
+        context.setStrokeColor(ink)
+        context.setLineWidth(width / zoom)
         context.strokePath()
         context.restoreGState()
     }
@@ -484,8 +498,9 @@ extension CanvasEditor {
     /// under those the tinted groups, one pass each in its color, in the order they came: a group's
     /// ring stands off a line and a gap (`Style.tintedIndicatorWidth`, `tintedRingGap`) further out
     /// for each ring it's past the first, so a shape in two groups shows both, and a shape outlined
-    /// in full too has its tint one ring further out, clear of the selection's line. The faint ones
-    /// are the shape the groups are about, and are stronger beside them.
+    /// in full too has its tint one ring further out, clear of the selection's line, and the rows a
+    /// group lights are drawn inside their shapes (`TintedOutlines.parts`), where those are drawn in
+    /// full. The faint ones are the shape the groups are about, and are stronger beside them.
     /// Only what meets `area` (world units, what the shapes were drawn for, and in full grown by what
     /// an outline stands off by) is asked for its path and stroked: a shape outlined out of view costs
     /// nothing, however it's outlined, when many shapes are and few are in view (`strokeOutlines`), else a
@@ -498,12 +513,33 @@ extension CanvasEditor {
             strokeOutlines(of: group.shapes, rects: [], in: group.color, width: group.width ?? Style.tintedIndicatorWidth, outset: outset, around: area,
                            skeletonPixel: skeletonPixel, context: context, shapes: shapes, tinted: tinted, dashed: group.dashed,
                            linesAlone: group.linesAlone || group.dashed)
+            drawParts(group.parts, in: group.color, around: area, context: context, shapes: shapes)
         }
         let faint = outlines.tinted.isEmpty ? Style.faintIndicatorOpacity : Style.tintedFaintIndicatorOpacity
         strokeOutlines(of: outlines.faintShapes, rects: [], in: Style.accent.withAlphaComponent(faint),
                        width: Style.faintIndicatorWidth, around: area, skeletonPixel: skeletonPixel, context: context, shapes: shapes)
         strokeOutlines(of: outlines.shapes, plus: hint, rects: outlines.rects, in: outlines.color ?? Style.accent, width: Style.indicatorWidth,
                        around: area, skeletonPixel: skeletonPixel, context: context, shapes: shapes)
+    }
+
+    /// The rows a tinted group lights, of the shapes in view that are drawn in full: a few are each looked up, and of many those of
+    /// the shapes in view, as `strokeOutlines` goes about the shapes themselves.
+    private func drawParts(_ parts: [PartAddress], in color: NSColor, around area: CGRect, context: CGContext, shapes: ShapeContext) {
+        func draw(_ row: PartID, of shape: ShapeID) {
+            drawPart(row, of: shape, in: color, width: Style.tintedPartWidth, fill: Style.tintedPartFillOpacity, context: context, shapes: shapes)
+        }
+        guard parts.count > Self.outlinesLookedUp, !shapeIndex.scansEveryExtent else {
+            for part in parts where !drawsSkeleton(of: part.shape) && shapeIndex.extent(of: part.shape, in: shapes)?.touches(area) == true {
+                if let row = part.part { draw(row, of: part.shape) }
+            }
+            return
+        }
+        let rows = outlineMembers.rows(of: parts), list = shapeIndex.paintList(in: shapes), all = shapes.storedDocument.shapes
+        for position in shapeIndex.positions(touching: area, in: shapes) {
+            let id = all[list.order[position]].id
+            guard let lit = rows[id], !drawsSkeleton(of: id) else { continue }
+            for row in lit { draw(row, of: id) }
+        }
     }
 
     /// How many shapes a list may have to be looked up one by one whatever is in view.

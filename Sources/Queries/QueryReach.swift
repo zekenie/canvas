@@ -1,22 +1,27 @@
 import Canvas
 import Topology
 
-// A reach: everything a one-step query leads to from a shape, and what it leads to from there, until
-// nothing new is found (`QueryState.reaches(_:)`): the shapes downstream of one, or upstream of it,
-// each with how far it is and how the reach divides on the way. Asked in one capture and one
-// evaluation, off the main actor, for what a hover's lights show.
+// A reach: everything a one-step query leads to from a shape, or from one of its rows, and what it
+// leads to from there, until nothing new is found (`QueryState.reaches(_:)`): the shapes downstream
+// of one, or upstream of it, each with how far it is and how the reach divides on the way, and the
+// rows it came in at. Asked in one capture and one evaluation, off the main actor, for what a
+// hover's lights show.
 
 /// A step followed from a shape, as a light says it: the query that finds what one shape leads to,
 /// and, if the step is lit with the connections that run it, the query that finds those from the
 /// same shape.
 public struct QueryReachRequest: Sendable {
-    /// The one-hop query, written with `:scope`, which is the shape stepped from (a light's `query(":scope")`).
+    /// The one-hop query, written with `:scope`, which is the place stepped from: the shape, or the
+    /// row of it the reach is at (a light's `query(":scope")`). An edge word anchored at `:scope`
+    /// alone reads the edges a walk follows from there (`LayeredWalk`), and the reach goes on from
+    /// the rows those come in at.
     public var step: String
-    /// The query that finds the connections run between the shape stepped from and the shapes it
+    /// The query that finds the connections run between the place stepped from and the shapes it
     /// steps to, written with `:scope` too (a light's `between?(":scope")`); nil for none.
     public var between: String?
-    /// Where the walk starts: never in its answer, whatever cycle leads back to it.
-    public var start: ShapeID
+    /// Where the walk starts: a shape, or one of its rows (an API's endpoint), or several at once (the
+    /// connections drawn as one line). No start's shape is in its answer, whatever cycle leads back to it.
+    public var starts: [PartAddress]
     /// The edges both queries read.
     public var edges: EdgeView
     /// How strong a shape at a hop with a share is, for choosing among candidates: the end a connection into a stand-in stands for
@@ -25,23 +30,38 @@ public struct QueryReachRequest: Sendable {
     /// by the nearest hop, then the greatest share.
     public var strength: (@Sendable (_ hop: Int, _ share: Double) -> Double)?
 
-    public init(step: String, between: String? = nil, start: ShapeID, edges: EdgeView = .resolved,
+    public init(step: String, between: String? = nil, starts: [PartAddress], edges: EdgeView = .resolved,
                 strength: (@Sendable (_ hop: Int, _ share: Double) -> Double)? = nil) {
         self.step = step
         self.between = between
-        self.start = start
+        self.starts = starts
         self.edges = edges
         self.strength = strength
+    }
+
+    /// From one place.
+    public init(step: String, between: String? = nil, start: PartAddress, edges: EdgeView = .resolved,
+                strength: (@Sendable (_ hop: Int, _ share: Double) -> Double)? = nil) {
+        self.init(step: step, between: between, starts: [start], edges: edges, strength: strength)
+    }
+
+    /// From a shape as a whole.
+    public init(step: String, between: String? = nil, start: ShapeID, edges: EdgeView = .resolved,
+                strength: (@Sendable (_ hop: Int, _ share: Double) -> Double)? = nil) {
+        self.init(step: step, between: between, start: PartAddress(start), edges: edges, strength: strength)
     }
 }
 
 /// What a reach found: the shapes it met, nearest hop first, each with the hop it is at and how the
-/// reach divided on the way to it, and the connections it ran, travelled or spared.
+/// reach divided on the way to it, the rows of them it came in at, and the connections it ran,
+/// travelled or spared.
 ///
 /// A shape's **hop** is its shortest distance from the start. Its **ways** are the distinct shapes
 /// of the hop before whose step leads to it. Its **share** is 1 at hop 1 and, past it, the sum, over
 /// its ways in, of their share divided by how many shapes of the next hop each leads to: what
-/// reaches a shape splits among what it reaches, and adds up where paths meet.
+/// reaches a shape splits among what it reaches, and adds up where paths meet. Where the walk goes
+/// row to row (`LayeredWalk`), a row it steps from or to counts as a shape does: a shape is at the hop
+/// of the nearest of its rows it comes in at, with what reaches them there.
 public struct QueryReach: Sendable, Equatable {
     /// What a connection between two shapes of the reach says of each end.
     public struct End: Sendable, Equatable {
@@ -78,11 +98,20 @@ public struct QueryReach: Sendable, Equatable {
     public var ways: [Int]
     /// Each shape's share, `> 0`, aligned with `ids`.
     public var shares: [Double]
+    /// The rows the reach came in at, of those that stand alone, nearest hop first: rows of the
+    /// shapes in `ids`, and of the start's shape where the reach starts at a row of it and comes back
+    /// at another. None for a shape come to as a whole, and none for a row come to once its shape had
+    /// been as a whole: it was met with it. A stand-in drawn with the rows of what it stands for has
+    /// the row that a connection into it comes in at there.
+    public var parts: [PartAddress]
+    /// Each row's hop and share, aligned with `parts`.
+    public var partHops: [Int]
+    public var partShares: [Double]
     /// The connections the reach travelled, from a hop to the next, in the order met.
     public var carriers: [ShapeID]
-    /// The hop of the shape each connection leads to (the strongest, if it leads to several), aligned with `carriers`.
+    /// The hop of the shape, or the row, each connection leads to (the strongest, if it leads to several), aligned with `carriers`.
     public var carrierHops: [Int]
-    /// The share of that shape, aligned with `carriers`.
+    /// The share of that, aligned with `carriers`.
     public var carrierShares: [Double]
     /// The connections between two shapes of the reach, or between one and the start, that it didn't
     /// travel (within a hop, or back to an earlier one: a cycle's); none that is also travelled. One for a connection, the run
@@ -91,12 +120,15 @@ public struct QueryReach: Sendable, Equatable {
     /// `editor.revision` as the file was taken up.
     public var revision: Int
 
-    public init(ids: [ShapeID], hops: [Int], ways: [Int], shares: [Double], carriers: [ShapeID], carrierHops: [Int], carrierShares: [Double],
-                spared: [Spared], revision: Int) {
+    public init(ids: [ShapeID], hops: [Int], ways: [Int], shares: [Double], parts: [PartAddress] = [], partHops: [Int] = [],
+                partShares: [Double] = [], carriers: [ShapeID], carrierHops: [Int], carrierShares: [Double], spared: [Spared], revision: Int) {
         self.ids = ids
         self.hops = hops
         self.ways = ways
         self.shares = shares
+        self.parts = parts
+        self.partHops = partHops
+        self.partShares = partShares
         self.carriers = carriers
         self.carrierHops = carrierHops
         self.carrierShares = carrierShares

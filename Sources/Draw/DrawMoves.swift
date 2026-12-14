@@ -343,9 +343,9 @@ public struct CrossingArrows {
         /// either side of it, and a pill below another far enough down that their labels, halfway along, don't touch.
         private mutating func newPill(for far: AnyShapeRecord, row: PartName? = nil, kind: ShapeKind, beside start: ShapeID, startMoves: Bool,
                                       container: ShapeID?, line: Line? = nil) -> ShapeID? {
-            let standIns = editor.registry.standIns
-            guard canInsert, var made = row.map({ standIns.make(kind, standingFor: far.id, row: $0.id, label: $0.name) })
-                    ?? standIns.make(kind, standingFor: far.id, label: label(far)) else { return nil }
+            let standIns = editor.registry.standIns, called = self.label(far)
+            guard canInsert, var made = row.map({ standIns.make(kind, standingFor: far.id, row: $0.id, label: $0.name(in: called)) })
+                    ?? standIns.make(kind, standingFor: far.id, label: called) else { return nil }
             let board = startMoves ? destination : source
             guard let surroundings = surroundings(on: board) else { return nil }
             editor.registry.standIns.seat(&made, at: .file(container: container, board: board), in: surroundings.reading.shapes)

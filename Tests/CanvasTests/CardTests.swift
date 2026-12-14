@@ -799,6 +799,20 @@ private let anchor = CGRect(x: 100, y: 100, width: 120, height: 22)
         c.undo(); expectEqual(early.boxX, 400, "the press's step closed at the release")
         expect(!c.canUndo)
     },
+    test("shapes a card has drawn while it shows are drawn over the board, are none of its shapes, and go as it closes") {
+        let rig = try Rig()
+        let editor = rig.h.editor, size = CGSize(width: 800, height: 600), before = editor.document
+        let bare = renderBitmap(editor, size: size)
+        let ghost = AnyShapeRecord(ShapeRecord(id: ShapeID(), Box(CGRect(x: 200, y: 420, width: 100, height: 100))))
+        expect(editor.showCard(probeCard("g", anchor: anchor, ghosts: [ghost], probe: rig.probe, closings: rig.log)))
+        let shown = renderBitmap(editor, size: size)
+        expect(pixel(shown, at: CGPoint(x: 250, y: 470)) != pixel(bare, at: CGPoint(x: 250, y: 470)), "drawn")
+        expectEqual(pixel(shown, at: CGPoint(x: 450, y: 150)), pixel(bare, at: CGPoint(x: 450, y: 150)), "the board's own as they were")
+        expectEqual(editor.document, before)
+        expect(editor.shape(at: CGPoint(x: 250, y: 470), where: { _ in true }) == nil, "nothing there to hit")
+        editor.closeCard()
+        expectEqual(changedPixels(bare, renderBitmap(editor, size: size), in: CGRect(origin: .zero, size: size)), 0, "gone with the card")
+    },
     test("in an editing session: typing, then the card's commits, then typing are three steps") {
         let rig = try Rig()
         let editor = rig.h.editor

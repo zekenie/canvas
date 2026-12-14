@@ -17,13 +17,15 @@ whatever its form.
   board (`QueryFieldsBoard.swift`: two types, two relationship types (Placed by, Friendship) and six notes
   with field values, a mention, the relationships between them and one that is a misfit) and 19 on the
   school board (`QuerySchoolBoard.swift`: Teacher, Student and Pet, the relationship types Teaches and Has pet
-  between their notes, and a subboard of plain notes and arrows), and 16 on the kit board (`QueryKitBoard.swift`, file
+  between their notes, and a subboard of plain notes and arrows), and 21 on the kit board (`QueryKitBoard.swift`, file
   `kit`, category `engineering`: a database of tables with their keys and rules, an enum, a table outside it, two APIs whose
-  endpoints write, read and call, a note that calls one, and an endpoint taken out of its API that reads a table). The kit board's k01 to k12 ask about columns (k01, k09:
+  endpoints write, read and call, a note that calls one, an endpoint taken out of its API that reads a table, and two classes
+  it calls through). The kit board's k01 to k12 ask about columns (k01, k09:
   `[columns.…]`), a database's tables, keys either way, which API reads a table (k07), and which endpoint writes one (k05: the arrows into it, whose
   `from.row` names the endpoint), a route by another parameter's name (k06: `:route`), what calls an API, an enum's value, the arrows of a
   relation, and a change (k12, unanswerable); k13 and k14 ask for the endpoint of its own by its route and by what it reads
-  (U10: no answer of k01 to k12 changed with it); k15 and k16 ask for the tables with a rule of a kind (`[rules^="check"]`).
+  (U10: no answer of k01 to k12 changed with it); k15 and k16 ask for the tables with a rule of a kind (`[rules^="check"]`); k17 to k21 ask
+  about classes (by a method's name, what calls one, what one reads and calls, every class).
   The fields board's ten
   relationship cases are r01 to r10 (who is Ann Lee friends with, which orders she placed, who placed an
   order, which friendships began before 2020, which orders have no customer, which relationships don't fit,

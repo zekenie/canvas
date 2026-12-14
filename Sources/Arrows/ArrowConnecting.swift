@@ -109,6 +109,9 @@ struct ArrowConnecting {
     /// changes is the press's step (`ArrowPortsPlugin` has Types read what the arrow is and give it a type).
     /// Nil: only the relationships are told the drag is over (`connectionReleased`).
     var finished: (@MainActor (ShapeID) -> Void)? = nil
+    /// Called once an arrow let go on nothing is deleted, with it as it was drawn (no shape of the board now) and where its end was:
+    /// what it starts from may go on to something made there. Not where it was let go back on its own row.
+    var letGo: (@MainActor (AnyShapeRecord, CGPoint) -> Void)? = nil
     /// Where the arrow starts while its end is anywhere but back on the shape it starts from: the shape's middle; or, for a
     /// drag from a row's dot, that row (and a drag back onto the shape binds another of its rows: a key from a column to a
     /// column of its own table, never a loop).
@@ -127,7 +130,8 @@ extension CanvasEditor {
     /// following the pointer and binding by tldraw's rules, as a re-aimed end does, but only to
     /// shapes `canBind` accepts, looking through the rest. Bound back to `shape`, it is the loop it will be, on `side`
     /// (`ArrowConnections.loop`), and leaving it again it starts from the center as before. Released bound, `complete` finishes it (in the transaction that does, with the shape
-    /// its end is bound to) and `finished` hears of it, still in the press; released free, or on Escape, it's deleted, so nothing is drawn. The
+    /// its end is bound to) and `finished` hears of it, still in the press; released free, it's deleted, so nothing is drawn, and `letGo` hears
+    /// of it; on Escape it's deleted. The
     /// selection and the tool are left alone. Returns the session that drags it, for the caller to
     /// hand the drag to; nil if an arrow can't bind to `shape`, or the board takes no shapes
     /// (`isBoardReadOnly`: its transaction would drop the arrow).
@@ -136,7 +140,8 @@ extension CanvasEditor {
                     bindsPart: @escaping @MainActor (AnyShapeRecord, CGPoint) -> Bool = { _, _ in false },
                     channelAt: @escaping @MainActor (AnyShapeRecord, PartID?) -> ChannelID? = { _, _ in nil },
                     complete: @escaping @MainActor (inout AnyShapeRecord, ShapeID) -> Void,
-                    finished: (@MainActor (ShapeID) -> Void)? = nil) -> (any Session)? {
+                    finished: (@MainActor (ShapeID) -> Void)? = nil,
+                    letGo: (@MainActor (AnyShapeRecord, CGPoint) -> Void)? = nil) -> (any Session)? {
         guard !isBoardReadOnly, canBindArrow(to: shape), let targeting = service(ArrowTargeting.self) else { return nil }
         targeting.cancelPreciseTimer()
         var start = ArrowBinding(shapeID: shape, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false)
@@ -145,7 +150,7 @@ extension CanvasEditor {
         }
         let arrow = ShapeRecord(Arrow(start: .bound(start), end: .free(origin)))
         transact("Add Arrow") { $0.insert(arrow) }
-        let connecting = ArrowConnecting(canBind: canBind, bindsPart: bindsPart, channelAt: channelAt, complete: complete, finished: finished, start: start, side: side)
+        let connecting = ArrowConnecting(canBind: canBind, bindsPart: bindsPart, channelAt: channelAt, complete: complete, finished: finished, letGo: letGo, start: start, side: side)
         return ArrowHandleDragSession(arrowID: arrow.id, handle: .terminal(.end), handleOffset: .zero, isPrecise: false,
                                       targeting: targeting, connecting: connecting)
     }

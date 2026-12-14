@@ -407,6 +407,12 @@ public struct Registry {
         parts(of: shape)?.first { $0.id == part }?.isConnectable ?? true
     }
 
+    /// Whether `part` of `shape` stands alone (`PartName.standsAlone`: an API's endpoint), so that it is gone to, followed and
+    /// stood for as itself. False for one that is read with its shape, and for one the shape doesn't list.
+    public func standsAlone(part: PartID, of shape: AnyShapeRecord) -> Bool {
+        parts(of: shape)?.first { $0.id == part }?.standsAlone == true
+    }
+
     /// `shape` with these parts taken out (`PartedShape.removing(_:from:)`), keeping its metadata; nil when its kind has
     /// no parts, doesn't take them out by id, or it has none of them. The writer then hands them to `removeParts`.
     public func removing(_ parts: Set<PartID>, from shape: AnyShapeRecord) -> AnyShapeRecord? {

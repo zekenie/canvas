@@ -66,9 +66,9 @@ enum QueryPrompt {
         ":edge-from(:selected, arrow)", #"arrow:between("Auth", "API gateway")"#, ":start-of(arrow[channel=note-link])",
         ":end-of(arrow[channel=note-link])",
         // Tables and APIs (the story has none: each answers nothing).
-        #"table[columns.name="email"]"#, #"[columns.type="uuid"]"#, "[columns.unique=true]", #"table[rules^="check"]"#, #"[rules*="total"]"#,
+        #"table[columns.name="email"]"#, #"[columns.type="uuid"]"#, "[columns.unique=true]", #"class[methods.name="create"]"#, #"table[rules^="check"]"#, #"[rules*="total"]"#,
         #"enum-type[values="paid"]"#,
-        #":route("POST /orders/{id}/refunds")"#, "arrow[channel=writes]",
+        #":route("POST /orders/{id}/refunds")"#, "arrow[channel=writes]", "arrow[channel=writes]:starts-at(api)", ":starts-at(class)",
         // Combining.
         #"sticky-note[locked]:mentions("Checkout")"#, "sticky-note, subboard", "sticky-note:not(:mentions(*))",
         #""Payments" sticky-note[locked]:mentions("Checkout")"#,
@@ -117,7 +117,7 @@ enum QueryPrompt {
         // Tables and APIs: the story has no table or API, so each that names one is refused for its title.
         (#"table:edge-to("customers", foreign-key)"#, .unknownTitle), (#":edge-from("orders", foreign-key)"#, .unknownTitle),
         (#":edge-to("refunds", writes)"#, .unknownTitle), (#"arrow[channel=writes]:ends-at("refunds")"#, .unknownTitle), (#"table:edge-from("orders API", reads)"#, .unknownTitle),
-        (#":edge-to("billing API", calls)"#, .unknownTitle), (#""shop" table"#, .unknownTitle),
+        (#":edge-to("billing API", calls)"#, .unknownTitle), (#"class:edge-from("orders API", calls)"#, .unknownTitle), (#""shop" table"#, .unknownTitle),
         // Worked-out values: the story has no Customer.
         (#"sticky-note:is-a("Customer")[fieldValues.averageOrder>50]"#, .unknownTitle),
         // Combining.

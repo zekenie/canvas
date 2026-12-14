@@ -43,7 +43,8 @@ extension CanvasEditor {
             }
             guard verdicts.verdict(of: far) == .reads, let farRecord = shape(inFile: far) else { return nil }
             let name = row.flatMap { part in registry.parts(of: farRecord)?.first { $0.id == part } }
-            let label = name?.name ?? registry.mentionAppearance(of: farRecord)?.label ?? ""
+            let called = registry.mentionAppearance(of: farRecord)?.label ?? ""
+            let label = name.map { $0.standsAlone ? $0.name(in: called) : $0.name } ?? called
             guard let placed = route.placePill(standingFor: far, row: name?.standsAlone == true ? row : nil, onBinding: name?.standsAlone == true ? nil : row,
                                                label: label, beside: near,
                                                from: bound.first { $0.shape == near }?.part, edgeIs: place, sharing: .any, avoiding: avoiding, reading: transaction.document,

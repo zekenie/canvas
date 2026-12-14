@@ -92,6 +92,9 @@ public struct PartName: Hashable, Sendable {
     /// Whether it stands alone, so a pill for it is a pill for it (an endpoint), or is read with its shape (a
     /// column, "id in orders").
     public var standsAlone: Bool
+    /// Whether its name says little away from its shape, so there it's read after its shape's though it stands alone (a class's
+    /// method, `RefundsService.create`, where an endpoint is `POST /orders`).
+    public var isReadWithShape: Bool
     /// False for a part nothing is bound to, which heads rows (an API's path prefix): no end of a connection, by a drag, ⌘L or a
     /// name (`PartFrame.isConnectable` is the same on the board).
     public var isConnectable: Bool
@@ -102,16 +105,24 @@ public struct PartName: Hashable, Sendable {
     /// only one.
     public var isItsShape: Bool
 
-    public init(id: PartID, name: String, kindWord: String, lead: PartLead = .none, standsAlone: Bool = false, isConnectable: Bool = true,
-                isItsShape: Bool = false) {
+    public init(id: PartID, name: String, kindWord: String, lead: PartLead = .none, standsAlone: Bool = false, isReadWithShape: Bool = false,
+                isConnectable: Bool = true, isItsShape: Bool = false) {
         self.id = id
         self.name = name
         self.kindWord = kindWord
         self.lead = lead
         self.standsAlone = standsAlone
+        self.isReadWithShape = isReadWithShape
         self.isConnectable = isConnectable
         self.isItsShape = isItsShape
     }
+
+    /// Whether its name is enough wherever it's named: it stands alone, and isn't read with its shape.
+    public var isNamedAlone: Bool { standsAlone && !isReadWithShape }
+
+    /// What it's called away from its shape, which is called `shape`: its name alone (an endpoint), or after the shape's
+    /// (`customers.id`, `RefundsService.create`).
+    public func name(in shape: String) -> String { isNamedAlone ? name : shape + "." + name }
 }
 
 /// What leads a part where it's listed.
@@ -147,7 +158,7 @@ public struct PartFrame: Hashable, Sendable {
 public struct PartFrames: Sendable, Equatable, RandomAccessCollection {
     public let frames: [PartFrame]
     /// The parts shown, in the order of `frames`: top to bottom, whatever a part folded away stands at. What a search by
-    /// height halves, since a hidden part's rect is a line another part has.
+    /// height halves (`shownFrame(atY:)`), since a hidden part's rect is a line another part has.
     public let shownFrames: [PartFrame]
     private let index: [PartID: Int]
 
@@ -166,6 +177,17 @@ public struct PartFrames: Sendable, Equatable, RandomAccessCollection {
 
     /// The part with this id; nil for one the shape doesn't have.
     public func frame(_ id: PartID) -> PartFrame? { index[id].map { frames[$0] } }
+
+    /// The part shown on the line `y` is in; nil where that line is no part's: the shape's own (`ShapeGeometry.line`), one that
+    /// stands for parts folded away. Halves the parts shown, so a long table costs a few looks.
+    public func shownFrame(atY y: CGFloat) -> PartFrame? {
+        var low = 0, high = shownFrames.count
+        while low < high {
+            let middle = (low + high) / 2
+            if shownFrames[middle].rect.maxY <= y { low = middle + 1 } else { high = middle }
+        }
+        return low < shownFrames.count && shownFrames[low].rect.minY <= y ? shownFrames[low] : nil
+    }
 
     /// The part shown, of those an end may be bound to (`isConnectable`), whose rect is nearest `y` across (inside it, or the
     /// nearest edge's): what a point dropped on the shape meets. Nil with none shown.

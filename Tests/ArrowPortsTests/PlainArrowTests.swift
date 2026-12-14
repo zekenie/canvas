@@ -29,6 +29,15 @@ extension Holds: Channel {
     static var isOnEveryChannel: Bool { false }
 }
 
+/// What dockets do to one another, taken on their rows and as wholes, as a class's calls are; its title goes without saying on a line.
+private enum Asks {}
+extension Asks: Channel {
+    static let id: ChannelID = "asks"
+    static var title: String? { "asks" }
+    static var isSaidOnLine: Bool { false }
+    static var isOnEveryChannel: Bool { false }
+}
+
 /// Boxes A (80, 80) and B take what a docket's rows ship and hold; a disc takes neither. The docket is right of A, where B is in
 /// `PortBoard`: its line 30 tall, three rows of 20 under it.
 @MainActor private struct DocketBoard {
@@ -256,5 +265,61 @@ extension Holds: Channel {
         expectEqual(moved.props.end.binding, arrow.props.end.binding, "still the docket as a whole")
         let start: CGPoint? = if case .free(let point) = moved.props.start { point } else { nil }
         expectClose(try require(start, "its start is free"), CGPoint(x: 240, y: 650), within: 8)
+    },
+    test("a channel a kind takes on its rows and as a whole: a drag from a row onto another's line is on it, drawn level at that line; re-aimed onto a row and back it stays on it; by the keys too") {
+        let asks = Contributor(id: "asks") { registrar in
+            registrar.channel(Asks.self)
+            registrar.partPorts(Docket.self, on: Asks.self)
+            registrar.ports(Docket.self, on: Asks.self)
+        }
+        let board = try DocketBoard(more: [asks]), h = board.h, editor = h.editor
+        let far = CGRect(x: 800, y: 300, width: 200, height: 90), farRows = ["x", "y"].map { RosterRow(name: $0) }
+        let other = h.add(Docket(far, rows: farRows)), bare = h.add(Docket(CGRect(x: 800, y: 600, width: 200, height: 30), rows: []))
+        func line(_ frame: CGRect) -> CGPoint { CGPoint(x: frame.midX, y: frame.minY + Docket.head / 2) }
+        let start = DocketBoard.row(1), dot = CGPoint(x: DocketBoard.frame.maxX + 12, y: start.y)
+        @MainActor func drag(to point: CGPoint) throws -> ShapeRecord<Arrow> {
+            h.move(to: start)
+            h.move(to: dot)
+            h.press()
+            h.drag(to: point, speed: fast)
+            h.release()
+            return try require(board.arrows.last)
+        }
+        // Three titled channels leave its rows; only this one is a docket's to take, so nothing asks.
+        let whole = try drag(to: line(far))
+        expectEqual(whole[ChannelProperty.self], Asks.id)
+        expectEqual(whole.props.end.binding?.address, PartAddress(other))
+        expectEqual(whole.props.start.binding?.address, PartAddress(board.docket, part: board.rows[1].id))
+        expectEqual(board.offered, [])
+        expectClose(try require(editor.arrowGeometry(of: whole.id)).visiblePoint(at: .end), CGPoint(x: far.minX, y: line(far).y), within: 14)
+        expectEqual(editor.adornmentFrames(of: whole.id).map(\.label.text), [], "its title goes without saying on one line")
+        expect(editor.accessibleDescription(of: whole.id)?.label.contains("asks") == true, "VoiceOver says it")
+        @MainActor func reaim(to point: CGPoint) throws {
+            editor.selection = whole.id
+            h.move(to: try require(editor.arrowGeometry(of: whole.id)).handlePoint(at: .end) + CGPoint(x: 4, y: 0))
+            h.press()
+            h.drag(to: point, speed: fast)
+            h.release()
+        }
+        let row = Docket.row(1, in: far).center
+        try reaim(to: row)
+        expectEqual(board.arrow(whole.id)?.props.end.binding?.address, PartAddress(other, part: farRows[1].id))
+        try reaim(to: line(far))
+        expectEqual(board.arrow(whole.id)?.props.end.binding?.address, PartAddress(other))
+        expectEqual(board.arrow(whole.id)?[ChannelProperty.self], Asks.id)
+        editor.selectedShapeIDs = [whole.id]
+        for _ in 0..<4 where editor.focusedPart?.title != "End" { _ = h.key(Chord.optionBackTab) }
+        _ = h.key(Chord.down)
+        expectEqual(board.arrow(whole.id)?.props.end.binding?.address, PartAddress(other, part: farRows[0].id))
+        _ = h.key(Chord.up)
+        expectEqual(board.arrow(whole.id)?.props.end.binding?.address, PartAddress(other))
+        // One that shows no rows is met whole, at its middle.
+        let alone = try drag(to: CGPoint(x: 900, y: 615))
+        expectEqual(alone.props.end.binding?.address, PartAddress(bare))
+        expectEqual(alone[ChannelProperty.self], Asks.id)
+        // By name the same: whole to whole, a row to a whole.
+        let made = try require(editor.registry.drawConnection(from: board.docket, to: other, in: editor.shapeContext))
+        expectEqual(made[ChannelProperty.self], Asks.id)
+        expectEqual(made.typed(as: Arrow.self)?.props.end.binding?.address, PartAddress(other))
     },
 ])

@@ -37,7 +37,7 @@ import TestKit
         h.editor.hoveredElsewhere = nest.x
         h.settle()
         expectEqual(h.editor.hovered, nil)
-        expectEqual(h.reach.subject, nest.x)
+        expectEqual(h.reach.subject?.shape, nest.x)
         // S, and the wire from it to X, are on the board shown. What X has a wire to (Z, the wire) is on P's board,
         // which is the card X is on: outlined faintly, never lit.
         expectEqual(h.lit, [Lit(.into, 0, [nest.s, nest.l])])
@@ -45,14 +45,14 @@ import TestKit
         h.editor.hoveredElsewhere = nil
         h.wait(0)
         expectEqual(h.faint, [])
-        expectEqual(h.reach.subject, nil)
+        expectEqual(h.reach.subject?.shape, nil)
         h.wait(150)
         expectEqual(h.lit, [])
         // A shape on the board shown isn't hovered elsewhere (that's the hover): setting it names no subject.
         h.editor.hoveredElsewhere = nest.s
         h.settle()
         expectEqual(h.editor.hoveredElsewhere, nil)
-        expectEqual(h.reach.subject, nil)
+        expectEqual(h.reach.subject?.shape, nil)
         expectEqual(h.lit, [])
     },
     test("a shape that's two boards down is on its pocket: the nearest card on the board shown is outlined faintly") {
@@ -68,15 +68,15 @@ import TestKit
         let h = try neighborHarness(nest.file)
         h.editor.hoveredElsewhere = nest.x
         h.settle()
-        expectEqual(h.reach.subject, nest.x)
+        expectEqual(h.reach.subject?.shape, nest.x)
         h.editor.hovered = nest.s
         h.settle()
-        expectEqual(h.reach.subject, nest.s)
+        expectEqual(h.reach.subject?.shape, nest.s)
         expectEqual(h.lit, [Lit(.out, 0, [nest.p, nest.l, nest.l2])])
         expectEqual(h.faint, [nest.s], "S is on the board shown: only the hover is outlined, not a card")
         h.editor.hovered = nil
         h.settle()
-        expectEqual(h.reach.subject, nest.x, "the pointer is still on X's row")
+        expectEqual(h.reach.subject?.shape, nest.x, "the pointer is still on X's row")
         expectEqual(h.lit, [Lit(.into, 0, [nest.s, nest.l])])
         expectEqual(h.faint, [nest.p])
     },
@@ -90,13 +90,13 @@ import TestKit
         h.editor.hovered = star.b
         h.wait(0)
         expect(h.reach.isAsking, "B's answer is on its way")
-        expectEqual(h.reach.subject, star.b)
+        expectEqual(h.reach.subject?.shape, star.b)
         expectEqual(h.lit, before, "S's lights stay")
         h.settle()
         expectEqual(h.lit, [Lit(.into, 0, [star.s, star.u, star.l1, star.l3])])
         h.editor.hovered = nil
         h.wait(0)
-        expectEqual(h.reach.subject, nil)
+        expectEqual(h.reach.subject?.shape, nil)
         expectEqual(h.lit, [Lit(.into, 0, [star.s, star.u, star.l1, star.l3])], "B's stay for the release")
         h.wait(150)
         expectEqual(h.lit, [], "no turn of the run loop: gone with the release")
@@ -134,7 +134,7 @@ import TestKit
         h.editor.hovered = star.b
         h.wait(0)                                         // S's is let go of, B's is out
         h.settle()
-        expectEqual(h.reach.subject, star.b)
+        expectEqual(h.reach.subject?.shape, star.b)
         expectEqual(h.lit, [Lit(.into, 0, [star.s, star.u, star.l1, star.l3])])
         #if DEBUG
         expectEqual(h.reach.asked, 2)
@@ -149,13 +149,13 @@ import TestKit
         h.wait(0)                                         // asked: the answer is for S
         h.editor.hovered = nil                            // the hover goes before it lands
         h.wait(0)
-        expectEqual(h.reach.subject, nil)
+        expectEqual(h.reach.subject?.shape, nil)
         expect(h.reach.isAsking, "the ask goes on while the release waits: the shape may be hovered again")
         h.wait(150)
         expect(!h.reach.isAsking, "the ask is let go of with the release")
         h.settle()
         expectEqual(h.lit, [], "and nothing it found is kept")
-        expectEqual(h.reach.showing, nil)
+        expectEqual(h.reach.showing?.shape, nil)
         // The answer that lands inside the release is the shape left's, shown until the release goes.
         h.editor.hovered = star.s
         h.wait(0)
@@ -163,10 +163,10 @@ import TestKit
         h.wait(0)
         h.settle()
         expectEqual(h.lit.count, 4, "S's hop 1 lands for the shape left (the one hop only: the pointer never rested)")
-        expectEqual(h.reach.showing, star.s)
+        expectEqual(h.reach.showing?.shape, star.s)
         h.wait(150)
         expectEqual(h.lit, [])
-        expectEqual(h.reach.showing, nil)
+        expectEqual(h.reach.showing?.shape, nil)
     },
     test("another board shown clears what's lit, and an ask out for the board left lands nothing") {
         let nest = Nest()
@@ -177,7 +177,7 @@ import TestKit
         expect(h.enter(nest.p))
         expectEqual(h.lit, [], "at once, with the switch")
         h.settle()
-        expectEqual(h.reach.subject, nil)
+        expectEqual(h.reach.subject?.shape, nil)
         // An ask under way as the board changes.
         h.editor.hovered = nest.x
         h.wait(0)
@@ -185,7 +185,7 @@ import TestKit
         expect(h.editor.showBoard(.root))
         h.settle()
         expectEqual(h.lit, [])
-        expectEqual(h.reach.subject, nil)
+        expectEqual(h.reach.subject?.shape, nil)
         // And the next hover, on the board shown now, asks as ever.
         h.editor.hovered = nest.s
         h.settle()
@@ -194,11 +194,11 @@ import TestKit
         h.editor.hoveredElsewhere = nest.x
         h.editor.hovered = nil
         h.settle()
-        expectEqual(h.reach.subject, nest.x)
+        expectEqual(h.reach.subject?.shape, nest.x)
         expect(h.enter(nest.p))
         h.settle()
         expectEqual(h.editor.hoveredElsewhere, nil)
-        expectEqual(h.reach.subject, nil)
+        expectEqual(h.reach.subject?.shape, nil)
         expectEqual(h.lit, [])
         expectEqual(h.faint, [])
     },

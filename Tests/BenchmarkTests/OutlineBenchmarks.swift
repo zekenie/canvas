@@ -48,9 +48,9 @@ extension Budget {
     /// share a layer), adds to a frame, in milliseconds of the thread's CPU. A layer the size of the view costs some 3.5 ms, which
     /// 48 of them would be 170; clipped to each frame, a layer costs what the frame covers.
     static let dimFrames = 25.0
-    /// What twenty tinted groups of 2,000 shapes each, on a board of 20,000 with some 20 in view, add to a frame at 100%, in
-    /// milliseconds of the thread's CPU: the sets of the groups' ids are made once and kept, and a frame goes through the shapes in
-    /// view, not the groups' ids. It measures some 0.5 ms (the sets' cache held to four lists, as it was, made all twenty sets
+    /// What twenty tinted groups of 2,000 shapes each (or of as many rows), on a board of 20,000 with some 20 in view, add to a frame at
+    /// 100%, in milliseconds of the thread's CPU: the sets of the groups' ids are made once and kept, and a frame goes through the shapes
+    /// in view, not the groups' ids. It measures some 0.5 ms (the sets' cache held to four lists, as it was, made all twenty sets
     /// again every frame: some 2 ms), so this is set between the two.
     static let tintedGroupsFrame = 1.5
 }
@@ -248,9 +248,14 @@ extension Budget {
             TintedOutlines(color: NSColor(srgbRed: 0.8, green: 0.2, blue: 0.9, alpha: 1), shapes: (0..<perGroup).map { ids[(group * 997 + $0 * 7) % count] }, ring: group % 4)
         }
         let added = frame() - unlit
+        // The same shapes' rows, as a request followed lights them.
+        let row = PartID()
+        lit.groups = lit.groups.map { TintedOutlines(color: $0.color, shapes: [], parts: $0.shapes.map { PartAddress($0, part: row) }) }
+        let rows = frame() - unlit
         lit.groups = []
-        report(String(format: "20 tinted groups of %d on %d boxes, a frame %.2f ms over %.1f unlit (budget %.0f)", perGroup, count, added, unlit, Budget.tintedGroupsFrame))
-        if holdsToBudgets { expect(added < Budget.tintedGroupsFrame, "twenty tinted groups added \(added) ms to a frame") }
+        report(String(format: "20 tinted groups of %d on %d boxes, a frame %.2f ms over %.1f unlit, of as many rows %.2f (budget %.0f)", perGroup, count, added, unlit, rows,
+                      Budget.tintedGroupsFrame))
+        if holdsToBudgets { expect(max(added, rows) < Budget.tintedGroupsFrame, "twenty tinted groups added \(max(added, rows)) ms to a frame") }
     },
 ])
 

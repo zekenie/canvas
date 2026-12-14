@@ -111,7 +111,8 @@ enum EdgeChannels {
     struct End {
         let record: AnyShapeRecord
         let standsFor: [ShapeKind]
-        /// Whether the end is a part of the shape (a row), which takes connections on its kind's part ports, never its sides'.
+        /// Whether the end is a part of the shape (a row), which takes connections on its kind's part ports, never the shape's as a
+        /// whole.
         var isPart = false
 
         var kind: ShapeKind { record.kind }
@@ -124,9 +125,8 @@ enum EdgeChannels {
 
         /// Whether it takes `channel` as `role`: a row on its kind's part ports, a shape as a whole on its sides'.
         func takes(_ channel: ChannelID, as role: PortRole, side: PortSide? = nil, in registry: Registry) -> Bool {
-            let onParts = registry.takesOnParts(kind, standingFor: standsFor, channel, as: role)
-            if isPart { return onParts && side == nil }
-            return !onParts && registry.takes(kind, standingFor: standsFor, channel, as: role, side: side)
+            if isPart { return side == nil && registry.takesOnParts(kind, standingFor: standsFor, channel, as: role) }
+            return registry.takesAsWhole(kind, standingFor: standsFor, channel, as: role, side: side)
         }
 
         func sides(on channel: ChannelID, as role: PortRole, in registry: Registry) -> [PortSide] {
@@ -223,6 +223,13 @@ enum EdgeChannels {
 
     /// The channel of a new connection, or why there's none.
     private static func pick(_ request: EdgeRequest, from: End, to: End, written: Written, in registry: Registry) throws(DrawError) -> ChannelID? {
+        // A row means nothing to the shape it is a row of (`mayConnect`'s rule for ends on one shape), on any channel.
+        if written != .plain, request.from == request.to, from.isPart != to.isPart {
+            let (row, whole) = from.isPart ? (named(request.fromName, from, request.fromPart, in: registry), request.toName)
+                : (named(request.toName, to, request.toPart, in: registry), request.fromName)
+            throw refuse(.noChannel, "\(row) is a row of \(whole): it shares no channel with it, as it does with its other rows and with other shapes",
+                         hint: "\(ChannelProperty.key): \(plain) draws a plain arrow between them anyway")
+        }
         let channel: ChannelID
         switch written {
         case .plain:
@@ -243,7 +250,7 @@ enum EdgeChannels {
                 // Neither starts a connection where it is (a table to a table, an enum): a plain one.
                 return nil
             } else {
-                let turned = sharedTurned(from, to, in: registry), isRowToItself = request.from == request.to && (from.isPart || to.isPart)
+                let turned = sharedTurned(from, to, in: registry), isRowToItself = request.from == request.to && from.isPart
                 if turned.isEmpty, !isRowToItself, from.joinsAnything(in: registry) || to.joinsAnything(in: registry), !wouldShare(from, to, in: registry) {
                     // A pair with nothing to mean, one of which joins anything (a note about a table): a plain one, as a drag draws.
                     return nil
@@ -322,14 +329,15 @@ enum EdgeChannels {
     /// subboard on subboard-link`; by side, `a sticky-note has note-link ports on its top, right,
     /// bottom and left`; `a reference has no ports`. An end that's a stand-in is named for what it
     /// stands for, the shape the script wrote; by side, as what it is, with its own sides (`a
-    /// reference for a sticky-note has note-link ports on its left and right`), a channel its rows alone carry `on its rows`.
+    /// reference for a sticky-note has note-link ports on its left and right`), a channel its rows carry `on its rows`.
     static func described(_ ends: [End], sides: Bool, in registry: Registry) -> String {
         var said: [String] = [], seen: Set<String> = []
         for end in ends {
             let channels = registry.portChannels(of: end.kind, standingFor: end.standsFor), name = sides ? end.described : indefinite(end.named)
             let each = channels.map { channel in
                 let on = portSides(of: end, on: channel, in: registry).map(\.word)
-                return "\(channel) ports on its \(on.isEmpty ? "rows" : list(on))"
+                let rows = [PortRole.source, .target].contains { registry.takesOnParts(end.kind, standingFor: end.standsFor, channel, as: $0) }
+                return "\(channel) ports on its \(on.isEmpty ? "rows" : (rows ? "rows and its " : "") + list(on))"
             }
             // Each once, as it's said: two ends alike (two tiles) are one.
             guard seen.insert("\(name): \(sides ? each.joined(separator: ", ") : channels.map(\.rawValue).joined(separator: ", "))").inserted else { continue }

@@ -41,7 +41,8 @@ struct EdgeTables: Sendable {
     private(set) var forwardedKinds: [ShapeID: ShapeKind] = [:]
     private var kindCounts: [ShapeID: [ShapeKind: Int]] = [:]
     /// The part of its shape each stand-in that stands for one reaches (`Forwarding.row`: a pill for an endpoint), whatever it
-    /// stands for now: an edge forwarded through it reaches that part, unless the edge names one there itself.
+    /// stands for now: an edge forwarded through it reaches that part, unless the edge names one there itself, and so does its
+    /// own edge to the shape.
     private(set) var forwardParts: [ShapeID: PartID] = [:]
 
     // MARK: Reading them
@@ -104,7 +105,7 @@ struct EdgeTables: Sendable {
         for type in present.filter({ filter.admits($0, in: types) }).sorted(by: types.precedes) {
             if type == StandingEdge.id {
                 standingOrder.forEach { standIn in
-                    for target in forwarded(standIn, view) ?? [] { found.append(Self.standing(standIn, target)) }
+                    for target in forwarded(standIn, view) ?? [] { found.append(standingEdge(standIn, target)) }
                 }
                 continue
             }
@@ -120,7 +121,7 @@ struct EdgeTables: Sendable {
         guard !forwards.isEmpty, view != .literal else { return emitted }
         if standInCarriers.contains(carrier) {
             guard let targets = forwarded(carrier, view) else { return emitted }
-            return emitted + targets.map { Self.standing(carrier, $0) }
+            return emitted + targets.map { standingEdge(carrier, $0) }
         }
         var found: [Edge] = []
         for edge in emitted { forEachCopy(of: edge, view) { found.append($0) } }
@@ -234,7 +235,7 @@ struct EdgeTables: Sendable {
         guard going, forwarding else { return going }
         let standing = filter.isAll || filter.admits(StandingEdge.id, in: types)
         if standing, direction != .incoming, let targets = forwarded(id, view) {
-            for target in targets where !body(Self.standing(id, target)) { return false }
+            for target in targets where !body(standingEdge(id, target)) { return false }
         }
         guard let through = standIns[id] else { return true }
         for (index, standIn) in through.enumerated() where forwarded(standIn, view) != nil {
@@ -251,7 +252,7 @@ struct EdgeTables: Sendable {
                 return going
             }
             guard going else { return false }
-            if standing, direction != .outgoing, !body(Self.standing(standIn, id)) { return false }
+            if standing, direction != .outgoing, !body(standingEdge(standIn, id)) { return false }
         }
         return true
     }
@@ -308,9 +309,10 @@ struct EdgeTables: Sendable {
                     parts: parts)
     }
 
-    /// A stand-in's edge to a shape it stands for.
-    static func standing(_ standIn: ShapeID, _ target: ShapeID) -> Edge {
-        Edge(type: StandingEdge.id, source: standIn, target: target, carrier: standIn, slot: StandingEdge.slot, origin: .standing)
+    /// A stand-in's edge to a shape it stands for: to the part of it, where it stands for one (a pill for an endpoint).
+    private func standingEdge(_ standIn: ShapeID, _ target: ShapeID) -> Edge {
+        Edge(type: StandingEdge.id, source: standIn, target: target, carrier: standIn, slot: StandingEdge.slot, origin: .standing,
+             parts: EdgeParts(source: nil, target: forwardParts.isEmpty ? nil : forwardParts[standIn]))
     }
 
     // MARK: Changing them

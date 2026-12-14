@@ -14,6 +14,7 @@ final class OutlineMembers {
 
     private var kept = OutlineMembers.fewest
     private var lists: [(ids: [ShapeID], members: Set<ShapeID>)] = []
+    private var rowLists: [(parts: [PartAddress], rows: [ShapeID: [PartID]])] = []
     private var rings: (groups: [TintedOutlines], rings: [ShapeID: Int])?
     #if DEBUG
     /// How many sets have been made (debug builds).
@@ -26,6 +27,7 @@ final class OutlineMembers {
     func keep(atLeast count: Int) {
         kept = max(Self.fewest, count)
         if lists.count > kept { lists.removeLast(lists.count - kept) }
+        if rowLists.count > kept { rowLists.removeLast(rowLists.count - kept) }
     }
 
     /// The outermost ring of every shape the groups name (`TintedRings`): one pass over them, made again only when the groups
@@ -43,6 +45,23 @@ final class OutlineMembers {
         #endif
         rings = (groups, map)
         return map
+    }
+
+    /// The rows in `parts`, by the shape each is of, kept as `members(of:)` keeps a list's shapes.
+    func rows(of parts: [PartAddress]) -> [ShapeID: [PartID]] {
+        if let found = rowLists.firstIndex(where: { $0.parts == parts }) {
+            if found != 0 { rowLists.insert(rowLists.remove(at: found), at: 0) }
+            rowLists[0].parts = parts
+            return rowLists[0].rows
+        }
+        var rows: [ShapeID: [PartID]] = [:]
+        for part in parts { if let row = part.part { rows[part.shape, default: []].append(row) } }
+        #if DEBUG
+        made += 1
+        #endif
+        rowLists.insert((parts, rows), at: 0)
+        if rowLists.count > kept { rowLists.removeLast() }
+        return rows
     }
 
     /// The shapes in `ids`.

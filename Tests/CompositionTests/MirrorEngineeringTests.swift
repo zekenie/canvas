@@ -130,6 +130,69 @@ import Titles
             expect(zip(four, four.dropFirst()).allSatisfy { $1 - $0 > 12 }, "apart: \(four)")
         }
     },
+    test("a call let go on a class's pill is at the class; on a method the pill, expanded, draws, at the method, a new arrow's end and one dragged there alike") {
+        try GalleryStage.with(dark: false, size: CGSize(width: 1200, height: 700)) { stage in
+            try mirrorTables(stage)
+            stage.editor.showBoard(.root)
+            try stage.run(#"class "Ledger" in "Policies" methods: "post(entry)\nbalance(account)""#)
+            try stage.show(try stage.board(of: "Checkout"))
+            try stage.run(#"""
+                class "Refunds" left of "ledger" (gap: 260) methods: "create(order)\ncancel(refund)"
+                edge "Refunds".cancel -> "Ledger" via: reference
+                """#)
+            let editor = stage.editor, pill = try stage.pill(for: "Ledger")
+            let refunds = try stage.shape("Refunds"), far = try stage.shape("Ledger")
+            let methods = try require(editor.registry.parts(of: try require(editor.shape(inFile: far))))
+            let own = try require(editor.shapeContext.frame(of: refunds))
+            stage.look(at: CGPoint(x: own.minX - 60, y: own.minY - 120))
+            var time: TimeInterval = 10
+            @MainActor func drag(_ from: CGPoint, _ to: CGPoint) {
+                @MainActor func event(_ point: CGPoint, clicks: Int = 1) -> PointerEvent {
+                    time += 0.05
+                    return PointerEvent(location: editor.camera.toView(point), timestamp: time, clickCount: clicks)
+                }
+                editor.pointerMoved(event(from, clicks: 0))
+                editor.pointerDown(event(from))
+                for step in 1...10 { editor.pointerDragged(event(CGPoint(x: from.x + (to.x - from.x) * CGFloat(step) / 10, y: from.y + (to.y - from.y) * CGFloat(step) / 10))) }
+                editor.pointerUp(event(to))
+                stage.settlePills()
+            }
+            @MainActor func arrow(from name: String) throws -> ShapeRecord<Arrow> {
+                let record = try require(editor.document[refunds]), rows = editor.registry.parts(of: record) ?? []
+                let row = rows.first { $0.name == name }?.id, arrows = editor.document.shapes.compactMap { $0.typed(as: Arrow.self) }
+                return try require(arrows.first { $0.props.start.binding?.part == row }, name)
+            }
+            let create = try require(editor.shapeContext.geometry(of: refunds)?.parts.frames.first?.rect), dot = CGPoint(x: create.maxX + 12, y: create.midY)
+            @MainActor func drawn(to point: CGPoint) throws -> PartID? {
+                editor.selectedShapeIDs = []
+                editor.pointerMoved(PointerEvent(location: editor.camera.toView(CGPoint(x: create.midX, y: create.midY)), timestamp: 1, clickCount: 0))
+                drag(dot, point)
+                let part = try arrow(from: "create").props.end.binding
+                expectEqual(part?.shapeID, pill)
+                editor.undo()
+                return part?.part
+            }
+            @MainActor func reaimed(to point: CGPoint) throws -> PartID? {
+                let call = try arrow(from: "cancel")
+                editor.selection = call.id
+                let end = try require(editor.arrowGeometry(of: call.id)).endHandle
+                drag(end, point)
+                let binding = try arrow(from: "cancel").props.end.binding
+                expectEqual(binding?.shapeID, pill)
+                editor.undo()
+                return binding?.part
+            }
+            let folded = try require(editor.shapeContext.frame(of: pill))
+            expectEqual(try drawn(to: folded.center), nil)
+            try stage.expand(["Ledger"])
+            let rows = try require(editor.shapeContext.geometry(of: pill)).parts.frames
+            expectEqual(rows.map(\.id), methods.map(\.id))
+            for row in rows {
+                expectEqual(try drawn(to: row.rect.center), row.id, "drawn to a method")
+                expectEqual(try reaimed(to: row.rect.center), row.id, "dragged to it")
+            }
+        }
+    },
     test("expanding a pill pushes what is below it down in the same step, and the step undoes whole") {
         try GalleryStage.with(dark: false, size: CGSize(width: 1000, height: 700)) { stage in
             try mirrorTables(stage)

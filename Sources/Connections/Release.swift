@@ -212,13 +212,13 @@ extension CanvasEditor {
     }
 
     /// Whether the shape `id` (a row of it, `part`) may be at a connection's end on `channel` in `role`, by its ports (a stand-in's
-    /// by what it stands for): a row on its kind's part ports, a whole shape on its sides'; a stand-in bound with a row (a column
+    /// by what it stands for): a row on its kind's part ports, a shape as a whole on its sides'; a stand-in bound with a row (a column
     /// through a pill for its table, an endpoint's own pill) on what it takes either way.
     func takes(_ channel: ChannelID, from id: ShapeID, part: PartID?, as role: PortRole) -> Bool {
         guard let record = document[id], let state = service(PortState.self), let entry = state.ports(of: record)?.entry(on: channel),
               entry.role.allows(role) else { return false }
         if part != nil { return entry.onParts || registry.standIns.kinds.contains(record.kind) }
-        return !entry.onParts
+        return entry.isWhole
     }
 
     /// The titled channels a connection's ends both take, in the order of the dots it starts from (a row's, else its shape's

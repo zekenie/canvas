@@ -78,7 +78,8 @@ private struct BadgeDefinition: ShapeDefinition {
         expectEqual(arrow.props.end.binding?.part, rosterRows[1].id, "the pill is the row: the binding names it")
         expectEqual(arrow[ChannelProperty.self], Tie.id)
         let topology = try require(b.rows.board.h.editor.topology)
-        expectEqual(topology.edges(of: b.rows.right, part: rosterRows[1].id, .incoming).map(\.carrier), [arrow.id], "the roster's row has the key")
+        expectEqual(topology.edges(of: b.rows.right, part: rosterRows[1].id, .incoming).filter(\.isConnection).map(\.carrier), [arrow.id],
+                    "the roster's row has the key, beside the pill that stands for it")
         expectEqual(b.rows.board.h.editor.undoHistory.undoName, "Add Arrow")
     },
     test("a pill for a roster as a whole takes its rows' key on no side: let go on it, the drag binds nothing") {

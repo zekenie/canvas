@@ -309,11 +309,11 @@ public enum APIDrawing {
                 let path = endpoint.unread.isEmpty ? endpoint.path : endpoint.path + " " + endpoint.unread
                 width += RowText.line(path, .code).width + APIStyle.gap
                 var right: [CGFloat] = []
-                if let body = endpoint.body, !body.words.isEmpty { right.append(APITypes.pill(body, types: nil).contentSize.width) }
+                if let body = endpoint.body, !body.words.isEmpty { right.append(RowTypes.pill(body, types: nil).contentSize.width) }
                 if let response = endpoint.responses.first {
                     right.append(RowText.line(EndpointGrammar.arrow, .faintCode).width)
                     if showsStatus(of: response) { right.append(RowText.line(response.status, .faintCode).width) }
-                    if let type = response.type, !type.words.isEmpty { right.append(APITypes.pill(type, types: nil).contentSize.width) }
+                    if let type = response.type, !type.words.isEmpty { right.append(RowTypes.pill(type, types: nil).contentSize.width) }
                 }
                 width += right.reduce(0, +) + CGFloat(right.count) * APIStyle.pillGap
             }
@@ -346,7 +346,7 @@ public enum APIDrawing {
         var response: [(width: CGFloat, draw: @MainActor (CGFloat) -> Void)] = [], body: (width: CGFloat, draw: @MainActor (CGFloat) -> Void)?
         if let first = endpoint.responses.first {
             if let type = first.type, !type.words.isEmpty {
-                let label = APITypes.pill(type, types: types)
+                let label = RowTypes.pill(type, types: types)
                 let size = label.contentSize
                 response.append((size.width, { at in label.draw(at: CGPoint(x: at, y: middle - size.height / 2), in: cg) }))
             }
@@ -358,7 +358,7 @@ public enum APIDrawing {
             response.append((arrow.width, { at in RowText.draw(arrow, at: at, middle: middle, in: cg) }))
         }
         if let pill = endpoint.body, !pill.words.isEmpty {
-            let label = APITypes.pill(pill, types: types)
+            let label = RowTypes.pill(pill, types: types)
             let size = label.contentSize
             body = (size.width, { at in label.draw(at: CGPoint(x: at, y: middle - size.height / 2), in: cg) })
         }
@@ -447,17 +447,9 @@ public enum APIDrawing {
         }
     }
 
-    /// The room each piece of a path is drawn in, from the left, for their `widths` side by side in `room`: its own width, but for the
-    /// last there is room for, which has less than it needs where it or what follows it doesn't fit, so it ends in an ellipsis. A path
-    /// cut between two pieces (before a parameter) says so too, and never reads as a shorter one.
-    public static func rooms(of widths: [CGFloat], in room: CGFloat, ellipsis: CGFloat) -> [CGFloat] {
-        var rest = room, after = widths.reduce(0, +), rooms: [CGFloat] = []
-        for width in widths {
-            after -= width
-            guard width + after <= rest || width + ellipsis <= rest && after > 0 else { return rooms + [min(rest, width - 0.5)] }
-            rooms.append(width)
-            rest -= width
-        }
-        return rooms
+    /// The room each piece of a path is drawn in (`RowText.rooms`): a path cut between two pieces (before a parameter) says so, and
+    /// never reads as a shorter one.
+    public nonisolated static func rooms(of widths: [CGFloat], in room: CGFloat, ellipsis: CGFloat) -> [CGFloat] {
+        RowText.rooms(of: widths, in: room, ellipsis: ellipsis)
     }
 }

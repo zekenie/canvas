@@ -92,7 +92,7 @@ private let models = #"""
         try w.turnKitOn()
         let walk = w.walk()
         let tool = ToolID(placing: API.kind)
-        expectEqual(editor.registry.tools.filter { editor.registry.kit(ofTool: $0.id) == EngineeringKit.id }.map(\.label), ["Table", "Enum", "API", "Database"])
+        expectEqual(editor.registry.tools.filter { editor.registry.kit(ofTool: $0.id) == EngineeringKit.id }.map(\.label), ["Table", "Enum", "API", "Class", "Database"])
         expect(editor.perform(.insert(tool)), "Insert ▸ Engineering ▸ API")
         w.window.settle()
         let api = try require(apis(editor).first)

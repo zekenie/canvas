@@ -2,9 +2,11 @@ import Adornments
 import AppKit
 import Canvas
 
-// A titled channel's pill on the line (`writes`, `reads`, `calls`): where a connection on it has its label, a capsule in the
+// A titled channel's pill on the line (`writes`, `reads`): where a connection on it has its label, a capsule in the
 // channel's tint with its title in white, the same in both appearances; the line stays ink, and a person's own color for the
-// connection colors the line, never the pill (arrow-look 2.2). The adornment at a label's lead (`AdornmentPlacement.inLabelLead`,
+// connection colors the line, never the pill (arrow-look 2.2). A channel whose title goes without saying on one line
+// (`Channel.isSaidOnLine`: `calls`) has it where several are drawn as one ("calls · 9"), and VoiceOver and every list say it all the
+// same. The adornment at a label's lead (`AdornmentPlacement.inLabelLead`,
 // Adornments'): the connector keeps room for it, and the label's words come after it; zoomed out, the skeleton's capsule is its
 // tint. A plugin value of its own, so a list without Adornments leaves it out.
 
@@ -18,13 +20,16 @@ public enum ChannelPill {}
 extension ChannelPill: Adornment {
     public static var placement: AdornmentPlacement { .inLabelLead }
 
-    /// The pill a connection has: its channel's title, and for a bundle's lead how many it draws for; nil on an untitled channel. A pill
+    /// The pill a connection has: its channel's title, and for a bundle's lead how many it draws for; nil on an untitled channel, and
+    /// for one connection alone on a channel that leaves its title unsaid (`Channel.isSaidOnLine`). A pill
     /// that takes the lead before this one, to say more of the connection, begins with it.
     @MainActor
     public static func label(of connection: AnyShapeRecord, in context: AdornmentContext) -> AdornmentLabel? {
+        guard let channel = connection[ChannelProperty.self] else { return nil }
         // A member of a bundle draws none (it is hidden, its lead's pill is the one).
         let count = context.layoutInput(ConnectionBundle.input, of: connection)?.count ?? 1
-        return connection[ChannelProperty.self].flatMap { ChannelPills.label(of: $0, count: count, in: context.registry) }
+        guard count > 1 || context.registry.isChannelSaidOnLine(channel) else { return nil }
+        return ChannelPills.label(of: channel, count: count, in: context.registry)
     }
 }
 

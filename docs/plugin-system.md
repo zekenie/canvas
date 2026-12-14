@@ -303,7 +303,7 @@ Once one plugin works, the question is which piece the next feature needs.
 | Read every board the app can show | `editor.showableBoards` (every board the file has: `file.everyBoard`) | [Boards that aren't shown](#boards-that-arent-shown) |
 | Write to a shape on a board that isn't shown (an answer that lands late), as an undo step made there | `editor.transact(on: board, "Name") { … }`; services hear it in `ChangeSet.boardsChanged` and `elsewhere` | [Boards that aren't shown](#boards-that-arent-shown) |
 | Draw above every shape something that isn't one shape's adornment (a status outline, hints) | `registrar.overlay`, a `CanvasOverlay`; `editor.paintOrder(in: context.visibleRect)` | [Validation](../Sources/Validation/Validation.swift), [Arrows](../Sources/Arrows/ArrowDefinition.swift)' binding hints |
-| Outline shapes in a color of your own (a highlight), a ring for each group a shape is in, a line as wide as you say (`width`, view points), dashed (`dashed`: 4 on, 3 off in view points at every zoom, in place of an arrow's own line), or an arrow's line with no frame round its words (`linesAlone`), filled in the minimap too | `registrar.outlines { … Outlines(tinted: [TintedOutlines(color:shapes:ring:width:dashed:linesAlone:)]) }`: stroked under every other outline | [Outlines](#outlines), [Neighbors](#neighbors) |
+| Outline shapes in a color of your own (a highlight), a ring for each group a shape is in, a line as wide as you say (`width`, view points), dashed (`dashed`: 4 on, 3 off in view points at every zoom, in place of an arrow's own line), or an arrow's line with no frame round its words (`linesAlone`), filled in the minimap too; or light rows inside their shapes (`parts`) | `registrar.outlines { … Outlines(tinted: [TintedOutlines(color:shapes:parts:ring:width:dashed:linesAlone:)]) }`: stroked under every other outline | [Outlines](#outlines), [Neighbors](#neighbors) |
 | Draw the rest of the board quieter but for shapes you keep, each at a strength | `Outlines(dim: Dimming(focus: [ShapeID: CGFloat]))`: the core's opacities, plugins' dims joined at the strongest, hidden by a drag | [Outlines](#outlines) |
 | Act on shapes about to be deleted (delete what depends on them) | `registrar.willDelete` | [The document](#the-editor-the-document-and-drawing) |
 | Keep two values a shape holds saying one thing, whoever writes either (a type's color and its schema's `$color`) | `x.keepsInStep { before, record in … }`, or `registrar.keepsInStep(Kind.self)` | [Added properties](#added-properties) |
@@ -341,6 +341,7 @@ Once one plugin works, the question is which piece the next feature needs.
 | Declare a channel: a kind of connection, and which kinds take it | A `Channel` type, `registrar.channel(C.self)`; `ports` on each kind that takes it | [Channels](#channels) |
 | Say what an arrow's end may bind to (tldraw's canBind) | Arrows' `registrar.arrowBindingRule { query in ... }` | [`ArrowPortsPlugin`](#the-connector-arrows) |
 | Say what a pick in ⌘L's picker means for a kind (the step, the ends, what is written first) | `x.connectPicks(admitting:_:)` → a `ConnectPlan`; `editor.connect(_:to:plan:fulfil:)` is the writer | [Connecting without a drag](#connecting-without-a-drag) |
+| Offer to make the next thing along, in ⌘L's list and where a drag from a row is let go on empty board | `x.connectMakings { words, from, editor in [ConnectMaking] }` | [What isn't there yet](#what-isnt-there-yet) |
 | Connect two shapes without a drag, as a connector would from a port | `make` and `ends` on `registrar.connects`; `registry.connection(_:existing:in:)`, `registry.connectionEnds(of:)` | [Connecting without a drag](#connecting-without-a-drag) |
 | Let agents (or scripts) do something to a board from outside the app | `registrar.automationCommand("name", "…", params: P.self) { params, context in … }`: a `canvas` command | [The command line](#the-command-line) |
 | Have a command answer later (it waits on a model, or runs off the main actor), its output written off the main actor | `registrar.automationCommand(…, runAsync: { params, context async throws(AutomationError) in … })` | [A command may be async](#a-command-may-be-async) |
@@ -372,6 +373,7 @@ Once one plugin works, the question is which piece the next feature needs.
 | Make text a kind draws findable with ⌘F, highlighted where it's drawn | `scope.findableTexts(_:…)` (Find) in a `forShapes` for the kinds a scope reaches, or `x.findableTexts(_:…)` for a kind's own: its texts and where each range is drawn | [Find](#find) |
 | Keep the shapes some queries match (what a plugin that stores answers asks, many at once, ids only), or check a query's titles before keeping it | `await editor.queries?.matches([QueryMatchRequest(text, edges: .recorded, limit: 50) { admit($0) }])`, `checkNames(plan)` | [Many at once](#many-at-once-edge-views-and-waiting) |
 | Outline what the hovered shape leads to, a hop at a time and fading with each hop, in a color for each way (a light: a title, a color and a query), on the canvas and in the minimap | `NeighborsPlugin()`, and a light from each plugin that owns a kind of edge, `registrar.neighborLight(_:color:query:between:caption:)`: Neighbors asks the engine, places what's on another board on its card, and hands the core tinted outlines | [Neighbors](#neighbors) |
+| Have what one row of a kind's shapes leads to followed by itself, row to row (a hover on an endpoint, `:downstream-of(#<shape>::part(<row>))`) | `PartName.standsAlone` in the kind's `PartedShape.parts(of:)`, and the same said off the main actor, `registrar.queryPartNames(of:standAlone:_:)` | [A walk goes row to row](#a-walk-goes-row-to-row) |
 | List what's connected to the selected shape, by the same ways, in its panel (each list folding and searchable, a light's caption under its rows), with what the shape is inside and what it holds | `NeighborDetailsPlugin()`: the Connections tab (`NeighborsTab`), on every shape, always; `NeighborList` (`editor.neighborList`) | [Neighbors](#neighbors) |
 | Know which shape the pointer is on where the canvas doesn't show it (a row of another board's shapes), outline the card that holds it, or say it from a view of your own | `editor.hoveredElsewhere`, observed and settable (Selection's; the table of contents' rows set it) | [Selection](#selection) |
 | Show a value worked out from other shapes, let a property be given by a formula, or add a function formulas may call | `editor.formulas?.answers(of:)` and its `onChange`; `$0.takesFormula(…)`; `registrar.formulaFunction(…)` | [Formulas](#formulas) |
@@ -2374,11 +2376,12 @@ switched point; EngineeringTests' `kitTests` and CompositionTests' `kitsShippedT
 ## The engineering kit
 
 The first real kit ([`Sources/Engineering`](../Sources/Engineering), product): database tables, their
-enums and the databases that hold them, and REST APIs. One module in parts, `Model` (the kinds' props, `TypeRef`,
-`KitStyle`, how a row is drawn on the paper, the file's tables and enums by name), `Grammar` (the line grammars,
-pure), `Tables` and `APIs` (the kinds drawn, placed and written), `Readers` (what's pasted: SQL, OpenAPI) and
-`Agents` (what agents read: routes, `--ask`'s blocks), since an API names tables and two products could not see
-each other. Its plugin joins the kit and gives:
+enums and the databases that hold them, REST APIs, and classes, the code between the two. One module in parts, `Model`
+(the kinds' props, `TypeRef`, `KitStyle`, how a row is drawn on the paper, the file's tables and enums by name), `Grammar`
+(the line grammars, pure), `Rows` (what an endpoint's row and a method's share: the type notes they name, what they write,
+read and call), `Tables`, `APIs` and `Classes` (the kinds drawn, placed and written), `Readers` (what's pasted: SQL,
+OpenAPI) and `Agents` (what agents read: routes, `--ask`'s blocks), since an API names tables and calls classes, and
+two products could not see each other. Its plugin joins the kit and gives:
 
 ```swift
 registrar.join(EngineeringKit.self)
@@ -2393,10 +2396,18 @@ registrar.shape(APIDefinition()) { api in
     api.lineRows(APILines())                                           // its server a fixed line, its endpoints a line each
     …
 }
+registrar.shape(ClassDefinition()) { code in
+    code.tool(label: "Class", systemImage: "cube", placing: code.editingPlacement(size: …) { CodeClass() })
+    code.lineRows(ClassLines())                                        // its methods a line each
+    code.connectMakings(called: KitMakings.called, KitMakings.makings) // the next thing along, named before it's there
+    …
+}
 registrar.tableCommands(placing: editedTable)                            // /table, /database, Create Database
 registrar.apiCommands(placing: placedAPI)                                // /api [NAME]
 registrar.rowsDraw()                                                     // canvas draw's columns:, rules: and values:
 registrar.apiDraw()                                                      // canvas draw's server: and endpoints:
+registrar.classCommands(placing: placedClass)                            // /class [NAME]
+registrar.classDraw()                                                    // canvas draw's methods:
 registrar.sqlPaste()                                                     // ⌘V of SQL, "Paste SQL"
 registrar.openAPIPaste()                                                 // ⌘V of OpenAPI, "Paste OpenAPI"
 ```
@@ -2409,9 +2420,11 @@ with the kit off is asked about its tables as one with it on. An endpoint taken 
 registrar.queryPseudoClass("route", …, argument: "route", reads: .file, refusing: RoutePattern.refusal(of:),   // :route("POST /orders/{id}/refunds")
                            prepare: { _, text in RoutePattern(text) }, matches: …, members: ["routes"], rowMembers: …)
 registrar.queryPartNames(of: DatabaseTable.kind) { record, part in …columns.first { $0.id == part }?.name }   // "row": "customer_id"
-registrar.queryPartNames(of: StandaloneEndpoint.kind) { record, part in … }   // an endpoint taken out keeps its row's name
+registrar.queryPartNames(of: API.kind, standAlone: { record, part in … }) { record, part in … }   // an endpoint is a place of its own
+registrar.queryPartNames(of: StandaloneEndpoint.kind, standAlone: { _, _ in true }) { record, part in … }   // taken out, it keeps its row's name
 registrar.queryAskFact(tag: "tables") { editor, question in KitAskFacts.tables(in: editor, question: question) }
 registrar.queryAskFact(tag: "apis") { editor, question in KitAskFacts.apis(in: editor, question: question) }
+registrar.queryAskFact(tag: "classes") { editor, question in KitAskFacts.classes(in: editor, question: question) }
 ```
 
 A table keeps a column a row (`Column`: an id the table's own, a `PartID`; a name, a `TypeRef` type, null,
@@ -2433,7 +2446,10 @@ extension TableDefinition: PartedShape {
 }
 ```
 
-and where each is in its geometry (`ShapeGeometry(outline:…, parts: PartFrames(…))`, each a `PartFrame`: its
+A part may stand alone (`standsAlone: true`: an API's endpoint), so a plain arrow ends at it, a pill on another board is
+for it and a hover follows it; and one whose name says little away from its shape is still read after the shape's there
+(`isReadWithShape: true`: a class's method, `RefundsService.create`; `PartName.name(in:)`). And
+where each is in its geometry (`ShapeGeometry(outline:…, parts: PartFrames(…))`, each a `PartFrame`: its
 id, its rect as wide as the shape at the row, and whether it's shown), worked out with the rest of it.
 `registry.parts(of:)` reads them; a `PartAddress` is a shape and maybe one of its parts. A kind that binds a
 part says so in `ShapeReferencing` (`boundParts(of:)`, `movingParts(of:_:)`), and the one writer of a kind's
@@ -2550,9 +2566,25 @@ editor.newType(named: "Problem", besides: typesTheAPINames, givingType: false, e
 TypeChips.label(forType: ref.shape, named: ref.words, in: editor.types, onPaper: true)           // the pill, at rest
 ```
 
-**What an API does.** Writes, reads and calls are three channels the kit declares, each with a title and a tint (its pill
-on the line, its row in the one release list, [ports](#ports)): an endpoint's row writes or reads a table as a whole, and
-calls an endpoint, which anything with dots may call too.
+**A class.** A `class` is a name and its methods (`CodeClass`, a `ClassMethod` each: its name, what it takes, what it
+gives back, a summary its card shows, words nothing reads), whatever the language calls it: a Rails model, a NestJS
+provider, a job, a module. One kind draws them all and none says which, since the name does. A method is written as its
+language writes it, and read by `MethodGrammar` (pure; a colon after the brackets, `->` and gRPC's `returns` all say what
+it gives back), whose printer gives back every word:
+
+```
+create(order, amount: Int) → Refund
+Refunds::Create.call(order)          async run(id: string): Promise<Job>          rpc Create(NewRefund) returns (Refund)
+```
+
+A type in it that names a type note is that note's, inside another too (`TypeWords`: the Refund of `Promise<Refund[]>`),
+an argument's in its ink and what it gives back in its pill. Its methods are its parts, each standing alone, so an arrow,
+a pill, a mention and a hover are of one method; the strip at its top is the class as a whole, where an arrow that doesn't
+know the method comes in.
+
+**What an API does, and a class.** Writes, reads and calls are three channels the kit declares, each with a title and a tint
+(its pill on the line, its row in the one release list, [ports](#ports)): an endpoint's row, a method's or a class writes or
+reads a table as a whole, and calls an endpoint, a method or a class, which anything with dots may call too.
 
 ```swift
 public enum Calls {}
@@ -2561,22 +2593,31 @@ extension Calls: Channel {
     public static var color: NSColor { NSColor(KitStyle.callsTint) }   // its dots, and its pill's capsule
     public static var title: String? { KitStyle.callsTitle }
     public static var anyKindMayStart: Bool { true }                    // a note, a frame, a subboard calls an endpoint
+    public static var isSaidOnLine: Bool { false }                      // one call is its arrow alone; several, "calls · 9"
 }
 api.partPorts(Calls.self)                                // both ends of an endpoint's row; a header's part frame is no end
+code.partPorts(Calls.self); code.ports(Calls.self)       // a class at its methods, and as a whole
 api.partPorts(Writes.self, role: .source)
 api.joinsAnything()                                      // the API as a whole, at its server's line, plainly
 table.ports(Writes.self, role: .target)                  // taken whole, starting none
 table.joinsAnything(sides: [.top, .bottom])
 ```
 
-Every kind of the kit [joins anything](#a-kind-that-joins-anything), so an API, a table, an enum, a database or an endpoint is
-joined to any shape by a plain arrow where the pair has nothing to mean.
+Every kind of the kit [joins anything](#a-kind-that-joins-anything), so an API, a class, a table, an enum, a database or an
+endpoint is joined to any shape by a plain arrow where the pair has nothing to mean.
 
 A drag from an endpoint's dot onto a table draws the arrow plain and the release offers writes and reads; the card's
 "relations" lines (`writes refunds`, `calls Stripe API.POST /v1/refunds`) are the endpoint's arrows read and written in
-their own steps (LineRows' `list(_:grammar:get:writing:)`), and ⌘L from an endpoint lists tables
-and endpoints first, on any board (through a pill for the endpoint, drawing its method's chip), then everything else; a call ends on an endpoint's row alone
-(`Calls.isOnEveryChannel` is false). A table drawn to an endpoint is offered writes and reads as well, and turned around by the pick.
+their own steps (LineRows' `list(_:grammar:get:writing:)`), and ⌘L from an endpoint lists tables, endpoints, methods
+and classes first, on any board (through a pill for the endpoint, drawing its method's chip), then everything else; a call ends on an endpoint's row,
+a method's or a class alone (`Calls.isOnEveryChannel` is false). A table drawn to an endpoint is offered writes and reads as well, and turned around by the pick.
+
+**The next thing along.** A request is drawn from the API to its tables by naming what each step goes on to, before it's
+there: ⌘L on `POST /orders/{id}/refunds` and `RefundsService.create` makes the class with that method and the call to it,
+the keyboard goes on at the method, and ⌘L there and `PaymentsGateway.refund` makes the next. `KitMakings` says what could
+be made for the words typed ([what isn't there yet](#what-isnt-there-yet)), read by `CallGrammar`: whose it is and what of it
+is called (`Refunds::Create.call`, `RefundsService#create`, `Stripe API.POST /v1/refunds`). A class or an API the file has
+by that name is given the method or the endpoint instead; a name alone may be a class, a table or an API, likeliest first.
 
 **Changing and retiring an API.** The method chip is a row's lead whose click pops the method menu (the current checked
 and highlighted); the card's method line, Change Method ▸ in the selection's menu and Space on the row are its keys, each
@@ -2787,7 +2828,8 @@ between the same two shapes in their order with the marks they end with at each 
 
 ```swift
 registrar.layoutInput(ConnectionBundle.input) { record, reading in reading.service(RowBundles.self)?.answer(for: record, in: reading) }
-registrar.selectionUnits { editor, id in editor.service(RowBundles.self)?.unit(of: id) }   // a bundle, selected whole
+registrar.selectionUnits { editor, id in editor.service(RowBundles.self)?.unit(of: id) }   // a bundle, selected whole, and
+                                                                                          // lit by its lead: shapesDrawnByOthers
 // the connector, as it lays a connection out:
 let bundle = context.layoutInput(ConnectionBundle.input, of: shape)
 if let lead = bundle?.lead, let led = context.geometry(of: lead) {
@@ -3191,7 +3233,7 @@ overrides; a minimum that isn't above zero and finite either way refuses the plu
   wrote it during the drag), and the step comes to nothing.
 - **A kind laid out past its box** (`LaidOutBox`: a note with rows) is resized only if it takes a
   frame its own way (`CustomSizing`), and then only the shapes it says (`isResizable`: not a
-  relationship type's pill). A kind that gives only its width (`resizedAxes`: a table, an enum, an API, whose height is
+  relationship type's pill). A kind that gives only its width (`resizedAxes`: a table, an enum, an API, a class, whose height is
   their rows') is resized by its corners alone, with no handle at a side's middle, where a row's line ends. Its handles are on the frame it's laid out in (`context.frame(of:)`),
   which is the box for every other kind, and every frame a drag or a key gives goes through
   `registry.sized(_:to:giving:in:)` with the ways the handle gives (a side's one, a corner's or ⇧'s
@@ -3413,6 +3455,24 @@ withObservationTracking { editor.hoveredSpot } onChange: { … }   // ShapeSpot(
   back. The hover of that shape is the part's meanwhile: no faint outline stands round the whole of
   it, and no [ports](#connections) but the one the pointer is on.
 
+### The row the pointer is on
+
+A shape hovered may have [rows](#capabilities) (`PartedShape`), and one that stands alone
+(`PartName.standsAlone`: an API's endpoint) is a thing of its own, with connections of its own. So
+`editor.hoveredRow` (a `PartAddress`, observed, read only) says which the pointer is on, beside
+`editor.hovered`, and what is shown for the shape hovered is then the row's: [Neighbors](#neighbors)
+lights what that endpoint does. It is nil, and the hover the whole shape's:
+
+- on a row read with its shape (a table's column), and on a shape that is all its one row
+  (`isAllItsOneRow`: an endpoint of its own);
+- on the line that is the shape as a whole (`ShapeGeometry.line`: an API's server), on a row that is no
+  end of a connection (`isConnectable`: a path's prefix) and on one that stands for some folded away;
+- zoomed out, where the shape is a [skeleton](#skeletons), whose rows are too small to aim at;
+- on what is drawn for a shape outside it, and where a [face](#faces-clickable-parts-of-a-shape)
+  names another shape.
+
+It goes with the hover, and is looked for again under a still pointer after a commit, and when the
+hovered shape is laid out again (a fold opened or closed).
 
 ### Refusing a change: the shake
 
@@ -7487,6 +7547,10 @@ already what a connection is in Topology's graph: its edge type.
   none` has none. In the arrow's schema it's a string of at least
   one character, since the channels are whatever plugins declare; its fixture is
   `Fixtures/added/channel.v0.json`.
+- **A channel may leave its title unsaid on one line** (`static var isSaidOnLine: Bool { false }`; true by
+  default): the kit's `calls`, what an arrow from a method to a method means unless it says otherwise, which
+  would be the same word on every line of a board. Several connections drawn as one still say it, with their
+  count ("calls · 9"), as do a release's list, a panel's lists and VoiceOver.
 
 ### A kind's ports
 
@@ -7568,7 +7632,7 @@ reach still keeps its shape's dots showing as the pointer crosses the edge to it
 Channels say what a connection means, and most pairs of shapes mean nothing by one: a note about a table, an
 enum beside an API. `x.joinsAnything(sides:)` (`registrar.joinsAnything(K.self, sides:)` for another plugin's
 kind) lets a kind's shapes be joined to any other, whatever the other opted into: where the two share no
-channel, by a **plain** connection, on none. The engineering kit's five kinds say so:
+channel, by a **plain** connection, on none. The engineering kit's kinds say so:
 
 ```swift
 table.partPorts(ForeignKey.self)                  // a key, from a column's row to a column's row
@@ -7614,6 +7678,18 @@ end (the arrow ports' `ArrowPartRules`). Which kinds may be at a channel's ends 
 while a stand-in still takes it. By name, `ConnectEnd(shape, part:)`, `ConnectionRequest(fromPart:toPart:)`
 and Draw's `EdgeRequest.fromPart`/`toPart` carry rows; `registry.takesOnParts(kind, channel, as:)` and
 `partDotChannels(of:)` read the table.
+
+A kind may take a channel on its rows and as a whole too, in the same role: the kit's class, whose calls go to a
+method or, where which one isn't known, to the class.
+
+```swift
+code.partPorts(Calls.self)      // a method calls, and is called
+code.ports(Calls.self)          // and so does the class as a whole
+```
+
+An end let go on a row is the row's; on the line the shape has of its own over them (`ShapeGeometry.line`), or where it
+shows no row, the shape's (`ShapeContext.channelEndIsAtPart(of:on:as:at:)`). Its own dots left and right are at that
+line's ends and give way to a row's while the pointer is on one. `registry.takesAsWhole` beside `takesOnParts` reads it.
 
 ### Ports at a stand-in
 
@@ -8041,6 +8117,45 @@ shape's parts (`PartedShape`), and `candidates(…listingParts:)` ranks a row by
 shape's name before its own (`orders cust`, `orders.cust`: a dot before a letter splits a word there), a row that
 stands alone by its name as well. A pick is a `ConnectEnd`, and `ConnectPick.from.part` tells the kind it came from a
 row. The card's `returnsKeyboardTo` gives the line the keyboard back, so the shape stays edited.
+
+### What isn't there yet
+
+A diagram is drawn by naming what comes next, and the next thing is often not on the board. A kind says what could be
+made for what's typed in ⌘L's list (`ConnectMakings`, a keyed extension point, owner `.ports`, `KitSwitched`), and the
+list offers it under every shape the words find, over the looser matches:
+
+```swift
+code.connectMakings { words, from, editor in        // "RefundsService.create", typed from an endpoint's row
+    [ConnectMaking(title: "New class RefundsService", detail: "with create", symbol: "cube", step: "New Class",
+                   made: .shape(placement, at: method.id)) { end, editor in … }]    // goesOn: what has the keyboard next
+}
+```
+
+`made` is a shape put down by a `Placement`, joined at a row of it or as a whole, or a row put in a shape that's there
+(`.row(id, of: shape) { record in … }`, on any board, through a pill, a private one made public in the same step as a
+pick of it would). Making it is one step, named by `step`: the shape lands where an arrow from the row will meet it
+(Draw's `Surroundings.landing(joinedFrom:of:meeting:)`: a column beside what it's joined from, level with the row, the
+next one down under it, in the frame while there's room), the kind's own plan joins it (`connectPicks`: a table made from
+a column is its key), and the release is any connection's. Where nothing can join it, nothing is made. `goesOn` is given
+the keyboard (a class's new method); with none it goes back where the list was opened from, so the next thing the same
+method calls is typed there.
+
+What is there already is the list's, never offered to be made. Where people type a name some other way than the list says
+it, as a call is in code, `called` gives what those words call, as the list says one that's there, and it's looked for
+too, after what they match as typed:
+
+```swift
+code.connectMakings(called: { words, from, editor in        // "RefundsService::create(order)", "self.create(order)"
+    KitMakings.called(words, from: from, in: editor)         // "RefundsService.create"
+}) { words, from, editor in … }
+```
+
+**A drag let go on empty board** opens the same list there, under the arrow's head, what could be made first; the arrow
+stays drawn while it's open (the card's `ghosts`), though nothing is on the board, and a pick or a making finishes it.
+A shape made lands with its near side where the drag was let go. Escape, or a press elsewhere, and the board is as it
+was. Let go near the dot it came from, on a shape it can't end on, or from a kind that makes nothing (a note), a drag
+draws nothing, as ever. The engineering kit's are `KitMakings` ([the engineering kit](#the-engineering-kit));
+CompositionTests' `classShippedTests` hold both.
 
 Ports are the part of data-canvas's that notes and subboards need to prove the API; the rest is in
 [Not built yet](#not-built-yet).
@@ -10036,7 +10151,8 @@ x.standsIn(admitting: { registry in { target in … } }) { shape, registry in
   stands for nothing leaves an edge into it as it was: nothing dangles because of a stand-in, and
   what's wrong is for the stand-in's kind to show. A stand-in's own edges are never forwarded, and
   it carries a `stands-for` edge (`StandingEdge`, Topology's own, a root `TopologyPlugin` declares:
-  "from a shape to each shape it stands for"; slot `stands-for`) to each shape it stands for, so `edges(of: a,
+  "from a shape to each shape it stands for"; slot `stands-for`) to each shape it stands for (at the row
+  of it, where it stands for one: a pill for an endpoint), so `edges(of: a,
   .incoming, types: .only(StandingEdge.id))` is what stands for `a`, and `revision(of: a)` moves as
   stand-ins come and go. An arrow from `a` to a stand-in for `a` is a loop on `a`, there once.
 - **Three views** (`EdgeView`), every edge read taking one: `.resolved`, the default, every
@@ -10598,7 +10714,8 @@ A query costs the main actor what it reads and one turn, and does everything els
    each board's worked out once), or, when nothing narrowed the candidates, down from the
    containers, asking only the shapes of `containerKinds` what's inside them; transitive words go
    breadth first from their anchors, a layer at a time, each shape once, by the one walk
-   (`LayeredWalk`) that `:downstream-of`, `:upstream-of` and a [reach](#many-at-once-edge-views-and-waiting) share.
+   (`LayeredWalk`) that `:downstream-of`, `:upstream-of` and a [reach](#many-at-once-edge-views-and-waiting) share
+   ([row to row](#a-walk-goes-row-to-row), where a kind's rows stand alone).
    Titles and ids are checked here, against the snapshot (`unknown_title` with the titles like it,
    and, for a title standing for an edge word's or a relation's anchor where an edge of the types it
    follows points at a shape the query can't see from a carrier it can, the `:dangling` that finds
@@ -10818,21 +10935,25 @@ the edges ([stand-ins](#stand-ins-forwarding), Topology's). All are generic: not
   Whoever keeps thousands of answers from one reader to the next needn't take one to know whether a fact moved:
   `reader(edges:, noting: facts)`, given the same `QueryFactsRead` each time, notes every fact the words take, and
   `facts.moved(in: editor)`, a few integers, says whether any has; only then is each plan's `factMarks` compared.
-- **A reach.** `queries.reaches([QueryReachRequest])` follows a one-step query from a shape until
-  nothing new is found: what a hover's lights ([Neighbors](#neighbors), in reach mode) show for
+- **A reach.** `queries.reaches([QueryReachRequest])` follows a one-step query from a shape, or one
+  of its rows, until nothing new is found: what a hover's lights ([Neighbors](#neighbors), in reach mode) show for
   everything downstream of a shape and, held with ⌥, everything upstream. A `QueryReachRequest(step:
-  between:, start:, edges:, strength:)` carries a light's own query and, if its connections are lit,
+  between:, start:, edges:, strength:)` (`starts:` for several places at once, one walk: the
+  connections drawn as one line) carries a light's own query and, if its connections are lit,
   the query that finds them, both written with `:scope` (`light.query(":scope")`,
   `light.between?(":scope")`), so the engine learns no light and no edge type, and a `strength(hop,
   share)` of the caller's own, which chooses among candidates (nil: the nearest hop, then the greatest
   share). It answers as `matches` does (one capture and one
   evaluation, off the main actor, a refusal one request's) with a `QueryReach` for each. The walk is
-  breadth first, a layer at a time: each shape of the layer binds `:scope` and evaluates the step. A
+  breadth first, a layer at a time, [from row to row](#a-walk-goes-row-to-row) where a kind's rows
+  stand alone: each place of the layer binds `:scope` and evaluates the step, and a shape it matches is
+  come to at the rows the edges at `:scope` lead to, as a whole where none does. A
   shape's **hop** is its shortest distance from the start (never in the answer, however a cycle leads
   back), its **ways** the distinct shapes of the hop before whose step leads to it, and its **share** 1
-  at hop 1 and, past it, the sum over its ways of their share divided by how many shapes of the next
+  at hop 1 and, past it, the sum over its ways of their share divided by how many places of the next
   hop each leads to, so what reaches a shape divides among what it reaches and adds up where paths
-  meet. `ids` (nearest hop first), `hops`, `ways` and `shares` are aligned. A connection `between`
+  meet. `ids` (nearest hop first), `hops`, `ways` and `shares` are aligned. The rows it came in at are
+  `parts`, with `partHops` and `partShares`. A connection `between`
   finds that runs from a hop to the next is **travelled**: `carriers`, with `carrierHops` and
   `carrierShares` of the shape each leads to. One between two shapes of the reach, or from one to the
   start, that the reach didn't travel (within a hop, back to an earlier one, a cycle's) is **spared**:
@@ -10843,7 +10964,9 @@ the edges ([stand-ins](#stand-ins-forwarding), Topology's). All are generic: not
   walk that starts at a stand-in takes its first step in the literal view too, so the pill's own
   arrows' far ends are hop 1. A step that is one
   transitive relation of `:scope` alone (`:is-a(:scope)`) is evaluated once, from the start, all it
-  finds at hop 1.
+  finds at hop 1. A connection is named in an answer as itself, though it is drawn as part of another
+  (a closed prefix's calls, one line with a count): light the one drawn for it,
+  `editor.shapesDrawnByOthers[id] ?? id` (Selection's, by its units).
 
   ```swift
   // Everything downstream of a shape by one light, as its lights say the step and the connections it runs.
@@ -10852,6 +10975,30 @@ the edges ([stand-ins](#stand-ins-forwarding), Topology's). All are generic: not
       for (id, hop, share) in zip(reach.ids, reach.hops, reach.shares) { /* strength from the hop and the share */ }
   }
   ```
+
+  One step of it, with the rows it comes in at, is `QueryMatchRequest(text, steppingFrom: place)`,
+  whose answer's `parts` are those rows: what a hover shows at once, while the reach is worked out.
+- <a id="a-walk-goes-row-to-row"></a>**A walk goes row to row.** An edge's end may be at a row of its
+  shape (`Edge.sourcePart`, `targetPart`), and a row either stands alone (an API's endpoint) or is read
+  with its shape (a table's column). A place a walk can be is a `PartAddress`: a shape as a whole, or
+  one of its rows that stands alone. So from one endpoint a path follows what that endpoint does, and
+  goes on from the row it comes in at, where a walk from shape to shape would go on to everything the
+  API does. `LayeredWalk` states the rule, and `:downstream-of`, `:upstream-of` and a reach go by it,
+  either way round:
+  - from a row, the edges at it, and those at its shape as a whole, which are said of each of its rows;
+  - from a shape as a whole, the edges at it, and those at any of its rows that stand alone;
+  - an edge at a row read with its shape (a key, from a column) only from a start, and from a shape
+    come to along another such edge: the keys of a table asked about are followed, table to table, and
+    a path that comes to a table some other way (an endpoint writes it) ends there and doesn't wander
+    off along them.
+
+  A kind with rows says which stand alone in two places, which must agree: `PartName.standsAlone`, in
+  its `PartedShape.parts(of:)`, for what is on the main actor (the pointer, the pickers, the pills),
+  and `registrar.queryPartNames(of:standAlone:_:)`, read anywhere, for queries and the walk. A kind that
+  says nothing to queries has no row that stands alone there: every edge at one is at its shape. A step
+  is still any query text: `:scope` is the place's shape, and an edge word anchored at `:scope` and
+  nothing else reads the edges a walk follows from the place. A stand-in is what it stands for, so a
+  pill for a row leads on from that row, and one for a table along its keys.
 - **What a word reads** (`QueryReads`, `.file` or `.editor`) is said when it's added, and a plan
   reports it (above). `registrar.queryPseudoClass(…, reads: .file, prepare:, seeds:, matches:)`
   and `queryTextFormat(…, reads: .file, prepare:, read:)` take a `prepare` that is given a
@@ -10928,7 +11075,7 @@ a query does without:
 | Point | Sugar | What a query gets | Without it | Shipped |
 |---|---|---|---|---|
 | `QueryNames` | `registrar.queryNames(attribute:source:named:derived:fold:)` | The attribute names are tested by; per kind, whether its shapes are named, derived or neither; a named shape's name, read anywhere; a derived one's, on the main actor; how a title a query writes is folded | No titles: a title head is `no_names`, and rows have none | TitleQueriesPlugin |
-| `QueryPartNames` | `registrar.queryPartNames(of:_:)` | What a kind's parts (its rows) are called, read off the record anywhere, one plugin a kind: a connection's end bound to a row says it (`QueryEnd.row`, `"row": "customer_id"`) | An end says no row | EngineeringAgentsPlugin (`table`, `enum-type`, `api`) |
+| `QueryPartNames` | `registrar.queryPartNames(of:standAlone:_:)` | What a kind's parts (its rows) are called, and which stand alone (none unless it says), read off the record anywhere, one plugin a kind: a connection's end bound to a row says it (`QueryEnd.row`, `"row": "customer_id"`), and [a walk goes from row to row](#a-walk-goes-row-to-row) by those that stand alone | An end says no row, and a walk goes from shape to shape | EngineeringAgentsPlugin (`table`, `enum-type`, `api`, `endpoint`) |
 | `QueryBoardNames` | `registrar.queryBoardNames(placeholder:)` | What an untitled owner's board is called, per kind | Its kind's label | BoardQueriesPlugin |
 | `QueryWords` | `registrar.queryPseudoClass(_:_:example:prepare:seeds:matches:onMain:problems:)` (reads the editor; with `reads: .file` and a file-only `prepare`, no `onMain`, and `members:`, `rowMembers:`, `absent:`; with `argument:` too, a word that takes one quoted text), `querySelection(_:_:example:selected:)`, `queryRelation(_:_:example:types:direction:)`, `queryRelation(_:_:example:reads:transitive:namesTypes:prepare:seeds:related:)` | A word: a pseudo-class, the person's selection, a relation over edges of exactly some types, or a relation answered from a fact of the file | The word is `unknown_pseudo_class` | MentionQueriesPlugin, ValidationQueriesPlugin, TypeQueriesPlugin, SelectionQueriesPlugin |
 | `QueryPathChecks` | `registrar.queryPathCheck(attribute:_:)` | What the members of an object attribute can be: the first member of a path a query tests that no shape of the file can hold (`[fieldValues.stauts]`), asked on the main actor, once a path | No warning | TypeQueriesPlugin |
@@ -11175,7 +11322,8 @@ next step is a warm cache ([Not built yet](#not-built-yet)).
   `||`), no pseudo-elements but one, and a query sees no pointer (`:hover`): each is `unsupported`, never
   read some other way. The one is `::part(<row>)`: `#<shape>::part(<row>)` names a row of a shape, and only
   an edge word that reads one edge's end at its anchor takes it (`:edge-to`, `:edge-from`, `:starts-at`,
-  `:ends-at`, `:start-of`, `:end-of`), counting the edges whose end there is that row.
+  `:ends-at`, `:start-of`, `:end-of`), counting the edges whose end there is that row, and the two that
+  follow edges one way from it, `:downstream-of` and `:upstream-of`, which [start at the row](#a-walk-goes-row-to-row).
 - **Acting on what it found.** A query selects, reveals and changes nothing. Its rows' ids name the
   shapes in a later query (`#…`), and in a `draw` script a shape that has no title; a script names
   every other shape by its title.
@@ -12762,10 +12910,11 @@ contents](#the-table-of-contents), and everything a light's step leads to from i
 points to, and on from there, so a path of arrows lights as far as it goes; hold ⌥ and what points to
 it is, and hold ⌃⌥ and what it mentions and what mentions it are, each in a color that says how, and the
 arrows between are colored too. Each shape fades with its distance; once the pointer rests the rest of
-the board dims and the reach comes in a hop at a time. The minimap fills the same shapes in the same
-colors, so what's connected off screen shows there (the rest of it dims while anything is lit, and a
-shape in two lights shows both, one inside the other), and a connected shape on another board (inside a
-subboard) lights the card that holds it. Select a shape and its panel's Connections tab lists what's one
+the board dims and the reach comes in a hop at a time. Hover one row of a shape whose rows stand alone
+(an API's endpoint) and only its own chain lights, row to row, the rows it comes in at marked. The
+minimap fills the same shapes in the same colors, so what's connected off screen shows there (the rest
+of it dims while anything is lit, and a shape in two lights shows both, one inside the other), and a
+connected shape on another board (inside a subboard) lights the card that holds it. Select a shape and its panel's Connections tab lists what's one
 step away by the same ways, then what it's inside and what it holds. It's an engine: what an edge's
 owner shows its edges on. It builds on Queries (which finds the shapes), Selection (the hover, and the
 one a list sets for a shape the canvas doesn't show), Topology (when a shape's edges change), the file
@@ -12804,8 +12953,9 @@ canvas.
 
 ```swift
 // A light is a title, a color, the keys held while hovering that show it (none: a plain hover) and a
-// query, given `#id`, the shape hovered or listed, and the edge types come from their plugins' ids,
-// never written out. `between` finds what runs between the shape and those (the arrows): outlined
+// query, given what names the shape it is asked of (`:scope` for the one hovered, or the row of it, and
+// for each the reach steps from; `#id` for the one listed), and the edge types come from their plugins'
+// ids, never written out. `between` finds what runs between the shape and those (the arrows): outlined
 // with them, never listed. `caption` is a line under a listed shape's name, from the editor, the shape
 // the list is of and the listed one. A light shown with keys is said beside it as a key hint.
 
@@ -12862,10 +13012,11 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   and those (the arrows): hovering outlines it with them (`NeighborLight.lit` is the two as one
   query), and the panel never lists it. `caption`, if given, is a line under a listed shape's name,
   from the editor, the shape the list is of and the listed one, asked of the rows in view as each is
-  drawn, so it reads what's kept, never a board (Mentions': a mentioner's text around its mention).
+  drawn, so it reads what's kept, never a board (Mentions': a mentioner's text around its mention; the
+  engineering kit's: the rows of the shape listed that the arrows are at, "POST /orders" under "orders API").
   `serves` says what it's asked about: shapes (the default; hovering asks only these), rows (a row of a
-  table or an API selected as the panel's subject, its selector `#S::part(R)`: the engineering kit's
-  Calls It, Writes, Reads, Keys To and Keyed By), or both (Mentions' Mentioned By). A row's
+  table, an API or a class selected as the panel's subject, its selector `#S::part(R)`: the engineering kit's
+  Calls It, Calls, Writes, Reads, Keys To and Keyed By), or both (Mentions' Mentioned By). A row's
   Connections tab lists the lights that serve rows alone, then those that serve both
   (`NeighborList.order`), and no Inside or Contains.
   Lights are in plugin order, and a plugin's in the
@@ -12881,7 +13032,10 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
 - **The subject** is the shape hovered: `editor.hovered` (the select tool's, or any plugin's where it
   shows shapes), else the shape whose row the pointer is on when the canvas doesn't show it
   (`editor.hoveredElsewhere`, [Selection](#selection): a row of a board nested under its owner's in
-  [the table of contents](#the-table-of-contents) sets it). Both are watched with Observation,
+  [the table of contents](#the-table-of-contents) sets it). Where the pointer is on a row of that shape
+  that stands alone (`editor.hoveredRow`, [Selection](#the-row-the-pointer-is-on)), the subject is the
+  row: what one endpoint does, not all its API does. So the subject is a `PartAddress`, and one row
+  after another in a shape are two subjects, timed as two shapes are. All are watched with Observation,
   re-armed after each change, and the look at a change is a turn of `editor.scheduler` later, never
   inside the `willSet` Observation tells it in.
 - **The keys** choose which lights show: those whose keys are exactly the ones held of the keys some
@@ -12893,11 +13047,13 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   once a hover, whatever is held, so a key pressed or let go only works out again what shows from
   the answer there is: no query, and the change is at once. A light owner says its keys beside its
   lights with `registrar.keyHint(…, while: .pointer)`, so the Keyboard Shortcuts window lists them.
-- **Asking.** When the subject changes to a shape, any ask still running is let go of (the engine
+- **Asking.** When the subject changes to a shape or a row, any ask still running is let go of (the engine
   looks every 256 shapes, so it stops), and one batch asks the engine
   (`editor.queries.matches`, [Many at once](#many-at-once-edge-views-and-waiting)) for every light in
-  the view `.resolved` and, where some shape stands in for others, `.literal` too, ids only, every
-  match (`QueryMatchRequest.every`): one capture, run alongside whatever else is asking the engine,
+  the view `.resolved` and, where some shape stands in for others, `.literal` too, each light's query
+  given `:scope`, bound to the subject (`QueryMatchRequest(text, steppingFrom:)`), so it reads the edges
+  [a walk follows from there](#a-walk-goes-row-to-row) and says the rows they come in at; every match
+  (`QueryMatchRequest.every`), ids only: one capture, run alongside whatever else is asking the engine,
   and each text checked once. Each light keeps the union of its views. The answer lands a frame or
   so later, and only for the shape asked about (every change of the subject lets go of the ask); a
   request the engine refuses (a shape gone since) lights nothing, and the others still do. From one shape to the
@@ -12967,6 +13123,14 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   reaches next (strength = 0.6^(hop−1) × min(1, share)). Its ring is 1 + 2.5 × strength points wide,
   in its light's color mixed toward the canvas by its strength (opaque, so an arrow's line doesn't
   show through its cover), left out under 4%; an arrow the reach travels is lit at what it reaches.
+  It goes [from row to row](#a-walk-goes-row-to-row): from a row, its own arrows and those of its shape
+  as a whole; from a shape come to at a row, that row's alone. So from an endpoint that writes
+  `refunds` a hover lights the table and not `orders`, which `refunds` keys to, and from `refunds`
+  itself it lights `orders`. A shape on the way has its ring as ever, and the row it was come to at is
+  marked besides (`TintedOutlines.parts`, [Outlines](#outlines)): once, in the color of the first light
+  that comes in there, arriving with its shape, as translucent as its strength says (from half, so a
+  path is followed by its rows however faint its rings), and only on the board shown. The subject's
+  shape has no ring, but another row of it the reach comes back in at is marked.
   Once the pointer rests 150 ms the rest of the board dims (the core's `Outlines.dim`, [Outlines](#outlines)),
   keeping the shape hovered, its card, each lit shape at 1, 0.65, 0.35 or 0.12 (hop 1 always 1) and each
   arrow the reach spared (a cycle's, one within a hop) at its weaker end's, and the rest of the reach
@@ -12980,7 +13144,7 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   `ReachSettings.app` is the app's, and a test's own goes through `NeighborsPlugin(reach:)`.
   `ReachState` asks, for a new shape, the lights' one hop (`light.lit`, in each view that can differ),
   which shows first, and each light's reach (`queries.reaches`, one request
-  a light, its step and between given `:scope`, [Queries](#queries)); each answer is landed off the
+  a light from the subject, its step and between given `:scope`, [Queries](#queries)); each answer is landed off the
   main actor from the file as it was (`ReachLanding`: where each match is drawn, its rings in groups
   by tier, ring step and ring, made once, and the dim's focus for each step of the pulse), so a step of
   the pulse only picks groups. A commit or a change to the edges that touches the reach asks again
@@ -13097,9 +13261,13 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   left out, travelled, spared and other arrows, a card at the strongest of what it holds and the card
   of a shape hovered elsewhere, a pill gone into and one that isn't, hop 1 at once and the rest after
   the rest, a sweep keeping the dim, the release, the pulse's steps, Reduce Motion, ⌥ switching pole,
-  two lights' rings, commits coalesced, every landing off the main actor, a drag, a board switch, an editor let go while its answers are on their way. CompositionTests'
+  two lights' rings, commits coalesced, every landing off the main actor, a drag, a board switch, an editor let go while its answers are on their way.
+  `rowHoverTests` (`RowHoverTests.swift`, dockets, whose rows stand alone, wired by straps) hold a row
+  hovered: its own chain, the rows marked and their colors, one row after another timed as two shapes,
+  the shape as a whole off its rows, ⌥, a row gone while it is hovered. CompositionTests'
   `reachShippedTests` hold the shipped lights reaching (arrows both ways, a pill, mentions and a
-  subboard's card, a type's instances) and
+  subboard's card, a type's instances), `requestPathShippedTests` (`RequestPathShippedTests.swift`) one
+  request over the kit's kinds, hovered at each end both ways, and
   `connectionsShippedTests` the Connections list's key walk lighting a row's reach.
 
 ## References
@@ -13346,7 +13514,7 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
   (`ShowingShapes`, `editor.shownShape(at:in:)`): the original's own editor laid over it at its scale
   (`editor.beginEditing(_:through:)`), so a note's words and a typed note's rows are typed into where they show, each
   keystroke written to the original on its board in a step made on the board shown; a subboard's board, one step back;
-  a note a frame holds, typed into through the frame's mirror; a table, an enum or an API, whose rows are typed in the line editor that reaches the board shown only, is not (`Editable.editsThroughStandIn`), and a mirror of one lends its columns where it draws them, as wide as its card, so a key through the pill meets the card's side level with the drawn row. Return does the same; a double-click on the pill
+  a note a frame holds, typed into through the frame's mirror; a table, an enum, an API or a class, whose rows are typed in the line editor that reaches the board shown only, is not (`Editable.editsThroughStandIn`), and a mirror of one lends its columns where it draws them, as wide as its card, so a key through the pill meets the card's side level with the drawn row. Return does the same; a double-click on the pill
   re-points it, as a pill's does. Its handles scale it in proportion (`CustomSizing`), never the original. Its panel is
   its Reference tab, then the original's own tabs, each section bound to the original wherever it is (the panel's own
   rule for a stand-in, `editor.shown(through:)`, every binding reading and writing the file: [The detail panel](#the-detail-panel)),
@@ -16584,7 +16752,13 @@ shape's outline off its edge rather than on it, whatever its kind.
   width × the zoom + 1)` view points wide, round, over its line and its heads, so it's the line in
   the tint's color and not a stripe along it; zoomed out, 2 wide. With `linesAlone` it is the line by
   itself (`linePath`), so an arrow with words is lit as a line to follow, with no frame round them
-  (an answer's light, [Formulas](#formulas)). A hover's faint outline beside
+  (an answer's light, [Formulas](#formulas)). A group lights rows too, its `parts` (`PartAddress`es),
+  whether or not it outlines their shapes: each row's rect, from its shape's kept geometry, a little
+  inside, rounded, stroked 1.5 wide in the color and filled with an eighth of it, so its words read as
+  they did (`Style.tintedPart…`); only a row its shape shows, of a shape drawn in full, never zoomed
+  out to skeletons, and nothing in the minimap. A row lies on its shape, whose paper may be light on
+  the dark canvas, so a light that fades gives its rows a translucent color and not one mixed toward
+  the canvas (Neighbors marks the rows a path comes in at so). A hover's faint outline beside
   tinted ones is the shape they're about, and is stronger, 85% where it's 60% alone. A group costs
   what any outline does: a look at each shape's kept extent, and only those in view stroked: the
   closed shapes' together in one path, and each open shape's line (and its cover) in a path of its
@@ -17418,6 +17592,10 @@ stand, with no bubble, shadow or fill of the host's: the view is all there is of
 on the rect, its edge `leading` points before it; more lines go below, and it is kept whole inside the view. The placement is
 asked at each layout, so a line that grows with the zoom stays on its words. A field a value is typed over in is one. Everything else is as it is of any card.
 
+**Shapes drawn while it shows.** `ghosts: { [record, …] }` are shapes not on the board, drawn over it as a drag's are
+(`Session.ghosts`) and laid out with the board's, so an arrow bound to a shape starts at it: the connection a drag let go
+of, which ⌘L's list may yet finish. Asked each frame, hit by nothing, gone with the card.
+
 **A press on the board that the card takes.** `claimsPress: { world in … }` says whether a press on the canvas outside the card is one its
 plugin answers (a click on the board that writes a name into the field): asked as the press arrives, with no effect, by the editor and by
 the host's monitor, so the card is not closed by it; `pressed: { world in … }` is what the plugin then does, and no tool hears the press.
@@ -18018,16 +18196,16 @@ neighbors              service ReachState · outlines
 arrow-lights           neighbor light · neighbor light · key hint ⌥ Hover Show What Points to It
 mention-lights         neighbor light · neighbor light · key hint ⌃⌥ Hover Show Mentions
 type-lights            neighbor light · neighbor light · key hint ⌥ Hover a Type Show Its Instances and Subtypes
-engineering-lights     neighbor light · neighbor light · neighbor light · neighbor light · neighbor light
+engineering-lights     neighbor light · neighbor light · neighbor light · neighbor light · neighbor light · neighbor light
 neighbor-details       service NeighborList · ShapeDetails in Connections → every shape · RowDetails in Connections → every shape with parts
 moving                 /move-to /move-near → every shape with a box · CanvasContextMenu in MoveToMenuGroup before StateMenuGroup → every shape with a box · ContentsMoves
 frame-slash            /create-frame → every shape with a box
 subboard-slash         /create-subboard → every shape with a box
 reordering             command bringToFront in ReorderSection · shortcut ] → command bringToFront · command bringForward in ReorderSection · shortcut ⌥] → command bringForward · command sendBackward in ReorderSection · shortcut ⌥[ → command sendBackward · command sendToBack in ReorderSection · shortcut [ → command sendToBack · ShapeContextMenus in ReorderMenuGroup before StateMenuGroup → every shape painted in document order · /bring-to-front /send-to-back /bring-in-front-of /send-behind → every shape painted in document order
 line-rows              service LineRowsService · service RowFolds · service RowBundles · service RowCuts · layout input connection-bundle · selection units · outlines · layout input line-rows-shown · layout input line-rows-width · command foldRows in RowFoldsSection · shortcut ⌃⌘↑ → command foldRows · command unfoldRows in RowFoldsSection · shortcut ⌃⌘↓ → command unfoldRows · ShapeFaces · parts FoldLines → every shape written as lines · CanvasContextMenu in RowsMenuGroup after ShapeMenuGroup
-engineering            kit engineering · service KitNames · key hint ↩ in a Row Next Row; on an Empty Row, Finish · key hint Home or End in a Row First or Last Row · key hint ⌥↑ ⌥↓ in a Row Move the Row · key hint ⌘⌫ then ⌫ in a Row Delete the Row · key hint ⇧↩ in a Row New Shape Beside It · key hint ⌘L in a Row Connect the Row · key hint ⌘↓ in a Column Show the Column's Details · key hint ⌘↓ in an Endpoint Show the Endpoint's Details · key hint ⌥⇥ on a Table or API Select Its Rows · key hint Space on an Endpoint Change the Endpoint's Method · channel foreign-key · edge type foreign-key · connection made · channel calls · edge type calls · channel writes · edge type writes · channel reads · edge type reads · service KeyIndex · connection look · shape table v1 · label Table → table · tool table · command insert:table in KitShapes<EngineeringKit> · tint → table · property title → table · ShapeTitles → table · ContentsTitles → table · mentionable → table · ShapeResizing → table · parts resize handles → table · ContentsRows → table · ShapeDetails → table · accessibility → table · line rows (columns, rules) → table · row moves (columns) → table · items rows → table · ports foreign-key on rows → table · ports writes → table · ports reads → table · ports joining anything → table · connect picks → table · RowDetails in Column first → table · shape enum-type · label Enum → enum-type · tool enum-type · command insert:enum-type in KitShapes<EngineeringKit> · tint → enum-type · property title → enum-type · ShapeTitles → enum-type · ContentsTitles → enum-type · title pill look → enum-type · mentionable → enum-type · ShapeResizing → enum-type · parts resize handles → enum-type · ContentsRows → enum-type · ShapeDetails → enum-type · accessibility → enum-type · line rows (values) → enum-type · row moves (values) → enum-type · items rows → enum-type · keeps in step → enum-type · ports joining anything → enum-type · shape api · label API → api · tool api · command insert:api in KitShapes<EngineeringKit> · tint → api · property title → api · ShapeTitles → api · ContentsTitles → api · mentionable → api · ShapeResizing → api · parts resize handles → api · ContentsRows → api · ShapeDetails → api · accessibility → api · line rows (endpoints) → api · row moves (endpoints) → api · items rows → api · ports calls on rows → api · ports writes on rows → api · ports reads on rows → api · ports joining anything → api · RowDetails in Endpoint first → api · shape endpoint · label Endpoint → endpoint · tint → endpoint · ShapeTitles → endpoint · ContentsTitles → endpoint · mentionable → endpoint · ShapeResizing → endpoint · parts resize handles → endpoint · ContentsRows → endpoint · ShapeDetails → endpoint · accessibility → endpoint · line rows (endpoints) → endpoint · row moves (endpoints) → endpoint · items rows → endpoint · ports calls on rows → endpoint · ports writes on rows → endpoint · ports reads on rows → endpoint · ports joining anything → endpoint · shape database · label Database → database · tool database · command insert:database in KitShapes<EngineeringKit> · tint → database · property title → database · ShapeTitles → database · ContentsTitles → database · title tab → database · mentionable → database · ShapeResizing → database · parts resize handles → database · ContentsRows → database · ShapeDetails → database · accessibility → database · ports joining anything → database · command createDatabase · CanvasContextMenu in DatabaseMenuGroup after TransformMenuGroup · /database → the command bar's target · /table → the command bar's target · /api → the command bar's target · command newVersion · command groupByPrefix · CanvasContextMenu in APIMenuGroup after TransformMenuGroup, RowsMenuGroup after ShapeMenuGroup · /new-version → the command bar's target · /group-by-prefix → the command bar's target · draw value columns · draw value rules · draw value values · draw value server · draw value endpoints · paste reader SQL · paste reader OpenAPI
-engineering-find       service EnumUsers · findable rows → table · findable row pills → table · findable rows → enum-type · findable rows → api
-engineering-agents     query word :route("…") members routes · query part names of table · query part names of enum-type · query part names of api · query part names of endpoint · ask fact tables · ask fact apis
+engineering            kit engineering · service KitNames · key hint ↩ in a Row Next Row; on an Empty Row, Finish · key hint Home or End in a Row First or Last Row · key hint ⌥↑ ⌥↓ in a Row Move the Row · key hint ⌘⌫ then ⌫ in a Row Delete the Row · key hint ⇧↩ in a Row New Shape Beside It · key hint ⌘L in a Row Connect the Row · key hint ⌘↓ in a Column Show the Column's Details · key hint ⌘↓ in an Endpoint Show the Endpoint's Details · key hint ⌘↓ in a Method Show the Method's Details · key hint ⌥⇥ on a Table, API or Class Select Its Rows · key hint Space on an Endpoint Change the Endpoint's Method · channel foreign-key · edge type foreign-key · connection made · channel calls · edge type calls · channel writes · edge type writes · channel reads · edge type reads · service KeyIndex · service RowArrows · connection look · shape table v1 · label Table → table · tool table · command insert:table in KitShapes<EngineeringKit> · tint → table · property title → table · ShapeTitles → table · ContentsTitles → table · mentionable → table · ShapeResizing → table · parts resize handles → table · ContentsRows → table · ShapeDetails → table · accessibility → table · line rows (columns, rules) → table · row moves (columns) → table · items rows → table · ports foreign-key on rows → table · ports writes → table · ports reads → table · ports joining anything → table · connect makings → table · connect picks → table · RowDetails in Column first → table · shape enum-type · label Enum → enum-type · tool enum-type · command insert:enum-type in KitShapes<EngineeringKit> · tint → enum-type · property title → enum-type · ShapeTitles → enum-type · ContentsTitles → enum-type · title pill look → enum-type · mentionable → enum-type · ShapeResizing → enum-type · parts resize handles → enum-type · ContentsRows → enum-type · ShapeDetails → enum-type · accessibility → enum-type · line rows (values) → enum-type · row moves (values) → enum-type · items rows → enum-type · keeps in step → enum-type · ports joining anything → enum-type · connect makings → enum-type · shape api · label API → api · tool api · command insert:api in KitShapes<EngineeringKit> · tint → api · property title → api · ShapeTitles → api · ContentsTitles → api · mentionable → api · ShapeResizing → api · parts resize handles → api · ContentsRows → api · ShapeDetails → api · accessibility → api · line rows (endpoints) → api · row moves (endpoints) → api · items rows → api · ports calls on rows → api · ports writes on rows → api · ports reads on rows → api · ports joining anything → api · connect makings → api · RowDetails in Endpoint first → api · shape endpoint · label Endpoint → endpoint · tint → endpoint · ShapeTitles → endpoint · ContentsTitles → endpoint · mentionable → endpoint · ShapeResizing → endpoint · parts resize handles → endpoint · ContentsRows → endpoint · ShapeDetails → endpoint · accessibility → endpoint · line rows (endpoints) → endpoint · row moves (endpoints) → endpoint · items rows → endpoint · ports calls on rows → endpoint · ports writes on rows → endpoint · ports reads on rows → endpoint · ports joining anything → endpoint · connect makings → endpoint · shape class · label Class → class · tool class · command insert:class in KitShapes<EngineeringKit> · tint → class · property title → class · ShapeTitles → class · ContentsTitles → class · mentionable → class · ShapeResizing → class · parts resize handles → class · ContentsRows → class · ShapeDetails → class · accessibility → class · line rows (methods) → class · row moves (methods) → class · items rows → class · ports calls on rows → class · ports writes on rows → class · ports reads on rows → class · ports calls → class · ports writes → class · ports reads → class · ports joining anything → class · connect makings → class · RowDetails in Method first → class · shape database · label Database → database · tool database · command insert:database in KitShapes<EngineeringKit> · tint → database · property title → database · ShapeTitles → database · ContentsTitles → database · title tab → database · mentionable → database · ShapeResizing → database · parts resize handles → database · ContentsRows → database · ShapeDetails → database · accessibility → database · ports joining anything → database · connect makings → database · command createDatabase · CanvasContextMenu in DatabaseMenuGroup after TransformMenuGroup · /database → the command bar's target · /table → the command bar's target · /api → the command bar's target · /class → the command bar's target · command newVersion · command groupByPrefix · CanvasContextMenu in APIMenuGroup after TransformMenuGroup, RowsMenuGroup after ShapeMenuGroup · /new-version → the command bar's target · /group-by-prefix → the command bar's target · draw value columns · draw value rules · draw value values · draw value server · draw value endpoints · draw value methods · paste reader SQL · paste reader OpenAPI
+engineering-find       service RowTypeUsers · findable rows → table · findable row pills → table · findable rows → enum-type · findable rows → api · findable rows → class
+engineering-agents     query word :route("…") members routes · query part names of table · query part names of enum-type · query part names of api · query part names of endpoint · query part names of class · ask fact tables · ask fact apis · ask fact classes
 ```
 
 The drawing of this repository's own code reads it too: its lens (`.canvas/lens.py`, canvas-ingest's) draws each line as

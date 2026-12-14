@@ -75,9 +75,9 @@ import Titles
         let endpoint = b.rows(orders)[0].id, far = b.rows(stripe)[0].id
         let context = LineContext(editor: b.editor, shape: orders, row: endpoint)
         let grammar = EngineeringAPILines.links
-        expectEqual(grammar.read(LineText("writes refunds"), id: endpoint, in: context).row, EndpointLink(channel: Writes.id, target: PartAddress(refunds)))
-        expectEqual(grammar.read(LineText("reads refunds"), id: endpoint, in: context).row, EndpointLink(channel: Reads.id, target: PartAddress(refunds)))
-        let call = EndpointLink(channel: Calls.id, target: PartAddress(stripe, part: far))
+        expectEqual(grammar.read(LineText("writes refunds"), id: endpoint, in: context).row, RowLink(channel: Writes.id, target: PartAddress(refunds)))
+        expectEqual(grammar.read(LineText("reads refunds"), id: endpoint, in: context).row, RowLink(channel: Reads.id, target: PartAddress(refunds)))
+        let call = RowLink(channel: Calls.id, target: PartAddress(stripe, part: far))
         expectEqual(grammar.read(LineText("calls Stripe API.POST /v1/refunds"), id: endpoint, in: context).row, call)
         expectEqual(grammar.read(LineText("calls POST /v1/refunds"), id: endpoint, in: context).row, call, "its full name alone, where one has it")
         expect(grammar.read(LineText("writes nowhere"), id: endpoint, in: context).row == nil, "words that name no table make no connection")

@@ -82,7 +82,7 @@ public enum ReferenceEdits {
                 guard let record = there[pill.id]?.typed(as: Reference.self), let target = record.props.target, target.id == from.shape,
                       let to = moves[PartAddress(from.shape, part: target.row)] else { continue }
                 // A pill for the shape as a whole that now stands for its row says the row's name, as it is drawn, at the width that fits it.
-                let label = target.row == nil ? transaction.part(at: to).map { $0.standsAlone ? $0.name : target.label + "." + $0.name } ?? target.label : target.label
+                let label = target.row == nil ? transaction.part(at: to).map { $0.name(in: target.label) } ?? target.label : target.label
                 transaction.update(pill.id, on: pill.board, as: Reference.self) {
                     $0.props.target = ReferenceTarget(id: to.shape, label: label, row: to.part)
                     // A pill for a row is never a mirror (`mirrorOriginal`): it is the pill it is drawn as, so Collapse isn't offered

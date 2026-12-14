@@ -5,6 +5,7 @@ import CoreGraphics
 import Foundation
 import Keyboard
 import Neighbors
+import os
 import Queries
 import Selection
 import TestKit
@@ -49,18 +50,42 @@ struct Ring: Hashable, CustomStringConvertible {
     var description: String { "\(light) ring \(ring) at \(strength): \(shapes.map { String($0.description.prefix(4)) }.sorted())" }
 }
 
+/// A row marked: by which light, at which strength.
+struct Mark: Equatable {
+    let light: Light
+    let strength: Double
+
+    init(_ light: Light, _ strength: Double) {
+        self.light = light
+        self.strength = strength
+    }
+}
+
 extension EditorHarness {
     /// What the canvas rings now, groups of one light, ring and strength joined.
     var rings: Set<Ring> {
         var joined: [Ring: Set<ShapeID>] = [:]
-        for group in editor.outlines.tinted {
-            let width = group.width ?? 2
-            let strength = (((width - 1) / 2.5) * 40).rounded() / 40
-            let key = Ring(Self.light(of: group.color), group.ring, Double(strength), [])
+        for group in editor.outlines.tinted where !group.shapes.isEmpty {
+            let key = Ring(Self.light(of: group.color), group.ring, Self.strength(of: group), [])
             joined[key, default: []].formUnion(group.shapes)
         }
         return Set(joined.map { Ring($0.light, $0.ring, $0.strength, $1) })
     }
+
+    /// The rows the canvas marks now, each with the light it's marked by and its strength, from how opaque the light's own color is:
+    /// half at none, all of it at 1.
+    var marks: [PartAddress: Mark] {
+        var found: [PartAddress: Mark] = [:]
+        for group in editor.outlines.tinted where !group.parts.isEmpty {
+            var alpha: CGFloat = 0
+            NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance { alpha = group.color.usingColorSpace(.sRGB)!.alphaComponent }
+            for row in group.parts { found[row] = Mark(Self.light(of: group.color), Double(((alpha * 2 - 1) * 40).rounded() / 40)) }
+        }
+        return found
+    }
+
+    /// The strength a group is drawn at, from its width.
+    private static func strength(of group: TintedOutlines) -> Double { Double((((group.width ?? 2) - 1) / 2.5 * 40).rounded() / 40) }
 
     /// The dim's focus, rounded to hundredths; nil while the board isn't dimmed.
     var focus: [ShapeID: Double]? {
@@ -438,19 +463,23 @@ extension EditorHarness {
         h.wait(0)
         expectEqual(h.rings, [])
         expect(h.focus == nil)
-        expectEqual(h.reach.showing, nil)
+        expectEqual(h.reach.showing?.shape, nil)
     },
     test("a reach that fails shows the one hop in its place: every light's when all failed, the failed light's alone otherwise") {
-        // A light whose reach request is refused (the step as `:scope` names a kind that isn't one) but whose one hop works.
-        func refusingScope(_ light: NeighborLight) -> NeighborLight {
+        // A light whose reach request is refused (its step names a kind that isn't one) but whose one hop works: an ask takes the
+        // text for the one hop first, then the reach's.
+        func refusingReach(_ light: NeighborLight) -> NeighborLight {
             var light = light
-            let query = light.query
-            light.query = { $0 == ":scope" ? "chor:edge-from(:scope)" : query($0) }
+            let query = light.query, taken = OSAllocatedUnfairLock(initialState: 0)
+            light.query = { selector in
+                let isReach = taken.withLock { $0 += 1; return $0 % 2 == 0 }
+                return isReach ? "chor:edge-from(\(selector))" : query(selector)
+            }
             return light
         }
         let chain = Chain()
         // All failed: hop 1 stays, with the dim and no pulse.
-        let all = try neighborHarness(chain.file(), lights: [refusingScope(testLights()[0])])
+        let all = try neighborHarness(chain.file(), lights: [refusingReach(testLights()[0])])
         all.editor.hovered = chain.a
         all.settle()
         expectEqual(all.rings, [Ring(.out, 0, 1, [chain.b, chain.l1])], "hop 1 before the rest")
@@ -460,7 +489,7 @@ extension EditorHarness {
         expect(!all.reach.hasReach)
         // One failed: its one hop, beside the other light's reach.
         var lights = testLights()
-        lights[0] = refusingScope(lights[0])
+        lights[0] = refusingReach(lights[0])
         let some = try neighborHarness(chain.file(), lights: lights)
         some.editor.hovered = chain.c
         some.settle()

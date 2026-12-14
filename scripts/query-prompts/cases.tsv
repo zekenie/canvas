@@ -128,6 +128,11 @@ k13	kit	which endpoint serves GET /customers/export?	-	exportCustomers	engineeri
 k14	kit	what reads the customers table?	-	exportCustomers	engineering	:edge-to("customers", reads)
 k15	kit	which tables have a check constraint?	-	refunds	engineering	table[rules^="check"]
 k16	kit	which tables have a unique constraint on more than one column?	-	orders	engineering	table[rules^="unique"]
+k17	kit	which class has a monthly method?	-	ReportsService	engineering	class[methods.name="monthly"]
+k18	kit	what calls ReportsService?	-	exportCustomers	engineering	:edge-to("ReportsService", calls)
+k19	kit	which tables does ReportsService read?	-	audit_log	engineering	table:edge-from("ReportsService", reads)
+k20	kit	which classes does ReportsService call?	-	Exporter	engineering	class:edge-from("ReportsService", calls)
+k21	kit	all the services and other classes	-	ReportsService, Exporter	engineering	class
 a01	accepts	only tasks	-	Write docs, Fix login, Ship v2	accepts	:is-a("Task")
 a02	accepts	no bugs	-	Task, Bug, Person, Write docs, Fix login, Ship v2, Ann, Bo, Meeting notes, Idea, Sky idea, Archive, Design	accepts	:not(:is-a("Bug"))
 a03	accepts	only tasks and bugs	-	Write docs, Fix login, Ship v2, Crash on save, Slow search	accepts	:is-a("Task"), :is-a("Bug")

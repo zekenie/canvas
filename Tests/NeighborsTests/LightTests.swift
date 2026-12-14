@@ -66,16 +66,16 @@ struct Nest {
         h.settle()
         expectEqual(h.lit, [Lit(.out, 0, [star.b, star.l1]), Lit(.into, 0, [star.c, star.l2]), Lit(.quotes, 0, [star.q]), Lit(.quoted, 0, [star.m])])
         expectEqual(h.faint, [star.s], "the subject is on the board shown: Selection's faint outline is all there is of it")
-        expectEqual(h.reach.subject, star.s)
+        expectEqual(h.reach.subject?.shape, star.s)
         let lit = h.lit
         h.editor.hovered = nil
         h.wait(0)
-        expectEqual(h.reach.subject, nil, "the subject goes with the hover")
+        expectEqual(h.reach.subject?.shape, nil, "the subject goes with the hover")
         expectEqual(h.lit, lit, "the lights stay for the release (the reach's own promise, ReachTests' sweep: they go after ReachStyle.release)")
         expect(!h.reach.isAsking)
         h.wait(150)
         expectEqual(h.lit, [], "and then go")
-        expectEqual(h.reach.showing, nil)
+        expectEqual(h.reach.showing?.shape, nil)
     },
     test("every light is asked in one batch: the engine takes up the file once, in the one view when nothing stands in, and each shape is lit once") {
         let star = Star()

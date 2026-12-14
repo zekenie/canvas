@@ -164,6 +164,28 @@ private final class ListingTextView: EditingTextView {
         expectEqual(list.perform(newline).action, .pick, "Return does an action")
         expectEqual(list.perform(tab).action, .pick, "and so does Tab")
     },
+    test("an action nobody said is the default, in a list whose Return does only actions, is never highlighted by itself: ↓ goes to the first row, ↑ to the last, and Tab with none closes and passes") {
+        let list = CaretList(metrics: CaretListMetrics(width: 200, rowHeight: 20, rowsShown: 5, offset: 2))
+        let newline = #selector(NSResponder.insertNewline(_:)), tab = #selector(NSResponder.insertTab(_:))
+        let actions: [CaretListRow] = [.item(CaretListItem("New type Receipt", isAction: true)), .item(CaretListItem("New note Receipt", isAction: true))]
+        list.setRows(actions)
+        expectEqual(list.highlighted, 0, "every other list highlights its first row, whatever it is")
+        list.returnPicks = .actionsOnly
+        list.setRows(actions)
+        expectEqual(list.highlighted, nil)
+        expectEqual(list.perform(newline).taken, false, "Return is the text's")
+        expectEqual(list.perform(tab).action, .closeAndPass)
+        list.moveHighlight(by: 1)
+        expectEqual(list.highlighted, 0, "↓ goes to the first")
+        list.setRows(actions)
+        list.moveHighlight(by: -1)
+        expectEqual(list.highlighted, 1, "↑ to the last")
+        list.setRows(actions)
+        list.moveHighlight(by: 5)
+        expectEqual(list.highlighted, 0, "a page down, to the first")
+        list.setRows([actions[0], .item(CaretListItem("Receipts"))])
+        expectEqual(list.highlightedItem?.title, "Receipts", "a word is highlighted as ever, past an action listed before it")
+    },
     test("a default row: the owner says which item is highlighted as the rows are set (an action nothing else is called so), last in the order; Return does it; one that isn't an item highlights the first") {
         let list = CaretList(metrics: CaretListMetrics(width: 200, rowHeight: 20, rowsShown: 5, offset: 2))
         list.returnPicks = .actionsOnly
@@ -361,6 +383,12 @@ private final class ListingTextView: EditingTextView {
         expectEqual(text.announced.last, "apricot, fruit")
         text.list?.setRows([.empty("Nothing ripe")])
         expectEqual(text.announced.last, "Nothing ripe", "an empty state is said")
+        // An action nothing has highlighted isn't: no key does it yet. Moved to, it is.
+        text.list?.returnPicks = .actionsOnly
+        text.list?.setRows([.item(CaretListItem("New type Receipt", isAction: true))])
+        expectEqual(text.announced.last, "Nothing ripe")
+        text.list?.moveHighlight(by: 1)
+        expectEqual(text.announced.last, "New type Receipt")
         let rows = try require(text.rowsView)
         expectEqual(rows.accessibilityLabel(), "Fruit")
         expect(rows.accessibilityParent() as AnyObject? === text.textView, "the list is the text view's")

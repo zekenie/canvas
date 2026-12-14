@@ -774,6 +774,9 @@ extension CanvasView: NSMenuItemValidation {
         guard let waiting = editor.menuToPopUp else { return }
         let highlighting = editor.menuItemToHighlight
         editor.menuDidPopUp()
+        // A glide to what the menu is about (a shape just made, out of view) would stand still under it, tracking holding the main
+        // queue: the board goes where it was headed at once, and the menu hangs from what it's about there.
+        if editor.cameraTarget != editor.camera { editor.animateCamera(to: editor.cameraTarget, duration: .zero) }
         let rect = editor.camera.toView(waiting.rect)
         let point = CGPoint(x: rect.minX, y: rect.maxY)
         if let menuPresenter {

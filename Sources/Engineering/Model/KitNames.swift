@@ -15,6 +15,8 @@ final class KitNames {
     private var revision = -1
     private var keptEnums: [(id: ShapeID, name: String, board: BoardID)] = []
     private var keptTables: [(id: ShapeID, name: String, board: BoardID)] = []
+    /// The classes and the APIs, whose methods and endpoints are called.
+    private var keptOwners: [(id: ShapeID, name: String, kind: ShapeKind, board: BoardID)] = []
     /// Every named enum of the file by its name, and each one's name and board: nil until asked, then followed by each commit (only the
     /// shapes and boards it names), so a table drawn at rest finds the enum its words name without reading the file.
     private var enumIndex: (byName: [String: Set<ShapeID>], entries: [ShapeID: (name: String, board: BoardID)])?
@@ -30,10 +32,15 @@ final class KitNames {
         let boards = [shown] + file.everyBoard.filter { $0 != shown }.sorted { ($0.owner?.description ?? "") < ($1.owner?.description ?? "") }
         keptEnums = []
         keptTables = []
+        keptOwners = []
         for board in boards {
-            for record in file[board].shapes where record.kind == DatabaseEnum.kind || record.kind == DatabaseTable.kind {
-                guard let name = registry.title(of: record) else { continue }
-                if record.kind == DatabaseEnum.kind { keptEnums.append((record.id, name, board)) } else { keptTables.append((record.id, name, board)) }
+            for record in file[board].shapes {
+                switch record.kind {
+                case DatabaseEnum.kind: if let name = registry.title(of: record) { keptEnums.append((record.id, name, board)) }
+                case DatabaseTable.kind: if let name = registry.title(of: record) { keptTables.append((record.id, name, board)) }
+                case CodeClass.kind, API.kind: if let name = registry.title(of: record) { keptOwners.append((record.id, name, record.kind, board)) }
+                default: continue
+                }
             }
         }
     }
@@ -84,10 +91,24 @@ final class KitNames {
     /// reached, so a key to it stays plain words and the row commits.
     func tableNamed(_ name: String, besides shape: ShapeID) -> ShapeID? {
         read()
-        let board = editor.file.board(containing: shape)
         // As `canvas draw` finds a table by its title: with its whitespace folded.
         let folded = TitleProperty.folded(name) ?? name
-        let named = keptTables.filter { $0.name == folded }
+        return reached(keptTables.filter { $0.name == folded }.map { ($0.id, $0.board) }, from: shape)
+    }
+
+    /// The class, API or table a person means by `name` typed at `shape`: the nearest (`nearest`) called so, else called so but for its
+    /// capitals, on any board, whatever it takes to reach it there (a private one is there too).
+    func owner(called name: String, _ kind: ShapeKind, near shape: ShapeID) -> ShapeID? {
+        read()
+        let folded = TitleProperty.folded(name) ?? name
+        let all = kind == DatabaseTable.kind ? keptTables.map { ($0.id, $0.name) } : keptOwners.filter { $0.kind == kind }.map { ($0.id, $0.name) }
+        let named = all.filter { $0.1 == folded }, small = folded.lowercased()
+        return nearest((named.isEmpty ? all.filter { $0.1.lowercased() == small } : named).map(\.0), to: shape)
+    }
+
+    /// Of shapes called alike, the nearest `shape` on its board, else the first on another board a pill can stand for as it is.
+    private func reached(_ named: [(id: ShapeID, board: BoardID)], from shape: ShapeID) -> ShapeID? {
+        let board = editor.file.board(containing: shape)
         let here = named.filter { $0.board == board }.map(\.id)
         if let nearest = nearest(here, to: shape) { return nearest }
         guard !named.isEmpty else { return nil }

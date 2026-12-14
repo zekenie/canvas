@@ -516,7 +516,8 @@ extension EmptyBoardWindow {
         expect(middles[0].distance(to: middles[1]) >= 20, "bowed apart at their middles: \(middles)")
     },
     test("a call and its callback, the APIs side by side or stacked, whichever is drawn first: each head is clear of where the other leaves, their labels are clear of each other, and neither runs along the APIs' edge") {
-        let call = #"edge "A"."POST /pay" -> "B"."POST /charges" channel: calls"#, back = #"edge "B"."POST /charges" -> "A"."POST /pay" channel: calls"#
+        let call = #"edge "A"."POST /pay" -> "B"."POST /charges" channel: calls text: "charges""#
+        let back = #"edge "B"."POST /charges" -> "A"."POST /pay" channel: calls text: "calls back""#
         for place in [#"right of "A" (gap: 260)"#, #"below "A" (gap: 200)"#] {
             for edges in [[call, back], [back, call]] {
                 let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
@@ -898,13 +899,13 @@ extension EmptyBoardWindow {
         let readsBody = reaches[0], writesBody = reaches[1]
         expect((0...40).allSatisfy { writesBody.distance(to: readsBody.point(at: CGFloat($0) / 40)) > 0 }, "the lines are two")
     },
-    test("a call between two endpoints of one API is a loop out of its side: the line, its pill and its head clear of the card, at 100% (G32)") {
+    test("a call between two endpoints of one API is a loop out of its side: the line, its words and its head clear of the card, at 100%, and no pill says calls (G32)") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
         try w.turnKitOn()
         try w.draw(#"""
             api "A" endpoints: "POST /sync\nDELETE /students/{id}"
-            edge "A"."POST /sync" -> "A"."DELETE /students/{id}" channel: calls
+            edge "A"."POST /sync" -> "A"."DELETE /students/{id}" channel: calls text: "student left"
             """#)
         w.window.settle()
         let editor = w.editor
@@ -913,8 +914,10 @@ extension EmptyBoardWindow {
         let geometry = try require(editor.arrowGeometry(of: call.id))
         let body = try require(geometry.levelBody).flattened()
         expect(body.dropFirst().dropLast().allSatisfy { $0.x >= card.maxX }, "the line runs outside the card's right side: \(body)")
-        let pill = try require(editor.shapeContext.geometry(of: call.id)?.labelLead)
-        expect(pill.minX >= card.maxX, "the pill is outside it too: \(pill) against \(card)")
+        let drawn = try require(editor.shapeContext.geometry(of: call.id))
+        expect(drawn.labelLead == nil, "a call alone has no pill")
+        let words = try require(drawn.label)
+        expect(words.minX >= card.maxX, "its words are outside it too: \(words) against \(card)")
         let rep = renderAll(editor)
         let camera = editor.camera
         expect(hasInk(rep, at: CGPoint(x: geometry.end.x + 8, y: geometry.end.y), camera: camera), "its head is drawn beside DELETE's row: \(geometry.end)")
@@ -946,7 +949,7 @@ extension EmptyBoardWindow {
         let reach = geometries.map { try? require($0.levelBody).flattened().map(\.x).max() }
         expect((reach[outer] ?? 0) > (reach[inner] ?? 0) + 6, "the outer loop is out past the inner: \(reach)")
     },
-    test("the room's board: its endpoints' pills, loops' and others', stand on no other (G32)") {
+    test("the room's board: its endpoints' labels, loops' and others', stand on no other (G32)") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
         try w.turnKitOn()
@@ -964,16 +967,18 @@ extension EmptyBoardWindow {
             """#)
         w.window.settle()
         let editor = w.editor
-        let leads = sixtyArrows(editor).compactMap { editor.shapeContext.geometry(of: $0.id)?.labelLead }
-        expectEqual(leads.count, 7)
-        for (index, pill) in leads.enumerated() {
-            for other in leads[(index + 1)...] { expect(!pill.intersects(other), "two pills on each other: \(pill) and \(other)") }
+        // The five that write or read, a pill each, and the call that says something, its words (the label less its padding); the other
+        // call says nothing on its line.
+        let labels = sixtyArrows(editor).compactMap { editor.shapeContext.geometry(of: $0.id) }.compactMap { $0.labelLead ?? $0.label?.insetBy(dx: 4, dy: 4) }
+        expectEqual(labels.count, 6)
+        for (index, label) in labels.enumerated() {
+            for other in labels[(index + 1)...] { expect(!label.intersects(other), "two labels on each other: \(label) and \(other)") }
         }
     },
-    test("a call inside a closed group, both its ends at the group's line, is a loop out of the card with its pill in the header's band (G32)") {
+    test("a call inside a closed group, both its ends at the group's line, is a loop out of the card with its words in the header's band (G32)") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
-        _ = try w.sixtyFolded(more: #"edge "orders API"."POST /orders" -> "orders API"."GET /orders/{id}" channel: calls"#)
+        _ = try w.sixtyFolded(more: #"edge "orders API"."POST /orders" -> "orders API"."GET /orders/{id}" channel: calls text: "reads it back""#)
         let editor = w.editor
         let api = try require(sixtyAPI(editor))
         let call = try require(sixtyArrows(editor).first { $0[ChannelProperty.self] == Calls.id })
@@ -984,8 +989,8 @@ extension EmptyBoardWindow {
         let body = try require(try require(editor.arrowGeometry(of: call.id)).levelBody).flattened()
         let card = try require(editor.shapeContext.geometry(of: api.id)?.bounds)
         expect(body.dropFirst().dropLast().allSatisfy { $0.x >= card.maxX - 1 }, "the line runs outside the card")
-        let pill = try require(editor.shapeContext.geometry(of: call.id)?.labelLead)
-        expect(pill.midY > line.minY && pill.midY < line.maxY, "its pill in the header's band (\(line.minY) to \(line.maxY)): \(pill)")
+        let words = try require(editor.shapeContext.geometry(of: call.id)?.label)
+        expect(words.midY > line.minY && words.midY < line.maxY, "its words in the header's band (\(line.minY) to \(line.maxY)): \(words)")
     },
     test("a loop's answers are the same on a board that isn't shown as on the one that is (G32)") {
         let w = try EmptyBoardWindow()

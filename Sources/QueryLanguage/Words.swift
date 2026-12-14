@@ -104,10 +104,11 @@ public enum Keyword: String, Sendable {
 }
 
 extension Word {
-    /// Whether the word's anchor may name a row (`#<shape>::part(<row>)`): the edge words that read one edge's end at the anchor.
+    /// Whether the word's anchor may name a row (`#<shape>::part(<row>)`): the edge words that read one edge's end at the anchor, and
+    /// those that follow edges one way from it, as far as they go, which start at the row.
     public var anchorsRow: Bool {
         switch self {
-        case .edgeTo, .edgeFrom, .startsAt, .endsAt, .startOf, .endOf: true
+        case .edgeTo, .edgeFrom, .startsAt, .endsAt, .startOf, .endOf, .downstreamOf, .upstreamOf: true
         default: false
         }
     }

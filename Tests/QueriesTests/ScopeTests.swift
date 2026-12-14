@@ -156,7 +156,7 @@ func unboundRefusal(_ word: String, at offset: Int) -> QueryError {
         for (index, answer) in anchoredAnswers.enumerated() { expectEqual(found(answer)?.ids, oracle[index], whose[index]) }
         expect(oracle.contains { !$0.isEmpty } && oracle.contains { $0.isEmpty }, "answers of both sorts")
         // The ends differ by view, so the words that start from them do.
-        let ending = anchored.indices.filter { anchored[$0].text == "link:ends-at(:scope-end)" && anchored[$0].scope == id(7) }
+        let ending = anchored.indices.filter { anchored[$0].text == "link:ends-at(:scope-end)" && anchored[$0].scope?.shape == id(7) }
         expectEqual(ending.map { found(anchoredAnswers[$0])?.ids }, [[id(7), id(9)], [id(7), id(9)], [id(7)]],
                     "wire 7 and wire 9 end at Alpha, resolved and recorded; wire 7 alone ends at the proxy, as drawn")
 

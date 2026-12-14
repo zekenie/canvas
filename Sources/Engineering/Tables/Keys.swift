@@ -95,42 +95,17 @@ final class KeyIndex {
     func keys(of table: ShapeID, in reading: LayoutReading) -> [PartID: PartAddress] {
         let committed = held(table)
         guard !reading.isCommitted, !reading.changes.isEmpty else { return committed.mapValues(\.target) }
-        let step = absorbing(reading)
+        step.read(reading, registry: editor.registry) { $0.type == type && $0.sourcePart != nil }
         // A column whose every arrow the step wrote is a key only if one of them, as written, still starts there.
         var keys = committed.filter { _, key in !key.arrows.allSatisfy(step.names.contains) }.mapValues(\.target)
-        for (_, key) in step.arrows where key.table == table && keys[key.part] == nil { keys[key.part] = key.target }
+        for edge in step.edges.values.joined() where edge.source == table {
+            if let part = edge.sourcePart, keys[part] == nil { keys[part] = PartAddress(edge.target, part: edge.targetPart) }
+        }
         return keys
     }
 
-    /// The key arrows a transaction has written, read off its log (`LayoutReading.changes`) as far as it has been asked: each
-    /// where it starts and goes as written last, and every arrow of the log, so a key let go is known. Read again from the entries
-    /// since the last ask, of a reading of the same run.
-    private struct StepKeys {
-        var run: Int
-        var cursor = 0
-        var names: Set<ShapeID> = []
-        var arrows: [ShapeID: (table: ShapeID, part: PartID, target: PartAddress)] = [:]
-    }
-    private var step: StepKeys?
-
-    private func absorbing(_ reading: LayoutReading) -> StepKeys {
-        let log = reading.changes
-        var state = step.flatMap { $0.run == reading.runID && $0.cursor <= log.count ? $0 : nil } ?? StepKeys(run: reading.runID)
-        let registry = editor.registry
-        for id in log[state.cursor...] {
-            state.names.insert(id)
-            state.arrows[id] = nil
-            guard let record = reading.shape(inFile: id) else { continue }
-            for edge in registry.edges(of: record) where edge.type == type && edge.isConnection {
-                guard let part = edge.sourcePart else { continue }
-                state.arrows[id] = (edge.source, part, PartAddress(edge.target, part: edge.targetPart))
-                break
-            }
-        }
-        state.cursor = log.count
-        step = state
-        return state
-    }
+    /// The key arrows of the transaction last asked about.
+    private var step = StepArrows()
 
     /// The row `column` of `table`'s key goes to, by address, so its name is read live where it's said
     /// (`editor.accessibleName(of:)`: "id in customers"); nil for a column with no key.
@@ -358,6 +333,19 @@ public enum KeyPicks {
             number += 1
         }
         return candidate
+    }
+
+    /// The columns made to key to `table` before it had a name (`key_id`), called by the one being typed as one made for it now would be
+    /// (`customer_id` as `customers` is): each whose name is what `was` gives one.
+    static func rename(keysTo table: ShapeID, _ now: String, after was: String, in transaction: inout Transaction, _ editor: CanvasEditor) {
+        let keys: EdgeTypeFilter = .only([EdgeTypeID(rawValue: ForeignKey.id.rawValue)])
+        for edge in editor.topology?.edges(of: table, .incoming, types: keys, view: .resolved) ?? [] {
+            guard let column = edge.sourcePart, let held = (transaction.document[edge.source] ?? editor.shape(inFile: edge.source))?.typed(as: DatabaseTable.self),
+                  let at = held.props.columns.firstIndex(where: { $0.id == column }) else { continue }
+            let others = held.props.columns.filter { $0.id != column }.map(\.name)
+            guard held.props.columns[at].name == keyColumnName(for: was, among: others) else { continue }
+            transaction.update(inFile: edge.source) { $0.modify(as: DatabaseTable.self) { $0.props.columns[at].name = keyColumnName(for: now, among: others) } }
+        }
     }
 
     /// The type a key to a column of this type is: its own, but a serial's integer.

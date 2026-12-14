@@ -61,6 +61,7 @@ import TextEditing
     test("Tab picks either, the list's rule: on an action it does it; Return on a word goes on to the line, as every line's list") {
         let a = ActionField()
         a.type("New")
+        a.press(.down)
         expectEqual(a.field.highlightedOffer, "New tally New")
         a.press(.tab)
         expectEqual(a.done.count, 1, "Tab does the action")
@@ -79,6 +80,27 @@ import TextEditing
         expectEqual(a.field.highlightedOffer, "New tally ze", "and highlighted")
         a.press(.return)
         expectEqual(a.done.count, 1, "Return does it")
+    },
+    test("an action the grammar doesn't say is the default is never done by a key that didn't go to it: listed alone, Return is the line's and Tab goes on; ↓ goes to it, and Return does it then") {
+        let a = ActionField()
+        var keys: [LineKey] = []
+        a.field.onKey = { key in keys.append(key); return true }
+        a.type("Integer")
+        expectEqual(a.field.listedOffers, ["New tally Integer"])
+        expectEqual(a.field.highlightedOffer, nil, "nothing highlighted by itself")
+        a.press(.return)
+        expectEqual(keys, [.commit], "Return writes the line")
+        a.type("s")
+        expectEqual(a.field.highlightedOffer, nil)
+        a.press(.tab)
+        expectEqual(keys, [.commit, .next], "Tab goes on to the next stop")
+        expectEqual(a.done.count, 0)
+        a.type(" ")
+        a.press(.down)
+        expectEqual(a.field.highlightedOffer, "New tally Integers ", "↓ goes to it")
+        a.press(.return)
+        expectEqual(a.done.count, 1)
+        expectEqual(keys, [.commit, .next])
     },
     test("apis 18, 19: the caret come to the end of a dashed name (words that name nothing yet) opens its offers; elsewhere, and in an undashed name, it doesn't") {
         let a = ActionField()

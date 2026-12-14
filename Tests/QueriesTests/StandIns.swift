@@ -5,23 +5,33 @@ import Foundation
 import Topology
 
 // Stand-ins for queries' tests, never a real plugin's (Topology's own tests have their own): a
-// proxy stands for the shapes its record cites (`Forwarding.shapes`), a lens for whatever answer
+// proxy stands for the shapes its record cites (`Forwarding.shapes`), or for a row of the one it does
+// (`Forwarding.row`), a lens for whatever answer
 // was provided for the question its record asks (`Forwarding.provided`, nothing until one comes).
 // Arrows (CanvasTesting's links, which are wires) into either read, in the resolved view, at what
 // it stands for. Neither knows a query: the engine learns nothing of why a shape stands in.
 
-/// A box that stands for the shapes it cites.
+/// A box that stands for the shapes it cites, or for a row of the first.
 struct Proxy: BoxShapeProps {
     static let kind: ShapeKind = "proxy"
     static let properties = Properties<Proxy> {
         Property("frame", \.frame).required()
         Property("stands", \.stands)
+        Property("row", \.row)
     }
     var frame: CGRect
     var stands: [Citation]
-    init(_ frame: CGRect, stands: [Citation] = []) {
+    var row: PartID?
+    init(_ frame: CGRect, stands: [Citation] = [], row: PartID? = nil) {
         self.frame = frame
         self.stands = stands
+        self.row = row
+    }
+
+    /// What it stands for, as its record says it.
+    var forwarding: Forwarding? {
+        guard let first = stands.first?.shape else { return nil }
+        return row.map { .row(first, $0) } ?? .shapes(stands.map(\.shape))
     }
 }
 
@@ -68,7 +78,7 @@ struct StandInsPlugin: CanvasPlugin {
     func register(into registrar: inout PluginRegistrar) {
         let turnsFlaggedAway = turnsFlaggedAway
         registrar.shape(ProxyDefinition()) { proxy in
-            proxy.standsIn(admitting: { _ in { record in !(turnsFlaggedAway && record[Flagged.self] == true) } }) { shape, _ in shape.props.stands.isEmpty ? nil : .shapes(shape.props.stands.map(\.shape)) }
+            proxy.standsIn(admitting: { _ in { record in !(turnsFlaggedAway && record[Flagged.self] == true) } }) { shape, _ in shape.props.forwarding }
         }
         registrar.shape(LensDefinition()) { lens in
             lens.standsIn { shape, _ in shape.props.asks.isEmpty ? nil : .provided(ForwardingKey(shape.props.asks)) }

@@ -128,11 +128,18 @@ public struct Dimming: Equatable {
 /// than it says, clear of the selection's line, which would cover most of ring 0. An open shape (an
 /// arrow) has no inside to stand off from: it's stroked on its own path whatever its ring, and a
 /// kind drawn as a line (`StrokedShape`) has it covered, as wide as the line is on screen and a
-/// point more, so the shape's own line isn't left to stripe it. The core knows no meaning of the
-/// color or the group: what a plugin says it is, it strokes.
+/// point more, so the shape's own line isn't left to stripe it. A group may light rows of shapes too
+/// (`parts`), inside them. The core knows no meaning of the color or the group: what a plugin says it
+/// is, it strokes.
 public struct TintedOutlines: Equatable {
     public var color: NSColor
     public var shapes: [ShapeID]
+    /// Rows lit in the group's color, whether or not their shapes are outlined in it: each row's rect, from its shape's kept
+    /// geometry, a little inside it, rounded, stroked thinly and filled so faintly that its words read as they did
+    /// (`Style.tintedPart…`). It lies on its shape, whose paper may be light on the dark canvas, so a plugin that fades one gives a
+    /// translucent color, not one mixed toward the canvas. Only a row the shape shows (one folded away lights nothing), of a shape
+    /// drawn in full: zoomed out, where shapes are skeletons, the shape's own outline says it.
+    public var parts: [PartAddress]
     public var ring: Int
     /// The line's width in view points; nil for the core's (`Style.tintedIndicatorWidth`, 2). A plugin that lights some shapes
     /// more than others draws a thicker line for the stronger (Neighbors' reach). Where a ring stands is the ring's, whatever
@@ -147,11 +154,13 @@ public struct TintedOutlines: Equatable {
     /// to follow, with no frame round its words. Dashes are always the line's alone; a closed shape, and a skeleton, are outlined
     /// as they are either way.
     public var linesAlone: Bool
-    public init(color: NSColor, shapes: [ShapeID], ring: Int = 0, width: CGFloat? = nil, dashed: Bool = false, linesAlone: Bool = false) {
+    public init(color: NSColor, shapes: [ShapeID], parts: [PartAddress] = [], ring: Int = 0, width: CGFloat? = nil, dashed: Bool = false,
+                linesAlone: Bool = false) {
         self.dashed = dashed
         self.linesAlone = linesAlone
         self.color = color
         self.shapes = shapes
+        self.parts = parts
         self.ring = ring
         self.width = width
     }

@@ -190,10 +190,13 @@ final class LineSession<Model: LineModel>: LineRowsView {
         field.onAction = { [weak self] action, range in self?.act(action, at: range) }
         if let title {
             let titleField = title.make(shape[TitleProperty.self])
-            titleField.typed = { [context, id] text in
-                let title = TitleProperty.folded(text)
-                guard context.shape?[TitleProperty.self] != title else { return }
-                context.transact { $0.update(id) { $0[TitleProperty.self] = title } }
+            titleField.typed = { [weak self, context, id] text in
+                let title = TitleProperty.folded(text), was = context.shape?[TitleProperty.self]
+                guard was != title else { return }
+                context.transact { transaction in
+                    transaction.update(id) { $0[TitleProperty.self] = title }
+                    if let self, self.titleAtFocus == nil { self.model.firstNamed(id, title, after: was, in: &transaction, self.editor) }
+                }
             }
             titleField.finished = { [weak self] ending in self?.titleEnded(ending) }
             titleField.began = { [weak self] in self?.titleBegan() }
@@ -438,8 +441,17 @@ final class LineSession<Model: LineModel>: LineRowsView {
         field.place(at: field.frame.offsetBy(dx: -slide - field.frame.origin.x, dy: 0))
     }
 
-    /// The band behind the line with the caret, its gutter's mark as it reads now, the fixed line's placeholder while it's empty,
-    /// and the "›" of a row with a card, where the kind asks for one.
+    /// What an empty line says, faint: the fixed line's placeholder, or, in a shape with no rows yet, what goes in its first.
+    private func placeholder(of stop: LineStop) -> String? {
+        switch stop {
+        case .fixed: model.fixedLine?.placeholder
+        case .waiting where rows.isEmpty: model.firstRowPlaceholder
+        default: nil
+        }
+    }
+
+    /// The band behind the line with the caret, its gutter's mark as it reads now, the placeholder of a line that's empty, and the "›"
+    /// of a row with a card, where the kind asks for one.
     override func draw(_ dirtyRect: NSRect) {
         if let rows = bandRect {
             LineFieldStyle.rowsBand.setFill()
@@ -451,8 +463,8 @@ final class LineSession<Model: LineModel>: LineRowsView {
         let band = line.insetBy(dx: style.bandInset, dy: 0)
         style.band.setFill()
         NSBezierPath(roundedRect: band, xRadius: LineFieldStyle.bandRadius, yRadius: LineFieldStyle.bandRadius).fill()
-        if focus == .fixed, field.string.isEmpty, let fixed = model.fixedLine {
-            let text = NSAttributedString(string: fixed.placeholder, attributes: LineRowsStyle.placeholder(style))
+        if field.string.isEmpty, let placeholder = placeholder(of: focus) {
+            let text = NSAttributedString(string: placeholder, attributes: LineRowsStyle.placeholder(style))
             let size = text.size()
             text.draw(at: CGPoint(x: line.minX + style.textInset, y: line.midY - size.height / 2))
         }
@@ -578,6 +590,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
             } else {
                 field.setAccessibilityLabel("New \(model.noun.singular)")
             }
+            field.setAccessibilityPlaceholderValue(placeholder(of: stop))
         }
         if takingKeys, let window {
             let responder = focusedResponder
@@ -1094,10 +1107,11 @@ final class LineSession<Model: LineModel>: LineRowsView {
         if editor.connectPicker?.isPicking == true { service.awaitingReprint = self }
     }
 
-    /// A pick is done: if it made no connection, nothing is coming for the line to wait for.
+    /// A pick is done: if it made no connection, nothing is coming for the line to wait for. One that made what it joins was two
+    /// commits, the connection's the second: the line is printed again with both in.
     private func picked(_ made: Bool) {
         awaitsPicker = false
-        if !made, service.awaitingReprint === self { service.awaitingReprint = nil }
+        if made { reprint() } else if service.awaitingReprint === self { service.awaitingReprint = nil }
     }
 
     override func reprint() {
@@ -1448,6 +1462,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
             default:
                 element.setAccessibilityLabel("New \(model.noun.singular)")
                 element.setAccessibilityValue("")
+                if let placeholder = placeholder(of: stop) { element.setAccessibilityPlaceholderValue(placeholder) }
             }
             if let rect = rect(of: stop), let window {
                 element.setAccessibilityFrame(window.convertToScreen(convert(rect, to: nil)))
@@ -1473,7 +1488,7 @@ final class LineRowElement: NSAccessibilityElement {
 }
 
 
-/// What the session draws beside a row's line: the "›" of a row with a card, and a fixed line's placeholder. World units.
+/// What the session draws beside a row's line: the "›" of a row with a card, and an empty line's placeholder. World units.
 @MainActor
 enum LineRowsStyle {
     /// What a click opens a row's card by.
@@ -1484,7 +1499,7 @@ enum LineRowsStyle {
     static let chevronRoom: CGFloat = 22
     static let chevronGap: CGFloat = 6
 
-    /// A fixed line's placeholder: the line's font, slanted, in its secondary ink (E1, E7: a faint "server").
+    /// An empty line's placeholder: the line's font, slanted, in its secondary ink (E1, E7: a faint "server").
     static func placeholder(_ style: LineStyle) -> [NSAttributedString.Key: Any] {
         let slanted = NSFontManager.shared.convert(style.font, toHaveTrait: .italicFontMask)
         return [.font: slanted, .foregroundColor: style.secondaryInk]

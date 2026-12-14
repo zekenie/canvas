@@ -34,11 +34,15 @@ import Titles
 //     billing API   …22  billing.shop.dev; POST /v1/refunds → 201; GET /v1/invoices/{id}
 //     Storefront    …31  a note
 //     exportCustomers …23  an endpoint taken out of its API (as Take Out Endpoint leaves one): GET /customers/export, its row …81
+//     ReportsService  …24  a class: monthly(from: Date, to: Date) → Report, archive(report)
+//     Exporter        …25  a class: write(report)
 //
 // And the arrows: …51 and …52 the keys (orders.customer_id → customers.id, refunds.order_id → orders.id); …53 POST
 // /orders/{id}/refunds writes refunds; …54 GET /orders/{id} and …55 GET /customers/{customer_id}/orders read orders; …56 POST
 // /orders/{id}/refunds calls billing API's POST /v1/refunds; …57 that writes audit_log; …58 Storefront calls GET /orders/{id};
-// …59 exportCustomers reads customers (no case before k13 reads customers, writes, or asks for that route: their answers stand).
+// …59 exportCustomers reads customers (no case before k13 reads customers, writes, or asks for that route: their answers stand);
+// …5A exportCustomers calls ReportsService.monthly, …5B that calls Exporter.write and …5C reads audit_log (k17 to k21's; none writes,
+// and nothing read audit_log before, so the answers of the cases before them stand).
 
 /// The evaluation's file of the engineering kit: its shapes' ids, its rows', and the file (`file(in:)`) in an editor of the shipped
 /// plugins (`harness`) or a board document (`document`).
@@ -57,12 +61,14 @@ enum QueryKitBoard {
     static let shop = id(0x01)
     static let customers = id(0x11), orders = id(0x12), refunds = id(0x13), orderStatus = id(0x14), auditLog = id(0x15)
     static let ordersAPI = id(0x21), billingAPI = id(0x22), exportCustomers = id(0x23)
+    static let reports = id(0x24), exporter = id(0x25)
     static let storefront = id(0x31)
     static let customerKey = id(0x51), orderKey = id(0x52)
     static let writesRefunds = id(0x53), readsOrder = id(0x54), readsCustomerOrders = id(0x55), callsBilling = id(0x56), writesAudit = id(0x57)
     static let storefrontCalls = id(0x58), readsCustomers = id(0x59)
+    static let exportCalls = id(0x5A), reportsCalls = id(0x5B), reportsReads = id(0x5C)
 
-    /// The rows: each table's, then each API's.
+    /// The rows: each table's, then each API's, then each class's.
     static let customersID = row(0x11), customersEmail = row(0x12), customersName = row(0x13)
     static let ordersID = row(0x21), ordersCustomer = row(0x22), ordersStatus = row(0x23), ordersPlaced = row(0x24)
     static let refundsID = row(0x31), refundsOrder = row(0x32), refundsAmount = row(0x33)
@@ -71,11 +77,12 @@ enum QueryKitBoard {
     static let ordersHeader = row(0x61), getOrder = row(0x62), postRefund = row(0x63), customersHeader = row(0x64), getCustomerOrders = row(0x65)
     static let postBillingRefund = row(0x71), getInvoice = row(0x72)
     static let getExport = row(0x81)
+    static let monthly = row(0x91), archive = row(0x92), writeReport = row(0x93)
 
     /// Every shape, in file order: the database followed by what it holds.
     static let fileOrder = [shop, customers, orders, refunds, orderStatus, auditLog, ordersAPI, billingAPI, storefront, exportCustomers,
-                            customerKey, orderKey, writesRefunds, readsOrder, readsCustomerOrders, callsBilling, writesAudit, storefrontCalls,
-                            readsCustomers]
+                            reports, exporter, customerKey, orderKey, writesRefunds, readsOrder, readsCustomerOrders, callsBilling, writesAudit,
+                            exportCalls, reportsCalls, reportsReads, storefrontCalls, readsCustomers]
 
     static func file(in registry: Registry) -> CanvasFile {
         func titled<P: ShapeProps>(_ id: ShapeID, _ title: String, _ props: P, in container: ShapeID? = nil) -> AnyShapeRecord {
@@ -130,6 +137,14 @@ enum QueryKitBoard {
             AnyShapeRecord(ShapeRecord(id: exportCustomers, StandaloneEndpoint(frame: CGRect(x: 40, y: 900, width: 420, height: 44),
                                                                                endpoint: Endpoint(id: getExport, method: "GET", path: "/customers/export",
                                                                                                   name: "exportCustomers")))),
+            titled(reports, "ReportsService", CodeClass(frame: CGRect(x: 620, y: 900, width: 360, height: 68), methods: [
+                ClassMethod(id: monthly, name: "monthly", arguments: [MethodArgument("from", type: TypeRef("Date")), MethodArgument("to", type: TypeRef("Date"))],
+                            returns: TypeRef("Report")),
+                ClassMethod(id: archive, name: "archive", arguments: [MethodArgument("report")]),
+            ])),
+            titled(exporter, "Exporter", CodeClass(frame: CGRect(x: 1240, y: 900, width: 260, height: 44), methods: [
+                ClassMethod(id: writeReport, name: "write", arguments: [MethodArgument("report")]),
+            ])),
         ]
         /// An arrow made by the shipped connector between two rows (or a row and a whole shape), on a channel.
         func arrow(_ id: ShapeID, _ from: PartAddress, _ to: PartAddress, _ channel: ChannelID) -> AnyShapeRecord {
@@ -146,6 +161,9 @@ enum QueryKitBoard {
             arrow(readsCustomerOrders, PartAddress(ordersAPI, part: getCustomerOrders), PartAddress(orders), Reads.id),
             arrow(callsBilling, PartAddress(ordersAPI, part: postRefund), PartAddress(billingAPI, part: postBillingRefund), Calls.id),
             arrow(writesAudit, PartAddress(billingAPI, part: postBillingRefund), PartAddress(auditLog), Writes.id),
+            arrow(exportCalls, PartAddress(exportCustomers, part: getExport), PartAddress(reports, part: monthly), Calls.id),
+            arrow(reportsCalls, PartAddress(reports, part: monthly), PartAddress(exporter, part: writeReport), Calls.id),
+            arrow(reportsReads, PartAddress(reports, part: monthly), PartAddress(auditLog), Reads.id),
             arrow(storefrontCalls, PartAddress(storefront), PartAddress(ordersAPI, part: getOrder), Calls.id),
             arrow(readsCustomers, PartAddress(exportCustomers, part: getExport), PartAddress(customers), Reads.id),
         ]))
@@ -230,6 +248,9 @@ enum QueryKitBoard {
         expectEqual(try ids(#"enum-type[values="paid"]"#), kitIDs([K.orderStatus]))
         expectEqual(try ids(#"api[endpoints.body="NewRefund"]"#), kitIDs([K.ordersAPI]))
 
+        expectEqual(try ids(#"class[methods.name="monthly"]"#), kitIDs([K.reports]), "a class by a method's name")
+        expectEqual(try ids(#"class[methods.returns="Report"]"#), kitIDs([K.reports]), "and by what one gives back")
+
         // What it holds, and what connects to what.
         expectEqual(try ids(#""shop" table"#), kitIDs([K.customers, K.orders, K.refunds]))
         expectEqual(try ids(#"table:edge-to("customers", foreign-key)"#), kitIDs([K.orders]))
@@ -242,6 +263,9 @@ enum QueryKitBoard {
         expectEqual(try ids(#"table:edge-from("orders API", reads)"#), kitIDs([K.orders]))
         expectEqual(try ids(#":edge-to("billing API", calls)"#), kitIDs([K.ordersAPI]))
         expectEqual(try ids(#":edge-to("orders API", calls)"#), kitIDs([K.storefront]))
+        expectEqual(try ids(#":edge-to("ReportsService", calls)"#), kitIDs([K.exportCustomers]), "a class called by an endpoint")
+        expectEqual(try ids(#"class:edge-from("ReportsService", calls)"#), kitIDs([K.exporter]))
+        expectEqual(try ids(#"table:edge-from("ReportsService", reads)"#), kitIDs([K.auditLog]))
         expectEqual(try ids(#"table:downstream-of("orders API", writes|calls)"#), kitIDs([K.refunds, K.auditLog]))
         expect(!board.isDocumentEdited)
     },
@@ -418,7 +442,16 @@ enum QueryKitBoard {
             #"- POST /v1/refunds → 201; writes "audit_log"; called by "orders API" POST /orders/{id}/refunds"#,
             "- GET /v1/invoices/{id}",
             "exportCustomers (endpoint)",
-            #"- GET /customers/export; reads "customers""#,
+            #"- GET /customers/export; reads "customers"; calls "ReportsService" monthly"#,
+        ])
+        let classes = try require(request.range(of: "</apis>\n\n<classes>\n"), "the classes after the APIs: \(request)")
+        let classesEnd = try require(request.range(of: "\n</classes>"))
+        expectEqual(request[classes.upperBound..<classesEnd.lowerBound].split(separator: "\n").map(String.init), [
+            "ReportsService",
+            #"- monthly(from: Date, to: Date) → Report; reads "audit_log"; calls "Exporter" write; called by "exportCustomers" GET /customers/export"#,
+            "- archive(report)",
+            "Exporter",
+            #"- write(report); called by "ReportsService" monthly"#,
         ])
         expect(!board.isDocumentEdited)
     },

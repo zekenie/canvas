@@ -228,7 +228,7 @@ import Topology
         // A card that's the pocket the subject is in never lights: X is on P's board, where nothing is above it.
         h.editor.transact("Move") { _ = $0.move([x], toBoardOwnedBy: q) }
         h.settleCommits()
-        expectEqual(h.reach.subject, nil, "the shape moved off the board shown ends its hover")
+        expectEqual(h.reach.subject?.shape, nil, "the shape moved off the board shown ends its hover")
         h.wait(150)
         expectEqual(h.lit, [], "and what it lit goes with the release")
     },
@@ -313,6 +313,31 @@ import Topology
         h.wait(150)
         expectEqual(h.lit, [])
         expectEqual(redraws.count, drawn, "none lit, none to go")
+    },
+    test("a shape let go of shows nothing new on its way out: an arrow drawn from it as the pointer leaves isn't asked about, unless the pointer is back before it goes") {
+        let star = Star()
+        let h = try neighborHarness(star.file())
+        h.editor.hovered = star.s
+        h.settle()
+        let before = h.lit
+        let added = ShapeID()
+        h.editor.transact("Link") { $0.insert(link(added, star.s, star.u)) }
+        h.editor.hovered = nil
+        h.wait(120)
+        expectEqual(h.lit, before)
+        #if DEBUG
+        expectEqual(h.reach.asked, 1)
+        #endif
+        h.editor.hovered = star.s
+        h.settle()
+        expect(h.lit != before, "back on it, the arrow is lit")
+        h.editor.transact("Unlink") { $0.delete([added]) }
+        h.editor.hovered = nil
+        h.wait(400)
+        expectEqual(h.lit, [])
+        #if DEBUG
+        expectEqual(h.reach.asked, 2, "gone, with nothing asked")
+        #endif
     },
     test("a shape deleted while its reach shows: once the commit settles, the reach is gone with it, not kept for the release") {
         let star = Star()

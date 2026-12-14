@@ -20,12 +20,19 @@ import Topology
 // and, opened on a row (one being edited, ⌘L), every row that takes what a connection from that row starts on, by its path, its
 // shape's name before its own (`orders cust`, `orders.cust`: a key's far column). A pick is then that row, or a shape, which the
 // source's kind may make a row of (a table's primary key).
+//
+// And it offers to make what isn't there (`ConnectMakings`, the source's kind's: "New class RefundsService"), under every shape whose
+// name or place has a word that starts as each one typed does, and over looser matches (letters here and there), so a name nothing has
+// is the first line, and one something has isn't passed. With nothing typed they come after the shapes, or first in a list a drag let
+// go of opened, where what comes next is more likely new.
 
 @MainActor
 public final class ConnectPicker {
-    /// One row of the list: a shape (and what its pick would make of it first, in a word), Itself, or the one row an empty list shows.
+    /// One row of the list: a shape (and what its pick would make of it first, in a word), something a pick makes (its place among
+    /// `makings` and its title), Itself, or the one row an empty list shows.
     public enum Row: Hashable, Sendable {
         case shape(MentionChoice, needs: String?)
+        case making(Int, title: String)
         case itself
         case empty(String)
     }
@@ -45,8 +52,12 @@ public final class ConnectPicker {
     public private(set) var query = ""
     /// What it lists for the query, row for row as the list shows them.
     public private(set) var rows: [Row] = []
+    /// What it offers to make for the query.
+    private(set) var makings: [ConnectMaking] = []
+    /// Whether what it offers to make comes first while nothing is typed: opened by a drag let go on nothing.
+    private let makesFirst: Bool
     /// The list the picker shows: its rows as they're drawn and said, and the highlight.
-    public let list = CaretList(metrics: ConnectionsStyle.pickerMetrics)
+    public let list: CaretList
 
     /// What was asked once for the commit it was made at (`editor.revision`): the verdict on a pick of each shape.
     private var seen: Int?
@@ -92,7 +103,8 @@ public final class ConnectPicker {
         func joins(_ kind: ShapeKind, _ far: KindPorts?) -> (whole: Bool, rows: Bool) {
             var whole = false, rows = false
             for entry in starts.compactMap({ far?.entry(on: $0) }) where entry.role.allows(.target) {
-                if entry.onParts { rows = true } else { whole = true }
+                if entry.onParts { rows = true }
+                if entry.isWhole { whole = true }
             }
             return (whole, rows)
         }
@@ -125,7 +137,12 @@ public final class ConnectPicker {
 
     /// A picker for `source`, a shape of the board shown or a row of one; nil where there is nothing to pick for it (`reach`), or
     /// the row isn't one of the shape's.
-    public init?(editor: CanvasEditor, source: ConnectEnd) {
+    public convenience init?(editor: CanvasEditor, source: ConnectEnd) {
+        self.init(editor: editor, source: source, makesFirst: false)
+    }
+
+    /// The same; `makesFirst` for one a drag let go on nothing opened.
+    init?(editor: CanvasEditor, source: ConnectEnd, makesFirst: Bool) {
         let source = editor.asJoined(source)
         // A row of its own, that is an end; a pill's is the one it stands for.
         if let part = source.part, let record = editor.document[source.shape], !editor.registry.standIns.kinds.contains(record.kind) {
@@ -137,6 +154,8 @@ public final class ConnectPicker {
         self.source = source.shape
         sourcePart = source.part
         self.reach = reach
+        self.makesFirst = makesFirst
+        list = CaretList(metrics: ConnectionsStyle.pickerMetrics(makes: editor.makesFromConnections(source.shape)))
         setQuery("")
     }
 
@@ -152,9 +171,12 @@ public final class ConnectPicker {
     }
 
     private func relist(_ text: String, keepingHighlight: Bool) {
-        let held = keepingHighlight ? list.highlighted.flatMap { end(row: $0) } : nil
+        let at = keepingHighlight ? list.highlighted : nil
+        let held = at.flatMap { end(row: $0) }, making = at.flatMap { self.making(row: $0)?.title }
         listFor(text)
-        if let held, let row = rows.indices.first(where: { end(row: $0) == held }) { list.highlight(row: row) }
+        if let row = rows.indices.first(where: { row in held != nil ? end(row: row) == held : making != nil && self.making(row: row)?.title == making }) {
+            list.highlight(row: row)
+        }
     }
 
     private func listFor(_ text: String) {
@@ -167,12 +189,21 @@ public final class ConnectPicker {
         }
         var rowRule: (@MainActor (PartAddress) -> Bool)?
         if !reach.rowKinds.isEmpty { rowRule = { [self] address in admits(part: address) } }
-        let found = mentions.candidates(matching: text, in: AnyMentionable.self, for: source, kinds: reach.kinds.union(reach.rowKinds),
-                                        listingUnnamed: true, admitting: { [self] id in admits(id) || reachesRows(of: id) },
-                                        listingParts: rowRule, ownRows: .row, favoring: { [self] id in isMeant(id) })
-        // A shape listed for its rows alone (a table with no primary key, whose columns can be picked and which can't as a whole) is no row.
-        let choices = mentions.choicesNamingBoardShown(found.all.filter { $0.part != nil || admits($0.id) })
+        func found(_ words: String, of kinds: Set<ShapeKind>) -> [MentionCandidate] {
+            // A shape listed for its rows alone (a table with no primary key, whose columns can be picked and which can't as a whole) is no row.
+            mentions.candidates(matching: words, in: AnyMentionable.self, for: source, kinds: kinds,
+                                listingUnnamed: true, admitting: { [self] id in admits(id) || reachesRows(of: id) },
+                                listingParts: rowRule, ownRows: .row, favoring: { [self] id in isMeant(id) }).all.filter { $0.part != nil || admits($0.id) }
+        }
         let typed = text.contains { !$0.isWhitespace }
+        // A call written out (`RefundsService.create(order)`) is looked for by what it calls, a row, after anything called by all of it.
+        let called = typed ? editor.connectCalled(text.trimmingCharacters(in: .whitespacesAndNewlines), from: sourceEnd) : nil
+        var matches = found(text, of: reach.kinds.union(reach.rowKinds))
+        if let called, called != text {
+            let already = Set(matches.map(\.address))
+            matches += found(called, of: reach.rowKinds).filter { !already.contains($0.address) }
+        }
+        let choices = mentions.choicesNamingBoardShown(matches)
         var rows: [Row] = choices.map { choice in
             if choice.candidate.part == nil, case .fulfils(let needs)? = admitted[choice.candidate.id] { return .shape(choice, needs: needs) }
             // A row of a shape on another board, picked, makes its shape what the pill needs too, which the line says first.
@@ -184,9 +215,55 @@ public final class ConnectPicker {
         // Itself is last while anything is listed, or nothing is typed: a typed word that finds nothing leaves the list empty, so a
         // Return on it makes no loop.
         if canLoop, !rows.isEmpty || !typed { rows.append(.itself) }
+        makings = editor.connectMakings(typed ? text.trimmingCharacters(in: .whitespacesAndNewlines) : "", from: sourceEnd).compactMap(reaching)
+        if !makings.isEmpty {
+            let words = Self.words(called ?? text)
+            let after = typed ? rows.firstIndex { if case .shape(let choice, _) = $0 { !Self.says(choice, words) } else { true } } ?? rows.count
+                : makesFirst ? 0 : rows.firstIndex(of: .itself) ?? rows.count
+            rows.insert(contentsOf: makings.enumerated().map { Row.making($0.offset, title: $0.element.title) }, at: after)
+        }
         if rows.isEmpty { rows = [.empty(typed ? ConnectionsStyle.noMatches : ConnectionsStyle.noShapes)] }
         self.rows = rows
-        list.setRows(Self.listRows(rows, choices: choices))
+        list.setRows(Self.listRows(rows, choices: choices, makings: makings))
+    }
+
+    /// What is offered to be made, where it can be joined to: a row of a shape on another board is reached through a pill, which may
+    /// need the shape to be something first, said after it as for a shape picked; nil for one no pill reaches.
+    private func reaching(_ making: ConnectMaking) -> ConnectMaking? {
+        guard case .row(_, let shape, _) = making.made, editor.document[shape] == nil else { return making }
+        switch farVerdict(of: shape) {
+        case .here?, .reads?: return making
+        case .fulfils(let needs)?:
+            var making = making
+            making.detail = [making.detail, FarVerdict.willBeMade(needs)].compactMap { $0 }.joined(separator: " · ")
+            return making
+        case .cannot?, nil: return nil
+        }
+    }
+
+    /// Whether what it was opened on is there still: a commit (an agent's draw) may have taken its row out, or the shape.
+    var hasSource: Bool {
+        guard let record = editor.document[source] else { return false }
+        return sourcePart == nil || editor.registry.standIns.kinds.contains(record.kind) || editor.registry.parts(of: record)?.contains { $0.id == sourcePart } == true
+    }
+
+    /// What's typed, a word at a time, as a name is read: `RefundsService.create(order)` is three.
+    private static func words(_ text: String) -> [String] {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "_" && $0 != "-" }.map(String.init)
+    }
+
+    /// Whether a shape or a row says every word typed: each starts a word of its name or of where it is (`refunds` of
+    /// `POST /orders/{id}/refunds`, `create` of `RefundsService.create`, `service` of `RefundsService`).
+    private static func says(_ choice: MentionChoice, _ words: [String]) -> Bool {
+        let said = [choice.candidate.appearance.label, choice.place?.text].compactMap { $0 }.joined(separator: " ")
+        // Where a word starts: at the first of a run of letters, and at a capital after a small letter.
+        var starts: [String.Index] = [], last: Character?
+        for index in said.indices {
+            let character = said[index]
+            if character.isLetter || character.isNumber, last.map({ !($0.isLetter || $0.isNumber) || $0.isLowercase && character.isUppercase }) ?? true { starts.append(index) }
+            last = character
+        }
+        return words.allSatisfy { word in starts.contains { said[$0...].lowercased().hasPrefix(word) } }
     }
 
     // MARK: The set
@@ -279,18 +356,24 @@ public final class ConnectPicker {
     // MARK: The rows
 
     /// The rows as the list draws and says them: a shape's line is Mentions' (`MentionChoice.items`), with what a pick makes of it
-    /// first after its place; Itself last, set off by a line.
-    private static func listRows(_ rows: [Row], choices: [MentionChoice]) -> [CaretListRow] {
+    /// first after its place; what it offers to make a symbol and its words, and Itself last, each set off by a line from the shapes
+    /// over it.
+    private static func listRows(_ rows: [Row], choices: [MentionChoice], makings: [ConnectMaking] = []) -> [CaretListRow] {
         let items = MentionChoice.items(choices)
         var position = 0
-        return rows.map { row in
+        return rows.enumerated().map { index, row in
             switch row {
             case .empty(let words): return .empty(words)
+            case .making(let at, _):
+                let making = makings[at], isFirst = index > 0 && { if case .making = rows[index - 1] { false } else { true } }()
+                return .item(CaretListItem(making.title, symbol: making.symbol, detail: making.detail, separated: isFirst,
+                                           spoken: [making.title, making.detail].compactMap { $0 }.joined(separator: " "), isAction: true))
             case .itself:
-                return .item(CaretListItem(ConnectionsStyle.itself, symbol: ConnectionsStyle.itselfSymbol, separated: !choices.isEmpty,
+                return .item(CaretListItem(ConnectionsStyle.itself, symbol: ConnectionsStyle.itselfSymbol, separated: index > 0,
                                            spoken: ConnectionsStyle.itself))
             case .shape(_, let needs):
                 var line = items[position]
+                if index > 0, case .making = rows[index - 1] { line.separated = true }
                 position += 1
                 if let needs {
                     let words = FarVerdict.willBeMade(needs)
@@ -312,8 +395,14 @@ public final class ConnectPicker {
         switch rows[index] {
         case .shape(let choice, _): return ConnectEnd(choice.candidate.address)
         case .itself: return ConnectEnd(source)
-        case .empty: return nil
+        case .making, .empty: return nil
         }
+    }
+
+    /// What a row makes: nil for a row that picks what's there, or nothing.
+    func making(row index: Int) -> ConnectMaking? {
+        guard rows.indices.contains(index), case .making(let at, _) = rows[index] else { return nil }
+        return makings[at]
     }
 
     /// Pressed on a row: the shape, and that it counts among the recent picks (a pick of Itself counts for none).
@@ -329,8 +418,10 @@ public final class ConnectPicker {
 }
 
 extension ConnectionsStyle {
-    /// The picker's field: its width (the list's), its height, the space round its text, and its text.
+    /// The picker's field: its width (the list's), its height, the space round its text, and its text. Wider where the list says what
+    /// could be made, whose name is a person's own, whole ("New class SubscriptionRenewalWorker").
     static let pickerFieldWidth: CGFloat = 280
+    static let makingFieldWidth: CGFloat = 360
     static let pickerFieldHeight: CGFloat = 28
     static let pickerInset: CGFloat = 8
     static let pickerLeadGap: CGFloat = 6
@@ -338,7 +429,9 @@ extension ConnectionsStyle {
     /// The faint lead before what's typed.
     static let lead = "→"
     /// The list's size: wide as the field, as many rows as Jump To's smaller list.
-    static let pickerMetrics = CaretListMetrics(width: pickerFieldWidth, rowHeight: 28, rowsShown: 8, offset: 4)
+    static func pickerMetrics(makes: Bool) -> CaretListMetrics {
+        CaretListMetrics(width: makes ? makingFieldWidth : pickerFieldWidth, rowHeight: 28, rowsShown: 8, offset: 4)
+    }
     /// The last row: the shape itself.
     static let itself = "Itself"
     static let itselfSymbol = "arrow.uturn.right.circle"

@@ -76,6 +76,8 @@ final class SelectionState {
     private(set) var hoveredSpot: ShapeSpot?
     /// The part something is shown for, which has the hover of its shape (`editor.heldSpot`). Observed whole.
     private(set) var heldSpot: ShapeSpot?
+    /// The row of the shape hovered that the pointer is on, where it stands alone (`editor.hoveredRow`). Observed whole.
+    private(set) var hoveredRow: PartAddress?
     /// Whether what is shown is the only light on the board (`editor.isHoverHeld`). Observed.
     var isHoverHeld = false
     /// The part of what is drawn for a shape that the pointer is on (`DecorationHit.part`), whose plugin draws it so.
@@ -208,10 +210,11 @@ final class SelectionState {
     }
     private var buttonLookAsked = false
 
-    /// Looks again for the part of a shape the pointer is on, once every service has settled the change being delivered, at once
-    /// outside one. Asked again before it has, it looks once.
+    /// Looks again for the part of a shape the pointer is on, and the row, once every service has settled the change being
+    /// delivered, at once outside one. Asked again before it has, it looks once.
     func lookForSpotOnceSettled() {
-        guard !spotLookAsked, !spotSources.isEmpty || !decorationHits.isEmpty else { return }
+        let hasRows = storedHover.flatMap { editor.document[$0] }.map { editor.registry.isParted($0.kind) } ?? false
+        guard !spotLookAsked, hasRows || !spotSources.isEmpty || !decorationHits.isEmpty else { return }
         spotLookAsked = true
         editor.onceSettled { [weak self] in
             self?.spotLookAsked = false
@@ -220,14 +223,15 @@ final class SelectionState {
     }
     private var spotLookAsked = false
 
-    /// The part of the shape hovered that the pointer rests on, looked for again, in the select tool with nothing under way.
+    /// The part of the shape hovered that the pointer rests on, and the row, looked for again, in the select tool with nothing under way.
     private func findHoveredSpot() {
         // One a view that stands over the board said (an editing view) is that view's to take back, while its shape is there.
         guard let point = lastPointer, let shape = storedHover, hoversCanvas else { return }
         guard editor.currentToolID == .select, editor.session == nil else { return }
         let world = editor.camera.toWorld(point)
         let hit = editor.selectableHit(at: world).flatMap { $0.id == shape ? $0 : nil }
-        hoverSpot(hit.flatMap { editor.spotHit(on: $0, at: world) }, part: hit.flatMap { editor.partHit(on: $0) })
+        hoverSpot(hit.flatMap { editor.spotHit(on: $0, at: world) }, part: hit.flatMap { editor.partHit(on: $0) },
+                  row: hit.flatMap { editor.rowHit(on: $0, at: world) })
     }
 
     /// The button under the pointer, looked for again: in the select tool, with nothing under way. A
@@ -258,10 +262,10 @@ final class SelectionState {
 
     /// What the pointer at a view point hovers in the select tool, as it moves there: a canvas
     /// button, else a handle of the only selected shape, else the shape there, or the one a face
-    /// there names in its place (`shapeToHover`), and the popover that part of it shows and the spot
-    /// it is, if any (`ShapePopovers`, `ShapeSpots`).
+    /// there names in its place (`shapeToHover`), and the popover that part of it shows, the spot it
+    /// is and the row it is, if any (`ShapePopovers`, `ShapeSpots`, `editor.hoveredRow`).
     func hover(atViewPoint point: CGPoint) {
-        var popover: CanvasPopover?, spot: ShapeSpot?, part: ShapeSpot?
+        var popover: CanvasPopover?, spot: ShapeSpot?, part: ShapeSpot?, row: PartAddress?
         if let hit = editor.buttonHit(atViewPoint: point) {
             hoveredButton = hit
             hoveredHandle = nil
@@ -283,9 +287,10 @@ final class SelectionState {
             if let hit, hoversCanvas {
                 spot = editor.spotHit(on: hit, at: world)
                 part = editor.partHit(on: hit)
+                row = editor.rowHit(on: hit, at: world)
             }
         }
-        hoverSpot(spot, part: part)
+        hoverSpot(spot, part: part, row: row)
         editor.hoverPopover(popover)
     }
 
@@ -564,6 +569,8 @@ final class SelectionState {
         withMutation(keyPath: \.hoveredID) {
             changingHover(of: left) { changingHover(of: kept) { storedHover = kept } }
         }
+        // A row goes with its shape's hover.
+        if hoveredRow != nil { hoveredRow = nil }
         editor.setNeedsDisplay()
     }
 
@@ -577,12 +584,15 @@ final class SelectionState {
         editor.setNeedsDisplay()
     }
 
-    /// The pointer is on this part of a shape on the board shown, or on none; and on this part of what is drawn for it, if any.
-    func hoverSpot(_ spot: ShapeSpot?, part: ShapeSpot? = nil) {
+    /// The pointer is on this part of a shape on the board shown, or on none; and on this part of what is drawn for it, and on
+    /// this row of it, if any.
+    func hoverSpot(_ spot: ShapeSpot?, part: ShapeSpot? = nil, row: PartAddress? = nil) {
         let kept = spot.flatMap { editor.document[$0.shape] == nil ? nil : $0 }
         if kept != hoveredSpot { hoveredSpot = kept }
         let keptPart = part.flatMap { editor.document[$0.shape] == nil ? nil : $0 }
         if keptPart != hoveredPart { hoveredPart = keptPart }
+        let keptRow = row.flatMap { $0.shape == storedHover ? $0 : nil }
+        if keptRow != hoveredRow { hoveredRow = keptRow }
     }
 
     /// Something is shown for this part of a shape on the board shown, or for none.
@@ -673,13 +683,18 @@ extension SelectionState: EditorService {
         pruneItems()
         hover(hoveredID)
         hoverElsewhere(hoveredElsewhereID)
-        hoverSpot(hoveredSpot, part: hoveredPart)
+        hoverSpot(hoveredSpot, part: hoveredPart, row: hoveredRow)
         holdSpot(heldSpot)
         // A shape that became read-only has no handles.
         if hoveredHandle != nil, let id = onlySelectedID, editor.isReadOnly(id) { hoveredHandle = nil }
         // Buttons go with their shapes, and parts with what is written on them: one may have come or gone under the pointer.
         lookForButtonOnceSettled()
         lookForSpotOnceSettled()
+    }
+
+    /// A row may have come or gone under the pointer with no commit: a fold opened or closed.
+    func shapesDidChangeLayout(_ ids: Set<ShapeID>, in editor: CanvasEditor) {
+        if let shape = storedHover, ids.contains(shape) { lookForSpotOnceSettled() }
     }
 
     /// Every service has the commit: a focused part it took away lets the focus go (`partFocusDidSettle`).

@@ -169,10 +169,13 @@ public final class CaretList {
     }
 
     /// Lists `rows`, the first item highlighted, or the item at `highlighting` (a row the owner says is the default: an action
-    /// nothing else listed is called so).
+    /// nothing else listed is called so). Where Return does only actions (`.actionsOnly`), one nobody said is the default is
+    /// never highlighted by itself, so Return is the text's until the person goes to it (↓, the pointer): a list of nothing
+    /// else opens with none highlighted.
     public func setRows(_ rows: [CaretListRow], highlighting: Int? = nil) {
         self.rows = rows
-        highlighted = highlighting.flatMap { rows.indices.contains($0) && rows[$0].item != nil ? $0 : nil } ?? rows.firstIndex { $0.item != nil }
+        highlighted = highlighting.flatMap { rows.indices.contains($0) && rows[$0].item != nil ? $0 : nil }
+            ?? rows.firstIndex { row in row.item.map { returnPicks == .always || !$0.isAction } ?? false }
         onChange?()
     }
 
@@ -190,13 +193,13 @@ public final class CaretList {
     }
 
     /// Moves the highlight `steps` items down (up, if negative): by one it wraps around the ends,
-    /// by more (a page) it stops at them.
+    /// by more (a page) it stops at them. With none highlighted, to the first (the last, going up).
     public func moveHighlight(by steps: Int) {
         let selectable = selectable
         guard !selectable.isEmpty else { return }
-        let current = highlighted.flatMap { selectable.firstIndex(of: $0) } ?? 0
-        let next = abs(steps) == 1 ? (current + steps + selectable.count) % selectable.count
-            : min(max(current + steps, 0), selectable.count - 1)
+        let next = highlighted.flatMap { selectable.firstIndex(of: $0) }.map { current in
+            abs(steps) == 1 ? (current + steps + selectable.count) % selectable.count : min(max(current + steps, 0), selectable.count - 1)
+        } ?? (steps < 0 ? selectable.count - 1 : 0)
         guard selectable[next] != highlighted else { return }
         highlighted = selectable[next]
         onChange?()

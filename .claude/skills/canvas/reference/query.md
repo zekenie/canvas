@@ -477,7 +477,7 @@ To pick the word, name the anchor and the shapes the question asks for, then ask
 ```
 
 - **The anchor** is a query without commas, spaces and `>` included: `:edge-to("Payments" sticky-note)`. `*` is any shape: `:edge-to(*)` has an edge to anything. For several anchors, `:is()`: `:edge-to(:is("Auth", "Checkout"))`.
-- **A row as the anchor.** A shape's row (a table's column, an API's endpoint) is named by the shape's id and the row's: `#<shape>::part(<row>)`, the row's id as the table's `columns` or the API's `endpoints` give it. Only an edge word that reads one edge's end at its anchor takes it (`:edge-to`, `:edge-from`, `:starts-at`, `:ends-at`, `:start-of`, `:end-of`), and then only the edges whose end there is that row count: `:edge-to(#<api>::part(<endpoint>), calls)` is what calls that endpoint, `:edge-from(#<table>::part(<column>), foreign-key)` the table its key goes to. Anywhere else it's refused (`unsupported`), and after anything but a shape's id alone (`bad_argument`).
+- **A row as the anchor.** A shape's row (a table's column, an API's endpoint, a class's method) is named by the shape's id and the row's: `#<shape>::part(<row>)`, the row's id as the table's `columns`, the API's `endpoints` or the class's `methods` give it. Only an edge word that reads one edge's end at its anchor takes it (`:edge-to`, `:edge-from`, `:starts-at`, `:ends-at`, `:start-of`, `:end-of`), and then only the edges whose end there is that row count: `:edge-to(#<api>::part(<endpoint>), calls)` is what calls that endpoint, `:edge-from(#<table>::part(<column>), foreign-key)` the table its key goes to. And the two that follow edges one way, which start at the row ([below](#transitive-words)): `:downstream-of(#<api>::part(<endpoint>))` is all that endpoint leads to. Anywhere else it's refused (`unsupported`), and after anything but a shape's id alone (`bad_argument`).
 - **Edge types go after a comma**, joined by `|`. A type takes in the types under it: `arrow` is every arrow, `note-link` ones too. `only` before a type is that type alone. With no type, every edge counts, mentions too. A comma after the anchor always starts the types, so `:edge-to("Auth", "Checkout")` is refused (`bad_argument`) with the `:is` form as the hint, and `:edge-to("Auth", sticky-note)` too (`unknown_edge_type`: a kind isn't an edge type).
 
 ```query
@@ -535,6 +535,8 @@ A shape that's gone has no title a query can name, so the shapes that mention it
 | `:component-of(S)` | joined to an anchor by one edge or more, either way: in its connected component |
 
 They take types as the one-step words do: `:downstream-of("API gateway", arrow)`. An anchor is part of its own answer only when a path of one edge or more leads back to it (Checkout mentions API gateway, which mentions Checkout); `:component-of` never answers a shape for being itself.
+
+Where a shape's rows stand alone (an API's endpoints, a class's methods), `:downstream-of` and `:upstream-of` go from row to row, so a path is one request's: a path that comes to an API at an endpoint goes on by that endpoint's edges and those of the API as a whole, not by what its other endpoints do. From a shape as a whole (`:downstream-of("orders API")`) every endpoint's are followed. A row that is read with its shape (a table's column) is the shape, and the edges at one, a key, are followed from the table asked about, table to table, but not from a table a path came to some other way: what an endpoint leads to ends at the tables it reads and writes.
 
 ```query
 /* matches: "Checkout", "API gateway", "Auth" */
@@ -751,9 +753,9 @@ The edge types this app has. A type takes in those under it.
 | `subboard-link` | `arrow` | an arrow drawn on the subboard-link channel |
 | `frame-link` | `arrow` | an arrow drawn on the frame-link channel |
 | `foreign-key` | `arrow` | a key: an arrow from a column to the column it references, bound to both rows |
-| `calls` | `arrow` | something calls an endpoint: an arrow to the endpoint's row |
-| `writes` | `arrow` | an endpoint writes a table: an arrow from the endpoint's row to the table |
-| `reads` | `arrow` | an endpoint reads a table: an arrow from the endpoint's row to the table |
+| `calls` | `arrow` | something calls an endpoint, a class's method or a class: an arrow to its row, or to the class |
+| `writes` | `arrow` | an endpoint or a class's method writes a table: an arrow from its row, or from the class, to the table |
+| `reads` | `arrow` | an endpoint or a class's method reads a table: an arrow from its row, or from the class, to the table |
 
 `stands-for` is the app's own, from a shape that stands for others to each of them. A `reference` that names a shape stands for it while it's public, so an arrow into the reference is an arrow into that shape ([references.md](references.md) runs on a file that has one).
 

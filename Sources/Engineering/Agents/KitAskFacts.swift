@@ -6,18 +6,19 @@ import Topology
 
 // What `--ask` is told of the kit's shapes, beside the titles: `<tables>`, each table a line, its columns in their grammar with
 // their keys (`customer_id uuid → customers.id`), its rules and the database it's in, and each enum its values; `<apis>`, each API a
-// line (its server) and its routes a line each, whole paths, with what each writes, reads and calls and what calls it. So a question
-// about a column or an endpoint finds the table or the API that holds it. Names, types and paths only, as a table's or an API's
-// lines show them, a column's default only as the word, a rule only its kind and the columns it names (`check (status)`): never a
-// note's text or a value, nor a word a row kept unread. An
-// endpoint taken out of an API is in `<apis>` as an API of one route. Each block at most `blockLimit` characters, the shapes
-// whose words the question names first, then in file order; past the limit, the rest named on a last line, as many as fit.
+// line (its server) and its routes a line each, whole paths, with what each writes, reads and calls and what calls it (an endpoint
+// taken out of an API is an API of one route); `<classes>`, each class a line and its methods a line each, the same. So a question
+// about a column, an endpoint or a method finds the shape that holds it. Names, types and paths only, as the shapes' own lines show
+// them, a column's default only as the word, a rule only its kind and the columns it names (`check (status)`): never a note's text or
+// a value, nor a word a row kept unread. Each block at most `blockLimit` characters, the shapes whose words the question names first,
+// then in file order; past the limit, the rest named on a last line, as many as fit.
 
 @MainActor
 enum KitAskFacts {
     /// The blocks' tags.
     nonisolated static let tablesTag = "tables"
     nonisolated static let apisTag = "apis"
+    nonisolated static let classesTag = "classes"
     /// The most characters a block holds, as `<fields>`'s.
     static let blockLimit = 8_000
 
@@ -106,19 +107,47 @@ enum KitAskFacts {
     private static func line(of endpoint: Endpoint, in record: AnyShapeRecord, _ snapshot: TopologySnapshot, _ editor: CanvasEditor) -> String? {
         var endpoint = endpoint
         guard !endpoint.path.isEmpty else { return nil }
-        if let body = endpoint.body { endpoint.body?.words = APITypes.printed(body, editor) }
+        if let body = endpoint.body { endpoint.body?.words = RowTypes.printed(body, editor) }
         for place in endpoint.responses.indices {
-            if let type = endpoint.responses[place].type { endpoint.responses[place].type?.words = APITypes.printed(type, editor) }
+            if let type = endpoint.responses[place].type { endpoint.responses[place].type?.words = RowTypes.printed(type, editor) }
         }
         endpoint.unread = ""
-        var line = "- " + EndpointGrammar.print(endpoint)
+        return "- " + EndpointGrammar.print(endpoint) + relations(of: record.id, part: endpoint.id, snapshot, editor.registry)
+    }
+
+    /// `<classes>`: a class a line, with what it does as a whole where its arrows say no method, then its methods a line each, `-
+    /// create(order, amount: Int) → Refund; writes "refunds"; calls "PaymentsGateway" refund; called by "orders API" POST
+    /// /orders/{id}/refunds`. Empty for a file with none.
+    static func classes(in editor: CanvasEditor, question: String) -> String {
+        guard let snapshot = editor.topology?.snapshot() else { return "" }
+        let registry = editor.registry
+        var entries: [Entry] = []
+        snapshot.forEachShape(inFileOrder: { record, _ in
+            guard let code = record.typed(as: CodeClass.self) else { return }
+            let name = self.name(of: record, registry)
+            let methods = code.props.methods.filter { !$0.name.isEmpty }.map { method in
+                var method = method
+                method.arguments = method.arguments?.map { MethodArgument($0.name, type: $0.type.map { TypeRef(RowTypes.printed($0, editor), shape: $0.shape) }) }
+                if let given = method.returns { method.returns?.words = RowTypes.printed(given, editor) }
+                method.unread = ""
+                return "- " + MethodGrammar.print(method) + relations(of: record.id, part: method.id, snapshot, registry)
+            }
+            let lines = [name + relations(of: record.id, part: nil, snapshot, registry)] + methods
+            entries.append(Entry(name: name, lines: lines, words: words(in: lines.joined(separator: " "))))
+        })
+        return block(entries, question: question, noun: ("class", "classes"))
+    }
+
+    /// What a row of a shape, or the shape as a whole (`part` nil), does and what calls it, as its line says them: `; writes "refunds";
+    /// calls "Stripe API" POST /v1/refunds; called by …`, each once; nothing for one no arrow is at.
+    private static func relations(of shape: ShapeID, part: PartID?, _ snapshot: TopologySnapshot, _ registry: Registry) -> String {
         // In that order whatever order the index holds them in (a row taken out and put back reorders it), so the line reads the same.
-        var seen: Set<String> = []
+        var line = "", seen: Set<String> = []
         let asked = relations.map { ([$0], EdgeDirection.outgoing) } + [(relations, EdgeDirection.incoming)]
         for (types, direction) in asked {
-            for edge in snapshot.edges(of: record.id, part: endpoint.id, direction, types: .only(types)) where edge.isConnection {
+            for edge in snapshot.edges(of: shape, part: part, direction, types: .only(types)) where edge.isConnection {
                 let far = direction == .outgoing ? PartAddress(edge.target, part: edge.targetPart) : PartAddress(edge.source, part: edge.sourcePart)
-                guard let written = self.written(far, snapshot, editor.registry) else { continue }
+                guard let written = self.written(far, snapshot, registry) else { continue }
                 let said = "\(direction == .outgoing ? edge.type.rawValue : "called by") \(written)"
                 if seen.insert(said).inserted { line += "; " + said }
             }
@@ -126,7 +155,7 @@ enum KitAskFacts {
         return line
     }
 
-    /// The edges an endpoint's line says, in the order it says what it does.
+    /// The edges a line says, in the order it says what it does.
     private static let relations = [Writes.id, Reads.id, Calls.id].map { EdgeTypeID(rawValue: $0.rawValue) }
 
     /// A column as the block says it: its name, type, null, unique, `default` (the word, never its value) and pk; no word it kept

@@ -1,3 +1,3 @@
 import TestKit
 
-runTests([surroundingsTests, betweenTests, insertingTests, pillLandingTests, pillColumnTests])
+runTests([surroundingsTests, betweenTests, insertingTests, pillLandingTests, pillColumnTests, nextAlongTests])

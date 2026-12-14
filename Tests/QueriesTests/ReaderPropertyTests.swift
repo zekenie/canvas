@@ -773,17 +773,18 @@ private let namedQueries = [
             let answers = try batched(requests, on: world.h)
             let reader = try takeUp(world.h, edges: view)
             for (request, answer) in zip(requests, answers) {
-                let context = "seed \(seed): \(request.text) of \(request.scope.map { String(short($0)) } ?? "nothing")"
-                switch (answer, reader.plan(request.text, binding: request.scope == nil ? nil : .scope)) {
+                let scope = request.scope?.shape
+                let context = "seed \(seed): \(request.text) of \(scope.map { String(short($0)) } ?? "nothing")"
+                switch (answer, reader.plan(request.text, binding: scope == nil ? nil : .scope)) {
                 case (.success(let matches), .success(let plan)):
-                    guard case .found(let terms) = askedOf(plan, request.scope, of: reader) else {
+                    guard case .found(let terms) = askedOf(plan, scope, of: reader) else {
                         expect(false, "\(context) is refused by the reader")
                         continue
                     }
                     expectEqual(terms.ids, matches.ids, context)
                     same += 1
                 case (.failure(let batchRefusal), .success(let plan)):
-                    guard case .refused = askedOf(plan, request.scope, of: reader) else {
+                    guard case .refused = askedOf(plan, scope, of: reader) else {
                         expect(false, "\(context) is refused by the batch (\(batchRefusal.reason)), not by the reader")
                         continue
                     }

@@ -100,8 +100,10 @@ public struct QueryVocabulary: Sendable {
 
     /// The names point's contribution, if one.
     let naming: QueryNaming?
-    /// What each kind's parts are called (the part names point's), by kind: what a connection's end bound to a row says.
-    let partNames: [ShapeKind: @Sendable (AnyShapeRecord, PartID) -> String?]
+    /// What each kind's parts are called and which stand alone (the part names point's), by kind: what a connection's end bound
+    /// to a row says, and what a walk goes from row to row by.
+    let parts: [ShapeKind: QueryPartNaming]
+
     /// Text formats, by media type.
     let textFormats: [String: QueryTextFormatting]
     /// Plugins' words, by word.
@@ -177,8 +179,8 @@ public struct QueryVocabulary: Sendable {
         self.edgeTypes = edgeTypes
         self.words = words
         self.naming = naming
-        partNames = registry.contributions(to: QueryPartNames.self).reduce(into: [:]) { byKind, naming in
-            if case .kind(let kind) = naming.target { byKind[kind] = naming.value.name }
+        parts = registry.contributions(to: QueryPartNames.self).reduce(into: [:]) { byKind, naming in
+            if case .kind(let kind) = naming.target { byKind[kind] = naming.value }
         }
         textFormats = formats
         shown = registry.contributions(to: QueryShown.self).first?.value
@@ -198,6 +200,10 @@ public struct QueryVocabulary: Sendable {
 
     /// The word the names point tests names with (`title`); nil when nothing names shapes.
     public var nameAttribute: String? { naming?.attribute }
+
+    /// Whether a part of a shape stands alone, as its kind says it for queries (`registrar.queryPartNames`' `standAlone`), read
+    /// anywhere: what `registry.standsAlone(part:of:)` says on the main actor. Nil for a kind that says nothing of its parts here.
+    public func standsAlone(part: PartID, of shape: AnyShapeRecord) -> Bool? { parts[shape.kind]?.standsAlone(shape, part) }
 
     // MARK: The text
 
@@ -312,8 +318,8 @@ extension Word {
         case .edgeTo: "has an edge to a shape S matches"
         case .edgeFrom: "has an edge from a shape S matches"
         case .connectedTo: "has an edge to or from a shape S matches"
-        case .downstreamOf: "reached from a shape S matches by edges followed forward"
-        case .upstreamOf: "reaches a shape S matches by edges followed forward"
+        case .downstreamOf: "reached from a shape S matches by edges followed forward, row to row where a row stands alone"
+        case .upstreamOf: "reaches a shape S matches by edges followed forward, row to row where a row stands alone"
         case .componentOf: "joined to a shape S matches by edges either way, however many"
         case .startsAt: "a connection that starts at a shape S matches"
         case .endsAt: "a connection that ends at a shape S matches"

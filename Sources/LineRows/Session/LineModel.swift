@@ -120,6 +120,12 @@ public protocol LineModel {
     /// The line every shape of the kind has above its rows, never a row (an API's server, `LineFixedLine`): a stop after the
     /// title, typed as a row's line is in a grammar of its own and written as its stop is left. Nil, by default, for none.
     var fixedLine: LineFixedLine<Props>? { get }
+    /// Whether a connection to the shape as a whole comes in at a line it has of its own (`ShapeGeometry.line`), never at a row: by
+    /// default where it has a fixed line. A class's is the strip above its methods.
+    var hasOwnLine: Bool { get }
+    /// What the waiting line says, faint and slanted, while it's empty in a shape with no rows yet: what goes there ("method"). Nil, by
+    /// default, for a kind that starts with a row, or says enough without it.
+    var firstRowPlaceholder: String? { get }
     /// How far in from the line's text inset the text of the row at `index` of `rows` starts (a header's members are
     /// indented under it); `isNew` for a new line put in at `index` (the waiting line). 0 by default.
     func indent(at index: Int, of rows: [Row], isNew: Bool) -> CGFloat
@@ -147,9 +153,13 @@ public protocol LineModel {
     /// method chip): a press there drags the row at once, selected or not, and a click selects it as a click on the shape
     /// would. Nil, by default, for none.
     func lead(of row: Row, at index: Int, among rows: [Row], line: CGRect, in context: LineContext) -> CGRect?
+    /// What else of the file the name of a shape that had none says, as it's typed, a letter at a time (`now`, after `was`), in the write
+    /// that says it: a table's, in the columns made to key to it before it was called anything. Nothing, by default.
+    func firstNamed(_ id: ShapeID, _ now: String?, after was: String?, in transaction: inout Transaction, _ editor: CanvasEditor)
 }
 
 extension LineModel {
+    public func firstNamed(_ id: ShapeID, _ now: String?, after was: String?, in transaction: inout Transaction, _ editor: CanvasEditor) {}
     public func merged(_ read: Row, onto held: Row) -> Row { read }
     public func marked(_ shape: ShapeRecord<Props>, in reading: LayoutReading) -> Set<PartID> { [] }
     public func isHeader(_ row: Row) -> Bool { false }
@@ -190,6 +200,8 @@ extension LineModel {
     public var headerNoun: LineNoun? { nil }
     public var showsCardChevron: Bool { false }
     public var fixedLine: LineFixedLine<Props>? { nil }
+    public var hasOwnLine: Bool { fixedLine != nil }
+    public var firstRowPlaceholder: String? { nil }
     public func indent(at index: Int, of rows: [Row], isNew: Bool) -> CGFloat { 0 }
     public func placing(pasted made: [Row], at index: Int, among rows: [Row]) -> [LineChange<Row>] { [.add(made, at: index)] }
     public func accessibleLabel(of row: Row, at index: Int, among rows: [Row]) -> String {

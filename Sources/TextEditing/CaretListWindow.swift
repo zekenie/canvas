@@ -218,10 +218,11 @@ public final class CaretListWindow: NSPanel {
         if let index = list.highlighted { rowsView.scrollToVisible(rowsView.rect(ofRow: index)) }
     }
 
-    /// Says the highlighted row, or the first (an empty state), to VoiceOver.
+    /// Says the highlighted row to VoiceOver, or an empty state's words; nothing where a list of actions has none highlighted, since no
+    /// key does one until it is.
     private func announce() {
         post(rowsView, .selectedChildrenChanged, nil)
-        guard let textView, let index = list.highlighted ?? list.rows.indices.first else { return }
+        guard let textView, let index = list.highlighted ?? list.rows.indices.first(where: { list.rows[$0].item == nil }) else { return }
         post(textView, .announcementRequested, [
             .announcement: CaretListRowsView.spoken(list, row: index),
             .priority: NSAccessibilityPriorityLevel.high.rawValue,

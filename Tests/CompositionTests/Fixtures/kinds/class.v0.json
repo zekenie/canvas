@@ -1,0 +1,51 @@
+{
+  "frame" : [
+    [
+      0,
+      0
+    ],
+    [
+      420,
+      102
+    ]
+  ],
+  "methods" : [
+    {
+      "arguments" : [
+        {
+          "name" : "order"
+        },
+        {
+          "name" : "dto",
+          "type" : {
+            "shape" : "0A91A0E0-0000-4000-8000-0000000000C1",
+            "words" : "NewRefund"
+          }
+        }
+      ],
+      "id" : "0A91A0E0-0000-4000-8000-000000000011",
+      "name" : "create",
+      "returns" : {
+        "shape" : "0A91A0E0-0000-4000-8000-0000000000C2",
+        "words" : "Promise<Refund>"
+      },
+      "summary" : "Refund part or all of a paid order.",
+      "unread" : "throws PaymentError"
+    },
+    {
+      "id" : "0A91A0E0-0000-4000-8000-000000000012",
+      "name" : "valid?",
+      "summary" : "",
+      "unread" : ""
+    },
+    {
+      "arguments" : [
+
+      ],
+      "id" : "0A91A0E0-0000-4000-8000-000000000013",
+      "name" : "perform",
+      "summary" : "",
+      "unread" : ""
+    }
+  ]
+}

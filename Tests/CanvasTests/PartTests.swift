@@ -54,6 +54,8 @@ private func uuid(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-
         expectEqual(parts.frame(PartID(uuid(99))), nil, "a part the geometry doesn't list is gone")
         expectEqual(parts.frame(nearestY: 33)?.id, rows[1].id)
         expectEqual(parts.frame(nearestY: -40)?.id, rows[0].id, "above the shape: the first")
+        expectEqual([9, 10, 29, 30, 69, 70].map { parts.shownFrame(atY: $0)?.id }, [nil, rows[0].id, rows[0].id, rows[1].id, rows[2].id, nil],
+                    "the row a height is in, from its top to the next one's; none above the first or under the last")
         h.editor.transact("Move") { $0.update(roster, as: Roster.self) { $0.props.frame.origin = CGPoint(x: 50, y: 100) } }
         expectEqual(h.editor.shapeContext.geometry(of: roster)?.parts.frame(rows[0].id)?.rect, CGRect(x: 50, y: 110, width: 100, height: 20))
         h.editor.transact("Fold") { $0.update(roster, as: Roster.self) { $0.props.folded = 2 } }
@@ -61,6 +63,7 @@ private func uuid(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-
         expectEqual(folded.map(\.isShown), [true, false, false])
         expectEqual(folded.frame(rows[2].id)?.rect, folded.frame(rows[0].id)?.rect, "folded away: shown where the last row shown is")
         expectEqual(folded.frame(nearestY: 170)?.id, rows[0].id, "a part folded away is never the nearest")
+        expectEqual([115, 135].map { folded.shownFrame(atY: $0)?.id }, [rows[0].id, nil], "nor on any line")
     },
     test("a part of the hinted shape is lit, drawn where its row is and nowhere else, and goes when the hint does") {
         let h = try EditorHarness(plugins: [FixturesPlugin(), RostersPlugin()])
@@ -92,6 +95,14 @@ private func uuid(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-
         expectEqual(h.editor.accessibleName(of: PartAddress(ShapeID())), nil)
         expectEqual(h.editor.registry.removing([row.id], from: try require(h.editor.document[roster])), nil,
                     "a kind that doesn't take its parts out by id: nothing")
+    },
+    test("a part that stands alone is named alone away from its shape, but one read with it, as one that doesn't stand alone is, after the shape's name") {
+        let id = PartID(uuid(6))
+        let endpoint = PartName(id: id, name: "POST /orders", kindWord: "Endpoint", standsAlone: true)
+        let method = PartName(id: id, name: "create", kindWord: "Method", standsAlone: true, isReadWithShape: true)
+        let column = PartName(id: id, name: "id", kindWord: "Column")
+        expectEqual([endpoint, method, column].map(\.isNamedAlone), [true, false, false])
+        expectEqual([endpoint, method, column].map { $0.name(in: "orders") }, ["POST /orders", "orders.create", "orders.id"])
     },
     test("a shape's parts' ids are in its props as coded, which is what a copy is made of (the copy itself, with the clipboard, is CompositionTests' engineering suite)") {
         let row = RosterRow(id: PartID(uuid(5)), name: "only")

@@ -1,8 +1,8 @@
 <!-- ids: 7C1E2A04-4B9E-4E0C-9D8C-5B0E7F3A2C11 -->
 <!-- setup: take-out-endpoint -->
-# Tables, enums, databases and APIs
+# Tables, enums, databases, APIs and classes
 
-The engineering kit draws a database's tables and a REST API the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`), with its rules under them (`unique (room, number)`); an **enum** is a card of values, a line each; a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server if it has one. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
+The engineering kit draws a database's tables, a REST API and the code between them the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`), with its rules under them (`unique (room, number)`); an **enum** is a card of values, a line each; a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server if it has one; a **class** is a card of methods, a line each (`create(order, amount) → Refund`), for whatever code stands between an API and a table: a controller, a service, a model, a job, a module. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
 
 ## A table and its columns
 
@@ -25,9 +25,9 @@ JSON items name a column's members (`name`, `type`, `nullable`, `unique`, `defau
 table "orders" columns: [{"name": "currency", "type": "char(3)", "nullable": true}]
 ```
 
-The table is as wide as its lines read whole (an enum as its values do), at most 560, unless the statement gives a width (`size: 320x`), and as tall as its rows; a height in `size:` is its rows' anyway.
+The table is as wide as its lines read whole (an enum as its values do, a class as its methods do), at most 560, unless the statement gives a width (`size: 320x`), and as tall as its rows; a height in `size:` is its rows' anyway.
 
-A table, enum or API that gains rows makes room below it: in the same step, what's under it in its database (or on the board) that its new bottom comes within the room a row and the title pill of what's below need (a few dozen world units, enough at 50% zoom and up) moves down as far as it grew, keeping its gap, and further where that gap was less than that room, and pushes what's under that; a shape the same script places against it (`below "orders" (gap: 20)`) is placed from its grown bottom and keeps the gap the script gave; a database the push takes past its bottom grows. The report lists what moved, `"moved": [{"kind", "title", "id", "at", "down"}]`, only when something did. A locked shape stops it, and nothing moves up when rows go: lay out what it can't by hand. A document applied with `canvas apply` makes no room: its plan places every shape.
+A table, enum, API or class that gains rows makes room below it: in the same step, what's under it in its database (or on the board) that its new bottom comes within the room a row and the title pill of what's below need (a few dozen world units, enough at 50% zoom and up) moves down as far as it grew, keeping its gap, and further where that gap was less than that room, and pushes what's under that; a shape the same script places against it (`below "orders" (gap: 20)`) is placed from its grown bottom and keeps the gap the script gave; a database the push takes past its bottom grows. The report lists what moved, `"moved": [{"kind", "title", "id", "at", "down"}]`, only when something did. A locked shape stops it, and nothing moves up when rows go: lay out what it can't by hand. A document applied with `canvas apply` makes no room: its plan places every shape.
 
 ## Keys
 
@@ -153,18 +153,47 @@ A body is a type (a note with a `schema:`) by its title, or the fields themselve
 api "orders API" endpoints: [{"header": "/customers"}, {"method": "GET", "path": "/customers/{id}/orders", "name": "listCustomerOrders", "id": "E1C4A7B2-3D5F-4A8E-9B6C-0F2D4E6A8C1B", "responses": [{"status": "200", "type": "Refund"}]}]
 ```
 
-## What an API does
+## A class
 
-An endpoint **writes** or **reads** a table, and **calls** another endpoint: each is an arrow from the endpoint's row, on its channel (`writes`, `reads`, `calls`), drawn with the channel's word in a pill on its line (writes pink, reads green, calls blue). Name the endpoint as a row, its whole name after the API's title and a dot; a table as itself, since writes and reads go to it as a whole; another endpoint as a row too. Write `channel:`: an endpoint to a table with none written is `writes`.
+`methods:` takes the methods as lines, one a line: `name[(argument[: Type], …)] [→ Type]`, whatever the language calls them (`create`, `Refunds::Create.call`, `cancel!`, `async run(id: string): Promise<Job>`, a gRPC `rpc Create(NewRefund) returns (Refund)`). A class says what it is by its name: one kind of card draws a Rails model, a NestJS provider, a Go package or a Kafka consumer, and no mark says which. It holds no fields: its data is a table's or a type's.
 
 ```draw
-table "refunds" right of "orders API" (gap: wide) columns: "id uuid pk\namount_cents int"
+class "RefundsService" right of "orders API" (gap: 320) methods: "create(order, amount: Int) → Refund\nfind(id) → Refund"
+class "PaymentsGateway" right of "RefundsService" (gap: 320) methods: "refund(charge, cents)"
+```
+
+A statement joins its methods onto the class's by name, so it names only what it changes, the methods it leaves out stay, and run again it changes nothing; a line says all that a method takes and gives back, so one written again without them loses them. A type that is a type note's title is drawn as its pill, an argument's or what a method gives back, inside another too (`Promise<Refund>`); any other is words. JSON items take the one thing a line can't say, what a method does:
+
+```draw
+class "RefundsService" methods: [{"name": "create", "summary": "Gives money back, once for each key"}]
+```
+
+`delete "RefundsService".find` takes a method out, and the arrows at it.
+
+## What an API does, and a class
+
+
+An endpoint or a method **writes** or **reads** a table, and **calls** another endpoint or method: each is an arrow from its row, on its channel (`writes`, `reads`, `calls`). Writes and reads are drawn with their word in a pill on the line (pink, green); a call is the arrow alone, since that is what an arrow from code to code means. Name the endpoint as a row, its whole name after the API's title and a dot, and a method the same way; a table as itself, since writes and reads go to it as a whole; what's called as a row too. Write `channel:` to a table: an endpoint or a method to a table with none written is `writes`; to an endpoint, a method or a class it's `calls` with nothing written.
+
+```draw
+table "refunds" below "PaymentsGateway" (gap: wide) columns: "id uuid pk\namount_cents int"
 edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: writes
 edge "orders API"."GET /orders/{id}" -> "refunds" channel: reads
 edge "orders API"."GET /customers/{id}/orders" -> "orders" channel: reads
-api "Stripe API" below "orders API" (gap: wide) endpoints: "POST /v1/refunds"
+api "Stripe API" right of "PaymentsGateway" (gap: 320) endpoints: "POST /v1/refunds"
 edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds" channel: calls
 ```
+
+A class may be at either end of a call as a whole, where which method isn't known or doesn't matter (an app's entry point, an SDK, a consumer of an event): it's drawn to its name, above its methods. So a request is drawn from the API down to what it touches, each call from the method that makes it, and a hover on the endpoint, or a query, follows that request alone:
+
+```draw
+edge "orders API"."POST /orders/{id}/refunds" -> "RefundsService".create
+edge "RefundsService".create -> "PaymentsGateway".refund
+edge "RefundsService".create -> "refunds" channel: writes
+edge "PaymentsGateway".refund -> "Stripe API"."POST /v1/refunds"
+```
+
+Put what calls left of what it calls, a column for each step of the way, the tables last; a class lands its methods' arrows best with a wide gap (`(gap: 320)`) beside what calls it. What has no row to start from, a schedule or a queue, is a note or a class of its own. What happens later or somewhere else (a job queued, an event taken) is a call as any other: say so in the arrow's `text:`.
 
 What comes first goes on the arrows too. An arrow's `text:` is drawn after its channel's word, so number the arrows of one story, and say there what waits for what, in a few words each:
 
@@ -173,13 +202,13 @@ edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds"
 edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: writes text: "2 kept"
 ```
 
-Only endpoints start writes and reads, and only tables take them (an enum, a database, a note or a subboard takes none); anything with arrows of its own (a note, a frame, a subboard) may call an endpoint, and an endpoint calls one, of its own API too; a call ends at an endpoint's row, never at a subboard, note or frame as a whole. Write each the way it goes, from the endpoint: an edge from a table to an endpoint is refused (`no_channel`), and the hint says how to write it. A path prefix's header is no endpoint, takes none of them, and an edge naming one is refused (`cannot_connect`). An endpoint on another board is reached through a reference for that endpoint itself, beside the API, as a key's table is: drawn on its own, below the API or level with the row, where its line crosses nothing. Drawn again, the same rows on the same channel are `unchanged`; the same rows on another channel are another arrow:
+Only endpoints, methods and classes start writes and reads, and only tables take them (an enum, a database, a note or a subboard takes none); anything with arrows of its own (a note, a frame, a subboard) may call an endpoint, a method or a class, and an endpoint or a method calls one, of its own shape too; a call ends at an endpoint's row, a method's or a class, never at a subboard, note or frame as a whole. Write each the way it goes, from what does it: an edge from a table to an endpoint is refused (`no_channel`), and the hint says how to write it. A path prefix's header is no endpoint, takes none of them, and an edge naming one is refused (`cannot_connect`). An endpoint or a method on another board is reached through a reference for that row itself, beside the API or the class, as a key's table is: drawn on its own, below the API or level with the row, where its line crosses nothing. Drawn again, the same rows on the same channel are `unchanged`; the same rows on another channel are another arrow:
 
 ```draw
 edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: reads
 ```
 
-Any other two shapes, one of them of this page, are joined by a plain arrow, with no `channel:` to write: an API as a whole (which meets it at its server's line, where a row's arrow is at the endpoint), a table, an enum or a database, to or from a note, a subboard, a frame or each other. Use it for what has no word of its own, and say what it is in the arrow's `text:`:
+Any other two shapes, one of them of this page, are joined by a plain arrow, with no `channel:` to write: an API as a whole (which meets it at its server's line, where a row's arrow is at the endpoint), a class to a note or an enum, a table, an enum or a database, to or from a note, a subboard, a frame or each other. Use it for what has no word of its own, and say what it is in the arrow's `text:`:
 
 ```draw
 edge "Stripe API" -> "refunds" text: "its webhooks settle them"
@@ -271,15 +300,20 @@ table:edge-from("orders API", writes)
 ```
 
 ```query
-/* count: 1 */
+/* count: 4 */
 arrow[channel=calls]
 ```
 
-Which API writes refunds is `api:edge-to("refunds", writes)`. Which endpoint is a question about the arrows: an arrow's own row in an answer names the row at each end, `"from": {"id": …, "title": "orders API", "row": "POST /orders/{id}/refunds"}`, as a key's names the column (`"row": "customer_id"`), so the arrows into a table say the endpoints that write it:
+Which API writes refunds is `api:edge-to("refunds", writes)`. Which endpoint is a question about the arrows: an arrow's own row in an answer names the row at each end, `"from": {"id": …, "title": "orders API", "row": "POST /orders/{id}/refunds"}`, as a key's names the column (`"row": "customer_id"`), so the arrows into a table say the endpoints and methods that write it:
 
 ```query
-/* matches: (arrow) */
+/* matches: (arrow), (arrow) */
 arrow[channel=writes]:ends-at("refunds")
+```
+
+```query
+/* matches: "orders API", "RefundsService" */
+:edge-to("refunds", writes)
 ```
 
 ```query
@@ -294,7 +328,19 @@ A question about one row, rather than its shape, names the row as an edge word's
 table:edge-from(#7C1E2A04-4B9E-4E0C-9D8C-5B0E7F3A2C11::part(E1C4A7B2-3D5F-4A8E-9B6C-0F2D4E6A8C1B), reads)
 ```
 
-Only an edge word takes a row (`:edge-to`, `:edge-from`, `:starts-at`, `:ends-at`, `:start-of`, `:end-of`); anywhere else it's refused:
+`:downstream-of` and `:upstream-of` start at a row too, and follow one request from row to row: what the endpoint's arrows lead to, and on from the endpoint or the method each comes in at, not everything its API does, and no further than a table (its keys are followed only from a table you ask about). All that listCustomerOrders leads to, of all that the orders API does:
+
+```query
+/* matches: "orders" */
+:downstream-of(#7C1E2A04-4B9E-4E0C-9D8C-5B0E7F3A2C11::part(E1C4A7B2-3D5F-4A8E-9B6C-0F2D4E6A8C1B), reads|writes|calls)
+```
+
+```query
+/* matches: "orders", "RefundsService", "PaymentsGateway", "refunds", "Stripe API" */
+:downstream-of("orders API", reads|writes|calls)
+```
+
+Only an edge word takes a row (`:edge-to`, `:edge-from`, `:starts-at`, `:ends-at`, `:start-of`, `:end-of`, `:downstream-of`, `:upstream-of`); anywhere else it's refused:
 
 ```query-error
 /* reason: unsupported */
@@ -347,6 +393,18 @@ table[rules^="unique"]
 ```query
 /* matches: "order_status" */
 enum-type[values="paid"]
+```
+
+A class's methods are its `methods`, a list the same way, each read as its name, what it gives back as its words:
+
+```query
+/* matches: "RefundsService" */
+class[methods.name="create"]
+```
+
+```query
+/* matches: "RefundsService" */
+class[methods.returns="Refund"]
 ```
 
 ```draw-error

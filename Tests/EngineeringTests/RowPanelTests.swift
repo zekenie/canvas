@@ -16,15 +16,15 @@ import Titles
 // edge type ids. What a selected row's Connections tab lists, through the app, is CompositionTests' (`rowPanelShippedTests`).
 
 @MainActor let rowPanelTests = Suite("A row's panel in the kit", [
-    test("the kit's lights serve rows alone: Calls It, Writes and Reads for an endpoint, Keys To and Keyed By for a column") {
+    test("the kit's lights serve rows alone: Calls It, Calls, Writes and Reads for an endpoint or a method, Keys To and Keyed By for a column") {
         let registry = try Registry(plugins: kitPlugins() + [NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), EngineeringLightsPlugin()])
         let lights = registry.neighborLights
-        expectEqual(lights.map(\.title), ["Calls It", "Writes", "Reads", "Keys To", "Keyed By"])
+        expectEqual(lights.map(\.title), ["Calls It", "Calls", "Writes", "Reads", "Keys To", "Keyed By"])
         expect(lights.allSatisfy { $0.serves == .rows }, "a row's alone: hovering asks none of them")
         let row = "#S::part(R)"
-        expectEqual(lights.map { $0.query(row) }, [":edge-to(#S::part(R), calls)", ":edge-from(#S::part(R), writes)", ":edge-from(#S::part(R), reads)",
+        expectEqual(lights.map { $0.query(row) }, [":edge-to(#S::part(R), calls)", ":edge-from(#S::part(R), calls)", ":edge-from(#S::part(R), writes)", ":edge-from(#S::part(R), reads)",
                                                   ":edge-from(#S::part(R), foreign-key)", ":edge-to(#S::part(R), foreign-key)"])
-        expectEqual(lights.map(\.color), [NSColor(KitStyle.callsTint), NSColor(KitStyle.writesTint), NSColor(KitStyle.readsTint),
+        expectEqual(lights.map(\.color), [NSColor(KitStyle.callsTint), NSColor(KitStyle.callsTint), NSColor(KitStyle.writesTint), NSColor(KitStyle.readsTint),
                                           NSColor(KitStyle.linkBlue), NSColor(KitStyle.linkBlue)])
         expectThrows(RegistryError.ownerNotInstalled(point: "NeighborLights", owner: .neighbors, contributor: .engineeringLights)) {
             _ = try Registry(plugins: kitPlugins() + [EngineeringLightsPlugin()])

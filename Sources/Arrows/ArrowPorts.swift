@@ -21,8 +21,10 @@ extension ArrowEdge: EdgeType {
 /// Arrows are what ports draw: a drag from a port draws an arrow, its end binding (by tldraw's
 /// rules, as a re-aimed end does) only to shapes that take one of the port's channels, and an arrow
 /// so drawn keeps its channel (`ChannelProperty`); onto a shape that stands for others (a reference),
-/// only if what it stands for takes one (`PortState.ports(of:)`). Released on nothing, nothing is drawn; released on the
-/// shape it starts from, it is a loop on the side of the dot it was pulled from (`ArrowConnections.loop`). An arrow
+/// only if what it stands for takes one (`PortState.ports(of:)`). Released on nothing, nothing is
+/// drawn, and where something could be made for what it starts from, ⌘L's list opens there
+/// (`editor.connectionLetGo`, Connections'); released on the shape it starts from, it is a loop on
+/// the side of the dot it was pulled from (`ArrowConnections.loop`). An arrow
 /// with a channel, re-aimed or moved, binds only to shapes that take its channel, at that end; one
 /// without (`canvas draw`'s `channel: none`, a board's from before ports), or with a channel no
 /// installed plugin declares, binds wherever an arrow can. Without a drag (`registry.connection`),
@@ -73,16 +75,21 @@ public struct ArrowPortsPlugin: ListedPlugin {
                               finished: { arrow in
                                   editor.connectionMade(arrow)
                                   editor.connectionReleased(arrow)
-                              })
+                              },
+                              // Let go on nothing: ⌘L's list opens there, for a shape something could be made from.
+                              letGo: { drawn, point in editor.connectionLetGo(connection, drawn: drawn, at: point) })
         }
         // An end binds a row where the arrow's channel is on the rows of the shape it's at, in that end's role (a key's ends,
-        // column to column); one on a channel the shape takes whole binds the shape, and a plain arrow the row under it only where
-        // the rows stand alone (an API's endpoints), as a port's drag does.
+        // column to column); one on a channel the shape takes whole binds the shape, one it takes both ways (a call to a class)
+        // whichever is under it, and a plain arrow the row under it only where the rows stand alone (an API's endpoints), as a
+        // port's drag does. One on a channel whose other end is a row of the same shape is at a row: a row calls no class it's in.
         registrar.arrowPartRule { query in
             guard let channel = query.arrow[ChannelProperty.self], query.registry.declares(channel) else {
                 return query.shapes.plainEndIsAtPart(of: query.shape, at: query.point)
             }
-            return query.registry.takesOnParts(query.shape.kind, channel, as: query.end == .start ? .source : .target)
+            let role: PortRole = query.end == .start ? .source : .target, other = query.arrow.typed(as: Arrow.self)?.props[query.end.opposite].binding
+            if other?.shapeID == query.shape.id, other?.part != nil, query.registry.takesOnParts(query.shape.kind, channel, as: role) { return true }
+            return query.shapes.channelEndIsAtPart(of: query.shape, on: channel, as: role, at: query.point)
         }
         registrar.arrowBindingRule { query in
             // Never a container and what it holds, either way round, whatever the arrow's channel: Connections' rule.
@@ -112,7 +119,9 @@ enum ArrowConnections {
     /// shape in `shapes`, or a rule (`ArrowBindingRules`) won't let an end bind to its shape.
     static func arrow(for request: ConnectionRequest, existing: AnyShapeRecord?, in shapes: ShapeContext) -> AnyShapeRecord? {
         guard shapes.canBindArrow(to: request.from), shapes.canBindArrow(to: request.to),
-              let from = shapes.shape(request.from), let to = shapes.shape(request.to) else { return nil }
+              let from = shapes.shape(request.from), let to = shapes.shape(request.to),
+              // On a channel, never a row and the shape it's of; a plain one drawn by name (`channel: none`) is as asked.
+              request.channel == nil || shapes.mayConnect(PartAddress(from.id, part: request.fromPart), PartAddress(to.id, part: request.toPart)) else { return nil }
         var arrow: ShapeRecord<Arrow>
         if let existing {
             guard let old = existing.typed(as: Arrow.self) else { return nil }
