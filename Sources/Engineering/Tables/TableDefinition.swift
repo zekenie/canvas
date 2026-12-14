@@ -140,9 +140,10 @@ extension TableDefinition: LaidOutBox {
     }
 }
 
-/// Makes room as its rows grow: a table gaining a column pushes what is below it in its database down, in the same step.
+/// Makes room as its rows grow: a table gaining a column pushes what is below it in its database down, and a line that reads wider what is beside it right, in the same step.
 extension TableDefinition: MakesRoomAsItGrows {
     var roomKeptBelow: CGFloat { KitStyle.roomKeptBelow }
+    var roomKeptBeside: CGFloat { KitStyle.roomKeptBeside }
 }
 
 /// Wherever it's made from properties (`canvas draw`), a rule that says what its columns say themselves is their mark

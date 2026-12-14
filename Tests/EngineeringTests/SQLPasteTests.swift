@@ -123,6 +123,126 @@ private let paymentsSQL = """
         try paste(migrated.replacingOccurrences(of: "(128)", with: "(129)"), in: h)
         expectEqual(h.editor.document[shipments]?.box?.width, 600, "a table wider than its lines need is never narrowed")
     },
+    test("pasted again, a table a person narrowed by hand is as it was, and what its widening pushed goes back with its width; where two tables are in the paste and one changes, only that one's push stays") {
+        let h = try pasteHarness()
+        func dump(shipments: String = "64", carriers: String = "64") -> String {
+            func table(_ name: String, _ tracking: String) -> String {
+                "CREATE TABLE public.\(name) (\n    id uuid NOT NULL,\n    shipping_address character varying(255),\n    tracking_number character varying(\(tracking)) NOT NULL,\n    shipped_at timestamp with time zone\n);\n"
+            }
+            return table("shipments", shipments) + table("carriers", carriers)
+        }
+        _ = try paste(dump(), in: h)
+        let shipments = try require(h.editor.document.shapes.first { $0[TitleProperty.self] == "shipments" }?.id)
+        let carriers = try require(h.editor.document.shapes.first { $0[TitleProperty.self] == "carriers" }?.id)
+        h.editor.transact { transaction in
+            for id in [shipments, carriers] { transaction.update(id) { $0.box?.size.width = 300 } }
+        }
+        let shipBox = try require(h.editor.document[shipments]?.box), carrierBox = try require(h.editor.document[carriers]?.box)
+        let nextToShipments = h.add(Box(CGRect(x: shipBox.maxX + 20, y: shipBox.minY, width: 100, height: 50)))
+        let nextToCarriers = h.add(Box(CGRect(x: carrierBox.maxX + 20, y: carrierBox.minY, width: 100, height: 50)))
+        h.editor.undoHistory.seal()
+        let before = h.editor.document, undoName = h.editor.undoHistory.undoName
+        try paste(dump(), in: h)
+        expectEqual(h.editor.document, before, "pasted again, nothing changes: the widths given back, and what they pushed")
+        expectEqual(h.editor.undoHistory.undoName, undoName, "and nothing new to undo")
+        // One of the two changes in the paste: only its push stays.
+        let shipmentsX = h.editor.document[nextToShipments]?.box?.minX, carriersX = h.editor.document[nextToCarriers]?.box?.minX
+        try paste(dump(carriers: "128"), in: h)
+        expectEqual(h.editor.document[nextToShipments]?.box?.minX, shipmentsX, "beside the table the paste left as it was: where it was")
+        expectEqual(h.editor.document[shipments]?.box?.width, 300)
+        let wider = try require(h.editor.document[carriers]?.box)
+        expect(wider.width > 300, "the one it changed is widened")
+        expectEqual(h.editor.document[nextToCarriers]?.box?.minX, wider.maxX + KitStyle.roomKeptBeside, "and its neighbor pushed, to the room a table keeps beside it")
+        expect((carriersX ?? 0) < (h.editor.document[nextToCarriers]?.box?.minX ?? 0))
+    },
+    test("pasted again in a database: one that would have grown to hold what a narrowed table's widening pushed is as it was, and so is what is beside it") {
+        let h = try pasteHarness()
+        let sql = "CREATE TABLE shipments (\n    id uuid NOT NULL,\n    shipping_address character varying(255),\n    shipped_at timestamp with time zone\n);"
+        _ = try paste(sql, in: h)
+        let shipments = try require(h.editor.document.shapes.first { $0[TitleProperty.self] == "shipments" }?.id)
+        h.editor.transact { $0.update(shipments) { $0.box?.size.width = 240 } }
+        let box = try require(h.editor.document[shipments]?.box)
+        // A database just big enough for the table and one beside it, and a shape beside the database.
+        let next = h.add(Box(CGRect(x: box.maxX + 80, y: box.minY, width: 100, height: 50)))
+        let shop = h.add(Database(frame: CGRect(x: box.minX - 40, y: box.minY - 60, width: box.width + 80 + 100 + 80, height: 400)), titled: "shop")
+        h.editor.put([shipments, next], in: shop)
+        let outside = h.add(Box(CGRect(x: try require(h.editor.document[shop]?.box).maxX + 40, y: box.minY, width: 100, height: 50)))
+        h.editor.undoHistory.seal()
+        let before = h.editor.document
+        try paste(sql, in: h)
+        expectEqual(h.editor.document, before, "pasted again, nothing changes")
+        // The same table with a longer line: the database grows, and pushes what is beside it.
+        try paste(sql.replacingOccurrences(of: "255", with: "255000000"), in: h)
+        expect(try require(h.editor.document[shop]?.box).width > (try require(before[shop]?.box).width), "the database holds what went right in it")
+        expect(try require(h.editor.document[outside]?.box).minX > (try require(before[outside]?.box).minX), "and pushed what is beside it")
+    },
+    test("pasted again over narrowed tables, one in a database another would have pushed, or at places no round number: nothing changes, and there's nothing to undo") {
+        func table(_ name: String) -> String {
+            "CREATE TABLE \(name) (\n    id uuid NOT NULL,\n    tracking_number character varying(255) NOT NULL,\n    shipped_at timestamp with time zone\n);\n"
+        }
+        for (x, gap) in [(40, 30), (190.43722627737228, 12.40875912408759), (-311.1, 7.3), (1_000.0 / 3, 100.0 / 7)] as [(CGFloat, CGFloat)] {
+            let h = try pasteHarness()
+            let sql = table("shipments") + table("carriers")
+            _ = try paste(sql, in: h)
+            @MainActor func id(_ title: String) throws -> ShapeID { try require(h.editor.document.shapes.first { $0[TitleProperty.self] == title }?.id) }
+            let shipments = try id("shipments"), carriers = try id("carriers")
+            h.editor.transact {
+                $0.update(shipments) { $0.box = CGRect(x: x, y: 80, width: 240, height: $0.box?.height ?? 0) }
+                $0.update(carriers) { $0.box = CGRect(x: x + 240 + gap + 20, y: 80, width: 240, height: $0.box?.height ?? 0) }
+            }
+            // Beside shipments, a database carriers is in, with a shape beside carriers in it and one beside the database.
+            let within = h.add(Box(CGRect(x: x + 240 + gap + 280, y: 90, width: 60, height: 40)))
+            let shop = h.add(Database(frame: CGRect(x: x + 240 + gap, y: 40, width: 360, height: 400)), titled: "shop")
+            h.editor.put([carriers, within], in: shop)
+            h.add(Box(CGRect(x: x + 240 + gap + 360 + gap, y: 90, width: 100, height: 50)))
+            h.editor.undoHistory.seal()
+            let before = h.editor.document, undoName = h.editor.undoHistory.undoName
+            try paste(sql, in: h)
+            expectEqual(h.editor.document, before, "pasted again from x \(x), \(gap) apart")
+            expectEqual(h.editor.undoHistory.undoName, undoName)
+        }
+    },
+    test("a paste that changes one table leaves a narrowed one beside it as it was: what's under the changed one goes down, not sideways, and a new table lands clear of what's beside the narrowed one") {
+        func table(_ name: String, more: String = "") -> String {
+            "CREATE TABLE \(name) (\n    id uuid NOT NULL,\n    tracking_number character varying(255) NOT NULL,\n    a int,\n    b int,\n    c int\(more)\n);\n"
+        }
+        let h = try pasteHarness()
+        _ = try paste(table("shipments") + table("carriers"), in: h)
+        @MainActor func box(_ id: ShapeID) throws -> CGRect { try require(h.editor.document[id]?.box) }
+        let shipments = try require(h.editor.document.shapes.first { $0[TitleProperty.self] == "shipments" }?.id)
+        let carriers = try require(h.editor.document.shapes.first { $0[TitleProperty.self] == "carriers" }?.id)
+        // shipments, narrowed, beside carriers, with a shape under carriers that shipments reaches down past.
+        h.editor.transact {
+            $0.update(shipments) { $0.box = CGRect(x: 40, y: 80, width: 240, height: $0.box?.height ?? 0) }
+            $0.update(carriers) { $0.box?.origin = CGPoint(x: 310, y: 20) }
+        }
+        let under = h.add(Box(CGRect(x: 310, y: try box(carriers).maxY + 20, width: 100, height: 40)))
+        let shop = h.add(Database(frame: CGRect(x: 0, y: -40, width: try box(carriers).maxX + 20, height: 700)), titled: "shop")
+        h.editor.put([shipments, carriers, under], in: shop)
+        let narrow = try box(shipments), underWas = try box(under), shopWas = try box(shop), carriersX = try box(carriers).minX
+        try paste(table("shipments") + table("carriers", more: ",\n    d int"), in: h)
+        expectEqual(try box(shipments), narrow, "left as it was")
+        expectEqual(try box(carriers).minX, carriersX, "and what is beside it")
+        expectEqual(try box(under).minX, underWas.minX, "under the table that grew: down")
+        expect(try box(under).minY > underWas.minY)
+        expectEqual(try box(shop).width, shopWas.width)
+
+        // A new table, landing beside a narrowed one that has a tall shape close on its right.
+        let w = try pasteHarness()
+        _ = try paste(table("orders"), in: w)
+        let orders = try require(w.editor.document.shapes.first { $0[TitleProperty.self] == "orders" }?.id)
+        w.editor.transact { $0.update(orders) { $0.box?.size.width = 240 } }
+        let edge = try require(w.editor.document[orders]?.box).maxX, top = try require(w.editor.document[orders]?.box).minY
+        let tall = w.add(Box(CGRect(x: edge + 30, y: top - 200, width: 120, height: 900)))
+        let tallWas = w.editor.document[tall]?.box
+        w.editor.selectedShapeIDs = [orders]
+        try paste(table("orders") + table("payments"), in: w)
+        let payments = try require(w.editor.document.shapes.first { $0[TitleProperty.self] == "payments" }?.box)
+        expectEqual(w.editor.document[tall]?.box, tallWas)
+        for other in w.editor.document.shapes where other[TitleProperty.self] != "payments" {
+            if let box = other.box { expect(!box.intersects(payments), "payments lands clear of \(box): \(payments)") }
+        }
+    },
     test("a table's rules come with it, under its columns, the table wide enough for them; pasted again nothing changes, and a table that has rules keeps them, with the new one after the one before it") {
         let h = try pasteHarness()
         let sql = """

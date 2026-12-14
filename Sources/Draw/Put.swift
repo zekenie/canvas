@@ -337,10 +337,6 @@ private struct Putting {
 
         let program = "canvas"
         let before = editor.document
-        // The shapes the file has that a size widens, narrower than the width its new lines need: made that wide first, so the block
-        // and the pills laid out beside it are placed against the width it will have, never under it; one the put leaves as it is
-        // keeps the width a person gave it (`keepingWidths`).
-        let widening = widenings(planned)
         let editor = editor, shown = shown, step = step
         func run(_ item: (board: BoardID, script: Script, lines: [Int: Int]), _ ready: DrawOptions, on target: CanvasEditor) throws(DrawError) {
             var run = ready
@@ -349,31 +345,43 @@ private struct Putting {
             if item.board != shown { run.places = [:] }
             _ = try draw(parsed: item.script, dryRun: false, reveal: false, program: program, options: run, in: target)
         }
+        // The runs that restate shapes on other boards first, so the shown board's new shapes and keys read the far shapes as the put
+        // writes them (a key to a column the same paste adds there); then the shown board's; then, again, each other board's whose
+        // values imply edges, which may reach a shape the shown board's run has just made (drawn again, a restated shape is unchanged).
+        func runAll(_ ready: DrawOptions, on target: CanvasEditor) throws(DrawError) {
+            let others = scripts.filter { $0.board != shown }
+            for item in others { try run(item, ready, on: target) }
+            for item in scripts where item.board == shown { try run(item, ready, on: target) }
+            for item in others where !(implied[item.board] ?? [:]).isEmpty { try run(item, ready, on: target) }
+        }
         // One step with the widening, where a caller hasn't grouped the put already. A put of one board that widens nothing draws
         // on the board itself; any other is drawn on a rehearsal and taken in whole, so a put refused after its widening (a holder
         // that takes nothing, the board changed under it) leaves nothing, no widening and no step.
         do {
             try editor.undoHistory.group(step) {
-                if scripts.count == 1, widening.isEmpty {
-                    try layOut(planned, scripts, options: &options, on: editor)
-                    try run(scripts[0], options, on: editor)
+                // The shapes the file has that a size widens, narrower than the width their new lines need: made that wide first, so the
+                // block and the pills laid out beside them are placed against the width they will have, never under it, and what is
+                // beside them has made room. One the put then leaves as it is keeps the width a person gave it, and what is beside it its
+                // place: the put is drawn over again with that one never widened, rather than its widening taken back out.
+                var widening = widenings(planned)
+                while scripts.count > 1 || !widening.isEmpty {
+                    let copy = editor.rehearsal()
+                    widen(widening, on: copy)
+                    var ready = options
+                    try layOut(planned, scripts, options: &ready, on: copy)
+                    try runAll(ready, on: copy)
+                    let changed = widening.filter { isChanged($0.id, on: copy) }
+                    guard changed.count == widening.count else {
+                        widening = changed
+                        continue
+                    }
+                    guard editor.adopt(copy, named: step, byAgent: false) else {
+                        throw DrawError("the board changed while it was put down, so nothing was", reason: ScriptError.Reason.busy.rawValue, hint: "try again")
+                    }
                     return
                 }
-                let copy = editor.rehearsal()
-                for (id, board, box) in widening { copy.transact(on: board, step) { $0.update(id) { $0.box = box } } }
-                try layOut(planned, scripts, options: &options, on: copy)
-                // The runs that restate shapes on other boards first, so the shown board's new shapes and keys read the far shapes as
-                // the put writes them (a key to a column the same paste adds there); then the shown board's; then, again, each other
-                // board's whose values imply edges, which may reach a shape the shown board's run has just made (drawn again, a
-                // restated shape is unchanged).
-                let others = scripts.filter { $0.board != shown }
-                for item in others { try run(item, options, on: copy) }
-                for item in scripts where item.board == shown { try run(item, options, on: copy) }
-                for item in others where !(implied[item.board] ?? [:]).isEmpty { try run(item, options, on: copy) }
-                keepingWidths(widening, on: copy)
-                guard editor.adopt(copy, named: step, byAgent: false) else {
-                    throw DrawError("the board changed while it was put down, so nothing was", reason: ScriptError.Reason.busy.rawValue, hint: "try again")
-                }
+                try layOut(planned, scripts, options: &options, on: editor)
+                try run(scripts[0], options, on: editor)
             }
         } catch let error as DrawError {
             throw error
@@ -536,31 +544,37 @@ private struct Putting {
 
     // MARK: Laying out
 
-    /// The shapes of the file a size widens, by their id and board, with the box each is made: as wide as its new lines read
-    /// whole where it is narrower than that. Whether the put changes it is the run's to say, on the rehearsal it draws on
-    /// (`keepingWidths`): asking a draw of the whole script first cost as much as the put again (U10, review U7-E3).
-    private func widenings(_ planned: [Planned]) -> [(ShapeID, BoardID, CGRect)] {
-        var found: [(ShapeID, BoardID, CGRect)] = []
+    /// The shapes of the file a size widens, by their id and board, with the width each is made: as wide as its new lines read whole,
+    /// where it is narrower than that. Whether the put changes it is the run's to say, on the rehearsal it draws on
+    /// (`isChanged(_:on:)`): asking a draw of the whole script first cost as much as the put again (U10, review U7-E3).
+    private func widenings(_ planned: [Planned]) -> [(id: ShapeID, board: BoardID, width: CGFloat)] {
+        var found: [(id: ShapeID, board: BoardID, width: CGFloat)] = []
         for item in planned where !item.isNew {
-            guard let id = item.id, !found.contains(where: { $0.0 == id }), let size = block.sizes[item.original], size.widens,
+            guard let id = item.id, !found.contains(where: { $0.id == id }), let size = block.sizes[item.original], size.widens,
                   let box = editor.shape(inFile: id)?.box, box.width < size.width else { continue }
-            found.append((id, item.board, CGRect(origin: box.origin, size: CGSize(width: size.width.rounded(.up), height: box.height))))
+            found.append((id, item.board, size.width.rounded(.up)))
         }
         return found
     }
 
-    /// The widened shapes the runs on `copy` left as they were but their width (a restated one the put leaves as it is keeps the
-    /// width a person gave it), given back that width on `copy` before it is taken in; not one the runs moved (making room below a
-    /// table that grew, which the widening may have caused: the move is a change, and it stays as the put made it).
-    private func keepingWidths(_ widening: [(ShapeID, BoardID, CGRect)], on copy: CanvasEditor) {
-        for (id, board, widened) in widening {
-            guard let was = editor.shape(inFile: id), let wasBox = was.box, var now = copy.shape(inFile: id), now.box?.width == widened.width else { continue }
-            let box = now.box
-            now.box = wasBox
-            // One that moved (a table above it grew, and made room) isn't one the put left as it was: it keeps the width it was made.
-            guard now == was, let box, box.origin == wasBox.origin else { continue }
-            copy.transact(on: board, step) { $0.update(id) { $0.box = CGRect(origin: box.origin, size: CGSize(width: wasBox.width, height: box.height)) } }
+    /// The shapes given made that wide on `copy`, what is beside each making room as it does when a line typed widens one.
+    private func widen(_ widening: [(id: ShapeID, board: BoardID, width: CGFloat)], on copy: CanvasEditor) {
+        for (board, shapes) in Dictionary(grouping: widening, by: \.board) {
+            copy.transact(on: board, step) { transaction in
+                for shape in shapes {
+                    transaction.widenedByWords(shape.id)
+                    transaction.update(shape.id) { $0.box?.size.width = shape.width }
+                }
+            }
         }
+    }
+
+    /// Whether the put, drawn on `copy`, changes what a shape the file has says: anything but its box, which its widening, and one that
+    /// grew beside or above it, changes too.
+    private func isChanged(_ id: ShapeID, on copy: CanvasEditor) -> Bool {
+        guard let was = editor.shape(inFile: id), var now = copy.shape(inFile: id) else { return true }
+        now.box = was.box
+        return now != was
     }
 
     /// Measures the new shapes, lays the block's out in rows at draw's normal gap (the room a row's shape keeps clear below it,

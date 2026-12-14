@@ -417,7 +417,7 @@ final class NoteEditor: NSView, NSTextViewDelegate {
         // without one (Return, placing a note), the text view puts the caret where it always has.
         // A press on a row's value begins in that row (Types' rows view says: a typed value's field, a row with
         // more in it focused); anywhere else the words take it. ⇧Tab from the next note begins at the last row.
-        if let start = context.startPoint {
+        if let start = context.startPoint, frame.contains(start) {
             var inEditor = CGPoint(x: start.x - frame.minX, y: start.y - frame.minY)
             if let rows, !rows.isHidden { inEditor.y += movedByEditing(text, width: frame.width, below: inEditor.y, rows: rows) }
             if let rows, !rows.isHidden, rows.frame.contains(inEditor),

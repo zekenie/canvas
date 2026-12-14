@@ -203,15 +203,15 @@ extension EditorHarness {
             let item = try require(menu.items.first { $0.title == title }, "\(title) in \(menu.outline)")
             menu.performActionForItem(at: menu.index(of: item))
         }
-        try perform("Copy")
+        try perform("Copy Line")
         expectEqual(h.editor.pasteboardRows?.carrier.typed(as: Docket.self)?.props.rows.map(\.text), ["two"], "the row, not the docket")
         expect(h.editor.document[a] != nil)
-        try perform("Cut")
+        try perform("Cut Line")
         expectEqual(h.lines(a), ["one", "three"])
         expectEqual(h.editor.undoHistory.undoName, "Cut Line")
         h.editor.undo()
         h.editor.undoHistory.seal()
-        try perform("Delete")
+        try perform("Delete Line")
         expectEqual(h.lines(a), ["one", "three"], "the row deleted, the docket stays")
         expect(h.editor.document[a] != nil)
     },

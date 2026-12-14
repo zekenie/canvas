@@ -3158,8 +3158,9 @@ selected shape's if it has a box), then the canvas.
   drawn for it outside it (a title's pill, which isn't its text), or by the click that brings its
   window forward (`Pointer.activatesWindow`, as Finder's click-to-rename ignores it). A
   double-click opens a shape, selected alone: its kind's opener, else editing an `Editable` one
-  from where it's pressed (a note's word selected), if that's on the shape itself; on its pill, as
-  with no press (the caret at the end). The release that follows a double-click that showed another board finds
+  from where it's pressed (a note's word selected); a press on what's drawn for it outside it (a title's pill) is
+  passed too, which a view reads where it takes it for its name (a card of rows: the name's word selected) and
+  otherwise ignores, as with no press (the caret at the end). The release that follows a double-click that showed another board finds
   no press, and does nothing.
 - A plain press on a [face](#faces-clickable-parts-of-a-shape) (a mention's pill in a note) is
   still the shape's, but waits for the threshold, even on a lone box, so that a release within it
@@ -3722,7 +3723,9 @@ registrar.forShapes(adopting: .lineRows) { kinds in
         delete: { editor, shape, ids in … },            // ⌫ ⌦, one step the kind names
         move: { editor, shape, ids, delta in … },       // ⌥↑ (-1) ⌥↓ (+1)
         open: { editor, shape, id, point in … },        // Return, a click on the only selected item
-        setOpen: { editor, shape, id, open in … }))     // → ← Space on an item that hides others
+        setOpen: { editor, shape, id, open in … },      // → ← Space on an item that hides others
+        noun: { editor, shape, ids in ItemNoun("Column", plural: "Columns") }))   // what a menu that acts on them says
+    registrar.actsOnItems(.delete)                      // a command that acts on selected items, not on their shape
 }
 ```
 
@@ -5579,7 +5582,10 @@ canvas, in `MentionsMenuGroup`, `.after(ShapeMenuGroup.self)`), which goes to wh
 into … after it (Transform's, in `TransformMenuGroup`, `.after(ActionsMenuGroup.self)`: a frame's is Turn into Subboard,
 [Transform](#transform)), and any shapes a frame can hold have Create Frame after that (Frames', for
 the canvas, in `FramesMenuGroup`, `.after(TransformMenuGroup.self)`: a frame put down around them, [Frames](#frames); an
-arrow alone has none). On empty canvas the menu is the canvas's items
+arrow alone has none). A right-click is about what is under
+the pointer: on a row of a shape (an item, [Items inside a shape](#items-inside-a-shape)) the menu is that row's, selected
+alone, unless it is one of the rows selected, when it is all of theirs, and its Delete, Cut and Copy say what they act on
+("Delete 3 Methods"); on the shape where no row is, the shape's. On empty canvas the menu is the canvas's items
 that apply there alone: Paste, once there's something to paste, which lands centered where the
 menu was asked for (⌘V keeps its own rule), and Select All (ContextMenus' own, Selection's
 `.selectAll`) while the board has shapes. An empty board with nothing to paste has no menu: the
@@ -7832,9 +7838,11 @@ one shape at a time, the host, as data-canvas's show on the hovered shape:
   straight from empty canvas shows its shape's, as data-canvas's halo does); else the shape the
   pointer's over, if it has dots; and over empty canvas or a shape without ports, the last one,
   while the pointer stays within reach of its dots (its bounds grown by 24 view points, a dot's 12
-  out and its 12 of reach), so the pointer can leave a shape for one of its dots. None while a
-  kind's own handle is under the pointer, which takes the hover from shapes as it does in
-  Selection (a resize handle leaves them: a side is one along its whole length, and the pointer
+  out and its 12 of reach), so the pointer can leave a shape for one of its dots. None where a
+  kind's own handle is nearer the pointer than the dot is, or as near (`editor.handleHit(atViewPoint:)`, with
+  the distance): the hover, the press, the drag and the cursor are the handle's and no dot is lit, while the dots
+  that showed stay, unlit, as the pointer crosses it; so an arrow's end is dragged by its handle, and the next
+  arrow from the same dot is drawn from the dot while the first is still selected (a resize handle leaves them: a side is one along its whole length, and the pointer
   crosses it on the way out to a dot), and none once the tool changes or the shape is deleted. A shape has dots when its kind has a side with ports that aren't `.target`, or joins anything, it isn't
   kept aside, and the connector can start from it (`canConnect`, asked of the editor's shapes: an
   arrow can bind to it, so it's closed and isn't an arrow).
@@ -8180,13 +8188,17 @@ a column is its key), and the release is any connection's. Where nothing can joi
 the keyboard (a class's new method); with none it goes back where the list was opened from, so the next thing the same
 method calls is typed there.
 
-What is there already is the list's, never offered to be made. Where people type a name some other way than the list says
-it, as a call is in code, `called` gives what those words call, as the list says one that's there, and it's looked for
-too, after what they match as typed:
+What is there already is the list's, never offered to be made. `called` says what the words call of it (`ConnectCalled`): the
+shapes called exactly so, case aside, and the row called (whole once the call goes on past its name), and, where people type
+a name some other way than the list says it, as a call is in code, `words`, what those words call as the list says one that's
+there, looked for too. What is called exactly so comes first, then the makings that are the whole of what's typed
+(`ConnectMaking.isWhole`: a name as such a thing is called, or a call written out), then what says every word, so
+`Order.create` makes a class `Order` before it draws to `OrdersController.create`. Words that are only the beginnings of
+longer ones there (`Pay`, `OrdersCon.create`) are a search, and find those first:
 
 ```swift
 code.connectMakings(called: { words, from, editor in        // "RefundsService::create(order)", "self.create(order)"
-    KitMakings.called(words, from: from, in: editor)         // "RefundsService.create"
+    KitMakings.called(words, from: from, in: editor)         // ConnectCalled(words: "RefundsService.create", shapes: [that class], row: "create")
 }) { words, from, editor in … }
 ```
 
@@ -9193,6 +9205,12 @@ registrar.shape(LampDefinition()) { lamp in
   command takes the place of a scope's of the same name, offered or not. The report shows
   each call of the sugar as one entry, its commands, then the kind or the scope they're for
   (`/turn-on /turn-off /level → lamp`, `/lock /unlock → every shape holding locked`).
+- **Other words.** `.otherWords("service", "controller")` on a `SlashCommand` (or a `SelectionSlashCommand`) gives
+  words besides its name that find it: typed from their beginning, three letters or more (`/ser`, not `/se`), they
+  list it, once, by its own name and after every name that matches as well, and typed whole and followed by a space
+  they are the command, so `/service Refunds` runs what `/class Refunds` does, in the bar and in a line of a shape's
+  text. A word that can't be typed as a name, is a command's name or is another command's other word refuses the
+  plugin list.
 - **`SlashCommandsPlugin()` is the owner.** It registers the service and nothing else: it
   contributes no command and claims no key. A plugin that contributes a command needs it in the
   list (`ownerNotInstalled` otherwise), and a contribution for another plugin's kind needs that plugin (`unknownKind`).
@@ -13915,9 +13933,10 @@ against the board as the run starts:
    from them (a note's height, from its text, `DerivedProps`) is the size it's
    placed at, unless the statement gives one; a kind whose shapes are as wide as what they hold
    reads whole (Draw's `DrawnWhole`, conformed in an extension: the engineering kit's table, for its
-   columns' lines, enum, for its values, and API, for its endpoints) is made that wide where it's narrower, never narrower
-   and no wider than it has room where it stays (a frame's edge, a shape beside it), when the statement makes it or sets a value of it and gives no size, as a commit of its rows
-   widens it (LineRows' `widening`); given a width alone (`size: 300x`, a `Size` with no
+   columns' lines, enum, for its values, and API, for its endpoints) is made that wide where it's narrower, never narrower,
+   when the statement makes it or sets a value of it and gives no size, as a commit of its rows widens it (LineRows' `widening`):
+   what it is in grows to hold it and what is beside it is pushed right, short only of a read-only shape beside it or beside what it is in (`canvas apply`
+   pushes nothing, so there it is no wider than it has room where it stays, a frame's edge, a shape beside it); given a width alone (`size: 300x`, a `Size` with no
    height), the shape is built at that width and what the kind derives is put in step there,
    whether any property is set or not (`registry.derived(_:)`), so a note is that wide and as tall
    as its text in one run, and a kind that derives nothing keeps its height; given whole
@@ -17482,9 +17501,9 @@ extension CorralDefinition: ShapeContaining {}       // its shapes hold shapes o
   A refusal changes nothing there, and the caller throws, dropping the move; the nudges are that
   board's, where nothing glides. On the transaction's own board it's `settle(_:)`.
 - **Making room** (`MakingRoom.swift`) is settling's one exception to "a shape that grows later
-  stays where it is", for the kinds that opt in (`MakesRoomAsItGrows`, a capability whose one
-  requirement has a default, `roomKeptBelow`: the engineering kit's table, enum and API, and a sticky note's `MakesRoomWhenWritten`, only for an agent's step (`byAgent`), never as a person types, which keep
-  a row and a title's pill clear below them; `registry.roomKeptBelow(kind)` reads it, and draw's layouts
+  stays where it is", for the kinds that opt in (`MakesRoomAsItGrows`, a capability whose two
+  requirements have defaults, `roomKeptBelow` and `roomKeptBeside`: the engineering kit's table, enum, API and class, and a sticky note's `MakesRoomWhenWritten`, only for an agent's step (`byAgent`), never as a person types, which keep
+  a row and a title's pill clear below them, and 60 world units beside them; `registry.roomKeptBelow(kind)` reads the first, and draw's layouts
   leave it below such shapes as they put them down, a put's rows and the solver's default gap below one). When a step writes such a shape taller
   at rest (laid out without the values plugins set for it while it's handled, `setLayoutInput`: an
   editing view's waiting line, a drag's fade, so only a write pushes; a provider answers as at rest,
@@ -17500,10 +17519,19 @@ extension CorralDefinition: ShapeContaining {}       // its shapes hold shapes o
   that lets go of a view the layout reads live as it writes (rows dropped into a folded table unfold it) says what the shape was
   at rest when it began (`restedAs(_:for:)`), so the push is for all it shows now. What a container holds goes with it, arrows bound to it follow. A
   container whose members the push takes past its bottom less the gap grows to hold them the gap
-  inside, and pushes in its own container; innermost first. Where it stops the person takes over:
+  inside, and pushes in its own container; innermost first. The same to the right, one algorithm
+  read along the other axis (`RoomAxis`), for a shape the step widened to fit what it says
+  (`transaction.widenedByWords(id)`, said where the step writes the width: a line committed, a row put in
+  by ⌘L, a key's column, a draw's `DrawnWhole`, a paste of SQL), never for a width a person gives with a
+  handle or a key, which moves no neighbor: each shape beside it whose left edge was at or past its old
+  right edge, overlapping it up and down (a title's room over each counted, `Style.roomReach`), and that
+  its new right edge comes nearer than the reach, or than the room its kind keeps beside it
+  (`roomKeptBeside`), moves right by as much as the edge went, or as far as leaves that room, and pushes
+  what it reaches in turn; a container the push takes past its right edge grows wider the gap inside. A
+  card that grows both ways in a step pushes both ways, a shape both reach moving both. Where it stops the person takes over:
   read-only shapes stay and push nothing, a read-only container doesn't grow, a shape the step put in
   or moved is pushed as any is when the growth reaches it (and grows nothing by that put), a step
-  moves at most `Style.roomMoves` (200), shrinking pulls nothing up, and nothing moves sideways.
+  moves at most `Style.roomMoves` (200, one budget for both ways), shrinking pulls nothing back, and nothing moves up or left.
   A program's document (`canvas apply`, the digest) makes no room: `Transaction.makesRoom` is off
   for it, its plan having put every shape at the size it will have. `editor.transact` (and `transact(on:)`, and a step on
   another board taken in) runs `transaction.makeRoom()` as the body finishes, before the commit, so
@@ -18138,7 +18166,7 @@ and a test checks it loads and registers.
 ```
 core                   tool hand · command undo · command redo · command insertBeside first in InsertMenu.Shapes · command zoomIn in ViewMenu.Zoom · command zoomOut in ViewMenu.Zoom · command zoomToActualSize in ViewMenu.Zoom · command zoomToFit in ViewMenu.Zoom · command pageUp · command pageDown · command scrollToStart · command scrollToEnd · file property kits · command kit:engineering in FileMenu.KitList
 keyboard               service KeyboardState · tool tips · menu keys · keyboard help · key strokes · key releases · shortcut H → tool hand · shortcut Space → Pan · shortcut ⎋ → Cancel · shortcut ⌘. → Cancel · shortcut ⌘Z → command undo · shortcut ⇧⌘Z → command redo · shortcut Q → Tool Lock · shortcut ⇧↩ → command insertBeside · shortcut ⌘= → command zoomIn · shortcut ⌘- → command zoomOut · shortcut = → command zoomIn · shortcut - → command zoomOut · shortcut ⌘0 → command zoomToActualSize · shortcut ⇧0 → command zoomToActualSize · shortcut ⇧1 → command zoomToFit · shortcut ⇞ → command pageUp · shortcut ⇟ → command pageDown · shortcut ↖ → command scrollToStart · shortcut ↘ → command scrollToEnd · key hint ⇧ Drag Move Along One Axis · key hint ⌘ Scroll Zoom
-selection              service SelectionState · service RefusalShake · tool select · shortcut V → tool select · default tool select · outlines · overlay GroupFocusOverlay · overlay HandlesOverlay · overlay PartFocusOverlay · overlay ItemsOverlay · key hint ⇧ or ⌘ Click Add or Remove From Selection · key hint ⌘ Drag Select Shapes Wholly in the Box · key hint ⌥ Drag Drag a Copy · key hint ⇧ Resize Keep Proportions · key hint ⌥ Resize Resize From the Center · command shapes · accessible order · accessible parts · command delete · shortcut ⌫ → command delete · shortcut ⌦ → command delete · command selectAll · shortcut ⌘A → command selectAll · command goBack in NavigationSection · shortcut ⌘[ → command goBack · shortcut ⌃- → command goBack · command goForward after goBack in NavigationSection · shortcut ⌘] → command goForward · shortcut ⌃_ → command goForward · command openSelection in NavigationSection · shortcut ⌘↓ → command openSelection · shortcut ↩ → Open Selection · shortcut ⌤ → Open Selection · shortcut ⌥↩ → Open Selection · press focused · command zoomToSelection in ViewMenu.Zoom · shortcut ⇧2 → command zoomToSelection · command smartMagnify · shortcut ← → Nudge, Pan or Step Rows · shortcut ⇧← → Nudge, Pan or Step Rows · shortcut → → Nudge, Pan or Step Rows · shortcut ⇧→ → Nudge, Pan or Step Rows · shortcut ↑ → Nudge, Pan or Step Rows · shortcut ⇧↑ → Nudge, Pan or Step Rows · shortcut ↓ → Nudge, Pan or Step Rows · shortcut ⇧↓ → Nudge, Pan or Step Rows · shortcut ⌥← → Resize or Move Rows · shortcut ⌥⇧← → Resize or Move Rows · shortcut ⌥→ → Resize or Move Rows · shortcut ⌥⇧→ → Resize or Move Rows · shortcut ⌥↑ → Resize or Move Rows · shortcut ⌥⇧↑ → Resize or Move Rows · shortcut ⌥↓ → Resize or Move Rows · shortcut ⌥⇧↓ → Resize or Move Rows · shortcut ⌥⇥ → Next Part · shortcut ⌥⇧⇥ → Previous Part · shortcut ⇥ → Next Shape · shortcut ⇧⇥ → Previous Shape · shortcut ⌥⌘← → Select Nearest Shape · shortcut ⌥⇧⌘← → Add Nearest Shape to Selection · shortcut ⌥⌘→ → Select Nearest Shape · shortcut ⌥⇧⌘→ → Add Nearest Shape to Selection · shortcut ⌥⌘↑ → Select Nearest Shape · shortcut ⌥⇧⌘↑ → Add Nearest Shape to Selection · shortcut ⌥⌘↓ → Select Nearest Shape · shortcut ⌥⇧⌘↓ → Add Nearest Shape to Selection
+selection              service SelectionState · service RefusalShake · tool select · shortcut V → tool select · default tool select · outlines · overlay GroupFocusOverlay · overlay HandlesOverlay · overlay PartFocusOverlay · overlay ItemsOverlay · key hint ⇧ or ⌘ Click Add or Remove From Selection · key hint ⌘ Drag Select Shapes Wholly in the Box · key hint ⌥ Drag Drag a Copy · key hint ⇧ Resize Keep Proportions · key hint ⌥ Resize Resize From the Center · command shapes · accessible order · accessible parts · command delete · shortcut ⌫ → command delete · shortcut ⌦ → command delete · acts on items: delete · command selectAll · shortcut ⌘A → command selectAll · command goBack in NavigationSection · shortcut ⌘[ → command goBack · shortcut ⌃- → command goBack · command goForward after goBack in NavigationSection · shortcut ⌘] → command goForward · shortcut ⌃_ → command goForward · command openSelection in NavigationSection · shortcut ⌘↓ → command openSelection · shortcut ↩ → Open Selection · shortcut ⌤ → Open Selection · shortcut ⌥↩ → Open Selection · press focused · command zoomToSelection in ViewMenu.Zoom · shortcut ⇧2 → command zoomToSelection · command smartMagnify · shortcut ← → Nudge, Pan or Step Rows · shortcut ⇧← → Nudge, Pan or Step Rows · shortcut → → Nudge, Pan or Step Rows · shortcut ⇧→ → Nudge, Pan or Step Rows · shortcut ↑ → Nudge, Pan or Step Rows · shortcut ⇧↑ → Nudge, Pan or Step Rows · shortcut ↓ → Nudge, Pan or Step Rows · shortcut ⇧↓ → Nudge, Pan or Step Rows · shortcut ⌥← → Resize or Move Rows · shortcut ⌥⇧← → Resize or Move Rows · shortcut ⌥→ → Resize or Move Rows · shortcut ⌥⇧→ → Resize or Move Rows · shortcut ⌥↑ → Resize or Move Rows · shortcut ⌥⇧↑ → Resize or Move Rows · shortcut ⌥↓ → Resize or Move Rows · shortcut ⌥⇧↓ → Resize or Move Rows · shortcut ⌥⇥ → Next Part · shortcut ⌥⇧⇥ → Previous Part · shortcut ⇥ → Next Shape · shortcut ⇧⇥ → Previous Shape · shortcut ⌥⌘← → Select Nearest Shape · shortcut ⌥⇧⌘← → Add Nearest Shape to Selection · shortcut ⌥⌘→ → Select Nearest Shape · shortcut ⌥⇧⌘→ → Add Nearest Shape to Selection · shortcut ⌥⌘↑ → Select Nearest Shape · shortcut ⌥⇧⌘↑ → Add Nearest Shape to Selection · shortcut ⌥⌘↓ → Select Nearest Shape · shortcut ⌥⇧⌘↓ → Add Nearest Shape to Selection
 topology               service TopologyIndex · edge type stands-for · stand-in lookup
 arrows                 key hint ⌥ Drag an Arrow's End Bind It Exactly · key hint ⌘ or ⌃ Drag an Arrow's End Leave It Unbound · key hint ⇧ Drag an Arrow's End Snap Its Angle · shape arrow v3 · label Arrow → arrow · ContentsRows → arrow · mention layout → arrow · mention text → arrow · property color → arrow · colorable → arrow · property ignoredRules → arrow · type words → arrow · property is → arrow · property fieldValues → arrow · property fieldOrder → arrow · property autofill → arrow · property endRule → arrow · ShapeOpening → arrow · parts ArrowHandles → arrow · accessibility → arrow · ShapeContextMenus in ShapeMenuGroup first → arrow · service ArrowTargeting · service ArrowRowNesting · overlay BindingHintsOverlay · overlay ArrowUnderCardsOverlay
 sticky-notes           key hint ⌘↩ or ⎋ Finish Editing · key hint ⇧↩ in a Note New Note Beside It · key hint ⇥ or ⇧⇥ in a Note Next or Previous Note · service NoteHops · insert beside by default sticky-note · shape sticky-note v4 · tool sticky-note · command insert:sticky-note in InsertMenu.Shapes · shortcut N → tool sticky-note · made beside → sticky-note · property color → sticky-note · colorable (yellow) → sticky-note · property ignoredRules → sticky-note · tint → sticky-note · DoubleClickPlacement → sticky-note · ShapeResizing → sticky-note · parts resize handles → sticky-note · property title → sticky-note · ShapeTitles → sticky-note · ContentsTitles → sticky-note · title pill look → sticky-note · title cover surface → sticky-note · ShapeDetails in Schema after Connections → sticky-note · ContentsRows → sticky-note · ports note-link → sticky-note · mention text → sticky-note · mentionable → sticky-note · type words → sticky-note · property schema → sticky-note · keeps in step → sticky-note · keeps in step → sticky-note · property relationship → sticky-note · definition walk → sticky-note · property is → sticky-note · property fieldValues → sticky-note · property fieldOrder → sticky-note · property autofill → sticky-note · type rows → sticky-note · accessibility → sticky-note · channel note-link · edge type note-link · paste reader Note · /bulk-create → the command bar's target · key hint ⌥ Click or ⌥↩ Place Notes in a Row
@@ -18171,7 +18199,7 @@ validation-contents    ContentsMarks → every shape
 mention-validation     ValidationRules → every shape naming shapes
 path-validation        service PathIndex · ValidationRules → every shape with a title
 grouping               property groups · property groups → every shape · service GroupIndex · SelectionGroups · command group in GroupingSection · shortcut ⌥⌘G → command group · command ungroup in GroupingSection · shortcut ⌥⇧⌘G → command ungroup · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup
-clipboard              service ClipboardState · pasteboard · command cut · shortcut ⌘X → command cut · command copy · shortcut ⌘C → command copy · command paste · shortcut ⌘V → command paste · command pasteAtPointer after paste in EditMenu.CutCopyPaste · shortcut ⇧⌘V → command pasteAtPointer · image source · command pasteAsNote after pasteAtPointer in EditMenu.CutCopyPaste · shortcut ⌥⇧⌘V → command pasteAsNote · command duplicate after pasteAsNote in EditMenu.CutCopyPaste · shortcut ⌘D → command duplicate · DragCopies · CanvasContextMenu in ClipboardMenuGroup
+clipboard              service ClipboardState · pasteboard · command cut · shortcut ⌘X → command cut · command copy · shortcut ⌘C → command copy · acts on items: cut · acts on items: copy · command paste · shortcut ⌘V → command paste · command pasteAtPointer after paste in EditMenu.CutCopyPaste · shortcut ⇧⌘V → command pasteAtPointer · image source · command pasteAsNote after pasteAtPointer in EditMenu.CutCopyPaste · shortcut ⌥⇧⌘V → command pasteAsNote · command duplicate after pasteAsNote in EditMenu.CutCopyPaste · shortcut ⌘D → command duplicate · DragCopies · CanvasContextMenu in ClipboardMenuGroup
 locking                property locked · property locked → every shape · read-only shapes · service LockState · command lock · command unlock · shortcut ⇧L → command lock or unlock · adornment LockChip last → every shape holding locked · parts LockChip → every shape holding locked · ContentsMarks → every shape holding locked · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape holding locked · accessibility → every shape holding locked · /lock /unlock → every shape holding locked
 publishing             property private · property private → every shape · public dials · service PublishingState · command makePublic · command makePrivate · CanvasContextMenu in PublishMenuGroup after StateMenuGroup · adornment PrivateChip last → every shape holding private · parts PrivateChip → every shape holding private · ContentsMarks → every shape holding private · /public /private → every shape holding private
 types                  property schema · key hint ⇥ or ⇧⇥ Next or Previous Field · property is · property fieldValues · property fieldOrder · property autofill · property relationship · property endRule · edge type is-a · edges → every shape holding is · service TypeIndex · service RelationshipIndex · service FieldBook · service TypeSync<TypeSchemaProperty> · service FieldWriter · service FieldFill · service FieldDefiner · service FieldChecks · service FieldCards · service DefinitionCards · service RelationshipHooks · service OwnNames · service FieldNumbers · service RowBook · layout input type-rows · layout input type-pill · service EndArrows · layout input end-arrow · CanvasContextMenu in ShapeMenuGroup first · DecorationHits · outlines · parts RowFace → every shape holding schema · parts RowFace → every shape holding is · ShapeFaces · parts DefinitionFace → every shape holding relationship · ShapeFaces · command openFields · CanvasContextMenu in ShapeMenuGroup first · command retryTypeSync · CanvasContextMenu in ShapeMenuGroup first → every shape holding schema · accessibility → every shape holding is · accessibility → every shape holding schema · ShapeFaces · parts RelateFace → every shape holding schema · willDelete · ShapePopovers · /is-a → every shape holding is · CanvasContextMenu in ShapeMenuGroup first · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape holding is · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup · adornment TypeChips after TitlePill → every shape holding is · parts TypeChips → every shape holding is · service RelationshipOffers · SelectionObservers · adornment RelationshipPill → every shape holding is · parts RelationshipPill → every shape holding is · adornment RelationshipOfferPill after ChannelPill → every shape holding is · parts RelationshipOfferPill → every shape holding is · title pill look → every shape holding schema · title pill look → every shape holding is

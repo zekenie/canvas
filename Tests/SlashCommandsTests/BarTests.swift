@@ -658,4 +658,16 @@ private let area = CGRect(x: 100, y: 100, width: 100, height: 60)
         expect(line?.contains("service SlashBar") == true, line ?? "no line")
         expect(line?.contains("command runSlashCommand") == true, line ?? "no line")
     },
+    test("in the bar, other words find a command about the target as they find a shape's: the list says its name alone, and its other word whole and followed by a space is the command") {
+        let log = CommandLog()
+        let rig = try BarRig(targets: false, more: [OtherWordsPlugin(log: log)])
+        rig.slash()
+        rig.window.type("sta")
+        expectEqual(rig.rows, ["launch (words)"], "found by a part of its other word, listed by its name")
+        rig.window.type("rt now")
+        rig.window.pressReturn()
+        expect(!rig.isOpen)
+        expectEqual(log.runs, ["launch now"])
+    },
+
 ])

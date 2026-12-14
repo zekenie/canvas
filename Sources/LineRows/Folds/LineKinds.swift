@@ -27,13 +27,15 @@ public struct LineNoun: Hashable, Sendable {
     /// "1 column", "37 columns".
     public func counted(_ count: Int) -> String { "\(count) \(count == 1 ? singular : plural)" }
 
-    /// What rows are called together, each in the second block or not (`seconds`): the kind's noun, the second block's where all
-    /// are in it, and "rows" where they're of both.
-    static func naming(_ seconds: some Sequence<Bool>, _ noun: LineNoun, _ second: LineSecondBlock?) -> LineNoun {
-        guard let second else { return noun }
-        var firsts = false, others = false
-        for isSecond in seconds { if isSecond { others = true } else { firsts = true } }
-        return others ? (firsts ? LineNoun("row") : second.noun) : noun
+    /// What rows are called together: the kind's noun; `header`, where the kind has a name for its headers, for headers alone (a path
+    /// prefix moved or deleted with nothing under it is no endpoint); the second block's where all are in it, and "rows" where
+    /// they're of both.
+    static func naming(_ rows: some Sequence<FoldRow>, _ noun: LineNoun, header: LineNoun?, second: LineSecondBlock?) -> LineNoun {
+        guard header != nil || second != nil else { return noun }
+        let rows = Array(rows)
+        if let header, !rows.isEmpty, rows.allSatisfy(\.isHeader) { return header }
+        guard let second, rows.contains(where: \.isSecond) else { return noun }
+        return rows.allSatisfy(\.isSecond) ? second.noun : LineNoun("row")
     }
 }
 
@@ -98,6 +100,8 @@ extension LineRowsKinds: KeyedExtensionPoint {
 @MainActor
 public struct LineRowsContribution {
     public let noun: LineNoun
+    /// What headers alone are called (`LineModel.headerNoun`); nil for the noun.
+    public let header: LineNoun?
     /// The kind's second block of rows; nil for rows of one sort.
     public let second: LineSecondBlock?
     /// Whether every shape of the kind has a line of its own over its rows (`LineModel.fixedLine`: an API's server), where a
@@ -117,13 +121,14 @@ public struct LineRowsContribution {
     /// index among the shape's rows and its line's rect: a click there opens or closes it, a click on its words selects it.
     let opener: @MainActor (AnyShapeRecord, Int, CGRect) -> CGRect
 
-    public init(noun: LineNoun, second: LineSecondBlock? = nil, hasOwnLine: Bool = false, rows: @escaping @MainActor (AnyShapeRecord) -> [FoldRow]?,
+    public init(noun: LineNoun, header: LineNoun? = nil, second: LineSecondBlock? = nil, hasOwnLine: Bool = false, rows: @escaping @MainActor (AnyShapeRecord) -> [FoldRow]?,
                 marked: @escaping @MainActor (AnyShapeRecord, LayoutReading) -> Set<PartID>,
                 lineRect: @escaping @MainActor (Int, CGRect) -> CGRect,
                 card: @escaping @MainActor (CanvasEditor, AnyShapeRecord, PartID) -> LineRowCard? = { _, _, _ in nil },
                 peeks: @escaping @MainActor (AnyShapeRecord, PartID, [Range<Int>]) -> Bool = { _, _, _ in true },
                 opener: @escaping @MainActor (AnyShapeRecord, Int, CGRect) -> CGRect = { _, _, line in line }) {
         self.noun = noun
+        self.header = header
         self.second = second
         self.hasOwnLine = hasOwnLine
         self.rows = rows
@@ -135,7 +140,7 @@ public struct LineRowsContribution {
     }
 
     /// What some of a shape's rows are called.
-    func noun(of rows: some Sequence<FoldRow>) -> LineNoun { LineNoun.naming(rows.lazy.map(\.isSecond), noun, second) }
+    func noun(of rows: some Sequence<FoldRow>) -> LineNoun { LineNoun.naming(rows, noun, header: header, second: second) }
 
     /// What the rows a fold's line stands for and hides are called ("+2 ›" over rules: "2 more rules").
     func noun(hiddenAt line: Int, of shown: RowsShown, _ rows: [FoldRow]) -> LineNoun {

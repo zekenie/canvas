@@ -147,7 +147,7 @@ public protocol LineModel {
     /// as `applying` does for one row (an API: an endpoint that leaves every group takes its prefix along, one moved under
     /// another header keeps its own path, and those a header lands among or leaves keep their full paths).
     func reordering(_ moved: Set<PartID>, to index: Int, in rows: [Row]) -> [Row]
-    /// What a block of only headers is called in the steps of moving it, cutting it or taking it out (an API's "path prefix": "Move
+    /// What headers alone are called, in the steps of moving, cutting or taking them out and in a menu (an API's "path prefix": "Move
     /// Path Prefix"). Nil, by default, for the kind's noun.
     var headerNoun: LineNoun? { get }
     /// Where the lead of row `index` of `rows` is drawn, world units, its line at `line` (a column's key mark, an endpoint's
@@ -232,8 +232,11 @@ extension LineModel {
     /// Where a new line opens by itself among `rows`: last, under the first block's last row where there's a second.
     func newLine(among rows: [Row]) -> Int { secondStart(of: rows) ?? rows.count }
 
-    /// What some of its rows are called: the noun, the second block's where all are of it, "rows" where they're of both.
-    func noun(of rows: some Sequence<Row>) -> LineNoun { LineNoun.naming(rows.map(isInSecondBlock), noun, secondBlock) }
+    /// What a fold, and what names rows, knows of one.
+    func foldRow(_ row: Row) -> FoldRow { FoldRow(id: id(of: row), isHeader: isHeader(row), isSecond: isInSecondBlock(row)) }
+
+    /// What some of its rows are called (`LineNoun.naming`).
+    func noun(of rows: some Sequence<Row>) -> LineNoun { LineNoun.naming(rows.map(foldRow), noun, header: headerNoun, second: secondBlock) }
 
     /// Where the lines of a shape holding `rows` are, laid out at `frame` with every row shown, the waiting line one of them where it
     /// takes room (`waiting`).
@@ -351,8 +354,11 @@ extension LineModel {
         let written: Bool? = editor.transactWhole(nil, coalescing: key, shaking: [id]) { transaction in
             let held = rows(of: transaction.document[id])
             guard apply(changes, to: id, in: &transaction) else { throw Transaction.Refused([id]) }
-            // As wide as its rows read whole at rest, in the same step.
-            if let wider = transaction.document[id].flatMap({ widening($0, in: editor) }) { transaction.update(id) { $0 = wider } }
+            // As wide as its rows read whole at rest, in the same step, and room made beside it for what it says.
+            if let wider = transaction.document[id].flatMap({ widening($0, in: editor) }) {
+                transaction.widenedByWords(id)
+                transaction.update(id) { $0 = wider }
+            }
             name = stepName(of: naming.map { [$0] } ?? changes, rows: wentAlong(changes, from: held, to: rows(of: transaction.document[id])),
                             along: transaction.deletedAlong, in: registry)
             transaction.stepName = name

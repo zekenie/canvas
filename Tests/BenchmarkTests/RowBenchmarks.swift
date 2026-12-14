@@ -52,6 +52,13 @@ extension Budget {
     /// A column added to a table on the board itself, nothing under it, on the same board: the push finds what is under it by
     /// the editor's index, so it costs what it reaches and not the board (U3). Held to the same two keystrokes.
     static let roomBoard = 2 * fieldKeystroke
+    /// A table widened by a long line, to the top of a row of 50 in a database, on a board of 4,000 shapes, every table beside it
+    /// pushed right (`Transaction.makeRoom()` along the other axis) in the commit. Never measured before the push: held to the
+    /// same two keystrokes as the push below.
+    static let roomPushRight = 2 * fieldKeystroke
+    /// A table widened on the board itself, nothing beside it, on the same board: the index finds the band, so it costs what it
+    /// reaches. Held to the same two keystrokes.
+    static let roomBoardRight = 2 * fieldKeystroke
 }
 
 /// `count` shapes in a grid 280 apart, each tenth a 12-row titled table, each hundredth a 60-row one, each hundredth from the
@@ -85,6 +92,22 @@ extension Budget {
     for index in 0..<50 {
         var table = ShapeRecord(DatabaseTable(frame: CGRect(x: -3970, y: -3980 + CGFloat(index) * (height + 20), width: 300, height: height), columns: columns))
         table[TitleProperty.self] = "column_table_\(index)"
+        records.append(AnyShapeRecord(table))
+    }
+    return (records, records[1].id, records[50].id)
+}
+
+/// A database at (-4000, -4000) and 50 five-row tables in a row inside it, 40 apart (nearer than a pushed one lets the next stay), so a
+/// push right moves every one, and grows the database, every time: the records, the database first, the first table's id and the last's.
+@MainActor private func rowOfTables() -> (records: [AnyShapeRecord], first: ShapeID, last: ShapeID) {
+    let columns = (0..<5).map { Column(name: "column_\($0)", type: TypeRef("text"), primaryKey: $0 == 0) }
+    let height = KitStyle.height(rows: 5)
+    var database = ShapeRecord(Database(frame: CGRect(x: -4000, y: -4000, width: 50 * 340 + Settlement.gap, height: height + 2 * Settlement.gap)))
+    database[TitleProperty.self] = "shop"
+    var records = [AnyShapeRecord(database)]
+    for index in 0..<50 {
+        var table = ShapeRecord(DatabaseTable(frame: CGRect(x: -3984 + CGFloat(index) * 340, y: -3984, width: 300, height: height), columns: columns))
+        table[TitleProperty.self] = "row_table_\(index)"
         records.append(AnyShapeRecord(table))
     }
     return (records, records[1].id, records[50].id)
@@ -129,6 +152,46 @@ extension Budget {
         if holdsToBudgets {
             expect(pushing < Budget.roomPush, "a commit that pushes 49 tables and grows their database took \(pushing) ms")
             expect(board < Budget.roomBoard, "a commit that grows a table on the board, nothing under it, took \(board) ms")
+        }
+    },
+    test("roomPushRight: a table widened by a long line, first in a row of 50 tables in a database, pushes the other 49 right, in the commit, within two keystrokes") {
+        let viewport = CGSize(width: 1200, height: 800)
+        let context = try bitmapContext(viewport)
+        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
+        let (row, first, last) = rowOfTables()
+        var lone = ShapeRecord(DatabaseTable(frame: CGRect(x: -6000, y: -4000, width: 300, height: KitStyle.height(rows: 5)),
+                                             columns: (0..<5).map { Column(name: "column_\($0)", type: TypeRef("text")) }))
+        lone[TitleProperty.self] = "lone"
+        let h = EditorHarness { CanvasEditor(registry: registry, document: CanvasDocument(shapes: rowsBoard(4_000) + row + [AnyShapeRecord(lone)]), scheduler: $0) }
+        h.editor.viewportDidResize(to: viewport)
+        h.editor.put(row.dropFirst().map(\.id), in: row[0].id)
+        expectEqual(h.editor.holder(of: last), row[0].id)
+        h.editor.camera = camera(centering: CGRect(x: -4000, y: -4000, width: 600, height: 400), at: 1, in: viewport)
+        draw(h.editor, into: context, size: viewport)
+        var pushing = Double.infinity, board = Double.infinity
+        for run in 0..<measuredRuns(9) {
+            let was = h.editor.document[last]?.box?.minX ?? 0, widthWas = h.editor.document[row[0].id]?.box?.width ?? 0
+            let cost = threadCPUTime {
+                h.editor.transact("Add Column") {
+                    $0.widenedByWords(first)
+                    $0.update(first, as: DatabaseTable.self) { $0.props.frame.size.width += 40 }
+                }
+            }.milliseconds
+            expect((h.editor.document[last]?.box?.minX ?? 0) > was, "the last table pushed")
+            expect((h.editor.document[row[0].id]?.box?.width ?? 0) > widthWas, "and the database grew to hold it, every run")
+            pushing = min(pushing, cost)
+            board = min(board, threadCPUTime {
+                h.editor.transact("Add Column") {
+                    $0.widenedByWords(lone.id)
+                    $0.update(lone.id, as: DatabaseTable.self) { $0.props.frame.size.width += 40 }
+                }
+            }.milliseconds)
+        }
+        report(String(format: "a table widened first in a row of 50 tables in a database, 4,000 shapes: %.3f ms pushing 49 and growing the database (budget %.0f); a table on the board widened, nothing beside it, %.3f (budget %.0f)",
+                      pushing, Budget.roomPushRight, board, Budget.roomBoardRight))
+        if holdsToBudgets {
+            expect(pushing < Budget.roomPushRight, "a commit that pushes 49 tables right and grows their database took \(pushing) ms")
+            expect(board < Budget.roomBoardRight, "a commit that widens a table on the board, nothing beside it, took \(board) ms")
         }
     },
     test("rowsFrame and rowsSkeleton: a frame of a board where one shape in ten is a 12-row table and one in a hundred a 60-row one, at 100%, 70%, 30% and 10%") {

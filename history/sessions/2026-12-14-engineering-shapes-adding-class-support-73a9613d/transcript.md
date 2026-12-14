@@ -1,6 +1,6 @@
 # Engineering shapes: adding class support
 
-Claude Code session `73a9613d-7a52-4533-bfa6-713787d3efbf`, 2026-12-14 03:48 to 2026-12-14 13:54 UTC, on `claude/intelligent-edison-e61192`.
+Claude Code session `73a9613d-7a52-4533-bfa6-713787d3efbf`, 2026-12-14 03:48 to 2026-12-14 18:41 UTC, on `claude/intelligent-edison-e61192`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -723,3 +723,681 @@ Landing it first, then the review.
 
 [2026-12-14 13:54] ASSISTANT:
 Main, origin and this branch are all at the same commit, so this merges cleanly. Writing the session's record and looking at how recent messages are written.
+
+[2026-12-14 13:54] ASSISTANT:
+The record goes to everyone with the repository, so I'm reading it before committing: first for anything private, then for the decisions the message should carry.
+
+[2026-12-14 13:54] ASSISTANT:
+The record is clean. Reading the kit's own section on classes, where I wrote down what was decided and why, so the message says it right.
+
+[2026-12-14 13:55] ASSISTANT:
+Everything the message needs is there. Committing.
+
+[2026-12-14 13:55] COMMIT MESSAGE FILE commit-message.txt:
+A class stands between an API and its tables: a name and its methods, a row each, with arrows of their own, so a request is drawn from endpoint to method to method to table by naming each next step, and a hover follows that one request
+
+The owner, after using the engineering kit for a while: the shapes are good "but missing an obvious thing. they need like
+classes. doesn't have to be called that but some collection of methods that can have arrows just like api services are. we
+need to be able to go api => class/service/whatever => other class => db (or other api or whatever)", and it has to serve
+"rails to nestjs to microservices". An endpoint could write a table or call another endpoint; the code between them had no
+shape.
+
+What it is:
+- A class is a name and a method a line, as the person's language writes one (`create(order) → Refund`,
+  `Refunds::Create.call`, `async run(id: string): Promise<Job>`), losing no word of it.
+- A method calls, writes and reads as an endpoint does, on the channels there were. The class as a whole may too, where
+  which method isn't known or doesn't matter.
+- What comes next is named before it's there: from a row, ⌘L and `RefundsService.create` makes the class, its method and
+  the arrow in one step, and the keyboard goes on in the new row. A drag from a row let go on empty board opens the same
+  list. A request from an endpoint to its table takes a dozen presses beyond the typing, and no placing.
+- Resting on an endpoint or a method lights that request alone, from row to row through every class on its way.
+  `:downstream-of` a row answers the same.
+- Agents write them (`methods:`), find them, and are told of them by `--ask` (`<classes>`).
+
+Decided while building, from pictures of a Rails, a NestJS and a microservices board; the owner approved the direction and
+left these calls to the build, so they can still be changed:
+- One kind for a controller, a service, a model, a job, a Go package and a consumer, with nothing on the card saying which.
+  The name does, and a mark would be a choice asked for at every one. A kind for each role was turned down for the same
+  reason.
+- It holds no fields: a class's data is a table's or a type's. Code isn't pasted into one yet.
+- A single call says nothing on its line, since an arrow from code to code means a call; on a request six cards deep the
+  word was on every one. Writes and reads still say so, and several calls drawn as one say how many.
+- A hover on an endpoint used to light all that its API does. Now it lights that endpoint's request, fading by the step
+  and not by how many other arrows a shape has.
+- ⌘L from the kit's shapes ends in what it could make, never something already there by that name.
+- A row and the shape it's a row of share no channel: nothing is called by its own method. An arrow between them is
+  plain, as it was.
+- A folded API keeps in view the endpoints under no header that have arrows, as a folded class keeps such methods.
+
+How it's built:
+- What a person can make from a connection is the platform's, for any plugin to fill (`connectMakings`), and so is where a
+  joined shape lands (`Surroundings.landing(joinedFrom:)`: a column beside the shape, level with the row where that's
+  clear, then down). The kit only says what its words mean.
+- A channel may be taken both on a kind's rows and on the shape as a whole; which one an arrow's end is at goes by the
+  point, with one rule for a drag, a moved end and a draw.
+- A row can stand alone (`standAlone:`), so a walk goes on from the row an arrow comes in at, not from its whole shape. A
+  column still doesn't: a table's keys are followed only from a table asked about.
+- Types are found by name from an index, where each unbound name in view cost a look at every type in the file.
+
+A table made beside a column before it has a name calls that column by its name as it's typed (`customer_id`), in the
+naming's own step.
+
+The kit's 21 questions, asked of the real model three times each with the prompt this leaves, came out right the first time
+in 62 of 63.
+
+Session: history/sessions/2026-12-14-engineering-shapes-adding-class-support-73a9613d/
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+[2026-12-14 13:55] ASSISTANT:
+62 of 63 holds. One figure left to check, the dozen presses, before it goes into permanent history.
+
+[2026-12-14 13:55] ASSISTANT:
+About a dozen is right, counting the way back to the first method. Committing.
+
+[2026-12-14 13:55] GIT:
+S=/private/tmp/claude-501/s/248136127626/scratchpad; python3 - <<'E'
+p='/private/tmp/claude-501/s/248136127626/scratchpad/commit-message.txt'
+s=open(p).read()
+a="list. A request from an endpoint to its table takes a dozen presses beyond the typing, and no placing."
+assert s.count(a)==1
+s=s.replace(a,"list. A new endpoint's request, through two classes to its table, takes about a dozen presses beyond the typing, and\n  no placing.")
+open(p,'w').write(s)
+E
+git add -A && git commit -q -F $S/commit-message.txt && git log -1 --format='%h %an <%ae>%n%s%n%n(%b)' | cut -c1-140 | head -14; git show --stat HEAD | tail -1; echo "left uncommitted: $(git status --short | wc -l)"; git show --stat --format= HEAD | grep -iE "scratch|\.log|\.png|build/" | head
+
+[2026-12-14 13:55] ASSISTANT:
+The commit's author email isn't the one I'd expect, so I'm checking it against main's earlier commits before anything goes out.
+
+[2026-12-14 13:55] ASSISTANT:
+That's the repository's own identity, the same on all 250 commits. Checking the small difference in the message, then merging.
+
+[2026-12-14 13:55] ASSISTANT:
+Only a trailing blank line differs. Merging into main.
+
+[2026-12-14 13:56] GIT:
+git push origin main 2>&1 | tail -4; echo "remote main: $(git ls-remote origin refs/heads/main | cut -c1-8)"; echo "local main:  $(git rev-parse --short=8 main)"; git log origin/main -1 --format='%h %s' | cut -c1-110
+
+[2026-12-14 13:56] ASSISTANT:
+It's on main as 9db600b9, and origin has it. Now the review. Setting up a separate copy for the agent so it can drive the app's real windows without touching this worktree or your app.
+
+[2026-12-14 13:57] ASSISTANT:
+Main has the change, so I'm cloning it for the reviewer and wiring up a starting point that already works: real key presses and mouse events in the app's own windows, photographed step by step.
+
+[2026-12-14 13:58] ASSISTANT:
+Opus, as expected for work you'll judge. Writing the driver while the base build runs.
+
+[2026-12-14 13:59] ASSISTANT:
+The base is built. Wiring the driver in and running its two samples.
+
+[2026-12-14 14:01] ASSISTANT:
+Both walks work, by keys and by pointer. Checking that the photographs are true before I hand it over.
+
+[2026-12-14 14:01] ASSISTANT:
+The driver photographs what a person would see: lists, menus, hover light and the panel. One more lookup for the brief, then I launch it.
+
+[2026-12-14 14:02] ASSISTANT:
+Half a minute a round, so the reviewer can try many things. Launching it, one agent on Opus, told what you asked for but not what I think of the result.
+
+[2026-12-14 14:03] AGENT Product and UX review of Class:
+You are the independent product and UX reviewer of a feature that landed today in Infinite Canvas, a native macOS infinite-canvas app. Its builder is the only one who has judged it so far. Your job is to use it the way real people would, see where it fails them, and tell the owner what matters most. Find out for yourself: nothing below says what the builder thinks of it.
+
+## What the owner asked for, in their words
+"i just tried to use the engineering shapes for a bit. they're good but missing an obvious thing. they need like classes. doesn't have to be called that but some collection of methods that can have arrows just like api services are. we need to be able to go api => class/service/whatever => other class => db (or other api or whatever). i feel like it really needs to be able to support rails to nestjs to microservices."
+
+What was built is a shape called Class in the app's Engineering kit (File ▸ Kits ▸ Engineering, beside Table, Enum, Database and API), and ways to draw a request through it. Discover the rest by using it.
+
+## How you use the app
+You can't see a screen here. Instead a small driver plays one person at one window of the real shipped app, unshown: real key-downs and mouse events, and a photograph (PNG) whenever you ask. It is in your own clone, already built:
+
+`/private/tmp/claude-501/s/248136127626/scratchpad/ux` (branch `ux-review`, the landed commit 9db600b9 plus the driver)
+- `Tests/CompositionTests/UXWalks.swift`: the driver (`Person`): `type`, `key […6826 more chars]
+
+[2026-12-14 14:03] ASSISTANT:
+It's on main as 9db600b9, and pushed to origin.
+
+One Opus agent is now doing the product and UX review. It's using the app's real windows offscreen, first cold, then drawing a Rails, a NestJS and a microservices request from an empty board. It knows what you asked for, but not what I think of the result.
+
+When it's done, I'll check its findings and bring you the most important one first. I'll remove this worktree after that, since the reviewer runs from it.
+
+[2026-12-14 14:40] ASSISTANT:
+The review is in. Checking its findings myself before I pass any on.
+
+[2026-12-14 14:41] ASSISTANT:
+All four of the worst ones show in its pictures. Running them again with my own steps, in case the driver misled it, and looking up the cause of each.
+
+[2026-12-14 14:44] ASSISTANT:
+All four hold up in my own runs. Sending the picture of the main one.
+
+[2026-12-14 14:44] ASSISTANT:
+The review says Class does what you asked, but ⌘L can connect the wrong thing without you noticing. Rails boards hit this most.
+
+**Main finding:** on a board with `OrdersController.create`, I typed `Order.create` and pressed Return. It drew an arrow back to the controller instead of making the `Order` class. Models, controllers and services share names, so this happened on three of the nine names in the reviewer's Rails drawing. The fix is that when you type a call, only a class with exactly that name comes first.
+
+**Three more problems also leave the board wrong.** I reproduced all of them:
+- **Cards overlap:** adding arguments to a method later widens its class over the card to its right. I'd push that card along, as already happens with cards below.
+- **Arrows double up:** dragging an arrowhead to another method adds a second arrow and leaves the old one. The reviewer saw this before classes too.
+- **The wrong method is deleted:** if one method is selected and you right-click another and choose Delete, the selected one goes. I'd make a right-click select the row under it.
+
+**Microservices is the weakest of your three cases.** Nothing shows an event or a queue, so publishing one looks the same as a call. How to show that is your decision, so I'd bring you options after these fixes.
+
+The other seven findings are smaller and can wait. I've kept this worktree because the fixes would start here.
+
+Want me to fix these four now, and show you the result before anything goes to main?
+
+[2026-12-14 15:36] USER:
+Are there clear fixes? If so yes I want that. Use subagents. If not clear fixed file gh issues
+
+[2026-12-14 15:38] ASSISTANT:
+Yes, for most of them. Sorting all twelve: the ones with a clear fix go to subagents, and the rest become issues.
+
+[2026-12-14 15:38] ASSISTANT:
+Issue 35 already covers naming as a shape lands, so that one gets a comment rather than a duplicate. Reading the causes, starting with the push.
+
+[2026-12-14 15:38] ASSISTANT:
+The push is only ever downwards by design, so widening needs the same rule sideways. Now the pointer ones: who wins a press, what a right-click is about, and what a double-click on a name does.
+
+[2026-12-14 15:39] ASSISTANT:
+Those are clear. Checking the smaller ones the same way: the glyph zoomed out, the unlit pills, `/service`, and the name's double-click.
+
+[2026-12-14 15:41] ASSISTANT:
+Sorted. Seven have a clear fix; five come down to a choice that's yours. Preparing a copy for each builder while I write the issues.
+
+[2026-12-14 15:42] ASSISTANT:
+The repository is public, so the issues say only what the app does. Checking each claim myself before it goes into one.
+
+[2026-12-14 15:44] ASSISTANT:
+Every claim holds. Asking the router which models the three builders should run on.
+
+[2026-12-14 15:45] ASSISTANT:
+Sonnet for all three. The small arrow-end fix and the `/service` words go to a fourth, so each has one thing to think about. Reading the exact spots, so the briefs are precise.
+
+[2026-12-14 15:46] ASSISTANT:
+The causes are exact now. Writing the briefs: one shared page of ground rules, and a design with examples for each fix.
+
+[2026-12-14 15:47] ASSISTANT:
+The reviewer had replaced the sample walks. Writing a small one afresh.
+
+[2026-12-14 15:50] ASSISTANT:
+All four copies build and run. Launching the builders, each with one design, worked examples to meet, and its own tests.
+
+[2026-12-14 15:50] AGENT ⌘L puts whole names first:
+You're changing what ⌘L's list puts first in a native macOS canvas app. Your copy: `/private/tmp/claude-501/s/248136127626/scratchpad/fix-words` (branch `fix-words`). Read `/private/tmp/claude-501/s/248136127626/scratchpad/briefs/common.md` first; it binds you.
+
+## Where things are
+From a method of a class, ⌘L opens a list (`ConnectPicker`) of what the arrow may go to: what's on the board, and what could be made ("New class Order, with create"). Typing filters it; Return takes the first row.
+- `Sources/Connections/ConnectPicker.swift`: `listFor(_:)` orders the rows, `says(_:_:)` and `words(_:)` decide which of the things there "say" what's typed. `Sources/Connections/ConnectMaking.swift`: the platform's point a plugin fills (`connectMakings(called:_:)`, `ConnectMaking`).
+- `Sources/Engineering/KitMakings.swift`: what the engineering kit offers to make, `called(_:from:in:)` (what a typed call is looked up as) and `rank` (which kind first). `Sources/Engineering/Grammar/CallGrammar.swift` reads `Order.create(attrs)`, `Refunds::Create.call`, `self.run`. `Sources/Engineering/Model/KitNames.swift`: `owner(called:_:near:)`, the class, API or table called so.
+- Rules: in `.claude/rules/connections.md` the bullets about the picker and what isn't there yet; in `.claude/rules/engineering.md` the bullet "The next thing along".
+- Tests: `Tests/PortsTests` (the picker and makings), `Tests/EngineeringTests/CallGrammarTests.swift`, `Tests/CompositionTests/ClassShippedTests.swift` and `Softwa […5028 more chars]
+
+[2026-12-14 15:50] AGENT Right-click and names act on what's pointed at:
+You're making the pointer act on what it's on, in a native macOS canvas app. Your copy: `/private/tmp/claude-501/s/248136127626/scratchpad/fix-pointer` (branch `fix-pointer`). Read `/private/tmp/claude-501/s/248136127626/scratchpad/briefs/common.md` first; it binds you.
+
+The app's engineering kit has cards with rows: a table (columns), an enum (values), an API (endpoints under path headers) and a class (methods). Each has its name in a pill above it. A first click on a card selects it; a click on a row of a selected card selects the row (Selection's items, `Sources/Selection/Items.swift`, `editor.item(at:of:)`, `editor.selectedItems`, `editor.selectItems`).
+
+## 1. A right-click is about the row under it
+**What happens.** With method `one` selected, a right-click on `three` and Delete takes `one`: the menu is made for the selection, whatever row the pointer is on. With no row selected, a right-click on `two` and Delete takes the whole class, though `two` is the row lit under the pointer.
+
+**The rule.** A secondary click is about what's under the pointer. On a row (an item) of a shape: that row, selected alone as the menu opens, whether or not its card was selected; unless it's one of the rows selected, when the menu is all of theirs. On a card where no row is (its name, its edge, the band over its rows, the line "+N more"): the card, its rows let go. Several shapes selected, and shapes grouped: as they are today. The same for a shape of any kind with items, with no kind named. […3055 more chars]
+
+[2026-12-14 15:51] AGENT Cards to the right make room:
+You're extending a layout rule in the core of a native macOS canvas app. Your copy: `/private/tmp/claude-501/s/248136127626/scratchpad/fix-room` (branch `fix-room`). Read `/private/tmp/claude-501/s/248136127626/scratchpad/briefs/common.md` first; it binds you.
+
+## The problem
+The app's engineering kit has cards with rows: tables, enums, APIs and classes. When a row is added, the card grows taller and the cards below it move down in the same step (`Transaction.makeRoom()`, `Sources/Canvas/Model/MakingRoom.swift`; the rule's bullet is "Making room below a shape that grows" in `.claude/rules/containers.md`). When a row's line gets longer, the card also widens to show it whole, and nothing to its right moves. Three classes made in a row stand 120 apart; give the middle one's method its arguments and a return type, and it goes from 260 to 518 wide, over the third card, hiding its own return type and turning the arrow into the third card the wrong way round. People name things first and write their arguments later, so it happens on most boards.
+
+## The rule
+A card that widens to fit what it says makes room to its right, as one that grows taller makes room below, in the same step and by the same rules:
+- Each shape beside it, in its container or on the board: to the right of its old right edge (its left edge at or past it), overlapping it up and down, and whose left edge its new right edge now comes too near. It moves right by as much as the right edge went right, so the gap it had  […4264 more chars]
+
+[2026-12-14 15:51] AGENT Arrow ends move; /service finds Class:
+Two small, separate changes in a native macOS canvas app. Your copy: `/private/tmp/claude-501/s/248136127626/scratchpad/fix-ends` (branch `fix-ends`). Read `/private/tmp/claude-501/s/248136127626/scratchpad/briefs/common.md` first; it binds you.
+
+## 1. A selected arrow's ends come before the dots
+**What happens.** An arrow runs from method `pay` of class Checkout to method `charge` of class V1. Select the arrow, press on the round handle at its head and drag it to `charge` of class V2: the old arrow stays, and a second one is drawn from V1 to V2. The same at its tail. The handle sits on the card's edge, and the card's row lights its own connection dot 12 points outside it; the dot's reach covers the handle and wins the press.
+
+**The rule.** The end handles of a selected arrow come before any dot. Where the pointer is on such a handle, no dot is found, lit or drawn under it, and the press, the drag and the cursor are the handle's. A little farther out, where the dot is and the handle isn't, the dot works as it does.
+- `PortState.dot(atViewPoint:)` in `Sources/Connections/PortState.swift` (about line 271) finds a dot first and asks `editor.handle(atViewPoint:)` only where there is none; the select tool asks buttons, of which a dot is one, before handles (`Sources/Selection/SelectTool.swift` about line 58). Other handles (a card's resize handles) keep whatever order the rules and tests give them today: read the bullet on the dots in `.claude/rules/connections.md`.
+
+Tests with re […2310 more chars]
+
+[2026-12-14 15:51] ASSISTANT:
+All four are building. Meanwhile, the issues for the rest. One more picture to check before I cite it.
+
+[2026-12-14 15:51] ASSISTANT:
+Confirmed. Filing them.
+
+[2026-12-14 15:52] ASSISTANT:
+Yes, seven of the twelve findings have a clear fix. Four subagents are building those now, each in its own copy:
+
+- **Right name first:** typing `Order.create` offers the new class, not OrdersController. For single words, `Refund` and `orders` will also put the new class or table first. Fragments like `ord` still search.
+- **Room to the right:** a class that widens pushes the cards beside it along.
+- **Arrow ends:** dragging an arrowhead moves that arrow instead of adding one.
+- **Right-click:** the menu acts on the method under the pointer and says so ("Delete Method").
+- **Renaming:** double-clicking a name edits the name instead of adding a method.
+- **Finding Class:** `/service`, `/controller` and `/job` find it.
+- **New things in ⌘L:** it offers a new database, and names like `stripe` are no longer assumed to be tables.
+
+The rest need a decision or more design, so I filed them as issues:
+
+- [How to show events, jobs and queues](https://github.com/zekenie/canvas/issues/38) (the microservices gap)
+- [Telling an API, a class and a table apart](https://github.com/zekenie/canvas/issues/39)
+- [Whether ⌘L starts at the card or the row you clicked](https://github.com/zekenie/canvas/issues/40)
+- [A class's panel doesn't say who calls it](https://github.com/zekenie/canvas/issues/41)
+- [Six small things to tidy](https://github.com/zekenie/canvas/issues/42)
+
+The last finding, Create Frame not asking for a name, fits your existing [issue 35](https://github.com/zekenie/canvas/issues/35), so I added it there.
+
+When the fixes are done, I'll merge them in this worktree, have an agent that didn't write them review the code, and show you before and after. Nothing goes to main until you say so.
+
+[2026-12-14 16:27] ASSISTANT:
+The first builder is back. Reading its change before I take it, since one side effect worries me: after you draw an arrow it stays selected, so a second drag from the same dot could now move the first arrow instead.
+
+[2026-12-14 16:27] ASSISTANT:
+The slash words read well. One refinement while it's at it: matched loosely, `class` would turn up in the list for nearly any letter typed.
+
+[2026-12-14 16:28] ASSISTANT:
+The first fix is back, and I've returned it with one correction. As built, drawing a second arrow from the same method would have moved the first arrow instead. Now whichever is nearer the pointer, the arrow's end or the dot, will win.
+
+The other three are still being built.
+
+[2026-12-14 16:40] USER:
+please be more clear
+
+[2026-12-14 16:40] ASSISTANT:
+The seven fixes are being built in four batches. The first batch came back with a problem, so I sent it back. Nothing has gone to main, and you don't need to do anything.
+
+**The bug it was meant to fix:** you drag the end of an arrow from one method to another. The arrow should move, but the app leaves it where it was and draws a second one.
+
+**The problem with the first attempt:** it fixed that but broke drawing several arrows from one method. Say you draw an arrow from `create` to `PaymentsGateway`, then drag from `create` again to reach `refunds`. You'd expect a second arrow, but your first arrow would have moved instead.
+
+**Why it happened:** an arrow's end sits right next to the dot you drag new arrows from, and the attempt always chose the arrow's end.
+
+**What I asked for instead:** grab the arrow's end and that arrow moves. Grab the dot and you get a new arrow.
+
+The other three batches are still being built. When all four are done, I'll combine them, have the code reviewed, and show you before and after.
+
+[2026-12-14 16:44] ASSISTANT:
+The second batch is back: cards now make room to their right. Reading the change before I accept it.
+
+[2026-12-14 16:44] ASSISTANT:
+The algorithm is one piece read along either axis, which is what I asked for. One thing it left bothers me: a re-paste that should change nothing could still push neighbors. Looking at that path.
+
+[2026-12-14 16:44] ASSISTANT:
+The push itself is well tested. Two edges to check: a program's document (`canvas apply`) turns pushing off, so a widened card there must still stop short of its neighbor; and the re-paste case.
+
+[2026-12-14 16:44] ASSISTANT:
+Both edges are real. Sending it back with those two, each with its test.
+
+[2026-12-14 16:45] ASSISTANT:
+The second batch works. When a class gets wider, the cards to its right now move along and keep their spacing, and one Undo takes it all back.
+
+I sent it back to fix two rare cases:
+- When a program redraws a board with `canvas apply`, a card that gets wider could cover the one beside it.
+- Pasting the same SQL twice should change nothing, but if you'd narrowed a table by hand, it could nudge the card beside it.
+
+That leaves two batches being corrected and two still being built. You don't need to do anything. Next, I'll combine all four, have the code reviewed, and show you before and after.
+
+[2026-12-14 16:45] COMPACTED:
+(the context was summarized here)
+
+[2026-12-14 16:53] ASSISTANT:
+The third batch is back: right-click and renaming. Reading it.
+
+[2026-12-14 16:53] GIT:
+S=/private/tmp/claude-501/s/248136127626/scratchpad; cd $S/fix-pointer; grep -rn "startPoint" Sources --include="*.swift" | grep -v "^Sources/LineRows\|///" | cut -c1-190; echo; cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; git status --short | head -3; git fetch -q $S/fix-pointer fix-pointer && git cherry-pick -n FETCH_HEAD 2>&1 | tail -3; git status --short | grep -E "^(UU|AA|U|.U)" ; git diff --name-only --diff-filter=U
+
+[2026-12-14 16:53] ASSISTANT:
+Safe: notes and arrow labels both ignore a point outside their own frame. Resolving the one conflict, which is only the test list.
+
+[2026-12-14 16:53] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; python3 - <<'E'
+import re
+p='Tests/CompositionTests/main.swift'
+s=open(p).read()
+m=re.search(r'<<<<<<< [^\n]*\n(.*?)=======\n(.*?)>>>>>>> [^\n]*\n',s,re.S)
+ours,theirs=m.group(1),m.group(2)
+names=lambda t:[x.strip() for x in re.search(r'runTests\(\[(.*?)\]',t,re.S).group(1).split(',')]
+new=[n for n in names(theirs) if n not in names(ours) and n!='uxWalks']
+print('added suites:',new, 'conflicts:', s.count('<<<<<<<'))
+line=ours.replace('runTests([','runTests(['+', '.join(new)+', ',1)
+s=s[:m.start()]+line+s[m.end():]
+open(p,'w').write(s)
+E
+git add -A; git status --short | grep -i "uxwalk"; git commit -q -m "wip: right-click is about the row, a press on the name edits it" && git log --oneline -2 | cut -c1-80; S=/private/tmp/claude-501/s/248136127626/scratchpad; LINES_MAX=20 $S/t.sh m1 "ointer" CompositionTests | cut -c1-300; $S/t.sh m1b "" ContextMenusTests SelectionTests ClipboardTests | cut -c1-200 | tail -8
+
+[2026-12-14 16:56] ASSISTANT:
+The third batch is done and merged into this worktree, with its tests passing:
+- **Right-click:** the menu now acts on the method under the pointer and says so, for example "Delete Method". Right-clicking the class's name still gives you the menu for the whole class.
+- **Renaming:** double-clicking a name now edits the name instead of adding a method.
+
+The other three batches aren't finished yet: two are being corrected and one is still being built. You don't need to do anything.
+
+[2026-12-14 17:00] ASSISTANT:
+The arrow fix is back with both corrections. Reading what changed, then merging it.
+
+[2026-12-14 17:00] GIT:
+S=/private/tmp/claude-501/s/248136127626/scratchpad; cd $S/fix-ends; git log --oneline -2 | cut -c1-100; git status --short | head -3; git show HEAD -- Sources/Connections Sources/Selection Sources/SlashCommands/SlashCommandPicker.swift Sources/SlashCommands/SlashCommandStyle.swift | grep -E "^[+-]" | cut -c1-210; cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; git fetch -q $S/fix-ends fix-ends && git cherry-pick -n FETCH_HEAD 2>&1 | tail -2; echo "conflicts: $(git diff --name-only --diff-filter=U | tr '\n' ' ')"
+
+[2026-12-14 17:00] ASSISTANT:
+Now each does what it looks like. Testing it merged with the right-click change, since both touch how a press is read.
+
+[2026-12-14 17:00] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; git status --short | grep -i uxwalk; git add -A && git commit -q -m "wip: an arrow's end and a dot, the nearer wins; other words for a slash command" && git log --oneline -3 | cut -c1-90; S=/private/tmp/claude-501/s/248136127626/scratchpad; $S/t.sh m2 "" ArrowPortsTests PortsTests PortEdgesTests ArrowsTests SelectionTests SlashCommandsTests ContextMenusTests EngineeringTests LineRowsTests | cut -c1-260 | tail -22; $S/t.sh m2b "shipped" CompositionTests | cut -c1-260 | tail -5; for n in words room; do echo "== $n: $(git -C $S/fix-$n log --oneline -1 | cut -c1-90)  uncommitted: $(git -C $S/fix-$n status --short | wc -l)"; done
+
+[2026-12-14 17:01] ASSISTANT:
+The arrow fix now works as it should, and I've merged it here with the right-click and renaming fixes. Grabbing an arrow's end moves that arrow, and grabbing the dot draws a new one. Tests for the combined changes are running now.
+
+The other two batches aren't finished yet: ⌘L picking the right name, and cards making room to the right.
+
+[2026-12-14 17:03] NOTICE:
+background task completed: Agent "Arrow ends move; /service finds Class" is waiting on its own background work
+
+[2026-12-14 17:03] ASSISTANT:
+That's a repeat notice for the arrow fix, which I already have. Checking the merged tests and the last two builders.
+
+[2026-12-14 17:03] ASSISTANT:
+Nothing new to decide. The three merged fixes pass their tests together so far, with one larger set of tests still running. The last two batches, ⌘L picking the right name and cards making room to the right, aren't finished yet.
+
+[2026-12-14 17:05] NOTICE:
+background task completed: Agent "Arrow ends move; /service finds Class" is waiting on its own background work
+
+[2026-12-14 17:07] NOTICE:
+background task completed: Background command "Commit the second merge and test the two together" completed (exit code 0)
+
+[2026-12-14 17:07] ASSISTANT:
+The three fixes merged so far pass all their tests together, including 1,188 tests of the app as it ships. I'm waiting on the last two batches before the code review.
+
+[2026-12-14 17:08] NOTICE:
+background task completed: Agent "Arrow ends move; /service finds Class" is waiting on its own background work
+
+[2026-12-14 17:08] ASSISTANT:
+Both rare cases are closed, each with a test that fails without the fix. Reading the correction and merging it.
+
+[2026-12-14 17:08] GIT:
+S=/private/tmp/claude-501/s/248136127626/scratchpad; cd $S/fix-room; git log --oneline -2 | cut -c1-80; git status --short | head -3; git show HEAD -- Sources/Draw/Put.swift Sources/Draw/Drawing.swift | grep -E "^[+-]" | cut -c1-200; cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; git status --short | head -3; git fetch -q $S/fix-room fix-room && git cherry-pick -n FETCH_HEAD 2>&1 | tail -2; echo "conflicts: $(git diff --name-only --diff-filter=U | tr '\n' ' ')"
+
+[2026-12-14 17:09] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; git add -A && git commit -q -m "wip: cards make room to their right" && git log --oneline -1 | cut -c1-80; grep -rn "containers(of:" Sources/Draw Sources/Frames Sources/Moving Sources/Canvas/Model/CanvasDocument*.swift Sources/Canvas/Shapes/ShapeContext*.swift Sources/Canvas | grep "func containers\|Sources/Draw\|Sources/Moving" | cut -c1-200 | sort -u | head; python3 - <<'E'
+p='Sources/Draw/Put.swift'
+s=open(p).read()
+a='''                        $0.widenedByWords(id)
+                        let was = Dictionary($0.document.shapes.compactMap { record in record.box == nil ? nil : (record.id, record) }, uniquingKeysWith: { first, _ in first })
+                        // Where it is now: an earlier widening may have pushed it.
+                        $0.update(id) { $0.box = CGRect(origin: $0.box?.origin ?? box.origin, size: box.size) }
+                        var push = WideningPush(board: board, moved: $0.makeRoom())
+                        for record in $0.document.shapes where record.id != id {
+                            if let now = record.box, let before = was[record.id]?.box, now.size != before.size {
+                                push.grown[record.id] = CGSize(width: now.width - before.width, height: now.height - before.height)
+                            }
+                        }
+                        pushes[id] = push
+'''
+b='''                        $0.widenedByWords(id)
+                        // The containers it is in, as big as they are: the only ones its push may make bigger.
+                        let transaction = $0, holders = transaction.shapes.containers(of: id).compactMap { holder in transaction.document[holder]?.box.map { (id: holder, size: $0.size) } }
+                        // Where it is now: an earlier widening may have pushed it.
+                        $0.update(id) { $0.box = CGRect(origin: $0.box?.origin ?? box.origin, size: box.size) }
+                        var push = WideningPush(board: board, moved: $0.makeRoom())
+                        for holder in holders {
+                            guard let now = $0.document[holder.id]?.box?.size, now != holder.size else { continue }
+                            push.grown[holder.id] = CGSize(width: now.width - holder.size.width, height: now.height - holder.size.height)
+                        }
+                        pushes[id] = push
+'''
+assert s.count(a)==1
+s=s.replace(a,b)
+open(p,'w').write(s)
+E
+git diff --stat
+
+[2026-12-14 17:10] ASSISTANT:
+A frame that grows isn't covered, and that's exactly what I just rewrote. Adding that case.
+
+[2026-12-14 17:10] ASSISTANT:
+Passing. Checking that it really guards the part I changed, by breaking that part for a moment.
+
+[2026-12-14 17:10] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; S=/private/tmp/claude-501/s/248136127626/scratchpad; cp Sources/Draw/Put.swift $S/Put.keep; python3 - <<'E'
+p='Sources/Draw/Put.swift'
+s=open(p).read()
+a="push.grown[holder.id] = CGSize("
+assert s.count(a)==1
+s=s.replace(a,"_ = CGSize(")
+open(p,'w').write(s)
+E
+LINES_MAX=8 $S/t.sh m5 "asted again in a database" EngineeringTests | cut -c1-260; cp $S/Put.keep Sources/Draw/Put.swift; LINES_MAX=4 $S/t.sh m5 "asted again in a database" EngineeringTests | cut -c1-200; git add -A && git commit -q -m "wip: a paste again gives back what its widening pushed, frames too" && git log --oneline -1; echo "== words: $(git -C $S/fix-words log -1 --format='%h %ar')  uncommitted: $(git -C $S/fix-words status --short | wc -l)"
+
+[2026-12-14 17:11] ASSISTANT:
+Four of the seven fixes are now merged here with one more, so six are done: the arrow ends, right-click, renaming, `/service` and the like, room to the right, and nothing moving when you paste the same SQL twice.
+
+The last one, ⌘L putting the right name first, is still being built. It also includes the new database option and the better guess at what's a table. After that comes the code review.
+
+[2026-12-14 17:11] ASSISTANT:
+The last batch is in. Reading it closely, since it's the main finding and the order of that list is the whole point.
+
+[2026-12-14 17:12] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; S=/private/tmp/claude-501/s/248136127626/scratchpad; git status --short | head -3; git fetch -q $S/fix-words fix-words && git cherry-pick -n FETCH_HEAD 2>&1 | tail -2; echo "conflicts: $(git diff --name-only --diff-filter=U | tr '\n' ' ')"; for f in $(git diff --name-only --diff-filter=U); do echo "=== $f"; grep -n "<<<<<<<\|=======\|>>>>>>>" $f | head; done
+
+[2026-12-14 17:12] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; git add -A && git commit -q -m "wip: ⌘L puts what's typed whole first" && git log --oneline -1 | cut -c1-60; grep -n "\.typed\b\|typed:\|ConnectCalled\|\.word\b\|\.call\b\|isFragment\|fragment" -r Sources/Connections Sources/Engineering docs/plugin-system.md .claude/rules/connections.md .claude/rules/engineering.md | cut -c1-230; sed -n 20,75p Sources/Connections/ConnectMaking.swift | cut -c1-190
+
+[2026-12-14 17:13] ASSISTANT:
+Simplifying while I fix: one yes-or-no ("is what's typed the whole of it?") instead of three cases, with the same fragment check for a name and for a call.
+
+[2026-12-14 17:16] ASSISTANT:
+Passing. Committing this state, starting the full test run, and getting independent reviewers on the combined change.
+
+[2026-12-14 17:16] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; S=/private/tmp/claude-501/s/248136127626/scratchpad; git add -A && git commit -q -m "wip: what's typed whole leads unless it only begins what's there" && git log --oneline main..HEAD | cut -c1-90; git status --short | wc -l; git diff main --stat | tail -1; git diff main --stat -- Sources | tail -1; git diff main --name-only | grep -iE "uxwalk|scratch|\.log$" ; ./build.sh audit > $S/build/audit2.log 2>&1; echo "audit exit $?"; tail -1 $S/build/audit2.log | cut -c1-160; rm -rf $S/review2; git clone -q . $S/review2 && git -C $S/review2 checkout -q -b review HEAD && git -C $S/review2 remote remove origin && git -C $S/review2 log --oneline -1 | cut -c1-70; cat > $S/review-route.json <<'E'
+{
+  "review-room": "Independent correctness and design review of a change to the core of a large Swift 6 canvas app: a transaction-time layout push generalized from one axis to two, with nested containers, budgets, undo, and the callers in an agent drawing engine and a SQL paste that must be idempotent. Read-only; find real bugs with exact steps.",
+  "review-pointer": "Independent correctness, UX and code-quality review of a change to a large Swift 6 AppKit canvas app: how a right-click picks a row and names menu items, a double-click on a name, which of two overlapping drag targets wins a press, how a typed name is ranked in a list, and alternative words for slash commands. Read-only; find real bugs with exact steps."
+}
+E
+python3 .claude/skills/jev-route/route.py $S/review-route.json | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+for k,v in d.items():
+    if k!='_meta': print(k, v['model'], v['model_p'], v['effort'])"
+
+[2026-12-14 17:16] ASSISTANT:
+Two reviewers who wrote none of it, one on the core push and one on the pointer and ⌘L changes. This time they judge how it's built as well as hunt for bugs.
+
+[2026-12-14 17:16] AGENT Review: making room to the right:
+Review part of a change to a native macOS canvas app (Swift 6, AppKit) that's about to go to main. You didn't write it. Work read-only in the clone at `/private/tmp/claude-501/s/248136127626/scratchpad/review2` (branch `review`; `git -C … diff 9db600b9` is the whole change). Don't edit, build or run tests, touch no other folder or process, and start no agents. Read with `sed`, `cat` and `grep` in Bash, not the Read tool (it pulls very long rule files into your context).
+
+## Your part
+`git -C /private/tmp/claude-501/s/248136127626/scratchpad/review2 diff 9db600b9 -- Sources/Canvas Sources/Draw Sources/Connections/Connect.swift Sources/Connections/ConnectPlan.swift Sources/LineRows/Session/LineModel.swift Sources/LineRows/Moves Sources/Engineering/Tables/Keys.swift Sources/Engineering/Model/KitStyle.swift Tests/CanvasTests/MakingRoomTests.swift Tests/CanvasTesting/Piles.swift Tests/EngineeringTests/RoomTests.swift Tests/EngineeringTests/SQLPasteTests.swift Tests/CompositionTests/MakingRoomShippedTests.swift Tests/BenchmarkTests .claude/skills`
+
+## What it's meant to do
+Cards with rows (tables, enums, APIs, classes) already push the cards below them down when they grow taller, inside the same transaction (`Transaction.makeRoom()`). Now a card that widens to fit what it says also pushes what's to its right, by the same rules: by as much as its right edge went, keeping the gap (at least 60 for these cards), a row moving along together, containers growing to hold what went past the […2139 more chars]
+
+[2026-12-14 17:16] AGENT Review: pointer, names and ⌘L's list:
+Review part of a change to a native macOS canvas app (Swift 6, AppKit) that's about to go to main. You didn't write it. Work read-only in the clone at `/private/tmp/claude-501/s/248136127626/scratchpad/review2` (branch `review`; `git -C … diff 9db600b9` is the whole change). Don't edit, build or run tests, touch no other folder or process, and start no agents. Read with `sed`, `cat` and `grep` in Bash, not the Read tool (it pulls very long rule files into your context).
+
+## Your part
+`git -C /private/tmp/claude-501/s/248136127626/scratchpad/review2 diff 9db600b9 -- Sources/ContextMenus Sources/Selection Sources/Clipboard Sources/StickyNotes Sources/LineRows/RowItems.swift Sources/LineRows/Session/LineRowsEditor.swift Sources/Connections/PortState.swift Sources/Connections/ConnectPicker.swift Sources/Connections/ConnectMaking.swift Sources/Engineering/KitMakings.swift Sources/Engineering/Model/KitNames.swift Sources/Engineering/Classes/ClassWays.swift Sources/SlashCommands` and the tests beside them (`Tests/CompositionTests/PointerOnRowsShippedTests.swift`, `ClassShippedTests.swift`, `Tests/ContextMenusTests`, `Tests/ArrowPortsTests`, `Tests/PortsTests`, `Tests/SlashCommandsTests`).
+
+## What it's meant to do
+1. **Right-click.** A secondary click is about what's under the pointer: the row of a card (a class's method, a table's column), selected alone as the menu opens unless it's one of the rows selected; off the rows, the card. Menu items that act on rows name them (Delete Met […2957 more chars]
+
+[2026-12-14 17:16] ASSISTANT:
+All seven fixes are now built and combined in this worktree. While combining them, I corrected two things about how ⌘L orders its list:
+- Typing `User` now offers a new class even if the board has something like `username` on it.
+- A shortened name like `OrdersCon.create` finds OrdersController, as before, instead of making a new class.
+
+Two agents that wrote none of it are now reviewing the code, and the full test run is going. After that, I'll fix what they find and show you before and after.
+
+[2026-12-14 17:20] NOTICE:
+background task completed: Agent "Arrow ends move; /service finds Class" is waiting on its own background work
+
+[2026-12-14 17:21] ASSISTANT:
+The core push is sound, but the reviewer found real bugs in how a paste undoes its own widening. The cause is the approach: it widens first, then tries to take it back. Better to find out beforehand which tables the paste really changes, and never touch the others. I'm rewriting that part.
+
+[2026-12-14 17:23] ASSISTANT:
+The full test run turned up one real failure: a new speed test for cards making room to the right. I'm checking whether the code or the test is wrong, then fixing what both reviewers found.
+
+[2026-12-14 17:26] ASSISTANT:
+Pasting is fixed the simpler way: it now works out which tables really change, and leaves the rest alone. The new tests fail on the old code and pass on this. Next are the right-click findings.
+
+[2026-12-14 17:27] ASSISTANT:
+Now the right-click fixes: it should work while a card is being edited, and a path heading such as `/orders` should read "Delete Path Prefix", not "Delete Endpoint".
+
+[2026-12-14 17:31] ASSISTANT:
+Both right-click problems are fixed, with tests that fail without the fix. Last of the review's findings: `canvas draw` should widen a card the same way typing does.
+
+[2026-12-14 17:33] ASSISTANT:
+A draw now widens a card exactly as typing does. Checking that the new test really catches the old behavior, then updating the docs to match.
+
+[2026-12-14 17:35] ASSISTANT:
+Docs are corrected. The release speed tests are running now; meanwhile I'm making ⌘L's name lookup cheaper on boards with thousands of cards.
+
+[2026-12-14 17:35] ASSISTANT:
+All the review's findings are fixed and tested. I'm now running the release speed tests, and preparing the same steps on the old and new versions so you can compare them.
+
+[2026-12-14 17:36] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; git status --short; git add -A && git commit -q -m "wip: the review's findings: a paste never widens what it leaves, a row under the pointer while its card is edited, headers named, a draw as wide as typing" && git log --oneline -1 | cut -c1-100; git diff 9db600b9 --stat | tail -1
+
+[2026-12-14 17:36] ASSISTANT:
+The speed tests are still building, so I'm setting up a clean copy of the new version for the "after" pictures. I'll build it once the timings are done, so it doesn't skew them.
+
+[2026-12-14 17:36] ASSISTANT:
+All the fixes are in, and so are the problems the two reviewers found. Nothing is on main.
+
+- **Pasting SQL:** pasting the same tables again could nudge neighbouring cards if you'd narrowed a table by hand. Now it changes nothing.
+- **Right-click:** it now picks the method under the pointer even while you're typing in that card. An API's path heading now says "Delete Path Prefix", not "Delete Endpoint".
+- **Drawing by command:** `canvas draw` stopped widening a card at its frame's edge. Now the frame grows, as it does when you type.
+
+The speed tests are running. Next I'll run the whole test suite again and take the before and after pictures, then ask you about merging.
+
+[2026-12-14 17:37] NOTICE:
+background task completed: Background command "Run the three release benchmarks this change touches" completed (exit code 0)
+
+[2026-12-14 17:38] ASSISTANT:
+The old version shows every problem, exactly as the review described. While the full test run finishes, I'm making one before-and-after picture with plain captions.
+
+[2026-12-14 17:39] ASSISTANT:
+The speed tests pass, with nothing close to its limit. The full test run is going now. When it finishes, I'll take the "after" pictures and send you the comparison.
+
+[2026-12-14 17:42] NOTICE:
+background task completed: Background command "Apply the faster lookup, record the timings, and run the whole test suite" completed (exit code 0)
+
+[2026-12-14 17:42] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; S=/private/tmp/claude-501/s/248136127626/scratchpad; git status --short; git add -A && git commit -q -m "wip: names looked up, not looked for; what the push right measured" && git log --oneline -2 | cut -c1-90; git diff a387f621 --stat -- Sources | cat; rm -rf $S/review3; git clone -q . $S/review3 && git -C $S/review3 checkout -q -b review HEAD && git -C $S/review3 remote remove origin; git -C $S/review3 diff a387f621 -- Sources | wc -l
+
+[2026-12-14 17:42] ASSISTANT:
+That one test passes on its own, as it has every time today. Now I'm waiting on the "after" pictures and a reviewer's second look at my fixes.
+
+[2026-12-14 17:44] ASSISTANT:
+The second look found one more real problem, in my own fix: beside a locked frame, a drawn card could widen its frame over the locked one, or the draw could be refused. Fixing that the same way at every level: what can't move is what stops it.
+
+[2026-12-14 17:46] ASSISTANT:
+Every step now does what it should. The first picture cuts off the new card, so I'm retaking that one wider on both versions and building the comparison.
+
+[2026-12-14 17:47] ASSISTANT:
+The comparison is clear. Running everything once more with that last fix in, plus the release build, before I report.
+
+[2026-12-14 17:47] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; S=/private/tmp/claude-501/s/248136127626/scratchpad; sed -i '' "s/^Type a method's arguments: the card beside it|/Type a method's arguments, with a card beside it|/" $S/pairs.txt; $S/pairs $S/sheets/before-now.png $S/pairs.txt; git add -A && git commit -q -m "wip: a draw's card stops at what can't move beside its frame too" && git log --oneline -1 | cut -c1-90; ./test.sh > $S/build/full6.log 2>&1; echo "tests exit $?"; grep -E "^FAIL|^FAILED|error:|Fatal|ended \(status" $S/build/full6.log | cut -c1-300 | head -20; grep -E "^[0-9]+ passed" $S/build/full6.log | awk '{s+=$1} END {print s" passed"}'; ./build.sh > $S/build/app6.log 2>&1; echo "app exit $?"; tail -2 $S/build/app6.log | cut -c1-200
+
+[2026-12-14 17:48] ASSISTANT:
+One thing I want tighter before that run: the loop out through the frames should use the app's own guarded list, so a damaged file can't make it run forever. Stopping the run to change it.
+
+[2026-12-14 17:48] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; S=/private/tmp/claude-501/s/248136127626/scratchpad; git add -A && git commit -q -m "wip: out through what it is in by the board's own guarded walk" && git log --oneline -1 | cut -c1-90; ./test.sh > $S/build/full7.log 2>&1; echo "tests exit $?"; grep -E "^FAIL|^FAILED|error:|Fatal|ended \(status" $S/build/full7.log | cut -c1-300 | head -20; grep -E "^[0-9]+ passed" $S/build/full7.log | awk '{s+=$1} END {print s" passed"}'; ./build.sh > $S/build/app7.log 2>&1; echo "app exit $?"; tail -2 $S/build/app7.log | cut -c1-200
+
+[2026-12-14 17:48] ASSISTANT:
+The comparison picture is ready, and the last full test run is going. I'll send you the picture along with the result.
+
+[2026-12-14 17:54] NOTICE:
+background task completed: Background command "Commit, run the whole suite, and build the release app" completed (exit code 0)
+
+[2026-12-14 17:54] ASSISTANT:
+Two failures I haven't seen before in this run, so I'm not calling it done yet: one test in Validation, and a crash partway through the app tests. Finding out whether either is from these changes.
+
+[2026-12-14 17:55] ASSISTANT:
+The code changed since the last clean run is only how wide `canvas draw` makes a card, which neither failure touches. But I want proof, so both are being repeated many times now. I'll report once that's settled.
+
+[2026-12-14 18:05] NOTICE:
+background task completed: Background command "Repeat both, to see whether either failure comes back" completed (exit code 0)
+
+[2026-12-14 18:05] ASSISTANT:
+Still repeating the app tests under heavy load. If the crash comes back, I'll have the exact spot; if it doesn't in eight rounds, I'll say so.
+
+[2026-12-14 18:13] NOTICE:
+background task completed: Background command "Run the app tests three at a time, over and over, until one crashes" completed (exit code 0)
+
+[2026-12-14 18:15] ASSISTANT:
+The same crash happens on main's own version, 8 times out of 36, so it isn't from this work. Everything is checked, so here's the comparison.
+
+[2026-12-14 18:15] ASSISTANT:
+The seven clear fixes are built and tested, and nothing is on main yet. The picture shows the same steps before and after for six of them. The seventh is that ⌘L now also offers a new database.
+
+Tables, enums and APIs get the same fixes, not only classes.
+
+**One choice to check:** if you type a whole name after ⌘L, like `Refund` or `orders`, and nothing has exactly that name, making a new one comes first. A fragment like `Ref` still finds what's already there.
+
+**Checks:** two reviewers who hadn't written the code found eight bugs. All are fixed, each with a test. The full test run isn't completely clean:
+- **A crash that's on main too:** closing a window while you're typing a formula can crash the app. I left it alone because it's separate from this work, but I know the cause and can fix it next.
+- **Two tests fail now and then when the machine is busy.** Both pass on their own.
+
+The findings without a clear fix are now GitHub issues:
+- [zekenie/canvas#38](https://github.com/zekenie/canvas/issues/38): how to show work that happens later, like events and jobs
+- [zekenie/canvas#39](https://github.com/zekenie/canvas/issues/39): how to tell an API, a class and a table apart at a glance
+- [zekenie/canvas#40](https://github.com/zekenie/canvas/issues/40): whether ⌘L starts from the card or the method you clicked
+- [zekenie/canvas#41](https://github.com/zekenie/canvas/issues/41): showing who calls a class
+- [zekenie/canvas#42](https://github.com/zekenie/canvas/issues/42): six small things
+
+Want me to merge these fixes into main and push them to GitHub?
+
+[2026-12-14 18:26] USER:
+spawn a new session to fix the crash off of main
+
+[2026-12-14 18:27] STARTED SESSION:
+{"initiation": "user_asked", "title": "Fix the crash when a window closes mid-formula", "name": "formula-crash", "context": "fresh", "use_worktree": true, "source_branch": "main", "branch_name": "formula-window-close-crash", "model": "claude-sonnet-5-5", "effort": "high", "prompt": "Fix a crash that is on `main` (`9db600b9`): closing a window while a formula is being typed in it can crash the app with \"Fatal error: Attempted to read an unowned reference but object … was already destroyed\".\n\n**What's known**\n- The stack, from `~/Library/Logs/DiagnosticReports/CompositionTests-2026-12-14-121230.ips`: the task in `InPlaceWriting.titles(for:)` (`Sources/FormulaFaces/Suggesting/SuggestingNames.swift:172`) → `refresh(_:)` (`Sources/FormulaFaces/Writing/WritingShow.swift:29`) → `label(_:)` (line 53) → `words(of:on:)` (`Sources/FormulaFaces/Writing/InPlaceWriting.swift:74`), which reads `editor`.\n- `InPlaceWriting` holds `unowned let editor: CanvasEditor`. The task takes a strong `self`, awaits `FileTitles.read`, then checks that the session is still the current one and carries on. If the window closed during the await, the editor is freed while the session still looks current. I read this from the code and the stack; I haven't confirmed why the session isn't ended first.\n- Other tasks in the same service resume after an await in the same way, so check each: `readFacts` and the `evaluating` task in `Suggesting/Suggesting.swift`, `aim(at:byKeys:in:)` in `Suggesting/Pointing.swi […2902 more chars]
+
+[2026-12-14 18:27] ASSISTANT:
+[Fix the crash when a window closes mid-formula](#local_f90166e3-15d6-4fce-b484-45b1b2d5e64c) is running in its own copy of main. It won't merge or push anything, and I'll tell you the result once it's done and I've checked it.
+
+[2026-12-14 18:32] USER:
+ok you can land what's done in this thread
+
+[2026-12-14 18:32] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; git fetch -q origin; echo "main $(git rev-parse --short main) origin/main $(git rev-parse --short origin/main) base $(git merge-base --short HEAD main 2>/dev/null || git merge-base HEAD main | cut -c1-8)"; git status --short | wc -l; git log --oneline main..HEAD | cut -c1-110; git diff main --stat | tail -1; git diff main --name-only | grep -viE "^(Sources|Tests|docs|\.claude)/"; git -C /Users/zekenie/code/native-canvas status --short; git -C /Users/zekenie/code/native-canvas branch --show-current
+
+[2026-12-14 18:33] ASSISTANT:
+Main has moved: another session landed something since these fixes began. Seeing what it changed and whether it overlaps with mine.
+
+[2026-12-14 18:33] ASSISTANT:
+Main now has the new toolbar buttons and the shared make-a-shape commands, and it changed 20 of the same files. So I'm squashing my work to one commit and putting it on top of that carefully.
+
+[2026-12-14 18:33] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; git rev-parse HEAD > /private/tmp/claude-501/s/248136127626/scratchpad/before-landing.sha; git reset -q --soft 9db600b9 && git commit -q -m "wip: the fixes, squashed" && git log --oneline -1; git diff 8fc3e2a0 --stat | tail -1; git rebase main 2>&1 | tail -6 | cut -c1-200; echo "conflicts:"; git diff --name-only --diff-filter=U; for f in $(git diff --name-only --diff-filter=U); do echo "== $f: $(grep -c '^<<<<<<<' $f)"; done
+
+[2026-12-14 18:33] ASSISTANT:
+The docs merged cleanly, clause by clause. In the code, main now makes all five shapes through one shared command, so `/service` and the others move onto that.
+
+[2026-12-14 18:34] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; git add -A && GIT_EDITOR=true git rebase --continue 2>&1 | tail -1 | cut -c1-160; git log --oneline -2 | cut -c1-90; git status --short | wc -l; git diff main --stat | tail -1; S=/private/tmp/claude-501/s/248136127626/scratchpad; ./build.sh audit 2>&1 | tail -1 | cut -c1-140; LINES_MAX=30 $S/t.sh land1 "" SlashCommandsTests SelectionTests LineRowsTests ContextMenusTests TitlesTests EngineeringTests PortsTests ArrowPortsTests CanvasTests | cut -c1-330
+
+[2026-12-14 18:35] ASSISTANT:
+Builds and passes where the two changes meet. Running the whole suite on the combined version, and writing the session's record meanwhile.
+
+[2026-12-14 18:36] ASSISTANT:
+The commit message and the session's record are ready and checked. I'm waiting on the full test run of the combined version, since main changed 20 of the same files; then I merge and push.
+
+[2026-12-14 18:36] ASSISTANT:
+Merging right after the test run, as long as it's clean.
+
+[2026-12-14 18:40] NOTICE:
+background task completed: Background command "Run the whole suite on the combined version" completed (exit code 0)
+
+[2026-12-14 18:40] ASSISTANT:
+Everything passes where the two changes meet. The one failure is a 10-second timeout in the language-model tests, which this work doesn't touch. Running it alone to be sure, then landing.
+
+[2026-12-14 18:41] ASSISTANT:
+Clean three times out of three alone, so that was the busy machine. Main hasn't moved since. Landing now.
+
+[2026-12-14 18:41] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/intelligent-edison-e61192; S=/private/tmp/claude-501/s/248136127626/scratchpad; python3 .claude/skills/history/condense.py --self; R=history/sessions/2026-12-14-engineering-shapes-adding-class-support-73a9613d/transcript.md; grep -cE "sk-[A-Za-z0-9_-]{16,}|sk-ant|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|Bearer [A-Za-z0-9._-]{20,}|BEGIN (RSA|OPENSSH|PRIVATE)|@gmail" $R; git add -A && git commit -q --amend -F $S/commit-message-2.txt && git log -1 --format='%h %an <%ae>%n%s' | cut -c1-200; git log -1 --format=%B | tail -4; git show --stat --format= HEAD | tail -1; git show --name-only --format= HEAD | grep -iE "uxwalk|scratch|\.log$|\.png$|^build/"; git status --short | wc -l; git diff c4a7f708 HEAD --stat -- Sources Tests docs .claude | tail -1; git -C /Users/zekenie/code/native-canvas merge --ff-only claude/intelligent-edison-e61192 2>&1 | head -2 | cut -c1-120; git -C /Users/zekenie/code/native-canvas log --oneline -2 | cut -c1-120; git -C /Users/zekenie/code/native-canvas status --short

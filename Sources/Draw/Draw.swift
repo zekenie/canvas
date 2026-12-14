@@ -80,7 +80,7 @@ public struct DrawResult: Encodable, Sendable {
     /// What settling nudged into or out of containers, by how far (world units), for the glide;
     /// never said.
     var nudges: [ShapeID: CGPoint] = [:]
-    /// The shapes the run's growth pushed down to make room below what grew (`Transaction.makeRoom()`), top to bottom:
+    /// The shapes the run's growth pushed down or right to make room for what grew (`Transaction.makeRoom()`), top to bottom:
     /// said only when there are some, so an agent sees its layout change.
     var moved: [DrawMoved] = []
     /// What a second look at the issues needs of the run, once the answers a commit starts have come (`laterIssues`): never said.
@@ -138,15 +138,28 @@ public struct DrawResult: Encodable, Sendable {
     }
 }
 
-/// A shape a run moved down to make room below a shape it grew (a table given columns): its kind, its title (none for a
-/// shape without one), its id, where it is now ([[x, y], [width, height]], world units, as a row's `at`) and how far down
-/// it went.
+/// A shape a run moved to make room below or beside a shape it grew (a table given columns, a class given longer methods): its
+/// kind, its title (none for a shape without one), its id, where it is now ([[x, y], [width, height]], world units, as a
+/// row's `at`) and how far down and right it went, each said only where it did.
 struct DrawMoved: Encodable, Sendable {
     var kind: String
     var title: String?
     var id: String
     var at: CGRect?
     var down: CGFloat
+    var right: CGFloat = 0
+
+    private enum CodingKeys: String, CodingKey { case kind, title, id, at, down, right }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(kind, forKey: .kind)
+        try container.encodeIfPresent(title, forKey: .title)
+        try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(at, forKey: .at)
+        if down != 0 || right == 0 { try container.encode(down, forKey: .down) }
+        if right != 0 { try container.encode(right, forKey: .right) }
+    }
 }
 
 /// A board a run drew on: `root`, or the id of the shape that holds it, as `boards`' `shows`; that
@@ -390,7 +403,7 @@ struct DrawOptions {
     var naming = Naming.refusing
     /// Whether the run is an agent's change (what acts on a person's edits leaves it be): a script's, not a put's.
     var byAgent = true
-    /// Whether what the run grows makes room below it (`Transaction.makeRoom()`): not a document's (`canvas apply`, and the digest
+    /// Whether what the run grows makes room below and beside it (`Transaction.makeRoom()`): not a document's (`canvas apply`, and the digest
     /// through it), whose plan puts every shape where it goes at the size it will have.
     var makesRoom = true
     /// Whether the run says the arrows that run over shapes (`Drawing.lineWarning`): a document says none, the layout it was handed is its own.

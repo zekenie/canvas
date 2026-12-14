@@ -54,6 +54,9 @@ struct ShapeItem {
     /// What it was pushed past, by name: only what it was kept clear of itself, not what a shape
     /// it moved along with was.
     var pushedPast: [String] = []
+    /// Whether the statement made a shape the file has wider, to read whole what it now says (`DrawnWhole`): what the commit tells
+    /// the transaction, so room is made beside it (`Transaction.widenedByWords(_:)`).
+    var widenedByWords = false
     /// The board's shapes it would overlap, resized where it is: said of one it still does once the run has made room and settled it.
     var resizedOver: [ShapeID] = []
     /// Whether the place it landed is the one its statement asked for, so that being kept clear of what's there is no push to say:
@@ -1422,8 +1425,13 @@ struct Drawing {
             built = try record(built, setting: settings, item, vocabulary)
             if let existing = item.existing { built = withoutRowsGoneAlong(built, from: existing, before: statement.line) }
             // A kind as wide as what it holds reads whole (a table's columns: `DrawnWhole`), written at no size of the statement's,
-            // is made that wide where it's narrower, as a commit of its rows makes it, as far as there is room where it stays.
-            if shape.size == nil { built = registry.drawnWhole(built, in: target.shapes) { roomAcross(item, as: $0) } }
+            // is made that wide where it's narrower, as a commit of its rows makes it, as far as there is room where it stays; where
+            // the run makes room, what is beside it is pushed (`Transaction.widenedByWords(_:)`), but for what it can't move.
+            if shape.size == nil {
+                let narrow = built.box?.width
+                built = registry.drawnWhole(built, in: target.shapes) { roomAcross(item, as: $0) }
+                if let narrow, let wide = built.box?.width, wide > narrow { items[index].widenedByWords = true }
+            }
         }
         keepOrder(of: shape.attributes, in: &built, was: item.existing)
         // A size written whole (`size: 300x200`) is given as a resize gives one: as the kind takes a frame
@@ -1466,19 +1474,39 @@ struct Drawing {
         try resolveTargets(index)
     }
 
-    /// How wide a shape left where it is can be made for `box`, where it is to be that size: as wide, but not across the edge of the
-    /// frame it is in, nor over what stands beside it (a shape this run neither moves nor deletes), the gap short of either. Any
+    /// How wide a shape left where it is can be made for `box`, where it is to be that size. Where the run makes room
+    /// (`DrawOptions.makesRoom`), as a line typed makes it: as wide, for what it's in grows to hold it, and what is beside either is
+    /// pushed right, short only of what nothing pushes: a read-only shape beside it, or beside a container it's in, which grows no
+    /// farther than that leaves room for. Where it makes none (`canvas apply`: its plan placed every shape), not across the edge of the
+    /// frame it is in, nor over what stands beside it. The gap short of any, a shape this run moves or deletes never in the way; any
     /// width for one the layout places.
     private func roomAcross(_ item: ShapeItem, as box: CGRect) -> CGFloat {
         guard !item.moves, let existing = item.existing, let was = existing.box else { return box.width }
+        // Innermost first.
+        let document = target.document, holders = document.containers(of: existing.id, containingKinds: registry.containingKinds)
         var edge = box.maxX
-        if let id = registry.container(of: existing, in: target.document), let frame = target.document[id]?.box {
-            edge = min(edge, frame.minX + (itemByID[id].map { items[$0].size.width } ?? frame.width) - Settlement.gap)
+        /// Short of `other`, where it is beside `wide`, what goes right: the shape, or a container it is `inset` inside the edge of.
+        func stop(at other: AnyShapeRecord, beside wide: CGRect, inset: CGFloat = 0) {
+            guard other.id != existing.id, !deleted.contains(other.id), !(itemByID[other.id].map { items[$0].moves } ?? false),
+                  let rect = target.shapes.solidBounds(of: other.id), rect.minX >= wide.maxX, rect.minY < wide.maxY, rect.maxY > wide.minY else { return }
+            edge = min(edge, max(rect.minX - Settlement.gap, wide.maxX) - inset)
         }
-        for other in target.document.shapes where other.id != existing.id && !deleted.contains(other.id) {
-            guard let rect = target.shapes.solidBounds(of: other.id), rect.minX >= was.maxX, rect.minX - Settlement.gap < edge,
-                  rect.minY < box.maxY, rect.maxY > box.minY, !(itemByID[other.id].map { items[$0].moves } ?? false) else { continue }
-            edge = rect.minX - Settlement.gap
+        let row = CGRect(x: was.minX, y: box.minY, width: was.width, height: box.height)
+        guard options.makesRoom else {
+            if let holder = holders.first, let frame = document[holder]?.box {
+                edge = min(edge, frame.minX + (itemByID[holder].map { items[$0].size.width } ?? frame.width) - Settlement.gap)
+            }
+            for other in document.shapes { stop(at: other, beside: row) }
+            return edge - box.minX
+        }
+        let stays = Dictionary(grouping: document.shapes.filter(target.isReadOnly)) { registry.container(of: $0, in: document) }
+        var wide = row, inset: CGFloat = 0
+        for within in holders.map(Optional.some) + [nil] {
+            for other in stays[within] ?? [] { stop(at: other, beside: wide, inset: inset) }
+            // Out to what it is in, as tall as that will be, among what is beside that.
+            guard let within, let frame = document[within]?.box else { break }
+            wide = CGRect(x: frame.minX, y: min(frame.minY, box.minY), width: frame.width, height: max(frame.maxY, box.maxY) - min(frame.minY, box.minY))
+            inset += Settlement.gap
         }
         return edge - box.minX
     }

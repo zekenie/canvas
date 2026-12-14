@@ -137,7 +137,10 @@ import Topology
         // `customers` has no rows and no mention: its menu has none. A row of `orders` selected: its menu names that row's mentioners.
         b.editor.selectedShapeIDs = [b.orders]
         b.editor.selectItems([AnyHashable(b.id.id)], of: b.orders)
-        let rowMenu = try require(b.h.secondaryClick(at: CGPoint(x: 80, y: 40)))
+        // Right-clicked on that row: a right-click is about the row under the pointer.
+        let rect = try require(b.editor.shapeItems(of: b.orders).first { $0.id == AnyHashable(b.id.id) }?.rect)
+        let rowMenu = try require(b.h.secondaryClick(at: CGPoint(x: rect.midX, y: rect.midY)))
+        expectEqual(b.selectedRows, [AnyHashable(b.id.id)], "that row alone")
         expect(rowMenu.outline.contains("Show What Mentions"), "the row is mentioned: \(rowMenu.outline)")
         try rowMenu.choose("Show What Mentions")
         b.h.wait(10)

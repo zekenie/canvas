@@ -197,13 +197,17 @@ public final class ConnectPicker {
         }
         let typed = text.contains { !$0.isWhitespace }
         // A call written out (`RefundsService.create(order)`) is looked for by what it calls, a row, after anything called by all of it.
-        let called = typed ? editor.connectCalled(text.trimmingCharacters(in: .whitespacesAndNewlines), from: sourceEnd) : nil
+        let call = typed ? editor.connectCalled(text.trimmingCharacters(in: .whitespacesAndNewlines), from: sourceEnd) : nil
+        let called = call?.words
         var matches = found(text, of: reach.kinds.union(reach.rowKinds))
         if let called, called != text {
             let already = Set(matches.map(\.address))
             matches += found(called, of: reach.rowKinds).filter { !already.contains($0.address) }
         }
-        let choices = mentions.choicesNamingBoardShown(matches)
+        // What is called exactly what's typed comes before anything that only begins with it, and what says every word after that.
+        var choices = mentions.choicesNamingBoardShown(matches)
+        let exact = call.map { call in choices.filter { Self.isCalled($0, by: call) } } ?? []
+        if !exact.isEmpty { choices = exact + choices.filter { choice in !exact.contains { $0.candidate.address == choice.candidate.address } } }
         var rows: [Row] = choices.map { choice in
             if choice.candidate.part == nil, case .fulfils(let needs)? = admitted[choice.candidate.id] { return .shape(choice, needs: needs) }
             // A row of a shape on another board, picked, makes its shape what the pill needs too, which the line says first.
@@ -218,9 +222,19 @@ public final class ConnectPicker {
         makings = editor.connectMakings(typed ? text.trimmingCharacters(in: .whitespacesAndNewlines) : "", from: sourceEnd).compactMap(reaching)
         if !makings.isEmpty {
             let words = Self.words(called ?? text)
-            let after = typed ? rows.firstIndex { if case .shape(let choice, _) = $0 { !Self.says(choice, words) } else { true } } ?? rows.count
-                : makesFirst ? 0 : rows.firstIndex(of: .itself) ?? rows.count
-            rows.insert(contentsOf: makings.enumerated().map { Row.making($0.offset, title: $0.element.title) }, at: after)
+            let all = makings.enumerated().map { Row.making($0.offset, title: $0.element.title) }
+            if typed {
+                // Those that are the whole of what's typed come after what is called so, unless the words are only the beginnings of what
+                // is there, a search (`ordersCon.create`); the rest after what says every word.
+                let isSearch = call?.shapes.isEmpty != false && Self.isFragment(Self.nameWords(call?.owner ?? text), of: choices.filter { Self.says($0, words) })
+                let whole = isSearch ? [] : all.indices.filter { makings[$0].isWhole }
+                rows.insert(contentsOf: whole.map { all[$0] }, at: exact.count)
+                let others = all.indices.filter { !whole.contains($0) }.map { all[$0] }
+                let after = rows[(exact.count + whole.count)...].firstIndex { if case .shape(let choice, _) = $0 { !Self.says(choice, words) } else { true } } ?? rows.count
+                rows.insert(contentsOf: others, at: after)
+            } else {
+                rows.insert(contentsOf: all, at: makesFirst ? 0 : rows.firstIndex(of: .itself) ?? rows.count)
+            }
         }
         if rows.isEmpty { rows = [.empty(typed ? ConnectionsStyle.noMatches : ConnectionsStyle.noShapes)] }
         self.rows = rows
@@ -252,17 +266,51 @@ public final class ConnectPicker {
         text.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "_" && $0 != "-" }.map(String.init)
     }
 
-    /// Whether a shape or a row says every word typed: each starts a word of its name or of where it is (`refunds` of
-    /// `POST /orders/{id}/refunds`, `create` of `RefundsService.create`, `service` of `RefundsService`).
-    private static func says(_ choice: MentionChoice, _ words: [String]) -> Bool {
-        let said = [choice.candidate.appearance.label, choice.place?.text].compactMap { $0 }.joined(separator: " ")
-        // Where a word starts: at the first of a run of letters, and at a capital after a small letter.
+    /// Whether a shape or a row is what a call names: the shape called so, or its row called so (by what it begins with, while the call
+    /// has not gone on past the name).
+    private static func isCalled(_ choice: MentionChoice, by call: ConnectCalled) -> Bool {
+        guard call.shapes.contains(choice.candidate.id) else { return false }
+        guard let row = call.row?.lowercased() else { return choice.candidate.part == nil }
+        guard choice.candidate.part != nil else { return false }
+        let label = choice.candidate.appearance.label.lowercased()
+        return call.isFinished ? label == row : label.hasPrefix(row)
+    }
+
+    /// Where the words of what's said start: at the first of a run of letters, and at a capital after a small letter.
+    private static func wordStarts(_ said: String) -> [String.Index] {
         var starts: [String.Index] = [], last: Character?
         for index in said.indices {
             let character = said[index]
             if character.isLetter || character.isNumber, last.map({ !($0.isLetter || $0.isNumber) || $0.isLowercase && character.isUppercase }) ?? true { starts.append(index) }
             last = character
         }
+        return starts
+    }
+
+    /// The words of a name, in small letters: `refunds` and `service` of `RefundsService`.
+    private static func nameWords(_ said: String) -> [String] {
+        let starts = wordStarts(said)
+        return zip(starts, starts.dropFirst() + [said.endIndex]).map { said[$0..<$1].prefix { $0.isLetter || $0.isNumber }.lowercased() }
+    }
+
+    /// Whether the words typed are only the beginnings of the words of what's listed that says them (`pay` of `PaymentsGateway`): nothing
+    /// there has them all as words of its own, or as the singulars of some (`order` of `OrdersController`).
+    private static func isFragment(_ typed: [String], of choices: [MentionChoice]) -> Bool {
+        !typed.isEmpty && !choices.isEmpty && !choices.contains { choice in
+            let said = nameWords([choice.candidate.appearance.label, choice.place?.text].compactMap { $0 }.joined(separator: " "))
+            return typed.allSatisfy { word in said.contains { $0 == word || isPlural($0, of: word) } }
+        }
+    }
+
+    private static func isPlural(_ plural: String, of word: String) -> Bool {
+        plural == word + "s" || plural == word + "es" || word.hasSuffix("y") && plural == word.dropLast() + "ies"
+    }
+
+    /// Whether a shape or a row says every word typed: each starts a word of its name or of where it is (`refunds` of
+    /// `POST /orders/{id}/refunds`, `create` of `RefundsService.create`, `service` of `RefundsService`).
+    private static func says(_ choice: MentionChoice, _ words: [String]) -> Bool {
+        let said = [choice.candidate.appearance.label, choice.place?.text].compactMap { $0 }.joined(separator: " ")
+        let starts = wordStarts(said)
         return words.allSatisfy { word in starts.contains { said[$0...].lowercased().hasPrefix(word) } }
     }
 

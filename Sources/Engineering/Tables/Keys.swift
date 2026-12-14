@@ -265,6 +265,7 @@ public enum KeyPicks {
             // As wide as its rows read whole at rest, as a line's commit widens it (`TableLines.wholeWidth`), never narrower.
             let whole = TableDefinition.wholeWidth(of: props, in: table, registry: editor.registry, inFile: editor.shape(inFile:), names: editor.service(KitNames.self))
             props.frame.size.width = max(props.frame.width, whole)
+            transaction.widenedByWords(table)
             transaction.update(table, as: DatabaseTable.self) { $0.props = props }
             guard transaction.document[table]?.typed(as: DatabaseTable.self)?.props.columns == props.columns else { throw Transaction.Refused([table]) }
             return (ConnectEnd(table, part: made.id), target)

@@ -35,6 +35,8 @@ public struct Keeper: BoxShapeProps {
     }
     /// The room it keeps clear below its bottom, world units.
     public static let kept: CGFloat = 30
+    /// The room it keeps clear beside its right edge, world units.
+    public static let keptBeside: CGFloat = 50
     public var frame: CGRect
     public var layers: Int
     public init(_ frame: CGRect, layers: Int = 1) {
@@ -64,6 +66,7 @@ extension KeeperDefinition: LaidOutBox {
 
 extension KeeperDefinition: MakesRoomAsItGrows {
     var roomKeptBelow: CGFloat { Keeper.kept }
+    var roomKeptBeside: CGFloat { Keeper.keptBeside }
 }
 
 /// A pile that makes room only when an agent writes it (`MakesRoomWhenWritten`), as a note does.
@@ -142,6 +145,23 @@ extension CanvasEditor {
     /// The same for a `Keeper`.
     public func setKeeperLayers(_ layers: Int, of id: ShapeID) {
         transact("Add Layer") { $0.update(id, as: Keeper.self) { $0.props.layers = layers } }
+    }
+
+    /// Makes a pile `width` wide, in one step called "Widen": as its words need (`widenedByWords`), as a line typed does, or by
+    /// hand, as a handle drags it, which makes room for nothing.
+    public func setWidth(_ width: CGFloat, of id: ShapeID, byWords: Bool = true) {
+        transact("Widen") {
+            if byWords { $0.widenedByWords(id) }
+            $0.update(id, as: Pile.self) { $0.props.frame.size.width = width }
+        }
+    }
+
+    /// The same for a `Keeper`, which keeps room beside it.
+    public func setKeeperWidth(_ width: CGFloat, of id: ShapeID) {
+        transact("Widen") {
+            $0.widenedByWords(id)
+            $0.update(id, as: Keeper.self) { $0.props.frame.size.width = width }
+        }
     }
 }
 

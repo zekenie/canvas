@@ -94,9 +94,10 @@ extension APIDefinition: LaidOutBox {
     }
 }
 
-/// Makes room as its rows grow: an API gaining an endpoint pushes what is below it down, in the same step.
+/// Makes room as its rows grow: an API gaining an endpoint pushes what is below it down, and a line that reads wider what is beside it right, in the same step.
 extension APIDefinition: MakesRoomAsItGrows {
     var roomKeptBelow: CGFloat { KitStyle.roomKeptBelow }
+    var roomKeptBeside: CGFloat { KitStyle.roomKeptBeside }
 }
 
 /// Its stored height is kept in step with its rows wherever it's made from properties (`canvas draw`).

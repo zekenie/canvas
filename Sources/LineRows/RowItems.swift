@@ -66,7 +66,6 @@ extension ShapeRegistrar {
             editsTitle: model.takeOutEditsTitle,
             goesWithItsRows: model.goesWithItsRows,
             takesOut: { carrier in !model.goesWithItsRows && model.takesOut(rows(carrier)) },
-            headerNoun: model.headerNoun,
             lines: { carrier, editor in
                 rows(carrier).map { row in
                     model.grammar(for: model.role(of: row)).print(row, in: LineContext(editor: editor, shape: carrier.id, row: model.id(of: row))).string
@@ -147,7 +146,12 @@ extension ShapeRegistrar {
                 }
                 return titles
             },
-            pressWhole: model.goesWithItsRows ? pressWhole : nil))
+            pressWhole: model.goesWithItsRows ? pressWhole : nil,
+            noun: { _, record, ids in
+                let wanted = Set(ids.compactMap { $0.base as? PartID })
+                let noun = model.noun(of: rows(record).filter { wanted.contains(model.id(of: $0)) })
+                return ItemNoun(noun.title, plural: noun.pluralTitle)
+            }))
     }
 }
 
@@ -188,7 +192,7 @@ enum RowItems {
             case .more(let count):
                 return ShapeItem(id: MoreLineItem(shape: record.id), title: LineFoldStyle.more(count, noun: kind.noun(hiddenAt: line, of: shown, rows)),
                                  rect: rect, outline: .closed,
-                                 stands: hidden[line] ?? [])
+                                 stands: hidden[line] ?? [], isRow: false)
             }
         }
     }

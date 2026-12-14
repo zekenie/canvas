@@ -93,9 +93,10 @@ extension EnumDefinition: LaidOutBox {
     }
 }
 
-/// Makes room as its rows grow: an enum gaining a value pushes what is below it down, in the same step.
+/// Makes room as its rows grow: an enum gaining a value pushes what is below it down, and a line that reads wider what is beside it right, in the same step.
 extension EnumDefinition: MakesRoomAsItGrows {
     var roomKeptBelow: CGFloat { KitStyle.roomKeptBelow }
+    var roomKeptBeside: CGFloat { KitStyle.roomKeptBeside }
 }
 
 extension EnumDefinition: DerivedProps {

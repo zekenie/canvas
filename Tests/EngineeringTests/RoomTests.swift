@@ -160,3 +160,71 @@ extension EditorHarness {
         expectEqual(b.h.frame(refunds)?.minY, refundsAt, "one Undo puts it back")
     },
 ])
+
+extension KitBench {
+    /// The caret at the end of the line it is on, then a new line typed and committed: what a person does to give a card a longer row.
+    func append(_ line: String) {
+        field.setSelectedRange(NSRange(location: (field.string as NSString).length, length: 0))
+        press(.return)
+        type(line)
+        press(.return)
+    }
+
+    /// Three cards of a kind stand 120 apart in a row, as made in a row with ⌘L: each's frame, left to right.
+    func frames(_ ids: [ShapeID]) throws -> [CGRect] { try ids.map { try require(h.frame($0)) } }
+}
+
+@MainActor let roomBesideTests = Suite("Making room beside", [
+    test("a class given a method that reads longer widens and pushes the classes beside it right, the gaps kept, in the method's step; Undo takes all") {
+        let b = try KitBench()
+        let first = b.code("OrdersService", ["list"], at: CGPoint(x: 100, y: 100)), middle = b.code("RefundsService", ["create"], at: CGPoint(x: 480, y: 100))
+        let last = b.code("PaymentsService", ["charge"], at: CGPoint(x: 860, y: 100))
+        let was = try b.frames([first, middle, last])
+        expectEqual(was[1].minX - was[0].maxX, 120)
+        expectEqual(was[2].minX - was[1].maxX, 120)
+        b.begin(middle)
+        b.view?.go(to: .row(b.methods(middle)[0].id))
+        b.append("reconcile(charge_id, amount_cents, currency, idempotency_key) → ReconciledRefund")
+        b.press(.escape)
+        let now = try b.frames([first, middle, last])
+        let growth = now[1].maxX - was[1].maxX
+        expect(growth > 100, "the class reads whole: \(growth) wider")
+        expectEqual(now[0], was[0], "what is to its left stays")
+        expectEqual(now[2].minX - now[1].maxX, 120, "the gap it had is kept")
+        expect(now[1].minX - now[0].maxX >= KitStyle.roomKeptBeside && now[2].minX - now[1].maxX >= KitStyle.roomKeptBeside, "room for an arrow to leave one and come in at the next")
+        expectEqual(now[2].minX - was[2].minX, growth)
+        expectEqual(b.undoName, "Add Method")
+        b.editor.undo()
+        expectEqual(try b.frames([first, middle, last]), was, "one Undo takes the widening and the push")
+        b.editor.redo()
+        expectEqual(try b.frames([first, middle, last]), now)
+    },
+    test("a table given a column that reads longer, and an API given an endpoint that does, push what is beside them right") {
+        let b = try KitBench()
+        let orders = b.table("orders", ["id uuid pk"], at: CGPoint(x: 100, y: 100)), refunds = b.table("refunds", ["id uuid pk"], at: CGPoint(x: 520, y: 100))
+        let before = try require(b.h.frame(refunds)).minX
+        let gap = before - (try require(b.h.frame(orders)).maxX)
+        try b.go(to: orders, column: "id")
+        b.append("billing_address_line_one character varying(255) not null")
+        b.press(.escape)
+        let ordersNow = try require(b.h.frame(orders)), refundsNow = try require(b.h.frame(refunds))
+        expect(ordersNow.width > 300, "the table reads whole: \(ordersNow.width)")
+        expectEqual(refundsNow.minX - ordersNow.maxX, gap, "the gap of \(gap) kept")
+        let shop = b.api("shop api", ["GET /orders"], at: CGPoint(x: 100, y: 500)), billing = b.api("billing api", ["GET /invoices"], at: CGPoint(x: 700, y: 500))
+        let apiGap = try require(b.h.frame(billing)).minX - (try require(b.h.frame(shop)).maxX)
+        b.begin(shop)
+        b.view?.go(to: .row(b.rows(shop)[0].id))
+        b.append("GET /orders/{order_id}/line_items/{line_item_id}/refunds/{refund_id}/events/{event_id}")
+        b.press(.escape)
+        let shopNow = try require(b.h.frame(shop)), billingNow = try require(b.h.frame(billing))
+        expect(shopNow.width > 520, "the API reads whole: \(shopNow.width)")
+        expectEqual(billingNow.minX - shopNow.maxX, apiGap, "the gap of \(apiGap) kept")
+    },
+    test("a width given by hand, a resize, moves nothing beside it") {
+        let b = try KitBench()
+        let first = b.code("OrdersService", ["list"], at: CGPoint(x: 100, y: 100)), second = b.code("RefundsService", ["create"], at: CGPoint(x: 480, y: 100))
+        let was = try require(b.h.frame(second))
+        b.editor.transact("Resize") { $0.update(first, as: CodeClass.self) { $0.props.frame.size.width = 500 } }
+        expectEqual(b.h.frame(second), was, "over what is beside it, for the person")
+    },
+])

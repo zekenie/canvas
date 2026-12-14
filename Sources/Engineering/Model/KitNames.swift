@@ -15,8 +15,22 @@ final class KitNames {
     private var revision = -1
     private var keptEnums: [(id: ShapeID, name: String, board: BoardID)] = []
     private var keptTables: [(id: ShapeID, name: String, board: BoardID)] = []
-    /// The classes and the APIs, whose methods and endpoints are called.
-    private var keptOwners: [(id: ShapeID, name: String, kind: ShapeKind, board: BoardID)] = []
+    /// The classes, the APIs, the tables and the databases by what a person calls each (`Called`), so a name typed is looked up, not
+    /// looked for, however many the file has.
+    private var keptCalled: [Called: [(id: ShapeID, name: String)]] = [:]
+
+    /// What a person calls one of a kind: its name in small letters, an API's without its "API" (`Stripe` of `Stripe API`).
+    private struct Called: Hashable {
+        var kind: ShapeKind
+        var name: String
+
+        init(_ kind: ShapeKind, _ name: String) {
+            self.kind = kind
+            let small = name.lowercased()
+            self.name = kind == API.kind && small.hasSuffix(" api") ? String(small.dropLast(4)) : small
+        }
+    }
+
     /// Every named enum of the file by its name, and each one's name and board: nil until asked, then followed by each commit (only the
     /// shapes and boards it names), so a table drawn at rest finds the enum its words name without reading the file.
     private var enumIndex: (byName: [String: Set<ShapeID>], entries: [ShapeID: (name: String, board: BoardID)])?
@@ -32,13 +46,15 @@ final class KitNames {
         let boards = [shown] + file.everyBoard.filter { $0 != shown }.sorted { ($0.owner?.description ?? "") < ($1.owner?.description ?? "") }
         keptEnums = []
         keptTables = []
-        keptOwners = []
+        keptCalled = [:]
         for board in boards {
             for record in file[board].shapes {
                 switch record.kind {
                 case DatabaseEnum.kind: if let name = registry.title(of: record) { keptEnums.append((record.id, name, board)) }
-                case DatabaseTable.kind: if let name = registry.title(of: record) { keptTables.append((record.id, name, board)) }
-                case CodeClass.kind, API.kind: if let name = registry.title(of: record) { keptOwners.append((record.id, name, record.kind, board)) }
+                case DatabaseTable.kind, CodeClass.kind, API.kind, Database.kind:
+                    guard let name = registry.title(of: record) else { continue }
+                    if record.kind == DatabaseTable.kind { keptTables.append((record.id, name, board)) }
+                    keptCalled[Called(record.kind, name), default: []].append((record.id, name))
                 default: continue
                 }
             }
@@ -96,14 +112,14 @@ final class KitNames {
         return reached(keptTables.filter { $0.name == folded }.map { ($0.id, $0.board) }, from: shape)
     }
 
-    /// The class, API or table a person means by `name` typed at `shape`: the nearest (`nearest`) called so, else called so but for its
-    /// capitals, on any board, whatever it takes to reach it there (a private one is there too).
+    /// The class, API, table or database a person means by `name` typed at `shape`: the nearest (`nearest`) called exactly so, else
+    /// called so but for its capitals, and an API with its "API" or without it (`Stripe` of `Stripe API`, never of `Stripes`), on any
+    /// board, whatever it takes to reach it there (a private one is there too).
     func owner(called name: String, _ kind: ShapeKind, near shape: ShapeID) -> ShapeID? {
         read()
         let folded = TitleProperty.folded(name) ?? name
-        let all = kind == DatabaseTable.kind ? keptTables.map { ($0.id, $0.name) } : keptOwners.filter { $0.kind == kind }.map { ($0.id, $0.name) }
-        let named = all.filter { $0.1 == folded }, small = folded.lowercased()
-        return nearest((named.isEmpty ? all.filter { $0.1.lowercased() == small } : named).map(\.0), to: shape)
+        let alike = keptCalled[Called(kind, folded)] ?? [], exact = alike.filter { $0.name == folded }
+        return nearest((exact.isEmpty ? alike : exact).map(\.id), to: shape)
     }
 
     /// Of shapes called alike, the nearest `shape` on its board, else the first on another board a pill can stand for as it is.

@@ -35,20 +35,26 @@ extension LaidOutBox {
 /// A kind whose shapes make room below them as they grow: when a step writes one taller (a table gaining a row), the
 /// shapes below it in its container (or on the board) that its new bottom reaches move down by as much, in the same
 /// step, so the gap they had stays; a container they would hang out of grows, and each pushes in its turn
-/// (`Transaction.makeRoom()`, MakingRoom.swift). How tall it is, for this, is its frame at rest: laid out without what a
-/// plugin sets for it while it's handled (`editor.setLayoutInput`: an editing view's waiting line), so only a write
-/// pushes. A best effort with clear limits, never a layout engine: read-only shapes stop it, and shrinking pulls
-/// nothing up. Conform in an extension, like every capability.
+/// (`Transaction.makeRoom()`, MakingRoom.swift). The same to the right where a step widens one to fit what it says
+/// (`Transaction.widenedByWords(_:)`), never where a width is given by hand. How tall it is, for this, is its frame at rest:
+/// laid out without what a plugin sets for it while it's handled (`editor.setLayoutInput`: an editing view's waiting line),
+/// so only a write pushes. A best effort with clear limits, never a layout engine: read-only shapes stop it, and shrinking
+/// pulls nothing back. Conform in an extension, like every capability.
 public protocol MakesRoomAsItGrows: ShapeDefinition {
     /// How much room, world units, a push from this shape's growth leaves clear between its new bottom and the top of a
     /// shape it moves (a shape it reaches anyway), where the gap they had is less: what the shape shows below its rows while
     /// it's edited (a waiting line) and what sits above the shape below (its title's pill), so neither covers the other as rows
     /// are typed (UX walk 3 apis-1). By default none: the gap they had is kept, as ever.
     var roomKeptBelow: CGFloat { get }
+    /// The same beside it: how much room a push from its widening leaves clear between its new right edge and the left edge of a
+    /// shape it moves, where the gap they had is less, so an arrow between them can be read. By default none: the gap they had
+    /// is kept, as ever, and a shape comes no nearer than `Style.roomReach`.
+    var roomKeptBeside: CGFloat { get }
 }
 
 extension MakesRoomAsItGrows {
     public var roomKeptBelow: CGFloat { 0 }
+    public var roomKeptBeside: CGFloat { 0 }
 }
 
 /// A kind whose shapes grow to fit what's written into them (a note's text) and make room below them as they do, as

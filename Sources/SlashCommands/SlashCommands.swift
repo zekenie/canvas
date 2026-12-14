@@ -47,6 +47,34 @@ extension ShapeSlashCommands: KeyedExtensionPoint {
                                + "lowercase letters and digits, words joined by hyphens")
             }
         }
+        try checkOtherWords(registry)
+    }
+
+    /// The other words commands are found by (`SlashCommand.otherWords`): typable as a name is, none a command's name (a shape's or
+    /// the command bar's), and none the other word of a command of another name.
+    @MainActor private static func checkOtherWords(_ registry: Registry) throws(RegistryError) {
+        var names = Set<String>(), owners: [String: (plugin: PluginID, name: String)] = [:]
+        var commands: [(plugin: PluginID, command: ErasedSlashCommand)] = []
+        for contributed in registry.contributions(to: ShapeSlashCommands.self) {
+            commands += contributed.value.commands.map { (contributed.pluginID, $0) }
+        }
+        for contributed in registry.contributions(to: SelectionSlashCommands.self) { commands.append((contributed.pluginID, contributed.value.command)) }
+        for (_, command) in commands { names.insert(command.name) }
+        for (plugin, command) in commands {
+            for word in command.words {
+                guard SlashCommandLine.isName(word) else {
+                    throw .invalid(point: "ShapeSlashCommands", reason: "\(plugin) finds /\(command.name) by \(word), which can't be typed as a command's name: "
+                                   + "lowercase letters and digits, words joined by hyphens")
+                }
+                guard !names.contains(word) else {
+                    throw .invalid(point: "ShapeSlashCommands", reason: "\(plugin) finds /\(command.name) by \(word), which is the name of a command")
+                }
+                if let other = owners[word], other.name != command.name {
+                    throw .invalid(point: "ShapeSlashCommands", reason: "\(plugin) finds /\(command.name) by \(word), which \(other.plugin) finds /\(other.name) by")
+                }
+                owners[word] = (plugin, command.name)
+            }
+        }
     }
 }
 

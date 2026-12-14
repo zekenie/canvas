@@ -25,7 +25,10 @@ final class ContextMenuState {
     /// the selectable shape there, alone, or the group it's in, whole, as a click would select it
     /// (the select tool's hit rule: unselectable shapes are seen through, and what's drawn for a
     /// shape outside it is the shape; `editor.selectionUnit(of:)`); otherwise the canvas, whose
-    /// menu is only its own items. With a menu to show, editing ends and what wasn't selected
+    /// menu is only its own items. On a row (an item) of a shape that is alone in its unit and not
+    /// selected with others, the menu is that row's: selected alone, unless it is one of the rows
+    /// selected, when the menu is all of theirs; on the shape where no row is, its rows are let go.
+    /// With a menu to show, editing ends and what wasn't selected
     /// becomes the selection, as in Keynote and tldraw. Without one (nothing applies), nothing
     /// changes. A Control-click counts only in the select tool: other tools get it as a press with
     /// ⌃ held.
@@ -34,7 +37,17 @@ final class ContextMenuState {
         let hit = editor.selectableShape(at: pointer.world)
         let ids: [ShapeID]
         var selects: [ShapeID]?
-        if let hit, case let unit = editor.selectionUnit(of: hit), !editor.areSelected(unit) {
+        var items: [AnyHashable]?
+        if let hit, editor.selectionUnit(of: hit) == [hit], !editor.areSelected([hit]) || editor.selectedShapeIDs == [hit] {
+            let held = editor.selectedItems?.shape == hit ? editor.selectedItems : nil
+            ids = [hit]
+            if let row = editor.rowItem(at: pointer.world, of: hit) {
+                if held?.ids.contains(row) != true { items = [row] }
+            } else if held != nil {
+                items = []
+            }
+            if !editor.areSelected([hit]) { selects = [hit] }
+        } else if let hit, case let unit = editor.selectionUnit(of: hit), !editor.areSelected(unit) {
             ids = unit
             selects = unit
         } else if hit != nil || editor.isInSelectionBounds(pointer.world) {
@@ -47,8 +60,9 @@ final class ContextMenuState {
         let revision = editor.revision
         editor.endEditing()
         if let selects { editor.selectedShapeIDs = selects }
-        // Ending editing may have saved the editing view: resolve against what it saved.
-        if editor.revision != revision { entries = self.entries(for: ids, at: pointer.world) }
+        if let items { editor.selectItems(items, of: ids[0]) }
+        // Ending editing may have saved the editing view, and the rows selected name what the items act on: resolve against both.
+        if editor.revision != revision || items != nil { entries = self.entries(for: ids, at: pointer.world) }
         return entries.isEmpty ? nil : ContextMenuItems.menu(entries)
     }
 
@@ -77,7 +91,8 @@ final class ContextMenuState {
         let kinds = Set(records.map(\.kind))
         let taken = Set(kinds.flatMap { candidates(for: $0).map(\.key) })
         let canvas = ContextMenuItems.resolve(canvasEntries(for: kinds), for: subject, omitting: omitting)
-        return own + canvas.filter { !taken.contains($0.key) }
+        let onItems = editor.itemCommands
+        return (own + canvas.filter { !taken.contains($0.key) }).map { $0.namingItems(of: ids, for: onItems, in: editor) }
     }
 
     /// The items for the canvas a menu over shapes of these kinds holds, in plugin and builder order:
@@ -118,6 +133,13 @@ struct ResolvedEntry {
     enum Content {
         case item(isEnabled: Bool, state: NSControl.StateValue?, perform: @MainActor () -> Void)
         case submenu([ResolvedEntry])
+    }
+
+    /// An item that acts on the rows selected inside the menu's one shape, as the kind names them ("Delete 3 Methods"): its
+    /// command is one of `commands` (`ItemCommands`). The rest as they are.
+    func namingItems(of shapes: [ShapeID], for commands: Set<CanvasCommand>, in editor: CanvasEditor) -> ResolvedEntry {
+        guard let command, commands.contains(command), let named = editor.itemTitle(title, for: shapes) else { return self }
+        return ResolvedEntry(title: named, key: key, content: content, command: command, menuKey: menuKey)
     }
 
     /// For the selection's menu: an item that runs a command dimmed while the command can't run now (its

@@ -265,13 +265,14 @@ extension Drawing {
         // Groups and ungroups, in script order: every shape and edge the script draws is in the transaction, so one may be named.
         changes += try applyGroups(in: &transaction)
 
-        // Room made below what the run grew (a table given columns), now, so what's read back is where it ends and the
-        // report says what moved; the step's own run after the body finds nothing more.
+        // Room made below and beside what the run grew (a table given columns, one that reads longer), now, so what's read back is
+        // where it ends and the report says what moved; the step's own run after the body finds nothing more.
         // What the solver placed was placed against the rooms laid out with the run's records, grown already: pushed only by
         // what pushes the shape it hangs from, never by that shape's growth a second time (a `below "orders" (gap: 20)` keeps 20).
         transaction.placedAgainstGrowth.formUnion(items.filter { $0.free != nil && $0.exact == nil }.map(\.record.id))
         let pushed = transaction.makeRoom()
-        // Room is made down alone: one over a container's edge still, at a side, goes wholly in or out.
+        // Room is made for a height, and for a width its words gave it: one over a container's edge still (made wider by `size:`) goes
+        // wholly in or out.
         for item in grownInPlace { try settle(item, in: &transaction, nudges: &nudges, warnings: &warnings) }
 
         // What it did, and what it should say, read from one context taken once every write is done (a context
@@ -296,7 +297,7 @@ extension Drawing {
                 // As it was before making room pushed it: a shape only the push moved is the script's unchanged (`moved` lists it).
                 var unpushed = now
                 let shift = transaction.roomShift(of: now.id)
-                if shift != .zero, let box = now.box { unpushed.box = box.offsetBy(dx: 0, dy: -shift.y) }
+                if shift != .zero, let box = now.box { unpushed.box = box.offsetBy(dx: -shift.x, dy: -shift.y) }
                 // What the statement did, as many of these as are so: the first is the row's `did`, the rest its `also`.
                 var did: [DrawChange.Did] = []
                 var withTheBoxItHad = unpushed
@@ -438,7 +439,7 @@ extension Drawing {
         for (id, delta) in pushed {
             guard let record = transaction.document[id] else { continue }
             moved.append(DrawMoved(kind: record.kind.rawValue, title: naming?.name(record, registry), id: id.description,
-                                   at: shapes.frame(of: record), down: delta.y))
+                                   at: shapes.frame(of: record), down: delta.y, right: delta.x))
         }
         moved.sort { ($0.at?.minY ?? 0, $0.id) < ($1.at?.minY ?? 0, $1.id) }
         var result = DrawResult(changes: rows, warnings: warnings.inLineOrder, nudges: nudges, moved: moved)
@@ -459,6 +460,7 @@ extension Drawing {
     /// now (a container this run moved may have taken it along), at its size.
     private func update(_ item: ShapeItem, _ existing: AnyShapeRecord, in transaction: inout Transaction) {
         guard let now = transaction.document[existing.id] else { return }
+        if item.widenedByWords { transaction.widenedByWords(existing.id) }
         var record = item.record
         if !item.moves, let at = now.box?.origin { record.box?.origin = at }
         guard item.moves, registry.isContainer(existing), let from = now.box?.origin, let to = record.box?.origin, from != to else {

@@ -196,4 +196,78 @@ let musterM = CGRect(x: 460, y: 400, width: 200, height: 80)
         b.h.editor.selection = b.right
         expect(b.h.editor.shapeParts(of: b.right).map(\.title).contains("Arrow from customer_id in roster"))
     },
+    test("a selected arrow's head and tail come before the dots beside them: the pointer on one shows no dot there, and a drag of it re-binds the one arrow to the row it's let go on, one step") {
+        let third = CGRect(x: 460, y: 250, width: 200, height: 80)
+        for end in [ArrowEnd.end, .start] {
+            let b = try RowBoard()
+            let other = b.h.add(Roster(third, rows: b.rightRows))
+            b.drag(fromRow: 1, to: RowBoard.row(0, of: rosterR))
+            let arrow = try require(b.board.arrows.first)
+            b.h.editor.selection = arrow.id
+            let geometry = try require(b.h.editor.arrowGeometry(of: arrow.id))
+            let handle = end == .end ? geometry.endHandle : geometry.startHandle
+            b.h.move(to: CGPoint(x: 380, y: 520))
+            b.h.move(to: handle)
+            expectEqual(b.h.editor.hoveredHandle, AnyHashable(ArrowHandle.terminal(end)), "\(end): the handle is hovered")
+            expectEqual(b.h.editor.hoveredButton, nil, "\(end): no dot is under it")
+            let before = b.h.editor.document
+            b.h.press()
+            b.h.drag(to: RowBoard.row(1, of: third), speed: fast)
+            b.h.release()
+            expectEqual(b.board.arrows.count, 1, "\(end): one arrow still")
+            let moved = try require(b.board.arrow(arrow.id))
+            let binding = end == .end ? moved.props.end.binding : moved.props.start.binding
+            expectEqual(binding?.address, PartAddress(other, part: b.rightRows[1].id), "\(end): bound to the third roster's row")
+            b.h.editor.undo()
+            expectEqual(b.h.editor.document, before, "\(end): one Undo")
+        }
+    },
+    test("with an arrow selected, a press on a dot off its handles still draws an arrow from the row") {
+        let b = try RowBoard()
+        b.drag(fromRow: 1, to: RowBoard.row(0, of: rosterR))
+        let arrow = try require(b.board.arrows.first)
+        b.h.editor.selection = arrow.id
+        let row = RowBoard.row(1, of: rosterL)
+        b.h.move(to: CGPoint(x: 380, y: 520))
+        b.h.move(to: row)
+        b.h.move(to: CGPoint(x: rosterL.minX - 12, y: row.y))
+        expect(b.h.editor.hoveredButton != nil, "the dot beside the other side is hovered")
+        b.h.press()
+        b.h.drag(to: RowBoard.row(2, of: rosterR), speed: fast)
+        b.h.release()
+        expectEqual(b.board.arrows.count, 2, "an arrow more")
+    },
+    test("another arrow is drawn from a row's dot while the first from it is still selected, each its own step; with one selected, a press 2 points outside the card's edge moves its end and one 10 points outside draws a new arrow") {
+        let b = try RowBoard()
+        b.drag(fromRow: 1, to: RowBoard.row(0, of: rosterR))
+        b.h.editor.selection = try require(b.board.arrows.first).id
+        b.drag(fromRow: 1, to: RowBoard.row(2, of: rosterR))
+        expectEqual(b.board.arrows.count, 2, "a second arrow, the first left as it was")
+        expectEqual(b.board.arrows.compactMap { $0.props.end.binding?.part }.sorted { "\($0)" < "\($1)" }, [b.rightRows[0].id, b.rightRows[2].id].sorted { "\($0)" < "\($1)" })
+        expectEqual(b.h.editor.undoHistory.undoName, "Add Arrow")
+        b.h.editor.undo()
+        expectEqual(b.board.arrows.count, 1, "its own Undo")
+        let arrow = try require(b.board.arrows.first), row = RowBoard.row(1, of: rosterL)
+        let third = b.h.add(Roster(CGRect(x: 460, y: 250, width: 200, height: 80), rows: b.rightRows))
+        b.h.editor.selection = arrow.id
+        b.h.move(to: CGPoint(x: 380, y: 520))
+        b.h.move(to: row)
+        b.h.move(to: CGPoint(x: rosterL.maxX + 2, y: row.y))
+        expectEqual(b.h.editor.hoveredHandle, AnyHashable(ArrowHandle.terminal(.start)), "2 points out is the handle's")
+        b.h.press()
+        b.h.drag(to: RowBoard.row(1, of: CGRect(x: 460, y: 250, width: 200, height: 80)), speed: fast)
+        b.h.release()
+        expectEqual(b.board.arrows.count, 1, "its end moved")
+        expectEqual(b.board.arrow(arrow.id)?.props.start.binding?.address, PartAddress(third, part: b.rightRows[1].id))
+        b.h.editor.undo()
+        b.h.editor.selection = arrow.id
+        b.h.move(to: CGPoint(x: 380, y: 520))
+        b.h.move(to: row)
+        b.h.move(to: CGPoint(x: rosterL.maxX + 10, y: row.y))
+        expect(b.h.editor.hoveredButton != nil, "10 points out is the dot's")
+        b.h.press()
+        b.h.drag(to: RowBoard.row(2, of: rosterR), speed: fast)
+        b.h.release()
+        expectEqual(b.board.arrows.count, 2, "a new arrow")
+    },
 ])

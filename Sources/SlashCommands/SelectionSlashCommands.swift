@@ -55,6 +55,8 @@ public struct SelectionSlashCommand {
     private(set) var everythingName: (@MainActor (CanvasEditor) -> String)?
     /// Whether it makes something new, so it's listed first with nothing selected (`makingNew()`).
     private(set) var makesNew = false
+    /// The words besides its name it is found by, as a shape's command's (`SlashCommand.otherWords`).
+    private(set) var words: [String] = []
 
     /// What it does with what was typed: start a task the bar waits for, act at once, or act on a pick of a list.
     enum Action {
@@ -112,6 +114,15 @@ public struct SelectionSlashCommand {
         var making = self
         making.makesNew = true
         return making
+    }
+
+    /// The same, found by these words besides its name (`SlashCommand.otherWords`).
+    public func otherWords(_ words: String...) -> SelectionSlashCommand { otherWords(words) }
+
+    public func otherWords(_ words: [String]) -> SelectionSlashCommand {
+        var found = self
+        found.words = words
+        return found
     }
 
     /// A command that takes one choice from a list, as a shape's `SlashCommand` of the `choices:` form does, about the

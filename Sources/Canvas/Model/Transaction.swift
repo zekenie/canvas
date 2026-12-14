@@ -93,8 +93,11 @@ public struct Transaction {
     /// For each shape `makeRoom()` has measured, its frame at rest then and the box origin it had: what a later
     /// `makeRoom()` in the same transaction measures growth from, so room is made once for each growth.
     var roomBaselines: [ShapeID: (origin: CGPoint, frame: CGRect)] = [:]
-    /// What `makeRoom()` moved down so far, by how far (world units): the shapes it pushed, not what they carried.
+    /// What `makeRoom()` moved so far, by how far (world units): the shapes it pushed, not what they carried.
     public internal(set) var madeRoom: [ShapeID: CGPoint] = [:]
+    /// The shapes this step widened to fit what they say, that `makeRoom()` counts a width gained by (`widenedByWords(_:)`);
+    /// it takes each as it measures it.
+    var widenedToFit: Set<ShapeID> = []
     /// Whether `makeRoom()` makes room at all: off for a body that put every shape where it goes (a program's draw:
     /// `canvas apply` and the digest, whose plan lays each shape out at the size it will have).
     public var makesRoom = true
@@ -108,6 +111,13 @@ public struct Transaction {
     /// under the table's new bottom): `makeRoom()` moves one only by what pushed the shape above it, never again by that
     /// shape's own growth, so the gap the body left is kept.
     public var placedAgainstGrowth: Set<ShapeID> = []
+
+    /// States that this step widens `id` to fit what it says (a line typed that reads longer, a method given its arguments), as
+    /// opposed to a width a person gives it with a handle or a key: only the first makes room to its right as it goes
+    /// (`makeRoom()`), the second moves no neighbor. Said before the write, which may be on another board.
+    public mutating func widenedByWords(_ id: ShapeID) {
+        widenedToFit.insert(id)
+    }
 
     /// States that `id` was `frame` tall when this step began, at rest, where the body also changes what it shows with no write (a
     /// fold let go as rows are dropped in: a view the layout reads live, so the step's two readings would both see it unfolded):
@@ -2097,6 +2107,7 @@ public struct Transaction {
             there.writes.append(id)
         }
         there.placedElsewhere = placedElsewhere
+        there.widenedToFit = widenedToFit
         there.makesRoom = makesRoom
         there.mayReachBoardShown = mayReachBoardShown
         there.boardShown = boardShown
@@ -2124,7 +2135,7 @@ public struct Transaction {
         // What it grew there makes room there, as a step on that board would.
         var there = there
         there.makeRoom()
-        for (id, delta) in there.madeRoom { madeRoom[id, default: .zero].y += delta.y }
+        for (id, delta) in there.madeRoom { madeRoom[id] = (madeRoom[id] ?? .zero) + delta }
         placedElsewhere.formUnion(there.placedElsewhere)
         takeRefusals(of: there)
         takeInWrites(of: there)

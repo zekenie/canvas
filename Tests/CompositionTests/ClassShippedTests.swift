@@ -17,6 +17,7 @@ import Mentions
 import Neighbors
 import Selection
 import ShippedTesting
+import SlashCommands
 import StickyNotes
 import TestKit
 import TextEditing
@@ -117,9 +118,9 @@ import Topology
         walk.press(Chord("l", .command))
         w.type("refunds", with: walk)
         let offered = listed(editor)
-        expectEqual(offered.filter { $0.hasPrefix("New") }, ["New table refunds", "New class refunds", "New API refunds"], "a small letter: a table first")
-        expectEqual(offered.first, "POST /orders/{id}/refunds | orders", "what is there and has the word, first")
-        walk.press(.down)
+        expectEqual(offered.filter { $0.hasPrefix("New") }, ["New table refunds", "New class refunds", "New API refunds", "New database refunds"], "a plural: a table first")
+        expectEqual(offered.first, "New table refunds", "the whole of what's typed, before what has the word")
+        expectEqual(offered.dropFirst().first, "POST /orders/{id}/refunds | orders")
         walk.press(.return)
         w.window.settle()
         expectEqual(undoTitle(w.window), "Undo New Table")
@@ -263,11 +264,11 @@ import Topology
         expectEqual(try offered("Stripe API.POST /v1/refunds", from: "RefundsService", "create"), ["New API Stripe API | with POST /v1/refunds"])
         expectEqual(try offered("orders API.get /orders", from: "RefundsService", "create"), ["New endpoint GET /orders | in orders API"])
         expectEqual(try offered("orders API.POST /orders/{id}/refunds", from: "RefundsService", "create"), [], "it's there")
-        expectEqual(try offered("Stripe API", from: "RefundsService", "create"), ["New API Stripe API", "New class Stripe API", "New table Stripe API"])
+        expectEqual(try offered("Stripe API", from: "RefundsService", "create"), ["New API Stripe API", "New class Stripe API", "New table Stripe API", "New database Stripe API"])
         expectEqual(try offered("validate(order)", from: "RefundsService", "create"), ["New method validate | in RefundsService"], "a call with no name before it: its own class's")
         expectEqual(try offered("orders.total", from: "RefundsService", "create"), [], "a table's column, no class's method")
-        expectEqual(try offered("orders", from: "RefundsService", "create"), ["New class orders", "New API orders"], "the table is there")
-        expectEqual(try offered("customers", from: "orders", "id"), ["New table customers", "New class customers", "New API customers"], "from a table, a table")
+        expectEqual(try offered("orders", from: "RefundsService", "create"), ["New class orders", "New database orders"], "the table is there")
+        expectEqual(try offered("customers", from: "orders", "id"), ["New table customers", "New class customers", "New API customers", "New database customers"], "from a table, a table")
         expectEqual(try offered("RefundsService.create", from: "orders API", "POST /orders/{id}/cancel"), [])
         expectEqual(try offered("Anything", from: "Plan"), [], "a note's list says what's there")
         editor.lock([try require(shape(editor, "RefundsService")).id])
@@ -294,11 +295,11 @@ import Topology
         walk.press(Chord("l", .command))
         w.type("refund", with: walk)
         let order = listed(editor)
-        expectEqual(order, ["RefundsService", "POST /orders/{id}/refunds | orders API", "New table refund", "New class refund", "New API refund", "ReportFunnelData"])
+        expectEqual(order, ["RefundsService", "POST /orders/{id}/refunds | orders API", "New class refund", "New table refund", "New API refund", "New database refund", "ReportFunnelData"])
         let lines = try require(editor.connectPicker?.picker?.list.rows.compactMap(\.item))
-        expectEqual(lines.filter(\.separated).map(\.title), ["New table refund", "ReportFunnelData"], "a line over each run")
+        expectEqual(lines.filter(\.separated).map(\.title), ["New class refund", "ReportFunnelData"], "a line over each run")
         // A commit from elsewhere (an agent's) lists again: the highlight stays on what it was on.
-        for _ in 0..<3 { walk.press(.down) }
+        for _ in 0..<2 { walk.press(.down) }
         _ = try drawnInProcess(#"class "RefundPolicy" above "RefundsService" (gap: 200)"#, on: editor)
         w.window.settle()
         let list = try require(editor.connectPicker?.picker?.list)
@@ -308,6 +309,99 @@ import Topology
         w.window.settle()
         expectEqual(undoTitle(w.window), "Undo New Class")
         expectEqual(joined(editor), ["orders API.POST /orders/{id}/cancel -> refund calls"])
+    },
+    test("what's typed whole comes before what only begins with it: a call is of the thing called exactly so, a model's name isn't its controller's, and a word that is only a fragment is a search") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        let editor = w.editor
+        try w.turnKitOn()
+        try w.draw(shop)
+        @MainActor func rows(_ words: String, from title: String = "Orders::Place", _ row: String? = "call") throws -> [String] { try listedRows(editor, words, from: title, row) }
+        for (words, made, with, next) in [("Order.create", "New class Order", "create", "create | OrdersController"), ("Order.find", "New class Order", "find", "find | OrdersController"),
+                                          ("Refund.create!", "New class Refund", "create!", "create | RefundsController")] {
+            let list = try rows(words)
+            expectEqual(list.first, "\(made) | with \(with)", words)
+            expectEqual(list.dropFirst().first, next, words)
+        }
+        for words in ["OrdersController.create", "OrdersController.cre", "orderscontroller.create", "OrdersController::create(x)"] {
+            expectEqual(try rows(words).first, "create | OrdersController", words)
+        }
+        expectEqual(try rows("OrdersController.create(").first, "create | OrdersController")
+        expectEqual(try rows("OrdersController.cre(x)").first, "New method cre | in OrdersController", "a finished call: only a row called so is of it")
+        expectEqual(try rows("OrdersController.destroy").first, "New method destroy | in OrdersController")
+        expectEqual(try rows("Order").first, "New class Order")
+        expectEqual(try rows("Refund").first, "New class Refund")
+        expectEqual(try rows("orders").first, "New table orders")
+        expectEqual(try rows("refunds").first, "New table refunds")
+        expectEqual(try rows("Order").dropFirst().first, "OrdersController", "what is there follows")
+        for words in ["ord", "Ord", "ref", "pay", "Pay", "order"] {
+            let list = try rows(words)
+            expect(list.first?.hasPrefix("New") == false, "\(words) is a search: \(list)")
+        }
+        expectEqual(try rows("Stripe").first, "Stripe API")
+        expectEqual(try rows("Stripe.POST /v1/refunds").first, "POST /v1/refunds | Stripe API")
+        expectEqual(try rows("create()").first, "New method create | in Orders::Place", "a call of its own is of the class it's typed in")
+        expectEqual(try rows("create()", from: "OrdersController", "find").first, "create | OrdersController")
+        for words in ["OrdersCon.create", "Pay.charge"] {
+            let list = try rows(words)
+            expect(list.first?.hasPrefix("New") == false, "\(words) is a search: \(list)")
+        }
+        expectEqual(try rows("create(order)", from: "Shop", "POST /orders").first?.hasPrefix("create | "), true, "a call on nothing named, from an endpoint: what's there called so")
+        // One word that only begins as the name does is no reason to take the name for a search, where another has it whole.
+        try w.draw(#"""
+            class "UsersController" below "PaymentsGateway" (gap: 160) methods: "create"
+            class "Accounts" right of "UsersController" (gap: 160) methods: "username"
+            class "Pay" below "UsersController" (gap: 160)
+            """#)
+        expectEqual(try rows("User").first, "New class User")
+        expectEqual(try rows("Pay.charge").first, "New method charge | in Pay", "Pay is there, so the call is its")
+    },
+    test("with a class Order there, Order is it and Order.fi its find; with nothing like them there a name's look says what it is, and a database is offered last, or first where the name says so") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        let editor = w.editor
+        try w.turnKitOn()
+        try w.draw(shop + "\n" + #"class "Order" below "Orders::Place" (gap: 160) methods: "find""#)
+        @MainActor func rows(_ words: String, from title: String = "Orders::Place", _ row: String? = "call") throws -> [String] { try listedRows(editor, words, from: title, row) }
+        expectEqual(try rows("Order").first, "Order")
+        expectEqual(try rows("Order.create").first, "New method create | in Order")
+        expectEqual(try rows("Order.fi").first, "find | Method · Order")
+        expectEqual(try rows("Order.fi(x)").first, "New method fi | in Order")
+        expectEqual(try rows("Order.find").first, "find | Method · Order")
+        let w2 = try EmptyBoardWindow()
+        defer { w2.board.close() }
+        try w2.turnKitOn()
+        try w2.draw(#"class "Caller" methods: "call""#)
+        @MainActor func bare(_ words: String) throws -> [String] { try listedRows(w2.editor, words, from: "Caller", "call") }
+        for words in ["stripe", "queue"] { expectEqual(try bare(words).first, "New class \(words)", words) }
+        for words in ["order_items", "users"] { expectEqual(try bare(words).first, "New table \(words)", words) }
+        for words in ["Postgres", "orders db"] { expectEqual(try bare(words).first, "New database \(words)", words) }
+        expectEqual(try bare("OrdersDashboard"), ["New class OrdersDashboard", "New table OrdersDashboard", "New API OrdersDashboard", "New database OrdersDashboard"])
+        expectEqual(try bare("").count, 3, "nothing typed: no database")
+    },
+    test("Order.create ↩ from a method makes the class and joins it, one Undo; orders ↩ makes the table; orders db ↩ a database, by a plain arrow") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        let editor = w.editor
+        var popped: [NSMenu] = []
+        w.canvas.menuPresenter = { menu, _, _ in popped.append(menu) }
+        try w.turnKitOn()
+        try w.draw(shop)
+        let walk = w.walk()
+        for (words, title, step) in [("Order.create", "Order", "Undo New Class"), ("orders", "orders", "Undo New Table"), ("orders db", "orders db", "Undo New Database")] {
+            try w.editMethod("Orders::Place", "call")
+            walk.press(Chord("l", .command))
+            w.type(words, with: walk)
+            walk.press(.return)
+            w.window.settle()
+            expectEqual(undoTitle(w.window), step, words)
+            expect(shape(editor, title) != nil, "\(title) is made")
+            expect(joined(editor).contains { $0.hasPrefix("Orders::Place.call -> ") && $0.contains(title) }, "\(words): \(joined(editor))")
+            walk.press(.escape)
+            if words == "orders db" { expect(popped.count <= 1, "a database is joined plainly, nothing to ask") }
+            editor.undo()
+            expectEqual(shape(editor, title)?.id, nil, "one Undo takes it and its arrow")
+        }
     },
     test("with nothing typed, New table ↩ puts one down with the caret in its name, the list of what the arrow means done with first; New class the same") {
         let w = try EmptyBoardWindow()
@@ -783,9 +877,144 @@ import Topology
         w.window.settle()
         expectEqual(joined(editor), [])
     },
+    test("a class is found by the words for what it draws (service, controller, job …): /serv lists class, once; /service RefundsService ↩ is /class RefundsService, one step") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        let editor = w.editor
+        try w.turnKitOn()
+        let walk = w.walk()
+        walk.press(Chord("/"))
+        w.type("serv", with: walk)
+        expectEqual(editor.slashBar?.typing?.picker?.listed.map(\.name), ["class"], "listed once, by its own name")
+        walk.press(.escape)
+        walk.press(.escape)
+        walk.press(Chord("/"))
+        w.type("service RefundsService", with: walk)
+        walk.press(.return)
+        w.window.settle()
+        let made = try require(shape(editor, "RefundsService"))
+        expectEqual(made.kind, CodeClass.kind)
+        expectEqual(editor.document.shapes.count, 1)
+        expectEqual(undoTitle(w.window), "Undo Add Class")
+        editor.undo()
+        expectEqual(editor.document.shapes.count, 0, "one Undo")
+    },
+    test("a selected arrow's head and tail come before the dots beside them: dragged from a method's row, or an endpoint's, to a method of another class, the one arrow moves, one Undo; the dot a little farther out still draws an arrow") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        let editor = w.editor
+        try w.turnKitOn()
+        try w.draw(#"""
+            api "orders API" endpoints: "POST /orders"
+            class "Checkout" right of "orders API" (gap: 160) methods: "pay"
+            class "V1" right of "Checkout" (gap: 160) methods: "charge"
+            class "V2" below "V1" (gap: 160) methods: "charge"
+            edge "Checkout".pay -> "V1".charge
+            edge "orders API"."POST /orders" -> "V1".charge
+            """#)
+        let v1 = try require(shape(editor, "V1")).id, v2 = try require(shape(editor, "V2")).id
+        let frames = editor.document.shapes.compactMap { editor.shapeContext.frame(of: $0.id) }
+        editor.camera = Camera(origin: CGPoint(x: (frames.map(\.minX).min() ?? 0) - 60, y: (frames.map(\.minY).min() ?? 0) - 60), zoom: 0.6)
+        let arrowsAtV1 = arrows(editor)
+        expectEqual(arrowsAtV1.count, 2)
+        for (index, line) in ["Checkout.pay -> V2.charge calls", "orders API.POST /orders -> V2.charge calls"].enumerated() {
+            let arrow = arrowsAtV1[index], before = editor.document
+            editor.selection = arrow.id
+            let head = try require(editor.arrowGeometry(of: arrow.id)).endHandle
+            let target = try w.rowRect(0, of: v2)
+            w.move(to: CGPoint(x: target.midX, y: target.midY))
+            w.move(to: editor.camera.toView(head))
+            expect(editor.hoveredButton == nil, "no dot under the handle")
+            expectEqual(editor.hoveredHandle, AnyHashable(ArrowHandle.terminal(.end)), "the handle is hovered")
+            w.mouseDrag(from: head, to: CGPoint(x: target.midX, y: target.midY))
+            expectEqual(arrows(editor).count, 2, "no arrow more")
+            expect(joined(editor).contains(line), "\(joined(editor))")
+            editor.undo()
+            expectEqual(editor.document, before, "one Undo")
+        }
+        // The tail of an endpoint's arrow, to the class's method.
+        let endpointArrow = arrowsAtV1[1], endpointBefore = editor.document
+        editor.selection = endpointArrow.id
+        let endpointTail = try require(editor.arrowGeometry(of: endpointArrow.id)).startHandle
+        let aim = try w.rowRect(0, of: v2)
+        w.move(to: editor.camera.toView(endpointTail))
+        w.mouseDrag(from: endpointTail, to: CGPoint(x: aim.midX, y: aim.midY))
+        expectEqual(arrows(editor).count, 2)
+        expect(joined(editor).contains("V2.charge -> V1.charge calls"), "\(joined(editor))")
+        editor.undo()
+        expectEqual(editor.document, endpointBefore, "one Undo")
+        // The tail of the class's arrow, to the other class's method.
+        let arrow = arrowsAtV1[0]
+        editor.selection = arrow.id
+        let tail = try require(editor.arrowGeometry(of: arrow.id)).startHandle
+        let target = try w.rowRect(0, of: v2)
+        w.move(to: editor.camera.toView(tail))
+        w.mouseDrag(from: tail, to: CGPoint(x: target.midX, y: target.midY))
+        expectEqual(arrows(editor).count, 2)
+        expect(joined(editor).contains("V2.charge -> V1.charge calls"), "\(joined(editor))")
+        editor.undo()
+        // The dot a little farther out than the handle, with the arrow selected, draws one.
+        editor.selection = arrow.id
+        let row = try w.rowRect(0, of: v1), out = CGPoint(x: row.minX - 20 / editor.camera.zoom, y: row.midY)
+        w.move(to: CGPoint(x: row.midX, y: row.midY))
+        w.move(to: editor.camera.toView(out))
+        expect(editor.hoveredButton != nil, "the dot beside the handle is hovered")
+        w.mouseDrag(from: out, to: CGPoint(x: target.midX, y: target.midY))
+        expectEqual(arrows(editor).count, 3, "an arrow more")
+    },
+    test("another arrow is drawn from a method's dot, or an endpoint's, while the first from it is still selected: two arrows, each its own Undo") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        let editor = w.editor
+        try w.turnKitOn()
+        try w.draw(#"""
+            api "orders API" endpoints: "POST /orders"
+            class "Checkout" right of "orders API" (gap: 160) methods: "pay"
+            class "V1" right of "Checkout" (gap: 160) methods: "charge"
+            class "V2" below "V1" (gap: 160) methods: "charge"
+            """#)
+        let frames = editor.document.shapes.compactMap { editor.shapeContext.frame(of: $0.id) }
+        editor.camera = Camera(origin: CGPoint(x: (frames.map(\.minX).min() ?? 0) - 60, y: (frames.map(\.minY).min() ?? 0) - 60), zoom: 0.6)
+        let one = try w.rowRect(0, of: try require(shape(editor, "V1")).id), two = try w.rowRect(0, of: try require(shape(editor, "V2")).id)
+        for (title, line) in [("Checkout", "Checkout.pay"), ("orders API", "orders API.POST /orders")] {
+            let from = try w.rowRect(0, of: try require(shape(editor, title)).id), before = editor.document
+            let dot = CGPoint(x: from.maxX + 12 / editor.camera.zoom, y: from.midY)
+            editor.selection = nil
+            w.move(to: editor.camera.toView(CGPoint(x: from.midX, y: from.midY)))
+            w.mouseDrag(from: dot, to: CGPoint(x: one.midX, y: one.midY))
+            expectEqual(arrows(editor).count, 1, "\(title): the first")
+            editor.selection = try require(arrows(editor).first).id
+            w.move(to: editor.camera.toView(CGPoint(x: from.midX, y: from.midY)))
+            w.move(to: editor.camera.toView(dot))
+            w.mouseDrag(from: dot, to: CGPoint(x: two.midX, y: two.midY))
+            expectEqual(joined(editor), ["\(line) -> V1.charge calls", "\(line) -> V2.charge calls"], "\(title): two arrows from the one dot")
+            editor.undo()
+            expectEqual(arrows(editor).count, 1, "\(title): its own Undo")
+            editor.undo()
+            expectEqual(editor.document, before, "\(title): and the first's")
+        }
+    },
 ])
 
 /// An API, a service right of it, and a board of its own for billing.
+private let shop = #"""
+    api "Shop" endpoints: "POST /orders\nPOST /refunds"
+    class "OrdersController" right of "Shop" (gap: 160) methods: "create\nfind"
+    class "RefundsController" right of "OrdersController" (gap: 160) methods: "create"
+    class "Orders::Place" below "Shop" (gap: 160) methods: "call"
+    class "PaymentsGateway" right of "Orders::Place" (gap: 160) methods: "charge"
+    api "Stripe API" below "Orders::Place" (gap: 160) endpoints: "POST /v1/refunds"
+    """#
+
+/// Every row ⌘L's list gives for `words` from a row of a shape, as the list says them: a title, and after " | " its detail.
+@MainActor private func listedRows(_ editor: CanvasEditor, _ words: String, from title: String, _ row: String?) throws -> [String] {
+    let record = try require(shape(editor, title))
+    let part = try row.map { row in try require(editor.registry.parts(of: record)?.first { $0.name == row }?.id) }
+    let picker = try require(ConnectPicker(editor: editor, source: ConnectEnd(record.id, part: part)))
+    picker.setQuery(words)
+    return picker.list.rows.compactMap(\.item).map { $0.title + ($0.detail.map { " | \($0)" } ?? "") }
+}
+
 private let services = #"""
     api "orders API" endpoints: "POST /orders/{id}/refunds\nPOST /orders/{id}/cancel"
     class "RefundsService" right of "orders API" (gap: 160) methods: "create(order, amount) → Refund"

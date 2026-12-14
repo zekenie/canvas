@@ -52,6 +52,14 @@ public enum SlashReach: Sendable, Hashable {
 ///
 /// A name is the command's identity: two plugins offering one name to the same shapes are a
 /// `conflict`, and a kind's own command takes the place of a scope's of the same name.
+///
+/// Other words it is found by (`otherWords`, as lowercase as a name is) find it as its name does: typed from their
+/// beginning, three letters or more, the list shows it once, by its own name, after every name that matches as well
+/// (`/ser` and `/service` find `class`, `/se` and `/ice` don't), and typed whole and followed by a
+/// space they are the command (`/service RefundsService` is `/class RefundsService`). A word that is another command's
+/// name, or another's other word, refuses the plugin list as a name taken twice does.
+///
+///     SlashCommand("class", argument: "name") { … }.otherWords("service", "controller")
 public struct SlashCommand<Value> {
     let name: String
     let argument: String?
@@ -75,6 +83,8 @@ public struct SlashCommand<Value> {
     private(set) var command: CanvasCommand?
     /// Whether it's offered by `when` alone, and run as a try where the command can't act.
     private(set) var tries = false
+    /// The words besides its name it is found by.
+    private(set) var words: [String] = []
 
     /// What it does, over the shapes it acts on, in target order: an edit runs on each one's value; a
     /// form written for one shape is handed a list of one.
@@ -234,6 +244,13 @@ public struct SlashCommand<Value> {
         if takesArgument { return { !$0.isEmpty } }
         return { $0.isEmpty }
     }
+
+    /// The same command, found by these words besides its name.
+    public func otherWords(_ words: String...) -> SlashCommand {
+        var found = self
+        found.words = words
+        return found
+    }
 }
 
 // MARK: The plural forms
@@ -311,6 +328,8 @@ final class ErasedSlashCommand {
     let shapes: (@MainActor (_ target: ShapeID, _ owners: [ShapeID], CanvasEditor) -> Bool)?
     /// What its undo step is called, if not its name in words.
     let step: String?
+    /// The words besides its name it is found by (`SlashCommand.otherWords`).
+    let words: [String]
     /// The most kinds it takes, for a command that names them (`SlashCommand`'s `kinds`), and what the
     /// registry said they were, kept by the first ask: the registry is frozen, and one command
     /// belongs to one registry.
@@ -356,6 +375,7 @@ final class ErasedSlashCommand {
         shapes = command.shapes
         kindsOf = command.kinds
         step = command.step
+        words = command.words
         self.command = command.command
         tries = command.tries
         choices = command.choices
@@ -397,6 +417,7 @@ final class ErasedSlashCommand {
         shapes = nil
         kindsOf = nil
         step = command.step
+        words = command.words
         self.command = nil
         tries = false
         choices = nil

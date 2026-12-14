@@ -21,11 +21,12 @@ extension ShapeRegistrar {
     public mutating func lineRows<Model: LineModel>(_ model: Model) where Model.Props == Definition.Props {
         contribute(LineRowsContribution(
             noun: model.noun,
+            header: model.headerNoun,
             second: model.secondBlock,
             hasOwnLine: model.hasOwnLine,
             rows: { record in
                 record.typed(as: Model.Props.self).map { shape in
-                    model.rows(of: shape.props).map { FoldRow(id: model.id(of: $0), isHeader: model.isHeader($0), isSecond: model.isInSecondBlock($0)) }
+                    model.rows(of: shape.props).map(model.foldRow)
                 }
             },
             marked: { record, reading in record.typed(as: Model.Props.self).map { model.marked($0, in: reading) } ?? [] },

@@ -21,6 +21,10 @@ public struct ConnectMaking {
     /// The undo step, the thing made and its connection: "New Class".
     public var step: String
     public var made: Made
+    /// Whether the words typed are the whole of what it makes: its name, as a thing of its kind is called (a class `Order`, a table
+    /// `orders`), or a call written out (`Order.create`). It then comes before what only says them, unless they are the beginnings of
+    /// longer words there (`Pay` of `PaymentsGateway`), which is a search.
+    public var isWhole = false
     /// What has the keyboard once it's made and joined (a class's method, edited on), and once a list the connection's release opened
     /// is done with. Nil gives it back to where the list was opened from, as a pick of a shape that was there does.
     public var goesOn: (@MainActor (ConnectEnd, CanvasEditor) -> Void)?
@@ -33,21 +37,47 @@ public struct ConnectMaking {
         case row(PartID, of: ShapeID, adding: @MainActor (inout AnyShapeRecord) -> Void)
     }
 
-    public init(title: String, detail: String? = nil, symbol: String? = nil, step: String, made: Made,
+    public init(title: String, detail: String? = nil, symbol: String? = nil, step: String, made: Made, isWhole: Bool = false,
                 goesOn: (@MainActor (ConnectEnd, CanvasEditor) -> Void)? = nil) {
         self.title = title
         self.detail = detail
         self.symbol = symbol
         self.step = step
         self.made = made
+        self.isWhole = isWhole
         self.goesOn = goesOn
+    }
+}
+
+/// What a kind says the words typed call, of what is there: a shape (`Stripe`, `Order`), or a row of one (`Stripe.POST /v1/refunds`,
+/// `self.create`).
+public struct ConnectCalled {
+    /// What is looked for besides the words typed, as the list says a row that's there (`RefundsService.create` for
+    /// `RefundsService::create(order)`); nil where the words say no more.
+    public var words: String?
+    /// What a row is called on, as typed (`Order` of `Order.create`); nil for a name alone.
+    public var owner: String?
+    /// The shapes called so: those the words name as a whole (`Stripe` of `Stripe API`), or the one whose row is called; none for a name
+    /// nothing has.
+    public var shapes: [ShapeID]
+    /// Of one of them, the row called; nil where it is the shape as a whole that's called.
+    public var row: String?
+    /// Whether the row's name is all there is to it: the call goes on past it (`create(`), so only a row called so is called.
+    public var isFinished: Bool
+
+    public init(words: String? = nil, owner: String? = nil, shapes: [ShapeID], row: String? = nil, isFinished: Bool = false) {
+        self.words = words
+        self.owner = owner
+        self.shapes = shapes
+        self.row = row
+        self.isFinished = isFinished
     }
 }
 
 /// What ⌘L's list, opened on a shape of one kind or a row of one, offers to make for the words typed ("" for none yet), and what those
 /// words call a thing that's there.
 public struct ConnectMakingsContribution {
-    let called: @MainActor (_ words: String, _ from: ConnectEnd, CanvasEditor) -> String?
+    let called: @MainActor (_ words: String, _ from: ConnectEnd, CanvasEditor) -> ConnectCalled?
     let makings: @MainActor (_ words: String, _ from: ConnectEnd, CanvasEditor) -> [ConnectMaking]
 }
 
@@ -66,9 +96,11 @@ extension ConnectMakings: KitSwitched {}
 extension ShapeRegistrar {
     /// What ⌘L's list, opened on a shape of this kind or a row of one, offers to make and join, best first, for the words typed (""
     /// while none are), never what is there already by that name. A port's drag from one let go on nothing opens the list there.
-    /// `called` is what those words call a thing, as the list says one that's there (`RefundsService.create` for
-    /// `RefundsService::create(order)`): looked for too, so a call written out finds what it calls. Nil for words that say no more.
-    public mutating func connectMakings(called: @escaping @MainActor (_ words: String, _ from: ConnectEnd, CanvasEditor) -> String? = { _, _, _ in nil },
+    /// `called` is what those words call of what is there (`ConnectCalled`): the shape or row called so comes first, whatever else begins
+    /// as the words do, and a call written out finds what it calls however it's said. Nil for words that call nothing. A making says
+    /// whether the words are the whole of it (`ConnectMaking.isWhole`): those come right after what is called, the others after what
+    /// says every word.
+    public mutating func connectMakings(called: @escaping @MainActor (_ words: String, _ from: ConnectEnd, CanvasEditor) -> ConnectCalled? = { _, _, _ in nil },
                                         _ makings: @escaping @MainActor (_ words: String, _ from: ConnectEnd, CanvasEditor) -> [ConnectMaking]) {
         contribute(ConnectMakingsContribution(called: called, makings: makings), to: ConnectMakings.self)
     }
@@ -82,7 +114,7 @@ extension CanvasEditor {
     }
 
     /// What the words typed from `source` call a thing that may be there, where its kind says: the list looks for it besides the words.
-    func connectCalled(_ words: String, from source: ConnectEnd) -> String? {
+    func connectCalled(_ words: String, from source: ConnectEnd) -> ConnectCalled? {
         document[source.shape].flatMap { contributions(to: ConnectMakings.self, for: $0.kind).first }?.called(words, source, self)
     }
 

@@ -46,7 +46,8 @@ public struct ConnectPlan {
     /// of a shape on another board, reached through a pill, stays the pick's, and a plan that changes it refuses the pick. Throws
     /// `Transaction.Refused` to refuse the whole pick.
     public var prepare: (@MainActor (inout Transaction) throws -> (from: ConnectEnd, to: ConnectEnd))?
-    /// The row the arrow ends at put in the far shape first, on whichever board that is, for a pick that makes it (`ConnectMaking`).
+    /// The row the arrow ends at put in the far shape first, on whichever board that is, for a pick that makes it (`ConnectMaking`):
+    /// a width it gives the shape is what the row's words need, and makes room beside the shape (`Transaction.widenedByWords(_:)`).
     var adding: (@MainActor (inout AnyShapeRecord) -> Void)?
 
     public init(step: String = "Connect", from: ConnectEnd, to: ConnectEnd,

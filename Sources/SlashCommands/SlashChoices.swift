@@ -83,9 +83,8 @@ public final class SlashChoicePicker {
     /// Reads the query again from the text and the selection after a change, and lists what it
     /// finds; or says why the picker closes.
     public func read(_ text: NSString, selection: NSRange, isEdit: Bool) -> Closing? {
-        let name = "/" + command.name
         guard NSMaxRange(nameRange) < text.length, start <= text.length, NSMaxRange(nameRange) < start,
-              text.substring(with: nameRange).lowercased() == name,
+              command.isCalled(String(text.substring(with: nameRange).lowercased().dropFirst())),
               SlashCommandLine.isWhitespace(text.character(at: NSMaxRange(nameRange))),
               !SlashCommandLine.isLineBreak(text.character(at: NSMaxRange(nameRange))) else { return .nameChanged }
         guard selection.length == 0 else { return .caretLeft }

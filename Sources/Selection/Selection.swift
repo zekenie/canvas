@@ -280,6 +280,7 @@ public struct SelectionPlugin: ListedPlugin {
             $0.editor.revealIfOffscreen($0.shapes)
             $0.editor.deleteShapes($0.shapes)
         }
+        registrar.actsOnItems(.delete)
         registrar.command(.selectAll, title: "Select All", answering: .selectAll, shortcut: KeyChord("a", .command),
                           isEnabled: { !$0.editor.document.shapes.isEmpty }) { subject in
             // With items selected, every item of their shape; else every shape.

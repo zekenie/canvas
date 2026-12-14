@@ -101,6 +101,10 @@ public enum KitStyle {
     /// database under it), as that row is at `roomKeptZoom` (50%) and up, so typing rows never covers it at 50% to 100% and more.
     public static var roomKeptBelow: CGFloat { rowHeight + AdornmentLayout.rowReach / roomKeptZoom }
 
+    /// The room a table, an enum, an API or a class keeps clear beside it as it widens (`MakesRoomAsItGrows.roomKeptBeside`),
+    /// world units: enough for an arrow between two cards to leave one and come in at the other, and be read.
+    public static let roomKeptBeside: CGFloat = 60
+
     /// How tall a shape of `rows` rows is: the insets and a row each, and room for one when there are none.
     public static func height(rows: Int) -> CGFloat {
         topInset + rowHeight * CGFloat(max(rows, 1)) + bottomInset

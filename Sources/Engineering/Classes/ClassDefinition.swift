@@ -68,9 +68,10 @@ extension ClassDefinition: LaidOutBox {
     }
 }
 
-/// Makes room as its methods grow: a class gaining one pushes what is below it down, in the same step.
+/// Makes room as its methods grow: a class gaining one pushes what is below it down, and a line that reads wider what is beside it right, in the same step.
 extension ClassDefinition: MakesRoomAsItGrows {
     var roomKeptBelow: CGFloat { KitStyle.roomKeptBelow }
+    var roomKeptBeside: CGFloat { KitStyle.roomKeptBeside }
 }
 
 /// Its stored height is kept in step with its methods wherever it's made from properties (`canvas draw`).

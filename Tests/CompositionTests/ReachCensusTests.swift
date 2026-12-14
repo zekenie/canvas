@@ -572,6 +572,8 @@ extension CensusBoard {
             let reachable = reachableTitles()
             if let on = point(on: shape), let menu = m.h.secondaryClick(at: editor.camera.toView(on)) {
                 let what = "the context menu of \(name(shape))"
+                // A click on a row selects it: the menu bar's Shape menu is now the row's, as the click's, and says the same.
+                let reachable = reachable.union(reachableTitles())
                 let lines = Self.titles(menu.outline).filter { !reachable.contains($0) }.map { "“\($0)” in \(what): in no menu bar menu and no key" }
                 report.gaps += lines
                 if lines.isEmpty { report.reached.append(what) }

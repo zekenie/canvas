@@ -55,15 +55,47 @@ public struct ShapeItem {
     /// The items it heads, shown under it or hidden behind it (a header's rows, open or closed): what speaks for it where it
     /// has nothing of its own (its panel's connections are its rows'). Empty for an item that heads none.
     public var heads: [AnyHashable]
+    /// False for a line that is no row of its own (a fold's "+N ›" line): a secondary click on it is about the shape.
+    public var isRow: Bool
 
     public init<ID: Hashable & Sendable>(id: ID, title: @autoclosure @escaping @MainActor () -> String, rect: CGRect, outline: ItemOutline? = nil,
-                                         stands: [AnyHashable] = [], heads: [AnyHashable] = []) {
+                                         stands: [AnyHashable] = [], heads: [AnyHashable] = [], isRow: Bool = true) {
+        self.isRow = isRow
         self.id = AnyHashable(id)
         titled = title
         self.rect = rect
         self.outline = outline
         self.stands = stands
         self.heads = heads
+    }
+}
+
+/// What a kind calls its items, as a menu item that acts on them says it: "Method", "Methods".
+public struct ItemNoun: Hashable, Sendable {
+    public var title: String
+    public var pluralTitle: String
+
+    public init(_ title: String, plural: String) {
+        self.title = title
+        pluralTitle = plural
+    }
+}
+
+/// The commands that act on a shape's selected items, not on the shape, while some are selected (Delete, Cut, Copy): a menu
+/// that is about the items says so in these commands' items ("Delete 3 Methods"), by the kind's noun (`ShapeItemActions.noun`).
+public enum ItemCommands {}
+
+extension ItemCommands: ExtensionPoint {
+    public typealias Contribution = CanvasCommand
+    public static var owner: PluginID { .selection }
+
+    public static func summary(of command: CanvasCommand, for target: ShapeTarget) -> String { "acts on items: \(command.rawValue)" }
+}
+
+extension PluginRegistrar {
+    /// `command` acts on a shape's selected items while there are some (see `ItemCommands`).
+    public mutating func actsOnItems(_ command: CanvasCommand) {
+        contribute(command, to: ItemCommands.self)
     }
 }
 
@@ -125,6 +157,9 @@ public struct ShapeItemActions {
     /// Space on a shape of the kind selected whole, with no item selected: what it does when the shape is its one item (an endpoint
     /// standing alone: its method menu, as its chip's click). Whether it had one to do.
     public var pressWhole: (@MainActor (CanvasEditor, ShapeID) -> Bool)?
+    /// What the items given are called, for the items of a menu that acts on them: the first word of "Delete 3 Methods". Nil: the
+    /// menu's items keep their words.
+    public var noun: (@MainActor (CanvasEditor, AnyShapeRecord, [AnyHashable]) -> ItemNoun)?
 
     public init(delete: @escaping @MainActor (CanvasEditor, ShapeID, [AnyHashable]) -> Void,
                 move: @escaping @MainActor (CanvasEditor, ShapeID, [AnyHashable], Int) -> Void,
@@ -135,7 +170,9 @@ public struct ShapeItemActions {
                 selectedWords: (@MainActor (CanvasEditor, AnyShapeRecord, [AnyHashable]) -> String)? = nil,
                 pressLead: (@MainActor (CanvasEditor, ShapeID, AnyHashable) -> Bool)? = nil,
                 leadTitles: (@MainActor (CanvasEditor, AnyShapeRecord) -> [AnyHashable: String])? = nil,
-                pressWhole: (@MainActor (CanvasEditor, ShapeID) -> Bool)? = nil) {
+                pressWhole: (@MainActor (CanvasEditor, ShapeID) -> Bool)? = nil,
+                noun: (@MainActor (CanvasEditor, AnyShapeRecord, [AnyHashable]) -> ItemNoun)? = nil) {
+        self.noun = noun
         self.pressWhole = pressWhole
         self.selectedWords = selectedWords
         self.pressLead = pressLead
@@ -203,6 +240,26 @@ extension CanvasEditor {
         guard editingShapeID != id, let record = document[id], let source = itemSource(of: record.kind) else { return nil }
         return source.at(self, record, point)
     }
+
+    /// The item of `id` under a world point that is a row of its own, which a secondary click there is about, while the shape is
+    /// edited too (its rows where they're drawn then); nil on its shape off its rows, on a fold's "+N ›" line, and for a kind with
+    /// no items.
+    public func rowItem(at point: CGPoint, of id: ShapeID) -> AnyHashable? {
+        guard let record = document[id], let source = itemSource(of: record.kind), let item = source.at(self, record, point),
+              source.items(self, record).first(where: { $0.id == item })?.isRow == true else { return nil }
+        return item
+    }
+
+    /// `verb` said of the items selected inside the only one of `shapes` selected, the kind's noun counted: "Delete Method",
+    /// "Delete 3 Methods". Nil with no items selected in it, and for a kind that names none.
+    public func itemTitle(_ verb: String, for shapes: [ShapeID]) -> String? {
+        guard shapes.count == 1, let selection = selectedItems, selection.shape == shapes[0], !selection.acting.isEmpty,
+              let record = document[selection.shape], let noun = itemSource(of: record.kind)?.actions.noun?(self, record, selection.acting) else { return nil }
+        return selection.acting.count == 1 ? "\(verb) \(noun.title)" : "\(verb) \(selection.acting.count) \(noun.pluralTitle)"
+    }
+
+    /// The commands that act on selected items (`ItemCommands`).
+    public var itemCommands: Set<CanvasCommand> { Set(registry.contributions(to: ItemCommands.self).map(\.value)) }
 
     /// The items selected inside the only selected shape (`ShapeItems`), as its items show now: one hidden by a fold since it
     /// was selected is the item standing for it. Nil with none. Without the Selection plugin, nil.

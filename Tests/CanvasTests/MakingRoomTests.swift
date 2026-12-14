@@ -15,6 +15,7 @@ import TestKit
 
 extension EditorHarness {
     fileprivate func y(_ id: ShapeID) -> CGFloat? { editor.document[id]?.box?.minY }
+    fileprivate func x(_ id: ShapeID) -> CGFloat? { editor.document[id]?.box?.minX }
     fileprivate func box(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat = 100, _ height: CGFloat = 50) -> ShapeID {
         add(Box(CGRect(x: x, y: y, width: width, height: height)))
     }
@@ -27,6 +28,7 @@ extension EditorHarness {
     fileprivate func pile(_ x: CGFloat, _ y: CGFloat, layers: Int, width: CGFloat = 100) -> ShapeID {
         add(Pile(CGRect(x: x, y: y, width: width, height: 20), layers: layers))
     }
+    fileprivate func at(_ id: ShapeID) -> CGPoint? { editor.document[id]?.box?.origin }
     fileprivate var bytes: Data { (try? BoardCodec(registry: editor.registry).encode(editor.document)) ?? Data() }
 }
 
@@ -397,6 +399,194 @@ extension EditorHarness {
             $0.placedAgainstGrowth.insert(after)
         }
         expectEqual(h.y(after), 40, "placed against the growth already: it is where the step put it")
+    },
+    test("a pile widened by its words pushes what is beside it right by as much, keeping the gap, in the same step") {
+        let h = try roomHarness()
+        let pile = h.pile(0, 0, layers: 1)                  // x 0…100, y 0…20
+        let near = h.box(130, 0)                            // a gap of 30
+        let above = h.box(130, -200), below = h.box(130, 200), left = h.box(-300, 0)
+        h.editor.setWidth(160, of: pile)                    // right edge 160: +60
+        expectEqual(h.x(near), 190, "pushed by 60, the gap of 30 kept")
+        expectEqual([h.at(above), h.at(below), h.at(left)], [CGPoint(x: 130, y: -200), CGPoint(x: 130, y: 200), CGPoint(x: -300, y: 0)], "what's above, below and to the left stays")
+        expectEqual(h.editor.undoHistory.undoName, "Widen", "one step, its name kept")
+        h.editor.undo()
+        expectEqual(h.x(near), 130)
+    },
+    test("a row of three moves along together, each pushing the next") {
+        let h = try roomHarness()
+        let pile = h.pile(0, 0, layers: 1)
+        let first = h.box(130, 0), second = h.box(280, 10), third = h.box(430, 20)    // gaps of 30 and 50
+        let beyond = h.box(900, 0)                          // 470 past the third: not reached
+        h.editor.setWidth(160, of: pile)
+        expectEqual([h.x(first), h.x(second), h.x(third), h.x(beyond)], [190, 340, 490, 900])
+        h.editor.undo()
+        expectEqual([h.x(first), h.x(second), h.x(third)], [130, 280, 430], "one Undo takes the widening and the moves")
+    },
+    test("a gap that stays wide enough is left alone, one that comes too near is pushed whole") {
+        let h = try roomHarness()
+        let pile = h.pile(0, 0, layers: 1)                  // right edge 100
+        let roomy = h.box(200, 0)                           // a gap of 100: 40 left after +60, past the reach of 32
+        let near = h.box(100, 100)                          // the same row, a gap of 0 a row below: nothing in the way
+        h.editor.setWidth(160, of: pile)
+        expectEqual(h.x(roomy), 200, "the gap left is more than the reach: not touched")
+        expectEqual(h.x(near), 100, "no overlap up and down")
+        let tight = h.box(170, 0)                           // a gap of 10 more: 170 is under 160 + 32
+        h.editor.setWidth(190, of: pile)                    // +30
+        expectEqual(h.x(tight), 200, "the gap of 10 kept")
+        expectEqual(h.x(roomy), 230, "and what it reaches in turn: 200 now a gap of 10 under 230 + 32")
+    },
+    test("a shape that keeps room beside it as it widens leaves at least that much, where the gap was less; where it was more, the gap is kept") {
+        let h = try roomHarness()
+        let keeper = h.keeper(0, 0, layers: 1)              // right edge 100, keeps 50 beside
+        let near = h.box(110, 0)                            // a gap of 10
+        let far = h.box(500, 0)                             // far past what it keeps and what the push reaches
+        h.editor.setKeeperWidth(130, of: keeper)            // +30: right edge 130
+        expectEqual(h.x(near), 130 + Keeper.keptBeside, "a gap of 50 beside the new edge, not the 10 it had")
+        expectEqual(h.x(far), 500)
+        let pile = h.pile(0, 300, layers: 1)
+        let tight = h.box(110, 300)
+        h.editor.setWidth(130, of: pile)
+        expectEqual(h.x(tight), 140, "a pile keeps none: the gap of 10 as it was")
+    },
+    test("a card a little lower or higher is pushed by its title's room over it, one clear of that is not") {
+        let h = try roomHarness()
+        let pile = h.pile(0, 0, layers: 3)                  // y 0…60
+        let lower = h.box(130, 80)                          // its title's row reaches 32 above it: up to 48, over the pile's rows
+        let clearBelow = h.box(130, 140)                    // title up to 108: clear
+        let higher = h.box(130, -100, 100, 50)              // bottom -50: the pile's own title's row reaches up to -32... -50 is clear
+        let nearHigher = h.box(130, -75, 100, 50)           // bottom -25: inside the pile's title room
+        h.editor.setWidth(160, of: pile)
+        expectEqual([h.x(lower), h.x(nearHigher)], [190, 190], "a little lower or higher: pushed")
+        expectEqual([h.x(clearBelow), h.x(higher)], [130, 130], "clear of the title's room: not")
+    },
+    test("a container the push takes shapes past the right edge of grows wider, and pushes on the board") {
+        let h = try roomHarness()
+        let pen = h.add(Corral(CGRect(x: 0, y: 0, width: 300, height: 300)))
+        let pile = h.pile(16, 16, layers: 1)                // right edge 116
+        let held = h.box(200, 16, 80, 50)                   // right edge 280, 20 inside the pen
+        h.editor.put([pile, held], in: pen)
+        let next = h.box(330, 100)                          // 30 beside the pen
+        let below = h.box(0, 320)
+        h.editor.setWidth(220, of: pile)                    // right edge 236: +120, reaches 116 + 120 + 32 = 268
+        expectEqual(h.x(held), 320, "pushed in the pen")
+        expectEqual(h.editor.document[pen]?.box?.width, 416, "grown to hold it the gap inside: 400 + 16")
+        expectEqual(h.editor.document[pen]?.box?.height, 300)
+        expectEqual(h.x(next), 446, "pushed by the pen's growth of 116")
+        expectEqual(h.at(below), CGPoint(x: 0, y: 320), "below it stays")
+        expectEqual(h.editor.holder(of: held), pen)
+        h.editor.undo()
+        expectEqual([h.x(held), h.x(next)], [200, 330])
+        expectEqual(h.editor.document[pen]?.box?.width, 300)
+    },
+    test("a read-only card stays and stops its row") {
+        let h = try roomHarness()
+        let pile = h.pile(0, 0, layers: 1)
+        let frozen = h.box(130, 0)
+        let behind = h.box(280, 0)                          // 50 past the frozen one: reached only through it
+        let open = h.box(130, 60, 100, 20)                  // beside it, and clear of the frozen one's row
+        h.editor.freeze([frozen])
+        h.editor.setWidth(160, of: pile)
+        expectEqual([h.x(frozen), h.x(behind)], [130, 280], "left overlapping, for the person")
+        expectEqual(h.x(open), 130, "its title's room puts the frozen one's row apart from this one's")
+    },
+    test("a pile that grows both ways pushes down as ever and right, and what both reach goes both ways") {
+        let h = try roomHarness()
+        let pile = h.pile(0, 0, layers: 2)                  // x 0…100, y 0…40
+        let under = h.box(0, 50), beside = h.box(130, 0), both = h.box(130, 50)
+        let bytes = h.bytes
+        h.editor.transact("Both") { transaction in
+            transaction.widenedByWords(pile)
+            transaction.update(pile, as: Pile.self) { $0.props.layers = 3; $0.props.frame.size.width = 160 }   // +20 down, +60 right
+        }
+        expectEqual(h.at(under), CGPoint(x: 0, y: 70), "down, as ever")
+        expectEqual(h.at(beside), CGPoint(x: 190, y: 0), "right")
+        expectEqual(h.at(both), CGPoint(x: 190, y: 70), "both ways")
+        h.editor.undo()
+        expectEqual(h.bytes, bytes)
+    },
+    test("a pile that narrows pulls nothing back, and growing again pushes from the gap it has now") {
+        let h = try roomHarness()
+        let pile = h.pile(0, 0, layers: 1, width: 160)
+        let beside = h.box(190, 0)
+        h.editor.setWidth(100, of: pile)
+        expectEqual(h.x(beside), 190)
+        h.editor.setWidth(160, of: pile)                    // +60: a gap of 90 now, under 60 + 32 past the old edge
+        expectEqual(h.x(beside), 250)
+    },
+    test("a width a person gives by hand pushes nothing, whatever else the step does") {
+        let h = try roomHarness()
+        let pile = h.pile(0, 0, layers: 1)
+        let beside = h.box(130, 0)
+        h.editor.setWidth(160, of: pile, byWords: false)
+        expectEqual(h.x(beside), 130, "dragged wider: over what's beside it, for the person")
+        let other = h.pile(0, 300, layers: 1)
+        let under = h.box(0, 330), next = h.box(130, 300)
+        h.editor.transact("Resize") { $0.update(other, as: Pile.self) { $0.props.layers = 3; $0.props.frame.size.width = 200 } }
+        expectEqual(h.at(next), CGPoint(x: 130, y: 300), "taller as it's dragged, wider by hand: the push is down alone")
+        expectEqual(h.y(under), 370)
+    },
+    test("one Undo is exact, and Redo puts the pushes back, in the board's bytes") {
+        let h = try roomHarness()
+        let pile = h.pile(0, 0, layers: 1)
+        _ = h.box(130, 0)
+        _ = h.box(280, 0)
+        let before = h.bytes
+        h.editor.setWidth(200, of: pile)
+        let after = h.bytes
+        expect(before != after)
+        h.editor.undo()
+        expectEqual(h.bytes, before)
+        h.editor.redo()
+        expectEqual(h.bytes, after)
+    },
+    test("with the editor's index kept, the push right finds what it reaches on the board as without it") {
+        for kept in [false, true] {
+            let h = try roomHarness()
+            let pile = h.pile(0, 0, layers: 1)
+            let first = h.box(130, 0), second = h.box(280, 0), aside = h.box(130, 300)
+            var crowd: [ShapeID] = []
+            for index in 0..<120 { crowd.append(h.box(5000, CGFloat(1000 + index * 120), 100, 50)) }
+            if kept { _ = h.editor.paintOrder(in: CGRect(x: -10_000, y: -10_000, width: 40_000, height: 40_000)) }
+            var added: ShapeID?
+            h.editor.transact("Widen") { transaction in
+                transaction.widenedByWords(pile)
+                transaction.update(pile, as: Pile.self) { $0.props.frame.size.width = 160 }
+                let id = ShapeID()
+                transaction.insert(ShapeRecord(id: id, Box(CGRect(x: 430, y: 0, width: 100, height: 50))))
+                added = id
+            }
+            expectEqual([h.x(first), h.x(second), h.x(aside)], [190, 340, 130], kept ? "index kept" : "index cold")
+            expectEqual(added.flatMap { h.x($0) }, 490, "the shape put in beside the row, \(kept ? "index kept" : "index cold")")
+            expect(crowd.allSatisfy { h.x($0) == 5000 }, "the crowd far away stays")
+            h.editor.undo()
+            expectEqual([h.x(first), h.x(second)], [130, 280])
+        }
+    },
+    test("past the most moves a step makes, the rest of a row stay, from the nearest") {
+        let h = try roomHarness()
+        let pile = h.pile(0, 0, layers: 1)
+        var row: [ShapeID] = []
+        for index in 0..<210 { row.append(h.box(110 + CGFloat(index) * 110, 0, 100, 20)) }   // gaps of 10
+        h.editor.setWidth(130, of: pile)
+        let pushed = row.filter { h.x($0) != 110 + CGFloat(row.firstIndex(of: $0)!) * 110 }
+        expectEqual(pushed.count, 200)
+        expectEqual(pushed, Array(row.prefix(200)), "from the nearest")
+    },
+    test("one budget serves both ways, the push down first") {
+        let h = try roomHarness()
+        let pile = h.pile(0, 0, layers: 1)                  // x 0…100, y 0…20
+        var column: [ShapeID] = [], row: [ShapeID] = []
+        for index in 0..<150 { column.append(h.box(0, 30 + CGFloat(index) * 30, 100, 20)) }       // gaps of 10 under it
+        for index in 0..<150 { row.append(h.box(110 + CGFloat(index) * 110, 0, 100, 20)) }        // gaps of 10 beside it
+        let origins = Dictionary(uniqueKeysWithValues: (column + row).map { ($0, h.at($0)!) })
+        h.editor.transact("Both") { transaction in
+            transaction.widenedByWords(pile)
+            transaction.update(pile, as: Pile.self) { $0.props.layers = 2; $0.props.frame.size.width = 130 }   // +20 down, +30 right
+        }
+        let moved = (column + row).filter { h.at($0) != origins[$0] }
+        expectEqual(moved.count, 200, "three hundred are reached, two hundred move")
+        expectEqual(column.filter { h.at($0) != origins[$0] }.count, 150, "the push down first")
+        expectEqual(row.filter { h.at($0) != origins[$0] }, Array(row.prefix(50)), "then what is left of the budget, from the nearest")
     },
     test("a kind that doesn't make room grows over what's below, as before") {
         let h = try roomHarness()

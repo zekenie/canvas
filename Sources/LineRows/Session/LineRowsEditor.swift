@@ -271,13 +271,21 @@ final class LineSession<Model: LineModel>: LineRowsView {
             show(last, at: .end, waitingAt: newLineAt)
         } else if hopped == .first, let first = stops.first {
             show(first, at: .end, waitingAt: newLineAt)
-        } else if let point = context.startPoint, let stop = stop(at: point, folded: folded) {
+        } else if let point = context.startPoint, let stop = startStop(at: point, folded: folded) {
             show(stop, at: .point(point, clicks: context.startClickCount), waitingAt: newLineAt)
         } else if untitled, titleField != nil {
             show(.title, at: .end, waitingAt: newLineAt)
         } else {
             show(.waiting, at: .end, waitingAt: newLineAt)
         }
+    }
+
+    /// The stop the press that began editing was on: the title, where it was on the pill (what Titles draws above the shape, so the
+    /// press is outside the paper); where it was on anything else drawn for the shape outside it, none; else the stop `stop(at:)` gives.
+    private func startStop(at point: CGPoint, folded: RowsShown?) -> LineStop? {
+        guard let paper else { return nil }
+        guard !paper.contains(point) else { return stop(at: point, folded: folded) }
+        return titleField != nil && !editor.drawsSkeletons && editor.titlePillRect(of: id)?.contains(point) == true ? .title : nil
     }
 
     /// The stop a press at a world point is on: the pill's row is the title, a row's line the row, any other the waiting
@@ -606,6 +614,13 @@ final class LineSession<Model: LineModel>: LineRowsView {
         if takingKeys, let window {
             let responder = focusedResponder
             if window.firstResponder !== responder { window.makeFirstResponder(responder) }
+        }
+        // A press on the pill puts the caret in the name where it was, a double-click selecting the word: once the field has the keys.
+        if stop == .title, case .point(let point, let clicks) = caret, let titleField {
+            let origin = origin
+            let text = titleField.field, local = text.convert(CGPoint(x: point.x - origin.x, y: point.y - origin.y), from: self)
+            // Past the name's last letter the caret goes after it, as a press on the pill's padding does, and a word is the last.
+            text.placeSelection(at: CGPoint(x: min(max(local.x, 1), max(text.bounds.width - 1, 1)), y: text.bounds.midY), selectingWord: clicks >= 2)
         }
         elements = [:]
         setAccessibilityLabel(groupLabel)

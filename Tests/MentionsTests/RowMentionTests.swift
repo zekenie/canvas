@@ -28,7 +28,10 @@ import Topology
             parted.shapeItems({ editor, shape in
                 guard let roster = shape.typed(as: Roster.self), let parts = editor.shapeContext.geometry(of: shape.id)?.parts else { return [] }
                 return roster.props.rows.compactMap { row in parts.frame(row.id).map { ShapeItem(id: row.id, title: row.name, rect: $0.rect) } }
-            }, at: { _, _, _ in nil }, actions: ShapeItemActions(delete: { _, _, _ in }, move: { _, _, _, _ in }, open: { _, _, _, _ in }))
+            }, at: { editor, shape, point in
+                guard let roster = shape.typed(as: Roster.self), let parts = editor.shapeContext.geometry(of: shape.id)?.parts else { return nil }
+                return roster.props.rows.first { row in parts.frame(row.id)?.rect.contains(point) == true }.map { AnyHashable($0.id) }
+            }, actions: ShapeItemActions(delete: { _, _, _ in }, move: { _, _, _, _ in }, open: { _, _, _, _ in }))
         }
     }
 }

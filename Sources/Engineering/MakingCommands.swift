@@ -15,7 +15,9 @@ extension PluginRegistrar {
         making("api", API.kind, step: APIStyle.addStep) { editor in
             editor.accessibleBoardName.flatMap { TitleProperty.folded($0 + APIStyle.boardSuffix) }
         }
-        making("class", CodeClass.kind, step: ClassStyle.addStep)
+        // A class stands for whatever the person calls theirs, so it's found by what they type for it, listed as `class`.
+        making("class", CodeClass.kind, step: ClassStyle.addStep,
+               otherWords: ["service", "controller", "model", "job", "worker", "repository", "handler"])
         // A database holds what's there, so it goes round the selection, as Create Database does, and with nothing selected round
         // every shape on the board, the bar's rule; an empty one in view on an empty board.
         selectionSlashCommand(.atOnce("database", argument: KitCommands.name, step: DatabaseStyle.createStep, when: KitCommands.canMake,
@@ -25,9 +27,9 @@ extension PluginRegistrar {
     }
 
     /// `/<name> NAME`: one of `kind`, what its tool places, called NAME and put down beside the selection, or in view, edited at its
-    /// first row; with no name, called what `unnamed` says, or with its own typed first. One step, `step`. It's about the board
-    /// it's put on and none of the shapes there, so with nothing selected the bar says the board.
-    private mutating func making(_ name: String, _ kind: ShapeKind, step: String,
+    /// first row; with no name, called what `unnamed` says, or with its own typed first. One step, `step`. Found too by `otherWords`.
+    /// It's about the board it's put on and none of the shapes there, so with nothing selected the bar says the board.
+    private mutating func making(_ name: String, _ kind: ShapeKind, step: String, otherWords: [String] = [],
                                  unnamed: @escaping @MainActor (CanvasEditor) -> String? = { _ in nil }) {
         selectionSlashCommand(.atOnce(name, argument: KitCommands.name, step: step, when: KitCommands.canMake,
                                       accepts: { _ in true }) { target, arguments, editor in
@@ -35,7 +37,7 @@ extension PluginRegistrar {
             let beside: [ShapeID] = if case .selection(let ids) = target { ids } else { [] }
             let title = TitleProperty.folded(arguments.text) ?? unnamed(editor)
             editor.insert(title.map { placement.setting(TitleProperty.self, to: $0) } ?? placement, named: step, beside: beside)
-        }.makingNew().naming(everything: { $0.accessibleBoardName ?? "" }))
+        }.makingNew().otherWords(otherWords).naming(everything: { $0.accessibleBoardName ?? "" }))
     }
 }
 

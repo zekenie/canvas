@@ -491,7 +491,7 @@ private let shop = #"""
         walk.press(Chord("l", .command))
         w.type("prod", with: walk)
         let rows = (editor.connectPicker?.picker?.list.rows ?? []).compactMap(\.item)
-        expectEqual(rows.map(\.title), ["products", "products", "New table prod", "New class prod", "New API prod", "Itself"],
+        expectEqual(rows.map(\.title), ["products", "products", "New table prod", "New class prod", "New API prod", "New database prod", "Itself"],
                     "what's there first, then what could be made, a table before the rest from a table; Itself last, as on any shape")
         expectEqual(Set(rows.compactMap { $0.place?.steps.last?.name }), ["shop", "archive"])
         walk.press(.escape)

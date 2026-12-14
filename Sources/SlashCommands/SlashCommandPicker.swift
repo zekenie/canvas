@@ -167,7 +167,7 @@ public final class SlashCommandPicker {
     private func isCommandDone(_ typed: String) -> Bool {
         guard let space = typed.firstIndex(where: \.isWhitespace) else { return false }
         let name = typed[..<space].lowercased()
-        return offered.contains { $0.name == name }
+        return offered.contains { $0.isCalled(name) }
     }
 
     // MARK: Rows
@@ -191,6 +191,17 @@ public final class SlashCommandPicker {
                 for (index, match) in FuzzyMatcher.matches(query, in: offered.map(\.name)).enumerated() {
                     guard let match else { continue }
                     found.append((Entry(command: offered[index], argument: nil), match.matched, match.score, [0, index]))
+                }
+                // A command found only by another word is listed by its name, after every name that matches as well: its
+                // best word's score, no better than the worst name's. A word is matched from its beginning, and once a few letters are
+                // typed, so the list stays quiet for the first of them.
+                let floor = found.map(\.score).min()
+                for (index, command) in offered.enumerated() where !found.contains(where: { $0.entry.command.name == command.name }) {
+                    let best = command.otherWords.compactMap { word in
+                        query.count >= SlashCommandStyle.otherWordsFrom && word.hasPrefix(query.lowercased()) ? FuzzyMatcher.match(query, in: word)?.score : nil
+                    }.max()
+                    guard let best else { continue }
+                    found.append((Entry(command: command, argument: nil), [], floor.map { min(best, $0) } ?? best, [0, offered.count + index]))
                 }
             }
             found += arguments(matching: words)
@@ -261,6 +272,8 @@ enum SlashCommandStyle {
     /// The longest query that's typed to list by, in characters: a title's longest (Titles'), what an
     /// argument may be called.
     static let queryLimit = 80
+    /// How many letters are typed before a command's other words find it.
+    static let otherWordsFrom = 3
     /// How many of the shapes the host finds by name for a query the commands that take one are asked about.
     static let shapesListed = 4
 

@@ -10,6 +10,8 @@ import Canvas
 public struct OfferedSlashCommand {
     /// As typed after the `/`: `set-title`.
     public let name: String
+    /// The words besides its name it is found by.
+    public let otherWords: [String]
     /// The hint for what it takes ("title", "@shape"); nil for a command that takes none.
     public let argument: String?
     /// The most kinds of shape it takes, for a command that takes one and names them (`SlashCommand`'s
@@ -54,6 +56,9 @@ public struct OfferedSlashCommand {
     /// bound to the editor (held weakly) and asked as the bar's label is; nil for any other command.
     fileprivate let naming: (@MainActor () -> String)?
 
+    /// Whether a word, folded to lowercase, is its name or one of its other words.
+    func isCalled(_ word: String) -> Bool { name == word || otherWords.contains(word) }
+
     /// One command, on the shapes of the target that offer it.
     struct Part {
         let command: ErasedSlashCommand
@@ -69,6 +74,7 @@ public struct OfferedSlashCommand {
         self.targetCount = targetCount
         let command = parts[0].command
         name = command.name
+        otherWords = parts.reduce(into: [String]()) { for word in $1.command.words where !$0.contains(word) { $0.append(word) } }
         argument = command.argument
         reach = command.reach
         self.shapes = shapes
@@ -392,7 +398,7 @@ public final class SlashCommandState {
     /// The command of a name (folded to lowercase) that a target offers now.
     public func command(named name: String, for target: SlashTarget) -> OfferedSlashCommand? {
         let name = name.lowercased()
-        return commands(for: target).first { $0.name == name }
+        return commands(for: target).first { $0.isCalled(name) }
     }
 
     /// The command of a name that a shape's text offers now.

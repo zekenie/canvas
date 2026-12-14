@@ -265,9 +265,9 @@ final class PortState {
     /// it is on a value drawn for a shape (`drawnPart(at:)`), which is rested on and opened. Asked as the
     /// pointer moves, it also settles whose dots show: the dot's shape, or the shape of the nearest
     /// within reach that a press there doesn't take (the dots stay as the pointer crosses an edge to
-    /// one); else none while a handle is under the pointer (it takes the hover); else the shape under
-    /// the pointer, if it has ports; else the one that showed them, while the pointer is within reach
-    /// of them (`isNear`: over empty canvas, or a shape without ports); else none.
+    /// one); else the shape under the pointer, if it has ports; else the one that showed them, while the
+    /// pointer is within reach of them (`isNear`: over empty canvas, or a shape without ports); else none.
+    /// Of a kind's own handle (a selected arrow's end) and a dot, the nearer to the point is the one found, the handle where they are as near.
     func dot(atViewPoint point: CGPoint) -> PortDot? {
         // Nothing where the select tool hasn't seen the pointer move (just after a tool change, or a
         // first click into the window): no dots show there, so a press there presses what's under it.
@@ -307,12 +307,14 @@ final class PortState {
         let hit = nearest.flatMap { near in
             near.distance <= PortStyle.litRadius || (!onContainer && editor.drawnPart(at: world) == nil) ? near.dot : nil
         }
-        if hit == nil, let handle = editor.handle(atViewPoint: point), !(handle.base is ResizeHandle) {
-            // A kind's own handle takes the hover, as the select tool has it: no shape is hovered, so
-            // none shows its dots. A resize handle leaves them be: its sides run their whole length,
-            // and the pointer crosses one on its way out to a dot.
-            host = nil
-            hostPart = nil
+        // Of a kind's own handle (a selected arrow's end) and a dot, the nearer to the pointer is the one found, the handle where
+        // they are as near: no shape is hovered there, so the press, the drag and the cursor are the handle's. A resize handle
+        // leaves the dots be: its sides run their whole length, and the pointer crosses one on its way out to a dot. The dots that
+        // showed stay, unlit, as the pointer crosses the handle, so the one it is heading for doesn't go; a handle alone starts none.
+        let dotDistance: CGFloat? = hit == nil ? nil : nearest?.distance
+        if let found = editor.handleHit(atViewPoint: point), !(found.handle.base is ResizeHandle), found.distance <= dotDistance ?? .infinity {
+            if let host, !(isNear(host, point) && hasDots(host)) { self.host = nil }
+            if host == nil { hostPart = nil }
             return nil
         }
         if let hit {

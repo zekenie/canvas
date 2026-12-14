@@ -146,6 +146,8 @@ public struct ClipboardPlugin: OutwardPlugin {
             if subject.editor.copySelectedRows(for: subject) { return }
             _ = subject.editor.copy(subject.shapes)
         }
+        registrar.actsOnItems(.cut)
+        registrar.actsOnItems(.copy)
         registrar.command(.paste, title: "Paste", answering: .paste, shortcut: KeyChord("v", .command), runs: .betweenPresses,
                           isEnabled: { $0.editor.canPaste }) { subject in
             if let point = subject.point { subject.editor.paste(centeredAt: point) } else { subject.editor.paste() }

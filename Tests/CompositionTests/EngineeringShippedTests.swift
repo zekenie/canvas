@@ -499,21 +499,18 @@ extension EmptyBoardWindow {
         expectEqual(editor.holder(of: ids[1]), ids[0])
         expectEqual(gained["warnings"]?.arrayValue?.count ?? 0, 0, String(describing: gained["warnings"]))
     },
-    test("a table that gains a long row where it stands is widened up to what is beside it, and whole once that has gone") {
+    test("a table that gains a long row where it stands is widened whole and pushes what is beside it right") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
         _ = try drawnInProcess("table \"orders\" columns: \"id uuid pk\"\nsticky-note \"Beside\" right of \"orders\" (gap: 60)\nsticky-note \"Over\" above \"Beside\" (gap: 200)", on: editor)
         @MainActor func box(_ title: String) throws -> CGRect { try require(editor.document.shapes.first { $0[TitleProperty.self] == title }?.box) }
         let before = try box("orders"), long = "id uuid pk\\nwhere_the_courier_left_the_parcel_last_time text default 'with the neighbour at number nine'"
         let gained = try drawnInProcess("table \"orders\" columns: \"\(long)\"", on: editor)
-        let stopped = try box("orders")
-        expectEqual(stopped.maxX, try box("Beside").minX - Settlement.gap)
-        expect(stopped.width > before.width, "wider than it was: \(stopped)")
+        let widened = try box("orders"), pushed = try box("Beside")
+        expect(widened.width > before.width, "wider than it was: \(widened)")
+        expectEqual(pushed.minX - widened.maxX, 60, "what is beside it pushed, its gap of 60 kept")
         expectEqual(gained["warnings"]?.arrayValue?.count ?? 0, 0, String(describing: gained["warnings"]))
         expectEqual(changes(try drawnInProcess("table \"orders\" columns: \"\(long)\"", on: editor)), ["unchanged"], "drawn again, as it is")
-        _ = try drawnInProcess("delete \"Beside\"\ntable \"orders\" columns: \"\(long)\\nnote text\"", on: editor)
-        let whole = try box("orders")
-        expect(whole.maxX > before.maxX + 60, "whole, over where the note was: \(whole)")
     },
     test("a database a script draws holds the tables it puts in it, on either line, in one run (G34)") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
@@ -634,8 +631,8 @@ extension EmptyBoardWindow {
         _ = try drawnInProcess(#"table "orders" columns: "id uuid pk\nname text""#, on: editor)
         let table = try require(tables(editor).first)
         editor.selectedShapeIDs = [table.id]
-        let frame = try require(editor.shapeContext.geometry(of: table.id)?.bounds)
-        let menu = try require(editor.menu(for: PointerEvent(location: CGPoint(x: frame.midX, y: frame.midY), timestamp: 0, modifiers: [])))
+        let pill = try require(editor.titlePillRect(of: table.id))
+        let menu = try require(editor.menu(for: PointerEvent(location: CGPoint(x: pill.midX, y: pill.midY), timestamp: 0, modifiers: [])))
         let outline = menu.outline
         let database = try require(outline.firstIndex(of: "Create Database")), frameItem = try require(outline.firstIndex(of: "Create Frame")), cut = try require(outline.firstIndex(of: "Cut"))
         expect(frameItem < database && database < cut, "\(outline)")

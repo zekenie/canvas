@@ -77,17 +77,21 @@ extension CanvasEditor {
     /// side's (`resizeSide(atViewPoint:)`). What is drawn for the shape over its side (a frame's tab, `DecorationHits`) is
     /// pressed itself, so the frame is dragged by it, selected or not. What answers a click there, a part of that (a value in the tab) or a
     /// face of the shape (the last line of a note), is pressed up to the disc of a handle beside it, and as near the side as that.
-    public func handle(atViewPoint viewPoint: CGPoint) -> AnyHashable? {
+    public func handle(atViewPoint viewPoint: CGPoint) -> AnyHashable? { handleHit(atViewPoint: viewPoint)?.handle }
+
+    /// The same, with how far the point is from the handle's center in view points (0 along a side, which has no center), for a
+    /// plugin whose own buttons compete with the handles for the press (Ports' dots: the nearer is the one pressed).
+    public func handleHit(atViewPoint viewPoint: CGPoint) -> (handle: AnyHashable, distance: CGFloat)? {
         let nearest = visibleHandles()
             .map { (handle: $0.handle, distance: $0.point.distance(to: viewPoint)) }
             .filter { $0.distance <= SelectionStyle.handleHitRadius }
             .min { $0.distance < $1.distance }
         if let nearest {
             let isOnDisc = nearest.distance <= SelectionStyle.handleRadius
-            return isOnDisc || (drawnForSelection(atViewPoint: viewPoint)?.part == nil && !isFaceOfSelection(atViewPoint: viewPoint)) ? nearest.handle : nil
+            return isOnDisc || (drawnForSelection(atViewPoint: viewPoint)?.part == nil && !isFaceOfSelection(atViewPoint: viewPoint)) ? nearest : nil
         }
         guard let side = resizeSide(atViewPoint: viewPoint), drawnForSelection(atViewPoint: viewPoint) == nil, !isFaceOfSelection(atViewPoint: viewPoint) else { return nil }
-        return AnyHashable(side)
+        return (AnyHashable(side), 0)
     }
 
     /// Whether a click at a view point is for a face of the only selected shape, further inside its box than a handle's disc reaches.

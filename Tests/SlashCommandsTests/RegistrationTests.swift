@@ -173,4 +173,25 @@ private func offering(_ name: String, id: PluginID) -> Contributor {
             _ = try registry([bad])
         }
     },
+    test("other words: reported nowhere as commands, and refused as a name taken twice is: not typable, another command's name (a shape's or the bar's), or another's other word") {
+        let ok = try registry([OtherWordsPlugin(log: CommandLog())])
+        expectEqual(ok.contributions(to: ShapeSlashCommands.self).count, 3, "no other word is a command of its own")
+        @MainActor func refused(_ reason: String, _ plugins: [Contributor]) {
+            expectThrows(RegistryError.invalid(point: "ShapeSlashCommands", reason: reason)) { _ = try registry(plugins) }
+        }
+        refused("bad finds /flip by Two Words, which can't be typed as a command's name: lowercase letters and digits, words joined by hyphens", [Contributor(id: "bad") { r in
+            r.slashCommands(Box.self) { SlashCommand("flip") { _, _ in }.otherWords("Two Words") }
+        }])
+        refused("bad finds /flip by grow, which is the name of a command", [Contributor(id: "bad") { r in
+            r.slashCommands(Box.self) { SlashCommand("grow") { _, _ in }; SlashCommand("flip") { _, _ in }.otherWords("grow") }
+        }])
+        refused("bad finds /flip by launch, which is the name of a command", [Contributor(id: "bad") { r in
+            r.slashCommands(Box.self) { SlashCommand("flip") { _, _ in }.otherWords("launch") }
+            r.selectionSlashCommand(SelectionSlashCommand.atOnce("launch") { _, _, _ in })
+        }])
+        refused("bad finds /spin by turn, which bad finds /flip by", [Contributor(id: "bad") { r in
+            r.slashCommands(Box.self) { SlashCommand("flip") { _, _ in }.otherWords("turn"); SlashCommand("spin") { _, _ in }.otherWords("turn") }
+        }])
+    },
+
 ])

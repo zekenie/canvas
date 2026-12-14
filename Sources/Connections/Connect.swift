@@ -185,6 +185,8 @@ extension CanvasEditor {
                 var ends = (from: source, to: target)
                 var standingFor = (from: from, to: to)
                 if let adding = plan?.adding {
+                    // A row put in widens its shape only as its own words need (`ConnectPlan.adding`).
+                    transaction.widenedByWords(target.shape)
                     transaction.update(inFile: target.shape, adding)
                     guard transaction.refusedShapes.isEmpty else { throw Transaction.Refused([target.shape]) }
                 }

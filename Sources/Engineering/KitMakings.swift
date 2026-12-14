@@ -8,10 +8,13 @@ import Types
 
 // What ⌘L's list offers to make from one of the kit's shapes or a row of one (`ConnectMakings`), and a drag from one let go on empty
 // board: the next thing along a request, named before it's there. `RefundsService.create` is a class with that method, or that method
-// of the class called so; `Stripe API.POST /v1/refunds` an API with that endpoint, or that endpoint of it; a name alone a table, a class
-// or an API, the likeliest first. Never what is there already by that name: the list has it, however a person's language says the call
-// (`RefundsService::create()`, `self.create`). A class made is gone on in, at its method; a table gives the keyboard back, so the next
-// thing a method does is typed from the method.
+// of the class called so; `Stripe API.POST /v1/refunds` an API with that endpoint, or that endpoint of it; a name alone a table, a class,
+// an API or a database, the likeliest first. That is a guess by the look of an English name: a class for a word with a capital, a table
+// for a small one a table is called (plural, or with an underscore), an API for one that ends so, a database for one that says it is one
+// (`orders db`, `Postgres`) and else last. What's there that a call or a name alone calls is said to the list (`ConnectCalled`), which
+// puts it first, and which makings are the whole of what's typed (`ConnectMaking.isWhole`), which come next. Never what is there already
+// by that name: the list has it, however a person's language says the call (`RefundsService::create()`, `self.create`). A class made is
+// gone on in, at its method; a table gives the keyboard back, so the next thing a method does is typed from the method.
 
 @MainActor
 enum KitMakings {
@@ -33,56 +36,108 @@ enum KitMakings {
             if let holder = holder(CodeClass.kind) { return isItself(holder) ? [] : [row(method, of: holder, in: editor)].compactMap { $0 } }
             // `orders.total` of a table is a column, never a class's.
             guard !call.isOwn, call.owner.isEmpty || names.owner(called: call.owner, DatabaseTable.kind, near: source.shape) == nil else { return [] }
-            return [shape(.code, named: call.owner, with: .method(method), in: editor)].compactMap { $0 }
+            return [shape(.code, named: call.owner, with: .method(method), from: from, in: editor)].compactMap { $0 }
         case .endpoint(let endpoint)?:
             if let holder = holder(API.kind), !isItself(holder) || !call.owner.isEmpty { return isItself(holder) ? [] : [row(endpoint, of: holder, in: editor)].compactMap { $0 } }
-            return [shape(.api, named: call.owner, with: .endpoint(endpoint), in: editor)].compactMap { $0 }
+            return [shape(.api, named: call.owner, with: .endpoint(endpoint), from: from, in: editor)].compactMap { $0 }
         case nil:
-            return [.code, .table, .api].filter { names.owner(called: call.owner, $0.kind, near: source.shape) == nil }
-                .sorted { rank($0, call.owner, from: from) < rank($1, call.owner, from: from) }.compactMap { shape($0, named: call.owner, with: nil, in: editor) }
+            // A database is offered for a name alone, never for nothing typed.
+            return (call.owner.isEmpty ? [.code, .table, .api] : [.code, .table, .api, .database])
+                .filter { names.owner(called: call.owner, $0.kind, near: source.shape) == nil }
+                .sorted { rank($0, call.owner, from: from) < rank($1, call.owner, from: from) }.compactMap { shape($0, named: call.owner, with: nil, from: from, in: editor) }
         }
     }
 
-    /// What `typed` calls a method or an endpoint, as the list says one that's there: `RefundsService.create` for
-    /// `RefundsService::create(order)`, and for `self.create(order)` typed in RefundsService. Nil for words that call none.
-    static func called(_ typed: String, from source: ConnectEnd, in editor: CanvasEditor) -> String? {
-        guard let call = CallGrammar.read(typed), let member = call.member else { return nil }
+    /// What `typed` calls that's there: the shapes a name alone is (`Stripe` of `Stripe API`, `orders`); for a method or an endpoint, the
+    /// class or API it's of (the called one, or for `self.create(order)` the one it's typed in) and the row's name, whole once the call
+    /// goes on past it, and the words the row is looked for by as the list says one that's there: `RefundsService.create` for
+    /// `RefundsService::create(order)`. Nil for words that call nothing.
+    static func called(_ typed: String, from source: ConnectEnd, in editor: CanvasEditor) -> ConnectCalled? {
+        guard let call = CallGrammar.read(typed), let names = editor.service(KitNames.self) else { return nil }
         let from = editor.document[source.shape]
         func owned(_ kind: ShapeKind) -> String? { call.owner.isEmpty ? from?.kind == kind ? from.flatMap(editor.registry.title(of:)) : nil : call.owner }
-        return switch member {
-        case .method(let method): [owned(CodeClass.kind), method.name].compactMap { $0 }.joined(separator: ".")
-        case .endpoint(let endpoint): [owned(API.kind), APIGroups.fullName(method: endpoint.method, path: endpoint.path)].compactMap { $0 }.joined(separator: " ")
+        func holders(_ kind: ShapeKind) -> [ShapeID] {
+            (call.owner.isEmpty ? (from?.kind == kind ? source.shape : nil) : names.owner(called: call.owner, kind, near: source.shape)).map { [$0] } ?? []
+        }
+        guard let member = call.member else {
+            guard !call.owner.isEmpty else { return nil }
+            return ConnectCalled(shapes: [CodeClass.kind, API.kind, DatabaseTable.kind, Database.kind].compactMap { names.owner(called: call.owner, $0, near: source.shape) })
+        }
+        switch member {
+        case .method(let method):
+            return ConnectCalled(words: [owned(CodeClass.kind), method.name].compactMap { $0 }.joined(separator: "."), owner: call.owner, shapes: holders(CodeClass.kind),
+                                 row: method.name, isFinished: method.arguments != nil || method.returns != nil || !method.unread.isEmpty)
+        case .endpoint(let endpoint):
+            let name = APIGroups.fullName(method: endpoint.method, path: endpoint.path)
+            return ConnectCalled(words: [owned(API.kind), name].compactMap { $0 }.joined(separator: " "), owner: call.owner, shapes: holders(API.kind), row: name)
         }
     }
 
     /// What a shape made may be.
     private enum Thing {
-        case code, table, api
+        case code, table, api, database
         var kind: ShapeKind {
             switch self {
             case .code: CodeClass.kind
             case .table: DatabaseTable.kind
             case .api: API.kind
+            case .database: Database.kind
             }
         }
     }
 
-    /// Where a kind of thing comes among the others for a name: an API for one that says so (`Stripe API`), a class for one with a
-    /// capital, as a class is called, a table for any other, as a table is; and a table first from a table. With no name, from
-    /// anything else, a class.
+    /// Whether a name is a table's: plural (an s that isn't ss, us or is), or with an underscore, or one of the plurals that aren't.
+    private static func isTableName(_ name: String) -> Bool {
+        let small = name.lowercased()
+        return small.contains("_") || ["people", "children", "data", "media"].contains(small)
+            || small.hasSuffix("s") && !["ss", "us", "is"].contains { small.hasSuffix($0) }
+    }
+
+    /// Whether a name says it's a database: one ("orders db", "Orders Database", "OrdersDB") or a well-known one ("Postgres").
+    private static func isDatabaseName(_ name: String) -> Bool {
+        let small = name.lowercased(), last = small.split { !$0.isLetter && !$0.isNumber }.last.map(String.init) ?? ""
+        return ["db", "database"].contains(last) || name.hasSuffix("DB") || name.hasSuffix("Database") || name.hasSuffix("Db") && name.count > 2
+            || ["postgres", "postgresql", "mysql", "mariadb", "sqlite", "mongo", "mongodb", "redis", "dynamodb", "cassandra"].contains(small)
+    }
+
+    /// Whether a kind is data's: a table, an enum or a database.
+    private static func isData(_ kind: ShapeKind?) -> Bool { [DatabaseTable.kind, DatabaseEnum.kind, Database.kind].contains(kind) }
+
+    /// What is likeliest for a name: an API for one that says so (`Stripe API`), a table from a table, an enum or a database, and else
+    /// by the name's look: a class for a capital, a table for a small letter where it's a table's, a class for the rest.
+    private static func likeliest(_ name: String, from: ShapeKind?) -> Thing {
+        if name.lowercased().hasSuffix("api") { return .api }
+        if isData(from) { return .table }
+        return name.first.map(\.isLowercase) == true && isTableName(name) ? .table : .code
+    }
+
+    /// Whether a name alone is the whole of what the likeliest kind is called: a class's for a capital, a table's for a table's word in
+    /// small letters, an API's for one ending so, a database's for one that says it is.
+    private static func isWhole(_ thing: Thing, _ name: String, from: ShapeKind?) -> Bool {
+        if thing == .database { return isDatabaseName(name) }
+        guard !name.isEmpty, thing == likeliest(name, from: from) else { return false }
+        return switch thing {
+        case .api: true
+        case .table: name.first?.isLowercase == true && isTableName(name)
+        case .code: name.first?.isUppercase == true
+        case .database: false
+        }
+    }
+
+    /// Where a kind of thing comes among the others for a name: the likeliest first (`likeliest`), a database first where the name says
+    /// it is one and else last, the rest class, table, API.
     private static func rank(_ thing: Thing, _ name: String, from: ShapeKind?) -> Int {
-        let fromData = [DatabaseTable.kind, DatabaseEnum.kind, Database.kind].contains(from)
-        let likeliest: Thing = name.lowercased().hasSuffix("api") ? .api : fromData ? .table : name.first.map(\.isLowercase) == true ? .table : .code
-        if thing == likeliest { return 0 }
+        if thing == .database { return isDatabaseName(name) ? -1 : 4 }
+        if thing == likeliest(name, from: from) { return 0 }
         return switch thing {
         case .code: 1
         case .table: 2
-        case .api: 3
+        case .api, .database: 3
         }
     }
 
     /// A shape put down named `name`, with what the words say of it; nil for a name no title can be.
-    private static func shape(_ thing: Thing, named name: String, with member: CallWords.Member?, in editor: CanvasEditor) -> ConnectMaking? {
+    private static func shape(_ thing: Thing, named name: String, with member: CallWords.Member?, from: ShapeKind? = nil, in editor: CanvasEditor) -> ConnectMaking? {
         let title = TitleProperty.folded(name)
         guard name.isEmpty || title != nil, var placement = editor.registry.placement(for: thing.kind) else { return nil }
         if let title { placement = placement.setting(TitleProperty.self, to: title) }
@@ -92,9 +147,12 @@ enum KitMakings {
             editor.selectedShapeIDs = [end.shape]
             editor.beginEditing(end.shape)
         }
+        // A call on something named is the whole of what it makes, but not from a table's column, where `customers.email` is more likely a
+        // column of a table than a method of a class; a name alone, where it's what such a thing is called.
+        let whole = member != nil ? !name.isEmpty && !isData(from) : isWhole(thing, name, from: from)
         func making(_ words: String, _ detail: String?, _ symbol: String, _ step: String, at row: PartID?, goingOn: Bool = true) -> ConnectMaking {
             ConnectMaking(title: title.map { "\(words) \($0)" } ?? words, detail: detail.map { "with \($0)" }, symbol: symbol, step: step,
-                          made: .shape(placement, at: row), goesOn: goingOn ? goesOn : nil)
+                          made: .shape(placement, at: row), isWhole: whole, goesOn: goingOn ? goesOn : nil)
         }
         switch thing {
         case .code:
@@ -105,6 +163,8 @@ enum KitMakings {
             return making(KitStyle.newClass, methods.first?.name, ClassStyle.symbol, KitStyle.newClassStep, at: methods.first?.id)
         case .table:
             return making(KitStyle.newTable, nil, TableStyle.symbol, KitStyle.newTableStep, at: nil, goingOn: title == nil)
+        case .database:
+            return making(KitStyle.newDatabase, nil, DatabaseStyle.symbol, KitStyle.newDatabaseStep, at: nil, goingOn: title == nil)
         case .api:
             var rows: [APIRow] = []
             if case .endpoint(let endpoint)? = member { rows = [.endpoint(endpoint)] }
@@ -126,7 +186,7 @@ enum KitMakings {
                 shape.props.methods.append(method)
                 shape.props.frame.size.width = max(shape.props.frame.width, min(MethodRow.wholeWidth(of: shape.props.methods, types: types), ClassStyle.mostWholeWidth))
             }
-        }, goesOn: goesOnHere)
+        }, isWhole: true, goesOn: goesOnHere)
     }
 
     /// An endpoint put in an API that's there, under the header its path goes under; nil where it has one, or takes none.
@@ -143,7 +203,7 @@ enum KitMakings {
                 shape.props.endpoints.insert(.endpoint(placed), at: at)
                 shape.props.frame.size.width = max(shape.props.frame.width, min(APIDrawing.wholeWidth(of: shape.props.endpoints), APIStyle.mostWholeWidth))
             }
-        }, goesOn: goesOnHere)
+        }, isWhole: true, goesOn: goesOnHere)
     }
 
     /// Edited on at the row, where its shape is on the board shown; the person stays where they are for one on another board.
@@ -170,11 +230,13 @@ extension KitStyle {
     nonisolated static let newClass = "New class"
     nonisolated static let newTable = "New table"
     nonisolated static let newAPI = "New API"
+    nonisolated static let newDatabase = "New database"
     nonisolated static let newMethod = "New method"
     nonisolated static let newEndpoint = "New endpoint"
     nonisolated static let newClassStep = "New Class"
     nonisolated static let newTableStep = "New Table"
     nonisolated static let newAPIStep = "New API"
+    nonisolated static let newDatabaseStep = "New Database"
     nonisolated static let newMethodStep = "New Method"
     nonisolated static let newEndpointStep = "New Endpoint"
 }

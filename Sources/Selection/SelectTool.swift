@@ -126,12 +126,13 @@ extension SelectTool: Tool {
             return
         }
         // A double-click opens the shape, selected alone: its kind's opener (a board-owning kind's
-        // shows its board), else editing, for an `Editable` kind, from where it's pressed if that's on
-        // the shape itself (on what's drawn for it outside, a title's pill, the view puts the caret
-        // where it would with no press: the press isn't in its text).
+        // shows its board), else editing, for an `Editable` kind, from where it's pressed, which the
+        // view reads as it reads any press (a point on what's drawn for the shape outside it, a
+        // title's pill, isn't in its text: a view that takes that for the name, takes it, and any other
+        // puts the caret where it would with no press).
         if isDoubleClick, editor.canOpen(id) {
             editor.selection = id
-            editor.open(id, at: hit.isOnShape ? pointer.world : nil, clickCount: pointer.clickCount)
+            editor.open(id, at: pointer.world, clickCount: pointer.clickCount)
             return
         }
         // A double-click on a shape it would neither open nor edit (a frame that holds nothing, hit

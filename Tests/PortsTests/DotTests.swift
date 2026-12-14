@@ -219,17 +219,22 @@ import Topology
         h.release()
         expectEqual(connections.begun.map(\.shape), [box])
     },
-    test("a handle under the pointer takes the dots away, as it takes the hover") {
+    test("a handle under the pointer takes the hover and lights no dot, and starts none showing; the dots that showed stay, unlit, as it is crossed") {
         let h = try portsHarness(more: [dialsPlugin()])
         let dial = h.add(Dial(boxFrame))
         h.editor.selection = dial
         let plain = render(h)
+        h.move(to: boxMiddle)                                // its handle, from nowhere
+        expect(h.editor.hoveredHandle != nil)
+        expectEqual(h.editor.hoveredButton, nil)
+        for (side, center) in boxDots { expectEqual(dotPixels(plain, render(h), at: center), 0, "\(side)") }
         h.move(to: CGPoint(x: 150, y: 130))                  // on the dial, off its handle
         expectEqual(dotPixels(plain, render(h), at: rightDot), 16)
-        h.move(to: boxMiddle)                                // its handle
+        h.move(to: boxMiddle)
         expect(h.editor.hoveredHandle != nil)
+        expectEqual(h.editor.hoveredButton, nil)
         let onHandle = render(h)
-        for (side, center) in boxDots { expectEqual(dotPixels(plain, onHandle, at: center), 0, "\(side)") }
+        for (side, center) in boxDots { expectEqual(dotPixels(plain, onHandle, at: center), 16, "\(side)") }
         h.move(to: CGPoint(x: 150, y: 130))
         expectEqual(dotPixels(plain, render(h), at: rightDot), 16, "off the handle, back")
     },

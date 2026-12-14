@@ -52,8 +52,6 @@ public struct LineRowsMoving {
     public let goesWithItsRows: Bool
     /// Whether a carrier's rows may stand in a shape of their own (`takeOut` gives one).
     let takesOut: @MainActor (AnyShapeRecord) -> Bool
-    /// What a block of only headers is called in steps (an API's "path prefix"); nil for the noun.
-    let headerNoun: LineNoun?
     /// A carrier's rows as their lines print, one a line: what goes on the pasteboard as text beside them.
     let lines: @MainActor (AnyShapeRecord, CanvasEditor) -> [String]
     /// The shape as wide as its rows read whole at rest, where it's narrower (`LineModel.widening`); nil where it's wide enough.
@@ -66,7 +64,6 @@ public struct LineRowsMoving {
                 reordering: @escaping @MainActor (AnyShapeRecord, [PartID], Int) -> AnyShapeRecord?,
                 takeOut: @escaping @MainActor (AnyShapeRecord) -> AnyShapeRecord?, takeOutStep: @escaping @MainActor (AnyShapeRecord) -> String? = { _ in nil },
                 editsTitle: Bool, goesWithItsRows: Bool = false, takesOut: @escaping @MainActor (AnyShapeRecord) -> Bool = { _ in true },
-                headerNoun: LineNoun? = nil,
                 lines: @escaping @MainActor (AnyShapeRecord, CanvasEditor) -> [String],
                 widening: @escaping @MainActor (AnyShapeRecord, CanvasEditor) -> AnyShapeRecord? = { _, _ in nil }) {
         self.widening = widening
@@ -82,7 +79,6 @@ public struct LineRowsMoving {
         self.editsTitle = editsTitle
         self.goesWithItsRows = goesWithItsRows
         self.takesOut = takesOut
-        self.headerNoun = headerNoun
         self.lines = lines
     }
 
@@ -328,6 +324,7 @@ extension CanvasEditor {
                     guard let fresh = transaction.document[target], let into = registry.rowMoving(of: fresh.kind),
                           let filled = into.inserting(fresh, carrier, index, renaming) else { throw Transaction.Refused([target]) }
                     let whole = into.widening(filled, self) ?? filled
+                    transaction.widenedByWords(target)
                     transaction.update(target) { $0 = whole }
                     if let targetWas { transaction.restedAs(targetWas, for: target) }
                 case .out(let made):
@@ -452,13 +449,11 @@ extension CanvasEditor {
     }
 
     /// What the steps of moving `ids` of `record` call them: the kind's noun for those rows (a table's are columns, rules, or, of
-    /// both, rows), or its header noun for a block of only headers (a path prefix moved with nothing under it is no endpoint).
+    /// both, rows; an API's headers alone, path prefixes).
     func stepNoun(of ids: [PartID], in record: AnyShapeRecord, _ moving: LineRowsMoving) -> LineNoun {
         guard let kind = registry.lineRows(of: record.kind), let rows = kind.rows(record) else { return moving.noun }
         let wanted = Set(ids)
-        let chosen = rows.filter { wanted.contains($0.id) }
-        if let header = moving.headerNoun, !chosen.isEmpty, chosen.allSatisfy(\.isHeader) { return header }
-        return kind.noun(of: chosen)
+        return kind.noun(of: rows.filter { wanted.contains($0.id) })
     }
 
     /// What taking a carrier's rows out is called: the kind's own name for it ("Take Out Endpoint"), else the noun's ("Move Columns
