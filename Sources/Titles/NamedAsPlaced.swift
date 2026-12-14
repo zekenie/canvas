@@ -1,0 +1,57 @@
+import Adornments
+import Canvas
+import CoreGraphics
+
+// Named as it's put down: what a titled kind with nothing else to type on the canvas adopts (a frame, a subboard, the engineering
+// kit's database), so its shapes land with the caret in their name, as a table's do, and not with a placeholder someone must find
+// the panel to fill. It's edited then and at no other time: Return, a double-click and a click on one mean what they meant.
+
+/// A titled box kind whose shapes are named as they're put down. Its tool's placement is an editing one
+/// (`editingPlacement(size:minimumSize:props:)`), and a command that puts one down around others says so too
+/// (`editor.place(_:around:…editing: true)`); then the caret is in a field over the pill or the tab its title shows in, as that
+/// is drawn, in its colors, and what's typed is the title, in the step that put the shape down. Return, Escape, Tab and a click
+/// anywhere else leave it, selected, whether anything was typed or not. Conform in an extension:
+///
+///     extension FrameDefinition: NamedAsPlaced {
+///         var kindName: String { "Frame" }
+///     }
+public protocol NamedAsPlaced: Editable where Props: BoxShapeProps {
+    /// What one is called: its field is "Frame name" to VoiceOver, it says "Untitled Frame", dimmed, where its pill or its tab has
+    /// no placeholder of its own, and the step that names one again is "Rename Frame".
+    var kindName: String { get }
+}
+
+extension NamedAsPlaced {
+    public var opensByEditing: Bool { false }
+    /// Its field goes where its pill or its tab is, which only the board shown draws.
+    public var editsThroughStandIn: Bool { false }
+    public var editingStepName: String? { "Rename \(kindName)" }
+
+    /// Over its tab, wherever that stands (it gives way to other shapes' tabs, and to the rows of what it holds), or the row its
+    /// pill is in: the title's alone, so the pointer over the shape is over the canvas.
+    public func editingFrame(of shape: ShapeRecord<Props>, in context: ShapeContext) -> CGRect? {
+        let frame = context.frame(of: shape)
+        guard context.registry.hasTitleTab(Props.kind) else { return TitleField.pillRow(above: frame, zoom: context.zoom) }
+        let tab = context.adornmentFrames(of: shape.id).first { $0.adornment == .of(TitleTab.self) }
+        return TitleField.tabRow(at: tab?.rect.origin, on: frame, zoom: context.zoom)
+    }
+
+    public func makeEditingView(for shape: ShapeRecord<Props>, context: EditContext<Props>) -> EditingView {
+        let registry = context.registry, dress = registry?.titleDress(of: AnyShapeRecord(shape), in: TitleLookContext(context))
+        let field = TitleField(title: shape[TitleProperty.self], systemImage: dress?.symbol, tint: dress?.tint,
+                               placeholder: dress?.placeholder ?? "Untitled \(kindName)", overTab: registry?.hasTitleTab(Props.kind) == true,
+                               name: "\(kindName) name")
+        let id = shape.id
+        field.began = { [weak field] in
+            if let field { context.keepInView(field.chipRect, skippingNudges: true) }
+        }
+        field.typed = { [weak field] text in
+            let title = TitleProperty.folded(text)
+            // A change that changes nothing (the same blank twice) is no step.
+            if context.shape?[TitleProperty.self] != title { context.transact { $0.update(id) { $0[TitleProperty.self] = title } } }
+            if let field { context.keepInView(field.chipRect) }
+        }
+        field.finished = { _ in context.end() }
+        return EditingView(view: field, firstResponder: field.field)
+    }
+}

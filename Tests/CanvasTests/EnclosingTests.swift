@@ -1,3 +1,4 @@
+import AppKit
 @_spi(Host) import Canvas
 import CanvasTesting
 import CoreGraphics
@@ -58,6 +59,41 @@ extension SlingDefinition: ShapeReferencing {
     func remappingReferences(of shape: ShapeRecord<Sling>, _ map: (ShapeID) -> ShapeID?, in _: ShapeContext) -> Sling? {
         Sling(from: shape.props.from.flatMap(map), to: shape.props.to.flatMap(map), sag: shape.props.sag)
     }
+}
+
+/// A container that is typed in, as a frame whose name is typed as it lands is.
+struct Den: BoxShapeProps {
+    static let kind: ShapeKind = "den"
+    static let properties = Properties<Den> {
+        Property("frame", \.frame).required()
+        Property("words", \.words)
+    }
+    var frame: CGRect
+    var words = ""
+}
+
+extension Den {
+    init() { self.init(frame: .zero) }
+}
+
+struct DenDefinition {}
+
+extension DenDefinition: ShapeDefinition, ShapeContaining, Editable {
+    func render(_ shape: ShapeRecord<Den>, in context: RenderContext) {}
+    func makeEditingView(for shape: ShapeRecord<Den>, context: EditContext<Den>) -> EditingView {
+        let view = DenView(context)
+        return EditingView(view: view, firstResponder: view)
+    }
+}
+
+final class DenView: NSView {
+    let context: EditContext<Den>
+    init(_ context: EditContext<Den>) {
+        self.context = context
+        super.init(frame: .zero)
+    }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
 /// Boxes, corrals, pockets, slings, the freezing flag (refusals in `refusals`) and what's put down.
@@ -361,5 +397,29 @@ extension EditorHarness {
         expectEqual(inside.corral(around: [x, y]), nil)
         expectEqual(inside.editor.document.shapes.map(\.id), [x, y])
         expectEqual(onBoard.refusals, [[x, y]], "every shape on a read-only board is")
+    },
+    test("with `editing`, it's edited once it's down, and what's typed is in the group's step; a shape of them being edited is put down first; refused, nothing is edited") {
+        let refusals = RefusalLog()
+        let h = try enclosingHarness(refusals, [Contributor(id: "dens") { $0.shape(DenDefinition()) }])
+        let a = h.add(Box(CGRect(x: 100, y: 100, width: 100, height: 80)))
+        let inner = h.add(Den(frame: CGRect(x: 300, y: 100, width: 100, height: 80)))
+        expect(h.editor.beginEditing(inner))
+        var den: ShapeID?
+        h.editor.undoHistory.group("Create Den") {
+            den = h.editor.place(ShapeRecord(Den()), around: [a, inner], padding: 20, editing: true)
+        }
+        let id = try require(den)
+        expectEqual(h.editor.editingShapeID, id, "the new one, not the one it's around")
+        expectEqual(h.placed, [id])
+        try require(h.editor.makeEditingView()?.view as? DenView).context.update { $0.words = "Pens" }
+        h.editor.endEditing()
+        expectEqual(h.editor.document[id]?.typed(as: Den.self)?.props.words, "Pens")
+        expectEqual(h.editor.undoHistory.undoName, "Create Den")
+        h.editor.undo()
+        expectEqual(h.editor.document[id], nil, "one step: put down and typed in")
+        h.editor.freeze([a])
+        expectEqual(h.editor.place(ShapeRecord(Den()), around: [a], padding: 20, editing: true), nil)
+        expectEqual(h.editor.editingShapeID, nil)
+        expectEqual(refusals.refusals.last, [a])
     },
 ])

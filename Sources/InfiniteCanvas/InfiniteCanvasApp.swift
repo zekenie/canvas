@@ -105,9 +105,7 @@ struct ContentView: View {
     var body: some View {
         CanvasRepresentable(editor: editor, focus: focus, showsMinimap: view.showsMinimap)
             .frame(minWidth: 480, minHeight: 320)
-            .toolbar {
-                ToolbarItem(placement: .principal) { ToolPicker(editor: editor) }
-            }
+            .toolbar { ToolPickerItems(editor: editor) }
             // Last: the path, the palette, the sidebar and the inspector go around the framed, toolbarred canvas.
             .modifier(BoardChrome(editor: editor, showsSidebar: $view.showsSidebar, showsInspector: $view.showsDetails,
                                   sidebarWidth: $view.sidebarWidth, inspectorWidth: $view.inspectorWidth, onExit: focus.take))

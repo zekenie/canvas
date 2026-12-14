@@ -166,7 +166,7 @@ extension SelectTool: Tool {
         // (tldraw's: a click on an arrow's body only selects it); a drag past the threshold moves it.
         // Not a click on what's drawn for it outside it (a title's pill), which isn't in its text,
         // nor the click that brings the window forward (as Finder's click-to-rename ignores it).
-        if isPlain, pointer.clickCount == 1, hit.isOnShape, !pointer.activatesWindow, wasOnlySelection, definition is any Editable,
+        if isPlain, pointer.clickCount == 1, hit.isOnShape, !pointer.activatesWindow, wasOnlySelection, (definition as? any Editable)?.opensByEditing == true,
            onLabel || !(definition is any LabeledShape), !editor.isReadOnly(id) {
             editor.session = PointingShapeSession(shapeID: id, press: pointer.view, didSelectOnPress: false,
                                                   brushesOnDrag: false, editsOnClick: true, onLabel: onLabel)

@@ -11,9 +11,11 @@ import Palette
 @MainActor
 enum APIStyle {
     static let label = "API"
-    static let symbol = "arrow.right.to.line.compact"
+    static let symbol = "curlybraces"
     /// Its row in the table of contents and its panel's header while it has no title.
     static let placeholder = "Untitled API"
+    /// What the first line of an API with no endpoints says, faint: how one is written.
+    static let firstEndpoint = "GET /orders"
     /// A new API's width.
     static let width: CGFloat = 420
     /// The narrowest it's resized to.

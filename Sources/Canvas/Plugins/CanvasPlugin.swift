@@ -334,9 +334,10 @@ extension ShapeRegistrar where Definition.Props: BoxShapeProps {
 
 extension ShapeRegistrar where Definition: Editable, Definition.Props: BoxShapeProps {
     /// Centered where the canvas is pressed, following the pointer until release, and then being
-    /// edited (placed with no press under way, at once).
-    public func editingPlacement(size: CGSize, props: @escaping @MainActor () -> Definition.Props) -> Placement {
-        Placement(kind: kind, size: size, minimumSize: .zero, completion: .edit, props: props)
+    /// edited (placed with no press under way, at once). `minimumSize`: the smallest its shapes are
+    /// drawn, as `placement(size:minimumSize:props:)`'s.
+    public func editingPlacement(size: CGSize, minimumSize: CGSize = .zero, props: @escaping @MainActor () -> Definition.Props) -> Placement {
+        Placement(kind: kind, size: size, minimumSize: minimumSize, completion: .edit, props: props)
     }
 }
 
@@ -459,6 +460,12 @@ public struct Placement {
     /// it is: a type made for an endpoint's body while its line or card has the caret (Types' `newType(…editing: false)`).
     public func settled() -> Placement {
         Placement(kind: kind, size: size, minimumSize: minimumSize, completion: .settled, make: make).keeping(self)
+    }
+
+    /// The same placement, its shape selected where it lands and not edited: one with nothing left to type (a database named
+    /// before it's put down: `/database shop`). One that edits nothing is as it was.
+    public func unedited() -> Placement {
+        Placement(kind: kind, size: size, minimumSize: minimumSize, completion: completion == .edit ? .translate : completion, make: make).keeping(self)
     }
 
     /// The same placement, with an added property set on every shape it places:

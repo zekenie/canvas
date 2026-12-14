@@ -104,6 +104,8 @@ extension CanvasEditor {
         stopEdgeScrolling()
         pressLocation = nil
         lastPointer = nil
+        // Only what the release itself asks for: what was asked while the press lasted is not the new shape's editing view's.
+        askedAtRelease = nil
         if let finished = session {
             finished.end(pointer, in: self)
             if session === finished { session = nil }
@@ -115,6 +117,7 @@ extension CanvasEditor {
             if isHandHeld { currentTool.pointerExited(in: self) } else { currentTool.pointerMoved(pointer, in: self) }
         }
         undoHistory.pressEnded()
+        keepInViewAfterRelease()
         refreshCursor()
     }
 

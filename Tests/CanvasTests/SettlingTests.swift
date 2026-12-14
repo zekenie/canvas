@@ -592,6 +592,30 @@ private func eased(_ t: CGFloat) -> CGFloat {
         expectEqual(h.editor.document[card]?.box?.origin, CGPoint(x: 384, y: 170))
         expectEqual(h.editor.drawingOffset(of: card), .zero)
     },
+    test("an editing placement made unedited puts its shape down selected and not edited, and keeps its least size; one that edits nothing stays as it was") {
+        // A den (EnclosingTests') is typed in as it lands.
+        let h = try EditorHarness(plugins: [Contributor(id: "dens") { r in
+            r.shape(DenDefinition()) { den in
+                den.tool(label: "Den", systemImage: "rectangle",
+                         placing: den.editingPlacement(size: CGSize(width: 100, height: 60), minimumSize: CGSize(width: 40, height: 30)) { Den() })
+            }
+        }, CorralsPlugin(), discTools()])
+        let held = h.add(Corral(pen))
+        let placement = try require(h.editor.registry.placement(for: Den.kind))
+        expectEqual(placement.minimumSize, CGSize(width: 40, height: 30))
+        expectEqual(placement.unedited().minimumSize, CGSize(width: 40, height: 30))
+        h.editor.place(placement.unedited(), at: CGPoint(x: 480, y: 200))
+        let den = try require(h.editor.document.shapes.last?.id)
+        expectEqual(h.editor.editingShapeID, nil)
+        expectEqual(h.editor.holder(of: den), held, "settled as any is")
+        h.editor.place(placement, at: CGPoint(x: 1200, y: 200))
+        expectEqual(h.editor.editingShapeID, h.editor.document.shapes.last?.id)
+        h.editor.endEditing()
+        let disc = try require(h.editor.registry.placement(for: Disc.kind))
+        h.editor.setTool("disc")
+        h.editor.place(disc.settled().unedited(), at: CGPoint(x: 1600, y: 200))
+        expectEqual(h.editor.currentToolID, ToolID(placing: Disc.kind), "a settled one is settled still")
+    },
 ])
 
 @MainActor let glideTests = Suite("Gliding", [

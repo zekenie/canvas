@@ -71,7 +71,7 @@ public protocol ShowingShapes: ShapeDefinition {
 }
 
 /// Edited in place: from an editing placement, or by any plugin that calls `editor.beginEditing`
-/// (Selection's double-click and Return). The view is laid over the shape's editing frame (a box
+/// (Selection's double-click and Return, unless the kind is edited only as it's put down: `opensByEditing`). The view is laid over the shape's editing frame (a box
 /// kind's box; a kind without one says where, an arrow its label's), with bounds in world units
 /// so AppKit scales it with the zoom. A shape shown in another's place (`ShowingShapes`) is edited
 /// there too (`editor.beginEditing(_:through:at:clickCount:)`): its view laid over where the stand-in
@@ -100,12 +100,17 @@ public protocol Editable: ShapeDefinition {
     /// reads and writes only the board shown (the rows written as lines) answers false, and is never edited through a mirror
     /// (`beginEditing(_:through:)` returns false, so what asks first, Return on a mirror, finds nothing to open). Default true.
     var editsThroughStandIn: Bool { get }
+    /// Whether opening a shape of the kind edits it: Return, a double-click, a click on the only one selected. False for a kind
+    /// edited only as it's put down, where opening one means something else or nothing: a frame's name is typed as it lands, and
+    /// Return on it goes into it. What opens shapes asks it (Selection's `canOpen`); `editor.beginEditing` doesn't. Default true.
+    var opensByEditing: Bool { get }
 }
 
 extension Editable {
     public func discardsWhenEditingEnds(_ props: Props) -> Bool { false }
     public var editingStepName: String? { nil }
     public var editsThroughStandIn: Bool { true }
+    public var opensByEditing: Bool { true }
 }
 
 extension Editable where Props: BoxShapeProps {
@@ -212,6 +217,9 @@ extension EditContext {
     /// contexts lend them: what an editing view needs besides its own shape (a completion list's
     /// candidates). Nil if no installed plugin registers it, or the editor is gone.
     public func service<S: EditorService>(_: S.Type) -> S? { editor?.service(S.self) }
+
+    /// The editor's registry, for what the shape's kind says of itself (its symbol, how its title looks). Nil once the editor is gone.
+    public var registry: Registry? { editor?.registry }
 }
 
 /// Moved by its own rules instead of by its frame when a `TranslatingSession` moves it (a kind

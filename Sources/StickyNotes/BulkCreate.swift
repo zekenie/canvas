@@ -15,10 +15,12 @@ enum BulkCreate {
     static let name = "bulk-create"
 
     /// The command: offered with nothing selected (the bar's every shape, on an empty board too), on a
-    /// board that can change; it takes one title or more, between commas.
+    /// board that can change, which it's about and not the shapes there; it takes one title or more,
+    /// between commas. It makes something, so it's first in the list.
     static var command: SelectionSlashCommand {
         .atOnce(name, argument: BulkCreateStyle.argument, when: { target, editor in offers(target, in: editor) },
                 accepts: { titles(in: $0) != nil }) { _, arguments, editor in start(arguments, in: editor) }
+            .makingNew().naming(everything: { $0.accessibleBoardName ?? "" })
     }
 
     /// Nothing selected, and the board shown can change.

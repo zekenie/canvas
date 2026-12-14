@@ -264,6 +264,7 @@ Once one plugin works, the question is which piece the next feature needs.
 | Draw a kind more simply zoomed out, where its text doesn't read, and cheaply, since thousands are in view | `CustomSkeleton`'s `renderSkeleton`: fills, `context.fillSkeletonText` for bars where its text is (as long as its columns, `SkeletonText.columns(of:)`), or `context.drawSkeleton(of:color:)`, the default, in a color of its own; `CustomSkeletonOutline` for an outline there that isn't its kept geometry's | [Skeletons](#skeletons), [Patches](#your-first-plugin) |
 | Make what an overlay draws, or what answers the pointer, follow what a shape shows zoomed out | `editor.drawsSkeleton(of:)` and `OverlayContext.drawsSkeleton(of:)` (each shape's level: the one being edited is in full), `OverlayContext.drawsSkeletons` (the frame's), and `EditorService.drawsSkeletonsDidChange` for a pointer held still | [Skeletons](#skeletons), [Adornments](#drawing-and-cost) |
 | Edit a shape in place, as text | `Editable`, and an `editingPlacement` | [StickyNotes](../Sources/StickyNotes/StickyNotes.swift) |
+| Have a shape's name typed as it lands, where it has a title and nothing else to type | `NamedAsPlaced`, and an `editingPlacement` | [Titles](#a-name-typed-as-its-shape-lands) |
 | Add a tool that handles its own press and drag | `registrar.tool` (or a kind's `x.tool(...)`), a `Tool` and a `Session` | [The Frame tool](#tools-and-sessions) |
 | Give a tool its key | `shortcut:` on the call that registers the tool (Keyboard's) | [Patches](#your-first-plugin) |
 | Add something to do, once, which keys, the menu bar, a context menu, a line of a shape's text, a chip and a button all run | `registrar.command(.x, title:, menu:, order:, shortcut:, runs:, isEnabled:) { subject in … }` | [Commands](#commands) |
@@ -842,14 +843,18 @@ in parts today ([Types](#types-shapes-that-hold-a-schema)).
   snaps as any drag does); Escape before the release takes it away and selects again what was
   selected before the press, so the press comes to nothing.
   `editingPlacement` follows the pointer too, and opens the shape for editing on the release (a
-  click's, at once), and exists only for `Editable` kinds, a restriction the compiler checks. A
+  click's, at once), and exists only for `Editable` kinds, a restriction the compiler checks. Every
+  shape the app ships a tool for lands that way, with the keyboard in its own words: a kind with a
+  title and nothing else to type adopts Titles' `NamedAsPlaced`
+  ([A name typed as its shape lands](#a-name-typed-as-its-shape-lands)). `placement.unedited()` is the
+  same one with nothing left to type (a database named before it's put down). A
   kind whose tool puts it down its own way (the Frame tool draws a frame's rect with a drag) still
   says what it places, `x.tool(label:systemImage:shortcut:placing:_:)`, its tool made per editor by
   the closure, so what makes shapes without the pointer places it as a click would
   (`registry.placement(for:)`: `canvas draw`); the tool puts it down with `editor.place(_:at:)`, or
   `editor.place(_:in:)` with the rect it drew, which is `place` with no press under way: settled at
   once, the default tool back, `didPlace` heard. A placement may say the smallest its shapes are
-  drawn, `placement(size:minimumSize:props:)` (`Placement.minimumSize`, zero for none), the one place
+  drawn, `placement(size:minimumSize:props:)` and `editingPlacement(size:minimumSize:props:)` (`Placement.minimumSize`, zero for none), the one place
   the kind says it: the tool that draws its rect keeps to it, the kind hands it to its resizing, and
   `canvas draw` refuses a `size:` under it ([draw](#draw)), so a frame is never under 96 × 64 however
   it's drawn. A placement can be made into another: `.mapping { record in … }` changes what it
@@ -1093,7 +1098,8 @@ The details:
   the test does.
 - **Keys** are [Keyboard's](#keyboard-shortcuts): a tool's is `shortcut:` on the call that registers
   it (Frames' F). A tool id used twice is a registry error, and so is a key.
-- **The toolbar** is the default tool, then the rest in plugin-list order, the core's Hand first. It
+- **The toolbar** is the default tool, then the rest in plugin-list order, the core's Hand first, a
+  button each; the tools of a [kit](#kits) that's on in the file come after them, a little apart. It
   follows `editor.currentToolID`, which is observable.
 - **A menu from a canvas button.** A button's click is inside its press's bookkeeping, so it asks
   `editor.popUpMenu(menu, below: worldRect)`, and the host pops the `NSMenu` up on the next turn of
@@ -2364,9 +2370,10 @@ kit for stays and is written back. A tool in use whose kit goes off gives way to
 
 **In the window** the menu bar follows the key window's file: `BoardMenus.showCommands(of:in:registry:)`
 hides an off kit's items (not dims them), with a line or a submenu left with nothing beside them, and
-shows them again for a file with the kit on. The toolbar has one segment for each kit on in the file,
-showing the last of its tools used, its menu every tool of the kit; Insert lists them in the kit's
-submenu.
+shows them again for a file with the kit on. The toolbar has a control of its own for each kit on in the
+file, a button a tool, so every shape a kit makes is seen and one click away (one button that stood for
+all of them read as the tool it wore, and the others went unfound); Insert lists them in the kit's
+submenu. In a window too narrow for all of them the kits' buttons give way first.
 
 **Testing.** CanvasTesting's `Workshop` and `Studio` are the tests' kits, and `WorkshopPlugin` a plugin
 in one (planks, a tool and Edit ▸ Carve): each module's tests join a kit with fixture plugins of their
@@ -2386,27 +2393,26 @@ two products could not see each other. Its plugin joins the kit and gives:
 ```swift
 registrar.join(EngineeringKit.self)
 registrar.shape(TableDefinition()) { table in
-    table.tool(label: "Table", systemImage: "tablecells", placing: table.editingPlacement(size: …) { DatabaseTable.starter() })
+    table.tool(label: "Table", systemImage: "tablecells", shortcut: "t", placing: table.editingPlacement(size: …) { DatabaseTable.starter() })
     table.title(symbolInPill: true, placeholderInPill: "Table", bars: true)   // named in its pill; a name plate zoomed out (a bar below 20%)
     table.lineRows(TableLines())                                       // its columns and rules written a line each (LineRows)
     …
 }
 registrar.shape(APIDefinition()) { api in
-    api.tool(label: "API", systemImage: …, placing: api.editingPlacement(size: …) { API() })
+    api.tool(label: "API", systemImage: "curlybraces", shortcut: "a", placing: api.editingPlacement(size: …) { API() })
     api.lineRows(APILines())                                           // its server a fixed line, its endpoints a line each
     …
 }
 registrar.shape(ClassDefinition()) { code in
-    code.tool(label: "Class", systemImage: "cube", placing: code.editingPlacement(size: …) { CodeClass() })
+    code.tool(label: "Class", systemImage: "cube", shortcut: "c", placing: code.editingPlacement(size: …) { CodeClass() })
     code.lineRows(ClassLines())                                        // its methods a line each
     code.connectMakings(called: KitMakings.called, KitMakings.makings) // the next thing along, named before it's there
     …
 }
-registrar.tableCommands(placing: editedTable)                            // /table, /database, Create Database
-registrar.apiCommands(placing: placedAPI)                                // /api [NAME]
+registrar.makingCommands()                                               // /table, /enum, /api, /class, /database [NAME]
+registrar.createDatabaseCommand()                                        // Create Database, in the menu of tables and enums
 registrar.rowsDraw()                                                     // canvas draw's columns:, rules: and values:
 registrar.apiDraw()                                                      // canvas draw's server: and endpoints:
-registrar.classCommands(placing: placedClass)                            // /class [NAME]
 registrar.classDraw()                                                    // canvas draw's methods:
 registrar.sqlPaste()                                                     // ⌘V of SQL, "Paste SQL"
 registrar.openAPIPaste()                                                 // ⌘V of OpenAPI, "Paste OpenAPI"
@@ -4101,8 +4107,9 @@ What the shipped app's keys do:
   "Next (⌘G)" (Find's panel); a command with no key, the table of contents' way up
   (`.goUpBoard`), is its title alone. The toolbar (CanvasUI) can't see
   Keyboard, so Keyboard gives the tips to [the host's slot for them](#host-slots)
-  (`registrar.toolTips`), which the toolbar reads (`registry.toolTip(for:)`). Its picker (`ToolPicker`) is an
-  AppKit segmented control, since SwiftUI's segmented `Picker` dims none of its segments: one a
+  (`registrar.toolTips`), which the toolbar reads (`registry.toolTip(for:)`). Its picker (`ToolPicker`) is
+  AppKit segmented controls (one for the tools in no kit, one for each kit on), since SwiftUI's
+  segmented `Picker` dims none of its segments: one a
   tool, selected as the tool is current, and dimmed while the editor doesn't take the tool
   (`editor.isToolEnabled`, observed, so it follows a board shown, or a lock that lands above it).
   A click on a segment the editor refuses leaves the selection on the current tool.
@@ -4912,6 +4919,39 @@ nothing names) isn't; a kind with one keeps a `DetailHeader`, if it has a header
 
 Opting into titles doesn't place it: the header is the kind's, which may want its own subtitle,
 placeholder or symbol, or no rename in the panel at all.
+
+### A name typed as its shape lands
+
+A new shape with a title and nothing in it is most worth naming at once, so every shape the app ships a
+tool for lands with the keyboard in its own words. One whose only words are its title adopts
+`NamedAsPlaced` ([NamedAsPlaced.swift](../Sources/Titles/NamedAsPlaced.swift)), as a frame, a subboard
+and the engineering kit's database do:
+
+```swift
+extension FrameDefinition: NamedAsPlaced {
+    var kindName: String { "Frame" }                  // "Frame name" to VoiceOver; "Untitled Frame" with no placeholder of its own
+}
+
+registrar.shape(FrameDefinition()) { frame in
+    let place = frame.editingPlacement(size: Frame.defaultSize, minimumSize: Frame.minimumSize) { Frame() }
+    frame.tool(label: "Frame", systemImage: Frame.systemImage, shortcut: "f", placing: place) { _ in FrameTool(placing: place) }
+    frame.title(placeholderInPill: "Frame")
+    frame.titleTab { … }
+}
+```
+
+- **Where.** A `TitleField` lies over the pill, or over the tab of a kind that says its title in one,
+  wherever that stands, in its colors and its corners, at every zoom: the placeholder goes as the first
+  letter is typed, and nothing else moves. A tab turned down a column's edge lies flat until it's done.
+- **When.** As the shape is put down, whatever puts it down: its tool, Insert, ⇧↩, or a command that puts
+  one round shapes or takes them (`editor.place(shape, around: ids, editing: true)`). What's typed is in
+  that step. Return, Escape, Tab or a click anywhere else leaves the shape selected, named or not.
+- **And no other time.** The kind is `Editable` with `opensByEditing` false, so Return still goes into a
+  frame and a double-click still shows a subboard's board. A kind with more to type than its title isn't
+  one of these: it hosts the field itself, first (the engineering kit's tables, through LineRows).
+
+CompositionTests' `makingShapesShippedTests` hold every tool the app ships to it: a kind added with nothing
+to type as it lands fails there.
 
 ### A horizontal's opt-in: Boards
 
@@ -9595,16 +9635,17 @@ registrar.selectionChanged { editor, _, _ in editor.slashBar?.close() }         
 SlashCommandsTests' `slashBarTests` hold it over fixtures in an unshown window, MentionsTests'
 `slashBarFieldTests` Mentions' field over Mentions' fixtures, and CompositionTests'
 `slashBarShippedTests` on the shipped list, `/move-to` and `/move-near` on a selection among it, and
-`/` and Return with nothing typed writing `/lock` for every note and `/turn-into-subboard` on a frame,
-running neither until a second Return.
+`/` and Return with nothing typed writing `/bulk-create ` for every note and `/turn-into-subboard` on a
+frame, running neither until a second Return.
 
 ### Commands about the selection: `SelectionSlashCommand`
 
 Some commands are about the bar's target as a whole, not about each of its shapes: `/query <question>`
-selects what an English question finds among them, and `/bulk-create A, B, C` makes notes to put down.
+selects what an English question finds among them, `/bulk-create A, B, C` makes notes to put down, and the
+engineering kit's `/table orders` a table.
 One isn't contributed per kind, since no shape offers it: it's a `SelectionSlashCommand`, registered
 once, with a rule over the target. `/query` takes time, so it answers later, a task the bar waits for;
-`/bulk-create` runs at once.
+`/bulk-create` and `/table` run at once.
 
 ```swift
 // QuerySlashPlugin.register (QueryTranslation):
@@ -9616,7 +9657,9 @@ registrar.selectionSlashCommand(SelectionSlashCommand("query", argument: "questi
 
 - **Offered** for the bar's targets alone (never a text's line), when its `when` says (`/query`: several
   shapes, or every shape; never one), listed after what the shapes offer, on every shape of the target,
-  a read-only one too, never partial (`OfferedSlashCommand.answersLater`).
+  a read-only one too, never partial (`OfferedSlashCommand.answersLater`). One that makes something new
+  says so, `.makingNew()`, and with nothing selected is listed first of all: with nothing picked out to
+  act on, making the next thing is what `/` is for.
 - **Never run**, one that answers later: `SlashCommandState.answer(_:with:)` starts it, handing back its task; `run` refuses it.
   The typing hands it to the host in place of running it (`willAnswer`), its line left in the field.
 - **The bar waits**: the line stays, a spinner takes the label's place, VoiceOver hears `waiting`
@@ -9638,13 +9681,13 @@ registrar.selectionSlashCommand(.atOnce("bulk-create", argument: "A, B, C",
                                         when: { target, editor in BulkCreate.offers(target, in: editor) },
                                         accepts: { BulkCreate.titles(in: $0) != nil }) { _, arguments, editor in
     BulkCreate.start(arguments, in: editor)
-})
+}.makingNew().naming(everything: { $0.accessibleBoardName ?? "" }))     // listed first; about the board, which the bar names
 ```
 
 It's offered with nothing selected on a board that can change, an empty one too, where the bar opens
-for it alone and says it acts on nothing (no "All shapes"). `run` runs it with the target it was found
+for it and says it acts on nothing (no "All shapes"). `run` runs it with the target it was found
 for, shapes or none. A command that acts on the board shown as a whole, not on each shape (Constraints'
-`/constrain`, adding to the board's list), names it with `.naming(everything: { editor in … })`: with nothing
+`/constrain`, adding to the board's list; the ones that make a shape on it), names it with `.naming(everything: { editor in … })`: with nothing
 selected the bar's label, and VoiceOver's "Command for …", say the board ("Plans") while that command is the one typed,
 and "All shapes" otherwise, as for every command that doesn't.
 
@@ -12168,13 +12211,13 @@ as SwiftUI sugar is, and the channel and the ports in `SubboardLinks.swift`.)
   frame held.
 - **Making one for shapes** is `/create-subboard` ([CreateSubboard.swift](../Sources/Subboards/CreateSubboard.swift)):
   for the shapes it's typed for (in the command bar the shapes selected, or every shape on the board
-  with none; on a line of a shape's text, that shape), an untitled subboard at 240 × 160, its top-left
+  with none; on a line of a shape's text, that shape), a new subboard at 240 × 160, its top-left
   corner at theirs as a turn puts one at a frame's, in the frame they're all in, where the lowest of
   them was in the stack, holding them on its board where they were, with what they hold and the
   arrows between them (an arrow to a shape left out lets go of that end), through the core's
-  `editor.place(_:taking:)` ([Boards in a file](#boards-in-a-file)). It's selected and the board
-  shown stays, as Create Frame selects its frame; one step, "Create Subboard", which Undo takes back
-  on both boards; a locked arrow between two of them leaves it all as it was, and shakes. On every
+  `editor.place(_:taking:editing:)` ([Boards in a file](#boards-in-a-file)). It's selected, its name
+  typed as it lands, and the board shown stays, as Create Frame selects its frame; one step, "Create
+  Subboard", with the name, which Undo takes back on both boards; a locked arrow between two of them leaves it all as it was, and shakes. On every
   kind with a box, together; a locked shape, or an arrow, in the selection isn't among those it acts
   on (`2 of 3`). It comes from `SubboardSlashPlugin`, shipped after Moving, for the reason
   `FrameSlashPlugin` is ([Frames](#frames)).
@@ -12350,8 +12393,9 @@ registrar.createFrameItem()                                        // Create Fra
   stays. Either way it's put down as a placed shape is, through the core's `editor.place` (a drawn
   one with `place(_:in:)`, the rect it drew): one step, "Add Frame"; settled, so a frame drawn in a
   frame is in it, and it takes in what it's drawn over that's mostly inside it, nudging in what
-  hangs over its edge and out what's mostly outside, gliding there; selected, with the default tool
-  back. Into a locked frame nothing is put down, and that frame shakes. A click inside a frame too
+  hangs over its edge and out what's mostly outside, gliding there; selected, its name typed in its
+  tab, in that step ([A name typed as its shape lands](#a-name-typed-as-its-shape-lands)), with the
+  default tool back. Into a locked frame nothing is put down, and that frame shakes. A click inside a frame too
   small to hold 640 × 400 puts the new one over it, not in it, since it doesn't fit there, and the
   frame under it is settled as anything a frame lands on is.
 - **The tool says what it places.** What makes shapes without the pointer places a kind as its
@@ -12362,12 +12406,12 @@ registrar.createFrameItem()                                        // Create Fra
 - **Create Frame** ([CreateFrame.swift](../Sources/Frames/CreateFrame.swift)), a command (`.createFrame`,
   ⇧⌘F, on the selection) that an item in the context menu of any shapes a frame can hold (any with a
   box; an arrow alone has none) runs and shows the key of, puts a frame down around
-  them, holding them, through the core's `editor.place(_:around:padding:minimumSize:)`
+  them, holding them, through the core's `editor.place(_:around:padding:minimumSize:editing:)`
   ([Containers](#containers)): 32 world units past them (`FrameStyle.padding`), and past an arrow
   between two of them, never under 96 × 64 where the frame they're all in has room, in that frame, just
   below the lowest of them in the stack. They stay where they are; what the new frame lands on beside them is settled as what a drawn frame lands on is
   (mostly inside comes in, nudged fully in; mostly outside is nudged out; gliding there). It's
-  untitled and selected, one step named as the item ("Create Frame"). A locked shape among them (or
+  selected with its name typed as it lands, one step named as the item ("Create Frame"). A locked shape among them (or
   one in a locked frame) leaves it all as it was, and shakes. An item for the canvas, as Turn into
   Subboard is, in a group of its own (`FramesMenuGroup`, `.after(TransformMenuGroup.self)`: right after
   Turn into's, before Cut, Copy and Paste), so Frames is on ContextMenus. tldraw's Frame Selection is the model, with three
@@ -16409,7 +16453,8 @@ panning the camera at once by as little as it takes, with no zoom and no undo st
 scrolls no text of its own, so a note's editor keeps its caret in view this way as the note grows
 past the window's bottom with what's typed, or an arrow key moves the caret out of view. With `skippingNudges` (a pick, a step to another line; not a caret typed toward the edge), a rect wholly in that part already
 is never nudged the 16 points in by a pan under 8 (`Style.leastKeepInViewPan`): a few points would move the whole board
-and show nothing that was out of sight.
+and show nothing that was out of sight. The camera stays while a press lasts, so what the view of a shape just put down asks
+for as the press is let go is done once it's over, eased: one placed by the window's edge is never typed into blind.
 `startPoint` is where the press that began editing was, in world units, when whatever began it said
 so (`editor.beginEditing(id, at: point, clickCount:)`), and `startClickCount` how many clicks it
 was, for the view to put its selection there as a text view would (the character pressed, or the
@@ -17475,7 +17520,7 @@ extension CorralDefinition: ShapeContaining {}       // its shapes hold shapes o
   leaves no step; Escape puts it back at once, settling nothing. A shape placed (`editor.place`)
   settles on its release, or at once with no press under way, in the placement's step; refused, it's
   taken away; one placed to be edited isn't glided, since its editing view is laid out where it is.
-- **Putting one down around shapes** (`editor.place(_:around:padding:minimumSize:)`, Frames' Create
+- **Putting one down around shapes** (`editor.place(_:around:padding:minimumSize:editing:)`, Frames' Create
   Frame) puts a new container (a record of a `ShapeContaining` kind, its id new) down around shapes
   on the board shown, holding them: those with a box, but what's in another of them (it goes with
   that one). Its frame is theirs, and an arrow's among them that's bound to some of them and to
@@ -17494,8 +17539,9 @@ extension CorralDefinition: ShapeContaining {}       // its shapes hold shapes o
   a read-only board) leaves it all as it was, with no step, and is heard refused. It returns the new
   shape's id, nil when it put nothing down (nothing with a box, a refusal, a kind that holds nothing).
   A shape among them being edited (a slash command typed in its text) is put down after the commit,
-  its text kept, the container being what's selected. Its sibling for a kind that owns boards,
-  `editor.place(_:taking:)` (Subboards' Create Subboard), is for the same shapes, and takes them onto
+  its text kept, the container being what's selected. With `editing: true` it's edited once it's down, as
+  an editing placement's shape is, and what's typed joins the group the call is in. Its sibling for a kind that owns boards,
+  `editor.place(_:taking:editing:)` (Subboards' Create Subboard), is for the same shapes, and takes them onto
   the new shape's board ([Boards in a file](#boards-in-a-file)).
 - **The glide** (`editor.glide(_:)`, Glide.swift) eases shapes that just moved from where they were
   drawn to where they are, over 250 ms, going a little past and back (`Style.glideDuration`,
@@ -18203,7 +18249,7 @@ frame-slash            /create-frame → every shape with a box
 subboard-slash         /create-subboard → every shape with a box
 reordering             command bringToFront in ReorderSection · shortcut ] → command bringToFront · command bringForward in ReorderSection · shortcut ⌥] → command bringForward · command sendBackward in ReorderSection · shortcut ⌥[ → command sendBackward · command sendToBack in ReorderSection · shortcut [ → command sendToBack · ShapeContextMenus in ReorderMenuGroup before StateMenuGroup → every shape painted in document order · /bring-to-front /send-to-back /bring-in-front-of /send-behind → every shape painted in document order
 line-rows              service LineRowsService · service RowFolds · service RowBundles · service RowCuts · layout input connection-bundle · selection units · outlines · layout input line-rows-shown · layout input line-rows-width · command foldRows in RowFoldsSection · shortcut ⌃⌘↑ → command foldRows · command unfoldRows in RowFoldsSection · shortcut ⌃⌘↓ → command unfoldRows · ShapeFaces · parts FoldLines → every shape written as lines · CanvasContextMenu in RowsMenuGroup after ShapeMenuGroup
-engineering            kit engineering · service KitNames · key hint ↩ in a Row Next Row; on an Empty Row, Finish · key hint Home or End in a Row First or Last Row · key hint ⌥↑ ⌥↓ in a Row Move the Row · key hint ⌘⌫ then ⌫ in a Row Delete the Row · key hint ⇧↩ in a Row New Shape Beside It · key hint ⌘L in a Row Connect the Row · key hint ⌘↓ in a Column Show the Column's Details · key hint ⌘↓ in an Endpoint Show the Endpoint's Details · key hint ⌘↓ in a Method Show the Method's Details · key hint ⌥⇥ on a Table, API or Class Select Its Rows · key hint Space on an Endpoint Change the Endpoint's Method · channel foreign-key · edge type foreign-key · connection made · channel calls · edge type calls · channel writes · edge type writes · channel reads · edge type reads · service KeyIndex · service RowArrows · connection look · shape table v1 · label Table → table · tool table · command insert:table in KitShapes<EngineeringKit> · tint → table · property title → table · ShapeTitles → table · ContentsTitles → table · mentionable → table · ShapeResizing → table · parts resize handles → table · ContentsRows → table · ShapeDetails → table · accessibility → table · line rows (columns, rules) → table · row moves (columns) → table · items rows → table · ports foreign-key on rows → table · ports writes → table · ports reads → table · ports joining anything → table · connect makings → table · connect picks → table · RowDetails in Column first → table · shape enum-type · label Enum → enum-type · tool enum-type · command insert:enum-type in KitShapes<EngineeringKit> · tint → enum-type · property title → enum-type · ShapeTitles → enum-type · ContentsTitles → enum-type · title pill look → enum-type · mentionable → enum-type · ShapeResizing → enum-type · parts resize handles → enum-type · ContentsRows → enum-type · ShapeDetails → enum-type · accessibility → enum-type · line rows (values) → enum-type · row moves (values) → enum-type · items rows → enum-type · keeps in step → enum-type · ports joining anything → enum-type · connect makings → enum-type · shape api · label API → api · tool api · command insert:api in KitShapes<EngineeringKit> · tint → api · property title → api · ShapeTitles → api · ContentsTitles → api · mentionable → api · ShapeResizing → api · parts resize handles → api · ContentsRows → api · ShapeDetails → api · accessibility → api · line rows (endpoints) → api · row moves (endpoints) → api · items rows → api · ports calls on rows → api · ports writes on rows → api · ports reads on rows → api · ports joining anything → api · connect makings → api · RowDetails in Endpoint first → api · shape endpoint · label Endpoint → endpoint · tint → endpoint · ShapeTitles → endpoint · ContentsTitles → endpoint · mentionable → endpoint · ShapeResizing → endpoint · parts resize handles → endpoint · ContentsRows → endpoint · ShapeDetails → endpoint · accessibility → endpoint · line rows (endpoints) → endpoint · row moves (endpoints) → endpoint · items rows → endpoint · ports calls on rows → endpoint · ports writes on rows → endpoint · ports reads on rows → endpoint · ports joining anything → endpoint · connect makings → endpoint · shape class · label Class → class · tool class · command insert:class in KitShapes<EngineeringKit> · tint → class · property title → class · ShapeTitles → class · ContentsTitles → class · mentionable → class · ShapeResizing → class · parts resize handles → class · ContentsRows → class · ShapeDetails → class · accessibility → class · line rows (methods) → class · row moves (methods) → class · items rows → class · ports calls on rows → class · ports writes on rows → class · ports reads on rows → class · ports calls → class · ports writes → class · ports reads → class · ports joining anything → class · connect makings → class · RowDetails in Method first → class · shape database · label Database → database · tool database · command insert:database in KitShapes<EngineeringKit> · tint → database · property title → database · ShapeTitles → database · ContentsTitles → database · title tab → database · mentionable → database · ShapeResizing → database · parts resize handles → database · ContentsRows → database · ShapeDetails → database · accessibility → database · ports joining anything → database · connect makings → database · command createDatabase · CanvasContextMenu in DatabaseMenuGroup after TransformMenuGroup · /database → the command bar's target · /table → the command bar's target · /api → the command bar's target · /class → the command bar's target · command newVersion · command groupByPrefix · CanvasContextMenu in APIMenuGroup after TransformMenuGroup, RowsMenuGroup after ShapeMenuGroup · /new-version → the command bar's target · /group-by-prefix → the command bar's target · draw value columns · draw value rules · draw value values · draw value server · draw value endpoints · draw value methods · paste reader SQL · paste reader OpenAPI
+engineering            kit engineering · service KitNames · key hint ↩ in a Row Next Row; on an Empty Row, Finish · key hint Home or End in a Row First or Last Row · key hint ⌥↑ ⌥↓ in a Row Move the Row · key hint ⌘⌫ then ⌫ in a Row Delete the Row · key hint ⇧↩ in a Row New Shape Beside It · key hint ⌘L in a Row Connect the Row · key hint ⌘↓ in a Column Show the Column's Details · key hint ⌘↓ in an Endpoint Show the Endpoint's Details · key hint ⌘↓ in a Method Show the Method's Details · key hint ⌥⇥ on a Table, API or Class Select Its Rows · key hint Space on an Endpoint Change the Endpoint's Method · channel foreign-key · edge type foreign-key · connection made · channel calls · edge type calls · channel writes · edge type writes · channel reads · edge type reads · service KeyIndex · service RowArrows · connection look · shape table v1 · label Table → table · tool table · command insert:table in KitShapes<EngineeringKit> · shortcut T → tool table · tint → table · property title → table · ShapeTitles → table · ContentsTitles → table · mentionable → table · ShapeResizing → table · parts resize handles → table · ContentsRows → table · ShapeDetails → table · accessibility → table · line rows (columns, rules) → table · row moves (columns) → table · items rows → table · ports foreign-key on rows → table · ports writes → table · ports reads → table · ports joining anything → table · connect makings → table · connect picks → table · RowDetails in Column first → table · shape enum-type · label Enum → enum-type · tool enum-type · command insert:enum-type in KitShapes<EngineeringKit> · shortcut E → tool enum-type · tint → enum-type · property title → enum-type · ShapeTitles → enum-type · ContentsTitles → enum-type · title pill look → enum-type · mentionable → enum-type · ShapeResizing → enum-type · parts resize handles → enum-type · ContentsRows → enum-type · ShapeDetails → enum-type · accessibility → enum-type · line rows (values) → enum-type · row moves (values) → enum-type · items rows → enum-type · keeps in step → enum-type · ports joining anything → enum-type · connect makings → enum-type · shape api · label API → api · tool api · command insert:api in KitShapes<EngineeringKit> · shortcut A → tool api · tint → api · property title → api · ShapeTitles → api · ContentsTitles → api · mentionable → api · ShapeResizing → api · parts resize handles → api · ContentsRows → api · ShapeDetails → api · accessibility → api · line rows (endpoints) → api · row moves (endpoints) → api · items rows → api · ports calls on rows → api · ports writes on rows → api · ports reads on rows → api · ports joining anything → api · connect makings → api · RowDetails in Endpoint first → api · shape endpoint · label Endpoint → endpoint · tint → endpoint · ShapeTitles → endpoint · ContentsTitles → endpoint · mentionable → endpoint · ShapeResizing → endpoint · parts resize handles → endpoint · ContentsRows → endpoint · ShapeDetails → endpoint · accessibility → endpoint · line rows (endpoints) → endpoint · row moves (endpoints) → endpoint · items rows → endpoint · ports calls on rows → endpoint · ports writes on rows → endpoint · ports reads on rows → endpoint · ports joining anything → endpoint · connect makings → endpoint · shape class · label Class → class · tool class · command insert:class in KitShapes<EngineeringKit> · shortcut C → tool class · tint → class · property title → class · ShapeTitles → class · ContentsTitles → class · mentionable → class · ShapeResizing → class · parts resize handles → class · ContentsRows → class · ShapeDetails → class · accessibility → class · line rows (methods) → class · row moves (methods) → class · items rows → class · ports calls on rows → class · ports writes on rows → class · ports reads on rows → class · ports calls → class · ports writes → class · ports reads → class · ports joining anything → class · connect makings → class · RowDetails in Method first → class · shape database · label Database → database · tool database · command insert:database in KitShapes<EngineeringKit> · shortcut D → tool database · tint → database · property title → database · ShapeTitles → database · ContentsTitles → database · title tab → database · mentionable → database · ShapeResizing → database · parts resize handles → database · ContentsRows → database · ShapeDetails → database · accessibility → database · ports joining anything → database · connect makings → database · /table → the command bar's target · /enum → the command bar's target · /api → the command bar's target · /class → the command bar's target · /database → the command bar's target · command createDatabase · CanvasContextMenu in DatabaseMenuGroup after TransformMenuGroup · command newVersion · command groupByPrefix · CanvasContextMenu in APIMenuGroup after TransformMenuGroup, RowsMenuGroup after ShapeMenuGroup · /new-version → the command bar's target · /group-by-prefix → the command bar's target · draw value columns · draw value rules · draw value values · draw value server · draw value endpoints · draw value methods · paste reader SQL · paste reader OpenAPI
 engineering-find       service RowTypeUsers · findable rows → table · findable row pills → table · findable rows → enum-type · findable rows → api · findable rows → class
 engineering-agents     query word :route("…") members routes · query part names of table · query part names of enum-type · query part names of api · query part names of endpoint · query part names of class · ask fact tables · ask fact apis · ask fact classes
 ```

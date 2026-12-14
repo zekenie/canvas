@@ -24,11 +24,12 @@ extension CanvasCommand {
 }
 
 extension CanvasEditor {
-    /// Puts a frame down around these shapes (see `createFrameItem`), in one step named "Create Frame".
+    /// Puts a frame down around these shapes (see `createFrameItem`), its name typed as it lands, in one step named
+    /// "Create Frame".
     func createFrame(around ids: [ShapeID]) {
         undoHistory.group("Create Frame") {
             place(ShapeRecord(Frame()), around: ids, padding: FrameStyle.padding,
-                  minimumSize: registry.placement(for: Frame.kind)?.minimumSize ?? .zero)
+                  minimumSize: registry.placement(for: Frame.kind)?.minimumSize ?? .zero, editing: true)
         }
     }
 }

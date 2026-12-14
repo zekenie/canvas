@@ -625,6 +625,7 @@ struct EnumLines: LineModel {
     func roleOfNewRow(at index: Int, in props: DatabaseEnum) -> LineRole { LineLooks.value }
     func grammar(for role: LineRole) -> any LineGrammar<EnumValue> { EnumLineGrammar() }
     func lineRect(_ line: Int, in frame: CGRect) -> CGRect { KitStyle.rowRect(line, in: frame) }
+    var firstRowPlaceholder: String? { EnumStyle.firstValue }
 
     /// Add Value, Paste Values, Rename Value, Delete Value, Move Value.
     func stepName(of change: LineChange<EnumValue>) -> String {

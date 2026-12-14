@@ -1,3 +1,4 @@
+import AppKit
 @_spi(Host) import Canvas
 import CanvasTesting
 import CoreGraphics
@@ -22,6 +23,27 @@ import TestKit
 
 /// A subboard's size.
 private let card = CGSize(width: 240, height: 160)
+
+/// A shape that owns a board and is typed in, as a subboard whose name is typed as it lands is.
+private struct Nook: BoxShapeProps {
+    static let kind: ShapeKind = "nook"
+    static let properties = Properties<Nook> { Property("frame", \.frame).required() }
+    var frame: CGRect
+}
+
+extension Nook {
+    init() { self.init(frame: .zero) }
+}
+
+private struct NookDefinition {}
+
+extension NookDefinition: ShapeDefinition, BoardOwning, Editable {
+    func render(_ shape: ShapeRecord<Nook>, in context: RenderContext) {}
+    func makeEditingView(for shape: ShapeRecord<Nook>, context: EditContext<Nook>) -> EditingView {
+        let view = NSView()
+        return EditingView(view: view, firstResponder: view)
+    }
+}
 
 extension EditorHarness {
     /// A pocket of a subboard's size put down taking shapes onto its board.
@@ -217,5 +239,18 @@ extension EditorHarness {
         expectEqual(inside.pocket(taking: [x, y]), nil)
         expectEqual(inside.editor.document.shapes.map(\.id), [x, y])
         expectEqual(onBoard.refusals, [[x, y]], "every shape on a read-only board is")
+    },
+    test("with `editing`, it's edited once it's down, its editing view where it is: it doesn't glide there as one left alone does") {
+        // A nook owns a board and is typed in: 240 wide from where the box was, it barely reaches a corral, which nudges it clear.
+        let h = try EditorHarness(plugins: gatheringPlugins(RefusalLog()) + [Contributor(id: "nooks") { $0.shape(NookDefinition()) }])
+        for editing in [false, true] {
+            let y: CGFloat = editing ? 1000 : 0
+            h.add(Corral(CGRect(x: 200, y: y, width: 600, height: 400)))
+            let a = h.add(Box(CGRect(x: 0, y: y + 100, width: 40, height: 40)))
+            let nook = try require(h.editor.place(ShapeRecord(Nook(frame: CGRect(origin: .zero, size: card))), taking: [a], editing: editing))
+            expectEqual(h.box(nook)?.minX, -56, "nudged 16 clear of the corral")
+            expectEqual(h.editor.drawingOffset(of: nook) == .zero, editing, "gliding unless it's edited")
+            expectEqual(h.editor.editingShapeID, editing ? nook : nil)
+        }
     },
 ])

@@ -95,7 +95,7 @@ import Titles
         expectEqual(h.editor.document[made.id]?[TitleProperty.self], "order_status")
         expectEqual(h.editor.undoHistory.undoName, "Add Enum")
     },
-    test("the Database tool and a click: a database at its default size, selected, one step, Add Database; ⇧↩ beside an enum makes an enum, Add Enum") {
+    test("the Database tool and a click: a database at its default size, selected, the caret in its name, one step, Add Database; ⇧↩ beside an enum makes an enum, Add Enum") {
         let h = try kitHarness()
         h.editor.setTool(ToolID(placing: Database.kind))
         h.click(at: CGPoint(x: 400, y: 300))
@@ -103,6 +103,8 @@ import Titles
         expectEqual(h.editor.document[database.id]?.typed(as: Database.self)?.props.frame.size, CGSize(width: 640, height: 400))
         expectEqual(h.editor.selectedShapeIDs, [database.id])
         expectEqual(h.editor.undoHistory.undoName, "Add Database")
+        expectEqual(h.editor.editingShapeID, database.id)
+        h.editor.endEditing()
         let status = h.add(DatabaseEnum(frame: CGRect(x: 800, y: 600, width: 200, height: 68), values: [EnumValue(text: "paid")]), titled: "order_status")
         h.editor.selectedShapeIDs = [status]
         expectEqual(h.editor.menuTitle(of: .insertBeside), "New Enum Beside")

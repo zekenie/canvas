@@ -62,23 +62,28 @@ extension ShapeOpener {
 
 extension CanvasEditor {
     /// Whether `open` would do something with a shape: it's on the board shown, not kept aside, and
-    /// its kind has an opener (`ShapeOpening`) that opens it, or is `Editable`. A read-only shape of an `Editable`
-    /// kind (a locked note) counts: opening it is refused, and the refusal shows (Selection shakes it),
-    /// as deleting it is.
+    /// its kind has an opener (`ShapeOpening`) that opens it, or is `Editable` and opened so (`opensByEditing`:
+    /// a frame, named only as it's put down, isn't). A read-only shape of such a kind (a locked note) counts:
+    /// opening it is refused, and the refusal shows (Selection shakes it), as deleting it is.
     public func canOpen(_ id: ShapeID) -> Bool {
         guard let record = document[id], !record.isOpaque else { return false }
         if let opener = selectionState?.openers[record.kind], opener.opens?(id, self) ?? true { return true }
-        return registry.definition(for: record.kind) is any Editable
+        return opensByEditing(record.kind)
     }
 
+    /// Whether opening a shape of a kind with no opener edits it.
+    private func opensByEditing(_ kind: ShapeKind) -> Bool { (registry.definition(for: kind) as? any Editable)?.opensByEditing == true }
+
     /// Opens a shape on the board shown: its kind's opener, if it has one (true once it's run), else
-    /// edits it (`beginEditing`: false for a kind that isn't `Editable`, or a read-only shape),
+    /// edits it (`beginEditing`: false for a kind that isn't opened so, or a read-only shape),
     /// from `point` (world units) if a press opened it, and with its `clickCount` (a double-click's
     /// 2), so the editing view puts its selection there; Return gives none.
     @discardableResult
     public func open(_ id: ShapeID, at point: CGPoint? = nil, clickCount: Int = 1) -> Bool {
         guard let record = document[id], !record.isOpaque else { return false }
-        guard let opener = selectionState?.openers[record.kind], opener.opens?(id, self) ?? true else { return beginEditing(id, at: point, clickCount: clickCount) }
+        guard let opener = selectionState?.openers[record.kind], opener.opens?(id, self) ?? true else {
+            return opensByEditing(record.kind) && beginEditing(id, at: point, clickCount: clickCount)
+        }
         opener.open(id, self)
         return true
     }

@@ -26,8 +26,8 @@ extension AdornmentLabel {
     }
 }
 
-// A label typed in: a field laid over a title's pill (Titles' title field) draws the pill's chip, its capsule and its
-// symbol, as wide as what is typed needs, and sets its text where the pill's text goes, in its font and ink, so
+// A label typed in: a field laid over a title's pill, or its tab (Titles' title field), draws that one's chip, its capsule
+// and its symbol, as wide as what is typed needs, and sets its text where the pill's text goes, in its font and ink, so
 // nothing moves as typing starts and ends.
 
 extension AdornmentLabel {
@@ -41,22 +41,17 @@ extension AdornmentLabel {
     /// Between the text's end and the chip's right edge, view points.
     @MainActor public static var textEnd: CGFloat { AdornmentStyle.rowPadding }
 
-    /// The ink the label's text is drawn in, as its chip sets it (a tint's ink, or the pill's white).
-    @MainActor public var textInk: NSColor { attributes[.foregroundColor] as? NSColor ?? .white }
-
-    /// The attributes its text is set in, in the row.
-    @MainActor private var attributes: [NSAttributedString.Key: Any] {
-        guard case .text(let string, _, _, _, _, _) = AdornmentStyle.face(of: self, in: .aboveTopLeft), string.length > 0 else { return AdornmentStyle.rowText }
-        return string.attributes(at: 0, effectiveRange: nil)
-    }
+    /// The ink the label's text is drawn in, as its chip sets it (a tint's ink, or the pill's white), whether or not it has any: a
+    /// field's chip has none.
+    @MainActor public var textInk: NSColor { AdornmentStyle.textAttributes(of: self, isCorner: false)[.foregroundColor] as? NSColor ?? .white }
 
     /// Draws the label whole, its top-left at `origin`, in `cg`'s units at `scale` of them a point, in the appearance being
-    /// drawn, as the row above a shape draws it: what a field typed over a pill shows while nothing is typed (its
-    /// placeholder, dimmed).
-    @MainActor public func draw(at origin: CGPoint, scale: CGFloat, in cg: CGContext) {
-        let face = AdornmentStyle.face(of: self, in: .aboveTopLeft)
+    /// drawn, as it's drawn in `place` (the row above a shape, or the tab on its edge): what a field typed over a pill or a tab
+    /// shows while nothing is typed (its placeholder, dimmed).
+    @MainActor public func draw(at origin: CGPoint, scale: CGFloat, as place: AdornmentPlacement = .aboveTopLeft, in cg: CGContext) {
+        let face = AdornmentStyle.face(of: self, in: place)
         let frame = CGRect(x: 0, y: 0, width: face.width, height: AdornmentLayout.rowHeight)
-        AdornmentStyle.draw(self, in: .aboveTopLeft, face: face, in: frame, from: origin, scale: scale, look: .normal, in: cg)
+        AdornmentStyle.draw(self, in: place, face: face, in: frame, from: origin, scale: scale, look: .normal, in: cg)
     }
 
     /// The label as the row above a shape draws it, as an image (a menu's row: the pill a release's list offers), the row's height
@@ -74,15 +69,15 @@ extension AdornmentLabel {
     }
 
     /// Draws the label's chip `width` wide with no text, its top-left at `origin`, in `cg`'s units at `scale` of them a
-    /// point: its capsule and its symbol, where a field sets the text over it. Drawn in the appearance being drawn, as
-    /// the row above a shape is.
-    @MainActor public func drawChip(width: CGFloat, at origin: CGPoint, scale: CGFloat, in cg: CGContext) {
+    /// point: its capsule (a tab's corners, drawn as one: `place`) and its symbol, where a field sets the text over it. Drawn in the
+    /// appearance being drawn, as the row above a shape is.
+    @MainActor public func drawChip(width: CGFloat, at origin: CGPoint, scale: CGFloat, as place: AdornmentPlacement = .aboveTopLeft, in cg: CGContext) {
         let blank = AdornmentLabel(" ", systemImage: systemImage)
         let label = tint.map { blank.tinted($0) } ?? blank
-        guard case .text(_, let size, let symbol, _, _, _) = AdornmentStyle.face(of: label, in: .aboveTopLeft) else { return }
+        guard case .text(_, let size, let symbol, _, _, _) = AdornmentStyle.face(of: label, in: place) else { return }
         let face = AdornmentStyle.Face.text(NSAttributedString(), size: size, symbol: symbol, count: nil, width: width, parts: nil)
         let frame = CGRect(x: 0, y: 0, width: width, height: AdornmentLayout.rowHeight)
-        AdornmentStyle.draw(label, in: .aboveTopLeft, face: face, in: frame, from: origin, scale: scale, look: .normal, in: cg)
+        AdornmentStyle.draw(label, in: place, face: face, in: frame, from: origin, scale: scale, look: .normal, in: cg)
     }
 }
 

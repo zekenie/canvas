@@ -1,6 +1,7 @@
 import AppKit
 import Canvas
 import Colors
+import Titles
 import Types
 
 /// On the main actor as a whole, so its drawing helpers share the protocol's isolation.
@@ -68,3 +69,8 @@ extension SubboardDefinition: ShapeDefinition {
 }
 
 extension SubboardDefinition: BoardOwning {}
+
+/// Its name is typed in its pill as it's put down; Return and a double-click on it show its board (Boards').
+extension SubboardDefinition: NamedAsPlaced {
+    var kindName: String { "Subboard" }
+}

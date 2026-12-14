@@ -94,7 +94,9 @@ is this repository's lens, `.canvas/lens.py`.
 | Zoom | Pinch, ⌘-scroll, or ⌘= / ⌘- / ⌘0; ⇧1 fits the board, ⇧2 the selection; also the View menu and the toolbar's zoom menu. A two-finger double-tap zooms to the shape under the pointer, and again back |
 | See where you are | The minimap, in the canvas's bottom-left corner: every shape in miniature, and the part the canvas shows outlined. Click beside that part to move there, drag it to move it, double-click to center on a spot. ⌃⌘M shows or hides it |
 | New note | Double-click empty space, or N (the note tool) and click |
-| Erase | E, then click or drag across shapes (an example plugin) |
+| New subboard, frame or reference | Its button in the toolbar, or B, F or R, and click (a drag draws a frame). It lands with its name being typed: type it, or press Escape to leave it without one |
+| New table, enum, API, class or database | Turn on File › Kits › Engineering; then its button in the toolbar, or T, E, A, C or D, and click. It lands with its name being typed; Return goes on to its first row |
+| Make something without the pointer | / with nothing selected lists what can be made first (`/table orders`); Insert has every shape, and a tool's letter then Return puts its shape down in the middle of the view |
 | Select | Click a shape, or drag across empty space to select what the marquee touches (⌘: only what it encloses; ⇧: add to the selection) |
 | Add to or remove from the selection | ⇧-click (or ⌘-click) a shape |
 | Select all | ⌘A, or right-click empty space |
@@ -107,7 +109,7 @@ is this repository's lens, `.canvas/lens.py`.
 | See what's on the board | With nothing selected, the detail panel lists every shape, each arrow under the shape it starts from; with several selected, just those (Show All lists every shape again) |
 | Find a shape from the list | Click its row: it's selected and the canvas zooms to it. Pointing at a row outlines its shape faintly, and pointing at a shape tints its row |
 | Go back to the previous selection | The back button in the detail panel's header, or ⌘[ (Go › Back): what was selected before, and the view as it was then (from a row's details, the list) |
-| Name a note or a subboard | Select it and click its title in the detail panel's header; Return or Escape goes back to the canvas |
+| Name a shape | Select it and click its title in the detail panel's header; Return or Escape goes back to the canvas |
 | Make a note a type | Type /type on a line of its text and press Return: it holds a JSON Schema (its Schema tab), which Claude keeps saying what its words say, and its words say what the schema holds once you edit the JSON |
 | Turn a frame into a subboard | Right-click it and choose Turn into Subboard: the same shape, a subboard at its corner, with everything the frame held on its board; Undo brings the frame back |
 | Frame shapes | Select them, right-click and choose Create Frame: a frame around them that holds them, in the frame they're in; what it mostly covers comes in, what it barely touches moves out of its way |

@@ -530,6 +530,9 @@ public final class CanvasEditor {
     @ObservationIgnored var cameraBeforeFit: (before: Camera, fit: Camera)?
     /// What the camera keeps in view while the view around it settles (CanvasEditor+Camera.swift).
     @ObservationIgnored var keptView: KeptView?
+    /// What an editing view begun as a press was let go (on the shape that press put down) asked to have in view, until the press
+    /// is over (`keepInView`, CanvasEditor+Camera.swift).
+    @ObservationIgnored var askedAtRelease: (rect: CGRect, id: ShapeID, skippingNudges: Bool)?
     /// What the shape Insert is putting down goes beside (`insert(_:named:beside:)`), while it is placed: what a service
     /// told it was placed (`didPlace`) keeps in view with it, as it brings it into view. Empty otherwise.
     @ObservationIgnored public internal(set) var placingBeside: [ShapeID] = []
@@ -1562,18 +1565,21 @@ public final class CanvasEditor {
     /// named as a placement's ("Add Frame", unless a group it's in names it); the default tool comes
     /// back (unless the tool is locked), and services hear `didPlace` (the selection selects it). All or nothing: if one it would
     /// hold is read-only (locked, in a locked container, or on a read-only board), nothing changes, no
-    /// step is left, and services hear which were refused (they shake). Returns the new shape's id; nil
+    /// step is left, and services hear which were refused (they shake). With `editing`, it's edited once
+    /// it's down, as an editing placement's shape is, and what's typed joins the step (in an
+    /// `undoHistory.group`, as Insert's does). Returns the new shape's id; nil
     /// when it put nothing down (none of `ids` has a box, one was refused, or `shape` holds nothing).
     @discardableResult
     public func place<P: ShapeProps>(_ shape: ShapeRecord<P>, around ids: [ShapeID], padding: CGFloat = 0,
-                                     minimumSize: CGSize = .zero) -> ShapeID? {
-        place(AnyShapeRecord(shape), around: ids, padding: padding, minimumSize: minimumSize)
+                                     minimumSize: CGSize = .zero, editing: Bool = false) -> ShapeID? {
+        place(AnyShapeRecord(shape), around: ids, padding: padding, minimumSize: minimumSize, editing: editing)
     }
 
-    /// `place(_:around:padding:minimumSize:)`, over any record (a copy, say), whatever container it names.
+    /// `place(_:around:padding:minimumSize:editing:)`, over any record (a copy, say), whatever container it names.
     @discardableResult
-    public func place(_ shape: AnyShapeRecord, around ids: [ShapeID], padding: CGFloat = 0, minimumSize: CGSize = .zero) -> ShapeID? {
-        placeNew(shape, for: ids) { $0.enclose(ids, in: shape, padding: padding, minimumSize: minimumSize) }
+    public func place(_ shape: AnyShapeRecord, around ids: [ShapeID], padding: CGFloat = 0, minimumSize: CGSize = .zero,
+                      editing: Bool = false) -> ShapeID? {
+        placeNew(shape, for: ids, editing: editing) { $0.enclose(ids, in: shape, padding: padding, minimumSize: minimumSize) }
     }
 
     /// A new shape put down for shapes (`place(_:around:)`, `place(_:taking:)`): `put` in one step named as a
@@ -1582,17 +1588,20 @@ public final class CanvasEditor {
     /// edited is put down, its text kept, since the new shape is what's selected now (as Insert ends editing
     /// as it places: only a slash command typed in that shape's text runs one mid-edit), the default tool
     /// comes back (unless the tool is locked), services are told (`didPlace`: the selection selects it), and
-    /// what was nudged glides. The new shape's id; nil when nothing was put down.
-    private func placeNew(_ shape: AnyShapeRecord, for ids: [ShapeID], _ put: (inout Transaction) -> [ShapeID: CGPoint]?) -> ShapeID? {
+    /// what was nudged glides; edited then, if asked. The new shape's id; nil when nothing was put down.
+    private func placeNew(_ shape: AnyShapeRecord, for ids: [ShapeID], editing: Bool, _ put: (inout Transaction) -> [ShapeID: CGPoint]?) -> ShapeID? {
         let placed = transactWhole("Add \(registry.label(of: shape.kind).name)") { transaction -> [ShapeID: CGPoint] in
             guard let nudges = put(&transaction) else { throw Transaction.Refused() }
             return nudges
         }
-        guard let nudges = placed else { return nil }
-        if let editing = editingShapeID, ids.contains(editing) { endEditing(discarding: false) }
+        guard var nudges = placed else { return nil }
+        if let edited = editingShapeID, ids.contains(edited) { endEditing(discarding: false) }
         if !isToolLocked { setTool(registry.defaultTool) }
         for service in serviceOrder { service.didPlace([shape.id], in: self) }
+        // Its editing view is laid out where it is.
+        if editing { nudges[shape.id] = nil }
         glide(nudges)
+        if editing { beginEditing(shape.id) }
         return shape.id
     }
 
@@ -1610,17 +1619,17 @@ public final class CanvasEditor {
     /// selects it). All or nothing: if one that would move is read-only (locked, in a locked container,
     /// on a read-only board, or a locked arrow between two of them, which the move would leave behind), or
     /// a read-only container would take the shape, nothing changes, no step is left, and services hear
-    /// which were refused (they shake). Returns the new shape's id; nil when it put nothing down (none of
-    /// `ids` has a box, one was refused, or `shape` owns no board).
+    /// which were refused (they shake). `editing` as `place(_:around:)`'s. Returns the new shape's id; nil when
+    /// it put nothing down (none of `ids` has a box, one was refused, or `shape` owns no board).
     @discardableResult
-    public func place<P: ShapeProps>(_ shape: ShapeRecord<P>, taking ids: [ShapeID]) -> ShapeID? {
-        place(AnyShapeRecord(shape), taking: ids)
+    public func place<P: ShapeProps>(_ shape: ShapeRecord<P>, taking ids: [ShapeID], editing: Bool = false) -> ShapeID? {
+        place(AnyShapeRecord(shape), taking: ids, editing: editing)
     }
 
-    /// `place(_:taking:)`, over any record.
+    /// `place(_:taking:editing:)`, over any record.
     @discardableResult
-    public func place(_ shape: AnyShapeRecord, taking ids: [ShapeID]) -> ShapeID? {
-        placeNew(shape, for: ids) { $0.gather(ids, onto: shape) }
+    public func place(_ shape: AnyShapeRecord, taking ids: [ShapeID], editing: Bool = false) -> ShapeID? {
+        placeNew(shape, for: ids, editing: editing) { $0.gather(ids, onto: shape) }
     }
 
     /// Shows shapes about to be placed together (`PendingPlacement`), on the core's own tool for them

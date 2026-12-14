@@ -251,6 +251,19 @@ private let area = CGRect(x: 100, y: 100, width: 100, height: 60)
         expectEqual(spoken(), "Command for all shapes")
     },
 
+    test("what makes something new heads the list with nothing selected, so / and Return write it and run nothing; about the board, not its shapes, it says no All shapes, and on a board with no name VoiceOver hears Command") {
+        let rig = try BarRig(targets: false, more: [MakingPlugin()])
+        _ = rig.card()
+        rig.slash()
+        expectEqual(Array(rig.listed.prefix(2)), ["mint", "press"])
+        expectEqual(rig.bar?.label, "All shapes", "until one is typed")
+        rig.window.pressReturn()
+        expectEqual(rig.field?.string, "/mint", "written, not run")
+        expect(rig.isOpen)
+        expectEqual(rig.bar?.label, "", "as soon as its name is written, before anything is typed after it")
+        expectEqual(rig.canvas.cardView?.superview?.superview?.accessibilityLabel(), "Command")
+    },
+
     test("a command that answers later keeps the bar open while it waits, its line in the field and a spinner in the label's place, VoiceOver told it waits; done, it closes") {
         let log = AskLog()
         let rig = try BarRig(targets: false, more: [AskPlugin(log: log)])

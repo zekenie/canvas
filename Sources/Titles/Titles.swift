@@ -261,13 +261,13 @@ extension TitlePillLooks: ExtensionPoint {
 }
 
 /// What a pill look may read besides the shape and its title: the editor's services, where an editor is
-/// asking (the pill's label, Find's texts). None for a cover, which is asked for every titled skeleton in
-/// view each frame, so a look that needs a service answers nil there and a cover wants only its
-/// `coverSurface`.
+/// asking (the pill's label, the field a title is typed in, Find's texts). None for a cover, which is asked
+/// for every titled skeleton in view each frame, so a look that needs a service answers nil there and a
+/// cover wants only its `coverSurface`.
 @MainActor
 public struct TitleLookContext {
     private enum Source {
-        case adornment(AdornmentContext), editor(CanvasEditor), none
+        case adornment(AdornmentContext), editing(any LendingServices), editor(CanvasEditor), none
     }
 
     private let source: Source
@@ -276,6 +276,7 @@ public struct TitleLookContext {
     public func service<S: EditorService>(_ type: S.Type) -> S? {
         switch source {
         case .adornment(let context): context.service(type)
+        case .editing(let context): context.service(type)
         case .editor(let editor): editor.service(type)
         case .none: nil
         }
@@ -283,12 +284,21 @@ public struct TitleLookContext {
 
     /// The pill: its label is made with an adornment's context.
     init(_ context: AdornmentContext) { source = .adornment(context) }
+    /// The field the title is typed in: made with an editing view's.
+    init<P: ShapeProps>(_ context: EditContext<P>) { source = .editing(context) }
     /// Find: the editor it indexes.
     init(_ editor: CanvasEditor) { source = .editor(editor) }
     private init() { source = .none }
     /// A cover's.
     static var none: TitleLookContext { TitleLookContext() }
 }
+
+/// An editing view's context whatever its shape's props, for the services it lends.
+@MainActor
+private protocol LendingServices {
+    func service<S: EditorService>(_: S.Type) -> S?
+}
+extension EditContext: LendingServices {}
 
 /// What `TitlePillLooks` stores: what a kind's own look, or a concern's on the kinds its scope reaches,
 /// says of a shape, its title and the context it is asked in.
@@ -490,8 +500,7 @@ extension Registry {
     /// What a shape's title tab says, as its pill would (`titlePill(of:in:)`), in the colors its kind gives
     /// it (`titleTab`) unless a look gives a tint: its ink by its surface, dark on light and light on dark.
     func titleTab(of shape: AnyShapeRecord, in context: TitleLookContext) -> AdornmentLabel? {
-        guard let tab = tabContribution(for: shape.kind), var label = titleLabel(of: shape, in: context) else { return nil }
-        if label.tint == nil, let look = tab.look(shape, context) { label = label.tinted(TitleTabStyle.tint(look)) }
+        guard hasTitleTab(shape.kind), let label = titleLabel(of: shape, in: context) else { return nil }
         for follower in followers(for: shape.kind) {
             guard let values = follower.values(shape, context) else { continue }
             return label.following(values)
@@ -523,18 +532,33 @@ extension Registry {
         let title = titles.title(shape)
         let look = titlePillLook(of: shape, title: title, in: context)
         if look?.hidesPill == true { return nil }
-        let symbol = look?.symbol ?? (titles.symbolInPill ? label(of: shape.kind).systemImage : nil)
+        let dress = titleDress(of: shape, look: look, in: context)
         var pill: AdornmentLabel
         if let title {
-            pill = AdornmentLabel(title, systemImage: symbol)
-        } else if let placeholder = TitleProperty.folded(look?.placeholder) ?? titles.pillPlaceholder {
-            pill = AdornmentLabel(placeholder: placeholder, systemImage: symbol)
+            pill = AdornmentLabel(title, systemImage: dress.symbol)
+        } else if let placeholder = dress.placeholder {
+            pill = AdornmentLabel(placeholder: placeholder, systemImage: dress.symbol)
         } else {
             return nil
         }
-        if let tint = look?.tint { pill = pill.tinted(tint) }
+        if let tint = dress.tint { pill = pill.tinted(tint) }
         if follows, let dot = look?.dot { pill = pill.noted(AdornmentLabel.dotNote, part: dot.part, spoken: dot.spoken) }
         return pill
+    }
+
+    /// What a shape's pill or tab is drawn with, whatever it says: the symbol it starts with (a look's, else its kind's where the
+    /// kind asks), its color (a look's, else its tab's; nil for a pill's gray), and what it says, dimmed, with no title. What the
+    /// field its title is typed in wears too.
+    func titleDress(of shape: AnyShapeRecord, in context: TitleLookContext) -> (symbol: String?, tint: AdornmentTint?, placeholder: String?) {
+        titleDress(of: shape, look: titlePillLook(of: shape, title: title(of: shape), in: context), in: context)
+    }
+
+    private func titleDress(of shape: AnyShapeRecord, look: TitlePillLook?,
+                            in context: TitleLookContext) -> (symbol: String?, tint: AdornmentTint?, placeholder: String?) {
+        let titles = titleContribution(for: shape.kind)
+        return (look?.symbol ?? (titles?.symbolInPill == true ? label(of: shape.kind).systemImage : nil),
+                look?.tint ?? tabContribution(for: shape.kind)?.look(shape, context).map(TitleTabStyle.tint),
+                TitleProperty.folded(look?.placeholder) ?? titles?.pillPlaceholder)
     }
 
     /// The contributions that give a kind's pill a look: its own and those of the concerns whose

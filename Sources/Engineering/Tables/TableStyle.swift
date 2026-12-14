@@ -110,6 +110,8 @@ enum EnumStyle {
     static let label = "Enum"
     static let symbol = "list.bullet"
     static let placeholder = "Untitled Enum"
+    /// What the first line of an enum with no values says, faint: the first word of a status, the commonest enum there is.
+    static let firstValue = "pending"
     static let width: CGFloat = 220
     static let minimumWidth: CGFloat = 100
     /// The widest a commit or a draw makes an enum for its values to read whole (`EnumDefinition.wholeWidth`), as a table's.

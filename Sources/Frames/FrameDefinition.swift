@@ -2,6 +2,7 @@ import Canvas
 import Colors
 import CoreGraphics
 import Selection
+import Titles
 
 /// On the main actor as a whole, so its drawing helpers share the protocol's isolation.
 @MainActor
@@ -33,6 +34,11 @@ extension FrameDefinition: ShapeDefinition {
 
     /// Its border is pressed this far outside its edge.
     var hitMargin: HitMargin { HitMargin(view: FrameStyle.borderReach) }
+}
+
+/// Its name is typed in its tab as it's put down.
+extension FrameDefinition: NamedAsPlaced {
+    var kindName: String { "Frame" }
 }
 
 /// Each frame holds the shapes on its board that name it: the core moves them with it, paints them

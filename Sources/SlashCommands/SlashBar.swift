@@ -455,10 +455,10 @@ public enum SlashBarStyle {
         return "Command for \(label)"
     }
 
-    /// The same with nothing selected, the command typed naming the board it acts on, if it does ("Command for Plans").
+    /// The same with nothing selected, the command typed naming the board it acts on, if it does ("Command for Plans"; a board with
+    /// no name, "Command").
     static func accessibilityLabel(for target: SlashTarget, naming name: String?) -> String {
-        guard case .everything(let ids) = target else { return fieldLabel }
-        if ids.isEmpty { return fieldLabel }
+        guard case .everything(let ids) = target, !ids.isEmpty, name != "" else { return fieldLabel }
         return "Command for \(name ?? everything.lowercased())"
     }
 

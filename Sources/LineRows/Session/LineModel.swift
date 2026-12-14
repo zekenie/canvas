@@ -123,8 +123,9 @@ public protocol LineModel {
     /// Whether a connection to the shape as a whole comes in at a line it has of its own (`ShapeGeometry.line`), never at a row: by
     /// default where it has a fixed line. A class's is the strip above its methods.
     var hasOwnLine: Bool { get }
-    /// What the waiting line says, faint and slanted, while it's empty in a shape with no rows yet: what goes there ("method"). Nil, by
-    /// default, for a kind that starts with a row, or says enough without it.
+    /// What a shape with no rows yet says where its first will be, faint and slanted, while it's edited: what goes there ("method",
+    /// `GET /orders`), from the moment it lands with the caret in its name, gone at the first letter typed there. Nil, by default,
+    /// for a kind that starts with a row, or says enough without it.
     var firstRowPlaceholder: String? { get }
     /// How far in from the line's text inset the text of the row at `index` of `rows` starts (a header's members are
     /// indented under it); `isNew` for a new line put in at `index` (the waiting line). 0 by default.

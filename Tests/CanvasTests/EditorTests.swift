@@ -385,6 +385,29 @@ import TestKit
         field.context.keepInView(CGRect(x: 10, y: 14, width: 1, height: 16))
         expectEqual(h.editor.camera.origin, CGPoint(x: 0, y: 8), "and 4 more: no character skipped, none panned twice")
     },
+    test("what the editing view of a shape just placed asks for as the press is let go comes into view once it's over, eased: one placed by the top of the view is never typed blind, and one in view moves nothing") {
+        let h = try EditorHarness(plugins: [CardsPlugin()])
+        h.editor.viewportDidResize(to: CGSize(width: 800, height: 600))
+        let host = CaretAsker()
+        h.editor.delegate = host
+        h.editor.setTool(ToolID(placing: Card.kind))
+        h.press(at: CGPoint(x: 400, y: 10))
+        h.drag(to: CGPoint(x: 410, y: 12))
+        h.release()
+        let card = try require(h.editor.document.shapes.first)
+        expectEqual(h.editor.editingShapeID, card.id)
+        expectEqual(card.box?.minY, -18, "half of it past the top, its caret 8 points past it")
+        expectEqual(h.editor.camera.origin, .zero, "not at once: it glides there")
+        h.wait(1000)
+        expectEqual(h.editor.camera, Camera(origin: CGPoint(x: 0, y: -24), zoom: 1), "its caret 16 points in")
+        h.editor.endEditing()
+        h.editor.setTool(ToolID(placing: Card.kind))
+        h.press(at: CGPoint(x: 400, y: 300))
+        h.release()
+        expect(h.editor.editingShapeID != nil)
+        h.wait(1000)
+        expectEqual(h.editor.camera.origin, CGPoint(x: 0, y: -24), "in view: nothing")
+    },
     test("the root board is called what the host says, nothing until it does; whoever reads the name hears it change, and only then") {
         let h = try EditorHarness(plugins: [CardsPlugin()])
         expectEqual(h.editor.rootName, "")
@@ -465,6 +488,15 @@ extension EscapeKeeper: Tool {
     func cancel(in editor: CanvasEditor) -> Bool {
         log.events.append("keeper cancelled")
         return true
+    }
+}
+
+/// A host whose editing view asks for its caret as it begins, as a text view does once it has the keyboard.
+final class CaretAsker: CanvasEditorDelegate {
+    func editorNeedsDisplay(_ editor: CanvasEditor) {}
+    func editorCursorDidChange(_ editor: CanvasEditor) {}
+    func editorEditingDidChange(_ editor: CanvasEditor) {
+        (editor.makeEditingView()?.view as? CardField)?.context.keepInView(CGRect(x: 10, y: 10, width: 1, height: 16))
     }
 }
 

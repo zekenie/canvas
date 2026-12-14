@@ -285,6 +285,7 @@ struct APILines: LineModel {
         }
     }
     var showsCardChevron: Bool { true }
+    var firstRowPlaceholder: String? { APIStyle.firstEndpoint }
 
     var fixedLine: LineFixedLine<API>? { Self.server }
 

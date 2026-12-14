@@ -92,7 +92,7 @@ enum AdornmentStyle {
 
     /// What a label's text is set in, in its place: the place's text, dimmed for a placeholder,
     /// italic and in the canvas's colors where it's missing.
-    private static func textAttributes(of label: AdornmentLabel, isCorner: Bool) -> [NSAttributedString.Key: Any] {
+    static func textAttributes(of label: AdornmentLabel, isCorner: Bool) -> [NSAttributedString.Key: Any] {
         if label.isMissing { return isCorner ? cornerMissingText : missingText }
         if let tint = label.tint {
             var attributes = isCorner ? cornerText : rowText

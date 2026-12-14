@@ -766,6 +766,16 @@ public struct AdornmentFrame: Equatable {
     public var tag: AdornmentTag? { isOverflow ? nil : label.tag }
 }
 
+extension ShapeContext {
+    /// A shape's adornments as the editor lays them out now (`editor.adornmentFrames(of:)`), for what goes over one while its shape
+    /// is edited (`Editable.editingFrame`: a frame's name is typed over its tab, wherever that stands). None where the context isn't
+    /// an editor's.
+    public func adornmentFrames(of id: ShapeID) -> [AdornmentFrame] {
+        guard let state = service(AdornmentState.self), let record = shape(id) else { return [] }
+        return state.frames(of: record)
+    }
+}
+
 extension CanvasEditor {
     /// A shape's adornments as they're laid out now, in the order they're claimed; those left out
     /// for want of room aren't listed. Empty for a shape with none, without bounds, or not there,

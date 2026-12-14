@@ -306,8 +306,9 @@ public final class SlashCommandState {
     /// command bar (`.selection`, `.everything`) a read-only shape is offered only the commands a plugin
     /// declared, whose rule decides (Unlock acts on a locked shape; nothing else does). After them, in the
     /// bar alone, come the commands about its target as a whole (`SelectionSlashCommand`) whose rule says
-    /// the target offers them, each on every shape of it there to act on. The bar's list is kept until the
-    /// file or its layout changes.
+    /// the target offers them, each on every shape of it there to act on; with nothing selected
+    /// (`.everything`) those that make something new (`makingNew()`) come first of all. The bar's list is
+    /// kept until the file or its layout changes.
     public func commands(for target: SlashTarget) -> [OfferedSlashCommand] {
         if !target.isText, let kept, kept.target == target, kept.revision == editor.revision,
            kept.layoutRevision == editor.layoutRevision {
@@ -371,11 +372,14 @@ public final class SlashCommandState {
         }
         guard !isText else { return offered }
         // The commands about the bar's target as a whole, on all of it there to act on, read-only shapes too.
-        return offered + aboutTargets.compactMap { command in
-            guard let isOffered = command.isOfferedFor, isOffered(target, editor) else { return nil }
-            return OfferedSlashCommand([OfferedSlashCommand.Part(command: command, shapes: shapes)], shapes: shapes, targetCount: count,
-                                       target: target, editor: editor)
+        let about = aboutTargets.filter { $0.isOfferedFor?(target, editor) ?? false }
+        func offer(_ commands: [ErasedSlashCommand]) -> [OfferedSlashCommand] {
+            commands.map {
+                OfferedSlashCommand([OfferedSlashCommand.Part(command: $0, shapes: shapes)], shapes: shapes, targetCount: count, target: target, editor: editor)
+            }
         }
+        guard case .everything = target else { return offered + offer(about) }
+        return offer(about.filter(\.makesNew)) + offered + offer(about.filter { !$0.makesNew })
     }
 
     /// For one typed for a command a plugin declared: a plugin claims it, and it can act on the shapes

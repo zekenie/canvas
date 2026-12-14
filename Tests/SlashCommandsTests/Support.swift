@@ -483,6 +483,19 @@ struct BoardNamingPlugin: CanvasPlugin {
     }
 }
 
+/// `mint` and `press`, two commands about the bar's target that make something new (`SelectionSlashCommand.makingNew()`), between two
+/// that don't, `sort` and `count`: offered whatever the target, each named for a board with no name.
+struct MakingPlugin: CanvasPlugin {
+    var id: PluginID { "making-commands" }
+
+    func register(into registrar: inout PluginRegistrar) {
+        registrar.selectionSlashCommand(.atOnce("sort") { _, _, _ in })
+        registrar.selectionSlashCommand(SelectionSlashCommand.atOnce("mint") { _, _, _ in }.makingNew().naming(everything: { _ in "" }))
+        registrar.selectionSlashCommand(.atOnce("count") { _, _, _ in })
+        registrar.selectionSlashCommand(SelectionSlashCommand.atOnce("press") { _, _, _ in }.makingNew())
+    }
+}
+
 /// What `NowPlugin`'s command ran with, and whether the bar was still open as it ran.
 @MainActor final class NowLog {
     var ran: [(target: SlashTarget, arguments: SlashArguments, barOpen: Bool)] = []

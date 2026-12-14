@@ -11,10 +11,94 @@ import TestKit
 import TextEditing
 import Titles
 
-// The ways in that aren't a tool: `/table NAME`, `/database NAME` (around the selection, around every shape with none, an
-// empty one on an empty board, refused round a locked shape) and Create Database in a table's menu; and ⇧↩ beside a table.
+// The ways in: the five tools' letters; the five commands in the bar, `/table`, `/enum`, `/api`, `/class` and `/database`, each with a
+// name or none (a database around the selection, around every shape with none, an empty one on an empty board, refused round a
+// locked shape); Create Database in a table's menu; and ⇧↩ beside a table. Whichever it was, what lands without a name has the
+// caret where its name goes.
+
+/// The kit's five, in the toolbar's order: what `/` calls each, its tool's letter, its kind and what its step is called.
+private let makeable: [(name: String, key: String, kind: ShapeKind, step: String)] = [
+    ("table", "t", DatabaseTable.kind, "Add Table"), ("enum", "e", DatabaseEnum.kind, "Add Enum"), ("api", "a", API.kind, "Add API"),
+    ("class", "c", CodeClass.kind, "Add Class"), ("database", "d", Database.kind, "Create Database"),
+]
+
+/// The field the shape being edited has its name typed in, with the keys on it.
+@MainActor private func nameField(_ editor: CanvasEditor) -> TitleField? {
+    switch editor.makeEditingView()?.view {
+    case let view as LineRowsView: view.focus == .title ? view.titleField : nil
+    case let field as TitleField: field
+    default: nil
+    }
+}
 
 @MainActor let commandTests = Suite("Tables' commands", [
+    test("each of the kit's shapes has a letter that picks its tool, gone with the kit off") {
+        for (name, key, kind, _) in makeable {
+            let h = try kitHarness()
+            expect(h.key(key), "\(key) is \(name)'s")
+            expectEqual(h.editor.currentToolID, ToolID(placing: kind))
+            let off = try kitHarness(on: false)
+            expect(!off.key(key), "off, \(key) is no one's")
+            expectEqual(off.editor.currentToolID, .select)
+        }
+    },
+    test("with nothing selected the five head what / lists, in the toolbar's order, on an empty board and on one with shapes; with a shape selected what it offers comes first") {
+        let h = try kitHarness(), names = makeable.map(\.name)
+        expectEqual(Array(h.offered.prefix(5)), names)
+        let table = h.add(tableOrders(), titled: "orders")
+        h.editor.selectedShapeIDs = []
+        expectEqual(h.offered, names + ["title"], "before what the table offers")
+        h.editor.selectedShapeIDs = [table]
+        expectEqual(h.offered, ["title"] + names)
+    },
+    test("each, with no name after it, puts one down with the caret in its name, which what's typed joins; with a name, one called that with its name behind it") {
+        for (name, _, kind, step) in makeable where name != "api" {
+            let h = try kitHarness()
+            expect(h.slash(name, ""), name)
+            let made = try require(h.shapes(kind).first, name)
+            expectEqual(made[TitleProperty.self], nil)
+            expectEqual(h.editor.editingShapeID, made.id, name)
+            try require(nameField(h.editor), "\(name)'s name has the caret").field.insertText("shop", replacementRange: NSRange(location: 0, length: 0))
+            h.editor.endEditing()
+            expectEqual(h.editor.document[made.id]?[TitleProperty.self], "shop")
+            expectEqual(h.editor.undoHistory.undoName, step)
+            h.editor.undo()
+            expect(h.shapes(kind).isEmpty, "placed and named, one step: \(name)")
+            expect(h.slash(name, "shop"), name)
+            let named = try require(h.shapes(kind).first, name)
+            expectEqual(named[TitleProperty.self], "shop")
+            expectEqual(h.editor.selectedShapeIDs, [named.id])
+            expect(nameField(h.editor) == nil, "nothing left to name: \(name)")
+            expectEqual(h.editor.editingShapeID, kind == Database.kind ? nil : named.id, "on to its first row, which a database has none of")
+        }
+        // An API with no name is called after its board, which a person may then change.
+        let h = try kitHarness()
+        h.editor.nameRoot("Shop")
+        expect(h.slash("api", ""))
+        expectEqual(h.shapes(API.kind).first?[TitleProperty.self], "Shop API")
+    },
+    test("a database named as it's put down by its tool: one step, and Return on it after goes into it rather than back to its name") {
+        let h = try kitHarness()
+        h.key("d")
+        h.press(at: CGPoint(x: 600, y: 400))
+        h.release()
+        let database = try require(h.shapes(Database.kind).first)
+        expectEqual(h.editor.editingShapeID, database.id)
+        let field = try require(nameField(h.editor))
+        expectEqual(field.placeholder, "Untitled Database")
+        expectEqual(field.field.accessibilityLabel(), "Database name")
+        field.field.insertText("shop", replacementRange: NSRange(location: 0, length: 0))
+        field.field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        expectEqual(h.editor.editingShapeID, nil)
+        expectEqual(h.editor.selectedShapeIDs, [database.id], "left selected")
+        expectEqual(h.editor.undoHistory.undoName, "Add Database")
+        let table = h.add(tableOrders(CGRect(x: 400, y: 300, width: 260, height: 116)), titled: "orders")
+        h.editor.put([table], in: database.id)
+        h.editor.selectedShapeIDs = [database.id]
+        expect(h.editor.perform(.openSelection))
+        expectEqual(h.editor.selectedShapeIDs, [table], "into it")
+        expectEqual(h.editor.editingShapeID, nil)
+    },
     test("/table orders on an empty board: a new table, id uuid pk, titled orders, in view, selected, edited at its empty line; one step, Add Table") {
         let h = try kitHarness()
         expect(h.offered.contains("table") && h.offered.contains("database"))
@@ -78,6 +162,7 @@ import Titles
         expectEqual([a, box].map { h.editor.document[$0]?.container }, [database.id, database.id])
         let empty = try kitHarness()
         expect(empty.slash("database", "archive"))
+        expectEqual(empty.editor.editingShapeID, nil, "named already")
         let alone = try require(empty.shapes(Database.kind).first)
         expectEqual(alone.box?.size, CGSize(width: 640, height: 400))
         expectEqual(alone[TitleProperty.self], "archive")
@@ -97,7 +182,7 @@ import Titles
         expectEqual(refusals.refusals, [[b]])
         expectEqual(h.editor.undoHistory.undoName, step)
     },
-    test("Create Database is in a table's menu and an enum's, not a box's alone; chosen, an untitled database round the selection, one step") {
+    test("Create Database is in a table's menu and an enum's, not a box's alone; chosen, a database round the selection with the caret in its name, one step with what's typed") {
         let h = try kitHarness()
         let a = h.add(tableOrders(), titled: "orders")
         let box = h.add(Box(CGRect(x: 600, y: 500, width: 50, height: 50)))
@@ -111,6 +196,13 @@ import Titles
         expectEqual(database[TitleProperty.self], nil)
         expectEqual(h.editor.document[a]?.container, database.id)
         expectEqual(h.editor.undoHistory.undoName, "Create Database")
+        expectEqual(h.editor.editingShapeID, database.id)
+        try require(nameField(h.editor)).field.insertText("shop", replacementRange: NSRange(location: 0, length: 0))
+        h.editor.endEditing()
+        expectEqual(h.editor.document[database.id]?[TitleProperty.self], "shop")
+        h.editor.undo()
+        expect(h.shapes(Database.kind).isEmpty, "one step")
+        expectEqual(h.editor.document[a]?.container, nil)
     },
     test("Create Database from an enum's menu: an untitled database round it, one step") {
         let h = try kitHarness()

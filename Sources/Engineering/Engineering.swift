@@ -1,6 +1,7 @@
 import Canvas
 import Connections
 import DetailPanel
+import Keyboard
 import LineRows
 import Mentions
 import Palette
@@ -12,8 +13,8 @@ import Titles
 // The engineering kit: database tables, their enums and the databases that hold them, REST APIs, and classes, the code between
 // the two, drawn the way the design draws them. One product module, in parts: the kinds' props and shared look (Model), the line
 // grammars rows are written in (Grammar), what an endpoint's row and a method's share (Rows), the kinds drawn, placed and written
-// (Tables, APIs, Classes), what's pasted (Readers) and what agents read (Agents). Its plugin joins the kit, so its tools (the
-// toolbar's kit segment, Insert ▸ Engineering), its commands, slash commands and what ⌘L's list offers to make are gone from a file
+// (Tables, APIs, Classes), what's pasted (Readers) and what agents read (Agents). Its plugin joins the kit, so its tools (a button
+// each in the toolbar, Insert ▸ Engineering), its commands, slash commands and what ⌘L's list offers to make are gone from a file
 // with it off; its kinds, their looks and its words for `canvas draw` never switch, so a table drawn with it on stays drawn,
 // editable and moved with it off.
 
@@ -30,11 +31,12 @@ extension PluginID {
 }
 
 /// The kit's plugin: the `table`, `enum-type`, `api`, `endpoint` (one endpoint taken out of an API), `class` and `database` kinds; the
-/// Table, Enum, API, Class and Database tools, each a new shape whose name is typed in its pill as it lands (a database's tab), "Add
-/// Table"; `/table NAME`, `/api [NAME]`, `/class [NAME]`, `/database NAME` and Create Database; what could be made for a name typed in
-/// ⌘L's list (`KitMakings`); ⌘V of SQL ("Paste SQL") and of OpenAPI ("Paste OpenAPI"); and `canvas draw`'s `columns:`, `values:`,
-/// `server:`, `endpoints:` and `methods:`, lines in their grammars. Its kinds opt into Titles (the name in the pill, bars zoomed out),
-/// Mentions, the table of contents and the detail panel's header; Locking, Publishing and Grouping are every shape's.
+/// Table, Enum, API, Class and Database tools, each with a key of its own (T, E, A, C, D) and each a new shape whose name is typed in
+/// its pill as it lands (a database's tab), "Add Table"; `/table`, `/enum`, `/api`, `/class` and `/database`, each with a name or none
+/// (MakingCommands.swift), and Create Database; what could be made for a name typed in ⌘L's list (`KitMakings`); ⌘V of SQL ("Paste
+/// SQL") and of OpenAPI ("Paste OpenAPI"); and `canvas draw`'s `columns:`, `values:`, `server:`, `endpoints:` and `methods:`, lines in
+/// their grammars. Its kinds opt into Titles (the name in the pill, bars zoomed out), Mentions, the table of contents and the detail
+/// panel's header; Locking, Publishing and Grouping are every shape's.
 public struct EngineeringPlugin: ListedPlugin {
     public init() {}
     public var id: PluginID { .engineering }
@@ -66,13 +68,10 @@ public struct EngineeringPlugin: ListedPlugin {
         registrar.service { RowArrows(editor: $0) }
         // A key's marks and width, from its column: a crow's foot (bars when unique), bars (a bar and a circle when nullable), 2.5.
         registrar.connectionLook(KeyLooks.look)
-        var editedTable: Placement?
         registrar.shape(TableDefinition()) { table in
             table.label(TableStyle.label, systemImage: TableStyle.symbol)
             let size = CGSize(width: TableStyle.width, height: KitStyle.height(rows: 1))
-            let placing = table.editingPlacement(size: size) { DatabaseTable.starter() }
-            editedTable = placing
-            table.tool(label: TableStyle.label, systemImage: TableStyle.symbol, placing: placing)
+            table.tool(label: TableStyle.label, systemImage: TableStyle.symbol, shortcut: "t", placing: table.editingPlacement(size: size) { DatabaseTable.starter() })
             table.tint(NSColor(KitStyle.secondaryInk))
             table.title(symbolInPill: true, placeholderInPill: TableStyle.placeholder, bars: true)
             table.mentionable()
@@ -100,7 +99,7 @@ public struct EngineeringPlugin: ListedPlugin {
         registrar.shape(EnumDefinition()) { type in
             type.label(EnumStyle.label, systemImage: EnumStyle.symbol)
             let size = CGSize(width: EnumStyle.width, height: KitStyle.height(rows: 1))
-            type.tool(label: EnumStyle.label, systemImage: EnumStyle.symbol, placing: type.editingPlacement(size: size) { DatabaseEnum() })
+            type.tool(label: EnumStyle.label, systemImage: EnumStyle.symbol, shortcut: "e", placing: type.editingPlacement(size: size) { DatabaseEnum() })
             type.tint(NSColor(KitStyle.enumPurple))
             type.title(symbolInPill: true, placeholderInPill: EnumStyle.placeholder, bars: true)
             type.titlePillLook { _, _ in TitlePillLook(tint: EnumStyle.titleTint) }
@@ -115,13 +114,10 @@ public struct EngineeringPlugin: ListedPlugin {
             type.joinsAnything()
             type.connectMakings(called: KitMakings.called, KitMakings.makings)
         }
-        var placedAPI: Placement?
         registrar.shape(APIDefinition()) { api in
             api.label(APIStyle.label, systemImage: APIStyle.symbol)
             let size = CGSize(width: APIStyle.width, height: APIRows.height(lines: 1))
-            let placing = api.editingPlacement(size: size) { API() }
-            placedAPI = placing
-            api.tool(label: APIStyle.label, systemImage: APIStyle.symbol, placing: placing)
+            api.tool(label: APIStyle.label, systemImage: APIStyle.symbol, shortcut: "a", placing: api.editingPlacement(size: size) { API() })
             api.tint(NSColor(KitStyle.secondaryInk))
             api.title(symbolInPill: true, placeholderInPill: APIStyle.placeholder, bars: true)
             api.mentionable()
@@ -168,12 +164,10 @@ public struct EngineeringPlugin: ListedPlugin {
             endpoint.connectMakings(called: KitMakings.called, KitMakings.makings)
         }
         // A class (a controller, a service, a model, a job): its methods, each a row that arrows leave and come to as an endpoint's do.
-        var placedClass: Placement?
         registrar.shape(ClassDefinition()) { code in
             code.label(ClassStyle.label, systemImage: ClassStyle.symbol)
-            let placing = code.editingPlacement(size: CGSize(width: ClassStyle.width, height: ClassRows.height(lines: 0))) { CodeClass() }
-            placedClass = placing
-            code.tool(label: ClassStyle.label, systemImage: ClassStyle.symbol, placing: placing)
+            let size = CGSize(width: ClassStyle.width, height: ClassRows.height(lines: 0))
+            code.tool(label: ClassStyle.label, systemImage: ClassStyle.symbol, shortcut: "c", placing: code.editingPlacement(size: size) { CodeClass() })
             code.tint(NSColor(KitStyle.secondaryInk))
             code.title(symbolInPill: true, placeholderInPill: ClassStyle.placeholder, bars: true)
             code.mentionable()
@@ -200,8 +194,8 @@ public struct EngineeringPlugin: ListedPlugin {
         }
         registrar.shape(DatabaseDefinition()) { database in
             database.label(DatabaseStyle.label, systemImage: DatabaseStyle.symbol)
-            let place = database.placement(size: DatabaseStyle.defaultSize, minimumSize: DatabaseStyle.minimumSize) { Database() }
-            database.tool(label: DatabaseStyle.label, systemImage: DatabaseStyle.symbol, placing: place)
+            let place = database.editingPlacement(size: DatabaseStyle.defaultSize, minimumSize: DatabaseStyle.minimumSize) { Database() }
+            database.tool(label: DatabaseStyle.label, systemImage: DatabaseStyle.symbol, shortcut: "d", placing: place)
             database.tint(DatabaseStyle.tint)
             database.title(symbolInPill: true, placeholderInPill: DatabaseStyle.placeholder)
             database.titleTab { _, _ in TitleTabLook(surface: DatabaseStyle.fill, edge: DatabaseStyle.border) }
@@ -217,9 +211,9 @@ public struct EngineeringPlugin: ListedPlugin {
             database.joinsAnything(sides: [.right, .bottom, .left])
             database.connectMakings(called: KitMakings.called, KitMakings.makings)
         }
-        if let editedTable { registrar.tableCommands(placing: editedTable) }
-        if let placedAPI { registrar.apiCommands(placing: placedAPI) }
-        if let placedClass { registrar.classCommands(placing: placedClass) }
+        // `/table`, `/enum`, `/api`, `/class` and `/database`, and Create Database, the selection's menu's.
+        registrar.makingCommands()
+        registrar.createDatabaseCommand()
         // New Version, Group by Prefix and Change Method ▸, the selection's menu's and the command bar's.
         registrar.apiChanges()
         registrar.rowsDraw()

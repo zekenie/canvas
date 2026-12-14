@@ -81,8 +81,8 @@ public final class SlashCommandTyping {
     /// what was typed after its name: its line stays in the text as typed, and the host starts it and waits
     /// for its answer (the command bar does). With none, such a command's line is text, and Return is as ever.
     public var willAnswer: (@MainActor (_ command: OfferedSlashCommand, _ arguments: SlashArguments) -> Void)?
-    /// Called after each change to the text that isn't this object's own writing: what a host waiting on a
-    /// line's answer stops at (the line changed).
+    /// Called after each change to the line that's typed, and after a name this object completed, but not as it takes a line out
+    /// to run it: what a host waiting on a line's answer stops at (the line changed), and what it reads the command typed after.
     public var didEdit: (@MainActor () -> Void)?
 
     private weak var view: EditingTextView?
@@ -381,6 +381,7 @@ public final class SlashCommandTyping {
             if !spaceFollows { completed += " " }
         }
         guard write(range, with: completed) else { return false }
+        didEdit?()
         if command.takesChoice { openChoicesAfterCompleting(command, over: view) }
         return true
     }

@@ -70,7 +70,8 @@ public struct FramesPlugin: ListedPlugin {
         registrar.shape(FrameDefinition()) { frame in
             // What a click places, and what `canvas draw` places; a drag draws its own rect. Never under
             // its minimum, however it's drawn.
-            let place = frame.placement(size: Frame.defaultSize, minimumSize: Frame.minimumSize) { Frame() }
+            // Either way its name is typed in its tab as it lands (`NamedAsPlaced`).
+            let place = frame.editingPlacement(size: Frame.defaultSize, minimumSize: Frame.minimumSize) { Frame() }
             frame.tool(label: "Frame", systemImage: Frame.systemImage, shortcut: "f", placing: place) { _ in FrameTool(placing: place) }
             frame.colorable()                                               // a color of its own; none, the neutral surface
             frame.tint(FrameStyle.tint)                                     // its gray, wherever it's listed by its kind

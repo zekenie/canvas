@@ -340,6 +340,8 @@ final class ErasedSlashCommand {
     let chooseAbout: (@MainActor (SlashTarget, SlashChoice, CanvasEditor) -> Void)?
     /// For one about the target that names it with nothing selected (`SelectionSlashCommand.naming(everything:)`).
     let everythingName: (@MainActor (CanvasEditor) -> String)?
+    /// For one about the target that makes something new, listed first with nothing selected (`SelectionSlashCommand.makingNew()`).
+    let makesNew: Bool
 
     /// `read` gets the command's value from a record; `write` runs an edit on one shape's live
     /// value, in a transaction.
@@ -365,6 +367,7 @@ final class ErasedSlashCommand {
         choicesAbout = nil
         chooseAbout = nil
         everythingName = nil
+        makesNew = false
         switch command.action {
         case .edit(let edit):
             run = { ids, arguments, editor in
@@ -403,6 +406,7 @@ final class ErasedSlashCommand {
         isOfferedFor = command.isOffered
         waiting = command.waiting
         everythingName = command.everythingName
+        makesNew = command.makesNew
         switch command.action {
         case .answer(let answer):
             self.answer = answer

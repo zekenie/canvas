@@ -7,11 +7,11 @@ extension CanvasEditor {
     /// `place(_:taking:)`), in one step named "Create Subboard": a subboard's size, its top-left corner at
     /// theirs, as Turn into Subboard puts one at a frame's, in the frame they're all in, where the lowest
     /// of them was in the stack; they go onto its board where they are, with what they hold and the arrows
-    /// between them. Selected; the board shown stays. A locked one that would move leaves it all as it
-    /// was, and shakes.
+    /// between them. Selected, its name typed as it lands; the board shown stays. A locked one that would
+    /// move leaves it all as it was, and shakes.
     func createSubboard(for ids: [ShapeID]) {
         undoHistory.group("Create Subboard") {
-            place(ShapeRecord(Subboard(frame: CGRect(origin: .zero, size: Subboard.defaultSize))), taking: ids)
+            place(ShapeRecord(Subboard(frame: CGRect(origin: .zero, size: Subboard.defaultSize))), taking: ids, editing: true)
         }
     }
 }

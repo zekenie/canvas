@@ -71,7 +71,8 @@ public struct SubboardsPlugin: ListedPlugin {
 
     public func register(into registrar: inout PluginRegistrar) {
         registrar.shape(SubboardDefinition()) { sub in
-            let place = sub.placement(size: Subboard.defaultSize) { Subboard() }
+            // Its name is typed in its pill as it lands (`NamedAsPlaced`).
+            let place = sub.editingPlacement(size: Subboard.defaultSize) { Subboard() }
             sub.tool(label: "Subboard", systemImage: Subboard.systemImage, shortcut: "b", placing: place)
             sub.tint(SubboardStyle.border)                 // its indigo, wherever it's listed by its kind
             sub.title(symbolInPill: true, coverSurface: SubboardStyle.cardFill)  // Titles keeps its name, in a pill after the symbol

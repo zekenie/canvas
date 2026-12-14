@@ -1,3 +1,4 @@
+import AppKit
 @_spi(Host) import Canvas
 import CanvasTesting
 import CoreGraphics
@@ -6,7 +7,30 @@ import Selection
 import TestKit
 
 // Opening a shape (`ShapeOpening`): a double-click, Return, Enter and ⌘↓ open the only selected
-// shape, by its kind's opener (pockets here show their boards), else by editing an `Editable` one.
+// shape, by its kind's opener (pockets here show their boards), else by editing an `Editable` one, unless
+// its kind is edited only as it's put down (`opensByEditing` false: crates here).
+
+/// A crate: it holds shapes, and is edited only as it's put down, as a frame named as it lands is.
+private struct Crate: BoxShapeProps {
+    static let kind: ShapeKind = "crate"
+    static let properties = Properties<Crate> { Property("frame", \.frame).required() }
+    var frame: CGRect
+}
+
+extension Crate {
+    init() { self.init(frame: .zero) }
+}
+
+private struct CrateDefinition {}
+
+extension CrateDefinition: ShapeDefinition, ShapeContaining, Editable {
+    func render(_ shape: ShapeRecord<Crate>, in context: RenderContext) {}
+    var opensByEditing: Bool { false }
+    func makeEditingView(for shape: ShapeRecord<Crate>, context: EditContext<Crate>) -> EditingView {
+        let view = NSView()
+        return EditingView(view: view, firstResponder: view)
+    }
+}
 
 @MainActor let openingTests = Suite("Opening shapes", [
     test("a double-click on a shape whose kind opens opens it: a pocket shows its board, nothing selected there and nothing following the pointer, and the release does nothing") {
@@ -142,6 +166,33 @@ import TestKit
         expectEqual(log.refusals, [[t.c]])
         expect(h.editor.canOpen(t.q))
         expect(!h.editor.open(t.b))
+    },
+    test("a kind edited only as it's put down isn't opened by being edited: a double-click and a click on the only one selected edit nothing, and Return goes into one that holds shapes") {
+        let h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin(), Contributor(id: "crates") { r in
+            r.shape(CrateDefinition()) { crate in
+                crate.tool(label: "Crate", systemImage: "shippingbox", placing: crate.editingPlacement(size: CGSize(width: 200, height: 200)) { Crate() })
+            }
+        }])
+        h.editor.setTool(ToolID(placing: Crate.kind))
+        h.click(at: CGPoint(x: 200, y: 200))
+        let crate = try require(h.editor.document.shapes.first?.id)
+        expectEqual(h.editor.editingShapeID, crate, "edited as it lands")
+        h.editor.endEditing()
+        expectEqual(h.editor.selection, crate)
+        expect(!h.editor.canOpen(crate))
+        expect(!h.editor.open(crate))
+        h.wait(1000)
+        h.click(at: CGPoint(x: 200, y: 200))
+        h.wait(1000)
+        h.press(at: CGPoint(x: 200, y: 200)); h.release()
+        h.press(at: CGPoint(x: 200, y: 200), clickCount: 2); h.release()
+        expectEqual(h.editor.editingShapeID, nil, "a click on it while it's selected, and a double-click")
+        let box = h.add(Box(CGRect(x: 150, y: 150, width: 40, height: 40)))
+        h.editor.put([box], in: crate)
+        h.editor.selection = crate
+        expect(h.editor.perform(.openSelection))
+        expectEqual(h.editor.selectedShapeIDs, [box], "into it")
+        expectEqual(h.editor.editingShapeID, nil)
     },
     test("one opener per kind; one for every kind is the fallback a kind's own overrides") {
         expectThrows(RegistryError.conflict(point: "ShapeOpening", key: "pocket", plugins: ["opening-pockets", "more"])) {

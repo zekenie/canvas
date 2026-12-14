@@ -233,7 +233,8 @@ final class AdornmentState {
             let rect = CGRect(x: bounds.minX / unit, y: bounds.minY / unit, width: bounds.width / unit, height: bounds.height / unit)
             asked.append(Asked(id: record.id, order: order, isPlaceholder: laidOut.shown[index].label.isPlaceholder,
                                depth: document.containers(of: record.id, containingKinds: kinds).count,
-                               bounds: bounds, request: AdornmentLayout.TabRequest(shape: rect, item: laidOut.items[index])))
+                               bounds: bounds, request: AdornmentLayout.TabRequest(shape: rect, item: laidOut.items[index],
+                                                                                   staysFlat: record.id == key.editing)))
         }
         let ranked = asked.sorted { a, b in
             if a.isPlaceholder != b.isPlaceholder { return b.isPlaceholder }

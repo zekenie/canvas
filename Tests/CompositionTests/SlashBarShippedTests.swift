@@ -72,8 +72,8 @@ import Types
         s.slash()
         expect(s.bar?.isOpen == true, "nothing selected: every note")
         expectEqual(s.bar?.label, "All shapes")
-        expectEqual(s.listed, ["lock", "private", "is-a", "color", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind", "bulk-create", "constrain", "query"],
-                    "what three notes offer, then the commands about every shape: /bulk-create, /constrain (the board's), /query")
+        expectEqual(s.listed, ["bulk-create", "lock", "private", "is-a", "color", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind", "constrain", "query"],
+                    "what makes something first, /bulk-create, then what three notes offer, then what's asked of the board: /constrain, /query")
         model.queue(#":contains("buy")"#)
         s.window.type("query the shopping")
         s.window.pressReturn()
@@ -214,20 +214,27 @@ import Types
         expectEqual(s.editor.undoHistory.undoName, "Unlock")
     },
 
-    test("with nothing typed after the /, Return writes the first row and runs nothing: with nothing selected /lock, every note left unlocked, and on a frame /turn-into-subboard, still a frame; a second Return runs the line") {
+    test("with nothing typed after the /, Return writes the first row and runs nothing: with nothing selected /bulk-create, which says the board and waits for its titles, and on a frame /turn-into-subboard, still a frame; a second Return runs the line") {
         let s = ShippedBar()
         let notes = [s.note(100, 100, "one"), s.note(400, 100, "two")]
         s.slash()
         expectEqual(s.bar?.label, "All shapes")
-        expectEqual(s.listed.first, "lock")
+        expectEqual(s.listed.first, "bulk-create")
+        s.editor.nameRoot("Plans")
         s.window.pressReturn()
         expect(s.bar?.isOpen == true, "the bar stays")
-        expectEqual(s.field?.string, "/lock", "completed, as Tab does")
-        expect(!notes.contains { s.editor.isLocked($0) }, "no note locked")
+        expectEqual(s.field?.string, "/bulk-create ", "completed, as Tab does")
+        expectEqual(s.bar?.label, "Plans", "it makes notes on this board, and acts on none that's there")
+        s.window.pressReturn()
+        expect(s.bar?.isOpen == true && !s.editor.isPlacingLater, "with no titles it runs nothing")
+        s.window.pressEscape()
+        s.window.pressEscape()
         expectEqual(s.editor.undoHistory.undoName, nil, "no step")
+        s.slash()
+        s.window.type("lock")
         s.window.pressReturn()
         expect(s.bar?.isOpen != true)
-        expect(notes.allSatisfy { s.editor.isLocked($0) }, "the line, run on every note")
+        expect(notes.allSatisfy { s.editor.isLocked($0) }, "a command typed by name, run on every note")
         expectEqual(s.editor.undoHistory.undoName, "Lock")
         s.editor.undo()
 
@@ -331,7 +338,7 @@ import Types
         expectEqual(s.editor.undoHistory.undoName, "Move")
     },
 
-    test("three notes selected: /frame lists create-frame, and Return puts an untitled frame around the three, holding them, selected, in one step, Create Frame, the bar gone first; Undo takes it back") {
+    test("three notes selected: /frame lists create-frame, and Return puts a frame around the three, holding them, selected, the caret in its name, in one step, Create Frame, the bar gone first; Undo takes it back") {
         let s = ShippedBar()
         let notes = [s.note(100, 100, "one"), s.note(320, 100, "two"), s.note(100, 320, "three")]
         s.editor.selectedShapeIDs = notes
@@ -345,6 +352,9 @@ import Types
         expectEqual(s.box(frame), CGRect(x: 68, y: 68, width: 484, height: 484), "32 past the three")
         expectEqual(notes.map(s.container(of:)), [frame, frame, frame])
         expectEqual(notes.map { s.box($0)?.origin }, [CGPoint(x: 100, y: 100), CGPoint(x: 320, y: 100), CGPoint(x: 100, y: 320)], "where they were")
+        s.window.type("Sprint")
+        s.window.pressReturn()
+        expectEqual(s.editor.document[frame]?[TitleProperty.self], "Sprint", "typed as it landed")
         expect(s.window.firstResponder === s.canvas)
         expectEqual(s.editor.undoHistory.undoName, "Create Frame")
         s.editor.undo()
@@ -352,7 +362,7 @@ import Types
         expectEqual(s.editor.selectedShapeIDs, notes)
     },
 
-    test("two notes and the arrow between them selected: create-subboard acts on the notes, 2 of 3; Return puts an untitled subboard at their top-left corner holding them and the arrow on its board, selected, the board shown staying, one step, Create Subboard") {
+    test("two notes and the arrow between them selected: create-subboard acts on the notes, 2 of 3; Return puts a subboard at their top-left corner holding them and the arrow on its board, selected, the caret in its name, the board shown staying, one step, Create Subboard") {
         let s = ShippedBar()
         let one = s.note(100, 100, "one"), two = s.note(500, 100, "two")
         let other = s.note(900, 100, "other")
@@ -368,12 +378,15 @@ import Types
         expect(s.bar?.isOpen != true, "the bar closed before it ran")
         let sub = try require(s.editor.selection, "the subboard selected")
         expectEqual(s.editor.document[sub]?.kind, Subboard.kind)
-        expectEqual(s.editor.document[sub]?[TitleProperty.self], nil, "untitled")
+        expectEqual(s.editor.document[sub]?[TitleProperty.self], nil, "untitled until it's typed")
         expectEqual(s.box(sub), CGRect(x: 100, y: 100, width: 240, height: 160), "at their top-left corner")
         expectEqual(s.editor.document.shapes.map(\.id), [sub, other], "the notes and the arrow are gone from the board shown")
         expectEqual(Set(s.editor.file[BoardID(owner: sub)].shapes.map(\.id)), [one, two, arrow], "onto its board")
         expectEqual(s.box(one)?.origin, CGPoint(x: 100, y: 100), "where it was")
         expectEqual(s.editor.board, .root)
+        s.window.type("Checkout")
+        s.window.pressReturn()
+        expectEqual(s.editor.document[sub]?[TitleProperty.self], "Checkout")
         expect(s.window.firstResponder === s.canvas)
         expectEqual(s.editor.undoHistory.undoName, "Create Subboard")
         s.editor.undo()

@@ -2,6 +2,7 @@ import AppKit
 import Canvas
 import Geometry
 import Selection
+import Titles
 
 /// A database: a region of its board that holds tables and enums, as a frame does (the core's containment: what's in it
 /// moves with it, paints above it, takes its lock, and nothing sits across its edge). A surface a step up from the canvas
@@ -45,6 +46,11 @@ extension DatabaseDefinition: ShapeDefinition {
 }
 
 extension DatabaseDefinition: ShapeContaining {}
+
+/// Its name is typed in its tab as it's put down.
+extension DatabaseDefinition: NamedAsPlaced {
+    var kindName: String { DatabaseStyle.label }
+}
 
 /// The marquee selects it when it reaches its edge or holds it whole, never drawn wholly inside it.
 extension DatabaseDefinition: BrushHitTesting {

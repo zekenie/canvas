@@ -96,7 +96,7 @@ final class EmptyBoardWindow {
         expectEqual(second.box.map { CGPoint(x: $0.midX, y: $0.midY) }, w.editor.camera.toWorld(pointer))
         expectEqual(w.editor.editingShapeID, second.id)
     },
-    test("Return with the Frame tool puts a frame down in the middle of the view; with the select tool, Return still opens the selection") {
+    test("Return with the Frame tool puts a frame down in the middle of the view, the caret in its name; with the select tool, Return still opens the selection") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
         let walk = w.walk()
@@ -106,6 +106,8 @@ final class EmptyBoardWindow {
         let frame = try require(w.editor.document.shapes.first { $0.kind == Frame.kind })
         expectEqual(frame.box.map { CGPoint(x: $0.midX, y: $0.midY) }, w.editor.camera.toWorld(CGPoint(x: view.midX, y: view.midY)))
         expectEqual(w.editor.currentToolID, .select)
+        expectEqual(w.editor.editingShapeID, frame.id, "named as it lands")
+        walk.press(.escape)
         let note = w.editor.add(StickyNote(frame: CGRect(x: 2000, y: 2000, width: 200, height: 200)))
         w.editor.selection = note
         walk.press(.return)

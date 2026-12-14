@@ -177,9 +177,13 @@ public enum AdornmentLayout {
     public struct TabRequest: Equatable, Sendable {
         public var shape: CGRect
         public var item: Item
-        public init(shape: CGRect, item: Item) {
+        /// Never turned down the left edge, however much more of the text that would show: the shape being edited's, whose words
+        /// are typed over its tab, on a line.
+        public var staysFlat: Bool
+        public init(shape: CGRect, item: Item, staysFlat: Bool = false) {
             self.shape = shape
             self.item = item
+            self.staysFlat = staysFlat
         }
     }
 
@@ -227,7 +231,7 @@ public enum AdornmentLayout {
         let shape = request.shape, item = request.item
         let flat = slide(along: shape, turned: false, item: item, clearOf: placed)
         if let flat, flat.length >= item.width { return flat }
-        guard shape.height >= 2 * shape.width, let turned = slide(along: shape, turned: true, item: item, clearOf: placed),
+        guard !request.staysFlat, shape.height >= 2 * shape.width, let turned = slide(along: shape, turned: true, item: item, clearOf: placed),
               turned.length > flat?.length ?? 0 else { return flat }
         return turned
     }

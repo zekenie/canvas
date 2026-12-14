@@ -345,6 +345,16 @@ private let cardCommands = ["grow", "width", "log", "ping", "stack", "any", "hea
         expectEqual(log.asked.count, 0, "listing it starts nothing")
     },
 
+    test("with nothing selected the commands that make something new come first of all, in plugin order, then what the shapes offer, then the rest about the target; for a selection all of them come after what it offers") {
+        let h = try slashHarness([CardCommandsPlugin(log: CommandLog()), LampsPlugin(), FreezingPlugin(), TargetCommandsPlugin(log: Reached()), MakingPlugin()])
+        let state = try require(h.editor.slashCommands)
+        expectEqual(names(state, .everything([])), ["mint", "press", "sort", "count"], "an empty board's")
+        let card = h.add(Card(area, text: "a"))
+        expectEqual(names(state, .everything([card])), ["mint", "press"] + cardCommands + ["sort", "count"])
+        expectEqual(names(state, .selection([card])), cardCommands + ["sort", "mint", "count", "press"], "a selection is what's acted on")
+        expectEqual(names(state, .text(card)), cardCommands, "none in a shape's text")
+    },
+
     test("a command that answers later isn't run but started: its task, with the target and what was typed; it takes what its rule takes, and the task's cancellation is the caller's") {
         let log = AskLog()
         let h = try slashHarness([CardCommandsPlugin(log: CommandLog()), AskPlugin(log: log)])

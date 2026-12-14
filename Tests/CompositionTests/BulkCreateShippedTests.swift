@@ -167,7 +167,8 @@ private func column(_ count: Int, from point: CGPoint, inRow: Bool = false) -> [
         let rig = BulkRig()
         let note = rig.editor.add(StickyNote(frame: CGRect(x: 100, y: 100, width: 260, height: 200)))
         rig.window.type("/")
-        expectEqual(Array(rig.listed.suffix(3)), ["bulk-create", "constrain", "query"], "after what the board's shapes offer, before /query")
+        expectEqual(rig.listed.first, "bulk-create", "it makes something: before what the board's shapes offer")
+        expectEqual(Array(rig.listed.suffix(2)), ["constrain", "query"], "what's asked of the board, after")
         rig.window.pressEscape()
         rig.window.pressEscape()
         rig.editor.selection = note

@@ -60,6 +60,14 @@ private func turned(_ x: CGFloat, _ y: CGFloat, _ length: CGFloat) -> Tab {
         expectEqual(AdornmentLayout.tabs([request(0, 0, 100, 199, text(150))]), [flat(10, -9, 86)], "not twice as tall: cut short flat")
         expectEqual(AdornmentLayout.tabs([request(0, 0, 40, 100, text(150))]), [turned(-9, 10, 86)], "cut short turned, where flat shows none")
     },
+    test("one that stays flat (the shape being edited's) never turns, however much more of its text that would show, and where flat has no room there's none") {
+        func typed(_ width: CGFloat, _ height: CGFloat, _ item: Item) -> Request {
+            Request(shape: CGRect(x: 0, y: 0, width: width, height: height), item: item, staysFlat: true)
+        }
+        expectEqual(AdornmentLayout.tabs([typed(100, 400, text(150))]), [flat(10, -9, 86)], "cut short flat, where it would be whole turned")
+        expectEqual(AdornmentLayout.tabs([typed(40, 400, text(100))]), [nil])
+        expectEqual(AdornmentLayout.tabs([typed(200, 120, text(60))]), [flat(10, -9, 60)], "where no tab turns, as any")
+    },
     test("a tab that meets one placed before it slides along its edge past it, or is left out with no room left") {
         // A shape in another's corner, as a frame in a frame: the outer one's tab is placed first.
         let outer = request(0, 0, 400, 300, text(60))

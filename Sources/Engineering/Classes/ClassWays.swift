@@ -2,27 +2,13 @@ import Canvas
 import CanvasRPC
 import Draw
 import Foundation
-import SlashCommands
-import Titles
 import Types
 
-// The ways to a class besides its tool: `/class [NAME]`, a new class named as it's put down, its name typed where none is given; and
-// `canvas draw`'s `methods:`, lines in the method grammar or JSON items, joined onto what the class holds by name, so a statement
-// names only what it changes, the methods it leaves out stay, and a run again is `unchanged`. A type that names a type note of the
-// file is bound to it, a pill, never an arrow.
+// `canvas draw`'s `methods:` for a class: lines in the method grammar or JSON items, joined onto what the class holds by name, so a
+// statement names only what it changes, the methods it leaves out stay, and a run again is `unchanged`. A type that names a type
+// note of the file is bound to it, a pill, never an arrow.
 
 extension PluginRegistrar {
-    /// `/class NAME`, which puts `code` down titled NAME beside the selection, or in view, edited at its first line, in one step ("Add
-    /// Class"); with no name, its name typed first, as its tool puts one down.
-    mutating func classCommands(placing code: Placement) {
-        selectionSlashCommand(.atOnce(ClassWords.command, argument: ClassWords.name, step: ClassStyle.addStep, when: { _, editor in !editor.isBoardReadOnly },
-                                      accepts: { _ in true }) { target, arguments, editor in
-            let beside: [ShapeID] = if case .selection(let ids) = target { ids } else { [] }
-            let named = TitleProperty.folded(arguments.text).map { code.setting(TitleProperty.self, to: $0) } ?? code
-            editor.insert(named, named: ClassStyle.addStep, beside: beside)
-        })
-    }
-
     /// The writer of a class's `methods:`.
     mutating func classDraw() {
         drawValueWriter(for: "methods", describes: ClassWords.methodLines, write: { value, context throws(DrawError) in
@@ -33,10 +19,8 @@ extension PluginRegistrar {
     }
 }
 
-/// What `/class` and `canvas draw` say of a class.
+/// What `canvas draw` says of a class.
 enum ClassWords {
-    static let command = "class"
-    static let name = "name"
     static let methodLines = "lines (name[(argument[: Type], …)] [→ Type])"
     static let reason = "invalid_value"
 

@@ -46,189 +46,194 @@ public struct CanvasRepresentable: NSViewRepresentable {
 /// tool is locked (`editor.isToolLocked`) the selected segment's symbol carries a small lock, and its
 /// tooltip adds ", locked".
 ///
-/// A tool is a segment, but a kit's tools (`registrar.join`) are one segment for the kit while it's on in
-/// the file (`editor.kits`) and none while it's off: the segment shows the last of the kit's tools used (its
-/// first, until one is), a click takes that tool, and its menu (its arrow, or a long press) lists every tool
-/// of the kit, as Insert's submenu for the kit does.
+/// Every tool is a segment, a kit's too, so whatever can be made is seen and is one click away. The tools
+/// in no kit are one control, and each kit on in the file (`editor.kits`) has its own after it, a little
+/// apart (`registrar.join`); a kit that's off has none. A window's toolbar has them as `ToolPickerItems`.
 ///
-/// An AppKit segmented control, since SwiftUI's segmented `Picker` dims none of its segments:
+/// AppKit segmented controls, since SwiftUI's segmented `Picker` dims none of its segments:
 /// `.disabled` on a segment's content changes nothing there.
 public struct ToolPicker: View {
+    let editor: CanvasEditor
+    /// Which tools it shows: the kits', or those in no kit; nil, all of them.
+    let ofKits: Bool?
+
+    public init(editor: CanvasEditor) {
+        self.init(editor: editor, ofKits: nil)
+    }
+
+    init(editor: CanvasEditor, ofKits: Bool?) {
+        self.editor = editor
+        self.ofKits = ofKits
+    }
+
+    public var body: some View {
+        let registry = editor.registry
+        // Read here, in the body, so what the editor changes draws this again.
+        let controls = ToolGroup.groups(in: registry, kitsOn: editor.kits).filter { ofKits == nil || ofKits == ($0.kit != nil) }.map { group in
+            ToolSegments(editor: editor, group: group, tooltips: group.tools.map(registry.toolTip(for:)), current: editor.currentToolID,
+                         enabled: group.tools.map { editor.isToolEnabled($0.id) }, isLocked: editor.isToolLocked)
+        }
+        HStack(spacing: ToolPickerStyle.kitGap) {
+            ForEach(controls, id: \.group.id) { $0.fixedSize() }
+        }
+    }
+}
+
+/// The tools in a window's toolbar, in its middle: the tools in no kit an item, and the kits' on in the file one after it, apart
+/// from them. In a window too narrow for both, the kits' give way first (into the toolbar's overflow, as its items do), and the
+/// tools every board has stay.
+public struct ToolPickerItems: ToolbarContent {
     let editor: CanvasEditor
 
     public init(editor: CanvasEditor) {
         self.editor = editor
     }
 
-    public var body: some View {
-        let registry = editor.registry, groups = ToolGroup.groups(in: registry, kitsOn: editor.kits)
-        let tools = groups.flatMap(\.tools)
-        ToolSegments(editor: editor, groups: groups, tooltips: Dictionary(tools.map { ($0.id, registry.toolTip(for: $0)) }, uniquingKeysWith: { first, _ in first }),
-                     current: editor.currentToolID,
-                     enabled: Dictionary(tools.map { ($0.id, editor.isToolEnabled($0.id)) }, uniquingKeysWith: { first, _ in first }),
-                     isLocked: editor.isToolLocked)
-            .fixedSize()
+    public var body: some ToolbarContent {
+        ToolbarItem(placement: .principal) { ToolPicker(editor: editor, ofKits: false) }
+        if ToolGroup.groups(in: editor.registry, kitsOn: editor.kits).contains(where: { $0.kit != nil }) {
+            // Without it macOS 26 draws the two as one.
+            if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .principal) }
+            ToolbarItem(placement: .principal) { ToolPicker(editor: editor, ofKits: true) }
+        }
     }
 }
 
-/// A segment of the toolbar: one tool, or the tools of a kit that's on (`kit`), which one segment shows.
-struct ToolGroup {
+/// The toolbar's look.
+@MainActor
+enum ToolPickerStyle {
+    /// Between two controls of one picker: two kits', and, where it shows them all, the tools in no kit and a kit's.
+    static let kitGap: CGFloat = 10
+    /// What VoiceOver calls the control of the tools in no kit; a kit's is called as the kit is.
+    static let label = "Tool"
+}
+
+/// A control of the toolbar: the tools in no kit, or those of a kit that's on (`kit`), a segment each.
+struct ToolGroup: Identifiable {
     let kit: KitDescriptor?
     let tools: [ToolDescriptor]
+    var id: KitID? { kit?.id }
 
-    /// The toolbar's segments: each tool in no kit, in the registry's order (`registry.tools`), then a segment
-    /// for each kit on in the file, in the order kits are joined, holding its tools in that order.
+    /// The toolbar's controls: the tools in no kit, then a kit on in the file at a time, in the order kits are
+    /// joined; each its tools in the registry's order (`registry.tools`), and none for one with no tools.
     @MainActor static func groups(in registry: Registry, kitsOn: Set<KitID>) -> [ToolGroup] {
-        let tools = registry.tools
-        var groups = tools.filter { registry.kit(ofTool: $0.id) == nil }.map { ToolGroup(kit: nil, tools: [$0]) }
-        for kit in registry.kits where kitsOn.contains(kit.id) {
-            let held = tools.filter { registry.kit(ofTool: $0.id) == kit.id }
-            if !held.isEmpty { groups.append(ToolGroup(kit: kit, tools: held)) }
-        }
-        return groups
+        let tools = Dictionary(grouping: registry.tools) { registry.kit(ofTool: $0.id) }
+        let kits: [KitDescriptor?] = [nil] + registry.kits.filter { kitsOn.contains($0.id) }
+        return kits.compactMap { kit in tools[kit?.id].map { ToolGroup(kit: kit, tools: $0) } }
     }
-
-    /// What tells two segments apart: the kit, and the tools.
-    var key: [String] { [kit?.id.rawValue ?? ""] + tools.map(\.id.rawValue) }
 }
 
-/// `ToolPicker`'s control: a segment a group, the symbol and tooltip of the tool it shows, dimmed where
-/// `enabled` says, the current tool's selected, with a lock on its symbol while `isLocked`; a click on one
-/// picks the tool it shows (`editor.setTool`, which may refuse it, and then the selection goes back to the
-/// tool that's current), and a kit's segment's menu picks any of its tools.
+/// One control of `ToolPicker`'s: a segment a tool of the group, with its symbol and tooltip, dimmed where
+/// `enabled` says, the current tool's selected (none, while that's another control's), with a lock on its
+/// symbol while `isLocked`; a click on one picks its tool (`editor.setTool`, which may refuse it, and then
+/// the selection goes back to the tool that's current). A group's tools never change: the registry is frozen.
 struct ToolSegments: NSViewRepresentable {
     let editor: CanvasEditor
-    let groups: [ToolGroup]
-    let tooltips: [ToolID: String]
+    let group: ToolGroup
+    /// Each tool's, in the group's order.
+    let tooltips: [String]
     let current: ToolID
-    let enabled: [ToolID: Bool]
+    /// Whether each tool can be picked, in the group's order.
+    let enabled: [Bool]
     let isLocked: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator(editor: editor) }
+    func makeCoordinator() -> Coordinator { Coordinator(editor: editor, tools: group.tools.map(\.id)) }
 
     func makeNSView(context: Context) -> NSSegmentedControl {
-        let control = NSSegmentedControl()
+        let control = ToolControl()
         control.trackingMode = .selectOne
         control.segmentDistribution = .fillEqually
+        control.segmentCount = group.tools.count
+        for index in group.tools.indices { control.setImageScaling(.scaleNone, forSegment: index) }
         control.target = context.coordinator
         control.action = #selector(Coordinator.pick(_:))
-        control.setAccessibilityLabel("Tool")
+        control.setAccessibilityLabel(group.kit?.title ?? ToolPickerStyle.label)
         return control
     }
 
     func updateNSView(_ control: NSSegmentedControl, context: Context) {
-        let coordinator = context.coordinator
-        coordinator.lay(groups, in: control)
         control.isEnabled = context.environment.isEnabled
-        let showing = groups.map { coordinator.tool(showing: $0, current: current) }
-        coordinator.showing = showing.map(\.id)
-        let selected = groups.firstIndex { $0.tools.contains { $0.id == current } }
+        let selected = group.tools.firstIndex { $0.id == current }
         let locked = isLocked ? selected : nil
-        for (index, tool) in showing.enumerated() {
-            let tooltip = tooltips[tool.id] ?? tool.label
-            let tip = index == locked ? ToolLockStyle.tip(tooltip) : tooltip
+        for index in group.tools.indices {
+            let tip = index == locked ? ToolLockStyle.tip(tooltips[index]) : tooltips[index]
             if control.toolTip(forSegment: index) != tip { control.setToolTip(tip, forSegment: index) }
-            let isEnabled = enabled[tool.id] ?? true
-            if control.isEnabled(forSegment: index) != isEnabled { control.setEnabled(isEnabled, forSegment: index) }
-            for item in control.menu(forSegment: index)?.items ?? [] {
-                item.state = (item.representedObject as? String) == current.rawValue ? .on : .off
-            }
+            if control.isEnabled(forSegment: index) != enabled[index] { control.setEnabled(enabled[index], forSegment: index) }
         }
-        coordinator.show(symbolsOf: showing, kits: groups.map(\.kit), lockedAt: locked, in: control)
+        context.coordinator.show(symbolsOf: group.tools, lockedAt: locked, in: control)
         control.selectedSegment = selected ?? -1
     }
 
     @MainActor
     final class Coordinator: NSObject {
         let editor: CanvasEditor
-        /// The segments as laid out, by what tells them apart.
-        private var laid: [[String]] = []
-        /// The tool each segment shows, as last shown: what a click on it picks.
-        var showing: [ToolID] = []
-        /// The tool of each kit last used, which its segment shows while none of the kit's is current.
-        private var lastUsed: [KitID: ToolID] = [:]
-
-        init(editor: CanvasEditor) { self.editor = editor }
-
+        /// The tool of each segment.
+        private let tools: [ToolID]
         /// What each segment's image was last made as, so one is made again only when it changes:
         /// plain, or with the lock.
         private var shown: [Int: ToolLockStyle.Look] = [:]
 
-        /// Gives the control a segment a group, if they aren't as they were: a kit's with its menu, a tool's with
-        /// none.
-        func lay(_ groups: [ToolGroup], in control: NSSegmentedControl) {
-            let keys = groups.map(\.key)
-            guard keys != laid else { return }
-            laid = keys
-            shown = [:]
-            control.segmentCount = groups.count
-            for (index, group) in groups.enumerated() {
-                control.setImageScaling(.scaleNone, forSegment: index)
-                guard let kit = group.kit else {
-                    control.setMenu(nil, forSegment: index)
-                    control.setShowsMenuIndicator(false, forSegment: index)
-                    continue
-                }
-                let menu = NSMenu(title: kit.title)
-                for tool in group.tools {
-                    let item = NSMenuItem(title: tool.label, action: #selector(pickFromMenu(_:)), keyEquivalent: "")
-                    item.target = self
-                    item.representedObject = tool.id.rawValue
-                    item.image = NSImage(systemSymbolName: tool.systemImage, accessibilityDescription: nil)
-                    menu.addItem(item)
-                }
-                control.setMenu(menu, forSegment: index)
-                control.setShowsMenuIndicator(true, forSegment: index)
-            }
+        init(editor: CanvasEditor, tools: [ToolID]) {
+            self.editor = editor
+            self.tools = tools
         }
 
-        /// The tool a segment shows: a tool's own; of a kit's, the current tool if it's one of them (which it
-        /// remembers), else the one used last, else the first.
-        func tool(showing group: ToolGroup, current: ToolID) -> ToolDescriptor {
-            guard let kit = group.kit else { return group.tools[0] }
-            if let tool = group.tools.first(where: { $0.id == current }) {
-                lastUsed[kit.id] = tool.id
-                return tool
-            }
-            return group.tools.first { $0.id == lastUsed[kit.id] } ?? group.tools[0]
-        }
-
-        /// Each segment's symbol, plain, the one at `lockedIndex` with a lock on it; a kit's named for the kit
-        /// and its tool.
-        func show(symbolsOf tools: [ToolDescriptor], kits: [KitDescriptor?], lockedAt lockedIndex: Int?, in control: NSSegmentedControl) {
-            var widest: CGFloat?
+        /// Each segment's symbol, plain, the one at `lockedIndex` with a lock on it.
+        func show(symbolsOf tools: [ToolDescriptor], lockedAt lockedIndex: Int?, in control: NSSegmentedControl) {
             for (index, tool) in tools.enumerated() {
-                let label = kits[index].map { "\($0.title), \(tool.label)" } ?? tool.label
-                let look = ToolLockStyle.Look(symbol: tool.systemImage, label: label, isLocked: index == lockedIndex)
+                let look = ToolLockStyle.Look(symbol: tool.systemImage, isLocked: index == lockedIndex)
                 guard shown[index] != look else { continue }
                 shown[index] = look
                 // The segments are equally wide, as wide as the widest symbol needs: a lock is given that
                 // room, so it sits beside a narrow symbol (Select's arrow) rather than over it.
-                if look.isLocked, widest == nil { widest = ToolLockStyle.widestSymbol(of: tools.map(\.systemImage)) }
-                control.setImage(ToolLockStyle.image(for: look, label: label, width: widest), forSegment: index)
+                let widest = look.isLocked ? ToolLockStyle.widestSymbol(of: tools.map(\.systemImage)) : nil
+                control.setImage(ToolLockStyle.image(for: look, label: tool.label, width: widest), forSegment: index)
             }
         }
 
         @objc func pick(_ control: NSSegmentedControl) {
-            if showing.indices.contains(control.selectedSegment) { editor.setTool(showing[control.selectedSegment]) }
-            control.selectedSegment = laid.firstIndex { $0.dropFirst().contains(editor.currentToolID.rawValue) } ?? -1
+            if tools.indices.contains(control.selectedSegment) { editor.setTool(tools[control.selectedSegment]) }
+            control.selectedSegment = tools.firstIndex(of: editor.currentToolID) ?? -1
         }
+    }
+}
 
-        /// A tool picked from a kit's segment's menu.
-        @objc func pickFromMenu(_ item: NSMenuItem) {
-            guard let id = item.representedObject as? String else { return }
-            editor.setTool(ToolID(id))
+/// A control of the toolbar, which Tab and ⇧Tab leave for the one beside it, if there is one: each is in a toolbar item of its
+/// own, which the window's own order of key views doesn't join.
+final class ToolControl: NSSegmentedControl {
+    override func keyDown(with event: NSEvent) {
+        let held = event.modifierFlags.intersection([.shift, .command, .control, .option])
+        guard event.keyCode == Self.tab, held.isEmpty || held == .shift, let other = beside(by: held.isEmpty ? 1 : -1) else {
+            return super.keyDown(with: event)
         }
+        window?.makeFirstResponder(other)
+    }
+
+    private static let tab: UInt16 = 48
+
+    /// The control `step` along from this one in its window, left to right; nil past the last.
+    private func beside(by step: Int) -> ToolControl? {
+        guard let root = window?.contentView?.superview else { return nil }
+        var found: [ToolControl] = []
+        func walk(_ view: NSView) {
+            guard !view.isHidden else { return }
+            if let control = view as? ToolControl { found.append(control) }
+            view.subviews.forEach(walk)
+        }
+        walk(root)
+        func left(_ control: NSView) -> CGFloat { control.convert(control.bounds, to: nil).minX }
+        found.sort { left($0) < left($1) }
+        guard let at = found.firstIndex(where: { $0 === self }), found.indices.contains(at + step) else { return nil }
+        return found[at + step]
     }
 }
 
 /// The tool lock on the toolbar's selected tool.
 @MainActor
 enum ToolLockStyle {
-    /// A segment's image: a tool's symbol, with the lock or without, and what VoiceOver calls it.
+    /// A segment's image: a tool's symbol, with the lock or without.
     struct Look: Equatable {
         let symbol: String
-        var label = ""
         let isLocked: Bool
     }
 

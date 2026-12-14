@@ -14,8 +14,8 @@ public enum SlashAnswer: Sendable, Equatable {
 /// line of a shape's text: `/query`, which selects what a question finds among them, and StickyNotes'
 /// `/bulk-create`, which makes notes to put down. Its own rule says which targets offer it (`when`, asked
 /// with the target and the editor: `/query` is on several shapes or everything, never one shape), and it's
-/// listed after what the shapes offer. It reaches every shape of the target, a read-only one too, since
-/// being offered changes none of them; it is never partial.
+/// listed after what the shapes offer, unless it makes something new (below). It reaches every shape of the
+/// target, a read-only one too, since being offered changes none of them; it is never partial.
 ///
 /// It answers later, or runs at once. One that answers later takes time: run, it hands back a task
 /// (`answer`, asked with the target, what was typed and the editor) whose answer says whether it's done
@@ -37,6 +37,9 @@ public enum SlashAnswer: Sendable, Equatable {
 /// target for the bar with nothing selected (`naming(everything:)`: the board's name), so the bar doesn't say it acts on
 /// "All shapes"; every other command keeps that.
 ///
+/// One that makes something new (`/table`, `/bulk-create`) says so (`makingNew()`): with nothing selected it's listed first,
+/// before what the shapes there offer, since with nothing picked out to act on, making the next thing is what `/` is for.
+///
 /// A name is lowercase letters and digits, words joined by hyphens, as a shape's command's, and no shape's
 /// command may have it (the registry refuses either).
 public struct SelectionSlashCommand {
@@ -50,6 +53,8 @@ public struct SelectionSlashCommand {
     let action: Action
     /// What it calls the target when nothing is selected, in the bar's label ("Plans"); nil: the bar's own, "All shapes".
     private(set) var everythingName: (@MainActor (CanvasEditor) -> String)?
+    /// Whether it makes something new, so it's listed first with nothing selected (`makingNew()`).
+    private(set) var makesNew = false
 
     /// What it does with what was typed: start a task the bar waits for, act at once, or act on a pick of a list.
     enum Action {
@@ -99,6 +104,14 @@ public struct SelectionSlashCommand {
         var named = self
         named.everythingName = name
         return named
+    }
+
+    /// The same, for a command that makes something new: with nothing selected (`.everything`) it's listed before what the shapes
+    /// there offer, those that make something in plugin order. With shapes selected it's listed as ever, after what they offer.
+    public func makingNew() -> SelectionSlashCommand {
+        var making = self
+        making.makesNew = true
+        return making
     }
 
     /// A command that takes one choice from a list, as a shape's `SlashCommand` of the `choices:` form does, about the

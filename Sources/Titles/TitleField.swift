@@ -5,11 +5,12 @@ import TextEditing
 
 // A title typed in its pill: the line a shape's name is typed in, laid over the pill above its top-left corner, as the
 // pill is: its capsule and symbol (Adornments' chip, as wide as what's typed needs), and over it one line of text in
-// the pill's font and ink, the caret in it. A kind whose shapes are named as they're put down (the engineering kit's
-// table: "the caret in its name") hosts it in its editing view (`TitleFieldHost`, over the shape and the row above it),
-// and each change is written as the title in the editing session's step: the step that placed the shape ("Add Table"),
-// or the session's own (`editingStepName`, "Rename Table"). Return and Escape end it, keeping what was typed; Tab and
-// ⇧Tab say so too, for a host with stops after it or before it.
+// the pill's font and ink, the caret in it; or over its tab, for a kind whose title is one, in the tab's colors and corners.
+// A kind whose shapes are named as they're put down hosts it: one with more to type (the engineering kit's table: "the caret
+// in its name") at the top of its editing view (LineRows', over the shape and the row above it), one with nothing else as its
+// whole editing view (`NamedAsPlaced`, a frame). Each change is written as the title in the editing session's step: the step
+// that placed the shape ("Add Table"), or the session's own (`editingStepName`, "Rename Table"). Return and Escape end it,
+// keeping what was typed; Tab and ⇧Tab say so too, for a host with stops after it or before it.
 
 /// The line a shape's title is typed in, over its pill: a text view with no autocorrect, quotes, dashes or lists,
 /// that hands each change, and the key that ends it, to its host, read through the one key table (`KeyMeaning`). Its
@@ -37,12 +38,15 @@ public final class TitleField: NSView, NSTextViewDelegate {
     private let empty: AdornmentLabel?
     /// What the pill says, dimmed, while nothing is typed ("Table", "Enum"): nil for none, where the field is a caret's room.
     public let placeholder: String?
+    /// Where what it's typed over stands: the row above the shape (its pill), or its top edge (its tab), whose corners it has.
+    private let place: AdornmentPlacement
 
     /// A field holding `title`, its caret at the end, over a pill with `systemImage` first and in `tint` (nil: the
-    /// pill's gray); while it holds nothing, the pill's `placeholder` shows dimmed after the caret, as the pill under it
-    /// says it, so nothing moves as typing starts. `name` is what VoiceOver calls it.
-    public init(title: String?, systemImage: String?, tint: AdornmentTint?, placeholder: String? = nil, name: String) {
+    /// pill's gray), or over a tab (`overTab`); while it holds nothing, the pill's `placeholder` shows dimmed after the caret, as
+    /// the pill under it says it, so nothing moves as typing starts. `name` is what VoiceOver calls it.
+    public init(title: String?, systemImage: String?, tint: AdornmentTint?, placeholder: String? = nil, overTab: Bool = false, name: String) {
         self.placeholder = placeholder
+        place = overTab ? .onTopEdge : .aboveTopLeft
         let blank = AdornmentLabel(" ", systemImage: systemImage)
         chip = tint.map { blank.tinted($0) } ?? blank
         empty = placeholder.map { placeholder in
@@ -113,19 +117,23 @@ public final class TitleField: NSView, NSTextViewDelegate {
         guard let cg = NSGraphicsContext.current?.cgContext else { return }
         let scale = scale, width = min(chipWidth, bounds.width / scale)
         if field.string.isEmpty, let empty {
-            empty.draw(at: .zero, scale: scale, in: cg)
+            empty.draw(at: .zero, scale: scale, as: place, in: cg)
         } else {
-            chip.drawChip(width: width, at: .zero, scale: scale, in: cg)
+            chip.drawChip(width: width, at: .zero, scale: scale, as: place, in: cg)
         }
         // The ring a field that has the keys shows, round the chip: a host that moves the keys to a row under it shows none.
         guard hasKeys else { return }
         let reach = TitleFieldStyle.ringWidth * scale / 2
         let ring = CGRect(x: 0, y: 0, width: width * scale, height: bounds.height).insetBy(dx: -reach, dy: -reach)
-        cg.addPath(CGPath(roundedRect: ring, cornerWidth: ring.height / 2, cornerHeight: ring.height / 2, transform: nil))
+        let radius = place == .onTopEdge ? AdornmentLayout.tabRadius * scale + reach : ring.height / 2
+        cg.addPath(CGPath(roundedRect: ring, cornerWidth: radius, cornerHeight: radius, transform: nil))
         cg.setStrokeColor(TitleFieldStyle.ring.cgColor)
         cg.setLineWidth(TitleFieldStyle.ringWidth * scale)
         cg.strokePath()
     }
+
+    /// The chip as it's drawn now, in the field's coordinates: what is kept in view as it's typed in.
+    var chipRect: CGRect { CGRect(x: 0, y: 0, width: min(chipWidth * scale, bounds.width), height: bounds.height) }
 
     /// Presses on the chip are the field's; anywhere else in its row they go on to what's under it.
     public override func hitTest(_ point: NSPoint) -> NSView? {
@@ -167,9 +175,19 @@ public final class TitleField: NSView, NSTextViewDelegate {
                       width: frame.width + TitleFieldStyle.reach * scale, height: AdornmentLayout.rowHeight * scale)
     }
 
-    /// The editing frame of a shape whose title is typed in its pill: its frame and the row above it.
+    /// The editing frame of a shape whose title is typed in its pill, with more to type in the shape itself: its frame and the
+    /// row above it.
     public static func editingFrame(around frame: CGRect, zoom: CGFloat) -> CGRect {
         frame.union(pillRow(above: frame, zoom: zoom))
+    }
+
+    /// Where a shape's title tab is while it's typed in, in world units at `zoom`: from the tab's corner where it stands now
+    /// (`corner`: off its edge, slid past another; nil where the edge has no room for one), else from where one starts on
+    /// `frame`'s top edge, the tab's height, `TitleFieldStyle.reach` past the shape's right edge.
+    static func tabRow(at corner: CGPoint?, on frame: CGRect, zoom: CGFloat) -> CGRect {
+        let unit = 1 / zoom
+        let start = corner ?? CGPoint(x: frame.minX + AdornmentLayout.tabInset * unit, y: frame.minY - AdornmentLayout.tabHeight / 2 * unit)
+        return CGRect(x: start.x, y: start.y, width: max(0, frame.maxX - start.x) + TitleFieldStyle.reach * unit, height: AdornmentLayout.tabHeight * unit)
     }
 }
 
@@ -223,82 +241,6 @@ private final class TitleTextView: EditingTextView, UndoesBoardWhenEmpty {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-}
-
-/// An editing view for a kind whose title is typed in its pill: as big as its editing frame (`TitleField.editingFrame`),
-/// the field on the pill's row at its top, and nothing else of it takes a press. A host with more to edit (a table's rows)
-/// adds its views beside the field.
-@MainActor
-public final class TitleFieldHost: NSView {
-    public let titleField: TitleField
-
-    public init(_ titleField: TitleField) {
-        self.titleField = titleField
-        super.init(frame: .zero)
-        addSubview(titleField)
-    }
-
-    @available(*, unavailable)
-    public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    public override var isFlipped: Bool { true }
-
-    public override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        placeField()
-    }
-
-    public override func setBoundsSize(_ newSize: NSSize) {
-        super.setBoundsSize(newSize)
-        placeField()
-    }
-
-    public override func layout() {
-        super.layout()
-        placeField()
-    }
-
-    /// The pill's row, at the top: as tall as a pill is at the zoom its frame and bounds say (view points to world units).
-    private func placeField() {
-        guard bounds.width > 0, frame.width > 0 else { return }
-        let zoom = frame.width / bounds.width
-        let row = CGRect(x: 0, y: 0, width: bounds.width, height: AdornmentLayout.rowHeight * AdornmentLayout.scale(atZoom: zoom))
-        if titleField.frame != row { titleField.frame = row }
-    }
-
-    /// Only the field takes presses. `point` is in the superview's coordinates (its frame's, with none).
-    public override func hitTest(_ point: NSPoint) -> NSView? {
-        let local: CGPoint
-        if let superview {
-            local = convert(point, from: superview)
-        } else {
-            guard frame.width > 0, frame.height > 0 else { return nil }
-            local = CGPoint(x: bounds.minX + (point.x - frame.minX) * bounds.width / frame.width,
-                            y: bounds.minY + (point.y - frame.minY) * bounds.height / frame.height)
-        }
-        return titleField.hitTest(local)
-    }
-}
-
-extension TitleField {
-    /// The editing view of a shape whose title is typed in its pill, and nothing else (`Editable.makeEditingView`): the
-    /// field holding its title, over a pill with `systemImage` in `tint` (its `placeholder` dimmed while it holds nothing),
-    /// VoiceOver's `name` for it; each change written as
-    /// its title (`TitleProperty`, a blank one none) in the editing session's step, Return, Escape, Tab and ⇧Tab ending it.
-    public static func editingView<P: ShapeProps>(for shape: ShapeRecord<P>, context: EditContext<P>, systemImage: String?, tint: AdornmentTint?,
-                                                  placeholder: String? = nil, name: String) -> EditingView {
-        let field = TitleField(title: shape[TitleProperty.self], systemImage: systemImage, tint: tint, placeholder: placeholder, name: name)
-        let id = shape.id
-        field.typed = { text in
-            let title = TitleProperty.folded(text)
-            // A change that changes nothing (the same blank twice) is no step.
-            guard context.shape?[TitleProperty.self] != title else { return }
-            context.transact { $0.update(id) { $0[TitleProperty.self] = title } }
-        }
-        field.finished = { _ in context.end() }
-        let host = TitleFieldHost(field)
-        return EditingView(view: host, firstResponder: field.field)
-    }
 }
 
 /// The title field's measures, view points.

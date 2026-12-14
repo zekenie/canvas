@@ -140,8 +140,16 @@ extension CanvasEditor {
     /// While the camera glides (a reveal of the shape just put down), it is judged where the camera is headed: in view
     /// there, the glide goes on; otherwise the glide is sent on to where it is, never stopped where it is now, short of
     /// what it was bringing into view.
-    func keepInView(_ rect: CGRect, of id: ShapeID, skippingNudges: Bool = false) {
-        guard session == nil, let box = editingFrame(of: id) else { return }
+    ///
+    /// The camera stays while a press lasts. Asked as one is let go, by the view that edits the shape it put down (its caret may
+    /// be past the window's edge: a subboard placed by the top of the view, a frame drawn past it), it's done as the press ends,
+    /// eased (`keepInViewAfterRelease`).
+    func keepInView(_ rect: CGRect, of id: ShapeID, skippingNudges: Bool = false, easing: Bool = false) {
+        guard session == nil else {
+            askedAtRelease = (rect, id, skippingNudges)
+            return
+        }
+        guard let box = editingFrame(of: id) else { return }
         let view = clearView.insetBy(Style.keepInViewMargin)
         guard view.rect.width > 0, view.rect.height > 0 else { return }
         // A shape edited through a stand-in is shown where the stand-in is.
@@ -164,7 +172,20 @@ extension CanvasEditor {
         }
         let delta = view.shift(bringing: camera.toView(world))
         guard needed(delta, at: camera) else { return }
-        camera.pan(by: delta)
+        guard easing else {
+            camera.pan(by: delta)
+            return
+        }
+        var target = camera
+        target.pan(by: delta)
+        animateCamera(to: target, duration: Style.keptViewDuration)
+    }
+
+    /// A press is over: what the editing view it left open asked to have in view comes into view.
+    func keepInViewAfterRelease() {
+        guard let asked = askedAtRelease else { return }
+        askedAtRelease = nil
+        if asked.id == editingShapeID { keepInView(asked.rect, of: asked.id, skippingNudges: asked.skippingNudges, easing: true) }
     }
 
     /// The camera really changed (`camera`'s didSet: a camera set to the value it has is no motion), by whatever: a scroll, a

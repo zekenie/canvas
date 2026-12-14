@@ -450,24 +450,35 @@ final class LineSession<Model: LineModel>: LineRowsView {
         }
     }
 
-    /// The band behind the line with the caret, its gutter's mark as it reads now, the placeholder of a line that's empty, and the "›"
-    /// of a row with a card, where the kind asks for one.
+    /// What `stop`'s line at `line` says while it's empty, where its text starts.
+    private func draw(placeholder: String, of stop: LineStop, on line: CGRect) {
+        let text = NSAttributedString(string: placeholder, attributes: LineRowsStyle.placeholder(model.style)), size = text.size()
+        text.draw(at: CGPoint(x: line.minX + model.style.textInset + indent(of: stop), y: line.midY - size.height / 2))
+    }
+
+    /// Where a shape with no rows yet says what goes in its first while the keys are above it (on its name, on its fixed line): the
+    /// line that row will have, so nothing moves as the caret gets there. Nil with rows, and where the kind keeps no room for one
+    /// until it has one (a class's strip).
+    private var firstLineWhileAbove: CGRect? {
+        guard rows.isEmpty, focus == .title || focus == .fixed, let paper, let line = rect(ofLine: 0) else { return nil }
+        return line.maxY <= paper.maxY - origin.y ? line : nil
+    }
+
+    /// The band behind the line with the caret, its gutter's mark as it reads now, the placeholder of a line that's empty (and of a
+    /// first row not yet come to), and the "›" of a row with a card, where the kind asks for one.
     override func draw(_ dirtyRect: NSRect) {
         if let rows = bandRect {
             LineFieldStyle.rowsBand.setFill()
             NSBezierPath(roundedRect: rows.insetBy(dx: model.style.bandInset, dy: 0), xRadius: LineFieldStyle.bandRadius, yRadius: LineFieldStyle.bandRadius).fill()
             return
         }
+        if let first = firstLineWhileAbove, let placeholder = placeholder(of: .waiting) { draw(placeholder: placeholder, of: .waiting, on: first) }
         guard let line = rect(of: focus) else { return }
         let style = model.style
         let band = line.insetBy(dx: style.bandInset, dy: 0)
         style.band.setFill()
         NSBezierPath(roundedRect: band, xRadius: LineFieldStyle.bandRadius, yRadius: LineFieldStyle.bandRadius).fill()
-        if field.string.isEmpty, let placeholder = placeholder(of: focus) {
-            let text = NSAttributedString(string: placeholder, attributes: LineRowsStyle.placeholder(style))
-            let size = text.size()
-            text.draw(at: CGPoint(x: line.minX + style.textInset, y: line.midY - size.height / 2))
-        }
+        if field.string.isEmpty, let placeholder = placeholder(of: focus) { draw(placeholder: placeholder, of: focus, on: line) }
         if let chevron = chevronRect {
             let text = NSAttributedString(string: LineRowsStyle.chevron, attributes: [.font: style.font, .foregroundColor: style.secondaryInk])
             let size = text.size()

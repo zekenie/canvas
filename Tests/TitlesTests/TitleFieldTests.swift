@@ -11,6 +11,7 @@ import Titles
 // The title typed in its pill (`TitleField`) and titles as bars zoomed out (`title(bars: true)`), on a sign: a box kind of the
 // test's own whose name is typed in its pill as it lands (an editing placement) and said as a bar zoomed out. A sign at
 // (100, 100), 200 × 120, at 100% from the origin, so view points are world units: its pill's row is 27 to 9 points above it.
+// And typed in its tab, on a yard: one that holds shapes, whose name is on its top edge.
 
 struct Sign: BoxShapeProps {
     static let kind: ShapeKind = "sign"
@@ -31,16 +32,8 @@ extension SignDefinition: ShapeDefinition {
     }
 }
 
-extension SignDefinition: Editable {
-    func editingFrame(of shape: ShapeRecord<Sign>, in context: ShapeContext) -> CGRect? {
-        TitleField.editingFrame(around: shape.frame, zoom: context.zoom)
-    }
-
-    func makeEditingView(for shape: ShapeRecord<Sign>, context: EditContext<Sign>) -> EditingView {
-        TitleField.editingView(for: shape, context: context, systemImage: "signpost.right", tint: nil, name: "Sign name")
-    }
-
-    var editingStepName: String? { "Rename Sign" }
+extension SignDefinition: NamedAsPlaced {
+    var kindName: String { "Sign" }
 }
 
 /// Signs: the Sign tool, placing one whose name is typed at once; titled with the symbol in the pill, bars zoomed out; with
@@ -58,6 +51,71 @@ struct SignsPlugin: CanvasPlugin {
     }
 }
 
+/// A yard: it holds shapes, as a frame does, and its name is in a tab on its top edge, typed there as it lands.
+struct Yard: BoxShapeProps {
+    static let kind: ShapeKind = "yard"
+    static let properties = Properties<Yard> {
+        Property("frame", \.frame).required()
+    }
+    var frame: CGRect
+    init(_ frame: CGRect) { self.frame = frame }
+    init() { self.init(.zero) }
+}
+
+@MainActor
+struct YardDefinition {}
+
+extension YardDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Yard>, in context: RenderContext) {
+        context.cg.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.cg.fill(shape.frame)
+    }
+}
+extension YardDefinition: ShapeContaining {}
+extension YardDefinition: NamedAsPlaced {
+    var kindName: String { "Yard" }
+}
+
+/// Yards and signs: the Yard tool; its tab green with a darker edge, so its field's colors are told from a pill's.
+struct YardsPlugin: CanvasPlugin {
+    let surface: NSColor
+    var id: PluginID { "yards" }
+    func register(into registrar: inout PluginRegistrar) {
+        registrar.shape(YardDefinition()) { yard in
+            yard.tool(label: "Yard", systemImage: "square.dashed",
+                      placing: yard.editingPlacement(size: CGSize(width: 400, height: 300), minimumSize: CGSize(width: 40, height: 40)) { Yard() })
+            yard.title(placeholderInPill: "Yard")
+            let surface = surface
+            yard.titleTab { _, _ in TitleTabLook(surface: surface, edge: yardEdge) }
+        }
+    }
+}
+
+private let yardSurface = NSColor(srgbRed: 0, green: 0.6, blue: 0, alpha: 1), yardEdge = NSColor(srgbRed: 0, green: 0.3, blue: 0, alpha: 1)
+
+/// What an editing view draws at a point of it, its own units.
+@MainActor private func color(of view: TitleField, at point: CGPoint) throws -> NSColor {
+    let rep = try require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: rep)
+    let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+    return try require(rep.colorAt(x: Int(point.x * scale), y: Int(point.y * scale))?.usingColorSpace(.sRGB))
+}
+
+@MainActor private func yards(_ frame: CGRect, surface: NSColor = yardSurface, _ more: [any CanvasPlugin] = []) throws -> (CanvasEditor, ShapeID) {
+    let editor = try titleEditor([YardsPlugin(surface: surface)] + more)
+    editor.viewportDidResize(to: CGSize(width: 800, height: 600))
+    return (editor, editor.add(Yard(frame)))
+}
+
+/// Where an editing view goes, and the field in it, laid out there as the canvas lays it.
+@MainActor private func laidOutField(_ editor: CanvasEditor) throws -> (field: TitleField, frame: CGRect) {
+    let frame = try require(editor.editingFrame), view = try field(editor), zoom = editor.camera.zoom
+    view.frame = CGRect(x: 0, y: 0, width: frame.width * zoom, height: frame.height * zoom)
+    view.bounds = CGRect(origin: .zero, size: frame.size)
+    view.layoutSubtreeIfNeeded()
+    return (view, frame)
+}
+
 @MainActor private func signs(tinted: Bool = false) throws -> (CanvasEditor, ShapeID) {
     let editor = try titleEditor([SignsPlugin(tinted: tinted)])
     editor.viewportDidResize(to: CGSize(width: 800, height: 600))
@@ -68,32 +126,32 @@ struct SignsPlugin: CanvasPlugin {
 }
 
 @MainActor private func field(_ editor: CanvasEditor) throws -> TitleField {
-    try require(editor.makeEditingView()?.view as? TitleFieldHost).titleField
+    try require(editor.makeEditingView()?.view as? TitleField)
 }
 
 @MainActor let titleFieldTests = Suite("A title typed in its pill", [
-    test("its editing frame is the shape and the pill's row above it, from its left end; the field is on that row, as tall as the pill, at 100% and zoomed") {
+    test("its editing view is its pill's row and nothing of the shape, from its left end, as tall as the pill, at 100% and zoomed; presses are its chip's alone") {
         let (editor, sign) = try signs()
         for zoom in [1.0, 2.0, 0.5] as [CGFloat] {
             editor.camera = Camera(origin: .zero, zoom: zoom)
             let pill = try require(editor.titlePillRect(of: sign))
             editor.beginEditing(sign)
             let frame = try require(editor.editingFrame)
-            expectEqual(frame.minX, 100)
-            expectEqual(frame.minY, pill.minY, "the pill's top at \(zoom)")
-            expectEqual(frame.maxY, 220, "and the shape's bottom")
-            let host = try require(editor.makeEditingView()?.view as? TitleFieldHost)
-            host.frame = CGRect(x: 0, y: 0, width: frame.width * zoom, height: frame.height * zoom)
-            host.bounds = CGRect(origin: .zero, size: frame.size)
-            host.layoutSubtreeIfNeeded()
-            expectEqual(host.titleField.frame.minY, 0)
-            expectEqual(host.titleField.frame.height, pill.height, "as tall as the pill at \(zoom)")
-            expectEqual(host.titleField.field.font?.pointSize ?? 0, AdornmentLabel.rowFont.pointSize * pill.height / AdornmentLayout.rowHeight,
+            expectEqual(frame.origin, pill.origin, "the pill's corner at \(zoom)")
+            expectEqual(frame.height, pill.height, "as tall as the pill at \(zoom)")
+            expectEqual(frame.maxX, 300 + 200 / zoom, "past the sign's right edge, for a name longer than it")
+            let view = try field(editor)
+            view.frame = CGRect(x: 0, y: 0, width: frame.width * zoom, height: frame.height * zoom)
+            view.bounds = CGRect(origin: .zero, size: frame.size)
+            view.layoutSubtreeIfNeeded()
+            expectEqual(view.field.font?.pointSize ?? 0, AdornmentLabel.rowFont.pointSize * pill.height / AdornmentLayout.rowHeight,
                         "the pill's text, in world units at \(zoom)")
-            expect(host.hitTest(CGPoint(x: 10, y: frame.height * zoom - 4)) == nil, "the shape under the row isn't the field's")
-            expect(host.hitTest(CGPoint(x: 4, y: pill.height * zoom / 2)) != nil, "the chip is")
+            expect(view.hitTest(CGPoint(x: frame.width * zoom - 4, y: pill.height * zoom / 2)) == nil, "the row past its chip isn't the field's")
+            expect(view.hitTest(CGPoint(x: 4, y: pill.height * zoom / 2)) != nil, "the chip is")
             editor.endEditing()
         }
+        // A kind with more to type in the shape hosts the field itself, over the shape and the row above it.
+        expectEqual(TitleField.editingFrame(around: CGRect(x: 100, y: 100, width: 200, height: 120), zoom: 1), CGRect(x: 100, y: 73, width: 400, height: 147))
     },
     test("each change is the title, in the session's step; Return ends it; a blank title is none; the chip grows with what's typed") {
         let (editor, sign) = try signs()
@@ -126,6 +184,116 @@ struct SignsPlugin: CanvasPlugin {
         expectEqual(editor.editingShapeID, nil, "Tab ends it too")
         expectEqual(editor.name(made.id), "Fire exit")
         expectEqual(editor.undoHistory.undoName, "Add Sign")
+    },
+    test("a kind named as it's put down is edited then and no other time: nothing opens one, its least size is its placement's, and with no placeholder of its own its field says it's untitled") {
+        let (editor, sign) = try signs()
+        expect(!editor.canOpen(sign), "Return, a double-click and a click on it mean what they do for a shape that isn't edited")
+        expect(!editor.open(sign))
+        expectEqual(editor.editingShapeID, nil)
+        editor.transact { $0.update(sign) { $0[TitleProperty.self] = nil } }
+        editor.beginEditing(sign)
+        let typed = try field(editor)
+        expectEqual(typed.placeholder, "Untitled Sign", "its pill has none")
+        expectEqual(typed.field.accessibilityLabel(), "Sign name")
+        editor.endEditing()
+        let (yarded, yard) = try yards(CGRect(x: 100, y: 100, width: 400, height: 300))
+        yarded.beginEditing(yard)
+        expectEqual(try field(yarded).placeholder, "Yard", "its tab's own")
+        expectEqual(yarded.registry.placement(for: Yard.kind)?.minimumSize, CGSize(width: 40, height: 40))
+    },
+    test("a title that is a tab is typed over it, wherever it stands: at each zoom, slid past another's, risen over a pill under it; with no room for one, where one starts") {
+        let (editor, yard) = try yards(CGRect(x: 100, y: 100, width: 400, height: 300), [SignsPlugin()])
+        for zoom in [1, 2, 0.5, 0.3] as [CGFloat] {
+            editor.camera = Camera(origin: .zero, zoom: zoom)
+            editor.beginEditing(yard)
+            let (typed, frame) = try laidOutField(editor)
+            expectEqual(frame.origin, CGPoint(x: 100 + 10 / zoom, y: 100 - 9 / zoom), "10 in, half above the edge, at \(zoom)")
+            expectEqual(frame.origin, editor.titlePillRect(of: yard)?.origin, "the tab's corner at \(zoom)")
+            expectEqual(frame.height, 18 / zoom, "as tall as a tab, the same on screen at \(zoom)")
+            expectClose(typed.field.font?.pointSize ?? 0, AdornmentLabel.rowFont.pointSize / zoom, within: 0.001)
+            editor.endEditing()
+        }
+        editor.camera = Camera(origin: .zero, zoom: 1)
+        // A bigger yard's tab at the same corner goes first: this one's is past it.
+        let bigger = editor.add(Yard(CGRect(x: 100, y: 100, width: 600, height: 400)))
+        editor.rename(bigger, "North")
+        let north = try require(editor.titlePillRect(of: bigger))
+        editor.beginEditing(yard)
+        expectEqual(try laidOutField(editor).frame.minX, north.maxX + 4, "slid past the bigger one's")
+        editor.endEditing()
+        editor.transact { $0.delete([bigger]) }
+        // A sign in it near the top: its pill is where the tab would be, which stands over it.
+        var sign = ShapeRecord(Sign(CGRect(x: 104, y: 112, width: 100, height: 60)))
+        sign[TitleProperty.self] = "Gate"
+        editor.transact { $0.insert(sign) }
+        editor.put([sign.id], in: yard)
+        let pill = try require(editor.titlePillRect(of: sign.id))
+        editor.beginEditing(yard)
+        expectEqual(try laidOutField(editor).frame.maxY, pill.minY - 4, "over the pill")
+        editor.endEditing()
+        // Too narrow on screen for a tab: typed where one would start.
+        let narrow = editor.add(Yard(CGRect(x: 900, y: 100, width: 40, height: 40)))
+        expectEqual(editor.titlePillRect(of: narrow), nil)
+        editor.beginEditing(narrow)
+        expectEqual(try laidOutField(editor).frame.origin, CGPoint(x: 910, y: 91))
+    },
+    test("on a column its tab lies flat while its name is typed, the field over it, and turns down the edge once it's done") {
+        let (editor, yard) = try yards(CGRect(x: 100, y: 100, width: 80, height: 400))
+        let name = "Waiting on somebody else"
+        editor.rename(yard, name)
+        let turned = try require(editor.titlePillRect(of: yard))
+        expect(turned.height > turned.width, "a column's, at rest")
+        editor.beginEditing(yard)
+        let flat = try require(editor.titlePillRect(of: yard))
+        expectEqual(flat, CGRect(x: 110, y: 91, width: 66, height: 18), "flat, as long as the edge leaves it")
+        let (typed, frame) = try laidOutField(editor)
+        expectEqual(frame.origin, flat.origin)
+        expect(typed.chipWidth > flat.width && frame.width >= typed.chipWidth, "and the field as long as the name, past the column's edge")
+        editor.endEditing()
+        expectEqual(editor.titlePillRect(of: yard), turned)
+    },
+    test("typed in a tab it wears the tab's colors and corners; in a pill, the pill's capsule") {
+        let (editor, yard) = try yards(CGRect(x: 100, y: 100, width: 400, height: 300))
+        editor.rename(yard, "North")
+        editor.beginEditing(yard)
+        let (tab, _) = try laidOutField(editor)
+        let (signed, sign) = try signs()
+        signed.beginEditing(sign)
+        let (pill, _) = try laidOutField(signed)
+        // A point 2 in from the chip's corner each way is in a tab's, radius 5, and out of a capsule's, radius 9.
+        let inside = try color(of: tab, at: CGPoint(x: 4, y: 9)), corner = try color(of: tab, at: CGPoint(x: 2, y: 2))
+        expect(inside.greenComponent > 0.5 && inside.redComponent < 0.2, "the tab's green: \(inside)")
+        expect(corner.alphaComponent > 0.9, "a tab's corner: \(corner)")
+        let clear = try color(of: pill, at: CGPoint(x: 2, y: 2))
+        expect(clear.alphaComponent < 0.5, "a capsule's is clear there: \(clear)")
+    },
+    test("what's typed in a tab is in the ink its words are in, on the canvas's own appearance whatever the Mac's: dark on a light surface, light on a dark one, and again as the appearance turns") {
+        let (editor, yard) = try yards(CGRect(x: 100, y: 100, width: 400, height: 300), surface: NSColor(name: nil) {
+            $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 0.15, alpha: 1) : .white
+        })
+        editor.rename(yard, "WWWWWW")
+        editor.beginEditing(yard)
+        let (typed, _) = try laidOutField(editor)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 600, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        for (name, isDark) in [(NSAppearance.Name.aqua, false), (.darkAqua, true), (.aqua, false)] {
+            let appearance = try require(NSAppearance(named: name))
+            window.appearance = appearance
+            window.contentView?.addSubview(typed)
+            window.displayIfNeeded()
+            let rep = try require(typed.bitmapImageRepForCachingDisplay(in: typed.bounds))
+            appearance.performAsCurrentDrawingAppearance { typed.cacheDisplay(in: typed.bounds, to: rep) }
+            // The words' middle, past the chip's padding: the share of it inked.
+            var inked = 0, looked = 0
+            for x in 8..<50 { for y in 5..<13 {
+                let white = rep.colorAt(x: x * rep.pixelsWide / Int(typed.bounds.width), y: y * rep.pixelsHigh / Int(typed.bounds.height))?.usingColorSpace(.deviceGray)?.whiteComponent ?? 0.5
+                looked += 1
+                if isDark ? white > 0.7 : white < 0.4 { inked += 1 }
+            } }
+            expect(inked * 6 > looked, "\(isDark ? "light" : "dark") words: \(inked) of \(looked)")
+        }
+        typed.removeFromSuperview()
+        window.close()
     },
     test("zoomed out to 30%, its title is a name plate just above its shape's left edge, as long as its words, with no cover, the words on it; a look's tint colors it; at 15% it is a bar with no words") {
         let (editor, sign) = try signs()

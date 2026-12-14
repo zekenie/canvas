@@ -2,30 +2,15 @@ import Canvas
 import CanvasRPC
 import Draw
 import Foundation
-import SlashCommands
-import Titles
 import Types
 
-// The ways to an API besides its tool: `/api [NAME]`, a new API named as it's put down (no name: the board's name and " API"),
-// edited at its empty row; and `canvas draw`'s words, `server:` (its first line: `"api.shop.dev/v1 bearer"`) and `endpoints:`
-// (lines in the endpoint grammar with whole paths, each put under the longest header it starts with, else at the top; a path
-// alone a header; or JSON items, a header `{"header": "/orders"}`), joined onto what the API holds by method and full path, so a
-// statement names only what it changes, the rows it leaves out stay, and a run again is `unchanged`. A body's or a response's type
-// that names a type note of the file is bound to it, a pill, never an arrow (decided 24).
+// `canvas draw`'s words for an API: `server:` (its first line: `"api.shop.dev/v1 bearer"`) and `endpoints:` (lines in the endpoint
+// grammar with whole paths, each put under the longest header it starts with, else at the top; a path alone a header; or JSON
+// items, a header `{"header": "/orders"}`), joined onto what the API holds by method and full path, so a statement names only what
+// it changes, the rows it leaves out stay, and a run again is `unchanged`. A body's or a response's type that names a type note of
+// the file is bound to it, a pill, never an arrow (decided 24).
 
 extension PluginRegistrar {
-    /// `/api NAME`, which puts `api` down titled NAME (else the board's name and " API") beside the selection, or in view, edited at
-    /// its empty row, in one step ("Add API").
-    mutating func apiCommands(placing api: Placement) {
-        selectionSlashCommand(.atOnce(APIWords.command, argument: APIWords.name, step: APIStyle.addStep, when: { _, editor in !editor.isBoardReadOnly },
-                                            accepts: { _ in true }) { target, arguments, editor in
-            let beside: [ShapeID] = if case .selection(let ids) = target { ids } else { [] }
-            let name = TitleProperty.folded(arguments.text) ?? editor.accessibleBoardName.flatMap { TitleProperty.folded($0 + APIStyle.boardSuffix) }
-            let named = name.map { api.setting(TitleProperty.self, to: $0) } ?? api
-            editor.insert(named, named: APIStyle.addStep, beside: beside)
-        })
-    }
-
     /// The writers of an API's `server:` and `endpoints:`.
     mutating func apiDraw() {
         drawValueWriter(for: "server", describes: APIWords.serverText, write: { value, _ throws(DrawError) in
@@ -39,10 +24,8 @@ extension PluginRegistrar {
     }
 }
 
-/// What `/api` and `canvas draw` say of an API.
+/// What `canvas draw` says of an API.
 enum APIWords {
-    static let command = "api"
-    static let name = "name"
     static let serverText = "a line (host[/path] [bearer | basic | apikey NAME | oauth2])"
     static let endpointLines = "lines (METHOD /whole/path/{param} [(Body)] [→ [status] [Response]]; a path alone a header)"
     static let reason = "invalid_value"

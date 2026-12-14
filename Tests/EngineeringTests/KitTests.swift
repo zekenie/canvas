@@ -9,7 +9,7 @@ import SlashCommands
 import TestKit
 import Titles
 
-// The kit off in a file: its tools, their Insert items, `/table`, `/api`, `/class`, `/database` and Create Database are gone, and an
+// The kit off in a file: its tools, their Insert items, `/table`, `/enum`, `/api`, `/class`, `/database` and Create Database are gone, and an
 // API's changes, New Version and Group by Prefix (commands, menu items, typed); its shapes stay, drawn, moved, renamed and deleted as any
 // shape; ⇧↩ on a table makes a note.
 
@@ -20,7 +20,7 @@ import Titles
         expect(tools.allSatisfy { !h.editor.isToolEnabled($0) && !h.editor.claims(.insert($0)) })
         let table = h.add(orders(), titled: "orders")
         h.editor.selectedShapeIDs = [table]
-        expect(["table", "database", "api", "class"].allSatisfy { !h.offered.contains($0) })
+        expect(["table", "enum", "database", "api", "class"].allSatisfy { !h.offered.contains($0) })
         expect(!h.editor.claims(.createDatabase))
         expect(!(h.secondaryClick(at: CGPoint(x: 200, y: 150))?.outline ?? []).contains("Create Database"))
         expectEqual(h.editor.toolBeside([table]), nil, "no note tool in this list: nothing to put beside it")
@@ -32,7 +32,7 @@ import Titles
         h.editor.turn(EngineeringKit.self, on: true)
         expectEqual(h.editor.undoHistory.undoName, "Turn On Engineering")
         expect(tools.allSatisfy { h.editor.isToolEnabled($0) })
-        expect(["table", "database", "api", "class"].allSatisfy { h.offered.contains($0) })
+        expect(["table", "enum", "database", "api", "class"].allSatisfy { h.offered.contains($0) })
         expect(h.editor.claims(.createDatabase))
     },
     test("off, an API's changes are gone with the rest: New Version and Group by Prefix as commands, menu items and typed; on, they're back") {

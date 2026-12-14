@@ -19,6 +19,7 @@ import Titles
         for said in ["kit engineering", "shape table", "label Table → table", "tool table", "command insert:table in KitShapes<EngineeringKit>",
                      "shape enum-type", "title pill look → enum-type", "shape database", "title tab → database", "command createDatabase",
                      "CanvasContextMenu in DatabaseMenuGroup", "/database → the command bar's target", "/table → the command bar's target",
+                     "/enum → the command bar's target", "shortcut T → tool table", "shortcut D → tool database",
                      "draw value columns", "draw value values", "shape api", "tool api", "/api → the command bar's target",
                      "draw value server", "draw value endpoints", "line rows (endpoints) → api", "shape class", "label Class → class", "tool class",
                      "/class → the command bar's target", "draw value methods", "line rows (methods) → class", "row moves (methods) → class"] {

@@ -10,7 +10,7 @@ import StickyNotes
 import SwiftUI
 import TestKit
 
-// The toolbar's tools as the app hosts them, with the shipped tools, rendered to PNG files with the
+// The toolbar's tools as the app hosts them, with the shipped tools and every kit on, rendered to PNG files with the
 // tool lock off and on: to be looked at, so a suite only with TOOLBAR_RENDER_DIR set (as the Gallery is
 // with GALLERY_DIR); without it, none. Light only: a control drawn into a bitmap from an unshown window
 // comes out the same in the dark appearance.
@@ -23,6 +23,7 @@ let toolbarRenderDirectory: URL? = ProcessInfo.processInfo.environment["TOOLBAR_
         let directory = try require(toolbarRenderDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let editor = ShippedPlugins.makeEditor(scheduler: TaskScheduler(), model: ScriptedLanguageModel())
+        for kit in editor.registry.kits { editor.turn(kit: kit.id, on: true) }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 480, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
         let host = NSHostingView(rootView: ToolPicker(editor: editor).padding(14).background(Color(nsColor: .windowBackgroundColor)))
         window.contentView = host

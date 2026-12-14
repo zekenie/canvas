@@ -240,7 +240,7 @@ extension EmptyBoardWindow {
         expectEqual(tables(editor).first?.props.columns.map(ColumnGrammar.print), ["id uuid pk", "customer_id uuid", "total_cents int", "placed_at timestamptz"],
                     "\(said)")
     },
-    test("the first minute (T1): a new board has no table tool; File ▸ Kits ▸ Engineering turns its segment on; Insert ▸ Table puts one down with the caret in its name; ⇧↩ beside it, another") {
+    test("the first minute (T1): a new board has no table tool; File ▸ Kits ▸ Engineering brings its tools; Insert ▸ Table puts one down with the caret in its name; ⇧↩ beside it, another") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
         let editor = w.editor, registry = editor.registry
@@ -251,7 +251,7 @@ extension EmptyBoardWindow {
         controller.runCommand(commandItem(.kit(EngineeringKit.id), title: "Engineering"))
         expect(editor.isOn(EngineeringKit.self))
         expectEqual(registry.tools.filter { registry.kit(ofTool: $0.id) == EngineeringKit.id && editor.isToolEnabled($0.id) }.map(\.label),
-                    ["Table", "Enum", "API", "Class", "Database"], "the kit's segment")
+                    ["Table", "Enum", "API", "Class", "Database"])
         w.window.makeFirstResponder(w.canvas)
         expect(editor.perform(.insert(table)), "Insert ▸ Engineering ▸ Table")
         w.window.settle()
