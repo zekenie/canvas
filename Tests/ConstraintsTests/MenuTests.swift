@@ -23,8 +23,9 @@ private let inside = CGPoint(x: 400, y: 380)
         let bare = h.corral("Bare", CGRect(x: 600, y: 100, width: 150, height: 150))
         h.editor.selectedShapeIDs = [pen]
         let menu = try require(h.secondaryClick(at: inside))
-        expectEqual(menu.outline.first, "Constraints ▸")
-        expectEqual(Array(menu.outline.dropFirst().prefix(9)), ["  only tiles ▸", "    ✓ Directly Inside", "    Anywhere Inside", "    Remove",
+        // Empty, so what can be made in it is first.
+        expectEqual(Array(menu.outline.prefix(4)), ["New ▸", "  Tile", "—", "Constraints ▸"])
+        expectEqual(Array(menu.outline.dropFirst(4).prefix(9)), ["  only tiles ▸", "    ✓ Directly Inside", "    Anywhere Inside", "    Remove",
                                                                 "  no discs ▸", "    Directly Inside", "    ✓ Anywhere Inside", "    Remove",
                                                                 "  Remove All Constraints"])
         h.editor.selectedShapeIDs = [bare]
@@ -64,7 +65,7 @@ private let inside = CGPoint(x: 400, y: 380)
         h.editor.selectedShapeIDs = [other]
         h.editor.selectedShapeIDs = [pen]
         let menu = try require(h.secondaryClick(at: inside))
-        expectEqual(menu.outline.prefix(3), ["Constraints ▸", "  Go to Other", "  Show Constraints"])
+        expectEqual(menu.outline.dropFirst(3).prefix(3), ["Constraints ▸", "  Go to Other", "  Show Constraints"])
         h.editor.selectedShapeIDs = [other]
         try menu.choose("Constraints", "Show Constraints")
         h.wait(0)

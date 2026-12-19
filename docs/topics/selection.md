@@ -49,6 +49,9 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   and on a shape it would neither open nor edit (`canOpen`), pressed on the shape itself, as tldraw's double-click on a shape that can't be edited:
   an empty frame, hit anywhere inside, takes the note in; never on what `DecorationHits` draws for one, a frame's tab;
   SelectionTests' `editorTests` hold it over a `Corral`).
+  Where a new shape can go is `editor.isEmptySpace(at:)` (public): where the select tool finds no shape, inside a hollow container or the box of what's selected
+  too, or only a container that holds nothing, hit on itself (not its tab, not its edge once it holds something) and not read-only;
+  what a right-click offers to make shapes by ([context menus](context-menus.md), New); SelectionTests' `emptySpaceTests` hold it.
   Opening a shape is Selection's too: `x.opens("Open") { shape, editor in … }` (the `ShapeOpening` point;
   `registrar.opens(Kind.self, …)` for another plugin's kind) says what opening a kind's shape does (a board-owning kind shows its board);
   a double-click on a shape, Return, Enter and ⌘↓ (`.openSelection`, enabled while `editor.canOpen` the only selected shape,

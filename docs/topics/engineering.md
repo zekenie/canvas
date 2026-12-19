@@ -259,6 +259,7 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   the rows after it a line down, in its render, geometry and skeleton, and the row the field draws not drawn.
 - **Ways in**, the same for each of the four (the owner, 2026-12: "you can make db tables from the toolbar but everything else you make in some other way"):
   a button in the toolbar, beside the board's own tools; a letter, T, A, C and D (`tool(…shortcut:)`); Insert ▸ Engineering; ⇧↩ beside one;
+  a right-click on empty space, where it lands (New Table; in an empty database's own menu, New ▸ Table: [context menus](context-menus.md));
   and a command in the bar, `/table`, `/api`, `/class` and `/database`, each with a name after it or none (`MakingCommands.swift`, the module's own,
   one way for all of them: `SelectionSlashCommand.atOnce`, its step the tool's, "Add Table"; what the tool places,
   put down beside the selection or in view through `editor.insert(_:named:beside:)` and edited, titled NAME at its empty row,

@@ -69,7 +69,7 @@ public struct ToolPicker: View {
     public var body: some View {
         let registry = editor.registry
         // Read here, in the body, so what the editor changes draws this again.
-        let controls = ToolGroup.groups(in: registry, kitsOn: editor.kits).filter { ofKits == nil || ofKits == ($0.kit != nil) }.map { group in
+        let controls = editor.toolGroups.filter { ofKits == nil || ofKits == ($0.kit != nil) }.map { group in
             ToolSegments(editor: editor, group: group, tooltips: group.tools.map(registry.toolTip(for:)), current: editor.currentToolID,
                          enabled: group.tools.map { editor.isToolEnabled($0.id) }, isLocked: editor.isToolLocked)
         }
@@ -91,7 +91,7 @@ public struct ToolPickerItems: ToolbarContent {
 
     public var body: some ToolbarContent {
         ToolbarItem(placement: .principal) { ToolPicker(editor: editor, ofKits: false) }
-        if ToolGroup.groups(in: editor.registry, kitsOn: editor.kits).contains(where: { $0.kit != nil }) {
+        if editor.toolGroups.contains(where: { $0.kit != nil }) {
             // Without it macOS 26 draws the two as one.
             if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .principal) }
             ToolbarItem(placement: .principal) { ToolPicker(editor: editor, ofKits: true) }
@@ -106,21 +106,6 @@ enum ToolPickerStyle {
     static let kitGap: CGFloat = 10
     /// What VoiceOver calls the control of the tools in no kit; a kit's is called as the kit is.
     static let label = "Tool"
-}
-
-/// A control of the toolbar: the tools in no kit, or those of a kit that's on (`kit`), a segment each.
-struct ToolGroup: Identifiable {
-    let kit: KitDescriptor?
-    let tools: [ToolDescriptor]
-    var id: KitID? { kit?.id }
-
-    /// The toolbar's controls: the tools in no kit, then a kit on in the file at a time, in the order kits are
-    /// joined; each its tools in the registry's order (`registry.tools`), and none for one with no tools.
-    @MainActor static func groups(in registry: Registry, kitsOn: Set<KitID>) -> [ToolGroup] {
-        let tools = Dictionary(grouping: registry.tools) { registry.kit(ofTool: $0.id) }
-        let kits: [KitDescriptor?] = [nil] + registry.kits.filter { kitsOn.contains($0.id) }
-        return kits.compactMap { kit in tools[kit?.id].map { ToolGroup(kit: kit, tools: $0) } }
-    }
 }
 
 /// One control of `ToolPicker`'s: a segment a tool of the group, with its symbol and tooltip, dimmed where

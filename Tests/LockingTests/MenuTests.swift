@@ -40,7 +40,7 @@ import TestKit
     test("empty canvas offers neither") {
         let h = try lockingHarness()
         h.add(Box(CGRect(x: 100, y: 100, width: 100, height: 100)))
-        expectEqual(try require(h.secondaryClick(at: CGPoint(x: 400, y: 400))).outline, ["Select All"])
+        expectEqual(try require(h.secondaryClick(at: CGPoint(x: 400, y: 400))).outline, ["New Card", "—", "Select All"])
     },
     test("the menu's Delete on a locked shape deletes nothing and shakes it, as the Delete key does; with an unlocked one, it takes that one") {
         let h = try lockingHarness()

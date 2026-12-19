@@ -23,6 +23,13 @@ extension Nails: ExtensionPoint {
     static var owner: PluginID { .core }
 }
 
+/// A kit whose plugins give no tool.
+private enum Attic {}
+extension Attic: Kit {
+    static let id: KitID = "attic"
+    static var title: String { "Attic" }
+}
+
 /// A peg and a nail for every kind and one for planks, from a plugin in `kit` (none: in no kit).
 @MainActor private func pegs(_ id: PluginID, kit: (any Kit.Type)?) -> Contributor {
     Contributor(id: id) { r in
@@ -172,6 +179,24 @@ private func file(kits: [KitID]) -> CanvasFile {
         expectEqual(h.editor.contributions(to: Pegs.self, for: Plank.kind), ["studio-pegs plank peg", "loose plank peg", "studio-pegs peg", "loose peg"])
         h.editor.turn(Workshop.self, on: true)
         expectEqual(h.editor.contributions(to: Pegs.self).count, 4, "every kit on")
+    },
+    test("the tools as the toolbar has them: those in no kit, then each kit's that's on, in the order kits are joined, and no group for a kit that gives no tool") {
+        let discs = Contributor(id: "studio-discs") { r in
+            r.join(Studio.self)
+            r.shape(DiscDefinitionForTests()) { disc in
+                disc.tool(label: "Disc", systemImage: "circle", placing: disc.placement(size: CGSize(width: 40, height: 40)) { Disc(.zero) })
+            }
+        }
+        let h = try EditorHarness(plugins: [WorkshopPlugin(), discs, CardsPlugin(), pegs("attic-pegs", kit: Attic.self)])
+        @MainActor func groups() -> [[String]] { h.editor.toolGroups.map { [$0.kit?.title ?? "-"] + $0.tools.map(\.label) } }
+        expectEqual(groups(), [["-", "Hand", "Card"]], "every kit off")
+        h.editor.turn(Studio.self, on: true)
+        expectEqual(groups(), [["-", "Hand", "Card"], ["Studio", "Disc"]])
+        h.editor.turn(Workshop.self, on: true)
+        h.editor.turn(Attic.self, on: true)
+        expectEqual(groups(), [["-", "Hand", "Card"], ["Workshop", "Plank"], ["Studio", "Disc"]], "the workshop joined first")
+        h.editor.turn(Studio.self, on: false)
+        expectEqual(groups(), [["-", "Hand", "Card"], ["Workshop", "Plank"]])
     },
     test("the file keeps which kits are on, sorted; one this app has no kit for stays and is written back") {
         let h = try workshop(WorkshopLog(), [pegs("studio-pegs", kit: Studio.self)], file: file(kits: ["music"]))

@@ -253,6 +253,12 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   beside a note left empty, which ending its edit takes away, is where it was); then by `place(_:in:)` in an undo group named as the tool's placing ("Add
   Note"), which what's typed into an edited shape joins; false, nothing done, for a tool that places nothing, a board that takes nothing, shapes waiting,
   a press, or no spot and no view (the command, `.whenIdle`, never runs mid-edit).
+  Asked for at a point (`CommandSubject.point`, a right-click's: New, [context menus](context-menus.md)), the command puts it there instead
+  (`editor.insert(_ tool:, at:)`, public): centered on the point as a click with the tool is, whatever the insertion spot, the selection or `madeBeside` say,
+  and in the container the point is in, the innermost it fits in, nudged off its edge (`ContainerRule.kept(_:in:)`):
+  judged by area as a drop is, a note made by a click near a frame's corner would be put out of the frame that was clicked.
+  What says how small it can be (`Placement.minimumSize`: a frame, a database) is made smaller to lie clear of the innermost's edge:
+  a frame made in a database of its own size would cover it, and be beside it rather than in it.
   The one insertion spot is `editor.insert(_ placement:, named:, beside:)` (public, returns the new shape's id; nil, nothing done, for shapes waiting,
   a press under way, nowhere to put it, or a board or container that takes nothing: `place(_:in:)` now returns the id too),
   which `insert(tool, beside:)` calls under "Add (tool's label)".
@@ -265,7 +271,8 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   Its menu item is titled for what it will make (`editor.insertBesideTitle(_:)`, its `menuTitle`: "New Table Beside", "New Note" with nothing selected,
   "New Shape Beside" with no tool).
   A key for it is Keyboard's (⇧↩, as it binds ⌘Z), so it is on the canvas in every file, and a note's own ⇧↩ in its words is NoteHops';
-  CanvasTests' `insertTests` hold insert over cards and discs with a spot and a selection of the test's own, and `insertBesideTests` the command (one kind,
+  CanvasTests' `insertTests` hold insert over cards and discs with a spot and a selection of the test's own, and at a point
+  (centered, edited, in a container and by its corner, refused by one that takes nothing), and `insertBesideTests` the command (one kind,
   mixed kinds, nothing selected, no claim, `madeBeside`, a kit switched off, waiting for idle, the placement insert's id and step name, the claim's refusals);
   a command's rule and moment enable its menu item, and its keys, through `editor.canPerform`); `editor.zoomPercentage` (the zoom where the camera's headed,
   in whole percent, set only when it changes: what the canvas shows above the minimap while it changes, `ZoomIndicator` ([drawing](drawing.md));

@@ -103,6 +103,7 @@ final class ErasedEntry {
     let isShownIn: (@MainActor (ShapeID, CanvasEditor) -> Bool)?
     let content: Content
     let stepName: String?
+    let systemImage: String?
 
     enum Content {
         case item(isEnabled: @MainActor (AnyShapeRecord) -> Bool, isChecked: (@MainActor (AnyShapeRecord) -> Bool)?, action: Action)
@@ -128,6 +129,7 @@ final class ErasedEntry {
                 write: @escaping @MainActor (ShapeID, inout Transaction, (inout Value) -> Void) -> Void) {
         title = entry.title
         stepName = entry.stepName
+        systemImage = entry.systemImage
         key = EntryKey(group: entry.group, id: entry.id)
         let shown = entry.isShown
         isShown = { read($0).map(shown) ?? false }
@@ -361,6 +363,7 @@ public struct ContextMenusPlugin: ListedPlugin {
             subject.editor.showContextMenuForSelection()
         }
         registrar.contextMenuForCanvas {
+            MenuItems(in: NewMenuGroup.self, id: "new") { newShapeItems(for: $0) }
             MenuItem(command: .showContextMenu, in: SelectionMenuGroup.self, when: { $0.point == nil })
             MenuItem(command: .delete, in: SelectionMenuGroup.self)
             MenuItem(command: .selectAll, in: SelectionMenuGroup.self, when: { $0.shapes.isEmpty })

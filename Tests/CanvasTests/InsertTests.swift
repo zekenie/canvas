@@ -5,7 +5,8 @@ import TestKit
 
 // Insert (`CanvasCommand.insert`, `editor.insert`): every tool that places a shape has its item in the Insert
 // menu, which puts one down without the pointer: in the frame the insertion spot gives, else centered in the
-// view's clear part. The camera is at the origin at 100%, so view points are world units.
+// view's clear part; asked for at a point (a right-click's New), there. The camera is at the origin at 100%,
+// so view points are world units.
 
 /// A color a disc may hold, which discs put down beside one take (`madeBeside`).
 private enum Hue: ShapeProperty {
@@ -161,6 +162,92 @@ private let cardTool = ToolID(placing: Card.kind)
         expect(!h.editor.insert(discTool, beside: []))
         expect(h.editor.document.shapes.isEmpty)
         expect(!h.editor.undoHistory.canUndo, "no step")
+    },
+    test("asked for at a point (a right-click's), the shape goes centered on it, whatever the insertion spot or the shapes it's asked of say, in the same one step") {
+        let a = ShapeID(), log = SpotLog()
+        let h = try harness([spot(log)], disc(a, hue: "red"))
+        log.gives = CGRect(x: 700, y: 500, width: 40, height: 40)
+        h.editor.setTool(cardTool)
+        expect(h.editor.perform(.insert(discTool), on: [a], at: CGPoint(x: 120, y: 90)))
+        let made = try require(h.editor.document.shapes.last)
+        expectEqual(made.box, CGRect(x: 100, y: 70, width: 40, height: 40))
+        expectEqual(made[Hue.self], nil, "put at a point, not beside the red disc")
+        expect(log.asked.isEmpty, "the spot isn't asked")
+        expectEqual(h.editor.undoHistory.undoName, "Add Disc")
+        expectEqual(h.editor.currentToolID, .hand, "the default tool back")
+        h.editor.undo()
+        expectEqual(h.editor.document.shapes.map(\.id), [a], "one step takes it back")
+    },
+    test("at a point, a placement that edits has its shape edited, and an edit under way ends first") {
+        let h = try harness()
+        expect(h.editor.insert(cardTool, at: CGPoint(x: 200, y: 200)))
+        let first = try require(h.editor.editingShapeID)
+        expectEqual(h.editor.document[first]?.box, CGRect(x: 150, y: 170, width: 100, height: 60))
+        expect(h.editor.insert(cardTool, at: CGPoint(x: 400, y: 200)))
+        let second = try require(h.editor.editingShapeID)
+        expect(second != first, "the first card's edit ended")
+        expectEqual(h.editor.document[second]?.box, CGRect(x: 350, y: 170, width: 100, height: 60))
+    },
+    test("at a point in a container the shape goes in it, clear of its edge; in one that takes nothing, nothing is put down, no step is left, and the container is heard refused") {
+        let pen = ShapeID(), shut = ShapeID(), log = RefusalLog()
+        var locked = AnyShapeRecord(ShapeRecord(id: shut, Corral(CGRect(x: 400, y: 0, width: 200, height: 200))))
+        locked[Frozen.self] = true
+        let h = try harness([CorralsPlugin(), FreezingPlugin(log: log)], AnyShapeRecord(ShapeRecord(id: pen, Corral(CGRect(x: 0, y: 0, width: 200, height: 200)))), locked)
+        expect(h.editor.insert(discTool, at: CGPoint(x: 10, y: 100)), "its left half would hang over the edge")
+        let made = try require(h.editor.document.shapes.first { $0.kind == Disc.kind })
+        expectEqual(h.editor.holder(of: made.id), pen)
+        expectEqual(made.box, CGRect(x: Settlement.gap, y: 80, width: 40, height: 40))
+        let steps = h.editor.revision
+        expect(!h.editor.insert(discTool, at: CGPoint(x: 500, y: 100)))
+        expectEqual(h.editor.revision, steps)
+        expectEqual(h.editor.document.shapes.filter { $0.kind == Disc.kind }.map(\.id), [made.id])
+        expectEqual(log.refusals, [[shut]])
+    },
+    test("at a point by a container's corner, where less than half of the shape would be in it, it's in it all the same; too big for it, it's in the one around that, or on the board clear of it") {
+        let outer = ShapeID(), inner = ShapeID()
+        let h = try harness([CorralsPlugin(), LedgersPlugin()], AnyShapeRecord(ShapeRecord(id: outer, Corral(CGRect(x: 0, y: 0, width: 400, height: 400)))))
+        h.add(Corral(CGRect(x: 20, y: 20, width: 80, height: 80)), id: inner)
+        h.editor.put([inner], in: outer)
+        @MainActor func made(_ tool: ToolID, _ x: CGFloat, _ y: CGFloat) throws -> AnyShapeRecord {
+            expect(h.editor.insert(tool, at: CGPoint(x: x, y: y)), "at \(x), \(y)")
+            h.editor.endEditing(discarding: false)
+            return try require(h.editor.document.shapes.first { $0.id != outer && $0.id != inner })
+        }
+        // A quarter of the disc and a little more.
+        let disc = try made(discTool, 24, 24)
+        expectEqual(h.editor.holder(of: disc.id), inner)
+        expectEqual(disc.box, CGRect(x: 20 + Settlement.gap, y: 20 + Settlement.gap, width: 40, height: 40))
+        h.editor.undo()
+        // A card (100 × 60) is wider than the inner one.
+        let card = try made(cardTool, 90, 90)
+        expectEqual(h.editor.holder(of: card.id), outer)
+        expect(card.box.map { !$0.intersects(CGRect(x: 20, y: 20, width: 80, height: 80)) } == true, "clear of the one it doesn't fit in")
+        h.editor.undo()
+        let corner = try made(cardTool, 395, 395)
+        expectEqual(h.editor.holder(of: corner.id), outer)
+        expectEqual(corner.box?.maxX, 400 - Settlement.gap)
+        h.editor.undo()
+        // Beside it, the shape centered on its edge but for a point: the board's.
+        let beside = try made(discTool, 401, 200)
+        expectEqual(h.editor.holder(of: beside.id), nil)
+    },
+    test("at a point, nothing is put down by a tool that places nothing, on a board that takes nothing, or while shapes wait to be placed") {
+        let h = try harness()
+        expect(!h.editor.insert(.hand, at: CGPoint(x: 100, y: 100)), "the Hand places nothing")
+        let waiting = AnyShapeRecord(ShapeRecord(Disc(CGRect(x: 0, y: 0, width: 40, height: 40))))
+        expect(h.editor.placeLater(PendingPlacement([waiting], stepName: "Add Discs") { _ in [CGPoint(x: -20, y: -20)] }))
+        expect(!h.editor.insert(discTool, at: CGPoint(x: 100, y: 100)))
+        expect(!h.editor.canPerform(.insert(discTool), on: [], at: CGPoint(x: 100, y: 100)), "so a menu leaves it out")
+        expect(h.editor.isPlacingLater, "still waiting")
+        expect(h.editor.document.shapes.isEmpty)
+        let p = ShapeID()
+        var pocket = AnyShapeRecord(ShapeRecord(id: p, Pocket(CGRect(x: 0, y: 0, width: 100, height: 100))))
+        pocket[Frozen.self] = true
+        let shut = try EditorHarness(plugins: [PocketsPlugin(), FreezingPlugin(), huedDiscs()], file: CanvasFile(root: CanvasDocument(shapes: [pocket])))
+        expect(shut.enter(p))
+        expect(!shut.editor.canPerform(.insert(discTool), on: [], at: CGPoint(x: 100, y: 100)))
+        expect(!shut.editor.insert(discTool, at: CGPoint(x: 100, y: 100)))
+        expect(shut.editor.document.shapes.isEmpty)
     },
 ])
 

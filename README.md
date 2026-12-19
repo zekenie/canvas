@@ -93,9 +93,10 @@ is this repository's lens, `.canvas/lens.py`.
 | Pan | Two-finger scroll; drag with Space held or with the middle button, whatever the tool; or H (the hand tool) and drag. A fling slides on; V or Escape goes back to select |
 | Zoom | Pinch, ⌘-scroll, or ⌘= / ⌘- / ⌘0; ⇧1 fits the board, ⇧2 the selection; also the View menu and the toolbar's zoom menu. A two-finger double-tap zooms to the shape under the pointer, and again back |
 | See where you are | The minimap, in the canvas's bottom-left corner: every shape in miniature, and the part the canvas shows outlined. Click beside that part to move there, drag it to move it, double-click to center on a spot. ⌃⌘M shows or hides it |
+| Make something where you point | Right-click empty space: every shape the toolbar makes, put down where you clicked (New Note, New Frame, and New Table once Engineering is on). In an empty frame or database it's New ▸, first in its own menu |
 | New note | Double-click empty space, or N (the note tool) and click |
 | New subboard, frame or reference | Its button in the toolbar, or B, F or R, and click (a drag draws a frame). It lands with its name being typed: type it, or press Escape to leave it without one |
-| New table, enum, API, class or database | Turn on File › Kits › Engineering; then its button in the toolbar, or T, E, A, C or D, and click. It lands with its name being typed; Return goes on to its first row |
+| New table, API, class or database | Turn on File › Kits › Engineering; then its button in the toolbar, or T, A, C or D, and click. It lands with its name being typed; Return goes on to its first row |
 | Make something without the pointer | / with nothing selected lists what can be made first (`/table orders`); Insert has every shape, and a tool's letter then Return puts its shape down in the middle of the view |
 | Select | Click a shape, or drag across empty space to select what the marquee touches (⌘: only what it encloses; ⇧: add to the selection) |
 | Add to or remove from the selection | ⇧-click (or ⌘-click) a shape |

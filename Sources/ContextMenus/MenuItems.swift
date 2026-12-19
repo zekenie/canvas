@@ -124,13 +124,14 @@ public struct MenuItem<Value> {
     /// the command is (`registry.title(of:)`), unless `title` says otherwise, shows the command's key
     /// (`registry.menuKey(of:)`), and its `id` is the title, else the command's name. In the selection's
     /// menu it is dimmed while the command can't run there (its moment too: a shape being edited dims what
-    /// runs `.whenIdle`).
+    /// runs `.whenIdle`). `systemImage`: an SF Symbol by its title, for an item known by one elsewhere (New
+    /// Note, by the toolbar's button); none by default.
     ///
     ///     registrar.contextMenuForCanvas { MenuItem(command: .group, in: StateMenuGroup.self) }
-    public init(command: CanvasCommand, title: String? = nil, in group: any MenuGroup.Type = ShapeMenuGroup.self, id: String? = nil,
-                when isShown: @escaping @MainActor (Value) -> Bool = { _ in true }, dims: Bool = false) {
+    public init(command: CanvasCommand, title: String? = nil, systemImage: String? = nil, in group: any MenuGroup.Type = ShapeMenuGroup.self,
+                id: String? = nil, when isShown: @escaping @MainActor (Value) -> Bool = { _ in true }, dims: Bool = false) {
         entry = MenuEntry(title: title, group: MenuGroupID(group), id: id ?? title ?? command.rawValue, isShown: isShown,
-                          content: .command(command, dims: dims))
+                          content: .command(command, dims: dims), systemImage: systemImage)
     }
 }
 
@@ -184,6 +185,8 @@ public struct MenuEntry<Value> {
     var stepName: String?
     /// Whether it shows for a shape, asked of the editor besides `isShown` (`MenuItem`'s `shownIn`); nil: as `isShown` says.
     var isShownIn: (@MainActor (ShapeID, CanvasEditor) -> Bool)?
+    /// The symbol by its title, if it has one.
+    var systemImage: String?
 
     enum Content {
         case item(isEnabled: @MainActor (Value) -> Bool, isChecked: (@MainActor (Value) -> Bool)?, action: Action)
@@ -219,6 +222,7 @@ public enum MenuBuilder<Value> {
     public static func buildExpression(_ item: MenuItem<Value>) -> [MenuEntry<Value>] { [item.entry] }
     public static func buildExpression(_ submenu: Submenu<Value>) -> [MenuEntry<Value>] { [submenu.entry] }
     public static func buildExpression(_ items: MenuItems<Value>) -> [MenuEntry<Value>] { [items.entry] }
+    static func buildExpression(_ entries: [MenuEntry<Value>]) -> [MenuEntry<Value>] { entries }
     public static func buildBlock(_ parts: [MenuEntry<Value>]...) -> [MenuEntry<Value>] { parts.flatMap { $0 } }
     public static func buildOptional(_ part: [MenuEntry<Value>]?) -> [MenuEntry<Value>] { part ?? [] }
     public static func buildEither(first part: [MenuEntry<Value>]) -> [MenuEntry<Value>] { part }

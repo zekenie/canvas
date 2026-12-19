@@ -16,9 +16,9 @@ import SwiftUI
 import TestKit
 import Titles
 
-// Making a shape, as shipped: every kind a tool places has a button of its own, a letter, an Insert item and, the engineering kit's,
-// a command in the bar, and each lands with the keyboard in its own words: a note's text, a table's, a class's, a frame's or a
-// subboard's name, what a reference looks for. A kind added later that lands with nothing to type fails here: it was a frame and a
+// Making a shape, as shipped: every kind a tool places has a button of its own, a letter, an Insert item, one in a right-click on
+// empty space and, the engineering kit's, a command in the bar, and each lands with the keyboard in its own words: a note's text, a
+// table's, a class's, a frame's or a subboard's name, what a reference looks for. A kind added later that lands with nothing to type fails here: it was a frame and a
 // database that landed saying "Frame" and "Untitled Database" until someone found the panel (2026-12).
 
 /// The button of the toolbar, hosted over a board's editor, that shows a tool's symbol.
@@ -85,7 +85,7 @@ import Titles
         }
         expectEqual(Set(placing(w.editor).map(\.label)), ["Note", "Subboard", "Frame", "Reference", "Table", "API", "Class", "Database"])
     },
-    test("whatever a tool places lands with the keyboard in its own words, by its button and a click, its letter and Return, its Insert item, and beside another of its kind; what's typed is in the one step that made it") {
+    test("whatever a tool places lands with the keyboard in its own words, by its button and a click, its letter and Return, a right-click's New, its Insert item, and beside another of its kind; what's typed is in the one step that made it") {
         let tools = try { let w = try EmptyBoardWindow(); defer { w.board.close() }; try w.turnKitOn(); return placing(w.editor) }()
         for tool in tools {
             let w = try EmptyBoardWindow()
@@ -125,6 +125,24 @@ import Titles
             w.window.makeFirstResponder(w.canvas)
             editor.undo()
             expect(editor.document.shapes.isEmpty, tool.label)
+
+            // A right-click's New: where the click with its button put it.
+            try w.rightClick(at: middle).choose("New \(tool.label)")
+            w.window.settle()
+            let made = try typing(w, "\(tool.label), right-clicked")
+            expectEqual(made.box, clicked.box, "\(tool.label): where a click with its tool puts one")
+            w.type("Shop", with: walk)
+            if clicked.kind != StickyNote.kind, tool.label != "Reference" {
+                expectEqual(editor.document[made.id]?[TitleProperty.self], "Shop", "\(tool.label): its name, typed right away")
+            }
+            walk.press(.escape)
+            walk.press(.escape)
+            w.window.makeFirstResponder(w.canvas)
+            while editor.undoHistory.undoName != "Turn On Engineering", editor.undoHistory.canUndo {
+                expectEqual(editor.undoHistory.undoName, "Add \(tool.label)", "one step, and only it")
+                editor.undo()
+            }
+            expect(editor.document.shapes.isEmpty, "\(tool.label): made and typed into in one step")
 
             // Insert ▸ it.
             editor.selectedShapeIDs = []
@@ -199,5 +217,90 @@ import Titles
             walk.press(Chord("n"))
             expectEqual(w.editor.currentToolID, ToolID(placing: StickyNote.kind), "\(leave): N is the canvas's again")
         }
+    },
+    test("a right-click on empty board lists what the toolbar's buttons make, in their order and with their symbols: a kit's once it's on, after a line") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        let spot = CGPoint(x: 700, y: 400), bar = ToolButtons(w.editor)
+        expectEqual(try w.rightClick(at: spot).outline, ["New Note", "New Subboard", "New Frame", "New Reference"], "the first right-click on a new board")
+        try w.turnKitOn()
+        bar.window.settle()
+        let menu = try w.rightClick(at: spot)
+        expectEqual(menu.outline, ["New Note", "New Subboard", "New Frame", "New Reference", "—", "New Table", "New API", "New Class", "New Database"])
+        expectEqual(menu.items.filter { !$0.isSeparatorItem }.map(\.title), bar.said.joined().filter { $0 != "Select" && $0 != "Hand" }.map { "New \($0)" },
+                    "every button that makes a shape, and no other")
+        for item in menu.items where !item.isSeparatorItem {
+            let tool = try require(w.editor.registry.tools.first { "New \($0.label)" == item.title })
+            expectEqual(item.image?.tiffRepresentation, NSImage(systemSymbolName: tool.systemImage, accessibilityDescription: nil)?.tiffRepresentation, item.title)
+        }
+        // With shapes on the board, over what the menu had.
+        w.editor.add(StickyNote(frame: CGRect(x: 100, y: 100, width: 200, height: 200), text: "a"))
+        expectEqual(try w.rightClick(at: spot).outline.suffix(3), ["New Database", "—", "Select All"])
+    },
+    test("a database made by a right-click, then a table made by one inside it: New is first in the database's own menu, and the table is in the database; once it holds one, its inside is the board's") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        let editor = w.editor, walk = w.walk()
+        try w.turnKitOn()
+        let middle = editor.camera.toWorld(CGPoint(x: editor.unobscuredViewport.midX, y: editor.unobscuredViewport.midY))
+        try w.rightClick(at: middle).choose("New Database")
+        w.window.settle()
+        w.type("shop", with: walk)
+        walk.press(.return)
+        let database = try require(editor.document.shapes.first)
+        expectEqual(database[TitleProperty.self], "shop")
+        // Right there, with the database selected and nothing in it.
+        let menu = try w.rightClick(at: middle)
+        expectEqual(Array(menu.outline.prefix(12)), ["New ▸", "  Note", "  Subboard", "  Frame", "  Reference", "  —", "  Table", "  API", "  Class", "  Database", "—", "Connect To…"])
+        try menu.choose("New", "Table")
+        w.window.settle()
+        w.type("orders", with: walk)
+        walk.press(.escape)
+        let table = try require(editor.document.shapes.first { $0.kind == DatabaseTable.kind })
+        expectEqual(table[TitleProperty.self], "orders")
+        expectEqual(editor.document.container(of: table.id, containingKinds: editor.registry.containingKinds), database.id)
+        // Its inside is hollow now, and the board's: the list itself.
+        let box = try require(editor.document[database.id]?.box)
+        editor.selectedShapeIDs = []
+        let hollow = CGPoint(x: box.minX + 40, y: box.maxY - 40)
+        expectEqual(try w.rightClick(at: hollow).outline.first, "New Note")
+        try w.rightClick(at: hollow).choose("New Note")
+        let note = try require(editor.document.shapes.first { $0.kind == StickyNote.kind })
+        expectEqual(editor.document.container(of: note.id, containingKinds: editor.registry.containingKinds), database.id)
+    },
+    test("a frame or a database made by a right-click in one of its own size is in it, made smaller to lie clear of its edge") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        try w.turnKitOn()
+        let editor = w.editor
+        for (label, kind) in [("Frame", Frame.kind), ("Database", Database.kind)] {
+            let outer = editor.add(Database(frame: CGRect(x: 100, y: 100, width: 640, height: 400)))
+            editor.selectedShapeIDs = []
+            try w.rightClick(at: CGPoint(x: 300, y: 250)).choose("New", label)
+            let made = try require(editor.document.shapes.first { $0.id != outer && $0.kind == kind }, label)
+            expectEqual(editor.document.container(of: made.id, containingKinds: editor.registry.containingKinds), outer, label)
+            expectEqual(editor.document.container(of: outer, containingKinds: editor.registry.containingKinds), nil, label)
+            expectEqual(made.box, CGRect(x: 100, y: 100, width: 640, height: 400).insetBy(dx: Settlement.gap, dy: Settlement.gap), label)
+            editor.endEditing()
+            editor.transact { $0.delete(Set(editor.document.shapes.map(\.id))) }
+        }
+    },
+    test("a right-click's shape is centered on the click at any zoom, and one by the view's edge is brought into view") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        let editor = w.editor, view = editor.unobscuredViewport
+        editor.camera = Camera(origin: CGPoint(x: 2000, y: -1000), zoom: 0.5)
+        let click = editor.camera.toWorld(CGPoint(x: view.midX + 30, y: view.midY - 20))
+        try w.rightClick(at: click).choose("New Note")
+        let note = try require(editor.document.shapes.first?.box)
+        expectEqual(CGPoint(x: note.midX, y: note.midY), click)
+        editor.endEditing()
+        editor.camera = Camera(origin: .zero, zoom: 1)
+        let corner = CGPoint(x: view.minX + 10, y: view.maxY - 10)
+        try w.rightClick(at: corner).choose("New Frame")
+        let frame = try require(editor.document.shapes.first { $0.kind == Frame.kind })
+        expectEqual(frame.box.map { CGPoint(x: $0.midX, y: $0.midY) }, corner)
+        let shown = editor.cameraTarget.toView(try require(frame.box))
+        expect(editor.unobscuredViewport.contains(shown), "\(shown) in \(editor.unobscuredViewport)")
     },
 ])

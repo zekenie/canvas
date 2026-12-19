@@ -1,15 +1,18 @@
 import CoreGraphics
 import Geometry
 
-// Insert: a shape of what a placing tool places, put down with no pointer and no tool picked, beside
-// the selection or somewhere clear in the middle of the view. Every tool that places a shape has its
-// item in the Insert menu (`ShapeRegistrar.tool(placing:)` declares it), so a new kind is put down from
-// the menu bar and by its key with no code of its own; where it lands is the insertion spot's to say
-// (`registrar.insertionSpot`, Draw's in the shipped app), the middle of the view otherwise.
+// Insert: a shape of what a placing tool places, put down with no tool picked, beside the selection or
+// somewhere clear in the middle of the view; or, asked for at a point (a right-click's New Note), there.
+// Every tool that places a shape has its item in the Insert menu (`ShapeRegistrar.tool(placing:)`
+// declares it), so a new kind is put down from the menu bar and by its key with no code of its own;
+// where it lands with no point is the insertion spot's to say (`registrar.insertionSpot`, Draw's in the
+// shipped app), the middle of the view otherwise.
 
 extension CanvasCommand {
     /// Insert › the tool's label: what `tool` places, put down beside the selection, or in the middle of
-    /// the view with none (`editor.insert(_:beside:)`). The core declares one for each placing tool.
+    /// the view with none (`editor.insert(_:beside:)`); asked for at a point (`CommandSubject.point`: a
+    /// right-click's New Note), centered on it (`editor.insert(_:at:)`). The core declares one for each
+    /// placing tool.
     public static func insert(_ tool: ToolID) -> CanvasCommand { CanvasCommand("insert:\(tool.rawValue)") }
 
     /// Insert › New (the kind) Beside, first in Insert, and ⇧↩ (Keyboard's): a shape of the selection's kind put down
@@ -41,8 +44,44 @@ extension CanvasEditor {
     @discardableResult
     public func insert(_ tool: ToolID, beside shapes: [ShapeID]) -> Bool {
         guard canInsert(tool), let placement = registry.placement(forTool: tool) else { return false }
-        return insert(placement, named: "Add \(registry.tools.first { $0.id == tool }?.label ?? "Shape")", beside: shapes) != nil
+        return insert(placement, named: insertStepName(tool), beside: shapes) != nil
     }
+
+    /// Puts down what `tool` places centered on `point` (world units), as a click there with the tool picked
+    /// would: what Insert does asked for at a point (`.insert`, a right-click's New Note). In a container (a
+    /// frame) it goes in it, where it fits, moved the least way off its edge (`insertionFrame(of:at:)`). As
+    /// `insert(_:beside:)` in everything else: a shape being edited stops being edited, the new one is told
+    /// of and edited, in one step, "Add Note", which what's typed into it joins. False, and nothing done, for
+    /// what that does nothing for, or in a container that takes nothing (a locked frame, heard refused).
+    @discardableResult
+    public func insert(_ tool: ToolID, at point: CGPoint) -> Bool {
+        guard canInsert(tool), session == nil, let placement = registry.placement(forTool: tool) else { return false }
+        endEditing()
+        return putInserted(placement, in: insertionFrame(of: placement, at: point), named: insertStepName(tool)) != nil
+    }
+
+    /// Where Insert puts what `placement` makes, asked for at `point`: centered on it, and inside the container the
+    /// point is in, the innermost it fits in. Settling goes by area, which would put one centered by a frame's
+    /// corner, mostly past it, out of the frame that was clicked. One that says how small it can be
+    /// (`Placement.minimumSize`: a frame) and is too big to lie clear of the edge of the innermost is made smaller to,
+    /// so a frame made in a frame of its own size is in it, not over all of it.
+    private func insertionFrame(of placement: Placement, at point: CGPoint) -> CGRect {
+        var clicked: [ShapeID] = []
+        document.shapes.forEach { if registry.isContainer($0), $0.box?.contains(point) == true { clicked.append($0.id) } }
+        let sites = ContainerRule.sites(clicked, excluding: [], in: document, containingKinds: registry.containingKinds)
+        var size = placement.size
+        let least = placement.minimumSize
+        if least != .zero, let box = ContainerRule.innermostFirst(sites).first?.box {
+            let room = CGSize(width: box.width - 2 * Settlement.gap, height: box.height - 2 * Settlement.gap)
+            if room.width >= least.width, room.height >= least.height {
+                size = CGSize(width: min(size.width, room.width), height: min(size.height, room.height))
+            }
+        }
+        return ContainerRule.kept(CGRect(center: point, size: size), in: sites)
+    }
+
+    /// The step an insert of what `tool` places is: "Add Note", as a click's with the tool is named.
+    private func insertStepName(_ tool: ToolID) -> String { "Add \(registry.tools.first { $0.id == tool }?.label ?? "Shape")" }
 
     /// Puts down a shape of `placement`, as `insert(_:beside:)` puts down what a tool places, in one step named
     /// `step` ("Add Table"): beside `shapes`, or with none somewhere clear in the middle of the view, in the frame
@@ -61,11 +100,15 @@ extension CanvasEditor {
             placement = placement.mapping { made($0, neighbor) }
         }
         endEditing()
-        // A group, as a press is for a placing tool: the step stays open while the new shape is edited,
-        // so what is typed into it is the one step.
-        var placed: ShapeID?
         placingBeside = shapes
         defer { placingBeside = [] }
+        return putInserted(placement, in: frame, named: step)
+    }
+
+    /// What every insert ends in: the shape put down in `frame`. In a group, as a press is for a placing
+    /// tool: the step stays open while the new shape is edited, so what is typed into it is the one step.
+    private func putInserted(_ placement: Placement, in frame: CGRect, named step: String) -> ShapeID? {
+        var placed: ShapeID?
         undoHistory.group(step) {
             placed = place(placement, in: frame)
         }

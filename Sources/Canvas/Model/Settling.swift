@@ -330,7 +330,19 @@ enum ContainerRule {
             guard total > 0 else { return !union.isNull && site.box.contains(CGPoint(x: union.midX, y: union.midY)) }
             return boxes.reduce(0) { $0 + overlap($1, site.box) } * 2 > total
         }
-        return holding.sorted { ($0.depth, $0.index) > ($1.depth, $1.index) }
+        return innermostFirst(holding)
+    }
+
+    /// The deepest, then the one in front.
+    static func innermostFirst(_ sites: [Site]) -> [Site] { sites.sorted { ($0.depth, $0.index) > ($1.depth, $1.index) } }
+
+    /// `frame` moved inside the innermost of `sites` it fits in, as what goes in a container is nudged in; as it
+    /// is where it fits in none. For a shape whose container is known some other way than by its area: where it
+    /// was asked for with a click (`editor.insert(_:at:)`).
+    static func kept(_ frame: CGRect, in sites: [Site]) -> CGRect {
+        guard let site = innermostFirst(sites).first(where: { fits(frame, in: $0.box) }) else { return frame }
+        let delta = nudge(frame, into: site.box)
+        return frame.offsetBy(dx: delta.x, dy: delta.y)
     }
 
     /// Whether `union` can be inside `box`: no wider and no taller.

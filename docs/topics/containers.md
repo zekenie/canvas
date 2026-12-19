@@ -76,6 +76,8 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   grouped by the container each came from and judged by summed area, nudged by one translation (what can't be in a container, an arrow,
   riding along when there's one group), each alone when a group doesn't fit; a shape over all of a container is beside it,
   neither in it nor across it (a frame pasted on its original isn't put in it); read-only shapes stay;
+  a shape asked for at a point (a right-click's New) is moved into the container that was clicked before it's judged, so it's in it wherever
+  in it the click was ([editor](editor.md), Insert);
   a read-only container put in by the same transaction (a locked frame's pasted copy) takes nothing it lands on; a read-only container refuses,
   changing nothing (`Settlement.refused(by:)`, a set: that container; noted in `refused`), as a place whose judge refuses does (below);
   each container put down then takes in what it lands on, `settle(container:)` (also after a resize: its members hanging over its edge,

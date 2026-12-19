@@ -601,24 +601,33 @@ struct NotePill: Hashable, Sendable {
         scheduler.advance(by: .milliseconds(100))
         expectEqual(editor.camera, scrolled)
     },
-    test("a right-click opens a shape's context menu through the view; where there's nothing to offer, it and a Control-click do nothing") {
+    test("a right-click opens a shape's context menu through the view, and on empty board what can be made there; where there's nothing to offer, it and a Control-click do nothing") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), pasteboard: pasteboard, model: ScriptedLanguageModel())
         let (window, canvas) = windowed(editor)
         let arrow = CGPoint(x: 190, y: 300), card = CGPoint(x: 520, y: 140), empty = CGPoint(x: 190, y: 500)
-        // An empty board, with nothing to paste, has nothing to offer. AppKit sends a Control-click to
-        // mouseDown only when menu(for:) has nothing: it isn't a press, so it does nothing.
+        let new = ["New Note", "New Subboard", "New Frame", "New Reference"]
+        expectEqual(try require(canvas.menu(for: window.mouse(.rightMouseDown, at: empty, time: 0.5))).outline, new, "an empty board")
+        editor.add(Arrow(start: .free(CGPoint(x: 40, y: 300)), end: .free(CGPoint(x: 340, y: 300))))
+        let subboard = editor.add(Subboard(frame: CGRect(x: 400, y: 40, width: 240, height: 160)), title: "Ship")
+        // A locked subboard's board, which takes nothing and has nothing on it, has nothing to offer. AppKit sends a
+        // Control-click to mouseDown only when menu(for:) has nothing: it isn't a press, so it does nothing.
+        editor.selectedShapeIDs = [subboard]
+        expect(editor.perform(.lock))
+        expect(editor.showBoard(BoardID(owner: subboard)))
         expect(canvas.menu(for: window.mouse(.rightMouseDown, at: empty, time: 1)) == nil)
         let revision = editor.revision
         canvas.mouseDown(with: window.mouse(.leftMouseDown, at: empty, modifiers: .control, time: 1.5))
         canvas.mouseUp(with: window.mouse(.leftMouseUp, at: empty, modifiers: .control, time: 1.55))
         expectEqual(editor.revision, revision)
-        editor.add(Arrow(start: .free(CGPoint(x: 40, y: 300)), end: .free(CGPoint(x: 340, y: 300))))
-        let subboard = editor.add(Subboard(frame: CGRect(x: 400, y: 40, width: 240, height: 160)), title: "Ship")
+        expect(editor.showBoard(.root))
+        editor.selectedShapeIDs = [subboard]
+        expect(editor.perform(.unlock))
+        editor.selectedShapeIDs = []
         // Every shipped shape has something to offer (Cut, Copy, Lock, Delete, at least); empty canvas
-        // on a board with shapes, Select All.
-        expectEqual(try require(canvas.menu(for: window.mouse(.rightMouseDown, at: empty, time: 2))).outline, ["Select All"])
+        // on a board with shapes, what can be made there and Select All.
+        expectEqual(try require(canvas.menu(for: window.mouse(.rightMouseDown, at: empty, time: 2))).outline, new + ["—", "Select All"])
         let menu = try require(canvas.menu(for: window.mouse(.rightMouseDown, at: card, time: 2.5)))
         expectEqual(menu.outline.first, "Open")
         expectEqual(menu.outline.last, "Delete")

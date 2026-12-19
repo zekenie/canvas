@@ -51,19 +51,31 @@ public protocol KitSwitched {}
 public struct KitDescriptor: Sendable {
     public let id: KitID
     public let title: String
-    /// The kit's type, by which two kits that share an id are told apart and named.
-    let type: ObjectIdentifier
-    let typeName: String
+    /// The kit itself, for what has a thing of its own for each kit (a right-click's menu: a group of
+    /// items a kit), and by which two kits that share an id are told apart and named.
+    public let type: any Kit.Type
     /// Insert's submenu for the kit (`KitShapes<K>`), which its tools' items go in.
     let insertSection: any MenuBarSection.Type
 
     init<K: Kit>(_: K.Type) {
         id = K.id
         title = K.title
-        type = ObjectIdentifier(K.self)
-        typeName = String(reflecting: K.self)
+        type = K.self
         insertSection = KitShapes<K>.self
     }
+
+    /// Whether the two are one kit, whatever their ids.
+    func isSameKit(as other: KitDescriptor) -> Bool { ObjectIdentifier(type) == ObjectIdentifier(other.type) }
+    var typeName: String { String(reflecting: type) }
+}
+
+/// Tools listed together, as the toolbar has them, a control a group: those in no kit (`kit` nil), or those of
+/// one kit (`editor.toolGroups`).
+public struct ToolGroup: Identifiable, Sendable {
+    public let kit: KitDescriptor?
+    /// In the registry's order (`registry.tools`).
+    public let tools: [ToolDescriptor]
+    public var id: KitID? { kit?.id }
 }
 
 extension PluginRegistrar {
@@ -100,12 +112,12 @@ extension CorePoints.KitMemberships: ExtensionPoint {
         for membership in registry.contributions(to: Self.self).map(\.value) {
             let kit = membership.kit
             if let first = joined[membership.plugin] {
-                throw .invalid(point: "KitMemberships", reason: first.type == kit.type
+                throw .invalid(point: "KitMemberships", reason: first.isSameKit(as: kit)
                                ? "\(membership.plugin) joins \(kit.id) twice"
                                : "\(membership.plugin) joins two kits, \(first.id) and \(kit.id); a plugin is in one kit at most")
             }
             joined[membership.plugin] = kit
-            if let other = byID[kit.id], other.type != kit.type {
+            if let other = byID[kit.id], !other.isSameKit(as: kit) {
                 throw .invalid(point: "KitMemberships", reason: "two kits are called \(kit.id): \(other.typeName) and \(kit.typeName)")
             }
             byID[kit.id] = kit

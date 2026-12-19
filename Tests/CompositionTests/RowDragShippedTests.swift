@@ -56,6 +56,12 @@ extension EmptyBoardWindow {
         window.settle()
     }
 
+    /// A right-click at a world point: the menu the canvas gives AppKit for it.
+    func rightClick(at point: CGPoint) throws -> NSMenu {
+        mouseTime += 1
+        return try require(canvas.menu(for: mouse(.rightMouseDown, at: point)), "a menu at \(point)")
+    }
+
     /// A press at `from`, dragged in steps to `to` (world points); let go there unless `releasing` is false.
     func mouseDrag(from: CGPoint, to: CGPoint, releasing: Bool = true) {
         mouseTime += 1

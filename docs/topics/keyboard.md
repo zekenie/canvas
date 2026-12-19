@@ -198,6 +198,7 @@ In the guide, `docs/plugin-system.md`: [Keyboard shortcuts](../plugin-system.md#
   a shape of the selection's kind beside it, else a note (StickyNotes claims its Note tool with `insertsBesideByDefault`, and no longer binds the key itself);
   the Keyboard Shortcuts window files ⇧↩ there, and Insert › Note shows no key.
   A note's own ⇧↩ in its words is the note editor's, unchanged ([editor](editor.md), Insert beside).
+  A right-click on empty space offers the same shapes, put down at the click, with the kit's beside the rest ([context menus](context-menus.md), New).
   After the shapes and a line, Connect (⌘L, Connections' `ConnectSection`, `.betweenPresses`, enabled with one or two shapes selected: two are connected,
   one opens ⌘L's picker, in a note's words after ending editing; [connections](connections.md)), which is how the key reaches text.
   CompositionTests' BoardDocumentTests hold the items and the key, `keyboardShortcutsShippedTests` the filing,

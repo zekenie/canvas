@@ -846,6 +846,18 @@ extension CanvasEditor {
         return selectionBounds?.contains(point) == true
     }
 
+    /// Whether a world point is empty space of the board, as the select tool sees it, where a new shape can go: no
+    /// shape is there to press (beside them all, inside a hollow frame, between the shapes selected), or only a
+    /// container that holds nothing (an empty frame, pressed anywhere inside), hit on itself rather than on what's
+    /// drawn for it (its tab), and not read-only: what's put down there goes in it. What a right-click offers to make
+    /// shapes by (a context menu's New). What the space is in may still refuse a shape (a locked frame that holds
+    /// some), as it would a drop.
+    public func isEmptySpace(at point: CGPoint) -> Bool {
+        guard let hit = selectableHit(at: point) else { return true }
+        guard hit.isOnShape, let record = document[hit.id], registry.isContainer(record) else { return false }
+        return !shapeContext.hasContents(record.id) && !isReadOnly(record.id)
+    }
+
     /// The shape the pointer is over: on the canvas, where the select tool sets it as the pointer
     /// moves and clears it as the pointer leaves, or wherever else a plugin shows shapes (their rows
     /// in the table of contents). Outlined faintly unless it's selected, and not while a session

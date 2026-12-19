@@ -341,7 +341,8 @@ the key-walk harness, what VoiceOver reads on the canvas.
   Return with N or F picked places at the pointer or the view's middle and edits (`placeAtKeyboard`), ⇧↩ is Insert › New (kind) Beside,
   a shape of the selection's kind beside it (a note for nothing selected, an arrow or mixed kinds) or, with none, somewhere clear in the middle of the view,
   edited, and every placing tool's shape has its Insert item, so making a thing never waits on the pointer or on knowing a tool's letter is followed by Return
-  (`editor.insert`), and whichever way it's made it lands with the keyboard in its own words, a frame's,
+  (`editor.insert`; a right-click's New runs the same command at the click, so the census reads "New Note" as Insert ▸ Note),
+  and whichever way it's made it lands with the keyboard in its own words, a frame's,
   a subboard's or a database's in its name (Titles' `NamedAsPlaced`; CompositionTests' `makingShapesShippedTests` hold every tool that ships to it);
   a nudge or key resize settles into or out of a frame as the key is let go (`undoHistory.finishing`),
   a nudge partway across an edge going the rest of the way so single presses get across; the first minute (a note, its words, a second, connected,

@@ -2374,7 +2374,8 @@ hides an off kit's items (not dims them), with a line or a submenu left with not
 shows them again for a file with the kit on. The toolbar has a control of its own for each kit on in the
 file, a button a tool, so every shape a kit makes is seen and one click away (one button that stood for
 all of them read as the tool it wore, and the others went unfound); Insert lists them in the kit's
-submenu. In a window too narrow for all of them the kits' buttons give way first.
+submenu. A right-click on empty space offers them after the board's own shapes, as the buttons stand
+(`editor.toolGroups`, what both go by). In a window too narrow for all of them the kits' buttons give way first.
 
 **Testing.** CanvasTesting's `Workshop` and `Studio` are the tests' kits, and `WorkshopPlugin` a plugin
 in one (planks, a tool and Edit ▸ Carve): each module's tests join a kit with fixture plugins of their
@@ -3883,7 +3884,9 @@ registrar.contextMenuForCanvas { MenuItem(command: .group, in: StateMenuGroup.se
   as tldraw's adjacent notes do). The one insertion spot is `editor.insert(_ placement:, named:, beside:)`,
   which a tool's insert calls: the same frame, made as the kind says, one step named as given, and the
   new shape's id back (nil when nothing was put down: shapes waiting to be placed, a press under way, a
-  board or container that takes nothing).
+  board or container that takes nothing). Asked for at a point (`subject.point`: a right-click's
+  [New](#new-what-a-right-click-makes)), the command puts the shape there, as a click with the tool does:
+  `editor.insert(tool, at: point)`, centered on it, and in the frame it was clicked in, nudged off the edge.
   Insert's first item is the core's `.insertBeside` ("New Table Beside"; "New Note" with nothing selected),
   `.whenIdle`, on ⇧↩ (Keyboard's, as it binds ⌘Z): a shape of the selection's kind beside it,
   whichever kind that is (`editor.toolBeside(shapes)`: the first tool that places the one kind the
@@ -5598,10 +5601,10 @@ arrow alone has none). A right-click is about what is under
 the pointer: on a row of a shape (an item, [Items inside a shape](#items-inside-a-shape)) the menu is that row's, selected
 alone, unless it is one of the rows selected, when it is all of theirs, and its Delete, Cut and Copy say what they act on
 ("Delete 3 Methods"); on the shape where no row is, the shape's. On empty canvas the menu is the canvas's items
-that apply there alone: Paste, once there's something to paste, which lands centered where the
-menu was asked for (⌘V keeps its own rule), and Select All (ContextMenus' own, Selection's
-`.selectAll`) while the board has shapes. An empty board with nothing to paste has no menu: the
-right-click does nothing.
+that apply there alone: [New](#new-what-a-right-click-makes), every shape the toolbar makes, put down at the
+click; Paste, once there's something to paste, which lands centered where the menu was asked for (⌘V
+keeps its own rule); and Select All (ContextMenus' own, Selection's `.selectAll`) while the board has
+shapes.
 
 ### Contributing
 
@@ -5625,7 +5628,7 @@ contextMenu { MenuItem(command: .openSelection, title: "Open", in: BoardsMenuGro
   the shapes, in selection order, and the editor, and changes the document with `editor.transact`.
   Whatever an item does, over however many shapes and transactions, is one undo step, named by its
   title ("Undo Bring to Front").
-- **`MenuItem(command: .x, title:, in:, id:, when:, dims:)`** runs a [command](#commands), so the item
+- **`MenuItem(command: .x, title:, systemImage:, in:, id:, when:, dims:)`** runs a [command](#commands), so the item
   has the command's one rule, title and key. It shows while the command can act on the menu's shapes
   and click (its rule, asked of the subject: `editor.canPerform(_:on:at:)`, never the command's
   moment, since the menu ends editing as it opens), `when` leaving it out besides (Select All, on
@@ -5637,8 +5640,9 @@ contextMenu { MenuItem(command: .openSelection, title: "Open", in: BoardsMenuGro
   fills, so ContextMenus imports no Keyboard), and shows only while a plugin claims the command. A
   command that goes by where the menu was asked for reads the subject's `point`: Clipboard's Paste
   lands centered on the click. Delete, Select All, Open (Boards'), Cut, Copy, Paste, Duplicate, Group,
-  Ungroup, Lock, Unlock, Make Public, Make Private, Go to Original, Create Frame, Connect and Arrange ▸
-  are such items.
+  Ungroup, Lock, Unlock, Make Public, Make Private, Go to Original, Create Frame, Connect, Arrange ▸
+  and New's are such items. `systemImage:` puts an SF Symbol by the title, for what's known by one
+  elsewhere (New's, by the toolbar's buttons).
 - **`when` leaves an item out; `isEnabled` dims it.** A context menu shows only what applies, so
   reach for `when`. `isChecked` checks it (✓ for every shape, – for some). An item for the canvas
   asks these of its `MenuSubject`, so it can depend on more than a shape (Mentions' Show What Mentions
@@ -5680,6 +5684,7 @@ contextMenu { MenuItem(command: .openSelection, title: "Open", in: BoardsMenuGro
 
   | Group | Its order |
   |---|---|
+  | What can be made in empty space ([New](#new-what-a-right-click-makes): `NewMenuGroup`, ContextMenus' own, then a group for each kit on) | `.before(ShapeMenuGroup.self)`, a kit's `.after(NewMenuGroup.self)` |
   | What opens a shape (Boards' Open, `BoardsMenuGroup`; References' Go to Original, `ReferencesMenuGroup`) | `.before(ShapeMenuGroup.self)`, as Finder's Open is first |
   | A kind's own items (`ShapeMenuGroup`) | `.first` |
   | A horizontal's feature, on the kinds that opt in (a flag's `FlagMenuGroup`, [below](#something-the-user-turns-on)), or on the shapes it knows something of (`MentionsMenuGroup`) | `.after(ShapeMenuGroup.self)`, in plugin order among themselves |
@@ -5699,6 +5704,42 @@ contextMenu { MenuItem(command: .openSelection, title: "Open", in: BoardsMenuGro
   submenu its path, so two plugins adding one item to a kind are a `conflict`
   ("subboard Open"), and so are two in one scope, or in two scopes that reach one kind. A kind's own
   item replaces a scope's with the same group and id.
+
+### New: what a right-click makes
+
+A right-click on empty space offers every shape the toolbar makes, put down where it was clicked
+([`NewShapes.swift`](../Sources/ContextMenus/NewShapes.swift)). With the engineering kit on:
+
+```
+┌──────────────────────┐
+│ ▤ New Note           │  the tools in no kit, in the toolbar's order, each with its button's symbol
+│ ▥ New Subboard       │
+│ ⬚ New Frame          │
+│ ↱ New Reference      │
+├──────────────────────┤
+│ ▦ New Table          │  a kit's, while it's on in the file
+│ {} New API           │
+│ ◇ New Class          │
+│ ⌸ New Database       │
+├──────────────────────┤
+│   Paste           ⌘V │  what empty canvas had before
+├──────────────────────┤
+│   Select All      ⌘A │
+└──────────────────────┘
+```
+
+Nobody contributes them: they're read off the tools as the menu opens (`editor.toolGroups`, which the
+toolbar's controls go by too), so a kind with a placing tool has its button, its Insert item and this
+with no code of its own. Each runs the tool's Insert command ([Commands](#commands)) with the click as
+its subject's `point`, so it's there while the command can act: not for a tool that places nothing, one
+whose kit is off, or on a board that takes nothing. The shape lands as a click with the tool puts it,
+centered on the click and edited, in one step ("Add Table").
+
+Empty space is `editor.isEmptySpace(at:)`, Selection's: where no shape is, and the inside of a
+container that holds nothing and isn't locked. There the menu is some shapes' (a new database's, or
+a selection's whose box the click is in), and says what can be done to them, so the items are in a
+submenu, New, first in it: a database is made with a right-click, and a table right in it with another
+(New ▸ Table). The menu bar's Shape menu, which no click asks for, has none; Insert is beside it.
 
 ### A feature that comes with menu items: Boards
 
@@ -5795,8 +5836,8 @@ The menu is for the selection, as in Keynote and tldraw.
 |---|---|
 | On a shape that isn't selected | The menu is for that shape, which becomes the selection. |
 | On a selected shape, or on empty space inside the selection's bounds (`isInSelectionBounds`: a selected frame's empty inside too) | The menu is for the whole selection, which stays. |
-| On the rest of the canvas | The canvas's items alone (Paste, landing centered on the click; Select All while the board has shapes); the selection stays. |
-| Where nothing applies | Nothing: no menu, and the selection and any editing stay. With Selection installed every shape has Delete, so that's empty canvas on an empty board, or wherever every item that applies is left out by `when`. |
+| On the rest of the canvas | The canvas's items alone (New's and Paste, landing centered on the click; Select All while the board has shapes); the selection stays. |
+| Where nothing applies | Nothing: no menu, and the selection and any editing stay. With Selection installed every shape has Delete, so that's empty canvas on an empty board that takes nothing (a locked subboard's), or wherever every item that applies is left out by `when`. |
 | During a press | Nothing. |
 
 The select tool's hit rule finds the shape, so unselectable shapes are seen through. Opening a menu
@@ -18213,7 +18254,7 @@ references             service ReferenceState · overlay ReferenceButtonOverlay 
 validation             service ValidationEngine · overlay ValidationOverlay · ValidationRules → every shape · accessibility → every shape
 adornments             service AdornmentState · service ChipFade · layout input adornment-lead · overlay AdornmentOverlay · CanvasButtons · DecorationHits
 detail-panel           service DetailPanelState · host inspector · command nextInspectorTab in ViewMenu.Panels · shortcut ⌥⌘] → command nextInspectorTab · command previousInspectorTab in ViewMenu.Panels · shortcut ⌥⌘[ → command previousInspectorTab · key hint ⇥ or ⇧⇥ Next or Previous Control · key hint ⌥⇥ Type a Tab · key hint ⎋ Back to the Canvas · key hint ⌘↩ Commit · key hint ⌃Space Complete
-context-menus          service ContextMenuState · secondary-click menu · selection menu · command showContextMenu · shortcut ⌃↩ → command showContextMenu · shortcut Menu → command showContextMenu · CanvasContextMenu in SelectionMenuGroup last
+context-menus          service ContextMenuState · secondary-click menu · selection menu · command showContextMenu · shortcut ⌃↩ → command showContextMenu · shortcut Menu → command showContextMenu · CanvasContextMenu in NewMenuGroup before ShapeMenuGroup, SelectionMenuGroup last
 slash-commands         service SlashCommandState · key hint / at a Line's Start Run a Command
 slash-bar              service SlashBar · command runSlashCommand · shortcut / → command runSlashCommand · SelectionObservers
 table-of-contents      service ContentsState · host sidebar

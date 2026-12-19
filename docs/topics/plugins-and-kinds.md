@@ -69,7 +69,8 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
   which the marquee asks only when it overlaps a shape without strictly containing it (default: `ShapeGeometry.isHit(byBrush:)`, from `geometry`).
   Behavior intrinsic to a kind is a capability; behavior any plugin can add is an extension point.
   A kind's placing tool (`x.tool(label:systemImage:placing:)`) also gives it an item in the Insert menu (`CanvasCommand.insert`, the core's,
-  [editor](editor.md)), and the kind may say how its shape is made beside one shape there (`x.madeBeside { made, neighbor in … }`, one a kind).
+  [editor](editor.md)) and one in a right-click's menu on empty space, put down at the click ([context menus](context-menus.md), New),
+  and the kind may say how its shape is made beside one shape by Insert (`x.madeBeside { made, neighbor in … }`, one a kind).
   A plugin that puts down a record it built makes its placement from the kind's: `placement.mapping { record in … }` (the record each shape is made as,
   the kind staying) and `placement.sized(_:)`, beside `setting(_:to:)`, since `Placement.init` is the core's;
   and reads one added value by its key as JSON with `record.addedJSON(for:)` (PlacementHelperTests).

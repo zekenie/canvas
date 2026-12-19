@@ -17,6 +17,15 @@ extension CanvasEditor {
     /// Whether a tool's plugin is on in the file (`isOn(plugin:)`): what the toolbar and `isToolEnabled` ask.
     func isOn(tool id: ToolID) -> Bool { registry.toolPlugins[id].map(isOn(plugin:)) ?? true }
 
+    /// The tools as the toolbar has them: those in no kit, then those of each kit on in the file, in the order
+    /// kits are joined, and no group for a kit that gives no tool. Whatever lists tools, or the shapes they
+    /// place (a right-click's menu), goes by this, so every list has them in one order. Observed through `kits`.
+    public var toolGroups: [ToolGroup] {
+        let tools = Dictionary(grouping: registry.tools) { registry.kit(ofTool: $0.id) }
+        let kits: [KitDescriptor?] = [nil] + registry.kits.filter { isOn($0.id) }
+        return kits.compactMap { kit in tools[kit?.id].map { ToolGroup(kit: kit, tools: $0) } }
+    }
+
     /// Turns a kit on in the file, or off, in one step named for it ("Turn On Engineering", "Turn Off Engineering"),
     /// as File ▸ Kits does: the file's value (`KitsOn`) gains or loses its id, and every other id it holds,
     /// a kit this app has or not, stays. Nothing for a kit no plugin joins, or one already so.

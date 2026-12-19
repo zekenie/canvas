@@ -254,8 +254,9 @@ public struct ShapeRegistrar<Definition: ShapeDefinition> {
     }
 
     /// A toolbar tool that places this shape where the canvas is pressed, and its item in the Insert
-    /// menu, which puts one down without the pointer (`CanvasCommand.insert`). Its id is the kind's,
-    /// unless you give one (a kind with two place tools needs to).
+    /// menu, which puts one down without the pointer (`CanvasCommand.insert`; a right-click on empty
+    /// board offers the same, where it was clicked). Its id is the kind's, unless you give one (a kind
+    /// with two place tools needs to).
     public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, placing placement: Placement) {
         tool(id, label: label, systemImage: systemImage, placing: placement) { _ in PlaceShapeTool(placement) }
     }
@@ -276,8 +277,13 @@ public struct ShapeRegistrar<Definition: ShapeDefinition> {
         // A kit's tools' items go in its submenu (`KitShapes`), once the registry knows the kit.
         contributions.append(RawContribution(CommandRegistration(command: .insert(tool), title: label, section: InsertMenu.Shapes.self,
                                                                  placement: .natural, answering: nil, moment: .whenIdle, menuTitle: nil,
-                                                                 isChecked: nil, isEnabled: { $0.editor.canInsert(tool) },
-                                                                 run: { $0.editor.insert(tool, beside: $0.shapes) }, inserts: tool),
+                                                                 isChecked: nil, isEnabled: { $0.editor.canInsert(tool) }, run: { subject in
+                                                                     if let point = subject.point {
+                                                                         subject.editor.insert(tool, at: point)
+                                                                     } else {
+                                                                         subject.editor.insert(tool, beside: subject.shapes)
+                                                                     }
+                                                                 }, inserts: tool),
                                              to: CorePoints.Commands.self, for: .any, from: pluginID))
     }
 

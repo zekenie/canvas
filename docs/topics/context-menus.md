@@ -1,6 +1,7 @@
 # Context menus
 
-Context menus: a shape's items and groups, the canvas's items, and what a right-click or a Control-click does.
+Context menus: a shape's items and groups, the canvas's items, New on empty space (every shape the toolbar makes, put down at the click),
+and what a right-click or a Control-click does.
 
 Related: [selection](selection.md), [clipboard](clipboard.md), [locking](locking.md), [mentions](mentions.md), [boards](boards.md), [transform](transform.md),
 [slash commands](slash-commands.md), [colors](colors.md) ([every topic](../../CLAUDE.md#map)).
@@ -53,8 +54,7 @@ In the guide, `docs/plugin-system.md`: [Context menus](../plugin-system.md#conte
   so horizontals share it without importing each other): Grouping's Group and Ungroup ([grouping](grouping.md)), Locking's Lock and Unlock,
   Types' Is a ▸ and Colors' Color ▸ (a selection whose shapes all have colors: [colors](colors.md)), in one group, no line between.
   Selection's commands, in `SelectionMenuGroup` (`.last`, after Lock): Delete in every shape's menu, running `.delete` on them (a locked one shakes,
-  as with the key), and Select All on empty canvas while the board has shapes, running `.selectAll`;
-  so with Selection installed only an empty board with nothing to paste has no menu.
+  as with the key), and Select All on empty canvas while the board has shapes, running `.selectAll`.
   The menu is for the selection: a right-click on a selected shape, or on empty space inside the selection's bounds (Selection's `isInSelectionBounds`:
   a selected frame's empty inside too), is the selection's menu; a right-click on an unselected shape selects it, or the group it's in, whole,
   as a click would (`editor.selectionUnit(of:)`, Selection's: [selection](selection.md)) (only if it has a menu),
@@ -78,6 +78,23 @@ In the guide, `docs/plugin-system.md`: [Context menus](../plugin-system.md#conte
   The core only lends `registrar.menuForSecondaryClick`, which ContextMenus claims (and `registrar.menuForSelection`, below); `CanvasView.menu(for:)` asks it.
   A Control-click with no menu reaches the tool as a press with `pointer.isControlClick`: the select tool ignores it,
   and every other tool takes it as a press with ⌃ held (the hand tool pans), so ContextMenus answers Control-clicks only in the select tool.
+- **New** (`NewShapes.swift`, ContextMenus' own, a `MenuItems` over the subject): a right-click on empty space offers every shape the toolbar makes,
+  put down where it was clicked (the owner, 2026-12: "right click any empty location on the board and create shapes in the top bar. If kits are enabled
+  those too").
+  It's read off the tools, so a kind with a placing tool has its item with no code of its own: an item a tool, in the toolbar's groups and order
+  (`editor.toolGroups`, the one list both go by: [kits](kits.md)), with its button's symbol (`systemImage:`).
+  Each runs the tool's Insert command at the click (`CanvasCommand.insert`, [editor](editor.md)), so it's there while that can act:
+  none for a tool that places nothing, one whose kit is off in the file, or on a board that takes nothing.
+  On empty board the items are the menu, first (`NewMenuGroup`, `.before(ShapeMenuGroup.self)`): "New Note", "New Subboard", …,
+  then each kit's after a line (`KitMenuGroup<K>`, a group a kit, `.after(NewMenuGroup.self)`, as its buttons are a control of their own).
+  A kit's aren't in a submenu, as they are in Insert: one button that stood for a kit's tools read as the first of them, and the rest weren't found.
+  Where the menu is some shapes' they're in a submenu, New, first, titled as the tools are ("New ▸ Note"), since that menu says what can be done to those.
+  Empty space is `editor.isEmptySpace(at:)`, Selection's ([selection](selection.md)): where no shape is, hollow space in the box of what's selected too,
+  and the inside of a container that holds nothing and isn't locked (a new frame or database, so a table is made right in it), whose own menu it is.
+  Not on a shape, a container's edge or tab, nor in the menu a click didn't ask for (the Shape menu and ⌃↩'s: the menu bar has Insert).
+  So only a board that takes nothing, with no shapes to select, has no menu.
+- An item can have an SF Symbol by its title (`MenuItem(command:…systemImage:)`), for what's known by one elsewhere: New's, by the toolbar's buttons.
+  A group has them on every item or on none.
 - An item can run a command a plugin declared (`registrar.command`, [editor](editor.md)), so it has the command's one rule and its key:
   `MenuItem(command: .group, in: StateMenuGroup.self)` shows while the command can act on the menu's shapes and click (its rule, asked of the subject,
   `editor.canPerform(_:on:at:)`; never the command's moment, since the menu ends editing as it opens and is never asked mid-press),
@@ -142,6 +159,11 @@ In the guide, `docs/plugin-system.md`: [Context menus](../plugin-system.md#conte
 
 ## Testing
 
+- ContextMenusTests' `newShapesTests` hold New (the toolbar's order, a kit's after a line while it's on, the symbols, where one lands and its step,
+  an empty container's submenu and what goes in it, its hollow inside and its edge once it holds something, the box of a selection,
+  none on a shape, in the menu bar's Shape menu, in a locked container or on a board that takes nothing, a locked one that holds something refusing);
+  CompositionTests' `makingShapesShippedTests` the shipped menu against the toolbar's buttons, each shape that ships made by it in a window,
+  where a click with its tool puts one, its name typed in the one step, a database and then a table in it, and any zoom.
 - ContextMenusTests' `commandItemsTests` hold the items that run a command (titled by it or by their own title, the key they show,
   shown by the command's rule over the menu's shapes, `when` besides, `dims`, run on the menu's shapes whatever the selection is by then,
   Delete and Select All among them, an unclaimed command's item left out, a command given the click's point and, in the selection's menu,

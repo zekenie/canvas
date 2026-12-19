@@ -27,7 +27,7 @@ The design and what the owner decided are the doc "Kits" (https://claude.ai/arti
   already is one).
   The registry refuses a plugin that joins two kits or one twice, two kit types of one id, and two kits of one title (`KitMemberships.check`, `invalid`);
   the report says `kit engineering` first on each member's line.
-  `registry.kits` (each once, in the order first joined: `KitDescriptor`, `id` and `title`), `kit(_:)`, `kit(of: plugin)`, `kit(ofTool:)`,
+  `registry.kits` (each once, in the order first joined: `KitDescriptor`, `id`, `title` and the `type` itself), `kit(_:)`, `kit(of: plugin)`, `kit(ofTool:)`,
   `kit(ofCommand:)` and `plugins(in:)` read them (`KitTable`, made as the registry is built).
 - **What the core gives once a plugin joins a kit** (`Registry.kitContributions`, run as the registry is built, before its checks;
   for a list where no plugin joins one, nothing, so its report is as it was): the file value `kits` (`KitsOn`, below), declared by the core;
@@ -83,7 +83,7 @@ The design and what the owner decided are the doc "Kits" (https://claude.ai/arti
   The Keyboard Shortcuts window lists the keys of the kits the key window's file has on (`KeyboardShortcutsWindow(kits:)`, `registry.keyboardHelp(kitsOn:)`,
   Keyboard's `keyboardHelpRows(kitsOn:)`; the `KeyboardHelp` slot is asked with the kits on).
   The toolbar (`ToolPicker`): a button a tool, a kit's too, so every shape that can be made is seen and one click away: a control of the tools in no kit,
-  then one for each kit on in the file, in the order kits are joined (`ToolGroup.groups(in:kitsOn:)`),
+  then one for each kit on in the file, in the order kits are joined (`editor.toolGroups`, the core's: a `ToolGroup` a control, `kit` and `tools`),
   its segments the kit's tools and VoiceOver's name for it the kit's title; in the window the kits' are a toolbar item of their own (`ToolPickerItems`,
   apart from the others' by a spacer, since macOS 26 draws adjoining items as one), so in a window too narrow for both they go first,
   into the toolbar's overflow, and the tools every board has stay; Tab and ⇧Tab go between the two controls (`ToolControl`:
@@ -93,6 +93,8 @@ The design and what the owner decided are the doc "Kits" (https://claude.ai/arti
   (A kit was one segment until 2026-12, wearing the last of its tools used with the rest behind its arrow.
   It read as a button for tables, the first of them, and the other four were not found: https://github.com/zekenie/canvas/issues/36.)
   Insert lists a kit's tools in its submenu (above), so every kit tool has a menu item and a way by keys.
+  A right-click on empty space lists what the kit's tools make after the board's own, in the toolbar's groups, flat as its buttons are
+  ([context menus](context-menus.md), New).
 - **The file value**: `KitsOn`, key `kits`, a sorted list of kit ids, `[]` by default (every kit off, which no file holds,
   so a file with none on is written as it always was, byte for byte, and format 6 only while a kit is on), version 0 with no migration;
   an id no installed plugin joins stays and is written back.
@@ -116,7 +118,7 @@ The design and what the owner decided are the doc "Kits" (https://claude.ai/arti
   each module's tests join a kit with fixture plugins of their own, so no test depends on a shipped kit.
 - CanvasTests' `kitTests` (`KitTests.swift`): the registry's kits, tools and commands, the report's lines, a list with no kit unchanged, the refusals,
   every kit off in a new file (the tool, the command, the Insert item, the kind still there), Turn On and Turn Off each one step with undo and redo,
-  a tool in use given up as its kit goes, a shape drawn with a kit moved, deleted and undone with it off,
+  a tool in use given up as its kit goes, the toolbar's groups of tools, a shape drawn with a kit moved, deleted and undone with it off,
   the switched reads over a point of the test's own against one a kit doesn't switch, the file value (sorted, an unknown id kept, absent with every kit off,
   written at format 6 and read back), a file put in place and an editor opened with a kit on, and the hints of the Keyboard Shortcuts window.
 - KeyboardTests' `kitKeyTests`, SlashCommandsTests' `slashKitTests`, ContextMenusTests' `menuKitTests`,

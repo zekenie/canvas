@@ -593,8 +593,12 @@ extension CensusBoard {
         }
         reset(selecting: nil)
         let reachable = reachableTitles()
+        // "New Note" makes where it's clicked what Insert ▸ Note makes beside the selection.
+        let made = Set(editor.registry.tools.filter { editor.claims(.insert($0.id)) && reachable.contains($0.label) }.map { "New \($0.label)" })
         if let menu = m.h.secondaryClick(at: editor.camera.toView(CGPoint(x: 2200, y: 1400))) {
-            report.gaps += Self.titles(menu.outline).filter { !reachable.contains($0) }.map { "“\($0)” in the canvas's context menu: in no menu bar menu and no key" }
+            let titles = Self.titles(menu.outline)
+            expect(made.isSubset(of: titles) && !made.isEmpty, "every shape Insert makes is in the canvas's context menu: \(titles)")
+            report.gaps += titles.filter { !reachable.contains($0) && !made.contains($0) }.map { "“\($0)” in the canvas's context menu: in no menu bar menu and no key" }
             report.reached.append("the canvas's context menu")
         }
         reset(selecting: nil)
