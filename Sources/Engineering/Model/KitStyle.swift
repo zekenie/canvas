@@ -2,7 +2,7 @@ import Adornments
 import AppKit
 import Palette
 
-/// What every kind of the kit shares in how it looks: the paper a table and an enum are drawn on, the rows on it, and
+/// What every kind of the kit shares in how it looks: the paper a table and a class are drawn on, the rows on it, and
 /// the inks and the colors of the marks. World units, the model's, as a note's are. The paper is the same in both
 /// appearances, as a note's is, so the inks on it are fixed; the colors of marks and pills are Palette's swatches of
 /// the hues the frames drew, which keep each hue and pass the contrast floors (decided 25: the frames' gold key mark
@@ -35,9 +35,8 @@ public enum KitStyle {
 
     /// A row's name, 15 points, in the paper's ink.
     public static let nameFont = NSFont.systemFont(ofSize: 15)
-    /// A type, an enum's value: monospaced, 13 points.
+    /// A type: monospaced, 13 points.
     public static let typeFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-    public static let valueFont = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
     /// An API's code (a path, the server, a status): monospaced, 14 points.
     public static let codeFont = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
     /// A method's chip's text: bold caps, 10 points.
@@ -51,10 +50,9 @@ public enum KitStyle {
     public static let secondaryInk = Swatch.reading(RGB(hex: 0x848488), against: [paper], atLeast: Swatch.textContrast)
 
     /// The hues the frames drew, each made into its roles on the paper (a mark, a pill in a row) or on the canvas (a
-    /// title's pill): the key mark's gold, the link's blue, an enum's purple.
+    /// title's pill): the key mark's gold, the link's blue.
     public static let keyGold = RGB(hex: 0xAE8302)
     nonisolated public static let linkBlue = RGB(hex: 0x2C72DB)
-    public static let enumPurple = RGB(hex: 0xA23BD0)
     /// A hue's roles drawn on the paper: the paper is the ground and the raised surface both.
     public static func onPaper(_ color: RGB) -> Swatch { Swatch(color, on: Tone(paper), raised: Tone(paper)) }
 
@@ -82,7 +80,7 @@ public enum KitStyle {
     /// The most columns a bar stands for, so a name of hundreds of characters costs what one of twenty does.
     public static let skeletonMostColumns = 40
     /// The least a row is on screen, view points, for a skeleton to draw its bars: under it (about 12%, a row three pixels
-    /// tall) the paper and its title bar say it, for every kind written as lines (tables, enums, APIs).
+    /// tall) the paper and its title bar say it, for every kind written as lines (tables, APIs, classes).
     public static let skeletonLeastRow: CGFloat = 3
 
     /// The paper's path at `rect`.
@@ -96,12 +94,12 @@ public enum KitStyle {
     /// laying tables out has their gap (the push is the same at any zoom, never a read of the view).
     public static let roomKeptZoom: CGFloat = 0.5
 
-    /// The room a table, an enum or an API keeps clear below it as it grows (`MakesRoomAsItGrows.roomKeptBelow`), world units: its
+    /// The room a table, an API or a class keeps clear below it as it grows (`MakesRoomAsItGrows.roomKeptBelow`), world units: its
     /// waiting line, a row, and the row Adornments draws above the shape below (the title's pill, a tab's lift too: a frame or a
     /// database under it), as that row is at `roomKeptZoom` (50%) and up, so typing rows never covers it at 50% to 100% and more.
     public static var roomKeptBelow: CGFloat { rowHeight + AdornmentLayout.rowReach / roomKeptZoom }
 
-    /// The room a table, an enum, an API or a class keeps clear beside it as it widens (`MakesRoomAsItGrows.roomKeptBeside`),
+    /// The room a table, an API or a class keeps clear beside it as it widens (`MakesRoomAsItGrows.roomKeptBeside`),
     /// world units: enough for an arrow between two cards to leave one and come in at the other, and be read.
     public static let roomKeptBeside: CGFloat = 60
 

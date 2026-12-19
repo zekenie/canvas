@@ -11,7 +11,7 @@ import TestKit
 import Titles
 import Topology
 
-// Folds and Find on the kit's kinds: a table folds to its keys and unique columns, an enum to its first two values, laid
+// Folds and Find on the kit's kinds: a table folds to its keys and unique columns, laid
 // out at the height of the lines shown with a "+N ›" line last; a key to a hidden row ends at that line; a key drawn to a
 // folded table shows its column at once; Find finds a table's rows a text a row, and a folded table shows its hit rows while
 // Find is open (T6, panel 4).
@@ -53,14 +53,6 @@ import Topology
         expectEqual(geometry.parts.frame(weight)?.rect, KitStyle.rowRect(2, in: frame), "a hidden column's rect is the +N line")
         expect(h.editor.perform(.unfoldRows))
         expectEqual(try laidOut(h.editor, id), stored)
-    },
-    test("an enum folds to its first two values, pending and paid, then +4 ›") {
-        let h = try kitHarness()
-        let id = h.add(DatabaseEnum(frame: CGRect(x: 100, y: 100, width: 200, height: 0),
-                                    values: ["pending", "paid", "shipped", "delivered", "refunded", "void"].map { EnumValue(text: $0) }), titled: "order_status")
-        h.editor.rowFolds?.fold([id])
-        expectEqual(try shown(h.editor, id)?.lines, [.row(0), .row(1), .more(4)])
-        expectEqual(try laidOut(h.editor, id).height, KitStyle.height(rows: 3))
     },
     test("a column that starts a key is kept by a fold; one a key reaches as it's drawn shows at once; a key's end on a hidden row is at the +N line") {
         let k = try KeyBoard()
@@ -118,28 +110,6 @@ import Topology
         find.close()
         expectEqual(try shown(h.editor, id)?.lines, [.row(0), .row(1), .more(38)], "let go as Find ends")
     },
-    test("Find rings an enum-typed column's pill, by the enum's name now, and finds an enum's values") {
-        let h = try EditorHarness(plugins: kitPlugins(find: true))
-        h.editor.viewportDidResize(to: CGSize(width: 1000, height: 800))
-        let status = h.add(DatabaseEnum(frame: CGRect(x: 500, y: 100, width: 200, height: 0), values: [EnumValue(text: "pending"), EnumValue(text: "paid")]),
-                           titled: "order_status")
-        let table = h.add(orders(status: status), titled: "orders")
-        let find = try require(h.editor.find)
-        find.open()
-        find.query = "order_status"
-        var turns = 0
-        while find.isIndexing, turns < 10_000 {
-            h.wait(0)
-            turns += 1
-        }
-        _ = try awaitResult { await find.settled() }
-        expect(find.texts(of: table).contains("order_status"), "the pill's text: \(find.texts(of: table))")
-        expect(find.texts(of: table).contains("status"), "the enum-typed column's own text is its name")
-        expect(find.texts(of: status).contains("pending") && find.texts(of: status).contains("paid"))
-        h.editor.transact("Rename") { $0.update(status) { $0[TitleProperty.self] = "state" } }
-        _ = try awaitResult { await find.settled() }
-        expect(find.texts(of: table).contains("state"), "a rename of the enum reads the table's pill again: \(find.texts(of: table))")
-    },
     test("a folded table's hidden columns are not shown parts: they stand at +N; the shown ones, out of order beside them, keep their dots; +N has none") {
         let k = try KeyBoard()
         let people = k.h.add(DatabaseTable(frame: CGRect(x: 100, y: 400, width: 260, height: 0),
@@ -161,31 +131,6 @@ import Topology
         k.h.move(to: CGPoint(x: frame.midX, y: more.midY))
         k.h.move(to: CGPoint(x: frame.minX - 12, y: more.midY))
         expectEqual(k.editor.hoveredButton, nil, "+N offers no dot")
-    },
-    test("Find follows an enum deleted and brought back: the column's type is plain words without it and a pill with it") {
-        let h = try EditorHarness(plugins: kitPlugins(find: true))
-        h.editor.viewportDidResize(to: CGSize(width: 1000, height: 800))
-        h.editor.turn(EngineeringKit.self, on: true)
-        let status = h.add(DatabaseEnum(frame: CGRect(x: 500, y: 100, width: 200, height: 0), values: [EnumValue(text: "pending")]), titled: "order_status")
-        let table = h.add(orders(status: status), titled: "orders")
-        let find = try require(h.editor.find)
-        find.open()
-        find.query = "order_status"
-        var turns = 0
-        while find.isIndexing, turns < 10_000 {
-            h.wait(0)
-            turns += 1
-        }
-        _ = try awaitResult { await find.settled() }
-        expect(find.texts(of: table).contains("order_status") && find.texts(of: table).contains("status"), "a pill: \(find.texts(of: table))")
-        h.editor.transact("Delete Enum") { $0.delete([status]) }
-        _ = try awaitResult { await find.settled() }
-        expect(!find.texts(of: table).contains("order_status"), "no pill without the enum: \(find.texts(of: table))")
-        expect(find.texts(of: table).contains("status order_status"), "its type is plain words again: \(find.texts(of: table))")
-        expectEqual(find.results.map(\.id).contains(table), true, "found by its type words")
-        h.editor.undo()
-        _ = try awaitResult { await find.settled() }
-        expect(find.texts(of: table).contains("order_status") && !find.texts(of: table).contains("status order_status"), "a pill again: \(find.texts(of: table))")
     },
     test("The +38 › line of a real folded table opens with a click; ⌥Tab reaches it after the table's rows, among its other parts, ⌥⇧Tab undoes each step, Return and Space open it") {
         let b = try KitBench()

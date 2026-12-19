@@ -1594,7 +1594,7 @@ final class Evaluation {
             }
             try readNames(named)
         }
-        // A test that reads a value as the name of the shape it names (a column's type, an enum's name now) reads those names first.
+        // A test that reads a value as the name of the shape it names (an endpoint's body, its type note's name now) reads those names first.
         var named: [ShapeID] = []
         for id in pool {
             guard let entry = entry(id), let index = readerOf[entry.record.kind], case .property(let shape) = readers[index].source,

@@ -1807,7 +1807,7 @@ the two never disagree:
   value of the struct reads as where a query compares it as one value (the schema's
   `x-canvas-reads-as`; it must be one of its properties, or the registry refuses the kind), and
   `namedBy: "shape"` the member holding the id of a shape whose name it then reads as while that shape
-  has one (`x-canvas-named-by`): the engineering kit's `TypeRef` reads as the name of the enum or type
+  has one (`x-canvas-named-by`): the engineering kit's `TypeRef` reads as the name of the type
   it names now, its words only where none ([What plugins add](#what-plugins-add), Queries).
 - **A dictionary keyed by strings** is an object whose members, named anything, are each its
   value's type (`additionalProperties`).
@@ -2383,9 +2383,9 @@ switched point; EngineeringTests' `kitTests` and CompositionTests' `kitsShippedT
 
 ## The engineering kit
 
-The first real kit ([`Sources/Engineering`](../Sources/Engineering), product): database tables, their
-enums and the databases that hold them, REST APIs, and classes, the code between the two. One module in parts, `Model`
-(the kinds' props, `TypeRef`, `KitStyle`, how a row is drawn on the paper, the file's tables and enums by name), `Grammar`
+The first real kit ([`Sources/Engineering`](../Sources/Engineering), product): database tables and
+the databases that hold them, REST APIs, and classes, the code between the two. One module in parts, `Model`
+(the kinds' props, `TypeRef`, `KitStyle`, how a row is drawn on the paper, the file's tables by name), `Grammar`
 (the line grammars, pure), `Rows` (what an endpoint's row and a method's share: the type notes they name, what they write,
 read and call), `Tables`, `APIs` and `Classes` (the kinds drawn, placed and written), `Readers` (what's pasted: SQL,
 OpenAPI) and `Agents` (what agents read: routes, `--ask`'s blocks), since an API names tables and calls classes, and
@@ -2410,9 +2410,9 @@ registrar.shape(ClassDefinition()) { code in
     code.connectMakings(called: KitMakings.called, KitMakings.makings) // the next thing along, named before it's there
     …
 }
-registrar.makingCommands()                                               // /table, /enum, /api, /class, /database [NAME]
-registrar.createDatabaseCommand()                                        // Create Database, in the menu of tables and enums
-registrar.rowsDraw()                                                     // canvas draw's columns:, rules: and values:
+registrar.makingCommands()                                               // /table, /api, /class, /database [NAME]
+registrar.createDatabaseCommand()                                        // Create Database, in the menu of tables
+registrar.rowsDraw()                                                     // canvas draw's columns: and rules:
 registrar.apiDraw()                                                      // canvas draw's server: and endpoints:
 registrar.classDraw()                                                    // canvas draw's methods:
 registrar.sqlPaste()                                                     // ⌘V of SQL, "Paste SQL"
@@ -2523,11 +2523,10 @@ ShapeGeometry(outline: …, parts: …, entries: ShapeEntry.sides(of: firstRow))
 
 **Columns written as lines.** Edited, a table is LineRows' editing view ([rows written as
 lines](#rows-written-as-lines)): its name in its pill, then a line a column. `ColumnLineGrammar` reads a line
-through `ColumnGrammar.scan` (each word's role and range) into spans the field draws (the type as code, an
-enum's name as its purple pill, standing for the enum), offers SQL's types and the file's enums after a name
-and null, unique, default, pk and → after a type, and `TableLines` names each commit's step ("Rename Column"
-when only the name changed). A column's type that names an enum binds it, the nearest by name, so its pill
-says the enum's name as it's called now.
+through `ColumnGrammar.scan` (each word's role and range) into spans the field draws (the type as code), offers SQL's types after a name and null, unique, default, pk and → after a type, and `TableLines` names each commit's step ("Rename Column"
+when only the name changed). A column that takes only a few values says them in a rule of its table,
+`check (status in ('pending', 'paid'))`: a column has one such list, so one written anew takes its place
+(`RuleGrammar.merge`), and that is all the kit makes of a database's enum.
 
 **Keys typed.** After `→` the line offers the key columns of the tables Mentions finds (`customers.id`), after
 `customers.` that table's, the highlighted one's row lit; Tab picks, and the picked words stand for the row. The
@@ -2610,7 +2609,7 @@ table.ports(Writes.self, role: .target)                  // taken whole, startin
 table.joinsAnything(sides: [.top, .bottom])
 ```
 
-Every kind of the kit [joins anything](#a-kind-that-joins-anything), so an API, a class, a table, an enum, a database or an
+Every kind of the kit [joins anything](#a-kind-that-joins-anything), so an API, a class, a table, a database or an
 endpoint is joined to any shape by a plain arrow where the pair has nothing to mean.
 
 A drag from an endpoint's dot onto a table draws the arrow plain and the release offers writes and reads; the card's
@@ -2648,9 +2647,9 @@ extension APILines {
 extension APIDefinition: TakesBoundShapes {}         // "Delete Endpoint and 3 Arrows"
 ```
 
-**Paste SQL.** ⌘V of `CREATE TABLE` (or `AS ENUM`, or a `.sql` file) is a paste reader of the kit's, so it's gone
+**Paste SQL.** ⌘V of `CREATE TABLE` (or a `.sql` file) is a paste reader of the kit's, so it's gone
 with the kit off ([the clipboard](#the-clipboard)). The reader parses SQL itself (`SQLReader`, pure: Postgres DDL into
-tables, columns, rules, enums and keys) and writes a draw program for Draw to put down (`DrawPut`), knowing nothing of how
+tables, columns, rules and keys, an enum's values a rule of each table with a column of it) and writes a draw program for Draw to put down (`DrawPut`), knowing nothing of how
 shapes are found or made:
 
 ```swift
@@ -2665,14 +2664,11 @@ stay and so do the keys bound to them; a new column goes after the column pasted
 statement implies (`DrawPut.Edge`), drawn, re-aimed or left alone as a line's `→` is; one whose table or row is found
 nowhere is left out (a key the column had stays), and the paste lands anyway. The reading holds only the text: a key to a
 table by name alone asks the table the put finds for its primary key when the put runs. A schema wider than the view is
-brought into it, one pasted with the view so far out it draws skeletons is zoomed in to (no closer than 100%), an enum is made
-as wide as its name reads in its pill at 50%, and VoiceOver hears what was made and what changed (a paste again as it was: "Nothing changed", no step);
-SQL that reads as nothing says "Nothing to paste". The reader orders what it puts by the keys (enums on rows of their own,
-then the tables from the one most keys name, each after the one it keys to most, put in a grid four columns wide where each
+brought into it, one pasted with the view so far out it draws skeletons is zoomed in to (no closer than 100%), and VoiceOver hears what was made and what changed (a paste again as it was: "Nothing changed", no step);
+SQL that reads as nothing says "Nothing to paste". The reader orders what it puts by the keys (the tables from the one most keys name, each after the one it keys to most, put in a grid four columns wide where each
 lands beside, above, below or corner to corner with the tables it keys to: `ReaderLayout.grid`, `DrawPut(grid:)`), and makes
 each table as wide as its longest line (`DrawPut.Shape.size`), so a dump reads as a schema, not an alphabet, and no key runs
-under a card. The reader says what of the file it reads (`readsOfFile`: the file's enums, which measure a column typed as
-one), so its reading, kept per pasteboard change, is read again when that changes. Two OpenAPI files of one title paste as
+under a card. Two OpenAPI files of one title paste as
 two APIs, the later titled by its version.
 
 **Paste OpenAPI.** ⌘V of an OpenAPI 3 file (`.yaml`, `.yml` or `.json`) or its text is the kit's second reader. YAML is
@@ -2738,7 +2734,7 @@ line, ⇧↩ puts a shape beside, Home and End go to the first and last row. A r
 keyboard on the waiting line (VoiceOver told: "Entry removed"); the line's words, if the person had changed it, stay there as a draft written only as
 the caret leaves, and an untouched line is emptied, so leaving never puts back what was taken. A line typed wider than the shape lays it out as wide as the line needs
 (`LineRowsLayout.width`, provided), nothing written; a kind that says how wide its rows read whole at rest
-(`wholeWidth(of:in:)`, asked of the shape's record: an enum keeps its name whole in its pill too) has a commit that leaves it
+(`wholeWidth(of:in:)`, asked of the shape's record) has a commit that leaves it
 narrower write that width in the same step, so the shape keeps it as the caret leaves. The line's field is placed so its
 baseline is where the kind sets the row's text at rest (the style's font's middle on the row's middle), so nothing moves as
 the caret comes onto a row. While it is laid out wider or taller than it stores, the core paints and hits the shape edited
@@ -2750,7 +2746,7 @@ each, in a core card hung from the row (LineRows' Card part). The kind gives it,
 writes it back; the card holds no step, a line left commits the row as its line does, one step the kind names:
 
 ```swift
-func card(of row: TallyRow, in context: LineContext) -> LineCard<TallyRow>? {     // LineModel; nil: none (an enum's value)
+func card(of row: TallyRow, in context: LineContext) -> LineCard<TallyRow>? {     // LineModel; nil: none (a table's rule)
     LineCard(header: LineCardHeader(name: row.label), lines: [
         .field("count", grammar: CountGrammar(), get: { row, _ in row.count }, set: { row, count, _ in row.count = count }),
         .toggle("starred", get: \.starred, set: { $0.starred = $1 }),                 // Space: "Star Entry", at once
@@ -2795,6 +2791,18 @@ func carrying(_ wanted: Set<PartID>, from rows: [TableLine]) -> [TableLine] { �
 func takesOut(_ rows: [TableLine]) -> Bool { rows.contains { $0.column != nil } }   // rules alone are no table
 // drawing: lines from this one on are the gap further down
 LineBlocks.gapLine(before: firstRule, shown: rows.shown, waiting: rows.waiting)
+```
+
+**Words gone over.** A row is a line, cut short where its shape is narrower. A row whose words run on (a table's rule)
+may go over onto more lines instead: the model gives its words and how they go over, and the kind lays itself out by
+the same `LineWrapping`, its lines placed by `TallLines`. The field breaks the line in the same room, so nothing moves
+as the caret comes onto it:
+
+```swift
+static let ruleWrapping = LineWrapping(font: KitStyle.typeFont, pitch: 18, indent: 16, sides: 49, widest: 460)
+func wrapped(_ row: TableLine) -> WrappedWords? { row.rule.map { WrappedWords($0.text, TableStyle.ruleWrapping) } }
+// drawing: how tall a rule is in a table `width` wide, and while one is typed, what the field says (LineRowsLayout.extra)
+TallLines(rules.enumerated().map { (line(of: $0), TableStyle.ruleWrapping.extra(for: $1.text, in: width)) })
 ```
 
 **Folds.** ⌃⌘↑ (View › Fold Rows) folds the selection's shapes written as lines, or every one on the board with
@@ -3241,7 +3249,7 @@ overrides; a minimum that isn't above zero and finite either way refuses the plu
   wrote it during the drag), and the step comes to nothing.
 - **A kind laid out past its box** (`LaidOutBox`: a note with rows) is resized only if it takes a
   frame its own way (`CustomSizing`), and then only the shapes it says (`isResizable`: not a
-  relationship type's pill). A kind that gives only its width (`resizedAxes`: a table, an enum, an API, a class, whose height is
+  relationship type's pill). A kind that gives only its width (`resizedAxes`: a table, an API, a class, whose height is
   their rows') is resized by its corners alone, with no handle at a side's middle, where a row's line ends. Its handles are on the frame it's laid out in (`context.frame(of:)`),
   which is the box for every other kind, and every frame a drag or a key gives goes through
   `registry.sized(_:to:giving:in:)` with the ways the handle gives (a side's one, a corner's or ⇧'s
@@ -7676,8 +7684,8 @@ reach still keeps its shape's dots showing as the pointer crosses the edge to it
 
 ### A kind that joins anything
 
-Channels say what a connection means, and most pairs of shapes mean nothing by one: a note about a table, an
-enum beside an API. `x.joinsAnything(sides:)` (`registrar.joinsAnything(K.self, sides:)` for another plugin's
+Channels say what a connection means, and most pairs of shapes mean nothing by one: a note about a table, a
+database beside an API. `x.joinsAnything(sides:)` (`registrar.joinsAnything(K.self, sides:)` for another plugin's
 kind) lets a kind's shapes be joined to any other, whatever the other opted into: where the two share no
 channel, by a **plain** connection, on none. The engineering kit's kinds say so:
 
@@ -8146,7 +8154,7 @@ A kind that means more by a pick says so, once, in `ConnectPicks` (a keyed exten
 contribution per source kind):
 
 ```swift
-registrar.connectPicks(Table.self, admitting: { pick, editor in editor.document[pick.to.shape]?.kind != Enum.kind }) { pick, editor in
+registrar.connectPicks(Table.self, admitting: { pick, editor in editor.document[pick.to.shape]?.kind != Note.kind }) { pick, editor in
     ConnectPlan(step: "Add Key Column", from: pick.from, to: pick.to) { transaction in
         let key = AnyShapeRecord(ShapeRecord(Column(…)))       // written first, in the same step
         transaction.insert(key)
@@ -10690,14 +10698,14 @@ runs on a file of its own, so it can't drift from the app). What a plugin needs 
   inside something that isn't an object is no value: `[a.b]` is false, `[a.b=""]` true, and `!=`
   is the `:not` of the test, as everywhere. One thing the schema does say: an object whose schema names
   the member it reads as (`Properties(readsAs:)`, KindSchema's `x-canvas-reads-as`, `readsAs(_:at:)`)
-  is compared by that member where a path ends at it, so `[columns.type="uuid"]` tests a type's
+  is compared by that member where a path ends at it, so `[endpoints.body="NewRefund"]` tests a type's
   `words`, and a list of such objects compared with no path (an equality, a text operator, `~=`;
-  never an ordering) is searched by it, an item at a time (`enum-type[values="paid"]`, an enum's
-  values read as their `text`): the engine knows no kind's meaning, the kind's schema says it.
+  never an ordering) is searched by it, an item at a time (`table[rules^="check"]`, a table's
+  rules read as their `text`): the engine knows no kind's meaning, the kind's schema says it.
   `Properties(readsAs:namedBy:)` may add the member that holds a shape's id (`x-canvas-named-by`,
   `KindSchema.namedBy(_:at:)`): the object then reads as that shape's name while it has one, in place of
-  its `readsAs` member, which a rename of that shape changes with nothing written here (a column's
-  type reads as its enum's name now; the words only where the shape is gone, outside the query's range or
+  its `readsAs` member, which a rename of that shape changes with nothing written here (an endpoint's
+  body reads as its type note's name now; the words only where the shape is gone, outside the query's range or
   nameless). The schema is held to its members too: where every object a path goes through is
   closed (`additionalProperties: false`), a member it doesn't have is `unknown_attribute` with the one
   nearest and the members (`KindSchema.unknownMember(of:at:)`: `[columns.nam="x"]`), not a quiet
@@ -10956,7 +10964,7 @@ the edges ([stand-ins](#stand-ins-forwarding), Topology's). All are generic: not
 
   What an answer went by is `met`: each shape whose record was tested (those found wanting too), whose edges were
   listed (those with none too), whose contents or containers were listed, whose name was read for a value that names it
-  (`plan.reads.namesInValues`: a column's type reads as the enum's title now), or that stood between two on a walk
+  (`plan.reads.namesInValues`: an endpoint's body reads as the type note's title now), or that stood between two on a walk
   (`:downstream-of`'s layers, an anchor's ends). For a plan that is not wide, **any change after which the answer
   for that shape differs** has done one of these, and nothing else can: written, added, removed or moved a shape in
   `met`; put a shape in, or taken one from, a container in `met` (the one it is directly in, or the owner of its
@@ -11152,7 +11160,7 @@ a query does without:
 | Point | Sugar | What a query gets | Without it | Shipped |
 |---|---|---|---|---|
 | `QueryNames` | `registrar.queryNames(attribute:source:named:derived:fold:)` | The attribute names are tested by; per kind, whether its shapes are named, derived or neither; a named shape's name, read anywhere; a derived one's, on the main actor; how a title a query writes is folded | No titles: a title head is `no_names`, and rows have none | TitleQueriesPlugin |
-| `QueryPartNames` | `registrar.queryPartNames(of:standAlone:_:)` | What a kind's parts (its rows) are called, and which stand alone (none unless it says), read off the record anywhere, one plugin a kind: a connection's end bound to a row says it (`QueryEnd.row`, `"row": "customer_id"`), and [a walk goes from row to row](#a-walk-goes-row-to-row) by those that stand alone | An end says no row, and a walk goes from shape to shape | EngineeringAgentsPlugin (`table`, `enum-type`, `api`, `endpoint`) |
+| `QueryPartNames` | `registrar.queryPartNames(of:standAlone:_:)` | What a kind's parts (its rows) are called, and which stand alone (none unless it says), read off the record anywhere, one plugin a kind: a connection's end bound to a row says it (`QueryEnd.row`, `"row": "customer_id"`), and [a walk goes from row to row](#a-walk-goes-row-to-row) by those that stand alone | An end says no row, and a walk goes from shape to shape | EngineeringAgentsPlugin (`table`, `api`, `endpoint`, `class`) |
 | `QueryBoardNames` | `registrar.queryBoardNames(placeholder:)` | What an untitled owner's board is called, per kind | Its kind's label | BoardQueriesPlugin |
 | `QueryWords` | `registrar.queryPseudoClass(_:_:example:prepare:seeds:matches:onMain:problems:)` (reads the editor; with `reads: .file` and a file-only `prepare`, no `onMain`, and `members:`, `rowMembers:`, `absent:`; with `argument:` too, a word that takes one quoted text), `querySelection(_:_:example:selected:)`, `queryRelation(_:_:example:types:direction:)`, `queryRelation(_:_:example:reads:transitive:namesTypes:prepare:seeds:related:)` | A word: a pseudo-class, the person's selection, a relation over edges of exactly some types, or a relation answered from a fact of the file | The word is `unknown_pseudo_class` | MentionQueriesPlugin, ValidationQueriesPlugin, TypeQueriesPlugin, SelectionQueriesPlugin |
 | `QueryPathChecks` | `registrar.queryPathCheck(attribute:_:)` | What the members of an object attribute can be: the first member of a path a query tests that no shape of the file can hold (`[fieldValues.stauts]`), asked on the main actor, once a path | No warning | TypeQueriesPlugin |
@@ -13592,7 +13600,7 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
   (`ShowingShapes`, `editor.shownShape(at:in:)`): the original's own editor laid over it at its scale
   (`editor.beginEditing(_:through:)`), so a note's words and a typed note's rows are typed into where they show, each
   keystroke written to the original on its board in a step made on the board shown; a subboard's board, one step back;
-  a note a frame holds, typed into through the frame's mirror; a table, an enum, an API or a class, whose rows are typed in the line editor that reaches the board shown only, is not (`Editable.editsThroughStandIn`), and a mirror of one lends its columns where it draws them, as wide as its card, so a key through the pill meets the card's side level with the drawn row. Return does the same; a double-click on the pill
+  a note a frame holds, typed into through the frame's mirror; a table, an API or a class, whose rows are typed in the line editor that reaches the board shown only, is not (`Editable.editsThroughStandIn`), and a mirror of one lends its columns where it draws them, as wide as its card, so a key through the pill meets the card's side level with the drawn row. Return does the same; a double-click on the pill
   re-points it, as a pill's does. Its handles scale it in proportion (`CustomSizing`), never the original. Its panel is
   its Reference tab, then the original's own tabs, each section bound to the original wherever it is (the panel's own
   rule for a stand-in, `editor.shown(through:)`, every binding reading and writing the file: [The detail panel](#the-detail-panel)),
@@ -13949,7 +13957,7 @@ against the board as the run starts:
    from them (a note's height, from its text, `DerivedProps`) is the size it's
    placed at, unless the statement gives one; a kind whose shapes are as wide as what they hold
    reads whole (Draw's `DrawnWhole`, conformed in an extension: the engineering kit's table, for its
-   columns' lines, enum, for its values, and API, for its endpoints) is made that wide where it's narrower, never narrower,
+   columns' lines, class, for its methods, and API, for its endpoints) is made that wide where it's narrower, never narrower,
    when the statement makes it or sets a value of it and gives no size, as a commit of its rows widens it (LineRows' `widening`):
    what it is in grows to hold it and what is beside it is pushed right, short only of a read-only shape beside it or beside what it is in (`canvas apply`
    pushes nothing, so there it is no wider than it has room where it stays, a frame's edge, a shape beside it); given a width alone (`size: 300x`, a `Size` with no
@@ -14430,7 +14438,7 @@ Draw knows no title, port, validity, mention or group. `draw` takes each from a 
 | `DrawEdgeIdentities` | `registrar.drawEdgeIdentity(IsAProperty.key)` | A property of the edge kind that tells two edges of one pair apart, named by the plugin that owns it (one a key) | The pair alone: two connections of one pair are `ambiguous_edge` | TypeNamesPlugin (`is`) |
 | `DrawChecks` | `registrar.drawChecks(touched: { changes, shapes in … }, rest: "canvas query …") { record, shapes in … }` | What's wrong with a shape made or changed, as the script leaves the board: `DrawIssue`s (a message, its level: a warning, an error, or `incomplete`, that the shape still needs something; the property it's about). And `touched`: of what the run wrote (`transaction.pending`, with its shapes), the other shapes to look at, on any board; the run checks each as it found it and as it leaves it and warns of each issue it brought (`rest` is the command that lists them all, an error, a warning or what a shape still needs, said after the twentieth shape) | Each shape checked against its kind's schema (`registry.schemaViolations(of:)`); with no `touched`, a run says only what's wrong with the shapes it wrote | ValidationChecksPlugin |
 | `DrawTextFormats` | `registrar.drawTextFormat(mediaType:describes:plain:write:)` | Each string a script writes whose schema says `contentMediaType` of that media type, as `write` gets it (its string's escapes undone) with a `DrawTextContext` (the registry, the string's schema as its kind declares it, and `shape(called:admitting:)`, which finds the shape a title names as the script finds one, `admitting` taking the record and the keys the script writes on it, for a shape drawn in the same run: what to keep, or a refusal. `describes` is said after the attribute's type in `canvas kinds`; `plain`, for a format of words (a color's name is none), reads a stored string as a person reads it, which `dropped` compares. A list whose schema is `uniqueItems` is written with each once, the first, after its strings are written (two titles of one shape are one id) | Text kept as written; `kinds` says nothing after its type | MentionTextsPlugin, TypeNamesPlugin |
-| `DrawValueWriters` | `registrar.drawValueWriter(for:describes:reading:write:notes:merge:)`, `drawValueWriter(for:describes:reading:write:implies:notes:elsewhere:merge:)` | `notes`, what the text leaves unread that the shape doesn't hold already, a sentence each, said as warnings when the statement changes the value; `implies`, where a value says edges too: each `DrawImpliedEdge` (from a row of the shape its statement draws, to a title and maybe its row, the edge maker's attributes, and `replacesType`, the edge type the row has only one of: the board's other edges of it from the row are the old edge re-aimed, and go in the run) drawn with the script's own edges on the statement's line, an edge the script writes between the same rows being that one, a run again `unchanged` (a table's `columns:` line `→ customers.id`: a key); `elsewhere`, which words of the text are another property's (a `DrawTextApart`: a rule among a table's `columns:` is `rules:`'), read as if the statement had written them there. The value a script writes for a property, as `write` gets it (JSON, strings still as written, with the same `DrawTextContext`) and returns what the property stores, or a refusal said on the statement's line; a writer that gives `describes` (what its text says, `lines (name type …)`) takes a quoted value too, handed to `write` as a string, and `canvas kinds` shows the words before the property's own type (a blank one is a registry error); a writer that takes rows as JSON gets them as written, and joins only the members a row gives; one that takes a shorthand the stored form doesn't says what its JSON is read as before the schema checks it (`reading`: a column's `"type": "uuid"` as `{"words": "uuid"}`); then `merge(written, held)`, with what the shape holds now (nil for a new one; for an edge, the connection as its maker left it), is what the shape is set to, so a script run again changes nothing. One writer a property key | A value replaces what the shape holds | FieldValuesPlugin, EngineeringPlugin (a table's `columns` and `rules`, an enum's `values`) |
+| `DrawValueWriters` | `registrar.drawValueWriter(for:describes:reading:write:notes:merge:)`, `drawValueWriter(for:describes:reading:write:implies:notes:elsewhere:merge:)` | `notes`, what the text leaves unread that the shape doesn't hold already, a sentence each, said as warnings when the statement changes the value; `implies`, where a value says edges too: each `DrawImpliedEdge` (from a row of the shape its statement draws, to a title and maybe its row, the edge maker's attributes, and `replacesType`, the edge type the row has only one of: the board's other edges of it from the row are the old edge re-aimed, and go in the run) drawn with the script's own edges on the statement's line, an edge the script writes between the same rows being that one, a run again `unchanged` (a table's `columns:` line `→ customers.id`: a key); `elsewhere`, which words of the text are another property's (a `DrawTextApart`: a rule among a table's `columns:` is `rules:`'), read as if the statement had written them there. The value a script writes for a property, as `write` gets it (JSON, strings still as written, with the same `DrawTextContext`) and returns what the property stores, or a refusal said on the statement's line; a writer that gives `describes` (what its text says, `lines (name type …)`) takes a quoted value too, handed to `write` as a string, and `canvas kinds` shows the words before the property's own type (a blank one is a registry error); a writer that takes rows as JSON gets them as written, and joins only the members a row gives; one that takes a shorthand the stored form doesn't says what its JSON is read as before the schema checks it (`reading`: a column's `"type": "uuid"` as `{"words": "uuid"}`); then `merge(written, held)`, with what the shape holds now (nil for a new one; for an edge, the connection as its maker left it), is what the shape is set to, so a script run again changes nothing. One writer a property key | A value replaces what the shape holds | FieldValuesPlugin, EngineeringPlugin (a table's `columns` and `rules`) |
 | `DrawAttributes` | `registrar.drawAttribute("formulas", writing: key, key, …, schema:, describes:) { value, context in … }` | An attribute that is no property: it writes part of one, or of several as one thing, on every kind that holds any of them, beside the kind's own (`canvas kinds` lists it by `schema` and `describes`; scripts, styles, measures and documents write it, on a shape or an edge). `write` gets the value as the script wrote it and a `DrawAttributeContext` (the editor, the shape, the value's text, for the order of its members, and of each property what it holds with the rest of the statement written, `held(_:)`, what it held before, `before(_:)`, and what the statement itself writes to it, `written(_:)`), and answers what the properties hold then (`DrawAttributeWritten`; one left out stays, `.null` for nothing), with warnings, or throws a refusal, every problem in its `errors`. It is asked twice over the same value: as the statement is read, which refuses before anything is drawn, and once all the run drew is in the file, in the run's one step, whose answer is kept and whose warnings are said (a formula's name may be a row an arrow of the script gives). Asked again of what it wrote, it answers the same. Where two write parts of one property, each is given what the one before it made of it. One plugin a name; a name of the language's, or of a property beside it, is a registry error, but that one that writes several may be called as one of them is, and stands in its place | An attribute a kind doesn't hold is `unknown_attribute` | AgentFormulasPlugin (`formulas`, in `schema`, `formulas` and `fieldValues`); RuleFormulasPlugin (`rules`, in `schema`) |
 | `DrawOrders` | `registrar.drawOrder(of: "fieldValues", "formulas") { record, texts, before, editor in … }` | The order a script says an attribute's members in, which no value keeps: `texts` are those attributes' values as a statement writes them, in its order. It is asked once the rest of the statement is written, with the shape as it was (nil for a new one), of a shape and of an edge's arrow, and again of neither when nothing of them is written. One plugin an attribute | The order is whatever the property's value has | FieldValuesPlugin |
 | `DrawReports` | `registrar.drawReports(members: ["is"]) { record, written, shapes, bothHeads in … }` | Each shape and edge row of the run, once every statement is in the transaction, with what its statement wrote for each property that has a value writer (nil for an `unchanged` row) and the board as the script leaves it: a `DrawShapeReport` of warnings (`DrawIssue`s, said with the statement's line) and `problems` (Queries' `ShapeProblem`: `field`, `path`, `class`, `message`) that go on the shape's row, and `members` (a `[String: JSONValue]`) that go flat beside the row's own, only the keys it declared in `members:` (the registry refuses one that is a row's own key, an edge attribute, blank or declared twice); `bothHeads` is whether the statement of a connection wrote `<->`; it is asked of each connection the run deletes too, with the record as it was (gone from `shapes`, `written` nil for a `delete edge` that names no identity key, `[:]` for any other), for its members and warnings only | No `problems`, no warnings, no members from it | FieldValuesPlugin |
@@ -14612,7 +14620,7 @@ connection runs only from a shape with a dot on its channel to one that takes it
 - **`channel: none`** is a plain connection, on no channel, from and to any side.
 - **Unwritten**, it's the first of the start's dot channels (on `from:`'s side, if named; else all
   its dots', in the table's order) that the end takes as a target (on `to:`'s side, if named):
-  `registry.connectionChannel(from:fromSide:to:toSide:)`, Connections'. With none, it's plain if neither starts connections where it is (two enums),
+  `registry.connectionChannel(from:fromSide:to:toSide:)`, Connections'. With none, it's plain if neither starts connections where it is (two databases),
   or if either [joins anything](#a-kind-that-joins-anything) and the two would share none named otherwise, and
   otherwise `no_channel`, whose hint says `channel: none` draws one anyway, and which way round a titled channel of
   theirs goes where the edge was written against it; a named side narrows
@@ -17518,7 +17526,7 @@ extension CorralDefinition: ShapeContaining {}       // its shapes hold shapes o
   board's, where nothing glides. On the transaction's own board it's `settle(_:)`.
 - **Making room** (`MakingRoom.swift`) is settling's one exception to "a shape that grows later
   stays where it is", for the kinds that opt in (`MakesRoomAsItGrows`, a capability whose two
-  requirements have defaults, `roomKeptBelow` and `roomKeptBeside`: the engineering kit's table, enum, API and class, and a sticky note's `MakesRoomWhenWritten`, only for an agent's step (`byAgent`), never as a person types, which keep
+  requirements have defaults, `roomKeptBelow` and `roomKeptBeside`: the engineering kit's table, API and class, and a sticky note's `MakesRoomWhenWritten`, only for an agent's step (`byAgent`), never as a person types, which keep
   a row and a title's pill clear below them, and 60 world units beside them; `registry.roomKeptBelow(kind)` reads the first, and draw's layouts
   leave it below such shapes as they put them down, a put's rows and the solver's default gap below one). When a step writes such a shape taller
   at rest (laid out without the values plugins set for it while it's handled, `setLayoutInput`: an
@@ -17533,7 +17541,9 @@ extension CorralDefinition: ShapeContaining {}       // its shapes hold shapes o
   the larger); a shape the body placed against the growth already (`placedAgainstGrowth`: what
   `canvas draw` solved against the grown rooms) moves only by the push of the shape above it; a body
   that lets go of a view the layout reads live as it writes (rows dropped into a folded table unfold it) says what the shape was
-  at rest when it began (`restedAs(_:for:)`), so the push is for all it shows now. What a container holds goes with it, arrows bound to it follow. A
+  at rest when it began (`restedAs(_:for:)`), so the push is for all it shows now; and a resize's drag, whose events make no
+  room (`makesRoom`), says so as it's let go, so a table taller for being narrower (its rules on more lines) makes room once,
+  for where the drag ends. What a container holds goes with it, arrows bound to it follow. A
   container whose members the push takes past its bottom less the gap grows to hold them the gap
   inside, and pushes in its own container; innermost first. The same to the right, one algorithm
   read along the other axis (`RoomAxis`), for a shape the step widened to fit what it says
@@ -18293,10 +18303,10 @@ moving                 /move-to /move-near → every shape with a box · CanvasC
 frame-slash            /create-frame → every shape with a box
 subboard-slash         /create-subboard → every shape with a box
 reordering             command bringToFront in ReorderSection · shortcut ] → command bringToFront · command bringForward in ReorderSection · shortcut ⌥] → command bringForward · command sendBackward in ReorderSection · shortcut ⌥[ → command sendBackward · command sendToBack in ReorderSection · shortcut [ → command sendToBack · ShapeContextMenus in ReorderMenuGroup before StateMenuGroup → every shape painted in document order · /bring-to-front /send-to-back /bring-in-front-of /send-behind → every shape painted in document order
-line-rows              service LineRowsService · service RowFolds · service RowBundles · service RowCuts · layout input connection-bundle · selection units · outlines · layout input line-rows-shown · layout input line-rows-width · command foldRows in RowFoldsSection · shortcut ⌃⌘↑ → command foldRows · command unfoldRows in RowFoldsSection · shortcut ⌃⌘↓ → command unfoldRows · ShapeFaces · parts FoldLines → every shape written as lines · CanvasContextMenu in RowsMenuGroup after ShapeMenuGroup
-engineering            kit engineering · service KitNames · key hint ↩ in a Row Next Row; on an Empty Row, Finish · key hint Home or End in a Row First or Last Row · key hint ⌥↑ ⌥↓ in a Row Move the Row · key hint ⌘⌫ then ⌫ in a Row Delete the Row · key hint ⇧↩ in a Row New Shape Beside It · key hint ⌘L in a Row Connect the Row · key hint ⌘↓ in a Column Show the Column's Details · key hint ⌘↓ in an Endpoint Show the Endpoint's Details · key hint ⌘↓ in a Method Show the Method's Details · key hint ⌥⇥ on a Table, API or Class Select Its Rows · key hint Space on an Endpoint Change the Endpoint's Method · channel foreign-key · edge type foreign-key · connection made · channel calls · edge type calls · channel writes · edge type writes · channel reads · edge type reads · service KeyIndex · service RowArrows · connection look · shape table v1 · label Table → table · tool table · command insert:table in KitShapes<EngineeringKit> · shortcut T → tool table · tint → table · property title → table · ShapeTitles → table · ContentsTitles → table · mentionable → table · ShapeResizing → table · parts resize handles → table · ContentsRows → table · ShapeDetails → table · accessibility → table · line rows (columns, rules) → table · row moves (columns) → table · items rows → table · ports foreign-key on rows → table · ports writes → table · ports reads → table · ports joining anything → table · connect makings → table · connect picks → table · RowDetails in Column first → table · shape enum-type · label Enum → enum-type · tool enum-type · command insert:enum-type in KitShapes<EngineeringKit> · shortcut E → tool enum-type · tint → enum-type · property title → enum-type · ShapeTitles → enum-type · ContentsTitles → enum-type · title pill look → enum-type · mentionable → enum-type · ShapeResizing → enum-type · parts resize handles → enum-type · ContentsRows → enum-type · ShapeDetails → enum-type · accessibility → enum-type · line rows (values) → enum-type · row moves (values) → enum-type · items rows → enum-type · keeps in step → enum-type · ports joining anything → enum-type · connect makings → enum-type · shape api · label API → api · tool api · command insert:api in KitShapes<EngineeringKit> · shortcut A → tool api · tint → api · property title → api · ShapeTitles → api · ContentsTitles → api · mentionable → api · ShapeResizing → api · parts resize handles → api · ContentsRows → api · ShapeDetails → api · accessibility → api · line rows (endpoints) → api · row moves (endpoints) → api · items rows → api · ports calls on rows → api · ports writes on rows → api · ports reads on rows → api · ports joining anything → api · connect makings → api · RowDetails in Endpoint first → api · shape endpoint · label Endpoint → endpoint · tint → endpoint · ShapeTitles → endpoint · ContentsTitles → endpoint · mentionable → endpoint · ShapeResizing → endpoint · parts resize handles → endpoint · ContentsRows → endpoint · ShapeDetails → endpoint · accessibility → endpoint · line rows (endpoints) → endpoint · row moves (endpoints) → endpoint · items rows → endpoint · ports calls on rows → endpoint · ports writes on rows → endpoint · ports reads on rows → endpoint · ports joining anything → endpoint · connect makings → endpoint · shape class · label Class → class · tool class · command insert:class in KitShapes<EngineeringKit> · shortcut C → tool class · tint → class · property title → class · ShapeTitles → class · ContentsTitles → class · mentionable → class · ShapeResizing → class · parts resize handles → class · ContentsRows → class · ShapeDetails → class · accessibility → class · line rows (methods) → class · row moves (methods) → class · items rows → class · ports calls on rows → class · ports writes on rows → class · ports reads on rows → class · ports calls → class · ports writes → class · ports reads → class · ports joining anything → class · connect makings → class · RowDetails in Method first → class · shape database · label Database → database · tool database · command insert:database in KitShapes<EngineeringKit> · shortcut D → tool database · tint → database · property title → database · ShapeTitles → database · ContentsTitles → database · title tab → database · mentionable → database · ShapeResizing → database · parts resize handles → database · ContentsRows → database · ShapeDetails → database · accessibility → database · ports joining anything → database · connect makings → database · /table → the command bar's target · /enum → the command bar's target · /api → the command bar's target · /class → the command bar's target · /database → the command bar's target · command createDatabase · CanvasContextMenu in DatabaseMenuGroup after TransformMenuGroup · command newVersion · command groupByPrefix · CanvasContextMenu in APIMenuGroup after TransformMenuGroup, RowsMenuGroup after ShapeMenuGroup · /new-version → the command bar's target · /group-by-prefix → the command bar's target · draw value columns · draw value rules · draw value values · draw value server · draw value endpoints · draw value methods · paste reader SQL · paste reader OpenAPI
-engineering-find       service RowTypeUsers · findable rows → table · findable row pills → table · findable rows → enum-type · findable rows → api · findable rows → class
-engineering-agents     query word :route("…") members routes · query part names of table · query part names of enum-type · query part names of api · query part names of endpoint · query part names of class · ask fact tables · ask fact apis · ask fact classes
+line-rows              service LineRowsService · service RowFolds · service RowBundles · service RowCuts · layout input connection-bundle · selection units · outlines · layout input line-rows-shown · layout input line-rows-width · layout input line-rows-extra · command foldRows in RowFoldsSection · shortcut ⌃⌘↑ → command foldRows · command unfoldRows in RowFoldsSection · shortcut ⌃⌘↓ → command unfoldRows · ShapeFaces · parts FoldLines → every shape written as lines · CanvasContextMenu in RowsMenuGroup after ShapeMenuGroup
+engineering            kit engineering · service KitNames · key hint ↩ in a Row Next Row; on an Empty Row, Finish · key hint Home or End in a Row First or Last Row · key hint ⌥↑ ⌥↓ in a Row Move the Row · key hint ⌘⌫ then ⌫ in a Row Delete the Row · key hint ⇧↩ in a Row New Shape Beside It · key hint ⌘L in a Row Connect the Row · key hint ⌘↓ in a Column Show the Column's Details · key hint ⌘↓ in an Endpoint Show the Endpoint's Details · key hint ⌘↓ in a Method Show the Method's Details · key hint ⌥⇥ on a Table, API or Class Select Its Rows · key hint Space on an Endpoint Change the Endpoint's Method · channel foreign-key · edge type foreign-key · connection made · channel calls · edge type calls · channel writes · edge type writes · channel reads · edge type reads · service KeyIndex · service RowArrows · connection look · shape table v2 · label Table → table · tool table · command insert:table in KitShapes<EngineeringKit> · shortcut T → tool table · tint → table · property title → table · ShapeTitles → table · ContentsTitles → table · mentionable → table · ShapeResizing → table · parts resize handles → table · ContentsRows → table · ShapeDetails → table · accessibility → table · line rows (columns, rules) → table · row moves (columns) → table · items rows → table · ports foreign-key on rows → table · ports writes → table · ports reads → table · ports joining anything → table · connect makings → table · connect picks → table · RowDetails in Column first → table · shape api · label API → api · tool api · command insert:api in KitShapes<EngineeringKit> · shortcut A → tool api · tint → api · property title → api · ShapeTitles → api · ContentsTitles → api · mentionable → api · ShapeResizing → api · parts resize handles → api · ContentsRows → api · ShapeDetails → api · accessibility → api · line rows (endpoints) → api · row moves (endpoints) → api · items rows → api · ports calls on rows → api · ports writes on rows → api · ports reads on rows → api · ports joining anything → api · connect makings → api · RowDetails in Endpoint first → api · shape endpoint · label Endpoint → endpoint · tint → endpoint · ShapeTitles → endpoint · ContentsTitles → endpoint · mentionable → endpoint · ShapeResizing → endpoint · parts resize handles → endpoint · ContentsRows → endpoint · ShapeDetails → endpoint · accessibility → endpoint · line rows (endpoints) → endpoint · row moves (endpoints) → endpoint · items rows → endpoint · ports calls on rows → endpoint · ports writes on rows → endpoint · ports reads on rows → endpoint · ports joining anything → endpoint · connect makings → endpoint · shape class · label Class → class · tool class · command insert:class in KitShapes<EngineeringKit> · shortcut C → tool class · tint → class · property title → class · ShapeTitles → class · ContentsTitles → class · mentionable → class · ShapeResizing → class · parts resize handles → class · ContentsRows → class · ShapeDetails → class · accessibility → class · line rows (methods) → class · row moves (methods) → class · items rows → class · ports calls on rows → class · ports writes on rows → class · ports reads on rows → class · ports calls → class · ports writes → class · ports reads → class · ports joining anything → class · connect makings → class · RowDetails in Method first → class · shape database · label Database → database · tool database · command insert:database in KitShapes<EngineeringKit> · shortcut D → tool database · tint → database · property title → database · ShapeTitles → database · ContentsTitles → database · title tab → database · mentionable → database · ShapeResizing → database · parts resize handles → database · ContentsRows → database · ShapeDetails → database · accessibility → database · ports joining anything → database · connect makings → database · /table → the command bar's target · /api → the command bar's target · /class → the command bar's target · /database → the command bar's target · command createDatabase · CanvasContextMenu in DatabaseMenuGroup after TransformMenuGroup · command newVersion · command groupByPrefix · CanvasContextMenu in APIMenuGroup after TransformMenuGroup, RowsMenuGroup after ShapeMenuGroup · /new-version → the command bar's target · /group-by-prefix → the command bar's target · draw value columns · draw value rules · draw value server · draw value endpoints · draw value methods · paste reader SQL · paste reader OpenAPI
+engineering-find       service RowTypeUsers · findable rows → table · findable rows → api · findable rows → class
+engineering-agents     query word :route("…") members routes · query part names of table · query part names of api · query part names of endpoint · query part names of class · ask fact tables · ask fact apis · ask fact classes
 ```
 
 The drawing of this repository's own code reads it too: its lens (`.canvas/lens.py`, canvas-ingest's) draws each line as

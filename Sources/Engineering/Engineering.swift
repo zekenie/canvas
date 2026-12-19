@@ -10,7 +10,7 @@ import SwiftUI
 import TableOfContents
 import Titles
 
-// The engineering kit: database tables, their enums and the databases that hold them, REST APIs, and classes, the code between
+// The engineering kit: database tables and the databases that hold them, REST APIs, and classes, the code between
 // the two, drawn the way the design draws them. One product module, in parts: the kinds' props and shared look (Model), the line
 // grammars rows are written in (Grammar), what an endpoint's row and a method's share (Rows), the kinds drawn, placed and written
 // (Tables, APIs, Classes), what's pasted (Readers) and what agents read (Agents). Its plugin joins the kit, so its tools (a button
@@ -30,11 +30,11 @@ extension PluginID {
     public static let engineering: PluginID = "engineering"
 }
 
-/// The kit's plugin: the `table`, `enum-type`, `api`, `endpoint` (one endpoint taken out of an API), `class` and `database` kinds; the
-/// Table, Enum, API, Class and Database tools, each with a key of its own (T, E, A, C, D) and each a new shape whose name is typed in
-/// its pill as it lands (a database's tab), "Add Table"; `/table`, `/enum`, `/api`, `/class` and `/database`, each with a name or none
+/// The kit's plugin: the `table`, `api`, `endpoint` (one endpoint taken out of an API), `class` and `database` kinds; the
+/// Table, API, Class and Database tools, each with a key of its own (T, A, C, D) and each a new shape whose name is typed in
+/// its pill as it lands (a database's tab), "Add Table"; `/table`, `/api`, `/class` and `/database`, each with a name or none
 /// (MakingCommands.swift), and Create Database; what could be made for a name typed in ⌘L's list (`KitMakings`); ⌘V of SQL ("Paste
-/// SQL") and of OpenAPI ("Paste OpenAPI"); and `canvas draw`'s `columns:`, `values:`, `server:`, `endpoints:` and `methods:`, lines in
+/// SQL") and of OpenAPI ("Paste OpenAPI"); and `canvas draw`'s `columns:`, `rules:`, `server:`, `endpoints:` and `methods:`, lines in
 /// their grammars. Its kinds opt into Titles (the name in the pill, bars zoomed out), Mentions, the table of contents and the detail
 /// panel's header; Locking, Publishing and Grouping are every shape's.
 public struct EngineeringPlugin: ListedPlugin {
@@ -85,7 +85,7 @@ public struct EngineeringPlugin: ListedPlugin {
             // An endpoint writes or reads it as a whole: it takes them on its sides, with no dots there.
             table.ports(Writes.self, role: .target)
             table.ports(Reads.self, role: .target)
-            // Anything else, plain, as every kind of the kit's is joined: a note about it, the enum it goes by. Its rows fill it and
+            // Anything else, plain, as every kind of the kit's is joined: a note about it. Its rows fill it and
             // have the dots at its sides, so its own are above and below.
             table.joinsAnything(sides: [.top, .bottom])
             table.connectMakings(called: KitMakings.called, KitMakings.makings)
@@ -95,24 +95,6 @@ public struct EngineeringPlugin: ListedPlugin {
             // A column selected as the panel's subject: its own tab, what its card holds, beside its Connections. A rule has no card, so
             // none.
             table.rowDetails(in: ColumnTab.self, id: "column", when: \.isConnectable) { RowCardDetails(row: $0) }
-        }
-        registrar.shape(EnumDefinition()) { type in
-            type.label(EnumStyle.label, systemImage: EnumStyle.symbol)
-            let size = CGSize(width: EnumStyle.width, height: KitStyle.height(rows: 1))
-            type.tool(label: EnumStyle.label, systemImage: EnumStyle.symbol, shortcut: "e", placing: type.editingPlacement(size: size) { DatabaseEnum() })
-            type.tint(NSColor(KitStyle.enumPurple))
-            type.title(symbolInPill: true, placeholderInPill: EnumStyle.placeholder, bars: true)
-            type.titlePillLook { _, _ in TitlePillLook(tint: EnumStyle.titleTint) }
-            type.mentionable()
-            type.resizable(minimumSize: CGSize(width: EnumStyle.minimumWidth, height: KitStyle.height(rows: 1)))
-            type.contentsRow { _, _ in ContentsLabel("", placeholder: EnumStyle.placeholder, systemImage: EnumStyle.symbol) }
-            type.details(header: { $type in TitleHeader($type, placeholder: EnumStyle.placeholder, systemImage: EnumStyle.symbol) }) {}
-            type.accessibility { type, _ in AccessibleTraits(value: EnumStyle.accessibleRows(type.props.values.count)) }
-            type.lineRows(EnumLines())
-            // A name typed in its pill, or renamed, reads whole at rest as a commit of its lines makes it (UX walk 5 paste-5-1).
-            type.keepsInStep(EnumDefinition.widenForTitle)
-            type.joinsAnything()
-            type.connectMakings(called: KitMakings.called, KitMakings.makings)
         }
         registrar.shape(APIDefinition()) { api in
             api.label(APIStyle.label, systemImage: APIStyle.symbol)
@@ -186,7 +168,7 @@ public struct EngineeringPlugin: ListedPlugin {
             code.ports(Calls.self)
             code.ports(Writes.self, role: .source)
             code.ports(Reads.self, role: .source)
-            // Anything else, plain: a note about it, the enum it goes by, an API as a whole.
+            // Anything else, plain: a note about it, an API as a whole.
             code.joinsAnything()
             code.connectMakings(called: KitMakings.called, KitMakings.makings)
             // A method selected as the panel's subject: its own tab, what its card holds, beside its Connections.
@@ -211,7 +193,7 @@ public struct EngineeringPlugin: ListedPlugin {
             database.joinsAnything(sides: [.right, .bottom, .left])
             database.connectMakings(called: KitMakings.called, KitMakings.makings)
         }
-        // `/table`, `/enum`, `/api`, `/class` and `/database`, and Create Database, the selection's menu's.
+        // `/table`, `/api`, `/class` and `/database`, and Create Database, the selection's menu's.
         registrar.makingCommands()
         registrar.createDatabaseCommand()
         // New Version, Group by Prefix and Change Method ▸, the selection's menu's and the command bar's.
@@ -219,7 +201,7 @@ public struct EngineeringPlugin: ListedPlugin {
         registrar.rowsDraw()
         registrar.apiDraw()
         registrar.classDraw()
-        // ⌘V of SQL, and of OpenAPI: tables and enums, an API and its types, put down by names, the kit's (gone with it off).
+        // ⌘V of SQL, and of OpenAPI: tables, an API and its types, put down by names, the kit's (gone with it off).
         registrar.sqlPaste()
         registrar.openAPIPaste()
     }

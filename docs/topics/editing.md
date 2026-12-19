@@ -57,7 +57,7 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   so a service that answers it waits a turn (`editor.scheduler`): a type's sync takes its words as done then.
   Every editor of words on the canvas (a note's, an arrow's label's) checks their spelling as the app does (`EditingTextView.spelling = .app`,
   [text editing](text-editing.md)); its marks show only while it's edited, since the canvas draws a shape's text with string drawing, which marks nothing.
-- A kind whose content is its rows written as lines (a table, an enum) makes its editing view with LineRows' `LineRowsView.make(_:context:model:title:)`
+- A kind whose content is its rows written as lines (a table, a class) makes its editing view with LineRows' `LineRowsView.make(_:context:model:title:)`
   ([line rows](line-rows.md)): its title typed in its pill (Titles' `TitleField`) and a line field moved to the row with the caret;
   each row commits as the caret leaves it, an ordinary commit and a step of its own the kind names, never the session's,
   so it asks `editor.canTransact` (public) before writing as the view is torn down; the title is the session's step.

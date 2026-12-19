@@ -1,17 +1,17 @@
 import Canvas
 import Titles
 
-/// Which of the kit's shapes name which others in their rows' types (a table's columns, an enum, in the file or not; a class's methods,
-/// a type note), and which words those types say (what one made later is found by at rest), so a commit that reaches a shape reads
-/// again the ones whose rows say its name, by its id or its name, wherever they are, at the cost of what the commit touched. Built
-/// from the file when Find first asks, and followed on every commit after; a file put in place is read afresh.
+/// Which classes name which type notes in their methods, and which words their types say (what one made later is found by at rest), so
+/// a commit that reaches a note reads again the classes whose rows say its name, by its id or its name, wherever they are, at the cost
+/// of what the commit touched. Built from the file when Find first asks, and followed on every commit after; a file put in place is
+/// read afresh.
 @MainActor
 final class RowTypeUsers {
     private unowned let editor: CanvasEditor
     private var built = false
-    /// What each shape with rows names in them, and the words its types say.
-    private var named: [ShapeID: (kind: ShapeKind, shapes: Set<ShapeID>, words: Set<String>)] = [:]
-    /// For each shape named, and for each word, the shapes whose rows say it.
+    /// What each class names in its rows, and the words its types say.
+    private var named: [ShapeID: (shapes: Set<ShapeID>, words: Set<String>)] = [:]
+    /// For each shape named, and for each word, the classes whose rows say it.
     private var users: [ShapeID: Set<ShapeID>] = [:]
     private var wordUsers: [String: Set<ShapeID>] = [:]
 
@@ -19,19 +19,19 @@ final class RowTypeUsers {
         self.editor = editor
     }
 
-    /// The shapes of `kind` whose rows name a shape `changes` reaches (renamed, deleted, restored or made, on any board): by its id, or,
-    /// for one `isNamed` takes, by its name, before the commit or after.
-    func naming(_ changes: ChangeSet, among kind: ShapeKind, byName isNamed: (AnyShapeRecord) -> Bool = { _ in true }) -> Set<ShapeID> {
+    /// The classes whose rows name a shape `changes` reaches (renamed, deleted, restored or made, on any board): by its id, or by its
+    /// name, before the commit or after.
+    func naming(_ changes: ChangeSet) -> Set<ShapeID> {
         build()
         guard !named.isEmpty else { return [] }
         var found = Set<ShapeID>()
         for id in touched(by: changes) {
             found.formUnion(users[id] ?? [])
-            for record in [editor.shape(inFile: id), changes.before(id)].compactMap({ $0 }) where isNamed(record) {
+            for record in [editor.shape(inFile: id), changes.before(id)].compactMap({ $0 }) {
                 if let name = editor.registry.title(of: record) { found.formUnion(wordUsers[name] ?? []) }
             }
         }
-        return found.filter { named[$0]?.kind == kind }
+        return found
     }
 
     /// What a commit reached other than by moving it.
@@ -51,11 +51,9 @@ final class RowTypeUsers {
         }
     }
 
-    /// The types a shape's rows say; nil for one with none of the kind.
+    /// The types a class's rows say; nil for any other shape.
     private static func types(of record: AnyShapeRecord) -> [TypeRef]? {
-        if let table = record.typed(as: DatabaseTable.self) { return table.props.columns.map(\.type) }
-        if let code = record.typed(as: CodeClass.self) { return code.props.methods.flatMap { ($0.arguments ?? []).compactMap(\.type) + [$0.returns].compactMap { $0 } } }
-        return nil
+        record.typed(as: CodeClass.self)?.props.methods.flatMap { ($0.arguments ?? []).compactMap(\.type) + [$0.returns].compactMap { $0 } }
     }
 
     /// Takes `record` into the index, or, with no rows that say types, out of it.
@@ -70,7 +68,7 @@ final class RowTypeUsers {
         let shapes = Set(types.compactMap(\.shape)), said = types.map(\.words).filter { !$0.isEmpty }
         let words = Set(said + said.flatMap { $0.split { !$0.isLetter && !$0.isNumber && $0 != "_" }.map(String.init) })
         guard !shapes.isEmpty || !words.isEmpty else { return }
-        named[id] = (record.kind, shapes, words)
+        named[id] = (shapes, words)
         for shape in shapes { users[shape, default: []].insert(id) }
         for word in words { wordUsers[word, default: []].insert(id) }
     }

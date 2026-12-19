@@ -13,7 +13,7 @@ import Titles
 
 // The pointer acts on what it's on, through a real window: a right-click on a row of an engineering card is about that row, named
 // in the menu by what the kind calls it, and about the card where no row is; a double-click on the card's name edits the name, and
-// a click on it while the card is edited puts the caret there, whatever the card is (a class, a table, an enum, an API).
+// a click on it while the card is edited puts the caret there, whatever the card is (a class, a table, an API).
 
 /// The time of the last mouse event, each well after the last so no two are a double-click.
 @MainActor private var pointerTime: TimeInterval = 5000
@@ -30,7 +30,6 @@ private struct Card {
 private let cards = [
     Card(kind: "class", draw: #"class "Ledger" methods: "one\ntwo\nthree\nfour""#, noun: "Method", title: "Ledger", rename: "Books"),
     Card(kind: "table", draw: #"table "ledger" columns: "one int\ntwo int\nthree int\nfour int""#, noun: "Column", title: "ledger", rename: "books"),
-    Card(kind: "enum", draw: #"enum-type "ledger" values: "one\ntwo\nthree\nfour""#, noun: "Value", title: "ledger", rename: "books"),
     Card(kind: "api", draw: #"api "ledger" endpoints: "GET /one\nGET /two\nGET /three\nGET /four""#, noun: "Endpoint", title: "ledger", rename: "books"),
 ]
 

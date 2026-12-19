@@ -156,7 +156,7 @@ public struct KindSchema: Sendable {
     // MARK: What an object reads as
 
     /// The keyword that says which member a value of an object schema reads as where a text compares it as one value
-    /// (`Properties(readsAs:)`): a type as written reads as its `words`, an enum's value as its `text`.
+    /// (`Properties(readsAs:)`): a type as written reads as its `words`, a table's rule as its `text`.
     public static let readsAsKeyword = "x-canvas-reads-as"
 
     /// The keyword that says which member of such an object holds the id of a shape whose name, once it has one, is what the

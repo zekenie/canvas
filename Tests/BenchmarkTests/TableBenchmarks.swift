@@ -43,7 +43,7 @@ extension Budget {
             table[TitleProperty.self] = "table_\(index)"
             added.append(AnyShapeRecord(table))
         }
-        let long = (0..<300).map { Column(name: "column_\($0)", type: TypeRef("text")) }
+        let long = (0..<300).map { Column(name: "column_\($0)", type: "text") }
         for index in 0..<20 {
             var table = ShapeRecord(DatabaseTable(frame: CGRect(x: CGFloat(index) * 340, y: -8_000, width: 300, height: 7_000), columns: long))
             table[TitleProperty.self] = "long_\(index)"

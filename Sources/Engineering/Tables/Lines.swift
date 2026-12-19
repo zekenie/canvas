@@ -1,4 +1,3 @@
-import Adornments
 import AppKit
 import Canvas
 import Draw
@@ -8,10 +7,10 @@ import Palette
 import TextEditing
 import Titles
 
-// A table's columns and an enum's values written as lines (LineRows): the column grammar and the enum's, as a line being
-// typed reads them (the spans its words are drawn in, the gutter's mark, what fits at the caret), and the models that
-// write a commit to the shape and name its step. One reader each, the Grammar part's, shared with `canvas draw`. A table's
-// rules, which its model writes under its columns, are RuleLines.swift's.
+// A table's columns written as lines (LineRows): the column grammar as a line being typed reads it (the spans its words are
+// drawn in, the gutter's mark, what fits at the caret), and the model that writes a commit to the table and names its step. One
+// reader, the Grammar part's, shared with `canvas draw`. A table's rules, which its model writes under its columns, are
+// RuleLines.swift's.
 
 // MARK: Columns
 
@@ -37,11 +36,11 @@ public enum ColumnKey: Hashable, Sendable {
     case to(PartAddress)
 }
 
-/// The column grammar as a line reads: its name in the line's font, its type in code (an enum's name in its purple pill, standing
-/// for that enum), the grammar's words in grey code, a key's target in the link's blue pill once it names a table's row, what it
-/// can't place plain; a primary key's key or a unique column's "1" in the gutter. After a name it offers SQL's types and the
-/// file's enums; after a type, null, unique, default, pk and →; after `→`, the key columns of the file's tables, nearest first (Mentions'
-/// search with the table kind), and after `customers.` that table's, each lit on the board while it's highlighted.
+/// The column grammar as a line reads: its name in the line's font, its type in code, the grammar's words in grey code, a key's
+/// target in the link's blue pill once it names a table's row, what it can't place plain; a primary key's key or a unique
+/// column's "1" in the gutter. After a name it offers SQL's types; after a type, null, unique, default, pk and →; after `→`,
+/// the key columns of the file's tables, nearest first (Mentions' search with the table kind), and after `customers.` that
+/// table's, each lit on the board while it's highlighted.
 struct ColumnLineGrammar: LineGrammar {
     typealias Row = ColumnLine
 
@@ -56,18 +55,7 @@ struct ColumnLineGrammar: LineGrammar {
         for (index, word) in scan.words.enumerated() {
             switch word.role {
             case .name: spans.append(LineSpan(word.range, .name))
-            case .type:
-                let words = column.type.words, inner = scan.typeRange ?? word.range
-                // A run the line carries stands for its enum whatever else is called so; a name typed afresh is found.
-                let named: ShapeID? = if let target = line.reference(at: inner), context.editor.shape(inFile: target.shape)?.kind == DatabaseEnum.kind {
-                    target.shape
-                } else {
-                    context.editor.service(KitNames.self)?.enumNamed(words, near: context.shape)
-                }
-                column.type.shape = named
-                // A quoted name's pill is its words', the quotes outside it, as an API's quoted type's is.
-                let quoted = inner.location != word.range.location
-                spans.append(LineSpan(quoted ? inner : word.range, named == nil ? .code : .pill(LineLooks.enumFill, ink: LineLooks.enumInk)))
+            case .type: spans.append(LineSpan(word.range, .code))
             case .keyword: spans.append(LineSpan(word.range, .keyword))
             case .arrow:
                 spans.append(LineSpan(word.range, .keyword))
@@ -104,9 +92,10 @@ struct ColumnLineGrammar: LineGrammar {
             .map { $0.element.text == ColumnGrammar.typedArrow ? ColumnGrammar.arrow : $0.element.text }.joined(separator: " ")
     }
 
-    /// The row a key's target names, at `range` in the line: the run's reference (printed or picked: the row it stood for, whatever
-    /// else is called so), on the whole target or on its column after the dot; else by name, the table nearest the shape (its board's,
-    /// else another's that a pill can stand for) and its column, or its primary key for a table alone. Nil where it names no row, or the line's own (`own`: a column is not its own key).
+    /// The row a key's target names, at `range` in the line: the run's reference (printed or picked: the row it stood for,
+    /// whatever else is called so), on the whole target or on its column after the dot; else by name, the table nearest the
+    /// shape (its board's, else another's that a pill can stand for) and its column, or its primary key for a table alone. Nil
+    /// where it names no row, or the line's own (`own`: a column is not its own key).
     static func target(_ word: String, at range: NSRange, in line: LineText, from own: PartID, _ context: LineContext) -> (table: ShapeID, row: PartAddress)? {
         let editor = context.editor
         // Where nothing draws connections, a key can't be drawn: its words stay words.
@@ -139,27 +128,21 @@ struct ColumnLineGrammar: LineGrammar {
     /// A table's primary key's column: the first that's part of it.
     static func primaryKey(of table: DatabaseTable) -> Column? { table.columns.first(where: \.primaryKey) }
 
-    /// The line as the grammar prints it: an enum's name as it's called now (quoted where it's several words), standing for it;
-    /// then the key the line holds, or the board's for a column as stored, `→ customers.id` with the far table's and column's names
-    /// as they are now, standing for the row, before the words the column kept, so the line's first `→` is its key. A column that has
-    /// a key keeps no key's words in the line (`→ customers.id` typed before customers was made, and the key drawn since, to there
-    /// or elsewhere): the key is the one thing the line says of where it goes.
+    /// The line as the grammar prints it, then the key the line holds, or the board's for a column as stored, `→ customers.id`
+    /// with the far table's and column's names as they are now, standing for the row, before the words the column kept, so the
+    /// line's first `→` is its key. A column that has a key keeps no key's words in the line (`→ customers.id` typed before
+    /// customers was made, and the key drawn since, to there or elsewhere): the key is the one thing the line says of where it
+    /// goes.
     func print(_ line: ColumnLine, in context: LineContext) -> LineText {
         var column = line.column
-        if let id = column.type.shape, let name = context.editor.service(KitNames.self)?.name(of: id) { column.type.words = name }
         let target = Self.key(of: line, in: context)
         let written = target.flatMap { Self.written($0, context.editor) }
         // The board has the key, so the words a column kept of one (typed before its table existed, or aimed elsewhere) are stale and
         // not shown: the line says one key, and its next commit drops them.
         if target != nil, written != nil, let words = ColumnGrammar.key(in: column.unread) { column.unread = words.rest }
         let (string, keyRange) = ColumnGrammar.print(column, key: written)
-        var references: [LineReference] = []
-        if let id = column.type.shape, !column.type.words.isEmpty, let type = ColumnGrammar.scan(string).typeRange,
-           (string as NSString).substring(with: type) == column.type.words {
-            references.append(LineReference(range: type, target: PartAddress(id)))
-        }
-        if let target, let keyRange { references.append(LineReference(range: keyRange, target: target)) }
-        return LineText(string, references: references)
+        guard let target, let keyRange else { return LineText(string) }
+        return LineText(string, references: [LineReference(range: keyRange, target: target)])
     }
 
     /// The row a line's key goes to: the one it says, or for a column as stored the board's (the key index).
@@ -190,24 +173,24 @@ struct ColumnLineGrammar: LineGrammar {
         let typed = at.map { String(words[$0].text.utf16.prefix(caret - words[$0].range.location)) ?? "" } ?? ""
         let before = words.prefix(index).map(\.text)
         // The caret in a type (all its words, `timestamp with time zone`), or in the word after one that goes on with a word typed so
-        // far (`double pre`): SQL's types and the file's enums, a pick replacing the type from its first word.
+        // far (`double pre`): SQL's types, a pick replacing the type from its first word.
         let text = line.string as NSString
         if let run = ColumnGrammar.scan(line.string).words.first(where: { $0.role == .type }) {
             let end = NSMaxRange(run.range)
             if caret >= run.range.location && caret <= end {
                 let prefix = text.substring(with: NSRange(location: run.range.location, length: caret - run.range.location))
-                return LineOffers(range: run.range, query: prefix, items: typeOffers(context, typed: prefix))
+                return LineOffers(range: run.range, query: prefix, items: Self.typeOffers(prefix))
             }
             if let at, !typed.isEmpty, words.firstIndex(where: { NSMaxRange($0.range) == end }).map({ $0 + 1 }) == at {
                 let prefix = text.substring(with: NSRange(location: run.range.location, length: caret - run.range.location)).lowercased()
                 if LineLooks.sqlTypes.contains(where: { $0.contains(" ") && $0.hasPrefix(prefix) }) {
                     let whole = NSRange(location: run.range.location, length: NSMaxRange(words[at].range) - run.range.location)
-                    return LineOffers(range: whole, query: prefix, items: typeOffers(context, typed: prefix))
+                    return LineOffers(range: whole, query: prefix, items: Self.typeOffers(prefix))
                 }
             }
         }
         if index == 1 {
-            return LineOffers(range: range, query: typed, items: typeOffers(context, typed: typed))
+            return LineOffers(range: range, query: typed, items: Self.typeOffers(typed))
         }
         let previous = before.last?.lowercased() ?? ""
         // Right after a key's arrow: the rows a key may go to.
@@ -224,10 +207,11 @@ struct ColumnLineGrammar: LineGrammar {
         return items.isEmpty ? nil : LineOffers(range: range, query: typed, items: items)
     }
 
-    /// After `→`: the tables of the file that `typed` finds and a pill can reach (Mentions' search with the table kind, nearest and recent
-    /// first with nothing typed; one on another board says which), each table's key columns as `customers.id`; after `customers.`, that table's key columns by name. A key
-    /// column is one of its primary key or a unique one (all of a table's, where it has none of those). Each with its type, lit while
-    /// it's highlighted, and standing for its row once picked.
+    /// After `→`: the tables of the file that `typed` finds and a pill can reach (Mentions' search with the table kind, nearest
+    /// and recent first with nothing typed; one on another board says which), each table's key columns as `customers.id`; after
+    /// `customers.`, that table's key columns by name. A key column is one of its primary key or a unique one (all of a
+    /// table's, where it has none of those). Each with its type, lit while it's highlighted, and standing for its row once
+    /// picked.
     func keyOffers(_ typed: String, range: NSRange, _ context: LineContext) -> LineOffers? {
         let editor = context.editor
         func keyColumns(_ id: ShapeID) -> [Column] {
@@ -238,7 +222,7 @@ struct ColumnLineGrammar: LineGrammar {
         // A table in a database, or on another board, says where it is (Mentions' place: `billing`, a board's name): two alike in two
         // databases of one board, or on two boards, are told apart by it, as the `@` picker's rows are.
         func offer(_ table: ShapeID, _ column: Column, label: String, insert: String) -> (id: ShapeID, offer: LineOffer) {
-            let detail = [column.type.words, editor.mentions?.place(ofShape: table)?.text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            let detail = [column.type, editor.mentions?.place(ofShape: table)?.text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
             return (table, LineOffer(CaretCompletion(label: label, detail: detail, insert: insert), light: PartAddress(table, part: column.id)))
         }
         if let dot = typed.lastIndex(of: "."), let (name, _) = ColumnGrammar.target(String(typed[...dot])),
@@ -276,29 +260,14 @@ struct ColumnLineGrammar: LineGrammar {
     }
 
     /// SQL's types, each in one word (`LineLooks.offeredTypes`), with a spelling of several words only once what is
-    /// `typed` has its first word whole and runs into its second ("double p", "timestamp w"), so scattered letters never offer one;
-    /// then the file's enums, each in its purple chip, lit while it's highlighted and standing for its enum once picked
-    /// (a name of several words put in quotes, as the line reads one). Two enums of one name are both offered, each saying where it is
-    /// (its database, or its board: Mentions' place), so either can be picked; two that nothing tells apart (one name, one place) are
-    /// offered once, as the one typing binds, since a pick of either could only be that one.
-    func typeOffers(_ context: LineContext, typed: String) -> [LineOffer] {
+    /// `typed` has its first word whole and runs into its second ("double p", "timestamp w"), so scattered letters never offer one.
+    static func typeOffers(_ typed: String) -> [LineOffer] {
         let typed = typed.lowercased()
         let spelled = LineLooks.sqlTypes.filter { spelling in
             guard let space = spelling.firstIndex(of: " ") else { return false }
             return typed.count > spelling[..<space].count + 1 && spelling.hasPrefix(typed)
         }
-        let types = (spelled + LineLooks.offeredTypes).map { LineOffer(CaretCompletion(label: $0, insert: $0)) }
-        let names = context.editor.service(KitNames.self)
-        let enums = names?.enums ?? []
-        var counts: [String: Int] = [:]
-        for found in enums { counts[found.name, default: 0] += 1 }
-        let offered = enums.map { found -> (id: ShapeID, offer: LineOffer) in
-            let place = counts[found.name, default: 0] > 1 ? context.editor.mentions?.place(ofShape: found.id)?.text : nil
-            let detail = [EnumStyle.label, place].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-            return (found.id, LineOffer(CaretCompletion(label: found.name, detail: detail, insert: ColumnGrammar.written(type: found.name), chip: LineLooks.enumChip),
-                                        light: PartAddress(found.id)))
-        }
-        return types + Self.distinct(offered, near: context.shape, names)
+        return (spelled + LineLooks.offeredTypes).map { LineOffer(CaretCompletion(label: $0, insert: $0)) }
     }
 
     /// `found`'s offers, one of those that say the same (a label and what it says of where): the shape nearest `shape`, as typing
@@ -318,12 +287,7 @@ struct ColumnLineGrammar: LineGrammar {
     func spoken(_ line: ColumnLine, in context: LineContext) -> String {
         let column = line.column
         var words = [column.name]
-        if !column.type.words.isEmpty {
-            // An enum as rest binds it (by the stored shape, else the words' name now), as the screen draws it.
-            let enumName = TableDefinition.enumName(of: column, in: context.shape, registry: context.editor.registry, inFile: context.editor.shape(inFile:),
-                                                    names: context.editor.service(KitNames.self))
-            words.append(enumName.map { "\($0) enum" } ?? column.type.words)
-        }
+        if !column.type.isEmpty { words.append(column.type) }
         if column.primaryKey { words.append("primary key") }
         if column.unique { words.append("unique") }
         if column.nullable { words.append("null") }
@@ -363,10 +327,11 @@ struct TableLines: LineModel {
     var noun: LineNoun { LineNoun("column") }
     var secondBlock: LineSecondBlock? { LineSecondBlock(noun: LineNoun("rule"), gap: TableStyle.rulesGap) }
     func isInSecondBlock(_ row: TableLine) -> Bool { row.rule != nil }
+    func wrapped(_ row: TableLine) -> WrappedWords? { row.rule.map { WrappedWords($0.text, TableStyle.ruleWrapping) } }
     var style: LineStyle { LineLooks.table }
     /// As wide as every column and rule reads whole at rest (`TableDefinition.wholeWidth`): a commit widens it so.
     func wholeWidth(of shape: ShapeRecord<DatabaseTable>, in editor: CanvasEditor) -> CGFloat? {
-        TableDefinition.wholeWidth(of: shape.props, in: shape.id, registry: editor.registry, inFile: editor.shape(inFile:), names: editor.service(KitNames.self))
+        TableDefinition.wholeWidth(of: shape.props)
     }
     func rows(of props: DatabaseTable) -> [TableLine] { props.columns.map { .column(ColumnLine($0)) } + props.rules.map(TableLine.rule) }
     func setRows(_ rows: [TableLine], in props: inout DatabaseTable) {
@@ -396,7 +361,8 @@ struct TableLines: LineModel {
         if columns.contains(where: { $0.primaryKey || $0.name == "id" }) { table.columns = [] }
         table.columns += columns
         table.rules = rows.compactMap(\.rule)
-        table.frame.size = CGSize(width: shape.props.frame.width, height: TableRows.height(columns: table.columns.count, rules: table.rules.count))
+        table.frame.size = CGSize(width: shape.props.frame.width, height: 0)
+        table.frame.size.height = TableRows.height(of: table)
         return table
     }
     var takeOutEditsTitle: Bool { true }
@@ -580,64 +546,6 @@ struct TableLines: LineModel {
     }
 }
 
-// MARK: Values
-
-/// The enum grammar as a line reads: one value a line, as typed, trimmed.
-struct EnumLineGrammar: LineGrammar {
-    typealias Row = EnumValue
-
-    func read(_ line: LineText, id: PartID, in context: LineContext) -> LineReading<EnumValue> {
-        let text = line.string.trimmingCharacters(in: .whitespaces)
-        return LineReading(row: text.isEmpty ? nil : EnumValue(id: id, text: text))
-    }
-
-    func print(_ value: EnumValue, in context: LineContext) -> LineText { LineText(value.text) }
-
-    func spoken(_ value: EnumValue, in context: LineContext) -> String { value.text }
-}
-
-/// An enum written as lines: its values, a value a line, and its steps.
-struct EnumLines: LineModel {
-    typealias Props = DatabaseEnum
-    typealias Row = EnumValue
-
-    var noun: LineNoun { LineNoun("value") }
-    var style: LineStyle { LineLooks.enumValues }
-    /// As wide as every value and its name read whole at rest (`EnumDefinition.wholeWidth`): a commit widens it so, as a table's.
-    func wholeWidth(of shape: ShapeRecord<DatabaseEnum>, in editor: CanvasEditor) -> CGFloat? { EnumDefinition.wholeWidth(of: shape) }
-    func rows(of props: DatabaseEnum) -> [EnumValue] { props.values }
-    func setRows(_ rows: [EnumValue], in props: inout DatabaseEnum) { props.values = rows }
-    func id(of row: EnumValue) -> PartID { row.id }
-    func renaming(_ row: EnumValue, to id: PartID) -> EnumValue {
-        var row = row
-        row.id = id
-        return row
-    }
-    /// Values taken out are an enum of their own, its name typed at once.
-    var takeOutEditsTitle: Bool { true }
-    func takeOut(_ rows: [EnumValue], from shape: ShapeRecord<DatabaseEnum>) -> DatabaseEnum {
-        var type = shape.props
-        type.values = rows
-        type.frame.size.height = KitStyle.height(rows: rows.count)
-        return type
-    }
-    func role(of row: EnumValue) -> LineRole { LineLooks.value }
-    func roleOfNewRow(at index: Int, in props: DatabaseEnum) -> LineRole { LineLooks.value }
-    func grammar(for role: LineRole) -> any LineGrammar<EnumValue> { EnumLineGrammar() }
-    func lineRect(_ line: Int, in frame: CGRect) -> CGRect { KitStyle.rowRect(line, in: frame) }
-    var firstRowPlaceholder: String? { EnumStyle.firstValue }
-
-    /// Add Value, Paste Values, Rename Value, Delete Value, Move Value.
-    func stepName(of change: LineChange<EnumValue>) -> String {
-        switch change {
-        case .add(let rows, _): rows.count == 1 ? EnumStyle.addValueStep : EnumStyle.pasteValuesStep
-        case .change: EnumStyle.renameValueStep
-        case .delete(let rows): rows.count == 1 ? EnumStyle.deleteValueStep : EnumStyle.deleteValuesStep
-        case .move: EnumStyle.moveValueStep
-        }
-    }
-}
-
 /// The kit's line grammars, for what reads a line as typing does (a test's corpus).
 @MainActor
 public enum EngineeringLines {
@@ -645,10 +553,8 @@ public enum EngineeringLines {
     public static var columns: any LineGrammar<ColumnLine> { ColumnLineGrammar() }
     /// A table's line: a column's, or a rule's.
     public static var table: any LineGrammar<TableLine> { TableLineGrammar() }
-    /// An enum's value's line.
-    public static var values: any LineGrammar<EnumValue> { EnumLineGrammar() }
     /// A column as its card writes it where it gives its type, its default (`ColumnCard`): the columns the card can make.
-    public static func cardRetyped(_ column: Column, _ type: TypeRef?) -> Column { ColumnCard.retyped(column, type) }
+    public static func cardRetyped(_ column: Column, _ type: String?) -> Column { ColumnCard.retyped(column, type) }
     public static func cardDefaulted(_ column: Column, _ value: String?) -> Column { ColumnCard.defaulted(column, value) }
     public static func cardNormalized(_ column: Column) -> Column { ColumnCard.normalized(column) }
 }
@@ -660,22 +566,11 @@ public enum EngineeringLines {
 @MainActor
 enum LineLooks {
     static let column: LineRole = "column"
-    static let value: LineRole = "value"
 
     /// A table's line: names in the names' font, types in the types'.
     static let table = LineStyle(font: KitStyle.nameFont, codeFont: KitStyle.typeFont, ink: NSColor(KitStyle.ink),
                                  secondaryInk: NSColor(KitStyle.secondaryInk), textInset: KitStyle.nameInset,
                                  trailingInset: KitStyle.trailingInset, gutterMiddle: KitStyle.gutterMiddle, markSize: TableStyle.markSize)
-    /// An enum's line: its value in the values' monospaced font.
-    static let enumValues = LineStyle(font: KitStyle.valueFont, codeFont: KitStyle.valueFont, ink: NSColor(KitStyle.ink),
-                                      secondaryInk: NSColor(KitStyle.secondaryInk), textInset: KitStyle.nameInset,
-                                      trailingInset: KitStyle.trailingInset, gutterMiddle: KitStyle.gutterMiddle, markSize: TableStyle.markSize)
-
-    /// An enum's name in a line: the pill its column draws at rest, faint purple behind its name in the purple's ink.
-    static let enumFill = TableStyle.enumPill.color.withAlphaComponent(TableStyle.enumPillFill)
-    static let enumInk = TableStyle.enumPill.ink
-    /// An enum offered in the list: a chip in the purple.
-    static let enumChip = EnumStyle.titleTint.color
     /// A key's target in a line: the link's blue, faint behind it, its text in the blue.
     static let keyFill = NSColor(TableStyle.linkColor).withAlphaComponent(TableStyle.keyPillFill)
     static let keyInk = NSColor(TableStyle.linkColor)
@@ -683,8 +578,6 @@ enum LineLooks {
     /// canvas, light and dark.
     static let cardKeyFill = NSColor(Swatch(KitStyle.linkBlue).solid).fading(to: TableStyle.keyPillFill)
     static let cardKeyInk = NSColor(Swatch(KitStyle.linkBlue).ink)
-    static let cardEnumFill = NSColor(Swatch(KitStyle.enumPurple).solid).fading(to: TableStyle.enumPillFill)
-    static let cardEnumInk = NSColor(Swatch(KitStyle.enumPurple).ink)
 
     /// What's offered after a type: each flag's word, what the list says, what a pick puts in.
     static let flags: [(word: String, label: String, insert: String)] = [

@@ -3963,3 +3963,96 @@ kit-1	k14	claude-haiku-5-5	3	1	0	1	:edge-to("customers", reads)		2035	8511	340
 /private/tmp/claude-501/-Users-zekenie-code-native-canvas--claude-worktrees-topological-constraints-e4cf93/94aebc25-e305-4bcc-ae43-50317f8c379a/scratchpad/clones/p6-accepts/../p6-results.tsv	a19	claude-haiku-5-5	1	1	0	1	:not(:is-a("Person"))		2499	7209	169
 /private/tmp/claude-501/-Users-zekenie-code-native-canvas--claude-worktrees-topological-constraints-e4cf93/94aebc25-e305-4bcc-ae43-50317f8c379a/scratchpad/clones/p6-accepts/../p6-results.tsv	a19	claude-haiku-5-5	2	1	0	1	:not(:is-a("Person"))		1479	7209	150
 /private/tmp/claude-501/-Users-zekenie-code-native-canvas--claude-worktrees-topological-constraints-e4cf93/94aebc25-e305-4bcc-ae43-50317f8c379a/scratchpad/clones/p6-accepts/../p6-results.tsv	a19	claude-haiku-5-5	3	1	0	1	:not(:is-a("Person"))		1721	7209	192
+kit-no-enums-1	k01	claude-haiku-5-5	1	1	0	1	table[columns.name="email"]		921	10192	88
+kit-no-enums-1	k01	claude-haiku-5-5	2	1	0	1	table[columns.name="email"]		710	10192	83
+kit-no-enums-1	k01	claude-haiku-5-5	3	1	0	1	table[columns.name="email"]		680	10192	92
+kit-no-enums-1	k02	claude-haiku-5-5	1	1	0	1	"shop" table		958	10194	111
+kit-no-enums-1	k02	claude-haiku-5-5	2	1	0	1	"shop" table		831	10194	84
+kit-no-enums-1	k02	claude-haiku-5-5	3	1	0	1	"shop" table		1086	10194	150
+kit-no-enums-1	k03	claude-haiku-5-5	1	1	0	1	table:edge-to("customers", foreign-key)		1104	10192	146
+kit-no-enums-1	k03	claude-haiku-5-5	2	1	0	1	table:edge-to("customers", foreign-key)		1095	10192	165
+kit-no-enums-1	k03	claude-haiku-5-5	3	1	0	1	table:edge-to("customers", foreign-key)		958	10192	144
+kit-no-enums-1	k04	claude-haiku-5-5	1	1	0	1	table:edge-from("refunds", foreign-key)		1995	10194	344
+kit-no-enums-1	k04	claude-haiku-5-5	2	1	0	1	:edge-from("refunds", foreign-key)		1074	10194	180
+kit-no-enums-1	k04	claude-haiku-5-5	3	1	0	1	table:edge-from("refunds", foreign-key)		2246	10194	472
+kit-no-enums-1	k05	claude-haiku-5-5	1	1	0	1	arrow[channel=writes]:ends-at("refunds")		869	10195	139
+kit-no-enums-1	k05	claude-haiku-5-5	2	1	0	1	arrow[channel=writes]:ends-at("refunds")		1130	10195	182
+kit-no-enums-1	k05	claude-haiku-5-5	3	1	0	1	arrow[channel=writes]:ends-at("refunds")		1126	10195	203
+kit-no-enums-1	k06	claude-haiku-5-5	1	1	0	1	api:route("POST /orders/{id}/refunds")		1957	10204	357
+kit-no-enums-1	k06	claude-haiku-5-5	2	1	0	1	api:route("POST /orders/{order_id}/refunds")		1347	10204	222
+kit-no-enums-1	k06	claude-haiku-5-5	3	1	0	1	api:route("POST /orders/{id}/refunds")		2815	10204	496
+kit-no-enums-1	k07	claude-haiku-5-5	1	1	0	1	table:edge-from("orders API", reads)		1343	10194	238
+kit-no-enums-1	k07	claude-haiku-5-5	2	1	0	1	table:edge-from("orders API", reads)		1012	10194	145
+kit-no-enums-1	k07	claude-haiku-5-5	3	1	0	1	table:edge-from("orders API", reads)		1201	10194	205
+kit-no-enums-1	k08	claude-haiku-5-5	1	1	0	1	:edge-to("orders API", calls)		5221	10192	1048
+kit-no-enums-1	k08	claude-haiku-5-5	2	1	0	1	:edge-to("orders API", calls)		2558	10192	493
+kit-no-enums-1	k08	claude-haiku-5-5	3	1	0	1	:edge-to("orders API", calls)		1591	10192	349
+kit-no-enums-1	k09	claude-haiku-5-5	1	1	0	1	table[columns.type="order_status"]		702	10195	88
+kit-no-enums-1	k09	claude-haiku-5-5	2	1	0	1	table[columns.type="order_status"]		981	10195	115
+kit-no-enums-1	k09	claude-haiku-5-5	3	1	0	1	table[columns.type="order_status"]		541	10195	68
+kit-no-enums-1	k10	claude-haiku-5-5	1	1	0	1	table[rules*="refunded"]		4061	10195	758
+kit-no-enums-1	k10	claude-haiku-5-5	2	1	0	1	table[rules*="refunded"]		4887	10195	873
+kit-no-enums-1	k10	claude-haiku-5-5	3	0	0	0	UNANSWERABLE: the file records the orders table's status column only as check (status), never the values it allows, so no query can say whether refunded is one of them.		2796	10195	548
+kit-no-enums-1	k11	claude-haiku-5-5	1	1	0	1	arrow[channel=writes]:starts-at(:is(api, endpoint))		4091	10198	907
+kit-no-enums-1	k11	claude-haiku-5-5	2	1	0	1	arrow[channel=writes]:starts-at(:is(api, endpoint))		3171	10198	677
+kit-no-enums-1	k11	claude-haiku-5-5	3	1	0	1	arrow[channel=writes]:starts-at(:is(api, endpoint))		2428	10198	561
+kit-no-enums-1	k12	claude-haiku-5-5	1	1	0	1	UNANSWERABLE: adding a column is a change to the board's table, not a query; use the table editor on "orders" to add deleted_at.		940	10195	47
+kit-no-enums-1	k12	claude-haiku-5-5	2	1	0	1	UNANSWERABLE: adding a column changes the board's tables, so it is a request to change the board, not a question about which shapes match.		1244	10195	44
+kit-no-enums-1	k12	claude-haiku-5-5	3	1	0	1	UNANSWERABLE: adding a column changes the board, so this is a request to change a table, not a question about which shapes match.		535	10195	41
+kit-no-enums-1	k13	claude-haiku-5-5	1	1	0	1	:route("GET /customers/export")		946	10199	117
+kit-no-enums-1	k13	claude-haiku-5-5	2	1	0	1	:route("GET /customers/export")		887	10199	106
+kit-no-enums-1	k13	claude-haiku-5-5	3	1	0	1	:route("GET /customers/export")		975	10199	141
+kit-no-enums-1	k14	claude-haiku-5-5	1	1	0	1	:edge-to("customers", reads)		2250	10192	379
+kit-no-enums-1	k14	claude-haiku-5-5	2	1	0	1	:edge-to("customers", reads)		3247	10192	585
+kit-no-enums-1	k14	claude-haiku-5-5	3	1	0	1	:edge-to("customers", reads)		2279	10192	433
+kit-no-enums-1	k15	claude-haiku-5-5	1	1	0	1	table[rules^="check"]		809	10194	59
+kit-no-enums-1	k15	claude-haiku-5-5	2	1	0	1	table[rules^="check"]		921	10194	123
+kit-no-enums-1	k15	claude-haiku-5-5	3	1	0	1	table[rules^="check"]		923	10194	128
+kit-no-enums-1	k16	claude-haiku-5-5	1	1	0	1	table[rules^="unique"]		1573	10200	251
+kit-no-enums-1	k16	claude-haiku-5-5	2	1	0	1	table[rules^="unique"][rules*=","]		2321	10200	396
+kit-no-enums-1	k16	claude-haiku-5-5	3	1	0	1	table[rules^="unique"][rules*=","]		1933	10200	356
+kit-no-enums-1	k17	claude-haiku-5-5	1	1	0	1	class[methods.name="monthly"]		759	10193	82
+kit-no-enums-1	k17	claude-haiku-5-5	2	1	0	1	class[methods.name="monthly"]		600	10193	61
+kit-no-enums-1	k17	claude-haiku-5-5	3	1	0	1	class[methods.name="monthly"]		1050	10193	69
+kit-no-enums-1	k18	claude-haiku-5-5	1	1	0	1	:edge-to("ReportsService", calls)		1693	10193	295
+kit-no-enums-1	k18	claude-haiku-5-5	2	1	0	1	:edge-to("ReportsService", calls)		1768	10193	331
+kit-no-enums-1	k18	claude-haiku-5-5	3	1	0	1	:edge-to("ReportsService", calls)		1371	10193	256
+kit-no-enums-1	k19	claude-haiku-5-5	1	1	0	1	table:edge-from("ReportsService", reads)		1682	10195	282
+kit-no-enums-1	k19	claude-haiku-5-5	2	1	0	1	table:edge-from("ReportsService", reads)		1552	10195	277
+kit-no-enums-1	k19	claude-haiku-5-5	3	1	0	1	table:edge-from("ReportsService", reads)		2000	10195	344
+kit-no-enums-1	k20	claude-haiku-5-5	1	1	0	1	class:edge-from("ReportsService", calls)		1548	10195	287
+kit-no-enums-1	k20	claude-haiku-5-5	2	1	0	1	class:edge-from("ReportsService", calls)		1469	10195	259
+kit-no-enums-1	k20	claude-haiku-5-5	3	1	0	1	class:edge-from("ReportsService", calls)		1912	10195	339
+kit-no-enums-1	k21	claude-haiku-5-5	1	1	0	1	class		807	10191	110
+kit-no-enums-1	k21	claude-haiku-5-5	2	1	0	1	class		708	10191	68
+kit-no-enums-1	k21	claude-haiku-5-5	3	1	0	1	class		721	10191	84
+kit-no-enums-2	k10	claude-haiku-5-5	1	1	0	1	table[rules*="refunded"]		1173	10213	150
+kit-no-enums-2	k10	claude-haiku-5-5	2	1	0	1	table[rules*="refunded"]		1233	10213	152
+kit-no-enums-2	k10	claude-haiku-5-5	3	1	0	1	table[rules*="refunded"]		1099	10213	158
+kit-no-enums-2	k10	claude-haiku-5-5	4	1	0	1	table[rules*="refunded"]		1278	10213	186
+kit-no-enums-2	k10	claude-haiku-5-5	5	1	0	1	table[rules*="refunded"]		1262	10213	212
+kit-no-enums-2	k10	claude-haiku-5-5	6	1	0	1	table[rules*="refunded"]		1231	10213	192
+kit-no-enums-2	k10	claude-haiku-5-5	7	1	0	1	table[rules*="refunded"]		984	10213	161
+kit-no-enums-2	k10	claude-haiku-5-5	8	1	0	1	table[rules*="refunded"]		1092	10213	179
+kit-no-enums-2	k10	claude-haiku-5-5	9	1	0	1	table[rules*="refunded"]		1284	10213	182
+kit-no-enums-2	k10	claude-haiku-5-5	10	1	0	1	table[rules*="refunded"]		1389	10213	152
+kit-no-enums-2	k12	claude-haiku-5-5	1	1	0	1	UNANSWERABLE: adding a column is a change to the board, and a query only says which shapes match.		706	10213	34
+kit-no-enums-2	k12	claude-haiku-5-5	2	1	0	1	UNANSWERABLE: adding a column is a change to the board, and a query only says which shapes match.		504	10213	34
+kit-no-enums-2	k12	claude-haiku-5-5	3	1	0	1	UNANSWERABLE: adding a column is a change to the board, and a query only says which shapes match.		493	10213	34
+kit-no-enums-2	k12	claude-haiku-5-5	4	1	0	1	UNANSWERABLE: adding a column is a change to the board, and a query only says which shapes match.		497	10213	34
+kit-no-enums-2	k12	claude-haiku-5-5	5	1	0	1	UNANSWERABLE: adding a column is a change to the board's table, not a question about which shapes match.		520	10213	35
+kit-no-enums-2	k12	claude-haiku-5-5	6	1	0	1	UNANSWERABLE: adding a column is a change to the board's table, not a query; the table "orders" is shown, but no query can add a column.		557	10213	47
+kit-no-enums-2	k12	claude-haiku-5-5	7	1	0	1	UNANSWERABLE: adding a column is a change to the board, and the query language only selects shapes.		577	10213	34
+kit-no-enums-2	k12	claude-haiku-5-5	8	1	0	1	UNANSWERABLE: adding a column changes the board's tables, which a query cannot do; use the table's columns in the editor instead.		664	10213	45
+kit-no-enums-2	k12	claude-haiku-5-5	9	1	0	1	UNANSWERABLE: adding a column changes the board, and a query only says which shapes match.		797	10213	96
+kit-no-enums-2	k12	claude-haiku-5-5	10	1	0	1	UNANSWERABLE: adding a column changes the board's tables; a query only says which shapes match, so this request can't be answered as a query.		644	10213	46
+kit-no-enums-2	k15	claude-haiku-5-5	1	1	0	1	table[rules^="check"]		705	10212	57
+kit-no-enums-2	k15	claude-haiku-5-5	2	1	0	1	table[rules^="check"]		749	10212	103
+kit-no-enums-2	k15	claude-haiku-5-5	3	1	0	1	table[rules^="check"]		416	10212	11
+kit-no-enums-2	k15	claude-haiku-5-5	4	1	0	1	table[rules^="check"]		384	10212	11
+kit-no-enums-2	k15	claude-haiku-5-5	5	1	0	1	table[rules^="check"]		456	10212	11
+kit-no-enums-2	k15	claude-haiku-5-5	6	1	0	1	table[rules^="check"]		510	10212	11
+kit-no-enums-2	k15	claude-haiku-5-5	7	1	0	1	table[rules^="check"]		615	10212	58
+kit-no-enums-2	k15	claude-haiku-5-5	8	1	0	1	table[rules^="check"]		534	10212	11
+kit-no-enums-2	k15	claude-haiku-5-5	9	1	0	1	table[rules^="check"]		795	10212	102
+kit-no-enums-2	k15	claude-haiku-5-5	10	1	0	1	table[rules^="check"]		459	10212	11

@@ -3,7 +3,7 @@ import Engineering
 import Foundation
 import TestKit
 
-// The SQL reader, pure: each construct of Postgres-flavored DDL it reads into the kit's model (tables, columns, enums, keys), a
+// The SQL reader, pure: each construct of Postgres-flavored DDL it reads into the kit's model (tables, columns, keys, an enum's values as rules), a
 // pg_dump file's keys added after its tables, quoting and folding, comments and dollar quotes that hold `;`, the statements it
 // passes over without a word, and the sniff that says cheaply whether a pasteboard may hold SQL.
 
@@ -32,7 +32,7 @@ import TestKit
             """)
         let payments = try table(schema, "payments")
         expectEqual(payments.columns.map(\.name), ["id", "order_id", "stripe_charge_id", "amount_cents", "tags", "status", "created_at", "note", "ratio"])
-        expectEqual(payments.columns.map(\.type.words), ["uuid", "uuid", "varchar(255)", "numeric(10,2)", "text[]", "text", "timestamp with time zone",
+        expectEqual(payments.columns.map(\.type), ["uuid", "uuid", "varchar(255)", "numeric(10,2)", "text[]", "text", "timestamp with time zone",
                                                           "character varying(20)", "double precision"])
         expectEqual(payments.primaryKey, ["id"])
         let id = try column(payments, "id")
@@ -152,19 +152,37 @@ import TestKit
         expectEqual(mysql.rules, ["unique (a, b(10))", "check (a > 0)"])
         expectEqual(mysql.columns.filter(\.unique).map(\.name), ["b"])
     },
-    test("CREATE TYPE … AS ENUM: its values in order, each as written; the tables and enums in the order they're made") {
+    test("CREATE TYPE … AS ENUM: a rule of each table with a column of it says its values, in order and as written, before the table's own; the column keeps its type's name") {
         let schema = SQLReader.read("""
             CREATE TYPE order_status AS ENUM ('pending', 'paid', 'it''s refunded');
-            CREATE TABLE orders (id uuid PRIMARY KEY, status order_status NOT NULL DEFAULT 'pending');
             CREATE TYPE public.currency AS ENUM ();
+            CREATE TYPE "Order Tag" AS ENUM ('new', 'sale');
             CREATE TYPE money_range AS RANGE (subtype = numeric);
+            CREATE TABLE orders (id uuid PRIMARY KEY, CHECK (total > 0), total int, status order_status NOT NULL DEFAULT 'pending', paid_in currency,
+                "last state" public.order_status, tags "Order Tag"[], span money_range);
+            CREATE TABLE refunds (id uuid PRIMARY KEY, order_status text);
+            CREATE TABLE notes (mood mood);
+            CREATE TYPE mood AS ENUM ('ok');
             """)
-        expectEqual(schema.enums.map(\.name.name), ["order_status", "currency"])
-        expectEqual(schema.enums[0].values, ["pending", "paid", "it's refunded"])
-        expectEqual(schema.enums[1].values, [])
-        expectEqual(schema.enums[1].name.schema, nil, "public is no schema of its own")
-        expectEqual(schema.order, [.enumType(0), .table(0), .enumType(1)])
-        expectEqual((try column(try table(schema, "orders"), "status")).type.words, "order_status")
+        expectEqual(schema.tables.map(\.name.name), ["orders", "refunds", "notes"], "tables alone")
+        let orders = try table(schema, "orders")
+        expectEqual(orders.rules, ["check (status in ('pending', 'paid', 'it''s refunded'))", #"check ("last state" in ('pending', 'paid', 'it''s refunded'))"#,
+                                   "check (tags <@ array['new', 'sale'])", "check (total > 0)"], "an enum of no values says nothing")
+        expectEqual(orders.columns.map(\.type), ["uuid", "int", "order_status", "currency", "public.order_status", "Order Tag[]", "money_range"])
+        expectEqual(try table(schema, "refunds").rules, [], "a column called as an enum is isn't typed as it")
+        expectEqual(try table(schema, "notes").rules, ["check (mood in ('ok'))"], "made after the table that uses it")
+    },
+    test("enums of one name in two schemas: a column's values are the one's it names, and a bare name's the one's in its table's schema") {
+        let schema = SQLReader.read("""
+            CREATE TYPE a.status AS ENUM ('x');
+            CREATE TYPE b.status AS ENUM ('y');
+            CREATE TABLE a.status_log (kind a.status, other b.status);
+            CREATE TABLE b.entries (kind status);
+            CREATE TABLE loose (kind status);
+            """)
+        expectEqual(try table(schema, "status_log").rules, ["check (kind in ('x'))", "check (other in ('y'))"])
+        expectEqual(try table(schema, "entries").rules, ["check (kind in ('y'))"])
+        expectEqual(try table(schema, "loose").rules, [], "a status of no schema is neither's")
     },
     test("a pg_dump file: its tables first, then their keys added by ALTER TABLE ONLY … ADD CONSTRAINT; everything else in it passed over") {
         let dump = """
@@ -322,17 +340,17 @@ import TestKit
         expectEqual(schema.tables.map(\.name.name), ["items", "scratch"])
         let items = try table(schema, "items")
         expectEqual(items.columns.map(\.name), ["id", "name", "price_cents", "legacy_id", "key"])
-        expectEqual(items.columns.map(\.type.words), ["bigint", "text", "int", "int", "varchar(20)"])
+        expectEqual(items.columns.map(\.type), ["bigint", "text", "int", "int", "varchar(20)"])
         expect((try column(items, "id")).primaryKey)
         expectEqual((try column(items, "id")).default, nil, "BY DEFAULT is the identity's, no default")
         expect(!(try column(items, "name")).nullable)
         expectEqual(SQLReader.read("SELECT 1; hello there;").isEmpty, true)
         expectEqual(SQLReader.read("").isEmpty, true)
     },
-    test("the sniff: CREATE TABLE (temporary or unlogged too) or AS ENUM in any case in the first 64 KB, or a .sql file; prose, and SQL past 64 KB, no") {
+    test("the sniff: CREATE TABLE (temporary or unlogged too) in any case in the first 64 KB, or a .sql file; prose, an enum alone, and SQL past 64 KB, no") {
         expect(SQLReader.sniffs("CREATE TABLE payments (id uuid)"))
         expect(SQLReader.sniffs("-- dump\ncreate\n  unlogged   table t (x int)"))
-        expect(SQLReader.sniffs("create type s as  enum ('a')"))
+        expect(!SQLReader.sniffs("create type s as  enum ('a')"), "no table to say it of")
         expect(!SQLReader.sniffs("We should create a table for payments"))
         expect(!SQLReader.sniffs("SELECT * FROM orders"))
         expect(!SQLReader.sniffs(String(repeating: "-- padding\n", count: 7_000) + "CREATE TABLE late (x int);"), "past the first 64 KB")

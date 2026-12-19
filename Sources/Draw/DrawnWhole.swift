@@ -1,7 +1,7 @@
 import Canvas
 import CoreGraphics
 
-/// A box kind whose shapes are as wide as what they hold reads whole at rest (a table's columns, an enum's values, each its
+/// A box kind whose shapes are as wide as what they hold reads whole at rest (a table's columns, a class's methods, each its
 /// line's width): one `canvas draw` writes (made, or a value of it set) at no size the statement gives is made that wide where
 /// it is narrower, never narrower, as a commit of its rows makes it (LineRows' `widening`), so what an agent draws reads as what a
 /// person types. Conform in an extension.
@@ -28,6 +28,7 @@ extension Registry {
         box.size.width = width
         var wider = record
         wider.box = box
-        return wider
+        // What the kind works out from its width is worked out at this one: a table's height, its rules on fewer lines.
+        return derived(wider)
     }
 }

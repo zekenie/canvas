@@ -100,10 +100,10 @@ enum KitMakings {
             || ["postgres", "postgresql", "mysql", "mariadb", "sqlite", "mongo", "mongodb", "redis", "dynamodb", "cassandra"].contains(small)
     }
 
-    /// Whether a kind is data's: a table, an enum or a database.
-    private static func isData(_ kind: ShapeKind?) -> Bool { [DatabaseTable.kind, DatabaseEnum.kind, Database.kind].contains(kind) }
+    /// Whether a kind is data's: a table or a database.
+    private static func isData(_ kind: ShapeKind?) -> Bool { [DatabaseTable.kind, Database.kind].contains(kind) }
 
-    /// What is likeliest for a name: an API for one that says so (`Stripe API`), a table from a table, an enum or a database, and else
+    /// What is likeliest for a name: an API for one that says so (`Stripe API`), a table from a table or a database, and else
     /// by the name's look: a class for a capital, a table for a small letter where it's a table's, a class for the rest.
     private static func likeliest(_ name: String, from: ShapeKind?) -> Thing {
         if name.lowercased().hasSuffix("api") { return .api }

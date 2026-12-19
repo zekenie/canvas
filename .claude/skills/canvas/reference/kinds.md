@@ -68,23 +68,6 @@ Called Database, placed by the Database tool
 
 **via**: `reference` (needs `public`) can stand for it
 
-## `enum-type`
-
-Called Enum, placed by the Enum tool
-
-- **size**: `220x44`
-- **named**: `named`
-
-| attribute | takes |
-|---|---|
-| `locked` | true\|false |
-| `private` | true\|false |
-| `values` | lines (a value each) or JSON [{id, text}] |
-
-**edges**: none
-
-**via**: `reference` (needs `public`) can stand for it
-
 ## `frame`
 
 Called Frame, placed by the Frame tool

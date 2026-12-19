@@ -5,7 +5,7 @@ import Titles
 import Topology
 
 // What `--ask` is told of the kit's shapes, beside the titles: `<tables>`, each table a line, its columns in their grammar with
-// their keys (`customer_id uuid → customers.id`), its rules and the database it's in, and each enum its values; `<apis>`, each API a
+// their keys (`customer_id uuid → customers.id`), its rules and the database it's in; `<apis>`, each API a
 // line (its server) and its routes a line each, whole paths, with what each writes, reads and calls and what calls it (an endpoint
 // taken out of an API is an API of one route); `<classes>`, each class a line and its methods a line each, the same. So a question
 // about a column, an endpoint or a method finds the shape that holds it. Names, types and paths only, as the shapes' own lines show
@@ -29,38 +29,30 @@ enum KitAskFacts {
         var words: Set<String>
     }
 
-    /// `<tables>`: a table a line, `orders (in "shop"): id uuid pk; customer_id uuid → customers.id; unique (customer_id, number)`, and
-    /// an enum a line, `order_status (enum-type): pending, paid, refunded`. Empty for a file with neither.
+    /// `<tables>`: a table a line, `orders (in "shop"): id uuid pk; customer_id uuid → customers.id; unique (customer_id, number)`. Empty
+    /// for a file with none.
     static func tables(in editor: CanvasEditor, question: String) -> String {
         guard let snapshot = editor.topology?.snapshot() else { return "" }
-        let registry = editor.registry, keys = editor.service(KeyIndex.self), names = editor.service(KitNames.self)
+        let registry = editor.registry, keys = editor.service(KeyIndex.self)
         var entries: [Entry] = []
         snapshot.forEachShape(inFileOrder: { record, _ in
-            if let table = record.typed(as: DatabaseTable.self) {
-                let name = self.name(of: record, registry)
-                // A type as it is called now, as the card shows it; a key's target by the names this block lists.
-                let columns = table.props.columns.map { column in
-                    var column = column
-                    if let id = column.type.shape, let now = names?.name(of: id) { column.type.words = now }
-                    var line = Self.line(of: column)
-                    if let target = keys?.target(of: column.id, in: record.id), let far = snapshot.shape(target.shape), let part = target.part,
-                       let row = registry.parts(of: far)?.first(where: { $0.id == part }) {
-                        line += " \(ColumnGrammar.arrow) " + ColumnGrammar.written(table: self.name(of: far, registry), column: row.name)
-                    }
-                    return (column, line)
+            guard let table = record.typed(as: DatabaseTable.self) else { return }
+            let name = self.name(of: record, registry)
+            // A key's target by the names this block lists.
+            let columns = table.props.columns.map { column in
+                var line = Self.line(of: column)
+                if let target = keys?.target(of: column.id, in: record.id), let far = snapshot.shape(target.shape), let part = target.part,
+                   let row = registry.parts(of: far)?.first(where: { $0.id == part }) {
+                    line += " \(ColumnGrammar.arrow) " + ColumnGrammar.written(table: self.name(of: far, registry), column: row.name)
                 }
-                let database = record.container.flatMap { snapshot.shape($0) }.flatMap { $0.kind == Database.kind ? registry.title(of: $0) : nil }
-                let head = name + (database.map { " (in \(quoted($0)))" } ?? "")
-                let names = table.props.columns.map(\.name), rules = table.props.rules.map { RuleGrammar.summary(of: $0.text, among: names) }
-                let rows = columns.map(\.1) + rules
-                entries.append(Entry(name: name, lines: [rows.isEmpty ? head : head + ": " + rows.joined(separator: "; ")],
-                                     words: words(in: ([name] + names + columns.map(\.0.type.words) + rules).joined(separator: " "))))
-            } else if let type = record.typed(as: DatabaseEnum.self) {
-                let name = self.name(of: record, registry)
-                let values = type.props.values.map(\.text)
-                entries.append(Entry(name: name, lines: ["\(name) (\(DatabaseEnum.kind)): " + values.joined(separator: ", ")],
-                                     words: words(in: ([name] + values).joined(separator: " "))))
+                return line
             }
+            let database = record.container.flatMap { snapshot.shape($0) }.flatMap { $0.kind == Database.kind ? registry.title(of: $0) : nil }
+            let head = name + (database.map { " (in \(quoted($0)))" } ?? "")
+            let names = table.props.columns.map(\.name), rules = table.props.rules.map { RuleGrammar.summary(of: $0.text, among: names) }
+            let rows = columns + rules
+            entries.append(Entry(name: name, lines: [rows.isEmpty ? head : head + ": " + rows.joined(separator: "; ")],
+                                 words: words(in: ([name] + names + table.props.columns.map(\.type) + rules).joined(separator: " "))))
         })
         return block(entries, question: question, noun: ("table", "tables"))
     }
@@ -162,7 +154,7 @@ enum KitAskFacts {
     /// unread, and no key's arrow, which is added with its target's name.
     private static func line(of column: Column) -> String {
         var words = [column.name]
-        if !column.type.words.isEmpty { words.append(column.type.words) }
+        if !column.type.isEmpty { words.append(column.type) }
         if column.nullable { words.append(ColumnGrammar.null) }
         if column.unique { words.append(ColumnGrammar.unique) }
         if column.default != nil { words.append(ColumnGrammar.default) }

@@ -49,9 +49,10 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   dates and titles no value, absent or empty, `!=` is `:not(=)`; with no kind named, each kind reads the literal its own way); `[a.b.c]` (`AttributeTest.path`,
   identifier members, QueryLanguage's) goes inside an attribute whose schema is an object or any JSON, or a list of them however deep (`pathTest`,
   `Resolver.holdsMembers`; any other is `unknown_attribute`, "is text, so it has no members", a list of text too),
-  so `table[columns.name="email"]` searches the list an item at a time; where the path ends at an object whose schema names the member it reads as
-  (`KindSchema.readsAs(_:at:)`, the keyword `x-canvas-reads-as` that `Properties(readsAs:)` writes: the kit's column reads as its `name`,
-  a `TypeRef` as its `words`, an enum's value as its `text`) a comparison compares that member (`[columns.type="uuid"]` is `[columns.type.words="uuid"]`),
+  so `table[columns.name="email"]` searches the list an item at a time;
+  where the path ends at an object whose schema names the member it reads as (`KindSchema.readsAs(_:at:)`,
+  the keyword `x-canvas-reads-as` that `Properties(readsAs:)` writes: the kit's column reads as its `name`, a `TypeRef` as its `words`,
+  a table's rule as its `text`) a comparison compares that member (`[endpoints.body="NewRefund"]` is `[endpoints.body.words="NewRefund"]`),
   and a comparison with no path on a list (or an object) of such objects is a path test by that member (`Resolver.readsItems`: `[values="paid"]`, any item),
   the canonical form as written; untyped: a `PathTest` (`.path` comparison, Queries) walks the members on each shape (`reached(in:)`),
   a list met at any step or at the end giving each of its items, lists in lists too, and holds when any value reached does, each typed by the JSON found:
@@ -70,27 +71,26 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   `registry.boardPlaceholder(of:)`), `QueryPartNames` (`queryPartNames(of: kind, _:)`, contributed for that kind, one plugin a kind,
   report line `query part names of <kind>`: a part's whole name read off the record anywhere, `(AnyShapeRecord, PartID) -> String?`,
   since the registry's `parts(of:)` is the main actor's; kept by the vocabulary as `partNames`, and what a connection's end bound to a row says, `QueryEnd.row`;
-  shipped: `EngineeringAgentsPlugin`'s for `table`, `enum-type`, `api` and `endpoint`, a taken-out endpoint's row named as its API named it),
-  `QueryWords` (by word, never the language's or a known invention: `queryPseudoClass(_:_:example:prepare:seeds:matches:onMain:problems:)`,
+  shipped: `EngineeringAgentsPlugin`'s for `table`, `api` and `endpoint`, a taken-out endpoint's row named as its API named it), `QueryWords` (by word,
+  never the language's or a known invention: `queryPseudoClass(_:_:example:prepare:seeds:matches:onMain:problems:)`,
   whose `prepare` runs in the turn the query takes up the file, `matches` anywhere, `.yes`, `.no` or `.onMain`, `onMain` in slices with a `QueryMainContext`,
   and `problems` (`[ShapeProblem]`, the form with an editor only), what a row it matched has to answer for,
   asked in the same kind of slices of only the rows returned (`MainFacts.problems`, after the rows are made: `Evaluation.listProblems`,
   for the words the plan names that have one, in the order of their names, each shape's problems once however many words give them; none for `countOnly`,
   `limit`'s rows for a limited query; `problemsAsked`) and set on each row that has any; and every word and text format says what it reads (`QueryReads`,
-  `.file` or `.editor`): the form above, whose `prepare` takes a `QueryPreparation` (the editor), reads the editor,
-  and the form with `reads: .file` takes a `QueryFilePreparation` (`snapshot`, Topology's in the request's view, and `registry`, never the editor,
-  and no `onMain`) so the claim is compiler-held; what a plugin keeps that is a function of the records alone reaches a file word as a fact of the file,
+  `.file` or `.editor`): the form above, whose `prepare` takes a `QueryPreparation` (the editor), reads the editor, and the form with `reads:
+  .file` takes a `QueryFilePreparation` (`snapshot`, Topology's in the request's view, and `registry`, never the editor, and no `onMain`)
+  so the claim is compiler-held; what a plugin keeps that is a function of the records alone reaches a file word as a fact of the file,
   a type adopting `QueryFileFact` (`current(in:)`, on the main actor in the capture's turn, O(1)) read by `fact(_:)`,
   the claim made once where the fact type is declared; a relation reads the file;
   `queryRelation(_:_:example:reads:transitive:namesTypes:prepare:seeds:related:)` (`.fileRelation`, `reads: .file`),
   a relation answered from a `QueryFileFact` instead of edges: `related(shape, prepared)` lists the shapes a shape is related to directly,
-  `seeds` every shape that has any, and `transitive` follows them through each other; the evaluation reads it forward once per query and word
-  (`reversedRelations`) and works backward from the anchors, breadth first, each shape once,
+  `seeds` every shape that has any, and `transitive` follows them through each other;
+  the evaluation reads it forward once per query and word (`reversedRelations`) and works backward from the anchors, breadth first, each shape once,
   so a cycle ends where it began (a shape in one is related to itself), a plan that holds it is `readsEdges` (it waits for answers still arriving,
-  as an edge word does) and `readsOnlyTheFile`, and it can start a compound as a one-step edge word does;
-  `namesTypes: true` (at most one word) is the word `.Name` is refused toward (`HintPremise.Claim.typeWord`, settled by `Hints` once a shape is titled so);
-  `querySelection(_:_:example:selected:)`, the person's selection, at most one, which `--ask` sends;
-  `queryRelation(_:_:example:types:direction:)` over exactly some declared edge types; shipped:
+  as an edge word does) and `readsOnlyTheFile`, and it can start a compound as a one-step edge word does; `namesTypes: true` (at most one word)
+  is the word `.Name` is refused toward (`HintPremise.Claim.typeWord`, settled by `Hints` once a shape is titled so); `querySelection(_:_:example:selected:)`,
+  the person's selection, at most one, which `--ask` sends; `queryRelation(_:_:example:types:direction:)` over exactly some declared edge types; shipped:
   `MentionQueriesPlugin`'s relations `:mentions` and `:mentioned-by`, over `MentionEdge.id` alone,
   `ValidationQueriesPlugin`'s `:invalid` (its rows list each error as a `problem`, `class` `wrong`, a field's with its `path`) and `:warned` (each warning,
   `class` `warning`), `SelectionQueriesPlugin`'s `:selected`, `GroupQueriesPlugin`'s `:grouped-with` (a `reads: .file` relation, Grouping's:
@@ -380,9 +380,9 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   `:top-level`, a plugin's pseudo-class: a container's or a board owner's container changed, one gone or moved across boards, one named on another board,
   a board come or gone with its owner; and for a plan with `:has`, whose answer for a shape is what's inside it,
   any shape that existing before the commit was taken to or brought from another board or touched on one, where it was isn't said),
-  for a plan that reads a value as the name of the shape it names (`QueryPlanReads.namesInValues`, a path test with `namedBy`: `[columns.type="order_status"]`,
-  the enum's title now), a shape the commit named that is called another name now, or came or went with one (`namesMoved`), a shape gone that an anchor matched,
-  any removal for `:dangling`, and a document or file put in place.
+  for a plan that reads a value as the name of the shape it names (`QueryPlanReads.namesInValues`, a path test with `namedBy`: `[endpoints.body="NewRefund"]`,
+  the type note's title now), a shape the commit named that is called another name now, or came or went with one (`namesMoved`),
+  a shape gone that an anchor matched, any removal for `:dangling`, and a document or file put in place.
   Titles need no other trigger: a title is a function of its shape's record, and an anchor's titles are checked.
   Names are not checked: a title or id no shape has matches nothing (`:not(:is-a("Bug"))` holds of every shape while no type is called Bug).
   Each ask is numbered and carries the generation of the anchors it checked against: an answer about a shape applies only from the newest ask out about it,

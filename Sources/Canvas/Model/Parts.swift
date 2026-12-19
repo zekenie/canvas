@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 import Palette
 
-// A shape's parts: the rows of a kind made of rows (a table's columns, an enum's values), each with an id of the
+// A shape's parts: the rows of a kind made of rows (a table's columns, a class's methods), each with an id of the
 // shape's own that a copy keeps, so another shape can one day name a row of it as it names the shape. The core
 // knows what a part is and never which kinds have them, as it knows shapes and never which kinds exist: a kind
 // says its parts from its record (`PartedShape`) and where each is in its kept geometry (`ShapeGeometry.parts`).

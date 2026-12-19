@@ -225,9 +225,8 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [jump to
   0.63 and 0.21 ms in release on 2026-12-14, beside 0.65 and 0.22 for the push down that day (load average 17).
 - A table's line (`LineBenchmarks.swift`, `Budget.lineKeystroke`, 1 ms of the thread's CPU, `./build.sh bench` holding it and `./test.sh` only reporting;
   [line rows](line-rows.md)): the `n` of `total_cents in` typed in a table's line over a board of 10,000 generated shapes,
-  500 tables and 50 enums (the line read again, SQL's types and the file's enums offered and ranked), and an enum's name typed; never measured before the line,
-  set from a release build of 2026-11-07, 0.25 and 0.31 ms (an enum's name 0.27), the first keystroke,
-  which lists the file's enums once a revision (`KitNames`), 4.0 and 1.3.
+  500 of them tables (the line read again, SQL's types offered and ranked); never measured before the line, set from a release build of 2026-11-07,
+  0.25 and 0.31 ms.
 - References (`ReferenceBenchmarks.swift`; what each holds said on its `Budget` constant): `referenceEveryMatchMain`,
   a reference for every public note with 100 arrows into it answered after a commit, the main actor's time,
   one budget at both sizes since it never reads every note (some 0.07 and 0.12 ms at 6,086 notes, as it was and with one match more;

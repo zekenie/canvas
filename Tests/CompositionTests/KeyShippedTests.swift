@@ -23,7 +23,7 @@ import Topology
 // Keys as shipped (K3): `canvas draw`'s rows by name (`"orders".customer_id`), an unknown row refused with the names it's
 // like, `delete "orders".x` taking the row and its key; T5 panels 1 and 2 by the keys with their Undo titles; tables copied
 // with the key between them; and T3 panel 2 by the pointer through the app's canvas view: a drag from payment_id's dot onto
-// payments.id, the tables outlined and not the enum, the row lit, and the key drawn row to row.
+// payments.id, the tables outlined, the row lit, and the key drawn row to row.
 
 @MainActor private func arrows(_ editor: CanvasEditor) -> [ShapeRecord<Arrow>] {
     editor.document.shapes.compactMap { $0.typed(as: Arrow.self) }
@@ -197,7 +197,7 @@ private let shop = #"""
         expect(w.editor.connectPicker?.canOpen(on: orders.id) == true, "a table with ports only on its rows can still be picked from")
         let picker = try require(ConnectPicker(editor: w.editor, source: orders.id))
         // Everything it can be joined to: a table by a key (its meaning, so listed first), any other shape by a plain arrow.
-        expect(picker.reach.kinds.isSuperset(of: [DatabaseTable.kind, DatabaseEnum.kind, StickyNote.kind]), "\(picker.reach.kinds)")
+        expect(picker.reach.kinds.isSuperset(of: [DatabaseTable.kind, StickyNote.kind]), "\(picker.reach.kinds)")
         expect(picker.reach.meant.contains(DatabaseTable.kind) && !picker.reach.meant.contains(StickyNote.kind), "\(picker.reach.meant)")
         let target = try require(table(w.editor, "customers"))
         let before = arrows(w.editor).count
@@ -348,17 +348,17 @@ private let shop = #"""
     }
 }
 
-/// T3, panel 2: refunds and payments side by side, orders below payments, the order_status enum below refunds.
+/// T3, panel 2: refunds and payments side by side, orders below payments, a note below refunds.
 let t3Panel2 = #"""
     table "refunds" columns: "id uuid pk\npayment_id uuid\namount_cents int\nreason text?\ncreated_at timestamptz"
     table "payments" right of "refunds" (gap: 140) columns: "id uuid pk\norder_id uuid\nstripe_charge_id text unique\namount_cents int"
     table "orders" below "payments" columns: "id uuid pk\ncustomer_id uuid"
-    enum-type "order_status" below "refunds" values: "pending\npaid"
+    sticky-note "Policy" below "refunds" size: 220x60
     edge "payments".order_id -> "orders".id
     """#
 
 @MainActor let keyPointerTests = Suite("A key drawn by the pointer (T3, panel 2)", [
-    test("a drag from payment_id's dot onto payments.id: dots on the hovered row only, the tables outlined and not the enum, the row lit, the key drawn row to row in one step") {
+    test("a drag from payment_id's dot onto payments.id: dots on the hovered row only, the tables outlined, the row lit, the key drawn row to row in one step") {
         let w = try KeyDragWindow(t3Panel2)
         let paymentID = try w.row("refunds", 1), target = try w.row("payments", 0)
         w.move(to: CGPoint(x: paymentID.midX, y: paymentID.midY))
@@ -399,7 +399,7 @@ let t3Panel2 = #"""
         w.release()
         expectEqual(arrows(w.editor).count, 1, "let go on its own row: no key drawn")
     },
-    test("while it's drawn, everything it can join is outlined, payments and orders (a key) and the enum (a plain arrow); the dots show at the hovered row's ends only") {
+    test("while it's drawn, everything it can join is outlined, payments and orders (a key) and the note (a plain arrow); the dots show at the hovered row's ends only") {
         let w = try KeyDragWindow(t3Panel2)
         let paymentID = try w.row("refunds", 1), reason = try w.row("refunds", 3)
         let size = CGSize(width: 800, height: 600)
@@ -423,7 +423,7 @@ let t3Panel2 = #"""
         }
         expect(changedPixels(plain, drawing, in: try top("payments")) > 0, "payments takes keys: outlined")
         expect(changedPixels(plain, drawing, in: try top("orders")) > 0, "orders too")
-        expect(changedPixels(plain, drawing, in: try top("order_status")) > 0, "the enum, which a plain arrow joins")
+        expect(changedPixels(plain, drawing, in: try top("Policy")) > 0, "the note, which a plain arrow joins")
         // The row it's drawn from keeps its band while the drag lasts; no other row of refunds has one.
         @MainActor func inside(_ row: CGRect) -> CGRect { CGRect(x: row.minX + 140, y: row.midY - 3, width: 60, height: 6) }
         expect(changedPixels(plain, drawing, in: inside(paymentID)) > 0, "payment_id banded")

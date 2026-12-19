@@ -56,7 +56,7 @@ public struct QueryPlanReads: Sendable, Equatable {
     /// with what its plugin works it out of, which the shape's own record doesn't show.
     public internal(set) var names = false
     /// Whether the name of a shape the values of one it tests name is read: a test inside an attribute that reads as that shape's
-    /// name now (`PathTest.namedBy`: a column's type, the enum's title). A rename changes the answers of shapes the commit doesn't
+    /// name now (`PathTest.namedBy`: an endpoint's body, the type note's title). A rename changes the answers of shapes the commit doesn't
     /// name.
     public internal(set) var namesInValues = false
     /// The names, folded, it looks shapes up by (`"Acme"`, `:edge-to("Acme")`): what a title goes by is the

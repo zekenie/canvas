@@ -25,8 +25,8 @@ import Topology
 // from; calls to an endpoint, a method or a class; a key between two tables), else a plain arrow. Held for every pair of the kinds, as a table a person
 // can read; then what an offer does, and an API met at its own line.
 
-private let kinds = ["note", "subboard", "frame", "table", "enum", "database", "api", "endpoint", "class"]
-private let software: Set<String> = ["table", "enum", "database", "api", "endpoint", "class"]
+private let kinds = ["note", "subboard", "frame", "table", "database", "api", "endpoint", "class"]
+private let software: Set<String> = ["table", "database", "api", "endpoint", "class"]
 
 @MainActor private func titled(_ record: some ShapeProps, _ title: String) -> AnyShapeRecord {
     var made = ShapeRecord(record)
@@ -41,8 +41,7 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
     case "frame": return titled(Frame(frame: CGRect(x: x, y: y, width: 260, height: 200)), title)
     case "table":
         return titled(DatabaseTable(frame: CGRect(x: x, y: y, width: 300, height: 48),
-                                    columns: [Column(name: "id", type: TypeRef("uuid"), primaryKey: true), Column(name: "note", type: TypeRef("text"))]), title)
-    case "enum": return titled(DatabaseEnum(frame: CGRect(x: x, y: y, width: 220, height: 48), values: [EnumValue(text: "pending"), EnumValue(text: "paid")]), title)
+                                    columns: [Column(name: "id", type: "uuid", primaryKey: true), Column(name: "note", type: "text")]), title)
     case "database": return titled(Database(frame: CGRect(x: x, y: y, width: 300, height: 220)), title)
     case "api":
         return titled(API(frame: CGRect(x: x, y: y, width: 340, height: 82), server: APIServer(host: "api.shop.dev/v1"),
@@ -149,19 +148,16 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         }
         expectEqual(lines.joined(separator: "\n"), """
         note -> table: A -> B plain; lists B
-        note -> enum: A -> B plain; lists B
         note -> database: A -> B plain; lists B
         note -> api: A -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         note -> endpoint: A -> B.row calls; lists B.row
         note -> class: A -> B.row calls; top line: A -> B calls; ⌘L: A -> B calls; lists B B.row
         subboard -> table: A -> B plain; lists B
-        subboard -> enum: A -> B plain; lists B
         subboard -> database: A -> B plain; lists B
         subboard -> api: A -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         subboard -> endpoint: A -> B.row calls; lists B.row
         subboard -> class: A -> B.row calls; top line: A -> B calls; ⌘L: A -> B calls; lists B B.row
         frame -> table: A -> B plain; lists B
-        frame -> enum: A -> B plain; lists B
         frame -> database: A -> B plain; lists B
         frame -> api: A -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         frame -> endpoint: A -> B.row calls; lists B.row
@@ -170,25 +166,14 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         table -> subboard: A -> B plain; row: A.row -> B plain; lists B
         table -> frame: A -> B plain; row: A.row -> B plain; lists B
         table -> table: A -> B plain or key; row: A.row -> B.row foreign-key; lists B
-        table -> enum: A -> B plain; row: A.row -> B plain; lists B
         table -> database: A -> B plain; row: A.row -> B plain; lists B
         table -> api: A -> B.row plain or writes, reads; row: A.row -> B.row plain or writes, reads; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         table -> endpoint: A -> B.row plain or writes, reads; row: A.row -> B.row plain or writes, reads; lists B.row
         table -> class: A -> B.row plain or writes, reads; row: A.row -> B.row plain or writes, reads; top line: A -> B plain or writes, reads; ⌘L: A -> B plain or writes, reads; lists B B.row
-        enum -> note: A -> B plain; lists B
-        enum -> subboard: A -> B plain; lists B
-        enum -> frame: A -> B plain; lists B
-        enum -> table: A -> B plain; lists B
-        enum -> enum: A -> B plain; lists B
-        enum -> database: A -> B plain; lists B
-        enum -> api: A -> B.row plain; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
-        enum -> endpoint: A -> B.row plain; lists B.row
-        enum -> class: A -> B.row plain; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         database -> note: A -> B plain; lists B
         database -> subboard: A -> B plain; lists B
         database -> frame: A -> B plain; lists B
         database -> table: A -> B plain; lists B
-        database -> enum: A -> B plain; lists B
         database -> database: A -> B plain; lists B
         database -> api: A -> B.row plain; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         database -> endpoint: A -> B.row plain; lists B.row
@@ -197,7 +182,6 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         api -> subboard: A -> B plain; row: A.row -> B plain; lists B
         api -> frame: A -> B plain; row: A.row -> B plain; lists B
         api -> table: A -> B plain; row: A.row -> B plain or writes, reads; lists B
-        api -> enum: A -> B plain; row: A.row -> B plain; lists B
         api -> database: A -> B plain; row: A.row -> B plain; lists B
         api -> api: A -> B.row plain; row: A.row -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         api -> endpoint: A -> B.row plain; row: A.row -> B.row calls; lists B.row
@@ -206,7 +190,6 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         endpoint -> subboard: A.row -> B plain; lists B
         endpoint -> frame: A.row -> B plain; lists B
         endpoint -> table: A.row -> B plain or writes, reads; lists B
-        endpoint -> enum: A.row -> B plain; lists B
         endpoint -> database: A.row -> B plain; lists B
         endpoint -> api: A.row -> B.row calls; top line: A.row -> B plain; ⌘L: A.row -> B plain; lists B B.row
         endpoint -> endpoint: A.row -> B.row calls; lists B.row
@@ -215,7 +198,6 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         class -> subboard: A -> B plain; row: A.row -> B plain; lists B
         class -> frame: A -> B plain; row: A.row -> B plain; lists B
         class -> table: A -> B plain or writes, reads; row: A.row -> B plain or writes, reads; lists B
-        class -> enum: A -> B plain; row: A.row -> B plain; lists B
         class -> database: A -> B plain; row: A.row -> B plain; lists B
         class -> api: A -> B.row calls; row: A.row -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         class -> endpoint: A -> B.row calls; row: A.row -> B.row calls; lists B.row
@@ -308,7 +290,7 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
     },
     test("a table with no primary key has no key to offer: two tables drawn together are joined plainly, and nothing opens") {
         let orders = shape("table", "orders", at: 40, 60)
-        let log = titled(DatabaseTable(frame: CGRect(x: 440, y: 260, width: 300, height: 24), columns: [Column(name: "message", type: TypeRef("text"))]), "log")
+        let log = titled(DatabaseTable(frame: CGRect(x: 440, y: 260, width: 300, height: 24), columns: [Column(name: "message", type: "text")]), "log")
         let w = KeyDragWindow(shapes: [orders, log]), far = w.bounds(log.id), own = w.ownDot(orders.id)
         w.drag(showing: own.shown, from: own.dot, to: CGPoint(x: far.midX, y: far.midY))
         expectEqual(w.arrows.first?.props.end.binding?.address, PartAddress(log.id))
@@ -447,8 +429,8 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
             api "orders API" endpoints: "GET /orders\nPOST /orders"
             table "orders" right of "orders API" (gap: 140) columns: "id uuid pk\ncustomer_id uuid"
             table "customers" below "orders" (gap: 60) columns: "id uuid pk"
-            enum-type "order_status" below "orders API" (gap: 80) values: "pending"
-            sticky-note "Checkout" below "order_status" (gap: 60)
+            database "shop" below "orders API" (gap: 80) size: 300x120
+            sticky-note "Checkout" below "shop" (gap: 60)
             subboard "storefront" right of "Checkout" (gap: 60)
             """#
         let w = try KeyDragWindow(board), editor = w.editor, start = editor.document
@@ -459,7 +441,7 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
                 .joined(separator: ", ")
         }
         for (edge, says) in [(#""Checkout" -> "orders API""#, "-> plain"), (#""orders API" -> "Checkout""#, "-> plain"), (#""orders API"."GET /orders" -> "storefront""#, "row -> plain"),
-                             (#""order_status" -> "orders API"."GET /orders""#, "-> row plain"), (#""orders" -> "Checkout""#, "-> plain"), (#""orders" -> "customers""#, "-> plain"),
+                             (#""shop" -> "orders API"."GET /orders""#, "-> row plain"), (#""orders" -> "Checkout""#, "-> plain"), (#""orders" -> "customers""#, "-> plain"),
                              (#""Checkout" -> "orders API"."GET /orders""#, "-> row calls"), (#""orders API"."POST /orders" -> "orders""#, "row -> writes")] {
             expectEqual(try drawn(edge), says, edge)
         }
@@ -473,8 +455,8 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         }
         expectEqual(try drawn(#""orders" -> "orders API"."GET /orders" channel: none"#), "-> row plain")
     },
-    test("⌘L lists what a connection could mean something to first, then everything else, nearest first; an endpoint on its own is opened on as its row, and an enum's value as its enum") {
-        let shapes = [shape("note", "near note", at: 420, 180), shape("enum", "status", at: 420, 400), shape("table", "orders", at: 1400, 180), shape("api", "orders API", at: 40, 180)]
+    test("⌘L lists what a connection could mean something to first, then everything else, nearest first; an endpoint on its own is opened on as its row") {
+        let shapes = [shape("note", "near note", at: 420, 180), shape("database", "status", at: 420, 400), shape("table", "orders", at: 1400, 180), shape("api", "orders API", at: 40, 180)]
         let w = KeyDragWindow(shapes: shapes), editor = w.editor
         @MainActor func titles(_ end: ConnectEnd) throws -> [String] {
             try require(ConnectPicker(editor: editor, source: end)).list.rows.compactMap { $0.item?.title }
@@ -490,7 +472,5 @@ private let software: Set<String> = ["table", "enum", "database", "api", "endpoi
         let row = try require(alone.typed(as: StandaloneEndpoint.self)?.props.endpoint.id)
         expectEqual(ConnectPicker(editor: editor, source: alone.id)?.sourceEnd, ConnectEnd(alone.id, part: row))
         expect(editor.connectPicker?.canOpen(on: alone.id) == true)
-        let pending = try require(shapes[1].typed(as: DatabaseEnum.self)?.props.values.first?.id)
-        expectEqual(ConnectPicker(editor: editor, source: ConnectEnd(shapes[1].id, part: pending))?.sourceEnd, ConnectEnd(shapes[1].id))
     },
 ])

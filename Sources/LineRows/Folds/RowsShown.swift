@@ -83,8 +83,8 @@ public struct RowsShown: Hashable, Sendable {
     /// How many rows are shown on lines of their own.
     public var shownRows: Int { lines.reduce(0) { if case .row = $1 { $0 + 1 } else { $0 } } }
 
-    /// How many rows a fold that keeps none of a kind's marks keeps: the first two (an enum's `pending`, `paid`, "+4 ›"), of the
-    /// first block where there are any.
+    /// How many rows a fold that keeps none of a kind's marks keeps: the first two (a class's with no arrow at any, "+4 ›"), of the first block
+    /// where there are any.
     public static let unmarkedKept = 2
 
     /// The lines `rows` show under `fold`: a closed header's rows hidden behind it (an open one's all shown), then, folded to its
@@ -161,6 +161,10 @@ public enum LineRowsLayout {
     /// How wide the shape is laid out while the line being typed in it is wider than it is (its text, the row's insets
     /// and gutter), provided by LineRows from the session: never narrower than the stored width, nil at rest.
     public static let width = LayoutInputKey<CGFloat>("line-rows-width")
+    /// How much taller than one line the line with the caret is, the words typed on it gone over onto more (`LineWrapping`): provided
+    /// by LineRows from the session, nil at rest and for a line of one. The kind lays out that line (`focused`'s, or the waiting one)
+    /// so much taller, and the lines under it further down.
+    public static let extra = LayoutInputKey<CGFloat>("line-rows-extra")
     /// The kind's fixed line has the caret (`LineFixedLine`): the kind draws it not at all, since the field draws it as it's
     /// typed. Nil at rest and while the title or a row has it.
     public static let fixed = LayoutInputKey<Bool>("line-rows-fixed")

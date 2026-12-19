@@ -84,8 +84,8 @@ struct PortOverlay: CanvasOverlay {
             // A row's dot at rest isn't drawn on a side where a connection ends at that row already (a key, whose mark is drawn
             // there): it would sit on the mark and read as one. Hovered or pressed, it shows, for a drag of another.
             if !isLit, let part = dot.part, Self.isTaken(placed, of: PartAddress(host, part: part), in: editor) { continue }
-            // Nor where it would sit on another shape's face (the edited table, painted above an enum its widening overlaps,
-            // has its dots over the enum's words: UX walk 3 tables-new-1). Hovered or pressed, it shows.
+            // Nor where it would sit on another shape's face (the edited table, painted above a class its widening overlaps,
+            // has its dots over the class's words: UX walk 3 tables-new-1). Hovered or pressed, it shows.
             if !isLit, Self.isOverOther(point, host: host, in: editor) { continue }
             let color = state.color(of: dot)
             func circle(_ radius: CGFloat) -> CGRect {

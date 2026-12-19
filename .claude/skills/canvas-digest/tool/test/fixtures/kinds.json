@@ -4,7 +4,6 @@
  {"kind":"class","drawable":true,"via":[{"kind":"reference"}]},
  {"kind":"database","drawable":true,"holds":"shapes","via":[{"kind":"reference"}]},
  {"kind":"endpoint","drawable":false,"why":"no tool places one"},
- {"kind":"enum-type","drawable":true,"via":[{"kind":"reference"}]},
  {"kind":"frame","drawable":true,"holds":"shapes","via":[{"kind":"reference"}]},
  {"kind":"reference","drawable":true},
  {"kind":"sticky-note","drawable":true,"via":[{"kind":"reference"}]},

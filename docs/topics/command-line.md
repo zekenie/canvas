@@ -334,9 +334,9 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   told by `build.sh` and `Sources/CanvasCLI/main.swift` there and the driver being in that root's `.claude/skills/canvas-digest`), else the PATH,
   and never the current folder's `build/canvas`, which a copy of the driver would run whatever folder it was run from.
   AgentsTests hold the lookup (with stand-in `canvas` programs that log their name) and the warning.
-- What a run's growth pushed (`moved`, U3; `DrawMoved` in `Draw.swift`): a run that writes a shape of a kind that makes room as it grows taller (a table's
-  `columns:`, an enum's `values:`, an API's `endpoints:`, a note's `text:`, `MakesRoomWhenWritten`: an agent's step,
-  `transaction.byAgent`) pushes what's below it down in its step (the core's `makeRoom`, [containers](containers.md));
+- What a run's growth pushed (`moved`, U3; `DrawMoved` in `Draw.swift`):
+  a run that writes a shape of a kind that makes room as it grows taller (a table's `columns:`, a class's `methods:`, an API's `endpoints:`, a note's `text:`,
+  `MakesRoomWhenWritten`: an agent's step, `transaction.byAgent`) pushes what's below it down in its step (the core's `makeRoom`, [containers](containers.md));
   `Drawing.apply` runs `transaction.makeRoom()` itself once settling and groups are done, before reading anything back,
   so every row's `at` is where the shape ends, and lists what it moved beside `changes`: `moved`, each `kind`, `title` (none for a shape without one), `id`,
   `at` (its frame now), `down` and `right` (each said only where it went: a statement that gives a shape the file has longer lines widens it,
@@ -888,13 +888,14 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   `board`'s hint off the window's board) and `drawBroughtFarShippedTests` (two instances of one title on two boards, each warned of by its path) hold it.
 - **A kind drawn as wide as what it holds reads** (Draw's `DrawnWhole.swift`; guide, "draw"): a box kind that conforms to `DrawnWhole` (in an extension:
   `wholeWidth(of:in:)`, the width its values read whole at, over the board as the run leaves it) is made that wide where it's narrower,
-  as a line typed makes it: what it is in grows to hold it and what is beside it there is pushed right ([containers](containers.md)),
-  short only of what nothing pushes, a read-only shape beside it or beside a container it is in,
-  which grows no farther than that leaves room for (`Drawing.roomAcross`); where the run makes no room (`canvas apply`), as far as it has room where it stays,
+  as a line typed makes it, what it derives from its width (a table's height) worked out again there:
+  what it is in grows to hold it and what is beside it there is pushed right ([containers](containers.md)), short only of what nothing pushes,
+  a read-only shape beside it or beside a container it is in, which grows no farther than that leaves room for (`Drawing.roomAcross`);
+  where the run makes no room (`canvas apply`), as far as it has room where it stays,
   short of its frame's edge and of every shape beside it the run doesn't move.
   Never narrower, when a statement makes it or sets a value of it and gives no `size:` (`registry.drawnWhole(_:in:)`, after the registry builds the record),
   as a commit of its rows widens it (LineRows' `widening`); a restated shape a script leaves as it is keeps its width, so a run again is `unchanged`.
-  The engineering kit's table (its columns' lines), enum (its values) and API (its endpoints) conform ([engineering](engineering.md)).
+  The engineering kit's table (its columns' lines), class (its methods) and API (its endpoints) conform ([engineering](engineering.md)).
 - Room below what grows (U11, [placing](placing.md)): with no `gap:` said, the solver keeps a box placed below a shape of a kind that keeps room below it as it
   grows (`MakesRoomAsItGrows.roomKeptBelow`: the kit's table, enum and API, 86) at least that far under it,
   and a list's step past it (`LayoutProblem.Free.roomBelow`, `Fixed.roomBelow`, which DrawLayout sets from `registry.roomKeptBelow(kind)`);
@@ -945,7 +946,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   the edge left out where it gives none; the edges are handed to the run as `DrawOptions.implied` by the statement's line,
   which `Drawing` draws with the writers' implied edges (`Drawing.impliedEdges`).
   In `.nearest` an implied edge that can't be drawn (no such row, a far end on another board, a writer that can't say its edges) is left out, never refused,
-  and a value's text that names several shapes (`DrawTextLookup`, a column's enum) takes the first.
+  and a value's text that names several shapes (`DrawTextLookup`, an endpoint's body) takes the first.
   What `put` returns leaves out the arrows its edges drew, so a paste selects the shapes, not their keys.
   A statement may also say what only the put's shapes can (`DrawPut.LateValue`, `DrawPut.late` by line, `DrawPut.Shape.late`):
   a value written once every name is found or made, its `text` handed a `PutNames` (the editor, the statement's shape, whether the file had it,

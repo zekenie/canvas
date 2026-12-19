@@ -252,43 +252,41 @@ private func refunds(_ frame: CGRect = CGRect(x: 100, y: 100, width: 320, height
         expectEqual(b.field.accessibilityPlaceholderValue(), nil, "a class with a method needs no hint")
         b.press(.escape)
     },
-    test("an enum and an API with no rows say what goes in their first, pending and GET /orders, where it will be, from the moment they land with the caret in their name; gone with a row, and at rest") {
-        for (kind, example) in [(DatabaseEnum.kind, "pending"), (API.kind, "GET /orders")] {
-            let b = try KitBench()
-            b.editor.setTool(ToolID(placing: kind))
-            b.h.click(at: CGPoint(x: 400, y: 300))
-            b.window.settle()
-            let made = try require(b.h.shapes(kind).first), view = try require(b.view)
-            expectEqual(view.focus, .title)
-            /// How much of the first row's line is inked, where its text starts, as the window draws it.
-            @MainActor func inked() throws -> Int {
-                let line = try require(b.view?.rect(of: .waiting)), start = line.minX + KitStyle.nameInset
-                let rep = try require(b.canvas.bitmapImageRepForCachingDisplay(in: b.canvas.bounds))
-                b.canvas.cacheDisplay(in: b.canvas.bounds, to: rep)
-                let scale = CGFloat(rep.pixelsWide) / b.canvas.bounds.width, origin = try require(b.view).frame.origin
-                var count = 0
-                for x in Int(start)..<Int(start) + 60 { for y in Int(line.minY) + 5..<Int(line.maxY) - 5 {
-                    let color = rep.colorAt(x: Int((CGFloat(x) + origin.x) * scale), y: Int((CGFloat(y) + origin.y) * scale))?.usingColorSpace(.deviceGray)
-                    if (color?.whiteComponent ?? 1) < 0.75 { count += 1 }
-                } }
-                return count
-            }
-            let shown = try inked()
-            expect(shown > 20, "\(example) while its name is typed: \(shown)")
-            b.type("orders")
-            expectEqual(try inked(), shown, "as it was, whatever the name")
-            view.go(to: .waiting)
-            b.window.settle()
-            expectEqual(b.field.accessibilityPlaceholderValue(), example, "what VoiceOver hears the empty line is for")
-            b.press(.escape)
-            expectEqual(b.editor.editingShapeID, nil)
-            expectEqual(b.editor.document[made.id]?.typed(as: DatabaseEnum.self)?.props.values.count ?? 0, 0, "an example, never a row")
-            expectEqual(b.editor.document[made.id]?.typed(as: API.self)?.props.endpoints.count ?? 0, 0)
-            b.begin(made.id)
-            b.type(kind == API.kind ? "GET /refunds" : "paid")
-            b.press(.return)
-            expectEqual(b.field.accessibilityPlaceholderValue(), nil, "a row says it")
-            b.press(.escape)
+    test("an API with no rows says what goes in its first, GET /orders, where it will be, from the moment it lands with the caret in its name; gone with a row, and at rest") {
+        let kind = API.kind, example = "GET /orders"
+        let b = try KitBench()
+        b.editor.setTool(ToolID(placing: kind))
+        b.h.click(at: CGPoint(x: 400, y: 300))
+        b.window.settle()
+        let made = try require(b.h.shapes(kind).first), view = try require(b.view)
+        expectEqual(view.focus, .title)
+        /// How much of the first row's line is inked, where its text starts, as the window draws it.
+        @MainActor func inked() throws -> Int {
+            let line = try require(b.view?.rect(of: .waiting)), start = line.minX + KitStyle.nameInset
+            let rep = try require(b.canvas.bitmapImageRepForCachingDisplay(in: b.canvas.bounds))
+            b.canvas.cacheDisplay(in: b.canvas.bounds, to: rep)
+            let scale = CGFloat(rep.pixelsWide) / b.canvas.bounds.width, origin = try require(b.view).frame.origin
+            var count = 0
+            for x in Int(start)..<Int(start) + 60 { for y in Int(line.minY) + 5..<Int(line.maxY) - 5 {
+                let color = rep.colorAt(x: Int((CGFloat(x) + origin.x) * scale), y: Int((CGFloat(y) + origin.y) * scale))?.usingColorSpace(.deviceGray)
+                if (color?.whiteComponent ?? 1) < 0.75 { count += 1 }
+            } }
+            return count
         }
+        let shown = try inked()
+        expect(shown > 20, "\(example) while its name is typed: \(shown)")
+        b.type("orders")
+        expectEqual(try inked(), shown, "as it was, whatever the name")
+        view.go(to: .waiting)
+        b.window.settle()
+        expectEqual(b.field.accessibilityPlaceholderValue(), example, "what VoiceOver hears the empty line is for")
+        b.press(.escape)
+        expectEqual(b.editor.editingShapeID, nil)
+        expectEqual(b.editor.document[made.id]?.typed(as: API.self)?.props.endpoints.count, 0, "an example, never a row")
+        b.begin(made.id)
+        b.type("GET /refunds")
+        b.press(.return)
+        expectEqual(b.field.accessibilityPlaceholderValue(), nil, "a row says it")
+        b.press(.escape)
     },
 ])

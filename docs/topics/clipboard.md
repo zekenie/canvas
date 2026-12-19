@@ -81,19 +81,19 @@ In the guide, `docs/plugin-system.md`: [The clipboard](../plugin-system.md#the-c
   The registrar's forms: `registrar.pasteReader("emoji") { text, editor in CanvasFile? }` (the text sugar, as it was:
   a recognizing reader of text that gives shapes), `pasteReader(_:role:sniff:read:)` (a `DrawPut?`) and `pasteReading(_:role:sniff:read:)` (a `PasteResult?`).
   A recognizing reader is asked only when the pasteboard holds none of this app's shapes (its type, `shapesType`, absent), in plugin order,
-  the first whose read gives something being the paste; each pasteboard's content and each reader's reading are kept by `changeCount` and `editor.kits`
-  (`readings`), so a reader reads once a change however many menus validate (and again once what it reads of the file changes, for a reader that says so:
-  `pasteReader(_:sniff:readsOfFile:read:)`, the SQL reader's the file's enum names, which it measures a column typed as one by: U7, review R45),
+  the first whose read gives something being the paste;
+  each pasteboard's content and each reader's reading are kept by `changeCount` and `editor.kits` (`readings`),
+  so a reader reads once a change however many menus validate,
   and `canPaste` is true while this app's shapes are there or a recognizing reader's `sniff` says yes (a reader with none, while it reads something).
   `.shapes` are put down as this app's own are (`place(_:source:named:at:offsetBy:)`, one Paste step, settled, selected), as new shapes (`PasteSource.read`:
   each a new id, no `CopiedFrom`, a cut's ids never kept), centered on the click or the pointer where a context menu's Paste or Paste at Pointer says,
   else in the middle of what the view shows (`unobscuredViewport`), since they were copied from nowhere on the board.
   A `.put` is Draw's (`put(_:at:in:step:)`, [command line](command-line.md)): the shapes the file has by kind and title are restated, the nearest first,
-  the rest made and laid out in rows, landing **beside the selection** (⌘V; the middle of the view with none),
-  centered on the click (the context menu) or the pointer (⇧⌘V), selected (what is not in another shape landed),
-  brought into view if it isn't all in it (`revealIfOffscreen`: zoomed out to fit a schema wider than the view; zoomed in to fit what landed,
-  no closer than 100%, only from a view so far out it draws skeletons, `zoomingIn`, UX walk 5 paste-5-2: a paste after a paste as a note was undone at 10%),
-  announced low priority by the kinds made and the kinds whose shapes it changed ("Pasted 2 Tables and Enum, updated Table": the kinds' labels;
+  the rest made and laid out in rows, landing **beside the selection** (⌘V; the middle of the view with none), centered on the click (the context menu)
+  or the pointer (⇧⌘V), selected (what is not in another shape landed), brought into view if it isn't all in it (`revealIfOffscreen`:
+  zoomed out to fit a schema wider than the view; zoomed in to fit what landed, no closer than 100%, only from a view so far out it draws skeletons,
+  `zoomingIn`, UX walk 5 paste-5-2: a paste after a paste as a note was undone at 10%),
+  announced low priority by the kinds made and the kinds whose shapes it changed ("Pasted 2 Tables and API, updated Table": the kinds' labels;
   a shape it restated as it was counts for neither, and a shape only the push moved (a table that grew above it in the same paste) is as it was,
   so neither it nor a note or pill of it that was pushed too counts (U7, review R42); a shape counts as changed where its record did, or where an arrow,
   or another shape bound to it first, was made, changed or taken away: a key re-aimed is its table's, the one it starts from;
@@ -108,10 +108,10 @@ In the guide, `docs/plugin-system.md`: [The clipboard](../plugin-system.md#the-c
   so text only it reads pastes nothing (off means off, the owner's call).
   Clipboard imports Draw (platform to platform; Draw imports no Clipboard); a plugin that reads pastes imports Clipboard, as StickyNotes does.
   The shipped readers: StickyNotes' plain one (the example kit's emoji reader went with the example kit) and the engineering kit's SQL,
-  a recognizing reader of a draw put, the example of one ([engineering](engineering.md): `CREATE TABLE` or `AS ENUM` sniffed in the first 64 KB,
-  or a `.sql` file; its tables and enums by their titles, their columns as JSON values, their keys the edges each statement implies, resolved when the put runs,
-  "Paste SQL"), and its OpenAPI, a recognizing reader of a draw put after SQL's (`openapi` as a key in the first 64 KB of the text or of a `.yaml`,
-  `.yml` or `.json` file, each file an API; the API and its type notes, their schemas written once the put knows their ids, "Paste OpenAPI").
+  a recognizing reader of a draw put, the example of one ([engineering](engineering.md): `CREATE TABLE` sniffed in the first 64 KB, or a `.sql` file;
+  its tables by their titles, their columns as JSON values, their keys the edges each statement implies, resolved when the put runs, "Paste SQL"),
+  and its OpenAPI, a recognizing reader of a draw put after SQL's (`openapi` as a key in the first 64 KB of the text or of a `.yaml`, `.yml` or `.json` file,
+  each file an API; the API and its type notes, their schemas written once the put knows their ids, "Paste OpenAPI").
 - Rows (K8; [line rows](line-rows.md)).
   With rows selected inside a shape as items (Selection's `selectedItems`), ⌘C, ⌘X and Edit's Copy and Cut act on the rows, not the shape, as a key,
   the menu bar or a right-click on the shape asks (the shape's own outline is hidden while its rows are the selection, so the menu's Cut,

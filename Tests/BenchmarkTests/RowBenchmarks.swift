@@ -64,8 +64,8 @@ extension Budget {
 /// `count` shapes in a grid 280 apart, each tenth a 12-row titled table, each hundredth a 60-row one, each hundredth from the
 /// fifty-fifth a 60-endpoint API (K17: six groups of ten), the rest notes.
 @MainActor func rowsBoard(_ count: Int) -> [AnyShapeRecord] {
-    let short = (0..<12).map { Column(name: "column_\($0)", type: TypeRef("uuid"), primaryKey: $0 == 0) }
-    let long = (0..<60).map { Column(name: "column_\($0)", type: TypeRef("text"), unique: $0 == 1, primaryKey: $0 == 0) }
+    let short = (0..<12).map { Column(name: "column_\($0)", type: "uuid", primaryKey: $0 == 0) }
+    let long = (0..<60).map { Column(name: "column_\($0)", type: "text", unique: $0 == 1, primaryKey: $0 == 0) }
     return (0..<count).map { index in
         let origin = CGPoint(x: CGFloat(index % 40) * 340, y: CGFloat(index / 40) * 360)
         if index % 100 == 55 { return AnyShapeRecord(groupedAPI(at: origin, groups: 6, each: 10, title: "api_\(index)")) }
@@ -84,7 +84,7 @@ extension Budget {
 /// gap inside under the last, so a push down a line grows the database every time and the database pushes at the board's level
 /// in turn, beside `rowsBoard(4_000)`: the records, the database first, the top table's id and the last's.
 @MainActor private func columnOfTables() -> (records: [AnyShapeRecord], top: ShapeID, last: ShapeID) {
-    let columns = (0..<5).map { Column(name: "column_\($0)", type: TypeRef("text"), primaryKey: $0 == 0) }
+    let columns = (0..<5).map { Column(name: "column_\($0)", type: "text", primaryKey: $0 == 0) }
     let height = KitStyle.height(rows: 5)
     var database = ShapeRecord(Database(frame: CGRect(x: -4000, y: -4000, width: 400, height: 50 * (height + 20) + Settlement.gap)))
     database[TitleProperty.self] = "shop"
@@ -100,7 +100,7 @@ extension Budget {
 /// A database at (-4000, -4000) and 50 five-row tables in a row inside it, 40 apart (nearer than a pushed one lets the next stay), so a
 /// push right moves every one, and grows the database, every time: the records, the database first, the first table's id and the last's.
 @MainActor private func rowOfTables() -> (records: [AnyShapeRecord], first: ShapeID, last: ShapeID) {
-    let columns = (0..<5).map { Column(name: "column_\($0)", type: TypeRef("text"), primaryKey: $0 == 0) }
+    let columns = (0..<5).map { Column(name: "column_\($0)", type: "text", primaryKey: $0 == 0) }
     let height = KitStyle.height(rows: 5)
     var database = ShapeRecord(Database(frame: CGRect(x: -4000, y: -4000, width: 50 * 340 + Settlement.gap, height: height + 2 * Settlement.gap)))
     database[TitleProperty.self] = "shop"
@@ -120,7 +120,7 @@ extension Budget {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let (column, top, last) = columnOfTables()
         var lone = ShapeRecord(DatabaseTable(frame: CGRect(x: -6000, y: -4000, width: 300, height: KitStyle.height(rows: 5)),
-                                             columns: (0..<5).map { Column(name: "column_\($0)", type: TypeRef("text")) }))
+                                             columns: (0..<5).map { Column(name: "column_\($0)", type: "text") }))
         lone[TitleProperty.self] = "lone"
         let h = EditorHarness { CanvasEditor(registry: registry, document: CanvasDocument(shapes: rowsBoard(4_000) + column + [AnyShapeRecord(lone)]), scheduler: $0) }
         h.editor.viewportDidResize(to: viewport)
@@ -133,14 +133,14 @@ extension Budget {
         for run in 0..<measuredRuns(9) {
             let was = h.editor.document[last]?.box?.minY ?? 0, heightWas = h.editor.document[column[0].id]?.box?.height ?? 0
             let cost = threadCPUTime {
-                h.editor.transact("Add Column") { $0.update(top, as: DatabaseTable.self) { $0.props.columns.append(Column(name: "added_\(run)", type: TypeRef("text"))) } }
+                h.editor.transact("Add Column") { $0.update(top, as: DatabaseTable.self) { $0.props.columns.append(Column(name: "added_\(run)", type: "text")) } }
             }.milliseconds
             expect((h.editor.document[last]?.box?.minY ?? 0) > was, "the last table pushed")
             expect((h.editor.document[column[0].id]?.box?.height ?? 0) > heightWas, "and the database grew to hold it, every run")
             pushing = min(pushing, cost)
             // A table on the board itself grown, nothing under it: the board's level read for what it reaches.
             board = min(board, threadCPUTime {
-                h.editor.transact("Add Column") { $0.update(lone.id, as: DatabaseTable.self) { $0.props.columns.append(Column(name: "added_\(run)", type: TypeRef("text"))) } }
+                h.editor.transact("Add Column") { $0.update(lone.id, as: DatabaseTable.self) { $0.props.columns.append(Column(name: "added_\(run)", type: "text")) } }
             }.milliseconds)
             // A change that grows nothing (a column renamed): what the commit costs without the push.
             none = min(none, threadCPUTime {
@@ -160,7 +160,7 @@ extension Budget {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let (row, first, last) = rowOfTables()
         var lone = ShapeRecord(DatabaseTable(frame: CGRect(x: -6000, y: -4000, width: 300, height: KitStyle.height(rows: 5)),
-                                             columns: (0..<5).map { Column(name: "column_\($0)", type: TypeRef("text")) }))
+                                             columns: (0..<5).map { Column(name: "column_\($0)", type: "text") }))
         lone[TitleProperty.self] = "lone"
         let h = EditorHarness { CanvasEditor(registry: registry, document: CanvasDocument(shapes: rowsBoard(4_000) + row + [AnyShapeRecord(lone)]), scheduler: $0) }
         h.editor.viewportDidResize(to: viewport)
@@ -245,7 +245,7 @@ extension Budget {
         let viewport = CGSize(width: 1200, height: 800)
         let context = try bitmapContext(viewport)
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        let columns = (0..<500).map { Column(name: "column_\($0)", type: TypeRef("text"), primaryKey: $0 == 0) }
+        let columns = (0..<500).map { Column(name: "column_\($0)", type: "text", primaryKey: $0 == 0) }
         var big = ShapeRecord(DatabaseTable(frame: CGRect(x: -2000, y: -2000, width: 300, height: KitStyle.height(rows: columns.count)), columns: columns))
         big[TitleProperty.self] = "big"
         let h = EditorHarness { CanvasEditor(registry: registry, document: CanvasDocument(shapes: rowsBoard(4_000) + [AnyShapeRecord(big)]), scheduler: $0) }
@@ -308,7 +308,7 @@ extension Budget {
         let viewport = CGSize(width: 1200, height: 800)
         let context = try bitmapContext(viewport)
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        let columns = (0..<500).map { Column(name: "column_\($0)", type: TypeRef("text"), primaryKey: $0 == 0) }
+        let columns = (0..<500).map { Column(name: "column_\($0)", type: "text", primaryKey: $0 == 0) }
         var big = ShapeRecord(DatabaseTable(frame: CGRect(x: -2000, y: -2000, width: 300, height: KitStyle.height(rows: columns.count)), columns: columns))
         big[TitleProperty.self] = "big"
         var other = ShapeRecord(DatabaseTable(frame: CGRect(x: -1500, y: -2000, width: 300, height: KitStyle.height(rows: 12)),

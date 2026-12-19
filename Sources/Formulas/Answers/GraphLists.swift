@@ -73,7 +73,7 @@ struct KnownList {
         var boxes = false
         /// Whether the shapes their edges lead to are there.
         var ends = false
-        /// What shapes their values name are called now (a column's type, the enum's title): a wide answer says nothing of which.
+        /// What shapes their values name are called now (an endpoint's body, the type note's title): a wide answer says nothing of which.
         var namesInValues = false
 
         func reads(_ type: EdgeTypeID) -> Bool { types?.contains(type) ?? true }

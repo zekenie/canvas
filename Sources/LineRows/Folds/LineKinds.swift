@@ -54,30 +54,34 @@ public struct LineSecondBlock: Hashable, Sendable {
     }
 }
 
-/// A row as a fold reads it: its id, whether it heads the rows after it (a path prefix's header), and whether it's of the kind's
-/// second block.
+/// A row as a fold reads it: its id, whether it heads the rows after it (a path prefix's header), whether it's of the kind's
+/// second block, and its words where they go over onto more lines.
 public struct FoldRow: Hashable, Sendable {
     public let id: PartID
     public let isHeader: Bool
     public let isSecond: Bool
+    public let wrapped: WrappedWords?
 
-    public init(id: PartID, isHeader: Bool = false, isSecond: Bool = false) {
+    public init(id: PartID, isHeader: Bool = false, isSecond: Bool = false, wrapped: WrappedWords? = nil) {
         self.id = id
         self.isHeader = isHeader
         self.isSecond = isSecond
+        self.wrapped = wrapped
     }
 }
 
-/// Where a shape's lines are, laid out at a frame, world units: each as its kind draws it, the second block's a gap further down.
+/// Where a shape's lines are, laid out at a frame, world units: each as its kind draws it, the second block's a gap further down, and
+/// those whose words go over as tall as their lines, with the ones under them further down for it.
 @MainActor
 struct LinePlaces {
     let even: @MainActor (Int, CGRect) -> CGRect
     let frame: CGRect
     /// The second block's first line, and the gap before it.
     let gap: (line: Int, height: CGFloat)?
+    var tall = TallLines()
 
     func rect(_ line: Int) -> CGRect {
-        let rect = even(line, frame)
+        let rect = tall.rect(even(line, frame), ofLine: line)
         guard let gap, line >= gap.line else { return rect }
         return rect.offsetBy(dx: 0, dy: gap.height)
     }
@@ -151,7 +155,12 @@ public struct LineRowsContribution {
     func places(of rows: [FoldRow], shown: RowsShown?, in frame: CGRect) -> LinePlaces {
         var gap: (line: Int, height: CGFloat)?
         if let second, let line = LineBlocks.gapLine(before: rows.firstIndex(where: \.isSecond), shown: shown, waiting: nil) { gap = (line, second.gap) }
-        return LinePlaces(even: lineRect, frame: frame, gap: gap)
+        // A row a fold hides is on no line of its own.
+        var tall: [(line: Int, extra: CGFloat)] = []
+        for index in rows.indices where rows[index].wrapped != nil && shown?.isShown(index) ?? true {
+            tall.append((shown?.line(standingFor: index) ?? index, rows[index].wrapped?.extra(in: frame.width) ?? 0))
+        }
+        return LinePlaces(even: lineRect, frame: frame, gap: gap, tall: TallLines(tall))
     }
 }
 
@@ -180,7 +189,7 @@ public struct LineRowCard: Equatable, Sendable {
 
 extension CanvasEditor {
     /// What a row's card says, printed: its name and each line's label and value, as the card would show them now; nil for a row
-    /// of a kind not written as lines, a row its shape doesn't have, or one with no card (an enum's value). The shape on any board
+    /// of a kind not written as lines, a row its shape doesn't have, or one with no card (a table's rule). The shape on any board
     /// the editor can show.
     public func lineRowCard(of address: PartAddress) -> LineRowCard? {
         guard let part = address.part, let record = document[address.shape] ?? shape(inFile: address.shape),

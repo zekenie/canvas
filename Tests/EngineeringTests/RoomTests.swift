@@ -9,7 +9,7 @@ import LineRows
 import Selection
 import TestKit
 
-// The kit's kinds make room as their rows grow (`MakesRoomAsItGrows`, the core's push): a table, an enum and an API that
+// The kit's kinds make room as their rows grow (`MakesRoomAsItGrows`, the core's push): a table, a class and an API that
 // gain rows in a database push what's below them in it down, keep their gaps, and the database grows to hold what the
 // push takes past its bottom, pushing what's below it on the board.
 
@@ -44,27 +44,55 @@ extension EditorHarness {
         expectEqual(h.frame(products)?.minY, was)
         expectEqual(h.frame(customers)?.maxY, top.maxY)
     },
-    test("an enum given values pushes the table below it; an API given endpoints pushes the table below it and the database grows") {
+    test("a table dragged narrower until its rule goes over, and back, in one drag leaves the table below it where it was; let go narrow, the one below is clear of it") {
+        let h = try kitHarness()
+        let rule = TableRule(text: "check (status in ('pending', 'paid', 'shipped', 'void'))")
+        let orders = h.add(DatabaseTable(frame: CGRect(x: 100, y: 100, width: 460, height: 0), columns: [column("id uuid pk")], rules: [rule]), titled: "orders")
+        let top = try require(h.frame(orders))
+        let items = h.add(DatabaseTable(frame: CGRect(x: 100, y: top.maxY + 80, width: 260, height: 0), columns: [column("id uuid pk")]), titled: "items")
+        let was = try require(h.frame(items))
+        h.editor.selection = orders
+        h.editor.undoHistory.seal()
+        let corner = CGPoint(x: top.maxX, y: top.maxY)
+        h.move(to: corner)
+        h.press(at: corner)
+        h.drag(to: corner + CGPoint(x: -100, y: 0))
+        h.drag(to: corner + CGPoint(x: -200, y: 0))
+        expect(try require(h.frame(orders)).height > top.height, "the rule on more lines")
+        h.drag(to: corner)
+        h.release()
+        expectEqual(h.frame(orders), top)
+        expectEqual(h.frame(items), was, "pushed by a width passed through")
+        h.press(at: corner)
+        h.drag(to: corner + CGPoint(x: -100, y: 0))
+        h.drag(to: corner + CGPoint(x: -200, y: 0))
+        h.release()
+        expect(try require(h.frame(items)).minY > require(h.frame(orders)).maxY, "clear of it")
+        h.editor.undo()
+        expectEqual(h.frame(orders), top)
+        expectEqual(h.frame(items), was)
+    },
+    test("a class given methods pushes the table below it; an API given endpoints pushes the table below it and the database grows") {
         let h = try kitHarness()
         let shop = h.add(Database(frame: CGRect(x: 100, y: 100, width: 900, height: 400)), titled: "shop")
-        let status = h.add(DatabaseEnum(frame: CGRect(x: 132, y: 132, width: 220, height: 0), values: [EnumValue(text: "pending")]), titled: "order_status")
-        let statusBottom = try require(h.frame(status)).maxY
-        let refunds = h.add(DatabaseTable(frame: CGRect(x: 132, y: statusBottom + 30, width: 260, height: 0), columns: [column("id uuid pk")]),
+        let service = h.add(CodeClass(frame: CGRect(x: 132, y: 132, width: 260, height: 0), methods: [MethodGrammar.read("create")!]), titled: "RefundsService")
+        let serviceBottom = try require(h.frame(service)).maxY
+        let refunds = h.add(DatabaseTable(frame: CGRect(x: 132, y: serviceBottom + 30, width: 260, height: 0), columns: [column("id uuid pk")]),
                             titled: "refunds")
         let api = h.add(API(frame: CGRect(x: 500, y: 132, width: 380, height: 100), endpoints: [EndpointGrammar.read("GET /orders")!]), titled: "orders api")
         let apiBottom = try require(h.frame(api)).maxY
         let payments = h.add(DatabaseTable(frame: CGRect(x: 500, y: apiBottom + 20, width: 260, height: 0), columns: [column("id uuid pk")]),
                              titled: "payments")
-        h.editor.put([status, refunds, api, payments], in: shop)
+        h.editor.put([service, refunds, api, payments], in: shop)
         let outside = h.add(Box(CGRect(x: 100, y: 520, width: 900, height: 40)))   // 20 under the database
         h.editor.undoHistory.seal()
 
         let refundsWas = try require(h.frame(refunds)).minY
-        h.editor.transact("Add Value") { $0.update(status, as: DatabaseEnum.self) { $0.props.values.append(EnumValue(text: "paid")) } }
-        let enumGrowth = try require(h.frame(status)).maxY - statusBottom
-        expect(enumGrowth > 0)
-        expectEqual(h.frame(refunds)?.minY, statusBottom + enumGrowth + max(30, KitStyle.roomKeptBelow), "the gap of 30 kept, at least the room it keeps below")
-        expect(refundsWas < statusBottom + KitStyle.roomKeptBelow, "a gap short of that room: made up")
+        h.editor.transact("Add Method") { $0.update(service, as: CodeClass.self) { $0.props.methods.append(MethodGrammar.read("cancel")!) } }
+        let serviceGrowth = try require(h.frame(service)).maxY - serviceBottom
+        expect(serviceGrowth > 0)
+        expectEqual(h.frame(refunds)?.minY, serviceBottom + serviceGrowth + max(30, KitStyle.roomKeptBelow), "the gap of 30 kept, at least the room it keeps below")
+        expect(refundsWas < serviceBottom + KitStyle.roomKeptBelow, "a gap short of that room: made up")
 
         let paymentsWas = try require(h.frame(payments)).minY
         let lines = ["POST /orders", "GET /orders/{id}", "DELETE /orders/{id}", "GET /refunds", "POST /refunds", "GET /payments",

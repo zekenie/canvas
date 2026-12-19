@@ -236,7 +236,7 @@ extension CanvasEditor {
 
 extension CanvasEditor {
     /// Where a connection at `end` is, as a drag's end is: at the row of a shape that is all its one row (an endpoint taken out of its
-    /// API), or of a pill for one; and at the shape as a whole for a row no connection is at (an enum's value: rows with no ports of
+    /// API), or of a pill for one; and at the shape as a whole for a row no connection is at (a table's rule: rows with no ports of
     /// their own that don't stand alone). Any other end is as it is.
     func asJoined(_ end: ConnectEnd) -> ConnectEnd {
         guard let record = document[end.shape] ?? shape(inFile: end.shape) else { return end }

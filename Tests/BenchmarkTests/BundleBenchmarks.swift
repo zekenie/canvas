@@ -49,7 +49,7 @@ extension Budget {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let api = groupedAPI(at: CGPoint(x: -3000, y: -3000), groups: 1, each: 60, title: "big API")
         var table = ShapeRecord(DatabaseTable(frame: CGRect(x: -2400, y: -3000, width: 300, height: KitStyle.height(rows: 3)),
-                                              columns: (0..<3).map { Column(name: "column_\($0)", type: TypeRef("text"), primaryKey: $0 == 0) }))
+                                              columns: (0..<3).map { Column(name: "column_\($0)", type: "text", primaryKey: $0 == 0) }))
         table[TitleProperty.self] = "orders"
         let arrows: [AnyShapeRecord] = api.props.endpoints.compactMap(\.endpoint).map { endpoint in
             var arrow = ShapeRecord(Arrow(start: .bound(ArrowBinding(shapeID: api.id, normalizedAnchor: CGPoint(x: 1, y: 0.5), isPrecise: true, isExact: true, part: endpoint.id)),

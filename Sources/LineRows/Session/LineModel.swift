@@ -64,6 +64,9 @@ public protocol LineModel {
     var secondBlock: LineSecondBlock? { get }
     /// Whether a row is of the second block. By default none is.
     func isInSecondBlock(_ row: Row) -> Bool
+    /// A row's words, where they go over onto more lines once they're wider than the shape is, so the row is as tall as its lines, at
+    /// rest and while it's typed in (a table's rule). Nil, by default, for a row of one line.
+    func wrapped(_ row: Row) -> WrappedWords?
     /// Whether row `index` of `rows`, folded away, shows while Find is open for hits at `ranges` of its found text (UTF-16): by
     /// default for any. An API's endpoint doesn't for hits only in its group's prefix, which are drawn on the group's header.
     func peeks(_ row: Row, at index: Int, of rows: [Row], hitAt ranges: [Range<Int>]) -> Bool
@@ -71,12 +74,12 @@ public protocol LineModel {
     /// slides in its field; nil, by default, for no limit.
     var widestLine: CGFloat? { get }
     /// How wide `shape` is drawn for every row of it to read whole at rest (world units: a column's type, an endpoint's
-    /// path), and whatever else of it the kind keeps whole (an enum's name in its pill), at most what the kind lets a row widen
+    /// path), and whatever else of it the kind keeps whole (its name in its pill), at most what the kind lets a row widen
     /// it to; nil, by default, for a kind whose rows never widen it. A commit that leaves the shape narrower writes this width in
     /// the same step (`widening`), so the shape doesn't jump narrower as the caret leaves a line and what was typed reads whole.
     func wholeWidth(of shape: ShapeRecord<Props>, in editor: CanvasEditor) -> CGFloat?
     /// A row's card, ⌘↓ in its line: what more it holds than the line says (a column's on delete), a line each. Nil, by
-    /// default, for a row with nothing more (an enum's value): ⌘↓ does nothing there.
+    /// default, for a row with nothing more (a table's rule): ⌘↓ does nothing there.
     func card(of row: Row, in context: LineContext) -> LineCard<Row>?
     /// `row` under another id: a row moved into a shape that already holds its id.
     func renaming(_ row: Row, to id: PartID) -> Row
@@ -166,6 +169,7 @@ extension LineModel {
     public func isHeader(_ row: Row) -> Bool { false }
     public var secondBlock: LineSecondBlock? { nil }
     public func isInSecondBlock(_ row: Row) -> Bool { false }
+    public func wrapped(_ row: Row) -> WrappedWords? { nil }
     public func peeks(_ row: Row, at index: Int, of rows: [Row], hitAt ranges: [Range<Int>]) -> Bool { true }
     public var widestLine: CGFloat? { nil }
     public func wholeWidth(of shape: ShapeRecord<Props>, in editor: CanvasEditor) -> CGFloat? { nil }
@@ -233,17 +237,24 @@ extension LineModel {
     func newLine(among rows: [Row]) -> Int { secondStart(of: rows) ?? rows.count }
 
     /// What a fold, and what names rows, knows of one.
-    func foldRow(_ row: Row) -> FoldRow { FoldRow(id: id(of: row), isHeader: isHeader(row), isSecond: isInSecondBlock(row)) }
+    func foldRow(_ row: Row) -> FoldRow { FoldRow(id: id(of: row), isHeader: isHeader(row), isSecond: isInSecondBlock(row), wrapped: wrapped(row)) }
 
     /// What some of its rows are called (`LineNoun.naming`).
     func noun(of rows: some Sequence<Row>) -> LineNoun { LineNoun.naming(rows.map(foldRow), noun, header: headerNoun, second: secondBlock) }
 
     /// Where the lines of a shape holding `rows` are, laid out at `frame` with every row shown, the waiting line one of them where it
-    /// takes room (`waiting`).
-    func places(of rows: [Row], waiting: Int?, in frame: CGRect) -> LinePlaces {
+    /// takes room (`waiting`), and the line being typed in, where there is one, as much taller than one as what's typed on it makes it
+    /// (`typed`), whatever its row says in the file.
+    func places(of rows: [Row], waiting: Int?, typed: (line: Int, extra: CGFloat)? = nil, in frame: CGRect) -> LinePlaces {
         var gap: (line: Int, height: CGFloat)?
         if let second = secondBlock, let line = LineBlocks.gapLine(before: secondStart(of: rows), shown: nil, waiting: waiting) { gap = (line, second.gap) }
-        return LinePlaces(even: { self.lineRect($0, in: $1) }, frame: frame, gap: gap)
+        var tall = rows.enumerated().compactMap { index, row -> (line: Int, extra: CGFloat)? in
+            guard let wrapped = wrapped(row) else { return nil }
+            let line = LineRowsLayout.line(of: index, waiting: waiting)
+            return line == typed?.line ? nil : (line, wrapped.extra(in: frame.width))
+        }
+        if let typed { tall.append(typed) }
+        return LinePlaces(even: { self.lineRect($0, in: $1) }, frame: frame, gap: gap, tall: TallLines(tall))
     }
 
     /// `rows` with `gone` taken out as `applying` takes rows out (an API's endpoints keeping their full paths): what's left of a

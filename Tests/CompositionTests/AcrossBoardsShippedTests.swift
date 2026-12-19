@@ -387,7 +387,7 @@ private let shop = #"""
             _ = try drawnInProcess(#"subboard "archive" below "billing""#, on: editor)
             let archive = BoardID(owner: try require(editor.document.shapes.first { $0[TitleProperty.self] == "archive" }).id)
             var twin = ShapeRecord(DatabaseTable(frame: CGRect(x: 100, y: 100, width: 260, height: 80),
-                                                 columns: [Column(name: "id", type: TypeRef("uuid"), primaryKey: true)]))
+                                                 columns: [Column(name: "id", type: "uuid", primaryKey: true)]))
             twin[TitleProperty.self] = "customers"
             editor.transact(on: archive, "Add Table") { $0.insert(twin) }
             expect(editor.showBoard(board))

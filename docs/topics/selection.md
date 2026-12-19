@@ -70,12 +70,11 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   its minimum above zero and finite; `registrar.resizable(K.self, minimumSize:)` for another plugin's kind), and the only selected shape of such a kind,
   unless it's read-only (`editor.isReadOnly`) or being edited, has eight handles (`ResizeHandle`: its box's corners and the middles of its sides,
   on the box itself, drawn over its outline, which stands off the edge 4 points: the line runs under them, as it does the kind's own,
-  and nothing about them moved with the standoff; after its kind's own), in the handles' look, size and hit radius,
-  hovered (`hoveredHandle`) and pressed as any, none on a box under 24 view points either way and a side's only on a side at least 48 long
-  (`SelectionStyle.resizeHandleRoom`), so the shape keeps room to be pressed; and none at a side's middle on a kind that gives only its width by hand
-  (`CustomSizing.resizedAxes`, the core's: a table, an enum, an API, a class, whose height is their rows'), resized by its corners alone,
-  so no handle sits on a key's mark where a row's line ends (U9, UX walk 3 tables-3; ⌥Tab's handles are the same),
-  a corner's cursor then a side's (left or right, `ResizeHandle.cursor(axes:)`) and ⇧ keeping no proportions,
+  and nothing about them moved with the standoff; after its kind's own), in the handles' look, size and hit radius, hovered (`hoveredHandle`)
+  and pressed as any, none on a box under 24 view points either way and a side's only on a side at least 48 long (`SelectionStyle.resizeHandleRoom`),
+  so the shape keeps room to be pressed; and none at a side's middle on a kind that gives only its width by hand (`CustomSizing.resizedAxes`, the core's:
+  a table, an API, a class, whose height is their rows'), resized by its corners alone, so no handle sits on a key's mark where a row's line ends (U9,
+  UX walk 3 tables-3; ⌥Tab's handles are the same), a corner's cursor then a side's (left or right, `ResizeHandle.cursor(axes:)`) and ⇧ keeping no proportions,
   since the drag gives only the width (review U9-E7); a side whose handle shows is also pressed anywhere along it, as tldraw's edges are (`ResizeHandle.side`,
   which `handle(atViewPoint:)` asks after every handle's disc: a point between the side's ends from `SelectionStyle.resizeSideReach`, 6 view points,
   inside it to as far past the outline drawn `outlineGap` off it), hovered, haloed and pressed as that side's handle;

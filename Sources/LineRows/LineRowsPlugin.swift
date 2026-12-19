@@ -7,7 +7,7 @@ import Selection
 import Titles
 
 // Rows written as lines, any kind's: a horizontal a kind opts into with `lineRows(_:)`, whose shapes' rows are written a
-// line each (a table's columns, an enum's values). Three parts: Field (the line field and the grammar a role's lines are
+// line each (a table's columns, a class's methods). Three parts: Field (the line field and the grammar a role's lines are
 // read and printed in), Folds (the kinds written as lines, and the lines a shape shows: folded to its marked rows, a header
 // closed, Find's hits peeking) and Session (the stops, keys and commits of a shape being edited, which its kind's editing
 // view is). The module knows no table: a kind gives its model (`LineModel`) and its grammars.
@@ -93,9 +93,11 @@ public struct LineRowsPlugin: ListedPlugin {
         // A press on a bundle's line selects every connection it draws for.
         registrar.selectionUnits { editor, id in editor.service(RowBundles.self)?.unit(of: id) }
         registrar.outlines { editor in editor.service(LineRowsService.self)?.outlines() ?? Outlines() }
-        // What a folded shape shows, asked as it's laid out, and how wide one is while a line typed in it is wider.
+        // What a folded shape shows, asked as it's laid out, and how wide one is while a line typed in it is wider, and how
+        // much taller that line is, gone over.
         registrar.layoutInput(LineRowsLayout.shown) { record, reading in reading.service(RowFolds.self)?.shown(of: record, in: reading) }
         registrar.layoutInput(LineRowsLayout.width) { record, reading in reading.isResting ? nil : reading.service(LineRowsService.self)?.width(of: record.id) }
+        registrar.layoutInput(LineRowsLayout.extra) { record, reading in reading.isResting ? nil : reading.service(LineRowsService.self)?.extra(of: record.id) }
         // ⌃⌘↑ ⌃⌘↓: a view, no step; never while a shape is edited (it shows every row then), so the text keeps the keys.
         registrar.command(.foldRows, title: LineFoldStyle.foldTitle, in: RowFoldsSection.self,
                           shortcut: KeyChord(KeyChord.upArrow.key, [.control, .command]), runs: .whenIdle,

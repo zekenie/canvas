@@ -183,7 +183,7 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   A far shape that must be made public first (`FarVerdict.fulfils`) is connected only with `fulfil: true`,
   which a person's pick passes and nothing a script runs does.
   Each end is read as a drag ends there (`asJoined`): a shape that is all its one row (an endpoint taken out of its API) and a pill for a row are that row,
-  and a row no connection is at (an enum's value) is its shape.
+  and a row no connection is at (a table's rule) is its shape.
   A pair that shares no channel is made plain where either joins anything (asked again with `channel: none`), also where `canvas draw` has a script write it.
   A pair the maker refuses (no channel both take and neither joins anything, a note and a frame; one holding the other, a frame and a shape in it;
   a glossy fixture tile), such a pill, a far shape that cannot be reached, `plan.prepare` throwing, or an insert the core refuses (a board that takes nothing,
@@ -251,7 +251,7 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   nor a row that is no end (`isConnectable`).
   From a row, a kind whose rows take its channel is listed whole too where the source's kind has picks, which make a row of it (a table: its primary key).
   **What a connection could mean something to is first** (`Reach.meant`, `KindPorts.shares(with:)`: the two kinds share a channel by any of their dots,
-  either way round; from an endpoint the tables and endpoints, then notes, enums and the rest), between equals: first in an empty query's sections,
+  either way round; from an endpoint the tables and endpoints, then notes, databases and the rest), between equals: first in an empty query's sections,
   and given a small bonus for a typed one (Mentions' `candidates(…favoring:)`), so a better match is never passed.
   Itself from a row is listed only where the kind's picks say what that is (a column to its table's own key).
   An endpoint taken out of its API (`PartName.isItsShape`) is listed as its row however it is found, by its own name too (`candidates(…ownRows: .row)`;
@@ -325,7 +325,7 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   since keys paint beneath cards the dot sat on the key's mark and read as "optional"): `PortOverlay.isTaken` looks in the paint order along that side of the
   row (`PortStyle.endSlack`, 1.5, across, and the row's height along it) for a connection that names the row and whose outline starts or ends there,
   so an end a fan or a slot moved along the side counts (review R21); nor is a resting dot drawn where another closed shape's face lies under it (`isOverOther`:
-  the edited table, lifted above an enum its widening overlaps, had its dot on the enum's words, UX walk 3 tables-new-1).
+  the edited table, lifted above a card its widening overlaps, had its dot on the card's words, UX walk 3 tables-new-1).
   Hovered or pressed it shows, for a drag of another.
   ArrowPortsTests' `rowArrowTests` hold it by pixels at both ends of a row-to-row arrow, with two slotted arrows, and beside another roster.
   While a connection is drawn from a port, the shapes it could end on are outlined faintly, as a hover is,

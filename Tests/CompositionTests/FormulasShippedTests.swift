@@ -227,29 +227,6 @@ private func forAcme(_ answer: JSON) -> JSON { ["shapes": 2, "blank": 1, "first"
         desk.editor.undo()
         come(to: 2, 8, "and back")
     },
-    test("a formula that finds tables by a column's type goes by what its enum is called now, asked of every table or of one; the words written once the enum is gone") {
-        let desk = try CustomerDesk()
-        defer { desk.close() }
-        _ = try desk.draw(#"""
-            enum-type "order_status" values: "pending\npaid"
-            table "orders" right of "order_status" columns: "id uuid pk\nstatus order_status"
-            sticky-note "Board" below "orders" formulas: {"every": "count({table[columns.type='order_status']})", "one": "count({'orders'[columns.type='order_status']})", "renamed": "count({table[columns.type='order_state']})", "oneRenamed": "count({'orders'[columns.type='order_state']})"}
-            """#)
-        let shapes = desk.editor.document.shapes, formulas = try require(desk.editor.formulas)
-        @MainActor func id(_ title: String) throws -> ShapeID { try require(shapes.first { $0[TitleProperty.self] == title }?.id) }
-        let status = try id("order_status"), board = try id("Board")
-        @MainActor func come(to counts: [Double], _ what: String, line: UInt = #line) {
-            expect(spinRunLoop(until: { ["every", "one", "renamed", "oneRenamed"].map { formulas.answer(of: board, $0)?.value } == counts.map { .number($0) } }, timeout: 5),
-                   "\(what): \(String(describing: formulas.answers(of: board).mapValues(\.outcome)))", line: line)
-        }
-        come(to: [1, 1, 0, 0], "as drawn")
-        desk.editor.transact("Rename") { $0.update(status) { $0[TitleProperty.self] = "order_state" } }
-        come(to: [0, 0, 1, 1], "renamed, with nothing of the table's written")
-        desk.editor.transact("Delete") { $0.delete([status]) }
-        come(to: [1, 1, 0, 0], "the enum gone")
-        desk.editor.undo()
-        come(to: [0, 0, 1, 1], "and back")
-    },
     test("an arrow holds values of its own and works one out from them and its ends, with no type: in a script, its row, a query, a document and an undo") {
         let desk = try CustomerDesk()
         defer { desk.close() }

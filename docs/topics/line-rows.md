@@ -1,6 +1,6 @@
 # Rows written as lines
 
-LineRows (`Sources/LineRows`, platform, a horizontal a kind opts into): a shape's rows written a line each (a table's columns, an enum's values,
+LineRows (`Sources/LineRows`, platform, a horizontal a kind opts into): a shape's rows written a line each (a table's columns, a class's methods,
 an API's endpoints and headers), and a fixed first line where a kind has one (an API's server):
 the line field and the grammar a role's lines are read and printed in, what fits at the caret, the session's stops, keys and commits, the waiting line,
 hops to the next shape of the kind, the light an offer puts on the board, what VoiceOver hears; a row's card (⌘↓: what more a row holds than its line says,
@@ -51,12 +51,13 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   a role a row (`LineRole`) and a grammar a role, where line n is drawn in a frame (`lineRect(_:in:)`), `merged(_:onto:)` (what a line doesn't say kept:
   a column's on delete), `apply(_:to:in:)` (by default the rows set in order, each change made by `applying(_:to:)`, and each row taken out,
   or that went with one, handed to the core's `removeParts`, so nothing stays bound to it; a refusal shakes the shape;
-  a kind whose rows mean something by their neighbors, an API's path prefixes, overrides `applying` so a header taken out or moved leaves what's under it saying
-  what it did), `placing(pasted:at:among:)` (the changes a pasted block makes: the block at the caret by default, a full path under its header in an API;
-  the step is named for the block), `accessibleLabel(of:at:among:)` ("Column 2 of 5" by default;
-  an API counts a header among headers) `marked(_:in:)` (the rows a fold keeps: none by default), `isHeader(_:)` (a row that heads the rows after it,
-  which a fold can close: none by default), `widestLine` (the widest the shape is laid out while a line is typed in it: nil, no limit, by default),
-  `card(of:in:)` (a row's card, nil by default: ⌘↓ does nothing on a row with nothing more, an enum's value), `firstNamed(_:_:after:in:_:)` (nothing by default:
+  a kind whose rows mean something by their neighbors, an API's path prefixes,
+  overrides `applying` so a header taken out or moved leaves what's under it saying what it did), `placing(pasted:at:among:)` (the changes a pasted block makes:
+  the block at the caret by default, a full path under its header in an API; the step is named for the block),
+  `accessibleLabel(of:at:among:)` ("Column 2 of 5" by default; an API counts a header among headers) `marked(_:in:)` (the rows a fold keeps: none by default),
+  `isHeader(_:)` (a row that heads the rows after it, which a fold can close: none by default),
+  `widestLine` (the widest the shape is laid out while a line is typed in it: nil, no limit, by default), `card(of:in:)` (a row's card, nil by default:
+  ⌘↓ does nothing on a row with nothing more, a table's rule), `firstNamed(_:_:after:in:_:)` (nothing by default:
   what else of the file says the name of a shape that had none as its title field was given the keyboard, told of each letter in the write that says it:
   the kit's table calls the columns made to key to it before it was named), `showsCardChevron` (false by default:
   whether the row with the caret shows a "›" a click opens its card by, an endpoint's), `fixedLine` (nil by default: a `LineFixedLine`, below),
@@ -88,6 +89,22 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   Two more a kind with one needs: `carrying(_:from:)`, what goes with the rows that move, are copied or taken out (by default the rest taken out),
   and `takesOut(_:)`, whether rows may stand in a shape of their own (by default any: a table's rules alone may not,
   so no menu item offers it and one dropped on the board lands nowhere).
+- **Words gone over** (`Folds/LineWrapping.swift`; `LineModel.wrapped(_:)`, a `WrappedWords`: a row's words and how they go over; a table's rule:
+  [engineering](engineering.md)).
+  A row is a line, cut short where its shape is narrower; a kind may say of some rows that their words go over onto more lines instead,
+  and the row is as tall as they make it, still one row, one part, one stop.
+  `LineWrapping` says how (the font, how far down and in each further line is, what of the shape's width the words never have,
+  the widest they make the shape as they're typed) and where they break (`lines(of:in:)`, CoreText's, kept by words and room;
+  letters of a fixed-pitch font counted, not set, so a rule of one line costs a multiplication), and `TallLines` where that puts every line:
+  the kind lays itself out by it, and `LinePlaces` (stops, folds, items, drops, arrows at a fold) finds lines by the same.
+  The field breaks the line in the same room with the same spacing (`LineField.wrap(in:as:)`), so nothing moves as the caret comes onto it,
+  the shape keeping its width until the line changes; what's typed lays it out through `LineRowsLayout.extra`,
+  how much taller than one line the line with the caret is (provided as `width` is).
+  There ↑ and ↓ go through the words' lines before they leave the row, coming onto the first from above and the last from below,
+  across from where the caret was, and ⌘⌫ clears to the row's start, whatever line the caret is on.
+  A row that isn't gone over is as it was: entered by an arrow or a press,
+  its caret lands at its end once the field has been drawn (AppKit hits replaced text by the drawn one's lines until the view lays out again;
+  `LineField.placeSelection` does so only for words gone over).
 - **A fixed first line** (`LineFixedLine<Props>`, a kind's `fixedLine`: an API's server).
   A line above the rows that every shape of the kind has, never a row, so nothing adds or takes it out: its name for VoiceOver ("Server"),
   a placeholder the session draws faint and slanted while it's empty ("server"), its step ("Change Server"), where it's drawn in a frame (`rect`),
@@ -96,7 +113,7 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   Tab on); written as it's left, if it changed from what it was shown as, one step, announced, a refusal (a locked shape) shaking.
   While it has the caret the session sets `LineRowsLayout.fixed` on the shape, so the kind leaves it to the field.
   A press on its rect puts the caret there.
-  A kind may say what goes in its first row too (`LineModel.firstRowPlaceholder`: a class's "method", an enum's `pending`, an API's `GET /orders`):
+  A kind may say what goes in its first row too (`LineModel.firstRowPlaceholder`: a class's "method", an API's `GET /orders`):
   drawn the same way where that row will be while the shape has none, from the moment it's edited,
   so while the keys are still on its title or its fixed line (`firstLineWhileAbove`: one put down says what it's for before its name is typed,
   and nothing moves as the caret gets there; not where the kind keeps no room for a row until it has one, a class's strip),
@@ -120,8 +137,9 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   The law, `losses(in:unread:in:)` (for a grammar whose rows are `Equatable`): printing what was read reads back as the same row,
   and the words nothing read come out in order; each kind's tests hold their corpus to it.
   It holds the other way too: a row a kind stores by any other writer (a paste, `canvas draw`'s JSON) prints as a line that reads back as that row,
-  or an edit of only its name commits a change the person never made, so a grammar quotes what its words can't say alone (the engineering kit's column grammar
-  quotes a name, an enum's name or a default of several words, and its tests print every column the SQL reader writes and read it back:
+  or an edit of only its name commits a change the person never made,
+  so a grammar quotes what its words can't say alone (the engineering kit's column grammar quotes a name, a type or a default of several words,
+  and its tests print every column the SQL reader writes and read it back:
   [engineering](engineering.md)).
 - **A chip in the line** (U8, apis 8, connect 7): a kind that draws a chip at rest (an endpoint's method) gives its height and corners (`LineStyle.chipHeight`,
   `chipRadius`), so the line with the caret draws the same chip (TextEditing's `TextHighlight.height`, `cornerRadius`),
@@ -183,8 +201,8 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   A line is a draft until the caret leaves it (↑ ↓ Tab ⇧Tab ↩ ⌥↑ ⌥↓ ⇧↩, Escape ⌘↩ ⌘↑, the keyboard leaving, asked only while `editor.canTransact`),
   then one step the kind names, an ordinary commit of its own (never the editing session's), announced to VoiceOver:
   a waiting line with words is added ("Add Column"), a row's changed line written ("Rename Column", "Change Column"),
-  an emptied row taken out ("Delete Column"), a line as it was shown, nothing: what a line reads as can differ from what is stored with nothing typed (an enum
-  renamed under a column's type: the line prints its name now), so the session keeps the line it showed and the row it stood for,
+  an emptied row taken out ("Delete Column"), a line as it was shown, nothing: what a line reads as can differ from what is stored with nothing typed (a type note
+  renamed under an endpoint's body: the line prints its name now), so the session keeps the line it showed and the row it stood for,
   writes nothing while the line is that, and names a changed one against that row ("Rename Column" when the name alone changed).
   A row taken out by another writer under the caret leaves its line a draft on the waiting line, the keyboard kept:
   the line stays where it was until the commit settles (`place` never hides it for a row that's gone,
@@ -262,16 +280,17 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   `LineRowsStyle.chevronRoom`), a click on it opening the card as ⌘↓ does, and a button for VoiceOver after the line, "Show Details".
 - **The width while typing.**
   After each change to a row's or the waiting line's text the session asks for the shape to be laid out as wide as the line needs (the text,
-  the row's text inset and trailing inset, the field's slack), never narrower than it stores nor past `widestLine` (past it the line slides in its clip as
-  before), through `LineRowsLayout.width`, a layout input `LineRowsService` provides (so a commit mid-session keeps it, as a fold is kept): nothing written,
-  no step; nil again on the title and as editing ends.
+  the row's text inset and trailing inset, the field's slack),
+  never narrower than it stores nor past `widestLine` (past it the line slides in its clip as before; a line whose words go over, above,
+  no wider than they make the shape, then taller), through `LineRowsLayout.width`, a layout input `LineRowsService` provides (so a commit mid-session keeps it,
+  as a fold is kept): nothing written, no step; nil again on the title and as editing ends.
   The kind reads it in its `laidOutSize` (`max(stored, width)`), so bounds, culling, its row rects and the arrows bound to them follow (T2 panel 3:
   `updated_at timestamptz default now()` whole in products as it's typed).
   A change of that width pans the view by as little as keeps the caret and the rest of its line, to the line's end, in the clear view (`EditContext.keepInView`,
   `keepCaretInView`), as a text editor scrolls to its caret: a long line typed into a table by the inspector's edge is never typed blind under it (U11,
   UX walk 4 tables-4-1).
 - **The width at rest** (U1, apis 17, tables 30, paste 03): a kind may say how wide its rows read whole at rest (`LineModel.wholeWidth(of:in:)`,
-  asked of the shape's record, so a kind may keep more of it whole than its rows: an enum's name in its pill, U14; at most its own widest; nil by default).
+  asked of the shape's record, so a kind may keep more of it whole than its rows; at most its own widest; nil by default).
   A commit that leaves the shape narrower writes that width in the same step (`widening`, never narrower, held to `widestLine` where the kind has one):
   `write` (a typed line, the card, rows selected on the canvas), rows pasted or dropped into a shape (`LineRowsMoving.widening`),
   and a take-out's new shape before it's placed; `write` and rows dropped into a shape say so to the transaction (`widenedByWords`),
@@ -535,8 +554,8 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   edits it there (a real press through the window is tested).
   Rows the band selects that another writer takes out (an agent's draw, a delete elsewhere) end it (`documentDidSettle`): the line is the caret's again,
   shown and typed in.
-  Edit ▸ Paste is lit while rows this shape takes are on the pasteboard (`LineField.canPasteRows`),
-  as Cut and Copy are. ⌘V with rows on the pasteboard that this shape takes (the field's, `.paste`: rows of another kind, an enum's values in a table's line,
+  Edit ▸ Paste is lit while rows this shape takes are on the pasteboard (`LineField.canPasteRows`), as Cut and Copy are.
+  ⌘V with rows on the pasteboard that this shape takes (the field's, `.paste`: rows of another kind, a class's methods in a table's line,
   are text there and the key goes on as text's paste) lands them after the caret's row, in place of an emptied one (one step with it),
   or after the rows selected whole, the caret at the end of the last.
   A cut or a delete of the caret's row writes nothing of its line as it goes.

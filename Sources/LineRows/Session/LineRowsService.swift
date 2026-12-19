@@ -18,6 +18,8 @@ public final class LineRowsService {
     weak var awaitingReprint: LineRowsView?
     /// How wide the shape being edited is laid out while its typed line is wider than it stores (`LineRowsLayout.width`).
     private var widths: [ShapeID: CGFloat] = [:]
+    /// How much taller than one line its typed line is (`LineRowsLayout.extra`).
+    private var extras: [ShapeID: CGFloat] = [:]
     /// What shows a row's card (the Card part's), given by the plugin.
     var cards: (any LineCardShowing)?
     /// The session of the shape being edited, as it started.
@@ -40,13 +42,18 @@ public final class LineRowsService {
     /// provider).
     func width(of id: ShapeID) -> CGFloat? { widths[id] }
 
-    /// Lays `id` out `width` wide while it's edited (nil: as stored), the arrows bound to it, its frame and the card of its row
-    /// following (a card is at least as wide as its row laid out: `LineCardView.size(in:)`, asked again as the card follows, so a
-    /// line a card's toggle printed wider widens the card at once). True where the width changed.
+    /// How much taller than one line the line typed in `id` is: nil for one, and at rest (`LineRowsLayout.extra`'s provider).
+    func extra(of id: ShapeID) -> CGFloat? { extras[id] }
+
+    /// Lays `id` out `width` wide while it's edited (nil: as stored), its line with the caret `extra` taller than one (nil: one), the
+    /// arrows bound to it, its frame and the card of its row following (a card is at least as wide as its row laid out:
+    /// `LineCardView.size(in:)`, asked again as the card follows, so a line a card's toggle printed wider widens the card at once).
+    /// True where either changed.
     @discardableResult
-    func setWidth(_ width: CGFloat?, of id: ShapeID) -> Bool {
-        guard widths[id] != width else { return false }
+    func setLine(width: CGFloat?, extra: CGFloat?, of id: ShapeID) -> Bool {
+        guard widths[id] != width || extras[id] != extra else { return false }
         widths[id] = width
+        extras[id] = extra
         editor.shapesDidChangeLayout([id])
         cards?.follow(nil)
         return true
@@ -153,6 +160,6 @@ extension LineRowsService: EditorService {
         editor.setLayoutInput(LineRowsLayout.waiting, nil, for: id)
         editor.setLayoutInput(LineRowsLayout.focused, nil, for: id)
         editor.setLayoutInput(LineRowsLayout.fixed, nil, for: id)
-        setWidth(nil, of: id)
+        setLine(width: nil, extra: nil, of: id)
     }
 }

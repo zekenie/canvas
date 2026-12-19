@@ -5,7 +5,7 @@ import Selection
 import TextEditing
 import Titles
 
-// The editing view of a kind whose content is its rows (a table, an enum): its stops are the title, typed in its pill
+// The editing view of a kind whose content is its rows (a table, a class): its stops are the title, typed in its pill
 // (Titles' field), each row, and one waiting line, an empty line not yet a row. One line field is moved to the stop with
 // the caret, so only that row is drawn as typed; the kind draws the rest, skipping the focused row and leaving the
 // waiting line's room (`LineRowsLayout.focused`, `LineRowsLayout.waiting`, set while it's edited). A row's line is a draft until the
@@ -140,7 +140,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
     private var held: Row?
     /// The line the field was given, and the row it stands for (its line read, joined onto the stored row): what a draft is
     /// measured against, so a line the person didn't change writes nothing, whatever the file has become since the row was
-    /// stored (an enum renamed under a column's type).
+    /// stored (a type note renamed under an endpoint's body).
     private var shown: (line: LineText, row: Row)?
     /// What the field's line reads as now.
     private var reading: LineReading<Row>?
@@ -308,7 +308,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
             }
             return .waiting
         }
-        let laidWaiting = laidWaiting, places = model.places(of: rows, waiting: laidWaiting, in: paper)
+        let laidWaiting = laidWaiting, places = model.places(of: rows, waiting: laidWaiting, typed: typedLine, in: paper)
         for (index, row) in rows.enumerated() {
             let rect = places.rect(LineRowsLayout.line(of: index, waiting: laidWaiting))
             if point.y >= rect.minY, point.y < rect.maxY { return .row(model.id(of: row)) }
@@ -331,8 +331,29 @@ final class LineSession<Model: LineModel>: LineRowsView {
     private func rect(ofLine line: Int) -> CGRect? {
         guard let paper else { return nil }
         let origin = origin
-        return model.places(of: rows, waiting: laidWaiting, in: paper).rect(line).offsetBy(dx: -origin.x, dy: -origin.y)
+        return model.places(of: rows, waiting: laidWaiting, typed: typedLine, in: paper).rect(line).offsetBy(dx: -origin.x, dy: -origin.y)
     }
+
+    /// The line the field draws, and how much taller than one the words on it make it, gone over onto more; nil for the title, the
+    /// fixed line, and while rows are selected whole.
+    private var typedLine: (line: Int, extra: CGFloat)? {
+        guard band == nil else { return nil }
+        let line: Int? = switch focus {
+        case .title, .fixed: nil
+        case .waiting: laidWaiting
+        case .row(let row): index(of: row).map { LineRowsLayout.line(of: $0, waiting: laidWaiting) }
+        }
+        return line.map { ($0, typedExtra) }
+    }
+
+    /// How much taller than one line the words on the field's line make it.
+    private var typedExtra: CGFloat { service.extra(of: id) ?? 0 }
+
+    /// How the words on the field's line go over, where it reads as a row whose words do.
+    private var wrapping: LineWrapping? { reading?.row.flatMap(model.wrapped)?.wrapping }
+
+    /// `line`'s first line, where its mark, its "›" and its placeholder are: all of it, but where its words go over.
+    private func first(of line: CGRect) -> CGRect { CGRect(x: line.minX, y: line.minY, width: line.width, height: line.height - typedExtra) }
 
     /// The rect of a stop's line, in the view's coordinates (nil for the title).
     override func rect(of stop: LineStop) -> CGRect? {
@@ -395,9 +416,9 @@ final class LineSession<Model: LineModel>: LineRowsView {
         if field.textContainerInset != chipInset { field.textContainerInset = chipInset }
         // Its baseline where the kind sets the row's text at rest: the font's middle (half its ascender over its descender) on the
         // row's middle, so nothing moves as the caret comes onto a row or leaves it (UX walk 5 connect-7: a line 1 point high).
-        let resting = line.height / 2 + (style.font.ascender + style.font.descender) / 2
+        let resting = first(of: line).height / 2 + (style.font.ascender + style.font.descender) / 2
         let fieldFrame = CGRect(x: -slide, y: resting - field.firstBaseline(else: style.font),
-                                width: max(textWidth + LineFieldStyle.textSlack + 2 * lead, clipFrame.width + slide), height: height)
+                                width: max(textWidth + LineFieldStyle.textSlack + 2 * lead, clipFrame.width + slide), height: height + typedExtra)
         field.place(at: fieldFrame)
         keepCaretInClip()
         needsDisplay = true
@@ -424,7 +445,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
 
     /// The "›" on the row with the caret, in the view's coordinates; nil where it doesn't show.
     private var chevronRect: CGRect? {
-        guard showsChevron, let line = rect(of: focus) else { return nil }
+        guard showsChevron, let line = rect(of: focus).map(first(of:)) else { return nil }
         return CGRect(x: line.maxX - model.style.trailingInset - LineRowsStyle.chevronRoom + LineRowsStyle.chevronGap, y: line.minY,
                       width: LineRowsStyle.chevronRoom - LineRowsStyle.chevronGap, height: line.height)
     }
@@ -437,6 +458,8 @@ final class LineSession<Model: LineModel>: LineRowsView {
 
     /// Slides the text so the caret stays in the clip.
     private func keepCaretInClip() {
+        // Words that go over are all in it.
+        guard wrapping == nil else { return }
         // The caret in the field's own coordinates, which slide with it: in view while it's `slide` to `slide + limit`.
         guard let caret = field.caretFrame else { return }
         let limit = clip.frame.width - LineFieldStyle.caretMargin, lead = model.style.fieldLead
@@ -486,7 +509,8 @@ final class LineSession<Model: LineModel>: LineRowsView {
         let band = line.insetBy(dx: style.bandInset, dy: 0)
         style.band.setFill()
         NSBezierPath(roundedRect: band, xRadius: LineFieldStyle.bandRadius, yRadius: LineFieldStyle.bandRadius).fill()
-        if field.string.isEmpty, let placeholder = placeholder(of: focus) { draw(placeholder: placeholder, of: focus, on: line) }
+        let first = first(of: line)
+        if field.string.isEmpty, let placeholder = placeholder(of: focus) { draw(placeholder: placeholder, of: focus, on: first) }
         if let chevron = chevronRect {
             let text = NSAttributedString(string: LineRowsStyle.chevron, attributes: [.font: style.font, .foregroundColor: style.secondaryInk])
             let size = text.size()
@@ -497,7 +521,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
                 .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: style.markSize, weight: .semibold)
                     .applying(NSImage.SymbolConfiguration(paletteColors: [mark.color]))) else { return }
         let size = image.size
-        image.draw(in: CGRect(x: line.minX + style.gutterMiddle - size.width / 2, y: line.midY - size.height / 2, width: size.width, height: size.height),
+        image.draw(in: CGRect(x: line.minX + style.gutterMiddle - size.width / 2, y: first.midY - size.height / 2, width: size.width, height: size.height),
                    from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 
@@ -537,8 +561,9 @@ final class LineSession<Model: LineModel>: LineRowsView {
     /// Where the caret goes in a line it moves to.
     enum Caret {
         case start, end
-        /// Across from where it was, view x.
-        case x(CGFloat)
+        /// Across from where it was, view x, come from the line under it or the one above: in words gone over, the nearest of their
+        /// lines.
+        case x(CGFloat, fromBelow: Bool)
         /// Where a press was, world units.
         case point(CGPoint, clicks: Int)
     }
@@ -580,6 +605,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
         case .row(let row):
             let stored = rows.first { model.id(of: $0) == row }
             held = stored
+            shown = nil
             // Before the line is shown: the room the "›" takes is counted in the width the shape is laid out at.
             hasCard = model.showsCardChevron && stored.map { model.card(of: $0, in: lineContext(row)) != nil } == true
             substitute(as: grammar)
@@ -594,7 +620,9 @@ final class LineSession<Model: LineModel>: LineRowsView {
             // Arrived by a key: the caret placed is no move of the caret to the end of a dashed name, which asks the list.
             case .start: field.placing { field.setSelectedRange(NSRange(location: 0, length: 0)) }
             case .end: field.placing { field.setSelectedRange(NSRange(location: (field.string as NSString).length, length: 0)) }
-            case .x(let x): field.placing { field.placeSelection(at: CGPoint(x: x - clip.frame.minX + slide, y: field.bounds.midY)) }
+            case .x(let x, let fromBelow):
+                let y = wrapping == nil ? field.bounds.midY : field.middle(ofLine: fromBelow ? field.linesShown - 1 : 0)
+                field.placing { field.placeSelection(at: CGPoint(x: x - clip.frame.minX + slide, y: y)) }
             case .point(let point, let clicks):
                 // A click is the person's own move of the caret: it asks again where it lands.
                 let origin = origin
@@ -701,19 +729,32 @@ final class LineSession<Model: LineModel>: LineRowsView {
 
     /// The shape laid out as wide as the line being typed needs (its text, the row's insets and gutter), never narrower
     /// than it stores, nor past the kind's widest (`widestLine`), where the line slides in its clip as before; nothing
-    /// written, no step. As stored again on the title and as editing ends.
+    /// written, no step. As stored again on the title and as editing ends. A line whose words go over (`wrapping`) is at most as wide
+    /// as they make the shape, then as tall as their lines: laid out as at rest while nothing on it has changed, so nothing moves as
+    /// the caret comes onto it.
     @discardableResult
     private func fitWidth() -> Bool {
         guard let stored = editor.document[id]?.box?.width else { return false }
-        var wanted: CGFloat?
+        var wanted: CGFloat?, extra: CGFloat?
+        let wrapping = focus == .title || focus == .fixed ? nil : wrapping
         if focus != .title {
             let style = model.style
-            let needed = ceil(style.textInset + indent(of: focus) + textWidth + LineFieldStyle.textSlack + LineFieldStyle.caretMargin
+            let text = wrapping?.width(of: field.string) ?? textWidth
+            let needed = ceil(style.textInset + indent(of: focus) + text + LineFieldStyle.textSlack + LineFieldStyle.caretMargin
                               + style.trailingInset + chevronRoom)
-            if needed > stored { wanted = model.widestLine.map { min(needed, max($0, stored)) } ?? needed }
+            if needed > stored, wrapping == nil || hasDraft {
+                let widest = [model.widestLine, wrapping?.widest].compactMap { $0 }.min()
+                wanted = widest.map { min(needed, max($0, stored)) } ?? needed
+            }
             if wanted == stored { wanted = nil }
         }
-        return service.setWidth(wanted, of: id)
+        if let wrapping {
+            let lines = field.wrap(in: wrapping.room(in: wanted ?? stored) + LineWrapping.slack, as: wrapping.paragraph)
+            if lines > 1 { extra = CGFloat(lines - 1) * wrapping.pitch }
+        } else {
+            field.unwrap()
+        }
+        return service.setLine(width: wanted, extra: extra, of: id)
     }
 
     private func offers() -> LineOffers? {
@@ -758,7 +799,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
                 emptyWaiting(at: newLineAt)
                 return .waiting
             }
-            // A line left as it was shown writes nothing, though what it reads as may not be what's stored (an enum it names
+            // A line left as it was shown writes nothing, though what it reads as may not be what's stored (a type it names
             // was renamed since); one changed is measured against what it stood for, so only what the person changed counts.
             if let shown, field.line == shown.line { return focus }
             guard let read = grammar.read(line, id: rowID, in: lineContext(rowID)).row else { return nil }
@@ -873,8 +914,8 @@ final class LineSession<Model: LineModel>: LineRowsView {
         if band != nil, let taken = bandKey(key) { return taken }
         switch key {
         case .commit: returnPressed()
-        case .up: step(by: -1)
-        case .down: step(by: 1)
+        case .up: if !field.movesCaret(by: -1) { step(by: -1) }
+        case .down: if !field.movesCaret(by: 1) { step(by: 1) }
         case .firstRow: toEndRow(first: true)
         case .lastRow: toEndRow(first: false)
         case .next: tab(by: 1)
@@ -1048,7 +1089,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
             if let above, index(of: above) != nil { show(.row(above), at: .end) } else { show(.waiting, at: .start, waitingAt: 0) }
             return true
         case .paste:
-            // Rows this shape takes: others (an enum's values on the pasteboard, in a table's line) are text there, pasted as lines.
+            // Rows this shape takes: others (a class's methods on the pasteboard, in a table's line) are text there, pasted as lines.
             guard focus != .title, let payload = pastableRows else { return false }
             let before: PartID?
             if band != nil {
@@ -1143,6 +1184,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
     override func reprint() {
         guard editor.editingShapeID == id, case .row(let row) = focus, !hasDraft, let stored = rows.first(where: { model.id(of: $0) == row }) else { return }
         held = stored
+        shown = nil
         field.show(grammar.print(stored, in: lineContext(row)))
         let widened = lineChanged(reportingChange: false)
         shown = (field.line, reading?.row.map { model.merged($0, onto: stored) } ?? stored)
@@ -1199,7 +1241,7 @@ final class LineSession<Model: LineModel>: LineRowsView {
         // An empty line has no column to carry: the caret is at its start only because there is nothing else, and a row entered there
         // would take Return for the start's (a line above it): the row is entered at its end.
         let x = field.string.isEmpty ? nil : field.caretFrame.map { $0.minX - slide + clip.frame.minX }
-        go(to: stops[to], at: x.map(Caret.x) ?? .end)
+        go(to: stops[to], at: x.map { .x($0, fromBelow: delta < 0) } ?? .end)
     }
 
     /// Home End: the first or last row's stop, the caret at its line's end; with no rows, the waiting line. A key from any stop,

@@ -2,15 +2,14 @@ import Canvas
 import SlashCommands
 import Titles
 
-// The kit's shapes made from the command bar, one way for all five: `/table`, `/enum`, `/api`, `/class` and `/database`, each with
-// a name after it or none, as its tool makes it. With nothing selected they head what `/` lists (`makingNew()`), in the toolbar's
+// The kit's shapes made from the command bar, one way for all four: `/table`, `/api`, `/class` and `/database`, each with a
+// name after it or none, as its tool makes it. With nothing selected they head what `/` lists (`makingNew()`), in the toolbar's
 // order. All of them are the kit's, gone from a file with it off.
 
 extension PluginRegistrar {
     /// The kit's commands that make a shape.
     mutating func makingCommands() {
         making("table", DatabaseTable.kind, step: TableStyle.addStep)
-        making("enum", DatabaseEnum.kind, step: EnumStyle.addStep)
         // With no name it's the board's: `/api` on shop's board is shop API.
         making("api", API.kind, step: APIStyle.addStep) { editor in
             editor.accessibleBoardName.flatMap { TitleProperty.folded($0 + APIStyle.boardSuffix) }

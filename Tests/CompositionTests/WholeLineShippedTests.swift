@@ -15,10 +15,9 @@ import Titles
 import Types
 
 // What the whole-branch review found in the grammars and the model, as shipped in a board's window: a pg_dump pasted with
-// types, defaults and names of several words, pasted again and a column renamed on its line, every column as it was; a column
-// whose words name an enum drawn later drawn as its pill; a key's words typed before its table existed said once the key is
-// drawn, never re-aiming it, and only a line's first arrow read; tables drawn by `columns:`, an enum by `values:` and a table
-// given a key column by ⌘L as wide as their lines read; two tables of one name keyed to the one in the table's own database; a
+// types, defaults and names of several words, pasted again and a column renamed on its line, every column as it was; a key's
+// words typed before its table existed said once the key is drawn, never re-aiming it, and only a line's first arrow read; tables
+// drawn by `columns:` and a table given a key column by ⌘L as wide as their lines read; two tables of one name keyed to the one in the table's own database; a
 // body's type whose note was deleted and made again bound at rest; and paths an agent writes without a slash.
 
 @MainActor private func table(_ editor: CanvasEditor, _ title: String) -> ShapeRecord<DatabaseTable>? {
@@ -53,7 +52,7 @@ import Types
     w.window.performKeyEquivalent(with: w.window.keyEvent("v", code: 9, modifiers: [.command]))
 }
 
-/// A pg_dump of one table and its enum: types, defaults and names of several words, an enum's name with a space.
+/// A pg_dump of one table and the enum a column of it is: types, defaults and names of several words, a type's name with a space.
 private let dump = #"""
     CREATE TYPE public."Order Status" AS ENUM ('new', 'paid');
     CREATE TABLE public.orders (
@@ -77,10 +76,9 @@ private let dump = #"""
         pasteboardHolds(dump)
         expect(commandV(w))
         let pasted = try require(table(editor, "orders")).props.columns
-        expectEqual(pasted.map(\.type.words), ["integer", "timestamp with time zone", "character varying(255)", "double precision",
+        expectEqual(pasted.map(\.type), ["integer", "timestamp with time zone", "character varying(255)", "double precision",
                                                "timestamp(6) without time zone", "Order Status"])
-        let status = try require(editor.document.shapes.first { $0[TitleProperty.self] == "Order Status" }).id
-        expectEqual(pasted.last?.type.shape, status, "the enum of a spaced name, bound")
+        expectEqual(table(editor, "orders")?.props.rules.map(\.text), ["check (status in ('new', 'paid'))"], "the enum, said where it's used")
         editor.selectedShapeIDs = []
         expect(commandV(w), "pasted again")
         expectEqual(table(editor, "orders")?.props.columns, pasted, "nothing doubled, nothing changed")
@@ -105,31 +103,6 @@ private let dump = #"""
         expected[2].name = "memo"
         expected[5].name = "state"
         expectEqual(now, expected, "every column as it was stored, the two names aside")
-        walk.press(.escape)
-    },
-    test("a column whose words name an enum drawn later is drawn as its pill, as a column bound to it is; its line says the same") {
-        let w = try EmptyBoardWindow()
-        defer { w.board.close() }
-        let editor = w.editor
-        try w.turnKitOn()
-        try w.draw(#"table "orders" columns: "id uuid pk\nstate order_status""#)
-        editor.selectedShapeIDs = []
-        let size = CGSize(width: 700, height: 500)
-        let words = try require(renderBitmap(editor, size: size).representation(using: .png, properties: [:]))
-        try w.draw(#"enum-type "order_status" right of "orders" (gap: 2000) values: "pending\npaid""#)
-        let status = try require(editor.document.shapes.first { $0[TitleProperty.self] == "order_status" }).id
-        editor.selectedShapeIDs = []
-        let late = try require(renderBitmap(editor, size: size).representation(using: .png, properties: [:]))
-        expect(late != words, "its pill now")
-        let orders = try require(table(editor, "orders")).id
-        editor.transact("Bind") { $0.update(orders, as: DatabaseTable.self) { $0.props.columns[1].type.shape = status } }
-        editor.selectedShapeIDs = []
-        expect(late == (try require(renderBitmap(editor, size: size).representation(using: .png, properties: [:]))), "as a column bound to it")
-        editor.undo()
-        try w.edit("orders", row: "state")
-        expect(w.line?.highlights.contains { $0.range == NSRange(location: 6, length: 12) } == true, "the pill on its line")
-        let walk = w.walk()
-        walk.press(.escape)
         walk.press(.escape)
     },
     test("a key's words typed before its table: once ⌘L draws the key they go; a drawn edge elsewhere leaves them after it, never re-aiming it; only the first → is read") {
@@ -223,7 +196,7 @@ private let dump = #"""
         walk.press(.escape)
         walk.press(.escape)
     },
-    test("draw widens a table or an enum it writes rows to, never narrower, and not at a size the statement gives or when it writes no rows") {
+    test("draw widens a table it writes rows to, never narrower, and not at a size the statement gives or when it writes no rows") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
         let editor = w.editor
@@ -245,27 +218,19 @@ private let dump = #"""
         editor.transact("Narrow") { $0.update(orders, as: DatabaseTable.self) { $0.props.frame.size.width = 260 } }
         try w.draw(#"table "orders" below "sized" (gap: 100)"#)
         expectEqual(width("orders"), 260, "a statement that writes no rows leaves the width a person chose")
-        try w.draw(#"enum-type "states" below "orders" (gap: 100) values: "awaiting_customer_confirmation_of_the_shipping_address""#)
-        let states = width("states")
-        expect(states > 220 && states <= 560, "an enum: \(states)")
-        try w.draw(#"enum-type "states" values: "new""#)
-        expectEqual(width("states"), states, "and never narrower")
     },
-    test("a table drawn with a long line, an enum with a long value and a table given a key column by ⌘L are as wide as their lines read") {
+    test("a table drawn with a long line and a table given a key column by ⌘L are as wide as their lines read") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
         let editor = w.editor
         try w.turnKitOn()
         try w.draw(#"""
             table "addresses" columns: "shipping_address_line_two character varying(255) null"
-            enum-type "states" right of "addresses" (gap: 200) values: "awaiting_customer_confirmation_of_the_shipping_address"
             table "international_customer_shipping_addresses" below "addresses" (gap: 200) columns: "id uuid pk"
             table "notes" right of "international_customer_shipping_addresses" (gap: 200) columns: "id uuid pk"
             """#)
         let addresses = try require(editor.document[try require(table(editor, "addresses")).id]?.box).width
         expect(addresses > 260 && addresses <= 560, "the table read whole: \(addresses)")
-        let states = try require(editor.document.shapes.first { $0[TitleProperty.self] == "states" }?.box).width
-        expect(states > 220 && states <= 560, "the enum read whole: \(states)")
         let notes = try require(table(editor, "notes"))
         expectEqual(notes.props.frame.width, 260, "a short one keeps a new table's width")
         editor.selectedShapeIDs = [notes.id]

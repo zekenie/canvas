@@ -174,9 +174,11 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   so push nothing.
   The same to the right, one algorithm read along the other axis (`RoomAxis`: where a rect starts and ends along it, and its span across,
   which reaches `Style.roomReach` farther at its start for the right push, the title's room over a card, counted for the pusher and the shape beside it alike,
-  so a card a little lower or higher is reached and one clear of that room is not), for a shape the step says it widened to fit what it says
-  (`transaction.widenedByWords(id)`, a plain statement made where the width is written; `makeRoom` takes the mark as it measures the shape,
-  a width gained without it is a person's, by a handle or by keys, and moves no neighbor):
+  so a card a little lower or higher is reached and one clear of that room is not),
+  for a shape the step says it widened to fit what it says (`transaction.widenedByWords(id)`, a plain statement made where the width is written;
+  `makeRoom` takes the mark as it measures the shape, a width gained without it is a person's, by a handle or by keys, and moves no neighbor;
+  but a kind whose height goes by its width, a table whose long rules go over, is taller made narrower, and a resize's drag makes room below it once,
+  on the release, from how it was as the drag began (its events' `makesRoom` off, then `restedAs`), so a width passed through pushes nothing):
   each shape in the level whose left edge was at or past the pusher's old right edge, overlapping it up and down,
   and whose left edge its new right edge comes nearer than `Style.roomReach` (or than `roomKeptBeside`, the larger),
   moves right by as much as the right edge went (or as far as leaves `roomKeptBeside` where the gap was less),
@@ -185,8 +187,7 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   A step that grows a shape both ways works both axes out over the level as it was and moves each shape by both at once (`madeRoom` and what `makeRoom` returns
   are both ways, `roomShift` too), the down pass first when the one budget, `Style.roomMoves`, runs out; no pass along an axis where nothing grew along it.
   Marked by LineRows (a line committed, rows moved into a card), Connections (a row put in by ⌘L, `ConnectPlan.adding`), the kit's key column (Add Key Column),
-  Draw (`DrawnWhole`'s widening of a shape the file has, a paste of SQL's widening) and nothing else: an enum widened by a rename (`widenForTitle`,
-  a `keepsInStep` rule with no transaction to say so) pushes nothing.
+  Draw (`DrawnWhole`'s widening of a shape the file has, a paste of SQL's widening) and nothing else.
   O(what it reaches) on the board shown, O(the level) in a container, a commit's cost only where something that makes room grew.
   CanvasTests' `makingRoomTests` hold it with piles, boxes and corrals (a pile widened with `setWidth`, by its words or by hand;
   a `Keeper` keeps room beside it too): the push and the gap kept, one step named as the commit, what's beside and beyond reach staying,

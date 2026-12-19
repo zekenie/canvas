@@ -10,7 +10,7 @@ import TestKit
 import TextEditing
 import Titles
 
-// A new table's or enum's name typed in its pill (Titles' title field), the first stop of its editing (LineRows): put down by
+// A new table's or API's name typed in its pill (Titles' title field), the first stop of its editing (LineRows): put down by
 // its tool, the caret is in its name and typing joins the step that placed it ("Add Table"), Return going on to its empty
 // line; later, ↑ from its first row types its name again, a step of its own ("Rename Table"); Escape ends it; VoiceOver calls
 // the field by what it names.
@@ -82,20 +82,20 @@ import Titles
         again.field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         expectEqual(h.editor.document[table]?[TitleProperty.self], nil, "a blank name is none")
     },
-    test("an enum put down by its tool is named the same way, its pill saying Untitled Enum dimmed until typed; its field in its pill's purple, Add Enum") {
+    test("an API put down by its tool is named the same way, its pill saying Untitled API dimmed until typed, Add API") {
         let h = try kitHarness()
-        h.editor.setTool(ToolID(placing: DatabaseEnum.kind))
+        h.editor.setTool(ToolID(placing: API.kind))
         h.click(at: CGPoint(x: 400, y: 300))
-        let made = try require(h.shapes(DatabaseEnum.kind).first)
+        let made = try require(h.shapes(API.kind).first)
         let typed = try field(h)
-        expectEqual(typed.field.accessibilityLabel(), "Enum name")
-        expectEqual(typed.placeholder, "Untitled Enum", "as a table's says Untitled Table, never a caret over half the word")
-        type("order_status", into: typed)
+        expectEqual(typed.field.accessibilityLabel(), "API name")
+        expectEqual(typed.placeholder, "Untitled API", "as a table's says Untitled Table, never a caret over half the word")
+        type("billing", into: typed)
         typed.field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
-        expectEqual(h.editor.document[made.id]?[TitleProperty.self], "order_status")
-        expectEqual(h.editor.undoHistory.undoName, "Add Enum")
+        expectEqual(h.editor.document[made.id]?[TitleProperty.self], "billing")
+        expectEqual(h.editor.undoHistory.undoName, "Add API")
     },
-    test("the Database tool and a click: a database at its default size, selected, the caret in its name, one step, Add Database; ⇧↩ beside an enum makes an enum, Add Enum") {
+    test("the Database tool and a click: a database at its default size, selected, the caret in its name, one step, Add Database; ⇧↩ beside an API makes an API, Add API") {
         let h = try kitHarness()
         h.editor.setTool(ToolID(placing: Database.kind))
         h.click(at: CGPoint(x: 400, y: 300))
@@ -105,17 +105,17 @@ import Titles
         expectEqual(h.editor.undoHistory.undoName, "Add Database")
         expectEqual(h.editor.editingShapeID, database.id)
         h.editor.endEditing()
-        let status = h.add(DatabaseEnum(frame: CGRect(x: 800, y: 600, width: 200, height: 68), values: [EnumValue(text: "paid")]), titled: "order_status")
-        h.editor.selectedShapeIDs = [status]
-        expectEqual(h.editor.menuTitle(of: .insertBeside), "New Enum Beside")
+        let billing = h.add(API(frame: CGRect(x: 800, y: 600, width: 420, height: 100), endpoints: [EndpointGrammar.read("GET /invoices")!]), titled: "billing")
+        h.editor.selectedShapeIDs = [billing]
+        expectEqual(h.editor.menuTitle(of: .insertBeside), "New API Beside")
         expect(h.editor.perform(.insertBeside))
-        let made = try require(h.shapes(DatabaseEnum.kind).last)
-        expect(made.id != status)
+        let made = try require(h.shapes(API.kind).last)
+        expect(made.id != billing)
         expectEqual(h.editor.editingShapeID, made.id, "the caret in its name")
         let field = try require((h.editor.makeEditingView()?.view as? LineRowsView)?.titleField)
         type("shipments", into: field)
         field.field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
-        expectEqual(h.editor.undoHistory.undoName, "Add Enum")
+        expectEqual(h.editor.undoHistory.undoName, "Add API")
     },
     test("the field lies on the pill's row, from the paper's left end, the pill's height at 100% and zoomed in; the rest of its view takes no press") {
         let h = try kitHarness()

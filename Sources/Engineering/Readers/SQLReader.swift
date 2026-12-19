@@ -1,15 +1,17 @@
 import Foundation
 
-// The SQL reader: Postgres-flavored DDL read into the kit's model, pure (Foundation and the kit's Model). A tokenizer (identifiers
-// unquoted and folded to lower case, `"quoted"` and `backticked` kept as written, strings `'…'`, `E'…'` and `$tag$…$tag$`, comments
-// `--` and nested `/* */`), so a body splits safely at `;`, then a recursive-descent reader of each statement: `CREATE TABLE` (its
-// columns, their types as written, NOT NULL, NULL, UNIQUE, PRIMARY KEY, DEFAULT, REFERENCES … ON DELETE/UPDATE, CHECK, each after an
-// optional CONSTRAINT name, and the table's PRIMARY KEY, UNIQUE, FOREIGN KEY, CHECK and EXCLUDE), `CREATE UNIQUE INDEX`, `CREATE TYPE
-// … AS ENUM` and `ALTER TABLE … ADD` a column, a key or a rule, as pg_dump writes them. What a table's rows as a whole must be is a
-// rule of it, in the words of the rule grammar (`RuleGrammar`). Everything else (a constraint's name, how it is enforced and what an
-// index keeps beside it, generated and identity clauses, COLLATE, other indexes, views, functions, triggers, grants, SET, INSERT,
-// ENGINE…) is skipped without a word, and a statement that doesn't read is skipped whole. It makes no shapes: the paste (`SQLPaste`)
-// turns what it read into a draw program.
+// The SQL reader: Postgres-flavored DDL read into the kit's model, pure (Foundation and the kit's Model). A tokenizer
+// (identifiers unquoted and folded to lower case, `"quoted"` and `backticked` kept as written, strings `'…'`, `E'…'` and
+// `$tag$…$tag$`, comments `--` and nested `/* */`), so a body splits safely at `;`, then a recursive-descent reader of each
+// statement: `CREATE TABLE` (its columns, their types as written, NOT NULL, NULL, UNIQUE, PRIMARY KEY, DEFAULT, REFERENCES … ON
+// DELETE/UPDATE, CHECK, each after an optional CONSTRAINT name, and the table's PRIMARY KEY, UNIQUE, FOREIGN KEY, CHECK and
+// EXCLUDE), `CREATE UNIQUE INDEX`, `CREATE TYPE … AS ENUM` and `ALTER TABLE … ADD` a column, a key or a rule, as pg_dump writes
+// them. What a table's rows as a whole must be is a rule of it, in the words of the rule grammar (`RuleGrammar`), and so is
+// what a column typed as an enum of the text may hold: `check (status in ('pending', 'paid'))`, so the values are said where
+// they're used. Everything else (a constraint's name, how it is enforced and what an index keeps beside it, generated and
+// identity clauses, COLLATE, other indexes, views, functions, triggers, grants, SET, INSERT, ENGINE…) is skipped without a
+// word, and a statement that doesn't read is skipped whole. It makes no shapes: the paste (`SQLPaste`) turns what it read into
+// a draw program.
 
 /// A name as SQL writes it: the schema, if one is written (`public`, the default, is none), and the name. Unquoted parts are folded
 /// to lower case, as Postgres folds them; quoted parts are as written.
@@ -27,7 +29,7 @@ public struct SQLName: Hashable, Sendable, CustomStringConvertible {
 
 /// A table as SQL said it: its columns, in order (each the kit's `Column`: its type as written, lower-cased, one space; null when
 /// no NOT NULL and no primary key says otherwise), the columns of its primary key in order, its keys, and its rules, as the rule
-/// grammar writes them, but those its columns say themselves (`UNIQUE (a)`).
+/// grammar writes them, but those its columns say themselves (`UNIQUE (a)`): first the values of its columns typed as enums.
 public struct SQLTable: Sendable, Equatable {
     public var name: SQLName
     public var columns: [Column]
@@ -62,25 +64,12 @@ public struct SQLKey: Hashable, Sendable {
     }
 }
 
-/// An enum as SQL said it: its values, in order.
-public struct SQLEnum: Sendable, Equatable {
-    public var name: SQLName
-    public var values: [String]
-}
-
-/// What a text of SQL says: its tables and enums, and the order they were made in.
+/// What a text of SQL says: its tables, in the order they were made.
 public struct SQLSchema: Sendable, Equatable {
-    public enum Item: Sendable, Equatable {
-        case table(Int)
-        case enumType(Int)
-    }
-
     public var tables: [SQLTable] = []
-    public var enums: [SQLEnum] = []
-    public var order: [Item] = []
 
-    /// Whether it read no table and no enum.
-    public var isEmpty: Bool { order.isEmpty }
+    /// Whether it read no table.
+    public var isEmpty: Bool { tables.isEmpty }
 }
 
 /// The reader.
@@ -90,11 +79,11 @@ public enum SQLReader {
     /// How much of a text the sniff looks at.
     static let sniffLimit = 65_536
 
-    /// Whether a text may be SQL this reads, cheaply: `CREATE TABLE` (temporary or unlogged too) or `AS ENUM`, in any case and
-    /// spacing, in its first 64 KB.
+    /// Whether a text may be SQL this reads, cheaply: `CREATE TABLE` (temporary or unlogged too), in any case and spacing, in
+    /// its first 64 KB.
     public static func sniffs(_ text: String) -> Bool {
         let head = text.utf8.count > sniffLimit ? String(decoding: text.utf8.prefix(sniffLimit), as: UTF8.self) : text
-        return head.range(of: #"\bcreate\s+(?:(?:global|local|temp|temporary|unlogged)\s+)*table\b|\bas\s+enum\b"#,
+        return head.range(of: #"\bcreate\s+(?:(?:global|local|temp|temporary|unlogged)\s+)*table\b"#,
                           options: [.regularExpression, .caseInsensitive]) != nil
     }
 
@@ -105,6 +94,7 @@ public enum SQLReader {
             var cursor = Cursor(statement, source: text)
             reading.read(&cursor)
         }
+        reading.holdToEnums()
         return reading.schema
     }
 }
@@ -495,9 +485,10 @@ private let constraintWords: Set<String> = ["CONSTRAINT", "NOT", "NULL", "PRIMAR
                                             "GENERATED", "AUTO_INCREMENT", "AUTOINCREMENT", "COMMENT", "IDENTITY", "DEFERRABLE", "INITIALLY",
                                             "CHARSET", "ON", "ENCODE", "STORAGE", "COMPRESSION"]
 
-/// What's being read: the tables and enums so far.
+/// What's being read: the tables so far, and the enums their columns may be typed as.
 private struct Reading {
     var schema = SQLSchema()
+    private var enums: [(name: SQLName, values: [String])] = []
     /// The tables being made, by name: what an `ALTER TABLE` adds to.
     private var tableIndex: [SQLName: Int] = [:]
     /// Each table's columns that NOT NULL says may not be null (a primary key's may not either, once it's read).
@@ -527,7 +518,6 @@ private struct Reading {
         guard let name = cursor.name(), tableIndex[name] == nil, let elements = cursor.parts() else { return }
         let index = schema.tables.count
         schema.tables.append(SQLTable(name: name, columns: [], primaryKey: [], keys: []))
-        schema.order.append(.table(index))
         tableIndex[name] = index
         for element in elements where !element.isEmpty {
             var part = Cursor(element, source: cursor.source)
@@ -642,7 +632,7 @@ private struct Reading {
     /// A column: its name, its type to the first word of a constraint, then its constraints.
     private mutating func readColumn(_ cursor: inout Cursor, table: Int) {
         guard let name = cursor.identifier(), !schema.tables[table].columns.contains(where: { $0.name == name }) else { return }
-        var column = Column(name: name, type: TypeRef(typeWords(&cursor)), nullable: true)
+        var column = Column(name: name, type: typeWords(&cursor), nullable: true)
         var notNull = false
         var key: SQLKey?
         var actions: (onDelete: String?, onUpdate: String?) = (nil, nil)
@@ -802,13 +792,39 @@ private struct Reading {
 
     private mutating func createType(_ cursor: inout Cursor) {
         guard let name = cursor.name(), cursor.take("AS", "ENUM"), cursor.takeSymbol("(") else { return }
-        guard !schema.enums.contains(where: { $0.name == name }) else { return }
+        guard !enums.contains(where: { $0.name == name }) else { return }
         var values: [String] = []
         while let token = cursor.next(), !token.isSymbol(")") {
             if token.kind == .string, !values.contains(token.text) { values.append(token.text) }
         }
-        schema.order.append(.enumType(schema.enums.count))
-        schema.enums.append(SQLEnum(name: name, values: values))
+        enums.append((name, values))
+    }
+
+    /// Each column typed as an enum of the text is held to its values by a rule of its table, before the table's own: `check (status in
+    /// ('pending', 'paid'))`, an array's `check (tags <@ array['new', 'sale'])`. The enum itself is nothing more than that: the column
+    /// keeps its type's name.
+    mutating func holdToEnums() {
+        for table in schema.tables.indices {
+            let own = schema.tables[table].rules
+            schema.tables[table].rules = []
+            for column in schema.tables[table].columns {
+                guard let values = values(ofType: column.type, from: schema.tables[table].name.schema), !values.isEmpty else { continue }
+                let name = RuleGrammar.written(column: column.name)
+                let list = values.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: ", ")
+                keep(column.type.contains("[") ? "check (\(name) <@ array[\(list)])" : "check (\(name) in (\(list)))", in: table)
+            }
+            for rule in own { keep(rule, in: table) }
+        }
+    }
+
+    /// The values of the enum a column's type names, an array's items' (`order_status[]`), if it names one of the text's: by its name
+    /// and schema, or by a name alone, which the enum in the schema of the table that writes it (`home`) answers to where none has no
+    /// schema.
+    private func values(ofType type: String, from home: String?) -> [String]? {
+        let name = String(type.prefix { $0 != "[" })
+        let named = enums.first { $0.name.description == name || ($0.name.schema == nil && "\(SQLReader.defaultSchema).\($0.name.name)" == name) }
+            ?? enums.first { home != nil && $0.name.schema == home && $0.name.name == name }
+        return named?.values
     }
 
     // MARK: ALTER TABLE … ADD

@@ -10,8 +10,8 @@ import Selection
 import TestKit
 import Titles
 
-// The looks at rest, light and dark: a table's paper, its rows' marks, types, an enum-typed column's pill and a nullable's
-// `?`; an enum's values; a database's region; and zoomed out, bars a row and the titles as bars over the cards. `orders` at
+// The looks at rest, light and dark: a table's paper, its rows' marks, types and a nullable's `?`; a database's
+// region; and zoomed out, bars a row and the titles as bars over the cards. `orders` at
 // (100, 100), 260 × 116: rows at 108, 132, 156 and 180, 24 tall; at 100% from the origin, so view points are world units.
 
 /// Whether some pixel of `rect` is as `test` says.
@@ -23,33 +23,27 @@ import Titles
 }
 
 private func gold(_ p: [Int]) -> Bool { p[0] > p[2] + 60 && p[1] > p[2] + 30 }
-private func purple(_ p: [Int]) -> Bool { p[0] > p[1] + 20 && p[2] > p[1] + 20 }
 private func ink(_ p: [Int]) -> Bool { p[0] < 90 && p[1] < 90 && p[2] < 90 }
 private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[0] < 200 }
 
-@MainActor private func board() throws -> (EditorHarness, ShapeID, ShapeID) {
+@MainActor private func board() throws -> (EditorHarness, ShapeID) {
     let h = try kitHarness()
-    let values = h.add(DatabaseEnum(frame: CGRect(x: 400, y: 100, width: 160, height: 68), values: [EnumValue(text: "pending"), EnumValue(text: "paid")]),
-                       titled: "order_status")
-    let table = h.add(orders(status: values), titled: "orders")
-    return (h, table, values)
+    return (h, h.add(orders(), titled: "orders"))
 }
 
 @MainActor let lookTests = Suite("The kit's looks", [
-    test("at 32% a table, an enum (in purple) and an API each have their name written on a plate above them, light and dark; at 15% a bar with no words") {
+    test("at 32% a table and an API each have their name written on a plate above them, light and dark; at 15% a bar with no words") {
         let h = try kitHarness()
         _ = h.add(DatabaseTable(frame: CGRect(x: 100, y: 100, width: 260, height: 0), columns: [ColumnGrammar.read("id uuid pk")!]), titled: "orders")
-        _ = h.add(DatabaseEnum(frame: CGRect(x: 400, y: 100, width: 160, height: 68), values: [EnumValue(text: "pending"), EnumValue(text: "paid")]), titled: "order_status")
         _ = h.add(API(frame: CGRect(x: 100, y: 400, width: 400, height: 100), endpoints: [EndpointGrammar.read("GET /orders")!]), titled: "Shop API")
         h.editor.viewportDidResize(to: CGSize(width: 400, height: 300))
         h.editor.camera = Camera(origin: .zero, zoom: 0.32)
         expect(h.editor.drawsSkeletons)
         for dark in [false, true] {
             let rep = render(h.editor, size: CGSize(width: 400, height: 300), dark: dark)
-            // The plate: 14 tall, 1.5 above the card's top (the card at 32 for the table and 128 for the enum and the API), its padding
+            // The plate: 14 tall, 1.5 above the card's top (the card at 32 for the table and 128 for the API), its padding
             // 5 and its words white; the words are in the plate, nowhere past its padding (so not the canvas's).
-            for (name, rect) in [("orders", CGRect(x: 38, y: 19, width: 24, height: 9)), ("order_status", CGRect(x: 134, y: 19, width: 40, height: 9)),
-                                 ("Shop API", CGRect(x: 38, y: 115, width: 30, height: 9))] {
+            for (name, rect) in [("orders", CGRect(x: 38, y: 19, width: 24, height: 9)), ("Shop API", CGRect(x: 38, y: 115, width: 30, height: 9))] {
                 expect(some(rep, in: rect) { $0[0] > 200 && $0[1] > 200 }, "\(dark ? "dark" : "light"): \(name)'s words on its plate")
             }
         }
@@ -57,9 +51,10 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         let far = render(h.editor, size: CGSize(width: 400, height: 300))
         expect(!some(far, in: CGRect(x: 17, y: 10, width: 11, height: 3)) { $0[0] > 200 }, "15%: a bar, no words")
     },
-    test("a selected table, enum or API is resized by its corners alone: no handle at a side's middle, where a row's key ends (UX walk 3 tables-3)") {
-        let (h, table, values) = try board()
-        for id in [table, values] {
+    test("a selected table or API is resized by its corners alone: no handle at a side's middle, where a row's key ends (UX walk 3 tables-3)") {
+        let (h, table) = try board()
+        let api = h.add(API(frame: CGRect(x: 100, y: 400, width: 400, height: 100), endpoints: [EndpointGrammar.read("GET /orders")!]), titled: "Shop API")
+        for id in [table, api] {
             h.editor.selection = id
             var titles: [String] = []
             for _ in 0..<12 {
@@ -73,7 +68,7 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         }
     },
     test("a table's corners show the side's resize cursor and ⇧ keeps no proportions: its width is all a drag gives it (review U9-E7)") {
-        let (h, table, _) = try board()
+        let (h, table) = try board()
         h.editor.selection = table
         let frame = try require(h.editor.document[table]?.box)
         h.move(to: CGPoint(x: frame.maxX, y: frame.maxY))
@@ -104,7 +99,7 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         let h = try kitHarness()
         h.editor.viewportDidResize(to: CGSize(width: 600, height: 400))
         let shop = h.add(Database(frame: CGRect(x: 50, y: 100, width: 900, height: 400)), titled: "shop")
-        let column = [Column(name: "id", type: TypeRef("uuid"), primaryKey: true)]
+        let column = [Column(name: "id", type: "uuid", primaryKey: true)]
         // 420 wide, and the next table 60 over.
         let wide = h.add(DatabaseTable(frame: CGRect(x: 70, y: 160, width: 420, height: 120), columns: column), titled: "orders")
         let beside = h.add(DatabaseTable(frame: CGRect(x: 550, y: 160, width: 300, height: 120), columns: column), titled: "customers")
@@ -145,7 +140,7 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         // Far out, with the table just below the database's top, the tab's place reaches over the table's top and its bar: the bar
         // stays just above the table's top (where it was inside it, below the tab, it read as a row of the table's, UX walk 5), and
         // the tab is up clear of it.
-        let more = (1...5).map { Column(name: "c\($0)", type: TypeRef("text")) }
+        let more = (1...5).map { Column(name: "c\($0)", type: "text") }
         h.editor.transact { $0.update(wide, as: DatabaseTable.self) { $0.props.frame.origin.y = 116; $0.props.columns = column + more } }
         h.editor.camera = Camera(origin: .zero, zoom: 0.1)
         let tab = try shopTab()
@@ -159,8 +154,8 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         let inside = CGRect(x: Int(tableFar.minX * 0.1) + 1, y: Int((tableFar.minY * 0.1).rounded(.up)) + 1, width: 4, height: 1)
         expect(!some(far, in: inside) { $0[0] < 120 }, "none inside the table's top: \(inside)")
     },
-    test("a table: its paper #EBEBEB, a key before a primary key, a 1 before a unique column, types grey at the right, an enum's pill, a nullable's ?") {
-        let (h, _, _) = try board()
+    test("a table: its paper #EBEBEB, a key before a primary key, a 1 before a unique column, types grey at the right, a nullable's ?") {
+        let (h, _) = try board()
         for dark in [false, true] {
             let drawn = render(h.editor, dark: dark)
             let mode = dark ? "dark" : "light"
@@ -170,25 +165,17 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
             expect(some(drawn, in: CGRect(x: 110, y: 136, width: 18, height: 16), grey), "the unique mark in grey, \(mode)")
             expect(some(drawn, in: CGRect(x: 135, y: 112, width: 20, height: 16), ink), "the name in ink, \(mode)")
             expect(some(drawn, in: CGRect(x: 300, y: 112, width: 46, height: 16), grey), "the type, grey at the right, \(mode)")
-            expect(some(drawn, in: CGRect(x: 240, y: 158, width: 106, height: 20), purple), "status's enum in its pill, \(mode)")
+            expect(some(drawn, in: CGRect(x: 250, y: 160, width: 96, height: 16), grey), "a type of the person's own, grey as any, \(mode)")
             expect(some(drawn, in: CGRect(x: 336, y: 184, width: 10, height: 16), ink), "placed_at's ? in ink at the right end, \(mode)")
             expect(!some(drawn, in: CGRect(x: 336, y: 112, width: 10, height: 16), ink), "no ? after a type that isn't null, \(mode)")
-            expect(some(drawn, in: CGRect(x: 435, y: 112, width: 40, height: 16), ink), "an enum's value in ink, \(mode)")
         }
     },
-    test("the inks and marks pass Palette's floors on the paper and the canvas: the grey types and the key at theirs, the enum's pill text on its wash, its title pill's text on its purple (decided 25)") {
+    test("the inks and marks pass Palette's floors on the paper and the canvas: the grey types and the key at theirs (decided 25)") {
         let paper = KitStyle.paper
         expect(KitStyle.secondaryInk.contrast(with: paper) >= Swatch.textContrast, "the types' grey on the paper: \(KitStyle.secondaryInk.contrast(with: paper))")
         expect(KitStyle.ink.contrast(with: paper) >= Swatch.textContrast)
         expect(KitStyle.keyGold.contrast(with: paper) < Swatch.lineContrast, "the frames' gold alone doesn't pass, which is why the mark is Palette's")
-        let onPaper = KitStyle.onPaper(KitStyle.enumPurple)
-        expect(onPaper.solid.light.contrast(with: paper) >= Swatch.lineContrast, "the enum's purple made a line color: the pill's edge")
         expect(KitStyle.onPaper(KitStyle.keyGold).solid.light.contrast(with: paper) >= Swatch.lineContrast)
-        let wash = onPaper.solid.light.over(paper, alpha: Swatch.washStrength)
-        expect(onPaper.ink.light.contrast(with: wash) >= Swatch.textContrast, "the enum pill's text on its wash")
-        let title = Swatch(KitStyle.enumPurple)
-        expect(title.onSolid.light.contrast(with: title.solid.light) >= Swatch.textContrast, "the enum's title pill, light canvas")
-        expect(title.onSolid.dark.contrast(with: title.solid.dark) >= Swatch.textContrast, "the enum's title pill, dark canvas")
     },
     test("a database: a surface in a hairline border, white on the light canvas and a raised grey on the dark, its name in a tab on its top edge") {
         let h = try kitHarness()
@@ -209,7 +196,7 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         expect(some(drawn, in: pill) { $0[0] < 120 }, "the pill's dark capsule")
     },
     test("zoomed far out, where a row is under three points (about 12%), a table is its paper and its title's bar: no bar a row") {
-        let (h, _, _) = try board()
+        let (h, _) = try board()
         h.editor.camera = Camera(origin: .zero, zoom: 0.06)
         let drawn = render(h.editor)
         // At 6% the table is 6 to 22 across and 6 to 13 down, a row 1.4 points: its inside is the paper's, bars none.
@@ -221,30 +208,17 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         h.editor.camera = Camera(origin: .zero, zoom: 0.15)
         expect(some(render(h.editor), in: CGRect(x: 18, y: 18, width: 18, height: 12)) { $0[0] < 200 }, "at 15% a row is 3.6 points and has its bars")
     },
-    test("zoomed out, a column whose enum is gone has a grey bar as its type, as it has plain words in full: no pill that isn't there at 100%") {
-        let (h, table, values) = try board()
-        h.editor.camera = Camera(origin: .zero, zoom: 0.3)
-        expect(some(render(h.editor), in: CGRect(x: 70, y: 46, width: 37, height: 8), purple), "its enum's bar, purple, while the enum is there")
-        h.editor.transact("Delete") { $0.delete([values]) }
-        h.editor.camera = Camera(origin: .zero, zoom: 0.3)
-        expect(h.editor.drawsSkeleton(of: table))
-        let drawn = render(h.editor)
-        expect(!some(drawn, in: CGRect(x: 70, y: 46, width: 37, height: 8), purple), "the enum's gone: no purple bar")
-        expect(some(drawn, in: CGRect(x: 70, y: 46, width: 37, height: 8)) { $0[0] < 200 }, "its words' bar, as the other types'")
-    },
-    test("zoomed out: the paper, a bar a name and a type, the enum's in its purple, and each title a bar above its card, its enum's in purple") {
-        let (h, table, values) = try board()
+    test("zoomed out: the paper, a bar a name and a type, and its title a bar above its card") {
+        let (h, table) = try board()
         h.editor.camera = Camera(origin: .zero, zoom: 0.3)
         expect(h.editor.drawsSkeleton(of: table))
         let drawn = render(h.editor)
         // At 30% the table is 30 to 108 across and 30 to 64.8 down; its title's bar just above it, 21.3 to 28.5 down.
         expectColor(pixel(drawn, at: CGPoint(x: 100, y: 62)), paper, "its paper", within: 6)
         expect(some(drawn, in: CGRect(x: 40, y: 31, width: 20, height: 33)) { $0[0] < 200 }, "its names' bars")
-        expect(some(drawn, in: CGRect(x: 70, y: 46, width: 37, height: 8), purple), "its enum's bar, purple")
+        expect(some(drawn, in: CGRect(x: 70, y: 46, width: 37, height: 8)) { $0[0] < 200 }, "its types' bars")
         expect(some(drawn, in: CGRect(x: 32, y: 21, width: 30, height: 8)) { $0[0] < 120 }, "its title, a bar above it")
-        expect(some(drawn, in: CGRect(x: 122, y: 21, width: 30, height: 8), purple), "the enum's title bar, in its purple")
         expectEqual(h.editor.titleCover(of: table), nil, "no cover printed over its rows")
-        expectEqual(h.editor.titleCover(of: values), nil)
         let dark = render(h.editor, dark: true)
         expectColor(pixel(dark, at: CGPoint(x: 100, y: 62)), paper, "the paper in the dark too", within: 6)
         expect(some(dark, in: CGRect(x: 32, y: 21, width: 30, height: 8)) { $0[0] > 90 }, "its title bar, lighter on the dark canvas")

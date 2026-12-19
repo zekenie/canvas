@@ -247,7 +247,7 @@ enum EdgeChannels {
             }) {
                 channel = first
             } else if !from.hasDots(in: registry), !to.hasDots(in: registry) {
-                // Neither starts a connection where it is (a table to a table, an enum): a plain one.
+                // Neither starts a connection where it is (a table to a table, a database): a plain one.
                 return nil
             } else {
                 let turned = sharedTurned(from, to, in: registry), isRowToItself = request.from == request.to && from.isPart

@@ -1,8 +1,8 @@
-import Adornments
 import AppKit
+import LineRows
 import Palette
 
-// The looks of the kit's three kinds at rest, beside the kit's own (`KitStyle`): what each is called and its symbol, the
+// The looks of a table and a database at rest, beside the kit's own (`KitStyle`): what each is called and its symbol, the
 // size a new one is, its marks, and its skeleton's, a kind's skeleton's beside its full look's.
 
 /// A table's look.
@@ -18,9 +18,11 @@ enum TableStyle {
     /// The widest a commit or a paste makes a table for its columns to read whole (`TableDefinition.wholeWidth`): past it, a
     /// long type is cut short, as at any width the person leaves it.
     static let mostWholeWidth: CGFloat = 560
-    /// The widest one of its rules makes it: past it the rule is cut short until the caret is in it, since a condition can run on
-    /// past any width.
+    /// The widest one of its rules makes it: past it the rule's words go over onto more lines, since a condition can run on past any
+    /// width.
     static let mostRuleWidth: CGFloat = 460
+    /// How they do: each line closer to the one above than a row is, and further in, so a rule gone over isn't read as two.
+    static let ruleWrapping = LineWrapping(font: KitStyle.typeFont, pitch: 18, indent: 16, sides: KitStyle.nameInset + KitStyle.trailingInset, widest: mostRuleWidth)
     /// The room between its columns and the rules under them, a thin line in its middle (`KitStyle.hairline`).
     static let rulesGap: CGFloat = 8
     /// Where that line starts, from the paper's left edge.
@@ -84,14 +86,6 @@ enum TableStyle {
     static let linkColor = KitStyle.onPaper(KitStyle.linkBlue).solid.light
     static let uniqueColor = KitStyle.secondaryInk
 
-    /// An enum-typed column's pill: the frames' purple as Palette makes it on the paper, faint behind the enum's name in
-    /// its ink, a line of it round.
-    static let enumPill: AdornmentTint = {
-        let roles = KitStyle.onPaper(KitStyle.enumPurple)
-        return AdornmentTint(NSColor(roles.solid), ink: NSColor(roles.ink), style: .light)
-    }()
-    /// How strong the purple is behind an enum's name typed in a line, as a light pill's is.
-    static let enumPillFill: CGFloat = 0.14
     /// The nullable's `?` after a type, in the names' ink.
     static let nullMark = "?"
 
@@ -102,39 +96,6 @@ enum TableStyle {
     static let skeletonBarHeight = KitStyle.skeletonBarHeight
     static let skeletonMostColumns = KitStyle.skeletonMostColumns
     static let skeletonLeastRow = KitStyle.skeletonLeastRow
-}
-
-/// An enum's look.
-@MainActor
-enum EnumStyle {
-    static let label = "Enum"
-    static let symbol = "list.bullet"
-    static let placeholder = "Untitled Enum"
-    /// What the first line of an enum with no values says, faint: the first word of a status, the commonest enum there is.
-    static let firstValue = "pending"
-    static let width: CGFloat = 220
-    static let minimumWidth: CGFloat = 100
-    /// The widest a commit or a draw makes an enum for its values to read whole (`EnumDefinition.wholeWidth`), as a table's.
-    static let mostWholeWidth: CGFloat = TableStyle.mostWholeWidth
-    static func accessibleRows(_ count: Int) -> String { count == 1 ? "1 value" : "\(count.formatted()) values" }
-    static let titleFieldName = "Enum name"
-    static let addStep = "Add Enum"
-    static let renameStep = "Rename Enum"
-    /// A value's steps, each a commit of its line.
-    static let addValueStep = "Add Value"
-    static let pasteValuesStep = "Paste Values"
-    static let renameValueStep = "Rename Value"
-    static let deleteValueStep = "Delete Value"
-    static let deleteValuesStep = "Delete Values"
-    static let moveValueStep = "Move Value"
-    /// What a new enum holds: none. Its height keeps one row's room.
-    static let skeletonColumn: CGFloat = 0.6 * 14
-
-    /// Its title's pill: solid, the frames' purple as Palette makes it on the canvas, its text white or black as reads.
-    static let titleTint: AdornmentTint = {
-        let roles = Swatch(KitStyle.enumPurple)
-        return AdornmentTint(NSColor(roles.solid), ink: NSColor(roles.onSolid), style: .solid)
-    }()
 }
 
 /// A database's look: a region of its board, as a frame is (a surface a step up from the canvas, a hairline border, no

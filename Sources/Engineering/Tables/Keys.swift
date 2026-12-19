@@ -252,7 +252,7 @@ public enum KeyPicks {
         guard let source = editor.document[table]?.typed(as: DatabaseTable.self) else { return nil }
         guard let primary = ColumnLineGrammar.primaryKey(of: far.props) else { return ConnectPlan(from: pick.from, to: pick.to) }
         let name = keyColumnName(for: editor.registry.title(of: AnyShapeRecord(far)) ?? "", among: source.props.columns.map(\.name))
-        let made = Column(name: name, type: TypeRef(keyType(of: primary.type.words), shape: primary.type.shape))
+        let made = Column(name: name, type: keyType(of: primary.type))
         let target = ConnectEnd(far.id, part: primary.id)
         let keyed = Set(keys?.keys(of: table).keys.map { $0 } ?? [])
         return ConnectPlan(step: TableStyle.addKeyColumnStep, from: pick.from, to: target) { transaction in
@@ -263,7 +263,7 @@ public enum KeyPicks {
             props.columns.insert(made, at: after)
             TableRules.settle(&props.columns, &props.rules)
             // As wide as its rows read whole at rest, as a line's commit widens it (`TableLines.wholeWidth`), never narrower.
-            let whole = TableDefinition.wholeWidth(of: props, in: table, registry: editor.registry, inFile: editor.shape(inFile:), names: editor.service(KitNames.self))
+            let whole = TableDefinition.wholeWidth(of: props)
             props.frame.size.width = max(props.frame.width, whole)
             transaction.widenedByWords(table)
             transaction.update(table, as: DatabaseTable.self) { $0.props = props }
@@ -364,5 +364,4 @@ public enum KeyPicks {
 // ("Delete Table and 3 Arrows"), taking a column out deletes the keys at it ("Delete Column and 1 Arrow"), and copying tables
 // copies the keys among them. Any other kind keeps tldraw's rule.
 extension TableDefinition: TakesBoundShapes {}
-extension EnumDefinition: TakesBoundShapes {}
 extension DatabaseDefinition: TakesBoundShapes {}

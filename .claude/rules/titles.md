@@ -21,7 +21,7 @@ Details: [docs/topics/titles.md](../../docs/topics/titles.md), 26k characters. S
 - A blank title is none (`TitleProperty.isNone`), so no shape holds one: naming a shape "  " leaves it untitled.
 - A shape under 40 × 15 view points on screen, an untitled one, a kind with `pill: false` or a tab, and the shape being edited get no pill.
 - A title's text has no undo of its own, so Edit › Undo is the board's while it has the keyboard (`UndoesBoardWhenEmpty`).
-- A `TitleField`'s `placeholder` ("Table", "Enum", "API") is readable; each kit kind passes its own, so a new enum's pill reads "Enum" dimmed, never a caret over half the word.
+- A `TitleField`'s `placeholder` ("Table", "API") is readable; each kit kind passes its own, so a new API's pill reads "API" dimmed, never a caret over half the word.
 
 ## Sections
 

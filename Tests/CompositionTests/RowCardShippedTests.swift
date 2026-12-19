@@ -50,6 +50,24 @@ extension EmptyBoardWindow {
     }
 }
 
+/// A pill's ink in a card's line reads on the bubble, white in the light appearance and a dark gray in the dark, at 4.5 or more.
+@MainActor private func readsOnBothBubbles(_ field: LineField) throws {
+    expectEqual(field.highlights.count, 1, "the key's target in its pill")
+    let ink = try require(field.textStorage?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
+    @MainActor func luminance(_ name: NSAppearance.Name) throws -> Double {
+        var rgb: [Double] = []
+        try require(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
+            let color = ink.usingColorSpace(.sRGB) ?? ink
+            rgb = [color.redComponent, color.greenComponent, color.blueComponent].map { Double($0) <= 0.03928 ? Double($0) / 12.92 : pow((Double($0) + 0.055) / 1.055, 2.4) }
+        }
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+    }
+    func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+    let light = contrast(try luminance(.aqua), 1), dark = contrast(try luminance(.darkAqua), pow(0.15, 2.2))
+    expect(light >= 4.5, "light \(light)")
+    expect(dark >= 4.5, "dark \(dark)")
+}
+
 @MainActor let rowCardShippedTests = Suite("A column's card, shipped", [
     test("T4, panel 1: customers renamed accounts, ⌘↓ on orders.customer_id: type uuid, references accounts.id, null no; on delete restrict and null each one step") {
         let w = try EmptyBoardWindow()
@@ -71,6 +89,7 @@ extension EmptyBoardWindow {
         expectEqual(card.value(of: "null"), "no")
         expectEqual(card.value(of: "on delete"), "no action")
         expect(w.canvas.cardFrame != nil)
+        try readsOnBothBubbles(try require(card.field(of: "references")))
         card.go(to: "on delete")
         walk.press(.space)
         try require(menus.last).choose("restrict")

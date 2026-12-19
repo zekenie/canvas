@@ -102,7 +102,7 @@ public enum KeyMeanings {
         Exception(id: "text-return", keys: [.return], place: "text",
                   means: "a new line where the text takes several (a note's words); a one-line value (a row's) and a box row end editing",
                   reason: "a one-line field has no line to add, so Return commits it as a form's field does; Space toggles a box row, as macOS checkboxes do"),
-        Exception(id: "line-return", keys: [.return], place: "a row written as a line (a table's column, an enum's value)",
+        Exception(id: "line-return", keys: [.return], place: "a row written as a line (a table's column, a class's method)",
                   means: "commits the row and opens a line below it, above with the caret at the very start of the row's line; on an empty line, ends editing",
                   reason: "a line is a statement, as a shell's: Return says it's done and starts the next, and an empty one says the list is; at the start of a line a text editor's Return pushes it down"),
         Exception(id: "line-list-return", keys: [.return], place: "a line's list (what fits at a row's caret)",

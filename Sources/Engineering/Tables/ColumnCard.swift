@@ -8,8 +8,7 @@ import Palette
 // grammar (a type or a default is printed into the line and read back, so `uuid?` is a nullable uuid and words the grammar
 // can't place stay unread, as typed in the line), in one step the table names by what changed: Change Column, Add Key, Change
 // Key, Delete Key, Change Key Action. References reads the key index (a key is its arrow): a row named makes the key, re-aims it
-// or, emptied, deletes it, as the line's `→` does; words that name no row stay the line's `→ words`, no arrow. An enum's value
-// has nothing more than its line, so no card.
+// or, emptied, deletes it, as the line's `→` does; words that name no row stay the line's `→ words`, no arrow.
 
 extension TableLines {
     /// None for a rule: its line says all of it.
@@ -21,7 +20,7 @@ extension TableLines {
             : keyed ? LineMark(symbol: TableStyle.linkSymbol, color: NSColor(TableStyle.linkColor))
             : column.unique ? LineMark(symbol: TableStyle.uniqueSymbol, color: NSColor(TableStyle.uniqueColor)) : nil
         return LineCard(header: LineCardHeader(name: column.name, mark: mark), lines: [
-            .field(TableStyle.typeLine, grammar: ColumnTypeGrammar(), get: { row, _ in row.written.type.words.isEmpty ? nil : row.written.type },
+            .field(TableStyle.typeLine, grammar: ColumnTypeGrammar(), get: { row, _ in row.written.type.isEmpty ? nil : row.written.type },
                    set: { row, type, _ in row.written = ColumnCard.retyped(row.written, type) }),
             .field(TableStyle.referencesLine, grammar: ColumnReferenceGrammar(), get: { row, context in row.column.flatMap { ColumnCard.reference(of: $0, in: context) } },
                    set: { row, reference, context in
@@ -53,12 +52,12 @@ extension TableLine {
 enum ColumnCard {
     /// `column` with its type as `type` says (none: no type), read back through its line: the words typed where its line has its
     /// type, so a `?` after it is null, a type of several words is SQL's or quoted as the line reads one, and words after it are
-    /// the line's own (`not null`) or kept unread; the enum it names kept while its words stay its.
-    static func retyped(_ column: Column, _ type: TypeRef?) -> Column {
+    /// the line's own (`not null`) or kept unread.
+    static func retyped(_ column: Column, _ type: String?) -> Column {
         var untyped = column
-        untyped.type = TypeRef("")
+        untyped.type = ""
         let printed = ColumnGrammar.print(untyped) as NSString
-        let text = type?.words.trimmingCharacters(in: .whitespaces) ?? ""
+        let text = type?.trimmingCharacters(in: .whitespaces) ?? ""
         let placed = ColumnGrammar.placedWords(of: printed as String)
         // The empty type a print says no type with, where a word kept would be read as one, is the place the new type goes.
         let tail = placed.dropFirst().first.flatMap { $0.text == ColumnGrammar.quoted("") ? NSMaxRange($0.range) : nil }
@@ -67,7 +66,6 @@ enum ColumnCard {
         else { return normalized(untyped) }
         read.onDelete = column.onDelete
         read.onUpdate = column.onUpdate
-        if let type, read.type.words == ColumnGrammar.typeRun(ColumnGrammar.placedWords(of: text)[...])?.words { read.type.shape = type.shape }
         return read
     }
 
@@ -84,7 +82,6 @@ enum ColumnCard {
         guard var read = ColumnGrammar.read(ColumnGrammar.print(column), id: column.id) else { return column }
         read.onDelete = column.onDelete
         read.onUpdate = column.onUpdate
-        read.type.shape = read.type.words == column.type.words ? column.type.shape : nil
         return read
     }
 
@@ -122,35 +119,24 @@ enum ColumnReference: Equatable {
     case words(String)
 }
 
-/// A column's type, in its card: its words in code, an enum's name in its purple pill standing for the enum; SQL's types and the
-/// file's enums offered, as after a name in the line.
+/// A column's type, in its card: its words in code, SQL's types offered, as after a name in the line.
 struct ColumnTypeGrammar: LineGrammar {
-    func read(_ line: LineText, id: PartID, in context: LineContext) -> LineReading<TypeRef> {
+    func read(_ line: LineText, id: PartID, in context: LineContext) -> LineReading<String> {
         let words = ColumnGrammar.placedWords(of: line.string)
         guard !words.isEmpty else { return LineReading(row: nil) }
         // Its type's words as a column's line reads them (several where SQL's are, a quoted name), then the grammar's own or plain.
-        var spans: [LineSpan] = [], named: ShapeID?, after = words[...]
+        var spans: [LineSpan] = [], after = words[...]
         if let run = ColumnGrammar.typeRun(words[...]) {
-            named = if let target = line.reference(at: run.inner), context.editor.shape(inFile: target.shape)?.kind == DatabaseEnum.kind {
-                target.shape
-            } else {
-                context.editor.service(KitNames.self)?.enumNamed(run.words, near: context.shape)
-            }
-            spans.append(LineSpan(run.range, named == nil ? .code : .pill(LineLooks.cardEnumFill, ink: LineLooks.cardEnumInk)))
+            spans.append(LineSpan(run.range, .code))
             after = words.dropFirst(run.count)
         }
         spans += after.map { LineSpan($0.range, ColumnGrammar.isFlag($0.text) ? .keyword : .plain) }
-        return LineReading(row: TypeRef(words.map(\.text).joined(separator: " "), shape: named), spans: spans)
+        return LineReading(row: words.map(\.text).joined(separator: " "), spans: spans)
     }
 
-    func print(_ type: TypeRef, in context: LineContext) -> LineText {
-        guard let id = type.shape, let name = context.editor.service(KitNames.self)?.name(of: id) else { return LineText(ColumnGrammar.written(type: type.words)) }
-        let written = ColumnGrammar.written(type: name)
-        let inner = written == name ? NSRange(location: 0, length: (name as NSString).length) : NSRange(location: 1, length: (written as NSString).length - 2)
-        return LineText(written, references: [LineReference(range: inner, target: PartAddress(id))])
-    }
+    func print(_ type: String, in context: LineContext) -> LineText { LineText(ColumnGrammar.written(type: type)) }
 
-    func offers(at caret: Int, in line: LineText, reading: LineReading<TypeRef>, context: LineContext) -> LineOffers? {
+    func offers(at caret: Int, in line: LineText, reading: LineReading<String>, context: LineContext) -> LineOffers? {
         let words = ColumnGrammar.placedWords(of: line.string)
         let at = words.firstIndex { caret >= $0.range.location && caret <= NSMaxRange($0.range) }
         let index = at ?? words.filter { NSMaxRange($0.range) < caret }.count
@@ -160,16 +146,16 @@ struct ColumnTypeGrammar: LineGrammar {
             let prefix = (line.string as NSString).substring(with: NSRange(location: first.range.location, length: caret - first.range.location)).lowercased()
             if LineLooks.sqlTypes.contains(where: { $0.contains(" ") && $0.hasPrefix(prefix) }) {
                 let whole = NSRange(location: first.range.location, length: NSMaxRange(words[at].range) - first.range.location)
-                return LineOffers(range: whole, query: prefix, items: ColumnLineGrammar().typeOffers(context, typed: prefix))
+                return LineOffers(range: whole, query: prefix, items: ColumnLineGrammar.typeOffers(prefix))
             }
         }
         guard index == 0 else { return nil }
         let range = at.map { words[$0].range } ?? NSRange(location: caret, length: 0)
         let typed = at.map { String(words[$0].text.utf16.prefix(caret - words[$0].range.location)) ?? "" } ?? ""
-        return LineOffers(range: range, query: typed, items: ColumnLineGrammar().typeOffers(context, typed: typed))
+        return LineOffers(range: range, query: typed, items: ColumnLineGrammar.typeOffers(typed))
     }
 
-    func spoken(_ type: TypeRef, in context: LineContext) -> String { type.words }
+    func spoken(_ type: String, in context: LineContext) -> String { type }
 }
 
 /// The row a column's key references, in its card: `customers.id` in the link's blue pill once it names a table's row (by the
@@ -214,7 +200,7 @@ struct ColumnReferenceGrammar: LineGrammar {
             let prefix = (line.string as NSString).substring(with: NSRange(location: first.range.location, length: caret - first.range.location)).lowercased()
             if LineLooks.sqlTypes.contains(where: { $0.contains(" ") && $0.hasPrefix(prefix) }) {
                 let whole = NSRange(location: first.range.location, length: NSMaxRange(words[at].range) - first.range.location)
-                return LineOffers(range: whole, query: prefix, items: ColumnLineGrammar().typeOffers(context, typed: prefix))
+                return LineOffers(range: whole, query: prefix, items: ColumnLineGrammar.typeOffers(prefix))
             }
         }
         guard index == 0 else { return nil }

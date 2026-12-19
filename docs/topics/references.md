@@ -517,12 +517,12 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   `editor.beginEditing(_:through:at:clickCount:)`, [editing](editing.md), its own editor over the body at the mirror's scale,
   writing it where it is (a relationship type's name too: its pill's editor writes `update(inFile:)`),
   a read-only mirror or original refused with the mirror shaking; a kind whose editor reaches only the board shown (`Editable.editsThroughStandIn` false:
-  the rows written as lines, a table's, an enum's and an API's) is not edited through a mirror at all: `beginEditing(_:through:)` returns false,
+  the rows written as lines, a table's, a class's and an API's) is not edited through a mirror at all: `beginEditing(_:through:)` returns false,
   `opens(mirror:)` is false, so Return and ⌘↓ edit the pill as they do a pill's and a double-click on its body does nothing (the mirror shows the shape,
   which is typed in on its board); a note's ⇧↩ there puts nothing down and shakes the mirror,
   and its Tab and ⇧Tab past the note's stops go to no other note (`NoteHops`), since the note's neighbors are on another board;
-  the panel of a read-only mirror is read-only through and through, the original's tabs too);
-  the kind's opener (`opens("Open", where: opens(mirror:))`) is Return's and ⌘↓'s, the same with no point.
+  the panel of a read-only mirror is read-only through and through, the original's tabs too); the kind's opener (`opens("Open", where: opens(mirror:))`)
+  is Return's and ⌘↓'s, the same with no point.
   A mirror of a shape with parts lends them (`ReferenceDefinition.shownParts`: the original's `PartFrames` and entries from `editor.geometry(inFile:)`,
   or `context.geometry(of:)` on the board shown, through the mirror's transform, each as wide as the mat,
   so a line at one ends at the card's side with its head showing; kept with the mirror's geometry and so worked out again when the original is laid out again),

@@ -133,6 +133,24 @@ import TestKit
         expectEqual(RuleGrammar.merge([TableRule(text: "check (status <> 'x')")], onto: held).map(\.text), ["unique (a, b)", "check (status <> 'X')", "check (status <> 'x')"],
                     "a value in another case is another value")
     },
+    test("a column has one list of values: a check that lists them anew takes the place of the one the table had, under its id; any other rule of the column stays") {
+        let held = [TableRule(text: "check (status in ('pending', 'paid'))"), TableRule(text: "check (status <> 'lost')"), TableRule(text: "unique (a, b)")]
+        func joined(_ written: String..., onto held: [TableRule]) -> [TableRule] { RuleGrammar.merge(written.map { TableRule(text: $0) }, onto: held) }
+        let longer = joined("check (STATUS in ('pending', 'void', 'paid'))", onto: held)
+        expectEqual(longer.map(\.text), ["check (STATUS in ('pending', 'void', 'paid'))", "check (status <> 'lost')", "unique (a, b)"])
+        expectEqual(longer.map(\.id), held.map(\.id))
+        expectEqual(joined("check (tags <@ array['b'])", onto: [TableRule(text: "check (tags <@ array['a'])")]).map(\.text), ["check (tags <@ array['b'])"], "an array's")
+        expectEqual(joined("check (code in (1, 2))", onto: [TableRule(text: "check (code in (1))")]).map(\.text), ["check (code in (1, 2))"], "numbers")
+        expectEqual(joined("check (kind in ('a'))", onto: held).count, 4, "another column's is another rule")
+        for more in ["check (status in ('a') or status is null)", "check (status not in ('a'))", "check (lower(status) in ('a'))", "check (status in (select s from t))"] {
+            expectEqual(joined(more, onto: held).count, 4, "\(more) says more than a list")
+        }
+        // Two lists of one column written together are two rules, and stay so however often they're written.
+        let two = ["check (status in ('a', 'b'))", "check (status in ('b', 'c'))"]
+        let both = joined(two[0], two[1], onto: [])
+        expectEqual(both.map(\.text), two)
+        expectEqual(joined(two[0], two[1], onto: both), both)
+    },
     test("a column is typed where one can be: after the rule's bracket or a comma, and at a name inside the brackets or after where") {
         func slot(_ marked: String) -> String? {
             let caret = (marked as NSString).range(of: "|").location

@@ -297,7 +297,11 @@ final class ResizingSession {
             if let room { box = box.intersection(room) }
         }
         let registry = editor.registry, id = shapeID
-        editor.transact("Resize") { $0.resize(id, to: box, scaling: scaling, in: registry) }
+        editor.transact("Resize") {
+            // A width passed through pushes nothing for good: room is made on the release, for where the drag ends.
+            $0.makesRoom = false
+            $0.resize(id, to: box, scaling: scaling, in: registry)
+        }
         written = editor.document[id]
     }
 }
@@ -318,10 +322,14 @@ extension ResizingSession: Session {
 
     /// The release: the box takes the size the pointer gives it there (as the adjuster puts it), and
     /// then, for a container, what it now reaches or lets go of settles in or out of it and glides
-    /// there, the last of the press's step.
+    /// there, the last of the press's step. A shape that makes room as it grows and is taller for it (a table made narrower,
+    /// its rules on more lines) makes it now, once, for how it was as the drag began.
     func end(_ pointer: Pointer, in editor: CanvasEditor) {
         resize(to: pointer, in: editor)
-        editor.glide(editor.transact("Resize") { $0.settle(container: shapeID) })
+        editor.glide(editor.transact("Resize") {
+            $0.restedAs(start, for: shapeID)
+            return $0.settle(container: shapeID)
+        })
     }
 
     /// Escape: the shape goes back to its size as the drag began (its box, so what else changed

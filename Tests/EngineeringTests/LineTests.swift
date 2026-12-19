@@ -9,10 +9,8 @@ import TestKit
 import TextEditing
 import Titles
 
-// A table's columns and an enum's values written a line each (LineRows), as the frames draw them: what a line offers as it's
-// typed (T2: types after a name, the flags after a type), a pasted block, ⌥↑ ⌥↑, renaming and adding an enum's values (T4,
-// panel 4), and a column's enum bound by name and its pill following the enum's rename. Keys sent to a real canvas in an
-// unshown window.
+// A table's columns written a line each (LineRows), as the frames draw them: what a line offers as it's typed (T2: types after a
+// name, the flags after a type), a pasted block and ⌥↑ ⌥↑. Keys sent to a real canvas in an unshown window.
 
 /// The kit on a real canvas in an unshown window.
 @MainActor
@@ -61,21 +59,12 @@ final class KitBench {
 
     func columns(_ id: ShapeID) -> [Column] { editor.document[id]?.typed(as: DatabaseTable.self)?.props.columns ?? [] }
     func lines(_ id: ShapeID) -> [String] { columns(id).map(ColumnGrammar.print) }
-    func values(_ id: ShapeID) -> [String] { editor.document[id]?.typed(as: DatabaseEnum.self)?.props.values.map(\.text) ?? [] }
     var undoName: String? { editor.undoHistory.undoName }
 
     /// A table titled `name` holding `lines`, in a step of its own.
     @discardableResult
     func table(_ name: String, _ lines: [String], at origin: CGPoint = CGPoint(x: 100, y: 100)) -> ShapeID {
         let id = h.add(DatabaseTable(frame: CGRect(origin: origin, size: CGSize(width: 300, height: 100)), columns: lines.compactMap { ColumnGrammar.read($0) }),
-                       titled: name)
-        editor.undoHistory.seal()
-        return id
-    }
-
-    @discardableResult
-    func enumType(_ name: String, _ values: [String], at origin: CGPoint = CGPoint(x: 500, y: 100)) -> ShapeID {
-        let id = h.add(DatabaseEnum(frame: CGRect(origin: origin, size: CGSize(width: 220, height: 100)), values: values.map { EnumValue(text: $0) }),
                        titled: name)
         editor.undoHistory.seal()
         return id
@@ -95,8 +84,8 @@ let columnCorpus = [
     "legacy text whatever words follow", "id", "x int NULL UNIQUE PK",
 ]
 
-@MainActor let lineTests = Suite("Columns and values written as lines", [
-    test("the column grammar's corpus and the enum's: printing what was read reads back the same, and keeps the unread in order") {
+@MainActor let lineTests = Suite("Columns written as lines", [
+    test("the column grammar's corpus: printing what was read reads back the same, and keeps the unread in order") {
         let b = try KitBench()
         let table = b.table("orders", ["id uuid pk"])
         let context = LineContext(editor: b.editor, shape: table)
@@ -104,8 +93,6 @@ let columnCorpus = [
         expectEqual(grammar.noun.plural, "columns")
         let lost = TestColumnGrammar.grammar.losses(in: columnCorpus, unread: { $0.column.unread.split(separator: " ").map(String.init) }, in: context)
         expect(lost.isEmpty, "lost: \(lost)")
-        let values = TestColumnGrammar.values.losses(in: ["pending", "  paid  ", "refunded twice"], unread: { $0.text.split(separator: " ").map(String.init) }, in: context)
-        expect(values.isEmpty, "lost: \(values)")
     },
     test("T2: `total_cents in` offers int, int8, integer, interval, inet first; after a type and a space, null, unique, default, pk and →") {
         let b = try KitBench()
@@ -182,59 +169,6 @@ let columnCorpus = [
         expectEqual(b.editor.editingShapeID, nil, "the next ends it")
         expectEqual(b.lines(orders), ["id uuid pk", "created_at time"], "the line as typed")
     },
-    test("the file's enums are offered after a name, each a purple chip lit on the board while it's highlighted; picked, the column is bound to it") {
-        let b = try KitBench()
-        let status = b.enumType("order_status", ["pending", "paid"])
-        let orders = b.table("orders", ["id uuid pk"])
-        b.begin(orders)
-        b.type("status order")
-        expectEqual(b.field.listedOffers.first, "order_status")
-        expectEqual(b.editor.service(LineRowsService.self)?.light, PartAddress(status), "the enum is lit")
-        b.press(.tab)
-        expectEqual(b.field.line.references.map(\.target), [PartAddress(status)], "the pick stands for the enum")
-        expect(b.field.highlights.contains { $0.range == NSRange(location: 7, length: 12) }, "its pill under its name")
-        b.press(.return)
-        expectEqual(b.columns(orders).last?.type, TypeRef("order_status", shape: status))
-        expectEqual(b.editor.service(LineRowsService.self)?.light, nil)
-    },
-    test("an enum-typed column is bound to the enum it names, the nearest by name: on its board first; its pill follows the enum's rename") {
-        let b = try KitBench()
-        let status = b.enumType("order_status", ["pending"])
-        let orders = b.table("orders", ["id uuid pk"])
-        b.begin(orders)
-        b.type("status order_status")
-        b.press(.return)
-        b.press(.escape)
-        expectEqual(b.columns(orders).last?.type.shape, status, "typed, it's found by name")
-        b.editor.transact { $0.update(status) { $0[TitleProperty.self] = "order_state" } }
-        let before = b.undoName
-        b.begin(orders)
-        b.press(.up)
-        expectEqual(b.field.string, "status order_state", "its line says the enum's name now")
-        b.press(.escape)
-        expectEqual(b.columns(orders).last?.type, TypeRef("order_status", shape: status), "an unchanged line keeps naming it, as stored")
-        expectEqual(b.undoName, before, "and passing through it writes no step: the line was as it was shown")
-        // The pill, at rest, says the enum's name now: as it does where the enum was called so all along.
-        let renamed = try pngOf(render(b.editor))
-        let other = try KitBench()
-        other.enumType("order_state", ["pending"])
-        let table = other.table("orders", ["id uuid pk"])
-        other.begin(table)
-        other.type("status order_state")
-        other.press(.return)
-        other.press(.escape)
-        expect(renamed == (try pngOf(render(other.editor))), "the table drawn after the rename is the table drawn with the enum so named")
-        // Only what the person changed names the step: the name alone, on a row whose enum was renamed under it.
-        b.begin(orders)
-        b.press(.up)
-        b.field.setSelectedRange(NSRange(location: 0, length: 6))
-        b.type("state")
-        b.press(.down)
-        expectEqual(b.columns(orders).last?.name, "state")
-        expectEqual(b.undoName, "Rename Column", "a rename, though its type reads differently than stored")
-        b.press(.escape)
-        expectEqual(b.editor.shapeContext.frame(of: try require(b.editor.document[orders]))?.height, KitStyle.height(rows: 2))
-    },
     test("the title's ring shows only while its text has the keys; a press on its chip from a row puts the caret there, and Tab goes on from it to the first row") {
         let b = try KitBench()
         let orders = b.table("orders", ["id uuid pk", "sku text"])
@@ -307,26 +241,6 @@ let columnCorpus = [
         expectEqual(b.columns(refunds).map(\.name), ["id", "total_cents"])
         expectEqual(b.undoName, "Delete Column")
     },
-    test("T4, panel 4: in order_status, cancelled renamed canceled, Rename Value; ↩ after refunded, returned typed, Add Value") {
-        let b = try KitBench()
-        let status = b.enumType("order_status", ["pending", "paid", "shipped", "delivered", "cancelled", "refunded"])
-        b.begin(status)
-        b.press(.up, times: 2)
-        expectEqual(b.field.string, "cancelled")
-        b.field.setSelectedRange(NSRange(location: 5, length: 1))
-        b.press(.delete)
-        b.press(.down)
-        expectEqual(b.values(status), ["pending", "paid", "shipped", "delivered", "canceled", "refunded"])
-        expectEqual(b.undoName, "Rename Value")
-        expectEqual(b.field.string, "refunded")
-        b.press(.return)
-        b.type("returned")
-        b.press(.return)
-        expectEqual(b.values(status).last, "returned")
-        expectEqual(b.undoName, "Add Value")
-        b.press(.return)
-        expectEqual(b.editor.editingShapeID, nil, "↩ on the empty line ends it")
-    },
     test("the table edited, widened over its neighbor inside a database, leaves a margin that shows the database's surface, never the canvas's grey nor the neighbor's paper (UX walk 3 tables-new-1, review U9-C2)") {
         let b = try KitBench()
         let shop = b.h.add(Database(frame: CGRect(x: 40, y: 60, width: 900, height: 360)), titled: "shop")
@@ -373,5 +287,4 @@ let columnCorpus = [
 @MainActor
 enum TestColumnGrammar {
     static var grammar: any LineGrammar<ColumnLine> { EngineeringLines.columns }
-    static var values: any LineGrammar<EnumValue> { EngineeringLines.values }
 }

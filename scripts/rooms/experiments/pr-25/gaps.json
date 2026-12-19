@@ -259,7 +259,7 @@
     }
    ],
    "scripts": [
-    "enum-type \"attempt_status\" values: \"in_review\\nrejected\\nmerged\"\nsticky-note \"Rule 2: no self-review\" right of \"attempt_status\" (gap: wide) text: \"x\" size: 260x\nsticky-note \"Git (outside system)\" right of \"Rule 2: no self-review\" (gap: wide) text: \"x\" size: 260x"
+    "table \"attempt_status\" size: 220x columns: \"in_review\\nrejected\\nmerged\"\nsticky-note \"Rule 2: no self-review\" right of \"attempt_status\" (gap: wide) text: \"x\" size: 260x\nsticky-note \"Git (outside system)\" right of \"Rule 2: no self-review\" (gap: wide) text: \"x\" size: 260x"
    ],
    "expected": "At --zoom 40 and 45 all three titles read in full.",
    "came_to": "created: attempt_status, Rule 2: no self-review, Git (outside system)",
@@ -325,7 +325,7 @@
   },
   {
    "id": "G8",
-   "state": "open",
+   "state": "fixed",
    "title": "An enum's values sit far from the tables that use them, with nothing tying the two together",
    "kind": "product",
    "of": "the engineering kit",
@@ -363,7 +363,8 @@
     }
    ],
    "zoom": null,
-   "issue": 28
+   "issue": 28,
+   "now": "The kit has no enums: what a column may hold is a rule of its table, `check (status in ('pending', 'paid'))`, under its columns, and a pasted enum becomes that on each table that uses it."
   },
   {
    "id": "G9",
@@ -492,12 +493,12 @@
     }
    ],
    "scripts": [
-    "sticky-note \"Rules\" text: \"One claim per task\"\nframe \"People\" right of \"Rules\" size: 640x400\ntable \"repositories\" below \"Rules\" columns: \"id uuid pk\\nname text\"\nenum-type \"goal_status\" right of \"repositories\" values: \"active\\ndone\"\napi \"People API\" right of \"goal_status\" endpoints: \"POST /repositories\"\nedge \"People API\".\"POST /repositories\" -> \"repositories\" via: reference"
+    "sticky-note \"Rules\" text: \"One claim per task\"\nframe \"People\" right of \"Rules\" size: 640x400\ntable \"repositories\" below \"Rules\" columns: \"id uuid pk\\nname text\"\ntable \"goal_status\" right of \"repositories\" size: 220x columns: \"active\\ndone\"\napi \"People API\" right of \"goal_status\" endpoints: \"POST /repositories\"\nedge \"People API\".\"POST /repositories\" -> \"repositories\" via: reference"
    ],
-   "expected": "At --zoom 32 the table, enum, API and reference names are written on them, as 'Rules' is on the note.",
+   "expected": "At --zoom 32 the tables', the API's and the reference's names are written on them, as 'Rules' is on the note.",
    "came_to": "created: Rules, People, repositories, goal_status (pushedPast ['People']), People API, a reference\nconnected: People API -> repositories (channel writes)\nwarning: \"repositories\" moved down along with \"goal_status\", which was pushed past \"People\" to keep clear of it, so \"repositories\" no longer sits against \"Rules\" — place \"goal_status\" on another side, or give \"goal_status\" overlap: allow\nwarning: \"goal_status\" was pushed down past \"People\" to keep clear of it — place it on another side, or say overlap: allow\nwarning: \"People API\" moved down along with \"goal_status\", which was pushed past \"People\" to keep clear of it — place \"goal_status\" on another side, or give \"goal_status\" overlap: allow\nwarning: the reference to \"repositories\" moved down along with \"goal_status\", which was pushed past \"People\" to keep clear of it — place \"goal_status\" on another side, or give \"goal_status\" overlap: allow\nwarning: 1 shape landed outside the view — --reveal brings them into view",
    "zoom": 32,
-   "now": "From 20% zoom a table, enum or API has its name on a small plate above its card, and a note, a subboard and a reference has it on itself.",
+   "now": "From 20% zoom a table, class or API has its name on a small plate above its card, and a note, a subboard and a reference has it on itself.",
    "fixed_in": "cfe348bd",
    "commits": [
     "17d63bd8",
@@ -968,10 +969,10 @@
     }
    ],
    "scripts": [
-    "sticky-note \"Agreed\" size: 300x text: \"Short.\"\nenum-type \"status\" below \"Agreed\" (gap: 70) values: \"a\\nb\"",
+    "sticky-note \"Agreed\" size: 300x text: \"Short.\"\ntable \"status\" below \"Agreed\" (gap: 70) columns: \"a\\nb\"",
     "sticky-note \"Agreed\" text: \"job_assignments: own id, driver, start and end times, status, who changed it and when.\\n\\nNo more crews: workers go on each day's assignment, one marked lead. Old crew records are kept as history and are read only.\\n\\ndamages is now incidents.\\n\\nThe database refuses overlaps for the truck and every worker.\\n\\nOld rows: fill times from the job where we can; the dispatcher checks clashes by hand.\""
    ],
-   "expected": "The enum moves down clear of the note, or a warning says Agreed now overlaps status.",
+   "expected": "The table moves down clear of the note, or a warning says Agreed now overlaps status.",
    "came_to": "1. created: Agreed, status\n2. moved: Agreed",
    "zoom": null,
    "now": "A note that grows pushes what's below it down by as much, as a table does, and the answer lists it (`moved`).",
@@ -1496,14 +1497,8 @@
      "left_wrong": ""
     }
    ],
-   "scripts": [
-    "table \"refunds\" columns: \"id uuid pk\\nreason refund_reason\\nstatus refund_status\"\nenum-type \"refund_reason\" below \"refunds\" values: \"short_weight\\nrequested\"\n",
-    "enum-type \"refund_status\" right of \"refunds\" values: \"pending\\nfailed\"\n"
-   ],
    "zoom": null,
-   "expected": "No change in the tool. The fixed skill says an enum may be drawn after the table that uses it, so an agent places it `below` or beside that table. The picture shows both pills and both lists next to refunds.",
-   "came_to": "1. created: refunds, refund_reason\n2. created: refund_status",
-   "now": "The manual's example names an enum before it's drawn, and says the order is free.",
+   "now": "The kit has no enums any more (G8), so there is none to name early: a column's values are a `check` among the table's own rows.",
    "fixed_in": "cfe348bd",
    "commits": [
     "1efa19c6"

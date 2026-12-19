@@ -1,13 +1,13 @@
 # The engineering kit
 
-The engineering kit (`Sources/Engineering`, product): database tables, their enums and the databases that hold them, REST APIs, and classes,
-the code between the two; the module and its parts, the kinds and what they keep, the column, enum, endpoint, header and server grammars, a table's columns,
-an enum's values and an API's server and endpoints written a line each (what a line offers, its steps), an endpoint's body and responses as type notes,
-the looks at rest and zoomed out, the ways in (the tools and their letters, `/table`, `/enum`, `/api`, `/class`, `/database`, Create Database, ⇧↩),
+The engineering kit (`Sources/Engineering`, product): database tables and the databases that hold them, REST APIs, and classes, the code between the two;
+the module and its parts, the kinds and what they keep, the column, endpoint, header and server grammars,
+a table's columns and an API's server and endpoints written a line each (what a line offers, its steps), an endpoint's body and responses as type notes,
+the looks at rest and zoomed out, the ways in (the tools and their letters, `/table`, `/api`, `/class`, `/database`, Create Database, ⇧↩),
 what an API does (writes, reads and calls: channels with pills, its endpoints' ports, its card's relations, ⌘L from an endpoint),
 how an API changes and retires (Change Method from its chip, Deprecate Endpoint, New Version, Group by Prefix) and an endpoint of its own (the `endpoint` kind,
 one row taken out), a class and its methods, what calls what (a request drawn row to row), the next thing along named before it's there (⌘L's "New class",
-a drag let go on empty board), `canvas draw`'s `columns:`, `values:`, `server:`, `endpoints:` and `methods:`,
+a drag let go on empty board), `canvas draw`'s `columns:`, `rules:`, `server:`, `endpoints:` and `methods:`,
 ⌘V of SQL and of OpenAPI (and the YAML subset it reads), what agents read of it (`:route`, the rows at an arrow's ends, tests inside its lists,
 `--ask`'s `<tables>`, `<apis>` and `<classes>`), and what VoiceOver says.
 
@@ -24,9 +24,10 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
 ## Architecture
 
 - **The module** is one product, in parts (`Package.swift`'s table): `Model` (the kinds' props, `TypeRef`, `KitStyle`, how a row is drawn on the paper,
-  `RowText`, `RowMarks`, `KitPaper`, `KitRows`, `MoreLine`, and the file's tables and enums by name, `KitNames`: what the Tables, APIs and Classes parts share,
-  so none uses another), `Grammar` (the line grammars, pure; uses Model), `Tables` (the three kinds drawn, laid out, placed and written,
-  and their rows written as lines through LineRows; uses both), `Rows` (what the rows that do something share, an API's endpoints and a class's methods:
+  `RowText`, `RowMarks`, `KitPaper`, `KitRows`, `MoreLine`, and the file's tables, classes, APIs and databases by name, `KitNames`: what the Tables,
+  APIs and Classes parts share, so none uses another), `Grammar` (the line grammars, pure; uses Model), `Tables` (a table and a database drawn, laid out,
+  placed and written, and their rows written as lines through LineRows; uses both), `Rows` (what the rows that do something share,
+  an API's endpoints and a class's methods:
   the type notes they name, `RowTypes`, what they write, read and call, `RowLinks`, and which of them an arrow is at, `RowArrows`; uses both,
   and imports Types), `APIs` (the API, the same; uses those three), `Classes` (the class, the same; uses those three, never APIs) and `Readers` (what's pasted:
   the SQL reader, the YAML subset and the OpenAPI reader, and the draw program a paste of each is; uses Model, Grammar, for `APIGroups`, APIs,
@@ -38,21 +39,21 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   and no product sees another.
   The module's own source (`Engineering.swift`) is the kit (`EngineeringKit`, id `engineering`, "Engineering") and its plugin (`EngineeringPlugin`,
   `engineering`, the first of the kit's three lines at the table's end, before `EngineeringFindPlugin` and `EngineeringAgentsPlugin`), which joins the kit,
-  so all it gives a point a kit switches is the kit's and gone from a file with it off (this is the one list): its tools, their letters (T, E, A, C,
-  D) and Insert items (Insert ▸ Engineering: Table, Enum, API, Class, Database), `/table`, `/enum`, `/api`, `/class`, `/database` and Create Database;
+  so all it gives a point a kit switches is the kit's and gone from a file with it off (this is the one list): its tools, their letters (T, A, C, D)
+  and Insert items (Insert ▸ Engineering: Table, API, Class, Database), `/table`, `/api`, `/class`, `/database` and Create Database;
   what ⌘L and a drag let go on empty board offer to make (`KitMakings`); Paste SQL and Paste OpenAPI; an API's changes,
   New Version and Group by Prefix (the commands, their Shape menu items and `/new-version`, `/group-by-prefix`);
   and a row's keys in the Keyboard Shortcuts window.
   Its kinds, looks, the title field and its draw words are never switched, nor are Find's rows and agents' words, plugins in no kit ([kits](kits.md)).
-- **The kinds**, each complete at version 0 but `table`, at 1 (`rules`, which a table of version 0 has none of: `PropsMigration("rules")` changes nothing),
+- **The kinds**, each complete at version 0 but `table`, at 2 (`rules`, which a table of version 0 has none of: `PropsMigration("rules")` changes nothing;
+  and a column's `type` its words alone, which until version 2 were kept with the enum they named, when the kit had enums),
   a fixture a version in `Tests/CompositionTests/Fixtures/kinds` holding every member: `table` (`DatabaseTable`: `frame`, `columns`, a `Column` each:
-  `id` a `PartID`, `name`, `type` a `TypeRef`, `nullable`, `unique`, `primaryKey`, `default`, `onDelete`, `onUpdate`, `unread`,
-  the words its line held that no part reads, kept as written; and `rules`, a `TableRule` each: `id`, `text`, below), `enum-type` (`DatabaseEnum`: `frame`,
-  `values`, an `EnumValue` each: `id`, `text`; `enum` is a word other modules write, so the kind isn't it) and `database` (`Database`: `frame`,
+  `id` a `PartID`, `name`, `type`, its words as written, `nullable`, `unique`, `primaryKey`, `default`, `onDelete`, `onUpdate`, `unread`,
+  the words its line held that no part reads, kept as written; and `rules`, a `TableRule` each: `id`, `text`, below) and `database` (`Database`: `frame`,
   `ShapeContaining`, a region that holds shapes as a frame does, its hollow hit test and marquee rule Frames').
   Their names are Titles' (`title`).
   A new table holds `id uuid pk` (`DatabaseTable.starter()`).
-  A table's and an enum's frame keeps only its width as theirs: the height is laid out from the rows (`LaidOutBox`, 8 above, 24 a row, 12 below,
+  A table's frame keeps only its width as its own: the height is laid out from the rows (`LaidOutBox`, 8 above, 24 a row, 12 below,
   and a table's 8 between its columns and its rules, `KitStyle.height(rows:)`, a row's room with none), so a row added or folded writes no box;
   `DerivedProps` keeps the stored height in step where a shape is made from properties (`canvas draw`), so draw places it at its true size,
   and `CustomSizing` takes a resize's or `size:`'s place and width and keeps the height its rows'.
@@ -62,14 +63,14 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   `body` a `TypeRef?`, `responses` (`EndpointResponse`s: `status`, `type` a `TypeRef?`), `deprecated`, `unread`; schema definitions `api-row` (one of the two),
   `path-header`, `api-endpoint`, `api-server`, `path-parameter`, `endpoint-response`), its height laid out from its server's band (34) and its rows as a table's
   are (`APIRows`).
-  `TypeRef` is the words as typed and the shape they name once one matches (a column's enum, an endpoint's type note), a name not a binding (`ShapeNaming`:
+  `TypeRef` is the words as typed and the shape they name once one matches (an endpoint's or a method's type note), a name not a binding (`ShapeNaming`:
   on any board, kept when its shape goes, renamed by a copy), coded `{"words", "shape"}`, its schema `engineering.type-ref`.
   And `endpoint` (`StandaloneEndpoint`: `frame`, `endpoint`), one endpoint taken out of an API, standing alone (K16, below), and `class` (`CodeClass`: `frame`,
   `methods`, below).
 - **Parts.**
-  A table's columns and rules and an enum's values are their parts (`PartedShape`, the core's, [plugins and kinds](plugins-and-kinds.md)):
-  each by its id and name (a rule's is what it says), "Column", "Rule" or "Value", a key's symbol leading a primary key and a "1" a unique column;
-  none stands alone, and nothing connects to a rule (`isConnectable` false, so it shows no dots and no arrow takes it).
+  A table's columns and rules are its parts (`PartedShape`, the core's, [plugins and kinds](plugins-and-kinds.md)):
+  each by its id and name (a rule's is what it says), "Column" or "Rule", a key's symbol leading a primary key and a "1" a unique column; none stands alone,
+  and nothing connects to a rule (`isConnectable` false, so it shows no dots and no arrow takes it).
   Each row's rect is in the kind's geometry (`ShapeGeometry.parts`), as wide as the paper, 24 tall.
 - **The grammars** (`Grammar`, pure): `ColumnGrammar` reads a line `name type [null] [unique] [default …] [pk]` (a `?` after the type is null,
   `not null` and `primary key` read too, the grammar's words in any case, a quoted or parenthesized run one word, as SQL writes `numeric(10, 2)` and `'a b'`;
@@ -81,88 +82,72 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   `interval` and its fields, `to` another; MySQL's `unsigned`, `signed`, `zerofill`), a `?` on the run's last word null and ending it;
   a default that casts to such a type reads it the same way (pg_dump's `''::character varying`); and a name,
   a type or a default in double quotes is the words between them (`"order date"`, `"Order Status"`, a doubled `""` a quote: `unquoted`),
-  so a person types SQL's types as SQL writes them and a pasted column's name, enum or expression of several words has a way to be one word.
-  `scan` says each word's role and range (a type's or a default's run one entry) and `typeRange`, the type's words without their quotes or `?`,
-  what an enum's reference sits on.
+  so a person types SQL's types as SQL writes them and a pasted column's name,
+  type or expression of several words has a way to be one word. `scan` says each word's role and range (a type's or a default's run one entry).
   It prints a column back as it reads, `name type null unique default … pk unread` (`print(_:key:)` puts a key's `→ target` before the unread words,
-  so a line's first arrow is its key), quoting only a part that wouldn't read back alone (a name or an enum's of several words, a type no SQL words explain,
-  `varchar(255) binary`, a default of several words no cast explains, each in `"…"` with its quotes doubled) and checking the whole line reads back as the
-  column, else quoting all three (a column with no type whose first kept word isn't the grammar's own prints an empty type, `""`,
-  so that word isn't read as one; the card takes the place of the empty type for a type typed there); `written(type:)` is a type as a line writes it.
-  GrammarTests hold every column the SQL reader writes (pg_dump's, MySQL's, quoted names, spaced enums) to print a line that reads back as it;
+  so a line's first arrow is its key), quoting only a part that wouldn't read back alone (a name of several words, a type no SQL words explain, `varchar(255)
+  binary`, a default of several words no cast explains, each in `"…"` with its quotes doubled) and checking the whole line reads back as the column,
+  else quoting all three (a column with no type whose first kept word isn't the grammar's own prints an empty type, `""`, so that word isn't read as one;
+  the card takes the place of the empty type for a type typed there); `written(type:)` is a type as a line writes it.
+  GrammarTests hold every column the SQL reader writes (pg_dump's, MySQL's, quoted names, spaced types) to print a line that reads back as it;
   what it can't place stays in `unread`, a key's `→ table.column` (`->` typed for it) among it as read.
   `key(in:)` says a key's words apart (`KeyWords`: `→` and the word after it, the table, the column, nil for a table alone, and the unread words without them),
   `target(_:)` reads `table.column`, `table` or `"a table".column` (the column after the last dot), and `written(table:column:)` writes one back,
   quoting a table's name and a column's that holds a dot, a space or a quote (`"order lines".id`, `customers."first name"`;
   `written(column:)` the column alone), and `target` reads a quoted column after the dot, so a key to such a column reads back as the row it names.
   `read(lines:)` reads a block, a column a line, each a new id; `merge(_:onto:)` joins what a statement wrote onto what a table holds by name:
-  a column it names takes its line, keeping its id, on delete, on update and its type's bound shape while its words say the same;
-  a new name goes after the nearest column written before it, else before the first held column written after it (`later:`, in a join written in pieces),
+  a column it names takes its line, keeping its id, on delete and on update; a new name goes after the nearest column written before it,
+  else before the first held column written after it (`later:`, in a join written in pieces),
   else last (`after:` names the one a join written in pieces wrote before); one it leaves out stays.
-  `EnumGrammar` is a value a line, joined by text, a new value placed the same way.
-  Typing, `canvas draw`'s `columns:` and `values:`, and a paste of SQL join by these, one join for all.
+  Typing, `canvas draw`'s `columns:`, and a paste of SQL join by these, one join for all.
   The tests hold that printing what was read reads back as the same column and keeps every word of the line.
-- **Looks at rest** (`KitStyle`, shared, in Model; `TableStyle`, `EnumStyle`, `DatabaseStyle` in Tables, a skeleton's constants beside the full look's):
+- **Looks at rest** (`KitStyle`, shared, in Model; `TableStyle`, `DatabaseStyle` in Tables, a skeleton's constants beside the full look's):
   the paper #EBEBEB at radius 6 with the note's shadow, the same in both appearances, so its inks are fixed: names 15 points at 35 in, in #111113;
   types monospaced 13 points, right-aligned 14 from the edge, in the frames' grey made to read on the paper at 4.5 (`Swatch.reading`);
   a nullable's `?` after its type in the names' ink (the brief's "at full ink"); in the gutter a primary key's key (`key.horizontal`,
-  the frames' gold made a line color on the paper: it measured 2.9) else a unique column's `1.square` in the grey;
-  an enum-typed column's type as a pill (Adornments' `draw(at:in:)`) saying the enum's name now,
-  in Palette's swatch of the frames' purple on the paper (a light tint, its ink at 4.5).
-  An enum's values monospaced 14 points at the names' inset.
+  the frames' gold made a line color on the paper: it measured 2.9) else a unique column's `1.square` in the grey.
   Text is set once a string and role as a Core Text line (`RowText`, kept to 8,192) and drawn from it; a render draws only the rows its clip reaches.
-  Title pills: a table's `tablecells`, an untitled one's dimmed "Table"; an enum's solid purple (`Swatch(purple)`'s solid,
-  its text the swatch's `onSolid`) after `list.bullet`; a database's `cylinder` in a tab on its top edge, as a frame's (`titleTab`, its surface and border).
+  Title pills: a table's `tablecells`, an untitled one's dimmed "Table"; a database's `cylinder` in a tab on its top edge, as a frame's (`titleTab`,
+  its surface and border).
   The database is a region as a frame is: white, or 0.15 grey in the dark, a hairline border (black 12%, white 14%), radius 12, no shadow.
 - **Zoomed out** (below the skeleton zoom): the paper square, ringed in black 16% on the light canvas, a bar a name and a bar a type (x-height bars,
-  0.52 em a column for names and 0.6 for types, at most 40 columns) in the canvas's text-bar fill, an enum-typed column's bar in the purple, a second fill;
-  the database its surface and its border's ring, its tab over it.
-  A column's type is a pill when the enum it names is still in the file, the same test as at rest.
-  Where a row is under 3 view points (`KitStyle.skeletonLeastRow`, about 12%, one rule for every kind written as lines: tables, enums,
+  0.52 em a column for names and 0.6 for types, at most 40 columns) in the canvas's text-bar fill; the database its surface and its border's ring,
+  its tab over it.
+  Where a row is under 3 view points (`KitStyle.skeletonLeastRow`, about 12%, one rule for every kind written as lines: tables, classes,
   APIs and an endpoint of its own; K17 raised it from K1's 2, about 8%) no bars are drawn for the rows, only the paper and the title's bar,
   so a board of thousands of tables costs a card each (`TableBenchmarks`: 10,000 tables, some 4,000 in view at 6%, 20 ms with the bars and 10 without;
   fitted at 10% the frame halved again once the floor passed it, benchmarks.md).
-  Their titles are, from 20%, a name plate just above the card where the pill is, in words, the enum's in its purple,
-  and below that a bar (Titles' `title(bars: true)`, [titles](titles.md)), never a cover printed over the rows (E8's 30%).
-- **Edited**, a table or an enum is LineRows' editing view ([line rows](line-rows.md)): its name typed in its pill (Titles' `TitleField`, its first stop;
+  Their titles are, from 20%, a name plate just above the card where the pill is, in words, and below that a bar (Titles' `title(bars: true)`,
+  [titles](titles.md)), never a cover printed over the rows (E8's 30%).
+- **Edited**, a table is LineRows' editing view ([line rows](line-rows.md)): its name typed in its pill (Titles' `TitleField`, its first stop;
   `editingFrame` the paper and the pill's row above it), then a line a row and the waiting line.
   Put down by its tool, by Insert or by ⇧↩ (each an editing placement), untitled, the caret is in its name (the pill what it says at rest, dimmed,
-  behind the caret, and ringed only while its text has the keys), and an enum and an API, which start with no row, say in their first what goes there,
-  faint (`pending`, `GET /orders`: `EnumStyle.firstValue`, `APIStyle.firstEndpoint`, LineRows' `firstRowPlaceholder`; gone with a row, and at rest);
-  untitled at rest its pill says, dimmed, what its panel's header and its contents row say ("Untitled Table", "Untitled Enum", "Untitled API",
-  "Untitled Database": one name everywhere, U8, structure 9) and what's typed joins the step that placed it ("Add Table", "Add Enum"),
-  Return going on to its empty row; `/table orders` puts down a titled one with the caret on its empty row (T1, panel 2); Return on one selected,
-  a double-click, edits it at its empty row, ↑ from its first row back to its name, a name typed again its own step ("Rename Table", "Rename Enum",
-  `editingStepName`).
+  behind the caret, and ringed only while its text has the keys), and an API, which starts with no row, says in its first what goes there, faint (`GET /orders`:
+  `APIStyle.firstEndpoint`, LineRows' `firstRowPlaceholder`; gone with a row, and at rest); untitled at rest its pill says, dimmed,
+  what its panel's header and its contents row say ("Untitled Table", "Untitled API", "Untitled Database": one name everywhere, U8, structure 9)
+  and what's typed joins the step that placed it ("Add Table"), Return going on to its empty row;
+  `/table orders` puts down a titled one with the caret on its empty row (T1, panel 2); Return on one selected, a double-click, edits it at its empty row,
+  ↑ from its first row back to its name, a name typed again its own step ("Rename Table", `editingStepName`).
 - **Whole at rest** (U1): a table is as wide as its columns read whole (`TableDefinition.wholeWidth`: as `ColumnRow` lays a row out, its name,
-  a row's gap (`KitStyle.wholeGap`, 24, so a widened row's name never runs into its type: U11, UX walk 4 firstminute-4-4), its type or enum pill,
-  a nullable's `?`; at least a new table's 260, at most `TableStyle.mostWholeWidth`, 560), an API as its rows do (`APIDrawing.wholeWidth`, at most 760;
-  a draw too, through `DrawnWhole`): `TableLines` and `APILines` say it (`wholeWidth`), so a committed line widens the shape in its step
-  ([line rows](line-rows.md)), and the SQL paste makes each new table at it (`DrawPut.Shape.size`, as the OpenAPI paste does an API;
+  a row's gap (`KitStyle.wholeGap`, 24, so a widened row's name never runs into its type: U11, UX walk 4 firstminute-4-4), its type, a nullable's `?`;
+  at least a new table's 260, at most `TableStyle.mostWholeWidth`, 560), an API as its rows do (`APIDrawing.wholeWidth`, at most 760; a draw too,
+  through `DrawnWhole`): `TableLines` and `APILines` say it (`wholeWidth`), so a committed line widens the shape in its step ([line rows](line-rows.md)),
+  and the SQL paste makes each new table at it (`DrawPut.Shape.size`, as the OpenAPI paste does an API;
   a table the file has keeps its width unless the paste changes it and its new widest line needs more: then it is widened, `DrawPut.Dimensions.widens`,
   in the Paste SQL step before what lands beside it is placed, never narrowed, U4 paste new-2; its widening pushes what is beside it right in that step;
   one the paste leaves as it was is never widened, whatever else the paste changes, so nothing beside it moves either: pasted again changes nothing, `DrawPut`),
-  so a pg_dump's `character varying(255)` reads whole; a column whose type names an enum the paste makes is measured as the pill it draws
-  (`SQLPaste.pastedEnum`), not as its type's words.
-  An enum is as wide as its values read and its name reads whole in its pill down to `KitStyle.roomKeptZoom` (`EnumDefinition.wholeWidth`, `titleRoom`:
-  the pill's width, its list glyph and its name, over 50%, so a pasted schema fitted at 54% reads `payment_method` whole, UX walk 5 paste-5-1; at least 220,
-  at most `EnumStyle.mostWholeWidth`, a table's 560; a name typed in its pill or renamed widens it in the rename's step, `EnumDefinition.widenForTitle`,
-  a `keepsInStep` rule on the title; `EnumLines.wholeWidth`, which LineRows asks of the record, its title with its values,
-  a draw and a paste through `DrawnWhole`; a rename alone widens nothing until its values are next committed),
-  a table given a key column by ⌘L (Add Key Column) widens in that step, and what a line or a row put in widens to read whole pushes the cards beside it to the
-  right as a row gained pushes those below, in the same step (the core's push: [containers](containers.md); `KitStyle.roomKeptBeside`, 60, kept clear beside;
-  an enum widened by a rename, a `keepsInStep` rule, pushes nothing; RoomTests' `roomBesideTests`),
-  and a table or an enum `canvas draw` makes or writes a value of at no `size:` is made as wide where it's narrower (Draw's `DrawnWhole`, which a table,
-  an enum and an API conform to: [command line](command-line.md)) (U5, R33).
-  At rest a column whose type's words name an enum the file has though its `TypeRef` holds none, or one gone (the words typed before the enum was made,
-  or the enum deleted and made again), is that enum's pill, as its line binds it (`TableDefinition.enumName(of:in:…names:)`, through `KitNames.enumNamed`,
-  nearest the table): the render, the skeleton, Find's texts and rings, and the width agree with the line (U5, R15);
-  `RowTypeUsers` follows tables by their types' words too, so an enum made or renamed reads Find's tables that name it again.
-  A new enum's and API's name pill say "Enum" and "API" dimmed as a table's says "Table".
-- **Room below** (U3; the core's push, [containers](containers.md)): the table, the enum and the API adopt `MakesRoomAsItGrows`,
+  so a pg_dump's `character varying(255)` reads whole.
+  So is a table given a key column by ⌘L (Add Key Column), in that step,
+  and what a line or a row put in widens to read whole pushes the cards beside it to the right as a row gained pushes those below,
+  in the same step (the core's push: [containers](containers.md); `KitStyle.roomKeptBeside`, 60, kept clear beside; RoomTests' `roomBesideTests`),
+  and a table `canvas draw` makes or writes a value of at no `size:` is made as wide where it's narrower (Draw's `DrawnWhole`, which a table,
+  a class and an API conform to: [command line](command-line.md)) (U5, R33).
+  A new API's name pill says "API" dimmed as a table's says "Table".
+- **Room below** (U3; the core's push, [containers](containers.md)): the table, the class and the API adopt `MakesRoomAsItGrows`,
   so a step that writes one taller at rest (a column typed, pasted, moved in (cut and pasted, dragged) or dropped, Paste SQL or Paste OpenAPI again,
-  draw's `columns:`, `values:` and `endpoints:`) pushes what's below it in its database (or on the board) that its new bottom comes within the reach of down by
-  its growth, and the database grows to hold what the push takes past its bottom, pushing on the board in turn.
+  draw's `columns:`, `rules:` and `endpoints:`) pushes what's below it in its database (or on the board)
+  that its new bottom comes within the reach of down by its growth, and the database grows to hold what the push takes past its bottom,
+  pushing on the board in turn.
   Each keeps room below it as it grows (`roomKeptBelow`, `KitStyle.roomKeptBelow`: a row, its waiting line, and the title's pill of the shape below,
   Adornments' row above a shape): a shape it pushes ends at least that far under its new bottom where the gap it had was less,
   so the next table's pill isn't hidden while a row is typed (U7, UX walk 3 apis-1; the edited shape's overflow hiding a pill is the last resort).
@@ -180,23 +165,17 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   EngineeringTests' `roomTests`; CompositionTests' `makingRoomShippedTests` (the walk's structure steps, Paste SQL again with a table more, Paste OpenAPI again,
   draw's `columns:` in a database and above one, draw's `moved` and its rows, `canvas apply` pushing nothing);
   EngineeringTests' `roomTests` also a column cut and pasted or dragged into a table above another, which pushes it in the move's step.
-- **Rows written as lines** (`Tables/Lines.swift`): the kinds opt in with `lineRows(TableLines())` and `lineRows(EnumLines())`.
+- **Rows written as lines** (`Tables/Lines.swift`): the table opts in with `lineRows(TableLines())`.
   `ColumnLineGrammar` reads a line through the Grammar part's `ColumnGrammar.scan` (the column, and each word's role and UTF-16 range: name, type, keyword,
   a default's value, the arrow, unread), drawn as the frames draw a focused line: the name in the names' font, the type in code,
-  an enum's name in its purple pill (the at-rest pill's color at 0.14 behind the purple's ink) standing for that enum,
   the grammar's words and the arrow grey code, a default's value code, what nothing reads plain; the gutter a primary key's key or a unique column's "1".
-  A type's words that a printed or picked run stands for name that enum whatever else is so called (the run's reference at `typeRange`;
-  a quoted name's pill is its words', the quotes outside it); typed afresh they're found by name, the nearest first (U5, R14: in the table's own container,
-  its database, then out from it, then on its board, then on the board shown, each tie by id, the same wherever it's asked: `KitNames.nearest`;
-  `KitNames` keeps the file's enums by name, built when first asked and followed commit by commit through the `ChangeSet`, `elsewhere` too,
-  so a frame reads a dictionary, and its lists of enums and tables until `editor.revision` moves),
-  so the column's `TypeRef` binds its enum and its pill says the enum's name now.
-  It prints a column as `ColumnGrammar.print` does, an enum's name as it's called now (quoted where it's several words).
+  It prints a column as `ColumnGrammar.print` does.
   A line's key (K5): only the first `→` and the word after it (U5, R34: as `canvas draw` reads a line's, `ColumnGrammar.key(in:)`;
   one that names nothing leaves the line no key, a later `→` words) name a key once that word names a table's row on the shape's board:
   the run's reference (printed, or picked from the list), on the whole target or on the column after its dot, else by name (`KitNames.tableNamed(_:besides:)`,
-  the board's tables by title, nearest as an enum is, the table's own database first; a table alone is its primary key's first column),
-  and only where something draws connections (`registry.drawsConnections`).
+  the board's tables by title, the nearest first (U5, R14: in the table's own container, its database, then out from it, then on its board,
+  then on the board shown, each tie by id, the same wherever it's asked: `KitNames.nearest`, over lists kept until `editor.revision` moves);
+  a table alone is its primary key's first column), and only where something draws connections (`registry.drawsConnections`).
   The row read is a `ColumnLine` (public: the `Column` and a `ColumnKey`, `.stored` for a column as the board has it, `.none`, or `.to(PartAddress)`),
   and a key read leaves the column's `unread` without its words; a `→` that names nothing stays there, plain.
   Its target is drawn in the link blue's pill (`LineLooks.keyFill`, `keyInk`; `TableStyle.keyPillFill` 0.14), the table's name already as `customers.` is typed,
@@ -207,32 +186,28 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   the board has the one key, whichever writer drew it), in the line and in VoiceOver's help, which says "key to id in customers",
   and the line's next commit drops them (U5, R13); a key written for a column by ⌘L in its row (`KeyPicks.droppingKeyWords`) or by Paste SQL
   (`RowsDraw.mergedColumns`) drops them as it is written, as draw's `columns:` and the card's references do, and the pill is the first `→`'s target only.
-  VoiceOver says an enum for a type the screen draws as its pill, by `TableDefinition.enumName` (rest's binding), not the stored shape alone.
-  Offers: after a name, or with the caret in a type's words (`timestamp with ti`, `double pre`), SQL's types (Postgres's, the common first: `in` lists int,
-  int8, integer, interval, inet first, T2 panel 2), each in one word (`LineLooks.offeredTypes`);
-  a spelling of several words only once what's typed has its first word whole and runs into its second (`double p`, `timestamp w`), first,
-  a pick replacing the type from its first word (U11, UX walk 4 tables-4-3: scattered letters offered them, `u` listing `timestamp without time zone`,
-  and `time` listed timestamptz beside its long spelling; the grammar reads them all) and the file's enums, every one (two of one name each saying where it is,
-  "Enum · billing": Mentions' `place(ofShape:)`; two that say the same, loose on one board, offered once, the one typing binds,
-  so a pick is what typing would make; the same for two tables' key columns), each a purple chip lit on the board while highlighted and standing for its enum
-  once picked, a name of several words put in quotes; after a type and a space, null, unique, default, pk and → (what the line says already left out);
-  right after the `→`, the tables on the shape's board Mentions' search finds for what's typed (`candidates(…kinds: [table], admitting:)`,
-  nearest and recent first with nothing typed), each one's key columns as `customers.id` with its type and where the table is (`uuid · shop`: its database,
-  or its board; Mentions' place, so two alike are told apart) (a key column is its primary key's or a unique one; all of a table's where it has none),
-  and after `customers.` that table's key columns by name, the offer's range what follows the dot; each lit while highlighted (its row's rect: LineRows' light);
-  nothing after `default`, a key's target or words nothing reads.
+ Offers: after a name, or with the caret in a type's words (`timestamp with ti`, `double pre`), SQL's types (Postgres's, the common first: `in` lists int, int8,
+ integer, interval, inet first, T2 panel 2), each in one word (`LineLooks.offeredTypes`);
+ a spelling of several words only once what's typed has its first word whole and runs into its second (`double p`, `timestamp w`), first,
+ a pick replacing the type from its first word (U11, UX walk 4 tables-4-3: scattered letters offered them, `u` listing `timestamp without time zone`,
+ and `time` listed timestamptz beside its long spelling; the grammar reads them all); after a type and a space, null, unique, default,
+ pk and → (what the line says already left out); right after the `→`,
+ the tables on the shape's board Mentions' search finds for what's typed (`candidates(…kinds: [table], admitting:)`,
+ nearest and recent first with nothing typed), each one's key columns as `customers.id` with its type and where the table is (`uuid · shop`: its database,
+ or its board; Mentions' place, so two alike are told apart; two that say the same, loose on one board, offered once, the one typing binds)
+ (a key column is its primary key's or a unique one; all of a table's where it has none), and after `customers.` that table's key columns by name,
+ the offer's range what follows the dot; each lit while highlighted (its row's rect: LineRows' light); nothing after `default`,
+ a key's target or words nothing reads.
   `->` typed becomes `→`.
-  `EnumLineGrammar` is a value a line, as typed, trimmed.
-  `TableLines` (made with the table and the key index for a session, `TableLines(table:keys:)`) keeps what a line doesn't say (on delete, on update),
-  writes its changes itself (`apply`: the columns, then each line's key with its column in the row's one transaction, `KeyArrows.write`:
+ `TableLines` (made with the table and the key index for a session, `TableLines(table:keys:)`) keeps what a line doesn't say (on delete, on update),
+ writes its changes itself (`apply`: the columns, then each line's key with its column in the row's one transaction, `KeyArrows.write`:
   the arrow made by `registry.drawConnection(…parts:)`, re-aimed by moving its far end with `movingParts` so it keeps its id and bend,
-  or the column's arrows deleted where the line names none; a column as stored writes no key;
-  a key that can't be drawn refuses the commit and the table shakes) and names its steps Add Column (a new row, with its key or not), Paste Columns,
-  Rename Column (the name alone changed), Add Key, Change Key and Delete Key (the key alone made, re-aimed or taken out,
-  judged against the board's for a row as stored), Change Column, Delete Column, Move Column; `EnumLines` Add Value, Paste Values, Rename Value, Delete Value,
-  Move Value (`TableStyle`, `EnumStyle`).
-  Their style is the kit's at rest (`LineLooks`): names 15 points at 35 in, types 13 monospaced, an enum's values 14 monospaced.
-  `EngineeringLines` gives the two grammars to what reads lines as typing does (the tests' corpora).
+  or the column's arrows deleted where the line names none; a column as stored writes no key; a key that can't be drawn refuses the commit and the table shakes)
+  and names its steps Add Column (a new row, with its key or not), Paste Columns, Rename Column (the name alone changed), Add Key,
+  Change Key and Delete Key (the key alone made, re-aimed or taken out, judged against the board's for a row as stored), Change Column, Delete Column,
+  Move Column (`TableStyle`).
+  Their style is the kit's at rest (`LineLooks`): names 15 points at 35 in, types 13 monospaced.
+  `EngineeringLines` gives the grammars to what reads lines as typing does (the tests' corpora).
 - **A table's rules** (issue 31, the PR 25 eval's G14: `unique (job_id, number)` was a column called unique): what SQL says of several columns together,
   or of no one column, among a table's lines.
   `unique (…)`, with the `where …` of a unique index that has one, `check (…)` and `exclude …`, each a `TableRule` of `DatabaseTable.rules`:
@@ -245,21 +220,24 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
     written again it's the same, the tests' law), the columns it names (`columns(in:among:)`, a name outside quotes in any case; never a word in a string,
     a function's, a type's or a table's before its dot), `renaming`, `joined` (a block's lines, a rule over several made one,
     to the line that closes its bracket; one nothing closes before another rule stays a line, taking no column after it), `merge` (joined by what each says,
-    `folded`, as an enum's values are by text) and `summary`.
+    `folded`; but a column has one list of values, so a check that lists them anew, `listedColumn`: `check (status in ('a', 'b'))`,
+    an array's `check (tags <@ array['a'])`, takes the place of the one the table had, under its id, unless the same statement says that one too) and `summary`.
+    A list of a column's values is how the kit says an enum: it has no enums of its own (it had a card of values, which the owner cut in 2026-12;
+    in four rooms of the PR 25 eval that card landed far from the tables that used it).
   - **In step with the columns** (`Grammar/TableRules.swift`, pure, called wherever either changes: a typed, moved or pasted row (`TableLines.applying`),
-    a row taken out of a record (`TableDefinition.removing`), a table made from properties (`DerivedProps`: `canvas draw`),
-    a key column ⌘L adds (`KeyPicks`) and the SQL reader).
-    `follow`: a column renamed is renamed in the rules, one deleted takes the rules that name it (unless another column has the name), in the change's own step,
-    so one Undo brings both back.
-    `settle`: each name is spelled as its column is, and a rule that says what its columns say themselves is their mark and no rule, so nothing is said twice:
-    `unique (a)` marks a, `primary key (a, b)` is the table's key, those columns and no others,
-    never null (it stays a rule only while it names a column the table hasn't).
+    a row taken out of a record (`TableDefinition.removing`), a table made from properties (`DerivedProps`: `canvas draw`), a key column ⌘L adds (`KeyPicks`)
+    and the SQL reader). `follow`: a column renamed is renamed in the rules, one deleted takes the rules that name it (unless another column has the name),
+    in the change's own step, so one Undo brings both back. `settle`: each name is spelled as its column is,
+    and a rule that says what its columns say themselves is their mark and no rule, so nothing is said twice: `unique (a)` marks a, `primary key (a,
+    b)` is the table's key, those columns and no others, never null (it stays a rule only while it names a column the table hasn't).
   - **Drawn** (`Tables/TableRows.swift`, where every row of a table is: the render, the geometry, Find and the skeleton ask it): after the columns,
     8 further down (`TableStyle.rulesGap`), a hairline in the gap (`KitStyle.hairline`, an API's) from under the marks,
     where there are both and a line is above it; a rule's words from the names' inset in the types' font and grey (`RowText.Role.rule`, on the names' baseline),
-    cut short at the edge.
-    A rule widens the table as a column does, to 460 (`TableStyle.mostRuleWidth`), past which it is cut until the caret is in it.
-    Zoomed out, a bar a rule.
+    and where they're wider than the row, on as many lines as they take (the owner, 2026-12: "wrap long rules"; `TableStyle.ruleWrapping`,
+    LineRows' words gone over: each line 18 under the last and 16 further in, so a rule isn't read as two), the row as tall, its part,
+    Find's marks and its skeleton's bars on each.
+    A rule widens the table as a column does, to 460 (`TableStyle.mostRuleWidth`), past which it goes over.
+    Zoomed out, a bar a line of a rule.
   - **Written** (`Tables/RuleLines.swift`): the table's rows are `TableLine`s, a column's line or a rule,
     and the rules are LineRows' second block ([line rows](line-rows.md)), so a line that says a rule goes under the columns from wherever it's typed,
     and one that stops saying one goes back up; a column's line written over as a rule deletes the column, its keys with it.
@@ -277,11 +255,11 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
     What says no rule is refused in `rules:` (a key's hint says where it goes).
     `delete "jobs"."unique (job_id, number)"` takes one out by what it says, and a column's `delete` warns of each rule that went with it.
 
-- **While edited**, a table and an enum read LineRows' layout inputs (`KitRows`): laid out a line taller while the waiting line has the caret,
-  the rows after it a line down, in their render, geometry and skeleton, and the row the field draws not drawn.
-- **Ways in**, the same for each of the five (the owner, 2026-12: "you can make db tables from the toolbar but everything else you make in some other way"):
-  a button in the toolbar, beside the board's own tools; a letter, T, E, A, C and D (`tool(…shortcut:)`); Insert ▸ Engineering; ⇧↩ beside one;
-  and a command in the bar, `/table`, `/enum`, `/api`, `/class` and `/database`, each with a name after it or none (`MakingCommands.swift`, the module's own,
+- **While edited**, a table reads LineRows' layout inputs (`KitRows`): laid out a line taller while the waiting line has the caret,
+  the rows after it a line down, in its render, geometry and skeleton, and the row the field draws not drawn.
+- **Ways in**, the same for each of the four (the owner, 2026-12: "you can make db tables from the toolbar but everything else you make in some other way"):
+  a button in the toolbar, beside the board's own tools; a letter, T, A, C and D (`tool(…shortcut:)`); Insert ▸ Engineering; ⇧↩ beside one;
+  and a command in the bar, `/table`, `/api`, `/class` and `/database`, each with a name after it or none (`MakingCommands.swift`, the module's own,
   one way for all of them: `SelectionSlashCommand.atOnce`, its step the tool's, "Add Table"; what the tool places,
   put down beside the selection or in view through `editor.insert(_:named:beside:)` and edited, titled NAME at its empty row,
   or with no name its name typed first).
@@ -290,16 +268,14 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   A database's tool puts one down at 640 × 400, least 96 × 64, and its name is typed in its tab (Titles' `NamedAsPlaced`, as a frame's: [titles](titles.md)).
   `/database NAME` ("Create Database") goes round the selection, with nothing selected round every shape on the board in no container, the bar's rule,
   and on an empty board is an empty one in view; named, it isn't edited (`Placement.unedited()`, `place(_:around:…editing:)`).
-  Create Database (`.createDatabase`, run when idle, in the canvas's menu of shapes that hold a table or an enum, `DatabaseMenuGroup`,
+  Create Database (`.createDatabase`, run when idle, in the canvas's menu of shapes that hold a table, `DatabaseMenuGroup`,
   after Transform's as Create Frame's is, so the two sit together), all through `editor.createDatabase(named:around:)`: the core's `place(_:around:)`,
-  32 past them, never under its least size, selected, all or nothing, a locked shape among them shaking;
-  its name typed as it lands. ⇧↩ on a table makes a table beside it (the core's insert beside, the table tool's editing placement).
-- **`canvas draw`**: `columns:` and `values:` take text, a row a line in the grammars (or the rows as JSON: an id given to an item with none,
-  a column's `type` written as a string read as its words, `{"words": …}`, before the schema checks it (`drawValueWriter(…reading:)`, `RowsDraw.reading`),
-  as an endpoint's body is, and only the members an item names joined onto the column of its name, so a restated column keeps the rest,
-  its on delete and on update unless it gives them, and a new row whose id another has is given one of its own),
-  through Draw's value writers that take text (`drawValueWriter(for:describes:…)`, [command line](command-line.md));
-  `canvas kinds` says `lines (name type [null] [unique] [default …] [pk] [→ table.column]) or JSON [{…}]`.
+  32 past them, never under its least size, selected, all or nothing, a locked shape among them shaking; its name typed as it lands.
+  ⇧↩ on a table makes a table beside it (the core's insert beside, the table tool's editing placement).
+- **`canvas draw`**: `columns:` takes text, a column a line in the grammar (or the columns as JSON: an id given to an item with none,
+  and only the members an item names joined onto the column of its name, so a restated column keeps the rest, its on delete and on update unless it gives them,
+  and a new row whose id another has is given one of its own), through Draw's value writers that take text (`drawValueWriter(for:describes:…)`,
+  [command line](command-line.md)); `canvas kinds` says `lines (name type [null] [unique] [default …] [pk] [→ table.column]) or JSON [{…}]`.
   A line's `→ customers.id` is an edge the value implies (`implies:`, `RowsDraw.keys`): `edge "orders".customer_id -> "customers".id channel: foreign-key` on
   the statement's line, so the column keeps none of its words; a table alone (`→ customers`) is its primary key's row for a table the file has (one the same
   script draws needs its column named, `invalid_value` otherwise); an explicit edge between the same rows is that edge; a line without `→` leaves a key alone,
@@ -307,10 +283,8 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   the run deletes the column's other edges of the `foreign-key` type, `DrawImpliedEdge.replacesType`, but an `edge` the script writes itself stays;
   `delete edge "orders".customer_id -> "customers".id` takes one).
   `→ customers` alone is refused for what is wrong, an ambiguous table's name as any, or a table the file doesn't have yet (name the column).
-  A column's type whose words are an enum's title in the file (found as draw finds a title) is bound to it; one that is called by two enums is refused,
-  `ambiguous_title`, as any such name is, not left words without a word, while a type of SQL's own, or a table's title, stays words.
   A line of `columns:` that says a rule is `rules:`' (A table's rules, below).
-  Joined by name, so a run again says `unchanged`; an enum's box that grows a row says `moved`, as a note's does with its text.
+  Joined by name, so a run again says `unchanged`.
   A database is drawn with `size:` and its tables `in` it in a later run.
   The canvas skill's `reference/engineering.md` teaches it, its blocks run by SkillTests.
 - **Keys** (`Tables/Keys.swift`): a key is its arrow and nothing else, on the kit's channel `ForeignKey` (`foreign-key`, no title so no pill,
@@ -324,9 +298,8 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   (`topology.follow`), all of them on a rebuild or a new file: a frame asks it once a table with rows in view.
   The render reads it for the gutter's link (`TableStyle.linkSymbol`, `linkColor`, the link blue made to read on the paper),
   a primary key's key before it and a unique's "1" after.
-  The table, the enum and the database adopt the core's `TakesBoundShapes`: deleting one takes its keys ("Delete Table and 3 Arrows"),
-  a column taken out (⌘⌫ then ⌫, LineRows' `removeParts`) its keys ("Delete Column and 1 Arrow": LineRows counts even one),
-  a copy of tables the keys among them.
+  The table and the database adopt the core's `TakesBoundShapes`: deleting one takes its keys ("Delete Table and 3 Arrows"), a column taken out (⌘⌫ then ⌫,
+  LineRows' `removeParts`) its keys ("Delete Column and 1 Arrow": LineRows counts even one), a copy of tables the keys among them.
   A key to a column on another board ends at a reference pill for its table, the column on the arrow's binding (K10, the plan's "Through a pill", decided 12:
   the arrow meets the pill whole, Topology reads the column as the edge's end, the key index and the line say `→ customers.id`):
   ⌘L's pick and a typed `→` put the pill down beside the table, or reuse the board's pill for that table in the table's container, in their step (T6 panel 3,
@@ -335,7 +308,7 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   [shape references](shape-references.md)).
   A table's pill takes `foreign-key` on its parts, as the table does (`KindPorts.standing(for:)` keeps part entries: [connections](connections.md)),
   so it shows no key dots and no drag ends a key on it; the ways to a key through it are the line, ⌘L and `canvas draw`, which name the column.
-  A table and an enum take rows out by id (`PartedShape.removing`, `derive`d to their rows' height) for draw's `delete "orders".x`.
+  A table takes rows out by id (`PartedShape.removing`, `derive`d to their rows' height) for draw's `delete "orders".x`.
   `KeyIndex` keeps each key's arrows too (`arrows(of:in:)`), for a line that re-aims or takes its key out and a pick that replaces it.
   No `→ customers.id` chip at rest: the frames draw none; the focused line prints the key (above).
 - **How a key looks** (K4, `KeyLooks` in `Tables/Keys.swift`, the kit's answer to Connections' `ConnectionLooks`, [connections](connections.md)):
@@ -351,9 +324,8 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   Connections' `joinsAnything`, [connections](connections.md)): the kit's kinds opt in, so each is joined to any shape, either way round,
   by a drag from a gray dot and by ⌘L, the two agreeing: where the pair has a meaning the arrow is on it or offered it, else it's plain.
   An API's dots are on all four sides, left and right at its server's line, which is the API as a whole (an end let go there is the API's,
-  on an endpoint's row that endpoint's); a table's and an endpoint's of its own above and below, their rows' dots keeping the sides; an enum's on all four;
-  a database's on its right, bottom and left, its top edge being its title's tab, as a frame's is; a class's on all four, calls' blue,
-  its left and right at its strip.
+  on an endpoint's row that endpoint's); a table's and an endpoint's of its own above and below, their rows' dots keeping the sides; a database's on its right,
+  bottom and left, its top edge being its title's tab, as a frame's is; a class's on all four, calls' blue, its left and right at its strip.
   **What's offered, whichever way it's drawn**: writes and reads between an endpoint and a table (from the table, or a column of it,
   the arrow is drawn plain and a pick turns it around: Connections' `channelsTurned`), and between two tables joined as wholes a `key` (`KeyPicks.offer`,
   the kit's own `ConnectionMade` answer, its pill the keys' blue): the pick is ⌘L's on the far table,
@@ -364,21 +336,21 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   (`"orders" -> "orders API"."GET /orders"`: the hint says which way writes and reads go) or with a row left out (a column to a table, an endpoint to an API;
   but a class takes `calls` as a whole, so an endpoint to a class needs no method).
 - **Where a line to a table meets it**: the table's geometry gives its first shown row's two sides as its entries (`ShapeGeometry.entries`,
-  `ShapeEntry.sides(of:)`, the core's), so a level arrow bound to the table as a whole (a row's arrow to a table,
-  E8 panel 2) meets that row at the side facing it; a table with no rows gives none, and an enum or a database none.
+  `ShapeEntry.sides(of:)`, the core's), so a level arrow bound to the table as a whole (a row's arrow to a table, E8 panel 2)
+  meets that row at the side facing it; a table with no rows gives none, and a database none.
   **A line to an API as a whole meets it at its server's line** (`APIDefinition.geometry`: `line`, `APIRows.serverRect`, with `entries` round the frame at it,
   [arrows](arrows.md)), at that line's end beside the API, or at the API's top or bottom for a shape over or under it:
   at a side's middle it would come in beside an endpoint and read as that endpoint's.
   Where other lines end at rows of the table (a key's crow's foot at the next row), the line comes in at the row clearest of them instead (LineRows' bundles'
   `entries`, K17, [line rows](line-rows.md)), so the two don't read as one tangle at the table's corner.
-- **VoiceOver** (`x.accessibility`, Titles naming it): "orders, Table, 5 columns" ("5 columns, 2 rules" where it has some), "order_status, Enum, 7 values",
-  "shop, Database, 4 shapes"; the title field is "Table name" or "Enum name".
+- **VoiceOver** (`x.accessibility`, Titles naming it): "orders, Table, 5 columns" ("5 columns, 2 rules" where it has some), "shop, Database, 4 shapes";
+  the title field is "Table name".
 - **Folded** (LineRows' folds, [line rows](line-rows.md)): ⌃⌘↑ folds a table to the columns its model marks (`TableLines.marked`: a primary key,
   a column that starts a key, read from the key index, a unique column: T6's products to `id` and `sku`; never a rule,
-  which the "+N ›" line counts with the rest, and with no mark its first two columns), an enum to its first two values (it marks none: `pending`, `paid`,
-  "+4 ›"), a class to its methods that have an arrow, either end of it, and an API to its closed headers and its endpoints under none that have one (one rule,
-  `RowArrows`, a service read from Topology's edges with their parts, as drawn: folded, what does something keeps the way through it; with no arrow at any,
-  the first two); `KitRows` reads `LineRowsLayout.shown` and lays the kind out at the height of its shown lines, draws them and a "+N ›" line (`MoreLine`:
+  which the "+N ›" line counts with the rest, and with no mark its first two columns), a class to its methods that have an arrow, either end of it,
+  and an API to its closed headers and its endpoints under none that have one (one rule, `RowArrows`, a service read from Topology's edges with their parts,
+  as drawn: folded, what does something keeps the way through it; with no arrow at any, the first two);
+  `KitRows` reads `LineRowsLayout.shown` and lays the kind out at the height of its shown lines, draws them and a "+N ›" line (`MoreLine`:
   the names' font in the types' grey, `KitStyle.moreChevron`; zoomed out a bar in the text fill), and puts a hidden row's part rect at that line,
   marked not shown (`PartFrame.isShown` from `KitRows.isShown`), so a key bound to it ends there and the ports,
   the row stepping and a drop on "+N ›" meet the columns that show.
@@ -387,14 +359,12 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   one reading of its log), so a method made in a folded class shows, and pushes what is below it, in the step that makes it.
   `KitRows` also reads `LineRowsLayout.width`: a line typed wider than the table lays it out that wide (T2 panel 3), the stored width kept.
 - **Find** (`Tables/RowFind.swift`, `EngineeringFindPlugin`, `engineering-find`, shipped after the kit's plugin,
-  a plugin value of its own so a list without Find leaves it out): a text a column (`name type`, its name alone where its type is an enum's pill),
-  a text a rule and a text an enum value, by the row's id, marked where the row draws it (`ColumnRow`, the one layout of a column's row the render draws by);
-  an enum-typed column's pill ringed, its text the enum's name now, read again, with the column's plain type words,
-  for every table of the file that names an enum a commit adds, removes, changes or reaches elsewhere (`RowTypeUsers`, a service of the plugin:
-  which tables and classes name which shapes, and say which words, in their rows' types, built from the file when Find first asks and followed by each commit
-  after, so it costs what the commit touched).
+  a plugin value of its own so a list without Find leaves it out): a text a column (`name type`) and a text a rule, by the row's id,
+  marked where the row draws it (`ColumnRow`, the one layout of a column's row the render draws by).
   A class's methods are a text each (`Classes/ClassFind.swift`), as the row reads, `create(order) → Refund`, a type note by its name now,
-  each hit drawn where the row draws those words (`RowText.hit`, which an API's and a table's rows are marked by too).
+  read again for every class of the file that names a note a commit adds, removes, changes or reaches elsewhere (`RowTypeUsers`, a service of the plugin:
+  which classes name which notes, and say which words, in their rows' types, built from the file when Find first asks and followed by each commit after,
+  so it costs what the commit touched), each hit drawn where the row draws those words (`RowText.hit`, which an API's and a table's rows are marked by too).
   A folded table shows the rows with hits while Find is open (T6 panel 4: weight_grams peeking, "+37 ›").
 - **Keys listed** (`EngineeringPlugin`'s `keyHint`s, only while the kit is on): ↩, Home or End, ⌥↑ ⌥↓, ⌘⌫, ⇧↩, ⌘L and ⌘↓ in a row, ⌥⇥ on a table,
   API or class (its rows as items) and Space on an endpoint (`kitTests`).
@@ -426,12 +396,12 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
 - **Paste SQL** (K6; `Readers/SQLReader.swift`, `Readers/SQLPaste.swift`, the module's own `Pasting.swift`):
   ⌘V of SQL is a paste reader of the kit's (`registrar.sqlPaste()`, "SQL", recognizing, a draw put: [clipboard](clipboard.md)),
   so it's gone with the kit off and the pasteboard's text is then nobody's.
-  It sniffs `CREATE TABLE` (temporary or unlogged too) or `AS ENUM`, any case, in the first 64 KB, or a `.sql` file (its text, files before text),
-  and reads when one table or enum reads.
+  It sniffs `CREATE TABLE` (temporary or unlogged too), any case, in the first 64 KB, or a `.sql` file (its text, files before text),
+  and reads when one table reads.
   `SQLReader` is pure (Foundation and Model): a tokenizer (identifiers unquoted and folded to lower case, `"quoted"` and backticked as written, `schema.table`,
   the last two parts of three; strings `'…'`, `E'…'` with backslash escapes and `$tag$…$tag$`; comments `--` and nested `/* */`;
-  statements split at the `;`s outside them) and a recursive descent of each statement into `SQLSchema` (`SQLTable`s of the kit's `Column`s,
-  their primary keys and `SQLKey`s; `SQLEnum`s; the order they were made in):
+  statements split at the `;`s outside them) and a recursive descent of each statement into `SQLSchema` (`SQLTable`s of the kit's `Column`s, their primary keys,
+  `SQLKey`s and rules, in the order they were made):
   `CREATE [OR REPLACE] [GLOBAL|LOCAL] [TEMP|TEMPORARY|UNLOGGED] TABLE [IF NOT EXISTS] name (…)`, a column its name,
   its type to the first word a constraint starts with (as written, lower-cased but for a quoted name, one space between words and none in brackets:
   `varchar(255)`, `numeric(10,2)`, `text[]`, `timestamp with time zone`), then `NOT NULL`, `NULL`, `UNIQUE`, `PRIMARY KEY`, `DEFAULT` (its text as written,
@@ -441,8 +411,11 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   none named: the far primary key's at the same place, `SQLKey.target(primaryKey:)`); a table's rules (A table's rules, below:
   `UNIQUE [NULLS NOT DISTINCT] (a, b)`, `CHECK (…)`, a column's own too, `EXCLUDE [USING m] (…) [WHERE (…)]`,
   and `CREATE UNIQUE INDEX … ON [ONLY] t [USING m] (a, b) [NULLS NOT DISTINCT] [WHERE …]` for a table the same text makes), each once;
-  `CREATE TYPE name AS ENUM ('a', …)`; `ALTER TABLE [IF EXISTS] [ONLY] t ADD [COLUMN] …` and
-  `ADD [CONSTRAINT n] {PRIMARY KEY | UNIQUE | FOREIGN KEY | CHECK | EXCLUDE} …` for a table the same text makes (pg_dump's keys and rules).
+  `CREATE TYPE name AS ENUM ('a', …)`, which is no shape: each column typed as it (by its name and schema, else by its bare name in its table's own schema;
+  before or after the table) is held to its values by a rule of its table, before the table's own, `check (status in ('a', …))`,
+  an array's `check (tags <@ array['a', …])` (`holdToEnums`), and keeps its type's name;
+  `ALTER TABLE [IF EXISTS] [ONLY] t ADD [COLUMN] …` and `ADD [CONSTRAINT n] {PRIMARY KEY | UNIQUE | FOREIGN KEY | CHECK | EXCLUDE} …` for a table the same text
+  makes (pg_dump's keys and rules).
   A pg_dump's `COPY … FROM stdin;` rows are raw lines to the one that is `\.`, passed over whole (an apostrophe or `/*` in a row opens nothing,
   and the keys written after the data are read); a comma inside brackets (`DEFAULT ARRAY[1, 2]`) holds a column together as one inside parentheses does.
   Passed over without a word: a constraint's name, how it's enforced (`DEFERRABLE`, `NOT VALID`, `NO INHERIT`) and what an index keeps beside it (`INCLUDE (…)`,
@@ -451,9 +424,8 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   one that doesn't read is skipped whole.
   A column is nullable unless `NOT NULL` or the primary key says otherwise.
   Its keywords are written in upper case (the audit would read a lower-case `references` as References' kind).
-  `SQLPaste` writes the program Draw puts down (`DrawPut`, [command line](command-line.md)'s put): a statement a table or an enum,
-  laid out by its keys (paste 02, 03: a dump's alphabet ran nine keys through other tables), the enums on rows of their own first, in paste order,
-  then the tables (`SQLPaste.laidOut`, through `ReaderLayout.walk`, which Paste OpenAPI's types share):
+  `SQLPaste` writes the program Draw puts down (`DrawPut`, [command line](command-line.md)'s put): a statement a table, laid out by its keys (paste 02, 03:
+  a dump's alphabet ran nine keys through other tables; `SQLPaste.laidOut`, through `ReaderLayout.walk`, which Paste OpenAPI's types share):
   from the one most of the paste's keys name (the first made of a tie), a walk that puts each table's neighbors after it,
   the one with most keys between them first, then paste order (a table that keys to it or that it keys to), so each lands after the table it keys to most;
   then from the most named of those left; then put in a grid four columns wide in that order (`ReaderLayout.grid`, U7, UX walk 3 paste-1 and W-paste-1),
@@ -463,20 +435,15 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   the higher row and then the left column on a tie; the columns aligned, each as wide as its widest (`DrawPut(grid:)`, `DrawPut.columns`,
   which the put lays out), an empty cell kept, so no key's run passes under another card; the rows `KitStyle.roomKeptBelow` apart, more than draw's normal gap,
   so opening a pasted table to type a row covers none of the next one's pill before any push (U11, UX walk 4 paste-4-1:
-  Draw's `Put.layOut` reads `Registry.roomKeptBelow`, [placing](placing.md)); each table made as wide as its longest line needs,
-  a column typed as an enum of the paste or of the file measured as the pill it is drawn as (`fileEnums`, from `KitNames`, which the reader says it reads,
-  so a paste again once the file's enums change is read again: `readsOfFile`; `TableDefinition.wholeWidth`, the Tables part's, which Readers uses:
-  the names' inset, the name, its gap, the type or an enum's pill, the `?`, the trailing inset; never narrower than a new table,
+  Draw's `Put.layOut` reads `Registry.roomKeptBelow`, [placing](placing.md)); each table made as wide as its longest line needs (`TableDefinition.wholeWidth`,
+  the Tables part's, which Readers uses: the names' inset, the name, its gap, the type, the `?`, the trailing inset; never narrower than a new table,
   at most `TableStyle.mostWholeWidth`, 560, the cap a commit widens a table to; through `DrawPut.Shape.size`, which a found table ignores,
   so a dump's `character varying(255)` and `timestamp with time zone` read whole, paste 03); a table by its title within its schema's database (`within`,
   `public` none: `billing.payments` is the payments in the database billing, else any payments; a paste makes no database), its columns as JSON (`columns:`,
   every member SQL says: a type of several words, a default written null when none, on delete and on update given for a column that has a key in the paste,
   as SQL says them (none when it says none: a key pasted again without `ON DELETE` has none now), and left off a column without one (it keeps its own), no id,
-  no unread words) and its rules (`rules:`, `[{"text": …}]`, only where it has some, so a table pasted again without any keeps its own),
-  a type naming an enum the paste makes written as the enum's title (so the writer binds it), `public.` dropped, or,
-  for an enum whose title another shape of the paste shares (`a.status`, `b.status`), by its schema too (`b.status`, which the put calls it by:
-  `options.keys` has a path's dotted name), a bare name two schemas' enums answer to taken as the one in the writing table's schema;
-  an enum's `values:` as JSON items by text.
+  no unread words) and its rules (`rules:`, `[{"text": …}]`, only where it has some, so a table pasted again without any keeps its own,
+  and an enum given a value since is the table's one list of that column's, changed in place), a type's `public.` dropped.
   A table's keys are the edges its statement implies (`DrawPut.Edge`, on `foreign-key`, re-aiming the column's key as a line's `→` does): to the column named,
   else the far table's primary key's, the pasted table's, else the primary key of the table the put finds (`DrawPut.Edge.toRowOfShape`,
   asked of the far shape when the put resolves its names, so the reading holds only the text and is the same wherever the paste lands and whatever is selected),
@@ -514,13 +481,13 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   A key whose table is gone (the pill stands for nothing) is not on the line, so editing its column leaves the arrow.
   The caret list says which board a table on another board is on, after its column's type.
 - **Rows as items and wholes** (K8; LineRows' `Moves` and Selection's items, [line rows](line-rows.md), [selection](selection.md#items-inside-a-shape)):
-  a table's columns and rules and an enum's values are items of their shape, selected on the canvas (a click on a row of the only selected table, ⇧ and ⌘),
+  a table's columns and rules are items of their shape, selected on the canvas (a click on a row of the only selected table, ⇧ and ⌘),
   and while edited selected whole with ⇧↑ ⇧↓ (T5 panel 3); ⌥↑ ⌥↓ move them ("Move Columns"), ⌫ deletes them ("Delete Column and 1 Arrow"), ⌘X ⌘C ⌘V cut,
   copy and paste them (a cut counting the keys bound to them, "Cut Columns and 2 Arrows"; a column copied carries the key it starts).
   Taken out (⌘V of rows with a shape or nothing selected, the selection's menu's "Move Columns to New Table", the drag K9 gives), columns are a new table,
   `TableLines.takeOut`: its own `id uuid pk` first (none when the columns taken out already hold the key: one named `id`, or any primary key,
   so a table never has two), then the columns, as wide as the table they came from, untitled, its name typed at once (`takeOutEditsTitle`; T5 panel 4:
-  "addresses", then ⌘L customers ↩ its key column); values are an enum of their own ("Move Value to New Enum").
+  "addresses", then ⌘L customers ↩ its key column).
   Every key bound to a moved column follows it (the core's `moveParts`), and a cut column's key comes back under its id where its paste is a move.
   Dragged (K9, LineRows' `RowDragSession`, [line rows](line-rows.md)): rows selected and pressed past the threshold, or a column by its lead,
   its gutter mark (`TableLines.lead`: a primary key's key, a key's link, read from the key index, a unique column's "1", `KitStyle.leadSide` square on the mark;
@@ -602,7 +569,7 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   Each line writes the column as its line would say it: a type or a default is printed into the line and read back through the column grammar
   (`ColumnCard.retyped`, `defaulted`, `normalized`), so `uuid?` is a nullable uuid, `uuid null` sets null, and words the grammar can't place stay unread;
   on delete and on update kept.
-  The type (`ColumnTypeGrammar`) offers what the line offers after a name, an enum's name its pill, standing for it.
+  The type (`ColumnTypeGrammar`) offers what the line offers after a name.
   References (`ColumnReferenceGrammar`, a `ColumnReference`: a row or words) reads the key index,
   the far row by its names now (`accounts.id` after customers became accounts, T4 panel 1), and writes the line's key: a row names the key,
   made or re-aimed (the same arrow) or kept where it's the board's, emptied it's taken out, and words that name no row stay the line's `→ words`, no arrow;
@@ -611,11 +578,10 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   set default; none held shows no action, faint).
   Steps: Change Column, Add Key, Change Key, Delete Key, and Change Key Action when only on delete or on update changed (`TableLines.onlyKeyActions`,
   `TableStyle.changeKeyActionStep`).
-  An enum's value has no card (`EnumLines` gives none): ⌘↓ does nothing there.
-  A references line read as the line's `→` reads it: a typed arrow is not part of the target, the first word after it is,
-  the other words stay the line's own once (`ColumnReference.row(_, rest:)`).
-  Its pills (a key's target, an enum's name) are the hues made for the canvas, following the appearance (`LineLooks.cardKeyFill` …),
-  since the bubble follows it where a table's paper does not.
+ A references line read as the line's `→` reads it: a typed arrow is not part of the target, the first word after it is,
+ the other words stay the line's own once (`ColumnReference.row(_, rest:)`).
+ Its pill (a key's target) is the hue made for the canvas, following the appearance (`LineLooks.cardKeyFill` …),
+ since the bubble follows it where a table's paper does not.
   A key hint, "⌘↓ in a Column": "Show the Column's Details".
   A rule has no card: its line says all of it.
   The line's label `references` is spelled as References' plugin id, so it is one of the audit's ordinary words ([build](build.md)).
@@ -788,34 +754,34 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   `{year}-{month}`) is anonymous too and an endpoint with no path yet matches no route; an endpoint's whole path is `APIGroups.fullPath`,
   so the header it's under counts), each row's member `routes` the whole names it matched; an endpoint taken out of an API (the `endpoint` kind,
   K16) matches by its one endpoint's method and path, which is whole, and is the row (`RouteWord.routes`).
-  The kinds' parts are named for queries (`queryPartNames`: a column by its name, a rule and a value by its text, an API's row by its whole name,
-  a method by its name, an `endpoint`'s one row by its method and path as its API named it, read off the record),
+  The kinds' parts are named for queries (`queryPartNames`: a column by its name, a rule by its text, an API's row by its whole name, a method by its name,
+  an `endpoint`'s one row by its method and path as its API named it, read off the record),
   so a connection's end bound to a row says `"row"` ([queries](queries.md)).
-  It says which stand alone too (`standAlone:`: an API's endpoints, not its prefixes, a class's methods, and an `endpoint`'s one row; a column,
-  a rule and a value are read with their shape), so `:downstream-of`, `:upstream-of` and a hover follow one request row to row:
+  It says which stand alone too (`standAlone:`: an API's endpoints, not its prefixes, a class's methods, and an `endpoint`'s one row;
+  a column and a rule are read with their shape), so `:downstream-of`, `:upstream-of` and a hover follow one request row to row:
   from `POST /refunds` to the table it writes and the endpoint it calls, and no further along the table's keys,
   which a hover on the table follows (CompositionTests' `requestPathShippedTests`, `RequestPathShippedTests.swift`; [neighbors](neighbors.md#the-hover)).
-  A column reads as its name (`Properties(readsAs: "name")`), a `TypeRef` as the name of the enum or type it names now (`namedBy: "shape"`, `x-canvas-named-by`,
-  the names read before the test holds: a rename of either changes what `[columns.type=…]` and `[endpoints.body=…]` find,
-  with nothing written to the tables or APIs) and its words only where none, a rule and an enum's value as its text (KindSchema's `x-canvas-reads-as`),
-  so `[columns.type="uuid"]`, `table[rules^="check"]` and `enum-type[values="paid"]` read as a person means them.
+  A column reads as its name (`Properties(readsAs: "name")`), a `TypeRef` as the name of the type it names now (`namedBy: "shape"`, `x-canvas-named-by`,
+  the names read before the test holds: a rename changes what `[endpoints.body=…]` finds, with nothing written to the APIs) and its words only where none,
+  a rule as its text (KindSchema's `x-canvas-reads-as`), so `table[rules^="check"]` and, for a value a column may hold,
+  `table[rules*="paid"]` read as a person means them.
   `--ask` is told three blocks (`KitAskFacts`, `queryAskFact` tags `tables`, `apis` and `classes`): `<tables>`,
-  a table a line in file order (`orders (in "shop"): id uuid pk; customer_id uuid → customers.id`, each column its name, type (its enum's live name), `null`,
-  `unique`, `default` (the word, never its value) and `pk`, never a word it kept unread, and its key from the key index written with the target table's name as
-  the block names it (`#` and the id for an untitled one), then each rule as its kind and the columns it names (`RuleGrammar.summary`: `check (status)`,
-  never a value in it); the database it's in by title, only where the container is a Database; an untitled table `#` and its id),
-  and an enum a line (`order_status (enum-type): pending, paid`); `<apis>`, an API a line (its title, its server as `ServerGrammar` prints it,
+  a table a line in file order (`orders (in "shop"): id uuid pk; customer_id uuid → customers.id`, each column its name, type, `null`, `unique`,
+  `default` (the word, never its value) and `pk`, never a word it kept unread,
+  and its key from the key index written with the target table's name as the block names it (`#` and the id for an untitled one),
+  then each rule as its kind and the columns it names (`RuleGrammar.summary`: `check (status)`, never a value in it); the database it's in by title,
+  only where the container is a Database; an untitled table `#` and its id); `<apis>`, an API a line (its title, its server as `ServerGrammar` prints it,
   `deprecated`) and its endpoints a line each (`- ` and `EndpointGrammar`'s line with its whole path,
-  a body's and a response's type as the card names it now (`RowTypes.printed`), no unread words, a row with no path yet left out, then `; writes "refunds"`,
-  `; reads …`, `; calls "billing API" POST /v1/refunds` from its row's outgoing edges, in that order whatever order the index holds them in,
-  and `; called by …` from its incoming calls, each once); an endpoint taken out of an API is an API of one route, `createRefund (endpoint)` and its line,
+  a body's and a response's type as the card names it now (`RowTypes.printed`), no unread words, a row with no path yet left out, then `; writes "refunds"`, `;
+  reads …`, `; calls "billing API" POST /v1/refunds` from its row's outgoing edges, in that order whatever order the index holds them in, and `;
+  called by …` from its incoming calls, each once); an endpoint taken out of an API is an API of one route, `createRefund (endpoint)` and its line,
   written by the one helper an API's rows are (`KitAskFacts.line(of:in:)`); and `<classes>`, a class a line,
-  with what it does as a whole where its arrows name no method, and its methods a line each the same way
-  (`- create(order, amount: Int) → Refund; writes "refunds"; calls "PaymentsGateway" refund; called by "orders API" POST /orders/{id}/refunds`),
-  one with no name yet left out; each block ranks the shapes that share a word with the question first (`KitAskFacts.words`: letters and digits,
-  `customer_id` two words), then file order, at most 8,000 characters (`blockLimit`, as `<fields>`),
-  whole shapes while they fit with a last line naming the rest (`and 3 more tables: …`), one shape too long alone keeping the lines that fit and `- and N more`,
-  and a first line too long itself (a table of hundreds of columns) cut at a `; ` with its name kept and `; and N more`.
+  with what it does as a whole where its arrows name no method, and its methods a line each the same way (`- create(order, amount: Int) → Refund;
+  writes "refunds"; calls "PaymentsGateway" refund; called by "orders API" POST /orders/{id}/refunds`), one with no name yet left out;
+  each block ranks the shapes that share a word with the question first (`KitAskFacts.words`: letters and digits, `customer_id` two words), then file order,
+  at most 8,000 characters (`blockLimit`, as `<fields>`), whole shapes while they fit with a last line naming the rest (`and 3 more tables: …`),
+  one shape too long alone keeping the lines that fit and `- and N more`, and a first line too long itself (a table of hundreds of columns) cut at a `;
+  ` with its name kept and `; and N more`.
   Names, types and paths only: never a note's text or a value.
   `Shipped/ask-prompt.txt`'s "Tables, APIs and classes" section teaches the four relations and their direction, and that a question about a column,
   an endpoint or a method finds its table, API or class (`table[columns.name=…]`, `:route`), or the endpoint where it is taken out on its own (kind `endpoint`,
@@ -933,7 +899,7 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   or "New method create in RefundsService" where the file has a class called so (on any board, through a pill),
   `Stripe API.POST /v1/refunds` an API with that endpoint or that endpoint of it, a name alone a class, a table, an API and a database,
   likeliest first (a name ending in API an API; a capital a class; small letters a table only where the word is a table's, plural,
-  with an underscore or `people`, `children`, `data`, `media`, else a class; a table first from a table, an enum or a database; a database last,
+  with an underscore or `people`, `children`, `data`, `media`, else a class; a table first from a table or a database; a database last,
   first where the name says one: ends in `db` or `database` as a word, or is `postgres`, `mysql`, `redis` and the like; never with nothing typed,
   joined by a plain arrow as a table is and the keyboard given back), never one there already by that name (an API is called so with its "API" or without it:
   `Stripe`).
@@ -952,11 +918,12 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   in the naming's one step (`KeyPicks.rename`, from LineRows' `firstNamed`: [line rows](line-rows.md)); a name given later changes no column.
   The same list opens where a drag from a row is let go on empty board.
   C2 and C3 of the storyboards: a request from an endpoint to its table in a dozen presses beyond typing, no placing.
-- **Mirrors** ([references](references.md), main's reference mirrors merged in): a table, an enum or an API shown by a mirror is drawn by its own kind through
-  the mirror's transform (with the rows its fold shows, a closed group's bundle drawn by its lead alone, never its members) and quieted;
-  it is never typed into through the mirror (`editsThroughStandIn` false: the line editor reads and writes the board shown only,
-  so Return and a double-click on it do what they do for a mirror that opens nothing; type in the original on its board),
-  and it lends its columns where it draws them, so a key through the pill for a table, once the pill is expanded, meets the row drawn in the body at its side.
+- **Mirrors** ([references](references.md), main's reference mirrors merged in): a table,
+  a class or an API shown by a mirror is drawn by its own kind through the mirror's transform (with the rows its fold shows,
+  a closed group's bundle drawn by its lead alone, never its members) and quieted; it is never typed into through the mirror (`editsThroughStandIn` false:
+  the line editor reads and writes the board shown only, so Return and a double-click on it do what they do for a mirror that opens nothing;
+  type in the original on its board), and it lends its columns where it draws them, so a key through the pill for a table, once the pill is expanded,
+  meets the row drawn in the body at its side.
   Expanding a pill in a database pushes what is below it down (`MakesRoomAsItGrows`).
   CompositionTests' `mirrorEngineeringTests` (`MirrorEngineeringTests.swift`) hold a table's.
 - Not built: a query parameter's line in an endpoint's card (Paste OpenAPI keeps them in `parameters`, after the path's; the card shows the path's);
@@ -986,37 +953,33 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
 - EngineeringTests (over `kitPlugins()`: the platform plugins the kinds fill, the kit's plugin and CanvasTesting's freezing; the kit on unless a test says):
   `grammarTests` (each part of a line, unread words, a read printed back keeping every word, a block, the join by name and by text),
   `modelTests` (the report's lines, a round trip of every member, the laid-out height and stored width, sizing, parts and their rects, VoiceOver),
-  `lookTests` (light and dark bitmaps: the paper, the key, the 1, ink names, grey types, the enum's pill, the `?`, an enum's values, a database,
-  an untitled table's pill, zoomed out the bars, the enum's purple and the title bars), `commandTests` (the five letters, gone with the kit off;
-  the five commands heading the list with nothing selected, each with a name and with none; `/table` on an empty board and beside a table,
-  `/database` round three shapes, round every shape, on an empty board and round a locked one, Create Database's item and its name typed, ⇧↩ beside a table),
+  `lookTests` (light and dark bitmaps: the paper, the key, the 1, ink names, grey types, the `?`, a database, an untitled table's pill,
+  zoomed out the bars and the title bars), `commandTests` (the four letters, gone with the kit off; the four commands heading the list with nothing selected,
+  each with a name and with none; `/table` on an empty board and beside a table, `/database` round three shapes, round every shape,
+  on an empty board and round a locked one, Create Database's item and its name typed, ⇧↩ beside a table),
   `titleFieldTests` (the tool and a click naming one in Add Table, Return to its empty row and again ending, its name typed again in Rename Table, Escape,
-  a blank name, an enum, the field on the pill's row at 100% and 200%), `kitTests` (off: every way in gone, New Version and Group by Prefix as commands,
-  menu items and typed too, the shapes kept, renamed in place; on in one step), `rowItemTests` (a fold hiding a selected column moving the items to "+38 ›" and
-  an unfold giving it back, one Escape to the table; columns taken out as a new table, its `id uuid pk` first, as wide, untitled, its name edited, one Undo;
-  values taken out an enum) and `cardTests` (a column's card on `KitBench`, where nothing draws arrows: its lines and values, its header and its place,
-  VoiceOver's name; null and on delete each one step, Change Column and Change Key Action; the type offered, an enum picked, `int?` a nullable int; a default;
-  references naming no row kept as words; an enum's value with none) and `lineTests` (on a real canvas in an unshown window, `KitBench`:
-  the column grammar's corpus and the enum's held to LineRows' no-loss law; T2's offers after `total_cents in` and after a type,
-  Return committing over a highlighted word; an enum offered as a lit chip and bound when picked;
-  a column bound to its enum by name and its line following the enum's rename; ten lines pasted, one step; ⌥↑ ⌥↑ on price_cents, one step; Rename,
-  Change and Delete Column; T4's cancelled renamed canceled and returned added; VoiceOver's group and rows).
-- What the whole-branch review found in the grammars and the model (U5): EngineeringTests' `grammarTests` (SQL's types of several words and a casting default
-  read as one part, quoted names, types and defaults with doubled quotes, a print quoting only what wouldn't read back alone,
-  every column the SQL reader writes from a pg_dump and MySQL's DDL printed and read back equal,
+  a blank name, an API, the field on the pill's row at 100% and 200%), `kitTests` (off: every way in gone, New Version and Group by Prefix as commands,
+  menu items and typed too, the shapes kept, renamed in place; on in one step),
+  `rowItemTests` (a fold hiding a selected column moving the items to "+38 ›" and an unfold giving it back, one Escape to the table;
+  columns taken out as a new table, its `id uuid pk` first, as wide, untitled, its name edited, one Undo) and `cardTests` (a column's card on `KitBench`,
+  where nothing draws arrows: its lines and values, its header and its place, VoiceOver's name; null and on delete each one step,
+  Change Column and Change Key Action; the type offered, one of the person's own, `int?` a nullable int; a default; references naming no row kept as words)
+  and `lineTests` (on a real canvas in an unshown window, `KitBench`: the column grammar's corpus held to LineRows' no-loss law;
+  T2's offers after `total_cents in` and after a type, Return committing over a highlighted word; ten lines pasted, one step; ⌥↑ ⌥↑ on price_cents, one step;
+  Rename, Change and Delete Column; VoiceOver's group and rows).
+- What the whole-branch review found in the grammars and the model (U5):
+  EngineeringTests' `grammarTests` (SQL's types of several words and a casting default read as one part, quoted names, types and defaults with doubled quotes,
+  a print quoting only what wouldn't read back alone, every column the SQL reader writes from a pg_dump and MySQL's DDL printed and read back equal,
   and every column the card can make (`EngineeringLines.cardRetyped`, `cardDefaulted`, `cardNormalized`), a key's target with a space, an empty type),
-  `wholeLineTests` (`WholeLineTests.swift`, on `KitBench`: only a line's first `→` in the pill; two enums or tables alike offered once;
-  a key to a spaced column renamed; a type cleared in the card and a quoted default; Find and the skeleton and the width and VoiceOver of a column whose words
-  name an enum made later; SQL's multi-word types offered; a pasted column of several words renamed on its line keeping every word, Rename Column;
-  SQL's types typed whole; the card writing a type and a default of several words whole and a spaced enum's name quoted and bound;
-  two enums of one name in two databases, typing binding the table's own and both offered with their places; a column whose words name an enum made later,
-  or made again, drawn as its pill; an enum widened by its values) and `apiPathTests` (`APIPathTests.swift`: a card's line for each parameter of the full path,
-  its header's first, a type set keeping the order; `byPrefix` and `place` saying every full path back, `/orders/` beside `/orders`, Django's slashes, no slash;
-  a paste of OpenAPI with `/orders` and `/orders/`; a response type a status would read quoted; Paste Path Prefixes and Delete Path Prefixes);
-  CompositionTests' `wholeLineShippedTests` (`WholeLineShippedTests.swift`, in a board's window: a pg_dump pasted twice and two columns renamed on their lines,
-  every column as stored; a column whose words name an enum drawn later drawn as a column bound to it is; a key's words typed before its table dropped by ⌘L,
+  `wholeLineTests` (`WholeLineTests.swift`, on `KitBench`: only a line's first `→` in the pill; two tables alike offered once; a key to a spaced column renamed;
+  a type cleared in the card and a quoted default; SQL's multi-word types offered; a pasted column of several words renamed on its line keeping every word,
+  Rename Column; SQL's types typed whole; the card writing a type and a default of several words whole) and `apiPathTests` (`APIPathTests.swift`:
+  a card's line for each parameter of the full path, its header's first, a type set keeping the order; `byPrefix` and `place` saying every full path back,
+  `/orders/` beside `/orders`, Django's slashes, no slash; a paste of OpenAPI with `/orders` and `/orders/`; a response type a status would read quoted;
+  Paste Path Prefixes and Delete Path Prefixes); CompositionTests' `wholeLineShippedTests` (`WholeLineShippedTests.swift`, in a board's window:
+  a pg_dump pasted twice and two columns renamed on their lines, every column as stored and the enum a rule; a key's words typed before its table dropped by ⌘L,
   said once by a key drawn to their row, left after one drawn elsewhere and never re-aiming it, and only a line's first `→` read;
-  draw's long lines and values and Add Key Column widening; two `users` in two databases keyed to the table's own and offered with their places;
+  draw's long lines and Add Key Column widening; two `users` in two databases keyed to the table's own and offered with their places;
   a body's type whose note was deleted and made again bound at rest; draw's paths with no slash; draw widening what it writes rows to, never narrower,
   an explicit size winning, no rows no widening; a key to a spaced column renamed).
 - CompositionTests' `rowItemsShippedTests` (T5 panels 3 and 4 by real presses through a new board's window: ⇧↓ from street to country while customers is edited,
@@ -1039,26 +1002,26 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   `name text ↩`, ↩ on the empty row, ⇧↩, `orders ↩`, each step's Edit › Undo title; the first minute by the keys,
   a table and its columns no more presses than clicks; T1's cold first minute: the kit off, File ▸ Kits ▸ Engineering, its tools' buttons,
   Insert ▸ Table with the caret in its name, Return to its empty row and again, ⇧↩ beside it; `columns:` joined by name and unchanged again;
-  JSON columns with a type as its words or its object, an enum bound; `delete` of an enum's value and an endpoint by its whole name, its arrow with it;
-  `values:` and a column bound to the enum; a database holding what's drawn in it; tables of different heights side by side in one,
-  the taller slid down to its inset and said: Draw's slide, [command line](command-line.md)), the fixtures, SchemaTests, KindPagesTests, `kitsShippedTests`,
-  the census board's table, enum and database, a table's row in `keyMeaningsShippedTests` (every key from its second row, `line-return` named, ⌘↓ a level in,
-  to its card), `rowCardShippedTests` (`RowCardShippedTests.swift`, a board window with real presses: T4 panel 1,
-  customers renamed accounts and ⌘↓ on orders.customer_id, references accounts.id, on delete restrict and null each one step with the key kept and the line
-  printed again, Escape back to the line; references re-aimed from the card, Change Key with the same arrow, emptied, Delete Key, a table named, Add Key,
-  Return giving the row back), and the shipped pins.
+  JSON columns with a type as its words; `rules:` listing a column's values anew in place; `delete` of a class's method and an endpoint by its whole name,
+  its arrow with it; a database holding what's drawn in it; tables of different heights side by side in one, the taller slid down to its inset and said:
+  Draw's slide, [command line](command-line.md)), the fixtures, SchemaTests, KindPagesTests, `kitsShippedTests`, the census board's table and database,
+  a table's row in `keyMeaningsShippedTests` (every key from its second row, `line-return` named, ⌘↓ a level in, to its card),
+  `rowCardShippedTests` (`RowCardShippedTests.swift`, a board window with real presses: T4 panel 1, customers renamed accounts and ⌘↓ on orders.customer_id,
+  references accounts.id, on delete restrict and null each one step with the key kept and the line printed again, Escape back to the line;
+  references re-aimed from the card, Change Key with the same arrow, emptied, Delete Key, a table named, Add Key, Return giving the row back),
+  and the shipped pins.
   BenchmarkTests' `lineBenchmarks` (`Budget.lineKeystroke`, [benchmarks](benchmarks.md)).
 - Folds and Find: EngineeringTests' `foldTests` (`FoldTests.swift`: T6 panel 4 by the model, products folded to id and sku with +38,
   a hidden column's rect at the +N line, unfolded as it was, the hidden columns not shown parts (`isShown`, `shownFrames`, a drop at +N,
-  the dot on a column after hidden ones, none at +N); an enum's first two; a key keeping its column, drawn and undone, a key's end on a hidden row;
+  the dot on a column after hidden ones, none at +N); a key keeping its column, drawn and undone, a key's end on a hidden row;
   a commit keeping the fold and editing showing every column; ⌘F weight peeking weight_grams with +37 and the mark on its row, let go as Find closes;
-  an enum's pill ringed and read again on its rename, its deletion and its undo; the +N line of a real table clicked,
-  walked by ⌥Tab among the table's parts and opened by Return and Space; T2 panel 3's long line widening the table and back) and `tabTests` (`TabTests.swift`:
+  the +N line of a real table clicked, walked by ⌥Tab among the table's parts and opened by Return and Space;
+  T2 panel 3's long line widening the table and back) and `tabTests` (`TabTests.swift`:
   a table at a database's top-left at 30%, its title bar past the database's tab, light and dark, and its pill clear of it at 100%,
   its name typed where the pill was: [adornments](adornments.md)).
 - Keys' looks: EngineeringTests' `keyLookTests` (`KeyLookTests.swift`, over straps: a plain column's crow's foot and bars at 2.5,
   T3 panel 4's unique and nullable columns, a table's one primary key and one of two, another channel or none answered nil, a key from a table as a whole,
-  and a table's entries at its first row, none for an empty table or an enum); CompositionTests' `keyLookShippedTests` (`KeyLookShippedTests.swift`,
+  and a table's entries at its first row, none for an empty table); CompositionTests' `keyLookShippedTests` (`KeyLookShippedTests.swift`,
   real arrows from `canvas draw`: T3 panel 4's marks, level and 2.5 wide, the key leaving and entering the facing sides;
   a column changed in place redrawing its key's marks with the key unwritten and Undo putting them back;
   an arrow from a row to a table as a whole meeting its first row with no gap; the Shape menu leaving Toggle Arrowhead out for a key).
@@ -1068,28 +1031,30 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   the index following a key moved to another row and the far row's rename, a table deleted with its keys either way and one undo,
   a row taken out by id with its key); CompositionTests' `keyShippedTests` (`KeyShippedTests.swift`: draw's rows by name,
   a run again unchanged and another pair of rows another key, `unknown_row`, `delete "orders".customer_id` and its rows,
-  T5 panels 1 and 2 by real presses with their Undo titles, copies keeping the key between copied tables,
-  ⌥Tab's parts and VoiceOver by rows) and `keyPointerTests` (T3 panel 2 through the app's canvas view with mouse events: the dots on the hovered row only,
-  payments, orders and the enum outlined, payments.id lit, the key drawn row to row, "Add Arrow").
+  T5 panels 1 and 2 by real presses with their Undo titles, copies keeping the key between copied tables, ⌥Tab's parts and VoiceOver by rows)
+  and `keyPointerTests` (T3 panel 2 through the app's canvas view with mouse events: the dots on the hovered row only, payments, orders and a note outlined,
+  payments.id lit, the key drawn row to row, "Add Arrow").
 - A table's rules: EngineeringTests' `ruleGrammarTests` (`RuleGrammarTests.swift`, pure: which lines say a rule,
   a corpus of Postgres's and MySQL's written one way and written again the same, the columns each names and doesn't, a rename, the marks,
   what may be said of one, the join, a name's place at the caret, and `TableRules`) and `ruleTests` (`RuleTests.swift`, on `KitBench` and headless: the layout,
   hairline and pixels in both appearances and zoomed out, typed from the waiting line and from a column's, a key lost with its column,
   following a rename and a delete with one Undo, items, the take-out refused, rules that go along or stay in a move, the offers, the width and its cap,
-  a pasted block, the fold and Find, and the no-loss law over `EngineeringLines.table`), the SQL reader's and paste's own,
-  AutomationTests' `drawValueWriterTests` (the `elsewhere` hook, over a fixture), and CompositionTests' `engineeringShippedTests` (the same through
-  `canvas draw`: lines and JSON, a run again `unchanged`, refusals, a delete and its warnings) and `queryKitBoardTests` (found by their words,
-  and `--ask`'s `<tables>`).
+  a long rule gone over (the field breaking it where it's drawn broken at any width, its ink where it was at rest, ↑ and ↓ through its lines, a drop under it,
+  a fold's +N line under it, Find's mark on its second line), a pasted block, the fold and Find, and the no-loss law over `EngineeringLines.table`),
+  the SQL reader's and paste's own, AutomationTests' `drawValueWriterTests` (the `elsewhere` hook, over a fixture),
+  and CompositionTests' `engineeringShippedTests` (the same through `canvas draw`: lines and JSON, a run again `unchanged`, refusals, a delete and its warnings)
+  and `queryKitBoardTests` (found by their words, and `--ask`'s `<tables>`).
 - Paste SQL (K6): EngineeringTests' `sqlReaderTests` (`SQLReaderTests.swift`, pure: a column's every clause and type spelling,
-  REFERENCES with its actions and alone, the table's constraints and a key of two columns, enums and the order, a pg_dump file with its ALTER TABLE ONLY keys,
-  functions with `$$` bodies, SET, COPY, OWNER TO, indexes, triggers and grants, names quoted and folded, comments and strings holding `;`, what's passed over,
-  and the sniff) and `sqlPasteTests` (`SQLPasteTests.swift`, through `SQLPaste.program` and Draw's `put` over `kitPlugins()` and draw's names:
+  REFERENCES with its actions and alone, the table's constraints and a key of two columns, enums as rules, by schema and as arrays,
+  a pg_dump file with its ALTER TABLE ONLY keys, functions with `$$` bodies, SET, COPY, OWNER TO, indexes, triggers and grants, names quoted and folded,
+  comments and strings holding `;`, what's passed over, and the sniff) and `sqlPasteTests` (`SQLPasteTests.swift`,
+  through `SQLPaste.program` and Draw's `put` over `kitPlugins()` and draw's names:
   T1 panel 4's program and landing, pasted again in place with ids kept and a new column placed, a database's path before a bare title and no database made,
-  an enum by text and a column bound to it, four to a row, a key's row from the column, the pasted primary key, or the file's asked at the put, or none,
-  two schemas' tables and enums of one title found once each, enums typed by schema, a key pasted again with no action, and a locked table no match);
+  an enum a rule of its table and the rule changed in place by a paste again, four to a row, a key's row from the column, the pasted primary key,
+  or the file's asked at the put, or none, two schemas' tables of one title found once each, a key pasted again with no action, and a locked table no match);
   CompositionTests' `pasteSQLShippedTests` (`PasteSQLShippedTests.swift`, a new board's window, the test's pasteboard and real ⌘V presses:
   T1 panel 4 with its key drawn and one Undo, "Undo Paste SQL"; pasted again, the key's arrow and every column's id kept; a key re-aimed and kept;
-  an enum and its column's pill; a key to a table drawn since the same pasteboard was last pasted; a key kept where the paste's name finds nothing;
+  an enum a rule of its table; a key to a table drawn since the same pasteboard was last pasted; a key kept where the paste's name finds nothing;
   a key to a table on another board through its pill, the same pill and arrow pasted again; `.sql` files before their names as text;
   SQL that reads as nothing saying "Nothing to paste"; a schema wider than the view zoomed into it, and the announcement's counts; the kit off).
 - Keys typed (K5): EngineeringTests' `typedKeyTests` (`TypedKeyTests.swift`: a key's words read apart and written back, the key column's name, and,
@@ -1097,7 +1062,7 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   CompositionTests' `typedKeyShippedTests` (`TypedKeyShippedTests.swift`, a board window with real presses: T7 panels 4 to 7, `customer_id uuid -> cus`, Tab,
   ↩ "Undo Add Column" with the key, ↩, ⌥⇧Tab back to the key past the corner handles, one Undo taking both; T3 panel 1, `→ customers.` offering id and email,
   the row lit, "Undo Add Key"; a key re-aimed "Change Key" (the same arrow), taken out "Delete Key", a `→` naming nothing "Change Column" kept as words,
-  each Undo back; the rename followed in the line and VoiceOver; ⌘L in a row, the line written first, tables and columns listed and no enum or note,
+  each Undo back; the rename followed in the line and VoiceOver; ⌘L in a row, the line written first, tables and columns listed before any other shape,
   `customers.em`, the keyboard back on the line printed with its key, "Undo Connect"; ⌘L on a table, T5 panel 4's "Add Key Column" and its one Undo;
   T3 panel 3's products by database; draw's implied keys, `unchanged` again, and `delete edge` with row ends).
   BenchmarkTests' `rowCatalogBenchmarks` (500 tables of 10 columns: the `@` picker under `pickerKeystroke`, ⌘L's picker on a row under `connectPickerKeystroke`,
@@ -1163,13 +1128,13 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   binding) and on a table's pill (nothing); AutomationTests' StandInRouteTests `existing` matching on a row.
 - What agents read (K18): EngineeringTests' `agentTests` (`AgentTests.swift`, the kit's plugins with Queries, titles' names and `EngineeringAgentsPlugin`,
   no connector: a route read and matched, `:route` by whole path under a header with its `routes`, by another parameter's name and no method,
-  `readsOnlyTheFile` and its vocabulary entry; tests inside `columns`, `values` and `endpoints`, a type read as its words, a column as its name,
-  a value as its text; `<tables>` and `<apis>` as written, ranked by the question, and past 8,000 characters;
-  an endpoint taken out found by `:route` and listed in `<apis>`); CompositionTests' `queryKitBoardTests` (`QueryKitBoard.swift`,
-  the shipped plugins and connector on a board document through `canvas` as built: rows at keys', writes' and calls' ends, `:route`, list tests, relations;
-  `--ask`'s request holding both blocks with keys and relations; a row taken out by `moveRows` found by `:route`, its arrows' ends naming its row,
-  `<apis>` listing it with its write and call; the file holds one of its own besides, `exportCustomers`,
-  reading customers) and the cases k01 to k14 (k13 and k14 ask for that endpoint by its route and by what it reads; [queries](queries.md)).
+  `readsOnlyTheFile` and its vocabulary entry; tests inside `columns`, `rules` and `endpoints`, a body read as its type's words, a column as its name;
+  `<tables>` and `<apis>` as written, ranked by the question, and past 8,000 characters; an endpoint taken out found by `:route` and listed in `<apis>`);
+  CompositionTests' `queryKitBoardTests` (`QueryKitBoard.swift`, the shipped plugins and connector on a board document through `canvas` as built: rows at keys',
+  writes' and calls' ends, `:route`, list tests, relations; `--ask`'s request holding both blocks with keys and relations;
+  a row taken out by `moveRows` found by `:route`, its arrows' ends naming its row, `<apis>` listing it with its write and call;
+  the file holds one of its own besides, `exportCustomers`, reading customers)
+  and the cases k01 to k14 (k13 and k14 ask for that endpoint by its route and by what it reads; [queries](queries.md)).
 - What joins what: CompositionTests' `softwarePairsShippedTests` (`SoftwarePairsShippedTests.swift`): every pair of a note, a subboard,
   a frame and the kit's kinds, either way round, by a drag from each dot and by ⌘L with both selected and with one,
   written out as a table a person reads (the pairs of the first three as they were before the kit's opted in); a table,

@@ -46,9 +46,8 @@ final class ClipboardState {
     /// for none this app can read, and whether the pasteboard holds this app's data at all (then nothing else is read).
     private var content: (changeCount: Int, file: CanvasFile, source: PasteSource, isApps: Bool)?
     /// What the readers (`PasteReaders`) have read of the pasteboard, as of its change count and the kits the file had on (whose readers
-    /// are asked) when it was first asked: each reader's reading once, by its place among them, with what it read of the file
-    /// (`PasteReader.readsOfFile`), read again once that changed.
-    private var readings: (changeCount: Int, kits: Set<KitID>, content: PasteContent, results: [Int: (file: AnyHashable?, result: PasteResult?)])?
+    /// are asked) when it was first asked: each reader's reading once, by its place among them.
+    private var readings: (changeCount: Int, kits: Set<KitID>, content: PasteContent, results: [Int: PasteResult?])?
 
     /// Where what a paste puts down came from.
     enum PasteSource {
@@ -292,12 +291,11 @@ final class ClipboardState {
             let reader = entry.value
             if let sniff = reader.sniff, !sniff(content) { continue }
             let result: PasteResult?
-            let file = reader.readsOfFile?(editor)
-            if let known = readings?.results[place], known.file == file {
-                result = known.result
+            if let known = readings?.results[place] {
+                result = known
             } else {
                 result = reader.read(content, editor)
-                readings?.results[place] = (file, result)
+                readings?.results[place] = .some(result)
             }
             if let result, !result.isEmpty { return (reader.name, result) }
         }
@@ -482,7 +480,7 @@ final class ClipboardState {
     }
 
     /// What a put did, for VoiceOver: the kinds it made and the kinds whose shapes it changed, by their labels ("Pasted 2 Tables and
-    /// Enum, updated Table"), a kind the put names itself (`DrawPut.labels`) by that. A shape it restated as it was isn't counted.
+    /// API, updated Table"), a kind the put names itself (`DrawPut.labels`) by that. A shape it restated as it was isn't counted.
     private func pastedSummary(made: [ShapeID], changed: [ShapeID], labels: [String: String]) -> String {
         let registry = editor.registry
         func counts(_ ids: [ShapeID]) -> String {

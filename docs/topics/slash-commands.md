@@ -313,11 +313,11 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   as `acting`) isn't `answersLater`: the typing runs it as a shape's command (`willRun`, the bar closing first),
   and `run(_:with:)` runs it with the target it was found for, shapes or none (an empty board's `.everything([])`), in `undoHistory.group(stepName)`,
   none if it commits nothing (so the bar announces nothing then), false only for arguments it doesn't accept.
-  Shipped: the engineering kit's `/table`, `/enum`, `/api`, `/class` and `/database` ([engineering](engineering.md)) and StickyNotes' `/bulk-create`
-  (`BulkCreate.swift`: `.atOnce`, offered for `.everything` on a board that can change, `editor.isBoardReadOnly`, and about that board, which the bar names;
-  its `argument` hint "A, B, C"; it accepts text with at least one title between its commas, each trimmed, the empty ones left out, and no pill;
-  its run makes a note of the usual size a title (`registry.placement(for:)`, `setting(TitleProperty.self, to:)`,
-  its words empty) and hands them to the core to place later (`editor.placeLater`, [editor](editor.md)), each its top-left corner from where they go down:
+  Shipped: the engineering kit's `/table`, `/api`, `/class` and `/database` ([engineering](engineering.md)) and StickyNotes' `/bulk-create` (`BulkCreate.swift`:
+  `.atOnce`, offered for `.everything` on a board that can change, `editor.isBoardReadOnly`, and about that board, which the bar names; its `argument` hint "A,
+  B, C"; it accepts text with at least one title between its commas, each trimmed, the empty ones left out, and no pill;
+  its run makes a note of the usual size a title (`registry.placement(for:)`, `setting(TitleProperty.self, to:)`, its words empty)
+  and hands them to the core to place later (`editor.placeLater`, [editor](editor.md)), each its top-left corner from where they go down:
   the first's middle there and the rest below it, 80 apart (`BulkCreateStyle.gap`, draw's normal gap,
   room for each title's pill above its note once zoomed out), or to its right in a row while ⌥ is held; one step, "Add Notes" ("Add Note" for one),
   all selected; VoiceOver hears "3 notes to place" as they wait; Selection's ⌥↩, Return with ⌥, puts them down with ⌥ as Return does without,

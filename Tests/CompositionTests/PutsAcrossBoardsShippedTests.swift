@@ -24,7 +24,7 @@ import Titles
 // nothing (R4); rows pasted keep a key that went through a pill (R10); a draw that grows a table keeps the gap of what it placed
 // below it (R11); two OpenAPI files of one title are two APIs (R12); a paste again says only what it changed, not what it pushed
 // (R42); a paste's keys to one far table share its pill (R43); a key to a column the same paste adds on another board is drawn
-// (R44); a paste reader reads the file's enums again once they change (R45); a key typed into a folded table pushes what's below (R41).
+// (R44); a key typed into a folded table pushes what's below (R41).
 
 @MainActor private func pasteboardHolds(_ text: String) {
     let pasteboard = ShippedPlugins.pasteboard
@@ -425,25 +425,6 @@ private func did(_ result: JSON) -> [String] { result["changes"]?.arrayValue?.co
         expectEqual(pills(editor, on: .root).count, 1, "one pill for customers, shared by both keys")
         expectEqual(keys(editor), ["statements.billing_id -> customers.id", "statements.shipping_code -> customers.code"])
         expectEqual(pills(editor, on: billing).count, 0)
-    },
-    test("R45: the same SQL pasted once the file has an enum one of its columns names is measured with the enum's pill, as a fresh paste is") {
-        let sql = "CREATE TABLE moods (id int PRIMARY KEY, feeling the_quite_long_mood_of_the_day);"
-        @MainActor func width(_ w: EmptyBoardWindow) -> CGFloat { table(w.editor, "moods")?.props.frame.width ?? 0 }
-        let fresh = try kitWindow(#"enum-type "the_quite_long_mood_of_the_day" values: "ok""#)
-        defer { fresh.board.close() }
-        pasteboardHolds(sql)
-        expect(commandV(fresh))
-        let measured = width(fresh)
-        let w = try kitWindow()
-        defer { w.board.close() }
-        pasteboardHolds(sql)
-        expect(commandV(w))
-        let asWords = width(w)
-        expect(measured != asWords, "a pill is not as wide as its words: \(measured) \(asWords)")
-        w.editor.undo()
-        _ = try drawnInProcess(#"enum-type "the_quite_long_mood_of_the_day" values: "ok""#, on: w.editor)
-        expect(commandV(w), "the same pasteboard")
-        expectEqual(width(w), measured, "read again with the file's enum")
     },
     test("R41: a key typed into a table folded to its marks shows a line more and pushes the table under it, in the row's step") {
         let w = try kitWindow(#"""

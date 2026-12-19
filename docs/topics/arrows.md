@@ -391,11 +391,10 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   and `canvas draw`'s `edge "A" -> "A"`: on the side the request names, its start's first, else the right;
   one made already keeps its ends and its bend unless a side is named it isn't on).
   ArrowPortsTests' `arrowLoopTests` (the drag), `connectionMakingTests` and `pairTests` (by request) hold it, and the parity goldens pass unchanged.
-- A kind that takes bound shapes (`TakesBoundShapes`, the core's: the engineering kit's table, enum, database,
-  API and endpoint kinds adopt it) departs from tldraw the same way: deleting its shape deletes the arrows bound to it, but a read-only one,
-  which lets go where it is drawn as above, and copying such shapes takes along an arrow bound only to shapes copied (tldraw's copy keeps a binding only for an
-  arrow among the shapes given); no arrow knows it, the core does it ([plugins and kinds](plugins-and-kinds.md), [clipboard](clipboard.md)),
-  and every other kind keeps tldraw's rule.
+- A kind that takes bound shapes (`TakesBoundShapes`, the core's: the engineering kit's table, database, API and endpoint kinds adopt it)
+  departs from tldraw the same way: deleting its shape deletes the arrows bound to it, but a read-only one, which lets go where it is drawn as above,
+  and copying such shapes takes along an arrow bound only to shapes copied (tldraw's copy keeps a binding only for an arrow among the shapes given);
+  no arrow knows it, the core does it ([plugins and kinds](plugins-and-kinds.md), [clipboard](clipboard.md)), and every other kind keeps tldraw's rule.
 - Deleting a relationship type deletes its end arrows, in the same step, but a locked one (a deviation from tldraw, checked at v5.5.2:
   its arrow's binding util moves a terminal bound to a deleted shape to its drawn point and keeps the arrow, `ArrowBindingUtil.ts:111-125`,
   and overrides no hook that deletes it; here an arrow bound to a deleted shape still lets go of it where it is drawn, and stays, everywhere but this).

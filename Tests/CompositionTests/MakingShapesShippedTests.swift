@@ -74,16 +74,16 @@ import Titles
         expectEqual(bar.said, [["Select", "Hand", "Note", "Subboard", "Frame", "Reference"]])
         try w.turnKitOn()
         bar.window.settle()
-        expectEqual(bar.said, [["Select", "Hand", "Note", "Subboard", "Frame", "Reference"], ["Table", "Enum", "API", "Class", "Database"]])
+        expectEqual(bar.said, [["Select", "Hand", "Note", "Subboard", "Frame", "Reference"], ["Table", "API", "Class", "Database"]])
         let walk = w.walk()
         for (key, name) in [("n", "Note"), ("b", "Subboard"), ("f", "Frame"), ("r", "Reference"),
-                            ("t", "Table"), ("e", "Enum"), ("a", "API"), ("c", "Class"), ("d", "Database")] {
+                            ("t", "Table"), ("a", "API"), ("c", "Class"), ("d", "Database")] {
             walk.press(Chord(Character(key)))
             let tool = try require(w.editor.registry.tools.first { $0.id == w.editor.currentToolID })
             expectEqual(tool.label, name, "\(key)")
             walk.press(.escape)
         }
-        expectEqual(Set(placing(w.editor).map(\.label)), ["Note", "Subboard", "Frame", "Reference", "Table", "Enum", "API", "Class", "Database"])
+        expectEqual(Set(placing(w.editor).map(\.label)), ["Note", "Subboard", "Frame", "Reference", "Table", "API", "Class", "Database"])
     },
     test("whatever a tool places lands with the keyboard in its own words, by its button and a click, its letter and Return, its Insert item, and beside another of its kind; what's typed is in the one step that made it") {
         let tools = try { let w = try EmptyBoardWindow(); defer { w.board.close() }; try w.turnKitOn(); return placing(w.editor) }()

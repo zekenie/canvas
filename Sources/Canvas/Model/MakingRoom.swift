@@ -42,8 +42,8 @@ extension Transaction {
     @discardableResult
     public mutating func makeRoom() -> [ShapeID: CGPoint] {
         let kinds = roomMakingKinds
-        guard makesRoom, !kinds.isEmpty, didChange else { return [:] }
-        let grown = changes.changed.filter { id in
+        guard makesRoom, !kinds.isEmpty, didChange || !roomStated.isEmpty else { return [:] }
+        let grown = changes.changed.union(roomStated).filter { id in
             guard !changes.moved.contains(id), !changes.added.contains(id), let record = document[id] else { return false }
             return kinds.contains(record.kind) && record.box != nil && !record.isOpaque && !placedHere(record)
         }

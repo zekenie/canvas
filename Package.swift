@@ -270,7 +270,7 @@ let ships = [
     // Rows written as lines, any kind's: after Draw, Find, Connections, Selection and Titles, whose points and field its
     // sessions use, and before the kinds that opt in.
     "LineRows.LineRowsPlugin",
-    // The engineering kit, off in a file until File ▸ Kits ▸ Engineering turns it on: database tables, their enums and the
+    // The engineering kit, off in a file until File ▸ Kits ▸ Engineering turns it on: database tables and the
     // databases that hold them. After Draw, whose writers it gives, Titles, whose field names a new table, and every
     // plugin whose every-shape commands its kinds list before its own.
     "Engineering.EngineeringPlugin",
@@ -324,9 +324,9 @@ let parts: KeyValuePairs<String, [String]> = [
     "LineRows/Moves": ["Folds"],
     "LineRows/Session": ["Field", "Folds", "Moves"],
     "LineRows/Card": ["Field", "Folds", "Moves", "Session"],
-    // Engineering: the kinds' props, looks' constants and how a row is drawn on the paper, and the file's tables and enums
-    // by name; the line grammars a column, an enum's values and an API's rows and server are written in, read and printed
-    // (pure); the table, the enum and the database, drawn, placed and written; the API, the same; the class, the same.
+    // Engineering: the kinds' props, looks' constants and how a row is drawn on the paper, and the file's tables
+    // by name; the line grammars a column, a table's rules and an API's rows and server are written in, read and printed
+    // (pure); the table and the database, drawn, placed and written; the API, the same; the class, the same.
     "Engineering/Model": [],
     "Engineering/Grammar": ["Model"],
     "Engineering/Tables": ["Model", "Grammar"],
@@ -335,7 +335,7 @@ let parts: KeyValuePairs<String, [String]> = [
     "Engineering/Rows": ["Model", "Grammar"],
     "Engineering/APIs": ["Model", "Grammar", "Rows"],
     "Engineering/Classes": ["Model", "Grammar", "Rows"],
-    // The readers of what's pasted, each put down by Draw as a draw program: SQL's tables and enums; YAML (a subset, into Types'
+    // The readers of what's pasted, each put down by Draw as a draw program: SQL's tables; YAML (a subset, into Types'
     // ordered values) and OpenAPI's API and types, grouped by the Grammar part's one rule, the API as wide as its rows (APIs'),
     // a table as wide as its columns (Tables').
     "Engineering/Readers": ["Model", "Grammar", "Rows", "APIs", "Tables"],

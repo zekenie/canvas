@@ -421,8 +421,8 @@ struct DrawOptions {
     enum Naming {
         /// A title that names none, or several, is refused (`ambiguous_title`): a script, which an agent types.
         case refusing
-        /// A title that names several finds the first of them, in the order the board lists them (a text's too, as a column's
-        /// type names an enum); `put` finds the nearest itself (`PutFinding`) and names it by its id, so this is only the fallback
+        /// A title that names several finds the first of them, in the order the board lists them (a text's too, as an endpoint's
+        /// body names a type note); `put` finds the nearest itself (`PutFinding`) and names it by its id, so this is only the fallback
         /// for a name it left a title. An edge a value implies that can't be drawn is left out, never refused.
         case nearest
     }

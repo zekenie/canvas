@@ -4,7 +4,7 @@ import Geometry
 import Selection
 import Titles
 
-/// A database: a region of its board that holds tables and enums, as a frame does (the core's containment: what's in it
+/// A database: a region of its board that holds tables, as a frame does (the core's containment: what's in it
 /// moves with it, paints above it, takes its lock, and nothing sits across its edge). A surface a step up from the canvas
 /// in a hairline border, no shadow; its name in a tab on its top edge, after a cylinder. Pressed hollow, as a frame is:
 /// holding shapes, only its border and its tab grab it.

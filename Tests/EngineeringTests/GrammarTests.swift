@@ -3,12 +3,12 @@ import Engineering
 import Foundation
 import TestKit
 
-// The column and enum grammars, pure: a line read into a column and printed back, a block of lines, and the join of what
+// The column grammar, pure: a line read into a column and printed back, a block of lines, and the join of what
 // a statement writes onto what a table holds. Printing what was read loses no word.
 
 /// What a column says, with no id: the comparison a read and a print are held to.
 private func said(_ column: Column?) -> String? {
-    column.map { "\($0.name)|\($0.type.words)|\($0.nullable)|\($0.unique)|\($0.primaryKey)|\($0.default ?? "-")|\($0.unread)" }
+    column.map { "\($0.name)|\($0.type)|\($0.nullable)|\($0.unique)|\($0.primaryKey)|\($0.default ?? "-")|\($0.unread)" }
 }
 
 /// The words of a line that are its own, not the grammar's (its name, type, default and what it kept), as a print writes them:
@@ -20,7 +20,7 @@ private func ownWords(_ line: String) -> [String] {
     }
 }
 
-@MainActor let grammarTests = Suite("The column and enum grammars", [
+@MainActor let grammarTests = Suite("The column grammar", [
     test("a line is a name, a type, then null, unique, default and pk in any order and case; a ? after the type is null") {
         expectEqual(said(ColumnGrammar.read("id uuid pk")), "id|uuid|false|false|true|-|")
         expectEqual(said(ColumnGrammar.read("placed_at timestamptz?")), "placed_at|timestamptz|true|false|false|-|")
@@ -53,7 +53,7 @@ private func ownWords(_ line: String) -> [String] {
             let printedWords = printed.split(separator: " ").map(String.init)
             expect(ownWords(line).allSatisfy(printedWords.contains), "\(printed) keeps every word of \(line)")
         }
-        expectEqual(ColumnGrammar.print(Column(name: "placed_at", type: TypeRef("timestamptz"), nullable: true, default: "now()", unread: "→ x.y")),
+        expectEqual(ColumnGrammar.print(Column(name: "placed_at", type: "timestamptz", nullable: true, default: "now()", unread: "→ x.y")),
                     "placed_at timestamptz null default now() → x.y")
     },
     test("SQL's types of several words read as SQL writes them, a ? after the last word null; a default that casts to one too") {
@@ -76,18 +76,16 @@ private func ownWords(_ line: String) -> [String] {
         expectEqual(said(ColumnGrammar.read("due date default \"now() + interval '1 day'\" pk")), "due|date|false|false|true|now() + interval '1 day'|")
         expectEqual(said(ColumnGrammar.read("say text default \"a \"\"b\"\"\"")), "say|text|false|false|false|a \"b\"|")
         expectEqual(said(ColumnGrammar.read("note text default 'it''s a test' unique")), "note|text|false|true|false|'it''s a test'|", "SQL's own escape keeps the literal one word")
-        let read = try require(ColumnGrammar.scan("status \"Order Status\" null").typeRange)
-        expectEqual(read, NSRange(location: 8, length: 12), "the type's words without their quotes: what an enum's pill stands on")
     },
-    test("a print quotes only a part that wouldn't read back alone: a name or an enum's of several words, a default of several no cast explains") {
-        expectEqual(ColumnGrammar.print(Column(name: "created_at", type: TypeRef("timestamp with time zone"), default: "''::character varying")),
+    test("a print quotes only a part that wouldn't read back alone: a name of several words, a default of several no cast explains") {
+        expectEqual(ColumnGrammar.print(Column(name: "created_at", type: "timestamp with time zone", default: "''::character varying")),
                     "created_at timestamp with time zone default ''::character varying")
-        expectEqual(ColumnGrammar.print(Column(name: "order date", type: TypeRef("Order Status"), nullable: true)), "\"order date\" \"Order Status\" null")
-        expectEqual(ColumnGrammar.print(Column(name: "due", type: TypeRef("date"), default: "now() + interval '1 day'")), "due date default \"now() + interval '1 day'\"")
-        expectEqual(ColumnGrammar.print(Column(name: "x", type: TypeRef("varchar(255) binary"))), "x \"varchar(255) binary\"", "a type SQL's words don't explain")
-        expectEqual(ColumnGrammar.print(Column(name: "x", type: TypeRef("null"))), "x \"null\"", "a type that's a word of the grammar's")
-        expectEqual(ColumnGrammar.print(Column(name: "x", type: TypeRef("text"), default: "\"quoted\"")), "x text default \"\"\"quoted\"\"\"", "a default that's a quoted run itself")
-        expectEqual(ColumnGrammar.print(Column(name: "x", type: TypeRef("int"), unread: "→ y.id"), key: "customers.id").line, "x int → customers.id → y.id",
+        expectEqual(ColumnGrammar.print(Column(name: "order date", type: "Order Status", nullable: true)), "\"order date\" \"Order Status\" null")
+        expectEqual(ColumnGrammar.print(Column(name: "due", type: "date", default: "now() + interval '1 day'")), "due date default \"now() + interval '1 day'\"")
+        expectEqual(ColumnGrammar.print(Column(name: "x", type: "varchar(255) binary")), "x \"varchar(255) binary\"", "a type SQL's words don't explain")
+        expectEqual(ColumnGrammar.print(Column(name: "x", type: "null")), "x \"null\"", "a type that's a word of the grammar's")
+        expectEqual(ColumnGrammar.print(Column(name: "x", type: "text", default: "\"quoted\"")), "x text default \"\"\"quoted\"\"\"", "a default that's a quoted run itself")
+        expectEqual(ColumnGrammar.print(Column(name: "x", type: "int", unread: "→ y.id"), key: "customers.id").line, "x int → customers.id → y.id",
                     "a key's words before the words kept, so the line's first arrow is the key's")
     },
     test("every column the SQL reader writes (pg_dump's, MySQL's, quoted names, spaced enums) prints as a line that reads back as it") {
@@ -129,7 +127,7 @@ private func ownWords(_ line: String) -> [String] {
         expectEqual(ColumnGrammar.written(table: "customers", column: "say \"hi\""), "customers.\"say \"\"hi\"\"\"")
         for (table, column) in [("customers", "first name"), ("order lines", "a.b"), ("v1.2", "id"), ("customers", "say \"hi\""), ("customers", "id")] {
             let target = ColumnGrammar.written(table: table, column: column)
-            let held = Column(name: "ref", type: TypeRef("uuid"), unread: "later words")
+            let held = Column(name: "ref", type: "uuid", unread: "later words")
             let (line, range) = ColumnGrammar.print(held, key: target)
             let read = try require(ColumnGrammar.read(line))
             expectEqual(read.unread, "→ \(target) later words", "\(line)")
@@ -140,10 +138,10 @@ private func ownWords(_ line: String) -> [String] {
         }
     },
     test("a column with no type and words kept that aren't the grammar's prints an empty type, so they aren't read as one") {
-        let held = Column(name: "price", type: TypeRef(""), unread: "check (price > 0)")
+        let held = Column(name: "price", type: "", unread: "check (price > 0)")
         expectEqual(ColumnGrammar.print(held), "price \"\" check (price > 0)")
         expectEqual(said(ColumnGrammar.read(ColumnGrammar.print(held))), said(held))
-        expectEqual(ColumnGrammar.print(Column(name: "id", type: TypeRef(""), primaryKey: true)), "id pk", "no empty type where a word of the grammar's follows")
+        expectEqual(ColumnGrammar.print(Column(name: "id", type: "", primaryKey: true)), "id pk", "no empty type where a word of the grammar's follows")
     },
     test("every column a card can make reads back as the column it says: its type typed there, its default, normalized, its type cleared") {
         let schema = SQLReader.read(#"""
@@ -158,22 +156,21 @@ private func ownWords(_ line: String) -> [String] {
             """#)
         var columns = schema.tables.flatMap(\.columns)
         columns += [
-            Column(name: "state", type: TypeRef("Order Status"), nullable: true),
-            Column(name: "first name", type: TypeRef("Order Status"), unique: true, default: "\"x\""),
-            Column(name: "price", type: TypeRef("numeric"), unread: "check (price > 0)"),
-            Column(name: "ref", type: TypeRef("uuid"), unread: "→ nowhere.x"),
-            Column(name: "note", type: TypeRef("null"), default: "a b"),
+            Column(name: "state", type: "Order Status", nullable: true),
+            Column(name: "first name", type: "Order Status", unique: true, default: "\"x\""),
+            Column(name: "price", type: "numeric", unread: "check (price > 0)"),
+            Column(name: "ref", type: "uuid", unread: "→ nowhere.x"),
+            Column(name: "note", type: "null", default: "a b"),
         ]
         for column in columns {
             let expected = said(column)
-            if !column.type.words.isEmpty {
-                let typed = TypeRef(ColumnGrammar.written(type: column.type.words))
-                expectEqual(said(EngineeringLines.cardRetyped(column, typed)), expected, "retyped: \(column.name)")
+            if !column.type.isEmpty {
+                expectEqual(said(EngineeringLines.cardRetyped(column, ColumnGrammar.written(type: column.type))), expected, "retyped: \(column.name)")
             }
             expectEqual(said(EngineeringLines.cardDefaulted(column, column.default)), expected, "defaulted: \(column.name)")
             expectEqual(said(EngineeringLines.cardNormalized(column)), expected, "normalized: \(column.name)")
             var cleared = column
-            cleared.type = TypeRef("")
+            cleared.type = ""
             expectEqual(said(EngineeringLines.cardRetyped(column, nil)), said(cleared), "cleared: \(column.name)")
         }
     },
@@ -192,10 +189,9 @@ private func ownWords(_ line: String) -> [String] {
         }
     },
     test("what a statement writes joins what the table holds by name: a column it names takes its line and keeps its id and on delete; a new one goes after the one written before it, else last; one it leaves out stays") {
-        let enumID = ShapeID()
-        let held = [Column(name: "id", type: TypeRef("uuid"), primaryKey: true),
-                    Column(name: "status", type: TypeRef("order_status", shape: enumID), onDelete: "cascade"),
-                    Column(name: "note", type: TypeRef("text"))]
+        let held = [Column(name: "id", type: "uuid", primaryKey: true),
+                    Column(name: "status", type: "order_status", onDelete: "cascade"),
+                    Column(name: "note", type: "text")]
         let merged = ColumnGrammar.merge(ColumnGrammar.read(lines: "status order_status null\nplaced_at timestamptz"), onto: held)
         expectEqual(merged.map(\.name), ["id", "status", "placed_at", "note"], "placed_at after status, written before it")
         expectEqual(ColumnGrammar.merge(ColumnGrammar.read(lines: "first int\nid uuid pk"), onto: held).map(\.name), ["first", "id", "status", "note"],
@@ -207,23 +203,10 @@ private func ownWords(_ line: String) -> [String] {
         expectEqual(ColumnGrammar.merge(ColumnGrammar.read(lines: "x int"), onto: held, later: ["note"]).map(\.name), ["id", "status", "x", "note"], "a join in pieces: before what is written after")
         expectEqual(merged[1].id, held[1].id, "its id kept")
         expectEqual(merged[1].onDelete, "cascade", "what no line says, kept")
-        expectEqual(merged[1].type.shape, enumID, "its type's words still say the same, so still bound")
         expect(merged[1].nullable)
         expectEqual(merged[0], held[0])
         expectEqual(ColumnGrammar.merge(ColumnGrammar.read(lines: ColumnGrammar.print(lines: held)), onto: held), held, "the same lines again: nothing changes")
         let retyped = ColumnGrammar.merge(ColumnGrammar.read(lines: "status text"), onto: held)
-        expectEqual(retyped[1].type, TypeRef("text"), "other words name no enum")
-        let later = ShapeID()
-        let bound = ColumnGrammar.merge([Column(name: "note", type: TypeRef("text", shape: later))], onto: held)
-        expectEqual(bound[2].type.shape, later, "words that name an enum now are bound, though they named none before")
-    },
-    test("an enum's values are a line each, trimmed, blank lines passed over; joined by text, a value it has keeping its id, a new one after the one written before it") {
-        let values = EnumGrammar.read(lines: " pending \npaid\n\nrefunded")
-        expectEqual(values.map(\.text), ["pending", "paid", "refunded"])
-        expectEqual(EnumGrammar.print(lines: values), "pending\npaid\nrefunded")
-        let merged = EnumGrammar.merge(EnumGrammar.read(lines: "paid\nvoid"), onto: values)
-        expectEqual(merged.map(\.text), ["pending", "paid", "void", "refunded"])
-        expectEqual(merged[1].id, values[1].id)
-        expectEqual(EnumGrammar.merge(EnumGrammar.read(lines: "void\npaid"), onto: values).map(\.text), ["pending", "void", "paid", "refunded"], "written before one it has: before it")
+        expectEqual(retyped[1].type, "text")
     },
 ])

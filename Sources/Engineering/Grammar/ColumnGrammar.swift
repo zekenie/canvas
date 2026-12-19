@@ -43,13 +43,10 @@ public enum ColumnGrammar {
         case unread
     }
 
-    /// A line read: the column it says (nil for a line with nothing on it), and each word's role and place in it (UTF-16);
-    /// `typeRange`, where the type's words are without the quotes round them or the `?` after them (what stands for an
-    /// enum the type names).
+    /// A line read: the column it says (nil for a line with nothing on it), and each word's role and place in it (UTF-16).
     public struct Scan: Sendable {
         public var column: Column?
         public var words: [(role: WordRole, range: NSRange, text: String)]
-        public var typeRange: NSRange?
     }
 
     /// Reads a line as `read` does, saying too what each word is and where.
@@ -57,15 +54,13 @@ public enum ColumnGrammar {
         let words = Self.placedWords(of: line)
         guard let name = words.first else { return Scan(column: nil, words: []) }
         var roles: [(role: WordRole, range: NSRange, text: String)] = [(.name, name.range, name.text)]
-        var column = Column(id: id, name: unquoted(name.text) ?? name.text, type: TypeRef(""))
+        var column = Column(id: id, name: unquoted(name.text) ?? name.text, type: "")
         var rest = words.dropFirst()
-        var typeRange: NSRange?
         if let type = typeRun(rest) {
             rest = rest.dropFirst(type.count)
             roles.append((.type, type.range, (line as NSString).substring(with: type.range)))
-            column.type = TypeRef(type.words)
+            column.type = type.words
             column.nullable = type.nullable
-            typeRange = type.inner
         }
         var unread: [String] = []
         // A word the grammar reads once: said again, it is kept as written with the rest, so printing loses none.
@@ -110,21 +105,21 @@ public enum ColumnGrammar {
             }
         }
         column.unread = unread.joined(separator: " ")
-        return Scan(column: column, words: roles, typeRange: typeRange)
+        return Scan(column: column, words: roles)
     }
 
     /// A type's run at the head of `words`: its first word (nil where it's one of the grammar's own) and the words SQL's types of
     /// several words go on with (`SQLTypeWords`); a quoted name alone. Its words as the column holds them (one space between, the
-    /// quotes and a `?` taken off), how many words it is, where it is, where its words are, and whether a `?` says null.
+    /// quotes and a `?` taken off), how many words it is, where it is, and whether a `?` says null.
     static func typeRun(_ words: ArraySlice<(text: String, range: NSRange)>)
-        -> (words: String, count: Int, range: NSRange, inner: NSRange, nullable: Bool)? {
+        -> (words: String, count: Int, range: NSRange, nullable: Bool)? {
         guard let head = words.first, !isFlag(head.text) else { return nil }
         func nulled(_ text: String) -> (text: String, nullable: Bool) {
             text.count > 1 && text.hasSuffix("?") ? (String(text.dropLast()), true) : (text, false)
         }
         let (headText, headNull) = nulled(head.text)
         if let inner = unquoted(headText) {
-            return (inner, 1, head.range, NSRange(location: head.range.location + 1, length: (headText as NSString).length - 2), headNull)
+            return (inner, 1, head.range, headNull)
         }
         var count = 1, nullable = headNull
         if !headNull {
@@ -136,8 +131,7 @@ public enum ColumnGrammar {
         let texts = run.enumerated().map { $0.offset == count - 1 && nullable ? nulled($0.element.text).text : $0.element.text }
         let last = run.last!.range
         let range = NSRange(location: head.range.location, length: NSMaxRange(last) - head.range.location)
-        let inner = NSRange(location: range.location, length: range.length - (nullable ? 1 : 0))
-        return (texts.joined(separator: " "), count, range, inner, nullable)
+        return (texts.joined(separator: " "), count, range, nullable)
     }
 
     /// A default's run at the head of `words` (it has one): a quoted value alone, else its word and, where it casts to one of SQL's
@@ -179,7 +173,7 @@ public enum ColumnGrammar {
 
     /// The line a column is written as: its name, its type, then `null`, `unique`, `default …` and `pk` as it is,
     /// then the words it kept that nothing read. What `read` reads back as the same column: a name, a type or a default
-    /// that wouldn't read back as itself (a name or an enum's of several words, a default of several words that no cast
+    /// that wouldn't read back as itself (a name of several words, a default of several words that no cast
     /// explains) is quoted, and nothing else is.
     public static func print(_ column: Column) -> String { print(column, key: nil).line }
 
@@ -188,8 +182,8 @@ public enum ColumnGrammar {
     public static func print(_ column: Column, key: String?) -> (line: String, key: NSRange?) {
         func line(quoting: Set<Part>) -> (line: String, key: NSRange?) {
             var words = [quoting.contains(.name) ? quoted(column.name) : column.name]
-            if !column.type.words.isEmpty {
-                words.append(quoting.contains(.type) ? quoted(column.type.words) : column.type.words)
+            if !column.type.isEmpty {
+                words.append(quoting.contains(.type) ? quoted(column.type) : column.type)
             } else if key == nil, !column.nullable, !column.unique, column.default == nil, !column.primaryKey,
                       let next = Self.words(of: column.unread).first, !isFlag(next) {
                 // No type, and a word kept that isn't the grammar's own would be read as one: an empty type says there is none.
@@ -211,7 +205,7 @@ public enum ColumnGrammar {
         }
         func readsBack(_ line: String) -> Bool {
             guard let read = read(line, id: column.id) else { return false }
-            return read.name == column.name && read.type.words == column.type.words && read.nullable == column.nullable
+            return read.name == column.name && read.type == column.type && read.nullable == column.nullable
                 && read.unique == column.unique && read.primaryKey == column.primaryKey && read.default == column.default
                 && read.unread == [key.map { "\(arrow) \($0)" }, column.unread].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
         }
@@ -219,7 +213,7 @@ public enum ColumnGrammar {
         if readsBack(plain.line) { return plain }
         var quoting: Set<Part> = []
         if !reads(name: column.name) { quoting.insert(.name) }
-        if !column.type.words.isEmpty, !reads(type: column.type.words) { quoting.insert(.type) }
+        if !column.type.isEmpty, !reads(type: column.type) { quoting.insert(.type) }
         if let value = column.default, !reads(default: value) { quoting.insert(.default) }
         let some = line(quoting: quoting)
         return readsBack(some.line) ? some : line(quoting: [.name, .type, .default])
@@ -234,8 +228,8 @@ public enum ColumnGrammar {
         return words.count == 1 && words[0].text == name && unquoted(name) == nil
     }
 
-    /// A type's words as a line writes them: quoted where they wouldn't read back as the type alone (an enum's name of several
-    /// words), as they are where they would (`timestamp with time zone`).
+    /// A type's words as a line writes them: quoted where they wouldn't read back as the type alone (a name of several words),
+    /// as they are where they would (`timestamp with time zone`).
     public static func written(type: String) -> String { type.isEmpty || reads(type: type) ? type : quoted(type) }
 
     /// Whether `type` reads back as itself, as a line's type.
@@ -286,9 +280,8 @@ public enum ColumnGrammar {
     }
 
     /// `written` joined onto `held` by name: a column of a name `held` has takes what its line says (its type, null,
-    /// unique, pk, default and unread words) and keeps its id and what no line says (on delete, on update, and the shape
-    /// its type's words named, while they still say the same and the line binds none of its own); a new name goes after the
-    /// nearest column written before it, else, written before every column it names that's held, before the first of them, else
+    /// unique, pk, default and unread words) and keeps its id and what no line says (on delete, on update); a new name goes after
+    /// the nearest column written before it, else, written before every column it names that's held, before the first of them, else
     /// last, in the order written; a column `written` leaves out stays, where it was. A statement (or a paste) names only what it
     /// changes. `after`: the row a join written in pieces wrote before these; `later`: the names it writes after them.
     public static func merge(_ written: [Column], onto held: [Column], after: String? = nil, later: [String] = []) -> [Column] {
@@ -305,7 +298,6 @@ public enum ColumnGrammar {
             joined.id = old.id
             joined.onDelete = old.onDelete
             joined.onUpdate = old.onUpdate
-            if joined.type.shape == nil, joined.type.words == old.type.words { joined.type.shape = old.type.shape }
             merged[at] = joined
         }
         return merged
@@ -444,36 +436,6 @@ public struct KeyWords: Equatable, Sendable {
     public var written: String
     /// The unread words without them.
     public var rest: String
-}
-
-/// The enum grammar: one value a line, as typed, trimmed.
-public enum EnumGrammar {
-    /// The values a block of lines says, one a line, blank lines passed over, each a new id.
-    public static func read(lines text: String) -> [EnumValue] {
-        text.split(whereSeparator: \.isNewline).compactMap { line in
-            let text = line.trimmingCharacters(in: .whitespaces)
-            return text.isEmpty ? nil : EnumValue(text: text)
-        }
-    }
-
-    /// `values` as a block of lines, one a value.
-    public static func print(lines values: [EnumValue]) -> String {
-        values.map(\.text).joined(separator: "\n")
-    }
-
-    /// `written` joined onto `held` by text: a value `held` has keeps its id, a new one goes after the nearest value written
-    /// before it, else before the first held value it writes after it, else last, in the order written, and one `written` leaves
-    /// out stays. `after`: the value a join written in pieces wrote before these; `later`: the texts it writes after them.
-    public static func merge(_ written: [EnumValue], onto held: [EnumValue], after: String? = nil, later: [String] = []) -> [EnumValue] {
-        var merged = held
-        var previous = after
-        for (index, value) in written.enumerated() {
-            defer { previous = value.text }
-            guard !merged.contains(where: { $0.text == value.text }) else { continue }
-            merged.insert(value, at: Rows.after(previous, before: written[(index + 1)...].map(\.text) + later, in: merged.map(\.text)))
-        }
-        return merged
-    }
 }
 
 /// Where a row a join adds goes among the rows held: after the row the join wrote before it, else last.

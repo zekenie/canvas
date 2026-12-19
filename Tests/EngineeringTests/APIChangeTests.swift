@@ -276,7 +276,7 @@ private let e5Rows = ["/orders", "GET /{id}", "POST /", "POST /{id}/refunds (New
         let b = try APIBench()
         let api = b.api("orders API", e5Rows, server: APIServer(host: "api.shop.dev/v1", auth: "bearer"), version: "1.4", at: CGPoint(x: 40, y: 40))
         let rows = b.rows(api)
-        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 900, y: 40, width: 200, height: 44), columns: [Column(name: "id", type: TypeRef("uuid"))]),
+        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 900, y: 40, width: 200, height: 44), columns: [Column(name: "id", type: "uuid")]),
                               titled: "refunds")
         let storefront = b.h.add(Box(CGRect(x: 40, y: 600, width: 100, height: 60)), titled: "storefront")
         b.strap(PartAddress(api, part: rows[3].id), PartAddress(refunds), on: Writes.id)
@@ -318,7 +318,7 @@ private let e5Rows = ["/orders", "GET /{id}", "POST /", "POST /{id}/refunds (New
             let lines = ["POST /orders"] + (1...40).map { "GET /orders/r\($0)" }
             let api = b.api("orders API", lines, at: CGPoint(x: tablesRight ? 620 : 60, y: 60))
             let orders = b.h.add(DatabaseTable(frame: CGRect(x: tablesRight ? 1300 : -500, y: 100, width: 200, height: 44),
-                                               columns: [Column(name: "id", type: TypeRef("uuid"))]), titled: "orders")
+                                               columns: [Column(name: "id", type: "uuid")]), titled: "orders")
             b.strap(PartAddress(api, part: b.rows(api)[0].id), PartAddress(orders), on: Writes.id)
             let made = try require(b.editor.newVersion(of: [api]).first)
             let old = try require(b.editor.shapeContext.frame(of: api)), copy = try require(b.editor.shapeContext.frame(of: made))
@@ -392,7 +392,7 @@ private let e5Rows = ["/orders", "GET /{id}", "POST /", "POST /{id}/refunds (New
         let b = try APIBench()
         let api = b.api("orders API", e5Rows, at: CGPoint(x: 40, y: 40))
         let rows = b.rows(api)
-        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 900, y: 40, width: 200, height: 44), columns: [Column(name: "id", type: TypeRef("uuid"))]),
+        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 900, y: 40, width: 200, height: 44), columns: [Column(name: "id", type: "uuid")]),
                               titled: "refunds")
         b.strap(PartAddress(api, part: rows[3].id), PartAddress(refunds), on: Writes.id)
         b.editor.selectedShapeIDs = [api]
@@ -462,7 +462,7 @@ private let e5Rows = ["/orders", "GET /{id}", "POST /", "POST /{id}/refunds (New
         let alone = ShapeRecord(StandaloneEndpoint(frame: CGRect(x: 40, y: 400, width: 420, height: 44),
                                                    endpoint: Endpoint(method: "POST", path: "/orders/{id}/refunds", name: "createRefund")))
         b.editor.transact { $0.insert(alone) }
-        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 900, y: 400, width: 200, height: 44), columns: [Column(name: "id", type: TypeRef("uuid"))]),
+        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 900, y: 400, width: 200, height: 44), columns: [Column(name: "id", type: "uuid")]),
                               titled: "refunds")
         b.strap(PartAddress(alone.id, part: alone.props.endpoint.id), PartAddress(refunds), on: Writes.id)
         b.editor.selectedShapeIDs = []
@@ -493,7 +493,7 @@ private let e5Rows = ["/orders", "GET /{id}", "POST /", "POST /{id}/refunds (New
         let b = try APIBench()
         let api = b.api("orders API", ["GET /orders/{id}", "POST /orders/{id}/refunds", "POST /orders"], at: CGPoint(x: 40, y: 40))
         let rows = b.rows(api)
-        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 900, y: 40, width: 200, height: 44), columns: [Column(name: "id", type: TypeRef("uuid"))]),
+        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 900, y: 40, width: 200, height: 44), columns: [Column(name: "id", type: "uuid")]),
                               titled: "refunds")
         let storefront = b.h.add(Box(CGRect(x: 40, y: 600, width: 100, height: 60)), titled: "storefront")
         b.strap(PartAddress(storefront), PartAddress(api, part: rows[1].id), on: Calls.id)
@@ -686,7 +686,7 @@ private let e5Rows = ["/orders", "GET /{id}", "POST /", "POST /{id}/refunds (New
         let b = try APIBench()
         let api = b.api("orders API", e5Rows, at: CGPoint(x: 40, y: 40))
         let rows = b.rows(api)
-        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 900, y: 40, width: 200, height: 44), columns: [Column(name: "id", type: TypeRef("uuid"))]),
+        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 900, y: 40, width: 200, height: 44), columns: [Column(name: "id", type: "uuid")]),
                               titled: "refunds")
         b.strap(PartAddress(api, part: rows[3].id), PartAddress(refunds), on: Writes.id)
         let v2 = try require(b.editor.newVersion(of: [api]).first)

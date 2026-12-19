@@ -1,4 +1,3 @@
-import Adornments
 import Canvas
 import Clipboard
 import Draw
@@ -8,9 +7,8 @@ import Foundation
 // statement by its title, within its schema's database (`billing.payments` is the payments in the database billing, else any
 // payments: a paste makes no database), its columns as JSON with every member SQL says, so a type of several words, a default and
 // what a key does on delete stay whole, made as wide as its longest line needs (`TableDefinition.wholeWidth`, capped), so a dump's
-// `timestamp with time zone` reads whole; each enum an `enum-type` statement, its values by text. Laid out by its keys, so they
-// join neighbors and run level: the enums on rows of their own, first, then the tables in a walk from the one most keys name, each
-// after the table it keys to most (`laidOut`), four to a row.
+// `timestamp with time zone` reads whole. Laid out by its keys, so they join neighbors and run level: in a walk from the table most
+// keys name, each after the table it keys to most (`laidOut`), four to a row.
 // Draw finds each by its title, nearest first and file-wide, and joins the columns onto what a found table holds by name (the
 // columns' writer, `ColumnGrammar.merge`): a column keeps its id, so the keys bound to it stay, a new one goes after the column
 // pasted before it (else before the first the table has that's pasted after it), and one the paste leaves out stays. Each key is an edge the table's statement implies, from its column to the
@@ -28,6 +26,8 @@ public enum SQLPaste {
     static let shapesARow = 4
     /// A file of SQL.
     static let fileExtension = "sql"
+    /// What a type of the default schema may be written with.
+    private static let defaultSchemaPrefix = SQLReader.defaultSchema + "."
 
     /// The edges a key is drawn as: the maker's attributes (its channel), and the type of edge a column has one of.
     struct KeyChannel {
@@ -35,7 +35,7 @@ public enum SQLPaste {
         var type: String
     }
 
-    /// Whether the pasteboard may hold SQL, cheaply: a `.sql` file, or text with `CREATE TABLE` or `AS ENUM` in its first 64 KB.
+    /// Whether the pasteboard may hold SQL, cheaply: a `.sql` file, or text with `CREATE TABLE` in its first 64 KB.
     static func sniffs(_ content: PasteContent) -> Bool {
         if content.files.contains(where: { $0.fileExtension == fileExtension }) { return true }
         return content.text.map(SQLReader.sniffs) ?? false
@@ -48,33 +48,26 @@ public enum SQLPaste {
         return content.text
     }
 
-    /// What ⌘V puts down of the pasteboard's SQL: nil when no table and no enum reads.
+    /// What ⌘V puts down of the pasteboard's SQL: nil when no table reads.
     @MainActor
-    static func read(_ content: PasteContent, keys: KeyChannel, fileEnums: Set<String> = []) -> DrawPut? {
-        text(of: content).flatMap { program(of: $0, keys: keys, fileEnums: fileEnums) }
+    static func read(_ content: PasteContent, keys: KeyChannel) -> DrawPut? {
+        text(of: content).flatMap { program(of: $0, keys: keys) }
     }
 
-    /// What a paste of `text` puts down: nil when no table and no enum reads. `fileEnums`: the names of the enums the file has, which
-    /// a column of the paste may name too (drawn as a pill, so measured as one).
+    /// What a paste of `text` puts down: nil when no table reads.
     @MainActor
-    static func program(of text: String, keys: KeyChannel, fileEnums: Set<String> = []) -> DrawPut? {
+    static func program(of text: String, keys: KeyChannel) -> DrawPut? {
         let schema = SQLReader.read(text)
-        return schema.isEmpty ? nil : put(schema, keys: keys, fileEnums: fileEnums)
+        return schema.isEmpty ? nil : put(schema, keys: keys)
     }
 
-    /// The program that puts `schema` down: its enums on rows of their own, then its tables as their keys lay them out (`laidOut`),
-    /// four to a row, each table's keys the edges it implies.
+    /// The program that puts `schema` down: its tables as their keys lay them out (`laidOut`), four to a row, each table's keys the
+    /// edges it implies.
     @MainActor
-    static func put(_ schema: SQLSchema, keys: KeyChannel, fileEnums: Set<String> = []) -> DrawPut {
-        func rows(_ shapes: [DrawPut.Shape]) -> [[DrawPut.Shape]] {
-            stride(from: 0, to: shapes.count, by: shapesARow).map { Array(shapes[$0..<min($0 + shapesARow, shapes.count)]) }
-        }
-        let enums = schema.order.compactMap { item -> DrawPut.Shape? in
-            if case .enumType(let index) = item { enumType(schema.enums[index]) } else { nil }
-        }
-        let made = schema.tables.indices.map { table(schema.tables[$0], of: schema, keys: keys, fileEnums: fileEnums) }
+    static func put(_ schema: SQLSchema, keys: KeyChannel) -> DrawPut {
+        let made = schema.tables.map { table($0, of: schema, keys: keys) }
         let grid = ReaderLayout.grid(laidOut(schema), links: links(schema), columns: shapesARow)
-        return DrawPut(grid: rows(enums).map { $0.map(Optional.some) } + grid.map { $0.map { $0.map { made[$0] } } })
+        return DrawPut(grid: grid.map { $0.map { $0.map { made[$0] } } })
     }
 
     /// The order a schema's tables are put down in, by their keys: from the table most keys of the paste name (the first made, of
@@ -83,18 +76,13 @@ public enum SQLPaste {
     /// or less; then from the most named of those left, and so on. A pg_dump's alphabet, or the order a schema was made in, is
     /// never what its keys say. Indexes into `schema.tables`.
     static func laidOut(_ schema: SQLSchema) -> [Int] {
-        ReaderLayout.walk(tableOrder(schema), links: links(schema))
-    }
-
-    /// The schema's tables as read, by index.
-    private static func tableOrder(_ schema: SQLSchema) -> [Int] {
-        schema.order.compactMap { item -> Int? in if case .table(let index) = item { index } else { nil } }
+        ReaderLayout.walk(Array(schema.tables.indices), links: links(schema))
     }
 
     /// One link a key, from the table it's in to the pasted table it names.
     private static func links(_ schema: SQLSchema) -> [(from: Int, to: Int)] {
         var links: [(from: Int, to: Int)] = []
-        for from in tableOrder(schema) {
+        for from in schema.tables.indices {
             for key in schema.tables[from].keys {
                 guard let far = pasted(key.table, in: schema), let to = schema.tables.firstIndex(where: { $0.name == far.name }) else { continue }
                 links.append((from, to))
@@ -107,12 +95,18 @@ public enum SQLPaste {
 
     /// A table's statement: its title, its schema's database, its columns and its rules as JSON, its keys as edges.
     @MainActor
-    private static func table(_ table: SQLTable, of schema: SQLSchema, keys: KeyChannel, fileEnums: Set<String>) -> DrawPut.Shape {
+    private static func table(_ table: SQLTable, of schema: SQLSchema, keys: KeyChannel) -> DrawPut.Shape {
         let keyed = Set(table.keys.map(\.column))
-        let columns: [Any] = table.columns.map { column in
+        // A type of the schema every name is in by default is said without it.
+        let held = table.columns.map { column in
+            var column = column
+            if column.type.hasPrefix(defaultSchemaPrefix) { column.type.removeFirst(defaultSchemaPrefix.count) }
+            return column
+        }
+        let columns: [Any] = held.map { column in
             var item: [String: Any] = [
                 "name": column.name,
-                "type": ["words": typeWords(column.type.words, in: schema, from: table.name.schema)],
+                "type": column.type,
                 "nullable": column.nullable,
                 "unique": column.unique,
                 "primaryKey": column.primaryKey,
@@ -137,19 +131,14 @@ public enum SQLPaste {
             edges.append(DrawPut.Edge(fromRow: key.column, toKind: DatabaseTable.kind.rawValue, toTitle: farName.name, toWithin: within(farName),
                                       toRow: row, attributes: keys.attributes, replacesType: keys.type, toRowOfShape: ofFile))
         }
-        var shape = shape(DatabaseTable.kind, table.name)
+        var shape = DrawPut.Shape(kind: DatabaseTable.kind.rawValue, title: table.name.name, within: within(table.name))
         shape.json = [(key: "columns", text: json(columns))]
         if !table.rules.isEmpty { shape.json.append((key: "rules", text: json(table.rules.map { ["text": $0] }))) }
         shape.edges = edges
-        // As wide as its rows read whole (a pg_dump's `character varying(255)`), as a commit widens a table (Tables'), an enum
-        // the paste makes or the file has measured as the pill it is drawn as, not as its words; a table the file has is widened to
-        // it where it is narrower, in the paste's step, and never narrowed, so a width a person set stays unless the new lines need more.
-        shape.size = DrawPut.Dimensions(width: TableDefinition.wholeWidth(of: table.columns.map { column in
-            let words = typeWords(column.type.words, in: schema, from: table.name.schema)
-            let named = pastedEnum(named: column.type.words, in: schema, from: table.name.schema)?.name.name ?? (fileEnums.contains(words) ? words : nil)
-            let pill = named.map { AdornmentLabel($0).tinted(TableStyle.enumPill) }
-            return TableDefinition.WholeRow(name: column.name, type: words, pill: pill, nullable: column.nullable)
-        }, rules: table.rules), widens: true)
+        // As wide as its rows read whole (a pg_dump's `character varying(255)`), as a commit widens a table (Tables'); a table the file
+        // has is widened to it where it is narrower, in the paste's step, and never narrowed, so a width a person set stays unless the
+        // new lines need more.
+        shape.size = DrawPut.Dimensions(width: TableDefinition.wholeWidth(of: held, rules: table.rules), widens: true)
         return shape
     }
 
@@ -161,18 +150,6 @@ public enum SQLPaste {
         }
     }
 
-    /// An enum's statement: its title, its schema's database, its values as JSON (each as written, spaces and all).
-    private static func enumType(_ type: SQLEnum) -> DrawPut.Shape {
-        var shape = shape(DatabaseEnum.kind, type.name)
-        shape.json = [(key: "values", text: json(type.values.map { ["text": $0] }))]
-        return shape
-    }
-
-    /// A shape of `kind` named as SQL names it: its title, within the database its schema names.
-    private static func shape(_ kind: ShapeKind, _ name: SQLName) -> DrawPut.Shape {
-        DrawPut.Shape(kind: kind.rawValue, title: name.name, within: within(name))
-    }
-
     private static func within(_ name: SQLName) -> [String] { name.schema.map { [$0] } ?? [] }
 
     /// The table of the paste a key names: of its name and schema, else, for a name with no schema, the one table of the paste of
@@ -182,33 +159,6 @@ public enum SQLPaste {
         guard name.schema == nil else { return nil }
         let named = schema.tables.filter { $0.name.name == name.name }
         return named.count == 1 ? named[0] : nil
-    }
-
-    /// A column's type words as a column holds them: an enum the paste makes by its name (its title), so the column's type finds
-    /// it, and `public.` dropped. An enum that shares its title with another shape of the paste is named by its schema too
-    /// (`billing.status`), which the put calls it by; a name with no schema that more than one enum answers to is the one in the
-    /// schema of the table that writes it (`home`), else the one with none.
-    static func typeWords(_ words: String, in schema: SQLSchema, from home: String? = nil) -> String {
-        if let type = pastedEnum(named: words, in: schema, from: home) {
-            let sharing = schema.enums.filter { $0.name.name == type.name.name }.count + schema.tables.filter { $0.name.name == type.name.name }.count
-            return sharing > 1 ? type.name.description : type.name.name
-        }
-        let schemaPrefix = SQLReader.defaultSchema + "."
-        return words.hasPrefix(schemaPrefix) ? String(words.dropFirst(schemaPrefix.count)) : words
-    }
-
-    /// The enum of the paste a column's type words name, if one: by its name and schema, or by a bare name, which more than one
-    /// answers to, the one in the schema of the table that writes it (`home`).
-    static func pastedEnum(named words: String, in schema: SQLSchema, from home: String?) -> SQLEnum? {
-        func isNamed(_ type: SQLEnum) -> Bool {
-            type.name.description == words || (type.name.schema == nil && "\(SQLReader.defaultSchema).\(type.name.name)" == words)
-        }
-        var named = schema.enums.filter(isNamed)
-        if named.isEmpty, !words.contains(".") {
-            // A bare name that only schemas' enums answer to: the table's own schema's, when it has one.
-            named = schema.enums.filter { $0.name.name == words && $0.name.schema != nil && $0.name.schema == home }
-        }
-        return named.first
     }
 
     /// A value as JSON text.

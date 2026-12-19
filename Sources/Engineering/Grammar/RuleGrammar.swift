@@ -157,16 +157,32 @@ public enum RuleGrammar {
     /// A column's name as a rule writes it: in quotes where it wouldn't read as one name there.
     public static func written(column name: String) -> String { isPlain(name) ? name : ColumnGrammar.quoted(name) }
 
-    /// `written` joined onto `held` by what each says, as an enum's values are: one a table has keeps its id and its words, a new
-    /// one goes after the nearest written before it, else before the first held one written after it, else last; one `written`
-    /// leaves out stays.
+    /// The column a check lists the values of and says nothing else of, `check (status in ('pending', 'paid'))` or an array's `check
+    /// (tags <@ array['new', 'sale'])`, in small letters; nil for any other rule.
+    static func listedColumn(in text: String) -> String? {
+        let tokens = tokens(of: text)
+        guard tokens.count > 5, tokens[0].isWord("check"), tokens[1].kind == .open, tokens[2].isName else { return nil }
+        let start = tokens[3].isWord("in") && tokens[4].kind == .open ? 5 : tokens[3].text == "<@" && tokens[4].isWord("array") && tokens[5].text == "[" ? 6 : nil
+        guard let start, tokens[start...].allSatisfy({ [.string, .number, .comma, .close].contains($0.kind) || $0.text == "]" }) else { return nil }
+        return tokens[2].name.lowercased()
+    }
+
+    /// `written` joined onto `held` by what each says: one a table has keeps its id and its words, a new one goes after the nearest
+    /// written before it, else before the first held one written after it, else last; one `written` leaves out stays. But a column has
+    /// one list of values: a check that lists them anew (`listedColumn`) takes the place of the one the table had, under its id.
     public static func merge(_ written: [TableRule], onto held: [TableRule], after: String? = nil, later: [String] = []) -> [TableRule] {
         var merged = held
         var previous = after.map(folded)
+        let stated = Set((written.map(\.text) + later).map(folded))
         for (index, rule) in written.enumerated() {
             let said = folded(rule.text)
             defer { previous = said }
             guard !merged.contains(where: { folded($0.text) == said }) else { continue }
+            if let column = listedColumn(in: rule.text),
+               let old = merged.firstIndex(where: { listedColumn(in: $0.text) == column && !stated.contains(folded($0.text)) }) {
+                merged[old].text = rule.text
+                continue
+            }
             merged.insert(rule, at: Rows.after(previous, before: (written[(index + 1)...].map(\.text) + later).map(folded), in: merged.map { folded($0.text) }))
         }
         return merged

@@ -12,7 +12,7 @@ import Topology
 // Arrows drawn between rows (`partPorts`): a drag from a row's dot starts the arrow at that row and binds the row under its
 // end, lit as the hint's part, outlining the shapes that take the channel either way; let go on its own row it draws nothing,
 // on another row of its shape a key both ends on the right. Connect and a request by name bind the rows they name, and the
-// arrow's edge carries both parts. Rosters (with rows' ports) stand in for tables, a muster (rows, no ports) for an enum.
+// arrow's edge carries both parts. Rosters (with rows' ports) stand in for tables, a muster (rows, no ports) for a kind whose rows nothing connects to.
 
 /// A key-like channel, row to row, which kinds open to every channel don't take.
 enum Tie {}
@@ -147,7 +147,7 @@ let musterM = CGRect(x: 460, y: 400, width: 200, height: 80)
         expect(changedPixels(away, shown, in: middle(left)) > 0, "the left dot, where nothing ends")
         expectEqual(changedPixels(away, shown, in: middle(right)), 0, "none on the right, where the two leave the row apart")
     },
-    test("a row's resting dot isn't drawn on another shape's face beside it (an edited table over an enum: UX walk 3 tables-new-1)") {
+    test("a row's resting dot isn't drawn on another shape's face beside it (an edited table over another card: UX walk 3 tables-new-1)") {
         let b = try RowBoard()
         // A roster right beside L, its left edge 6 past L's right: the right dot (12 out) would sit on it.
         _ = b.h.add(Roster(CGRect(x: rosterL.maxX + 6, y: rosterL.minY, width: 120, height: 80), rows: [RosterRow(name: "pending")]))

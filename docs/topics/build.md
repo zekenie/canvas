@@ -453,8 +453,8 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   for its marquee and its resizing, on ContextMenus, for Create Frame, and on Keyboard, for the Frame tool's F and Create Frame's ⇧⌘F;
   Subboards and Frames on Transform, Frames to offer the container channel and Subboards to take it,
   which is how a frame turns into a subboard though neither names the other; Engineering, the engineering kit,
-  on LineRows for its tables' columns and enums' values written as lines (and TextEditing, whose completions its lines offer),
-  on Clipboard for its paste readers (SQL), as on the horizontals its kinds opt into ([engineering](engineering.md)).
+  on LineRows for its tables' columns written as lines (and TextEditing, whose completions its lines offer), on Clipboard for its paste readers (SQL),
+  as on the horizontals its kinds opt into ([engineering](engineering.md)).
 - **A module is its own**, apart from another, only when something must build without the other (the command line without the app) or a rung forbids an import
   the merged module would need.
   What other plugins build on can't be a product, so ports and channels are Connections', on the platform, and the arrow that draws them is Arrows', a product:

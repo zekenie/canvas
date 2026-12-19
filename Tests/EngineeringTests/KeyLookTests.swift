@@ -72,6 +72,5 @@ import TestKit
         expectEqual(first.maxX, 360)
         let empty = b.h.add(DatabaseTable(frame: CGRect(x: 100, y: 500, width: 200, height: 44), columns: []))
         expectEqual(b.editor.shapeContext.geometry(of: empty)?.entries, [])
-        expectEqual(b.editor.shapeContext.geometry(of: b.status)?.entries, [], "an enum's rows are no entry")
     },
 ])

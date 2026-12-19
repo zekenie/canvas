@@ -201,6 +201,82 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
         return origin + (found ?? ceil(font.ascender))
     }
 
+    /// Breaks its words over lines in `room`, each line as `paragraph` says, as the kind draws the row at rest (a table's rule); how many
+    /// lines they take. What's typed is still one line of text: no line break is ever in it.
+    func wrap(in room: CGFloat, as paragraph: NSParagraphStyle) -> Int {
+        textContainer?.maximumNumberOfLines = 0
+        textContainer?.containerSize = CGSize(width: room, height: CGFloat.greatestFiniteMagnitude)
+        self.paragraph = paragraph
+        if let storage = textStorage, storage.length > 0 { storage.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: storage.length)) }
+        linesShown = max(1, lineFrames.count)
+        return linesShown
+    }
+
+    /// One line again, however long: what it holds reads as a row that is.
+    func unwrap() {
+        guard paragraph != nil else { return }
+        paragraph = nil
+        linesShown = 1
+        textContainer?.maximumNumberOfLines = 1
+        textContainer?.containerSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        if let storage = textStorage { storage.removeAttribute(.paragraphStyle, range: NSRange(location: 0, length: storage.length)) }
+    }
+
+    /// How its words are broken over lines, nil for one line.
+    private var paragraph: NSParagraphStyle?
+    /// How many lines its words are on.
+    public private(set) var linesShown = 1
+
+    /// The lines its words are on, as laid out, in its own coordinates.
+    private var lineFrames: [CGRect] {
+        guard let layout = textLayoutManager else { return [] }
+        let origin = textContainerOrigin
+        var frames: [CGRect] = []
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout]) { fragment in
+            let corner = fragment.layoutFragmentFrame.origin
+            frames += fragment.textLineFragments.filter { $0.characterRange.length > 0 }.map {
+                $0.typographicBounds.offsetBy(dx: corner.x + origin.x, dy: corner.y + origin.y)
+            }
+            return true
+        }
+        return frames
+    }
+
+    /// Where each of the lines its words are on starts in its text (UTF-16): what a test holds against the kind's own.
+    public var lineStarts: [Int] {
+        guard let layout = textLayoutManager, let content = layout.textContentManager else { return [] }
+        var starts: [Int] = []
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout]) { fragment in
+            let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            starts += fragment.textLineFragments.filter { $0.characterRange.length > 0 }.map { start + $0.characterRange.location }
+            return true
+        }
+        return starts
+    }
+
+    /// A point in words gone over is on the line it's drawn on. Text put in place of what the view has drawn is hit by the drawn one's
+    /// lines until the view lays out what it shows (AppKit's: any point on its first line is the text's end), so it lays it out first.
+    public override func placeSelection(at point: CGPoint, selectingWord: Bool = false) {
+        if linesShown > 1 { textLayoutManager?.textViewportLayoutController.layoutViewport() }
+        super.placeSelection(at: point, selectingWord: selectingWord)
+    }
+
+    /// The middle of line `line` of its words, down from its top.
+    public func middle(ofLine line: Int) -> CGFloat {
+        let frames = lineFrames
+        return frames.indices.contains(line) ? frames[line].midY : bounds.midY
+    }
+
+    /// The caret a line up or down (`delta`) among the lines its words are on, keeping its column as any text's does: false on the first
+    /// or the last of them, where the arrow is the rows'.
+    func movesCaret(by delta: Int) -> Bool {
+        guard linesShown > 1, let caret = caretFrame else { return false }
+        let frames = lineFrames
+        guard let line = frames.lastIndex(where: { $0.minY <= caret.midY }), frames.indices.contains(line + delta) else { return false }
+        if delta < 0 { moveUp(nil) } else { moveDown(nil) }
+        return true
+    }
+
     /// Where the session placed the field. AppKit snaps a text view's frame to the backing pixel grid when its layer is made
     /// (`setLayer:`, the first time it is drawn), a fraction of a point off the baseline the session set: the line would sit
     /// there, the empty waiting line a fraction high, until it is next placed (U14-C5). The frame is put back as the layer is made.
@@ -479,6 +555,8 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
         case (.delete, _) where isBanded: if key(.deleteRows, closing: true) { return }
         case (.delete, _) where selector == #selector(NSResponder.deleteBackward(_:)) && string.isEmpty:
             if key(.deleteEmpty, closing: true) { return }
+        // ⌘⌫ in words gone over: to the start of the row, as on any row, not of the line the caret is on (⌘⌫ then ⌫ deletes a row).
+        case (_, _) where linesShown > 1 && selector == #selector(NSResponder.deleteToBeginningOfLine(_:)): return deleteToBeginningOfParagraph(nil)
         default: break
         }
         super.doCommand(by: selector)

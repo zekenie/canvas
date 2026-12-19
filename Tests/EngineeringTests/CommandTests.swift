@@ -11,14 +11,14 @@ import TestKit
 import TextEditing
 import Titles
 
-// The ways in: the five tools' letters; the five commands in the bar, `/table`, `/enum`, `/api`, `/class` and `/database`, each with a
+// The ways in: the four tools' letters; the four commands in the bar, `/table`, `/api`, `/class` and `/database`, each with a
 // name or none (a database around the selection, around every shape with none, an empty one on an empty board, refused round a
 // locked shape); Create Database in a table's menu; and ⇧↩ beside a table. Whichever it was, what lands without a name has the
 // caret where its name goes.
 
-/// The kit's five, in the toolbar's order: what `/` calls each, its tool's letter, its kind and what its step is called.
+/// The kit's four, in the toolbar's order: what `/` calls each, its tool's letter, its kind and what its step is called.
 private let makeable: [(name: String, key: String, kind: ShapeKind, step: String)] = [
-    ("table", "t", DatabaseTable.kind, "Add Table"), ("enum", "e", DatabaseEnum.kind, "Add Enum"), ("api", "a", API.kind, "Add API"),
+    ("table", "t", DatabaseTable.kind, "Add Table"), ("api", "a", API.kind, "Add API"),
     ("class", "c", CodeClass.kind, "Add Class"), ("database", "d", Database.kind, "Create Database"),
 ]
 
@@ -42,9 +42,9 @@ private let makeable: [(name: String, key: String, kind: ShapeKind, step: String
             expectEqual(off.editor.currentToolID, .select)
         }
     },
-    test("with nothing selected the five head what / lists, in the toolbar's order, on an empty board and on one with shapes; with a shape selected what it offers comes first") {
+    test("with nothing selected the four head what / lists, in the toolbar's order, on an empty board and on one with shapes; with a shape selected what it offers comes first") {
         let h = try kitHarness(), names = makeable.map(\.name)
-        expectEqual(Array(h.offered.prefix(5)), names)
+        expectEqual(Array(h.offered.prefix(4)), names)
         let table = h.add(tableOrders(), titled: "orders")
         h.editor.selectedShapeIDs = []
         expectEqual(h.offered, names + ["title"], "before what the table offers")
@@ -130,7 +130,7 @@ private let makeable: [(name: String, key: String, kind: ShapeKind, step: String
         let h = try kitHarness()
         let a = h.add(tableOrders(CGRect(x: 100, y: 100, width: 260, height: 116)), titled: "customers")
         let b = h.add(tableOrders(CGRect(x: 420, y: 100, width: 260, height: 116)), titled: "orders")
-        let c = h.add(DatabaseEnum(frame: CGRect(x: 740, y: 100, width: 220, height: 68), values: [EnumValue(text: "pending")]), titled: "order_status")
+        let c = h.add(tableOrders(CGRect(x: 740, y: 100, width: 220, height: 116)), titled: "refunds")
         h.editor.selectedShapeIDs = [a, b, c]
         expect(h.slash("database", "shop"))
         let database = try require(h.shapes(Database.kind).first)
@@ -182,7 +182,7 @@ private let makeable: [(name: String, key: String, kind: ShapeKind, step: String
         expectEqual(refusals.refusals, [[b]])
         expectEqual(h.editor.undoHistory.undoName, step)
     },
-    test("Create Database is in a table's menu and an enum's, not a box's alone; chosen, a database round the selection with the caret in its name, one step with what's typed") {
+    test("Create Database is in a table's menu, not a box's alone; chosen, a database round the selection with the caret in its name, one step with what's typed") {
         let h = try kitHarness()
         let a = h.add(tableOrders(), titled: "orders")
         let box = h.add(Box(CGRect(x: 600, y: 500, width: 50, height: 50)))
@@ -203,17 +203,6 @@ private let makeable: [(name: String, key: String, kind: ShapeKind, step: String
         h.editor.undo()
         expect(h.shapes(Database.kind).isEmpty, "one step")
         expectEqual(h.editor.document[a]?.container, nil)
-    },
-    test("Create Database from an enum's menu: an untitled database round it, one step") {
-        let h = try kitHarness()
-        let status = h.add(DatabaseEnum(frame: CGRect(x: 100, y: 100, width: 200, height: 68), values: [EnumValue(text: "paid")]), titled: "order_status")
-        h.editor.selectedShapeIDs = [status]
-        let menu = try require(h.secondaryClick(at: CGPoint(x: 200, y: 140)))
-        expect(menu.outline.contains("Create Database"), "\(menu.outline)")
-        try menu.choose("Create Database")
-        let database = try require(h.shapes(Database.kind).first)
-        expectEqual(h.editor.document[status]?.container, database.id)
-        expectEqual(h.editor.undoHistory.undoName, "Create Database")
     },
     test("⇧↩ with a table selected: a new table beside it, its name typed at once; the name joins Add Table") {
         let h = try kitHarness()

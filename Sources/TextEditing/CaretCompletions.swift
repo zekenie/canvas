@@ -42,7 +42,7 @@ public struct CaretCompletion: Equatable, Sendable {
     /// An action rather than words to put in ("New type Problem"): a list that picks only actions on Return
     /// (`CaretList.returnPicks`, `.actionsOnly`) does it on Return, where it never picks words.
     public var isAction: Bool
-    /// The color of a capsule its row is drawn in (an enum's purple), nil for a plain row.
+    /// The color of a capsule its row is drawn in (a type's), nil for a plain row.
     public var chip: NSColor?
     /// Whether the list highlights it once it's listed, wherever the order puts it, so Return does it (the action nothing else is
     /// called so: "New type Refund" while no type's name is or starts with `Refund`). The first item is highlighted otherwise.

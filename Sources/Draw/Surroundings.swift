@@ -281,7 +281,7 @@ public struct Surroundings {
             let gap = Self.gap(from: bounds, to: placed.rect, side)
             // How it's seen: in the clear view (3: as it is, or once the view pans to it with the shape it's beside, a put that
             // pans); by a pan that takes out of view a shape it shows whole that is joined to the target or holds it (1: UX walk 3
-            // tables-1, Insert ▸ Enum beside orders panned customers, keyed to orders, off screen), or not at all (0).
+            // tables-1, a card put beside orders panned customers, keyed to orders, off screen), or not at all (0).
             var seen = 3
             if let view, let put {
                 if !put.shows(placed.rect, in: view, beside: bounds) {

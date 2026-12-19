@@ -67,7 +67,7 @@ enum QueryPrompt {
         ":end-of(arrow[channel=note-link])",
         // Tables and APIs (the story has none: each answers nothing).
         #"table[columns.name="email"]"#, #"[columns.type="uuid"]"#, "[columns.unique=true]", #"class[methods.name="create"]"#, #"table[rules^="check"]"#, #"[rules*="total"]"#,
-        #"enum-type[values="paid"]"#,
+        #"table[rules*="paid"]"#,
         #":route("POST /orders/{id}/refunds")"#, "arrow[channel=writes]", "arrow[channel=writes]:starts-at(api)", ":starts-at(class)",
         // Combining.
         #"sticky-note[locked]:mentions("Checkout")"#, "sticky-note, subboard", "sticky-note:not(:mentions(*))",

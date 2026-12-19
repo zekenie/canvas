@@ -10,7 +10,7 @@ import TextEditing
 // A column's card (K7): ⌘↓ in its line shows its type, references, null, unique, primary key, default, on delete and on update;
 // each line written as the column's line would say it, one step the table names by what changed (Change Column, Change Key
 // Action); the type offered as after a name; references that name no row kept as words (no connector here: keys drawn as arrows,
-// T4 panel 1's references after the rename, and re-aiming one from the card are CompositionTests'). An enum's value has no card.
+// T4 panel 1's references after the rename, and re-aiming one from the card are CompositionTests').
 
 extension KitBench {
     /// The card showing, if it's a row's, its menus handed to `menus` and never put on screen.
@@ -132,49 +132,31 @@ extension KitBench {
         expectEqual(b.editor.announcements.last, "on update set null")
         b.press(.escape)
     },
-    test("the card's reading order and look: the lines in the order the keys walk them, its pills in colors that follow the appearance") {
+    test("the card's reading order: the lines in the order the keys walk them, a type of the person's own in code as any is") {
         let b = try KitBench()
-        let status = b.enumType("order_status", ["pending", "paid"])
         let orders = b.table("orders", ["id uuid pk", "state order_status"])
         let card = try b.openCard(orders, column: "state")
         let labels = (card.accessibilityChildren() ?? []).compactMap { ($0 as? NSView)?.accessibilityLabel() }
         expectEqual(labels, card.stopNames, "type, references, null, unique, primary key, default, on delete, on update")
-        let field = try require(card.field(of: "type"))
         expectEqual(card.value(of: "type"), "order_status")
-        expectEqual(field.highlights.count, 1, "the enum's name in its pill")
-        let ink = try require(field.textStorage?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
-        // The pill's ink on the bubble, which is white in the light appearance and a dark gray in the dark: it reads in both.
-        @MainActor func luminance(_ name: NSAppearance.Name, _ color: NSColor) throws -> Double {
-            var rgb: [Double] = []
-            try require(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
-                let c = color.usingColorSpace(.sRGB) ?? color
-                rgb = [c.redComponent, c.greenComponent, c.blueComponent].map { Double($0) <= 0.03928 ? Double($0) / 12.92 : pow((Double($0) + 0.055) / 1.055, 2.4) }
-            }
-            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
-        }
-        func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
-        let light = contrast(try luminance(.aqua, ink), 1.0)
-        let dark = contrast(try luminance(.darkAqua, ink), pow(0.15, 2.2))
-        expect(light >= 4.5, "light \(light)")
-        expect(dark >= 4.5, "dark \(dark)")
-        _ = status
+        expectEqual(try require(card.field(of: "type")).highlights.count, 0, "no pill: it's words")
         b.press(.escape)
     },
-    test("the type typed in the card: SQL's types and the file's enums offered, an enum's name its pill, uuid? a nullable uuid, one step") {
+    test("the type typed in the card: SQL's types offered, a type of the person's own as typed, int? a nullable int, one step") {
         let b = try KitBench()
-        let status = b.enumType("order_status", ["pending", "paid"])
         let orders = b.table("orders", ["id uuid pk", "state text"])
         let card = try b.openCard(orders, column: "state")
         let field = try require(card.field(of: "type"))
         field.selectAll(nil)
-        b.type("order")
-        expectEqual(field.listedOffers.first, "order_status")
-        expectEqual(b.editor.service(LineRowsService.self)?.light?.shape, status, "the enum lit")
+        b.type("jso")
+        expectEqual(field.listedOffers.first, "json")
         b.press(.tab)
-        expectEqual(field.string, "order_status")
+        expectEqual(field.string, "json")
         expectEqual(card.focusedStop, "type", "Tab picked")
+        field.selectAll(nil)
+        b.type("order_status")
         b.press(.tab)
-        expectEqual(b.columns(orders).last?.type, TypeRef("order_status", shape: status))
+        expectEqual(b.columns(orders).last?.type, "order_status")
         expectEqual(b.undoName, "Change Column")
         card.go(to: "type")
         try require(card.field(of: "type")).selectAll(nil)
@@ -209,16 +191,5 @@ extension KitBench {
         expectEqual(b.columns(orders).last?.unread, "", "emptied, the words go")
         expect(b.editor.card == nil)
         expectEqual(b.field.string, "placed_at timestamptz default now()")
-    },
-    test("an enum's value has nothing more than its line: ⌘↓ shows no card, and the line keeps the keyboard") {
-        let b = try KitBench()
-        let status = b.enumType("order_status", ["pending", "paid"])
-        b.begin(status)
-        b.press(.up)
-        b.press(Chord(Key.down, .command))
-        expect(b.editor.card == nil)
-        expect(b.window.firstResponder === b.field)
-        expectEqual(b.editor.editingShapeID, status)
-        b.press(.escape)
     },
 ])

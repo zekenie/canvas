@@ -35,12 +35,11 @@ extension Lashing: EdgeType {
     }
 }
 
-/// orders (id, customer_id, placed_at) and customers (id, email), and an enum, on the kit's board with straps as keys.
+/// orders (id, customer_id, placed_at) and customers (id, email), on the kit's board with straps as keys.
 @MainActor struct KeyBoard {
     let h: EditorHarness
     let orders: ShapeID
     let customers: ShapeID
-    let status: ShapeID
 
     init(_ refusals: RefusalLog = RefusalLog()) throws {
         h = try EditorHarness(plugins: kitPlugins(refusals) + [StrapsPlugin(), strapConnector()])
@@ -52,7 +51,6 @@ extension Lashing: EdgeType {
         customers = h.add(DatabaseTable(frame: CGRect(x: 500, y: 100, width: 260, height: 68),
                                         columns: ["id uuid pk", "email text unique"].compactMap { ColumnGrammar.read($0) }),
                           titled: "customers")
-        status = h.add(DatabaseEnum(frame: CGRect(x: 500, y: 300, width: 200, height: 68), values: [EnumValue(text: "pending")]), titled: "order_status")
         h.editor.undoHistory.seal()
     }
 
@@ -89,16 +87,15 @@ extension Lashing: EdgeType {
 private func blue(_ p: [Int]) -> Bool { p[2] > p[0] + 60 && p[2] > p[1] + 30 }
 
 @MainActor let keyTests = Suite("Keys", [
-    test("a table's columns take the foreign-key channel both ways, on its rows; an enum and a database take none") {
+    test("a table's columns take the foreign-key channel both ways, on its rows; a database takes none") {
         let b = try KeyBoard()
         let registry = b.editor.registry
         expect(registry.takesOnParts(DatabaseTable.kind, ForeignKey.id, as: .source))
         expect(registry.takesOnParts(DatabaseTable.kind, ForeignKey.id, as: .target))
         expectEqual(registry.partDotChannels(of: DatabaseTable.kind), [ForeignKey.id])
         expectEqual(registry.dotChannels(of: DatabaseTable.kind), [], "no dot on a table's sides")
-        expectEqual(registry.portChannels(of: DatabaseEnum.kind), [])
         expectEqual(registry.portChannels(of: Database.kind), [])
-        expect(registry.takingBoundKinds.isSuperset(of: [DatabaseTable.kind, DatabaseEnum.kind, Database.kind]))
+        expect(registry.takingBoundKinds.isSuperset(of: [DatabaseTable.kind, Database.kind]))
     },
     test("a column that starts a key wears the link in its gutter, read from the key; a primary key keeps its key; gone with the key") {
         let b = try KeyBoard()
@@ -130,7 +127,7 @@ private func blue(_ p: [Int]) -> Bool { p[2] > p[0] + 60 && p[2] > p[1] + 30 }
         let b = try KeyBoard()
         b.key(b.orders, "customer_id", to: b.customers, "id")
         b.key(b.customers, "email", to: b.orders, "id")
-        let other = b.h.add(DatabaseTable(frame: CGRect(x: 100, y: 400, width: 200, height: 44), columns: [Column(name: "id", type: TypeRef("uuid"))]))
+        let other = b.h.add(DatabaseTable(frame: CGRect(x: 100, y: 400, width: 200, height: 44), columns: [Column(name: "id", type: "uuid")]))
         b.key(other, "id", to: b.customers, "id")
         b.editor.undoHistory.seal()
         b.editor.selectedShapeIDs = [b.orders]

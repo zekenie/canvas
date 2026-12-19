@@ -3,10 +3,10 @@ import CanvasRPC
 import CoreGraphics
 import Foundation
 
-// The engineering kit's kinds as they're kept: a table, an enum and a database. An enum and a database are complete at
-// version 0; a table is at version 1, since it keeps its rules (`TableRule`) beside its columns. A table and an enum store
-// their width (the frame's) and lay their height out from their rows, so a fold is a layout input and writes nothing; a
-// database is a region, as a frame is.
+// The engineering kit's kinds as they're kept: a table and a database. A database is complete at version 0; a table is at
+// version 2, since it keeps its rules (`TableRule`) beside its columns and each column's type is its words. A table stores its
+// width (the frame's) and lays its height out from its rows, so a fold is a layout input and writes nothing; a database is a
+// region, as a frame is.
 
 /// A database table: its columns, in order, and its rules, which are of the table as a whole. Its name is Titles' (`title`).
 /// Only its frame's width is its own: its height is laid out from its rows (`TableDefinition`, a `LaidOutBox`), and kept in
@@ -17,6 +17,15 @@ public struct DatabaseTable: BoxShapeProps {
     public static let migrations = [
         // It keeps its rules: a member that's new, so a table saved before it has none, as it showed none.
         PropsMigration("rules"),
+        // A column's type was its words and the enum they named, when the kit had enums: it is its words.
+        PropsMigration("a column's type is its words") { props in
+            guard case .array(let columns) = props["columns"] else { return }
+            props["columns"] = .array(columns.map { column in
+                guard case .object(var members) = column, let words = members["type"]?.objectValue?["words"] else { return column }
+                members["type"] = words
+                return .object(members)
+            })
+        },
     ]
     public static let properties = Properties<DatabaseTable>(title: "Table") {
         Property("frame", \.frame).required()
@@ -38,7 +47,7 @@ public struct DatabaseTable: BoxShapeProps {
 
     /// What a new table holds: one column, `id uuid pk`.
     public static func starter() -> DatabaseTable {
-        DatabaseTable(columns: [Column(name: "id", type: TypeRef("uuid"), primaryKey: true)])
+        DatabaseTable(columns: [Column(name: "id", type: "uuid", primaryKey: true)])
     }
 }
 
@@ -47,7 +56,7 @@ public struct Column: SchemaDefined, Hashable, Sendable {
     public static let properties = Properties<Column>(definition: "column", readsAs: "name") {
         Property("id", \.id).required()
         Property("name", \.name).description("What it's called.")
-        Property("type", \.type).description("Its type, as written; an enum of the file's once its words name one.")
+        Property("type", \.type).description("Its type, as written.")
         Property("nullable", \.nullable).description("It may hold null (`null`, a `?` after its type).")
         Property("unique", \.unique).description("No two rows hold one value (`unique`).")
         Property("primaryKey", \.primaryKey).description("Part of the table's primary key (`pk`).")
@@ -58,7 +67,7 @@ public struct Column: SchemaDefined, Hashable, Sendable {
     }
     public var id: PartID
     public var name: String
-    public var type: TypeRef
+    public var type: String
     public var nullable: Bool
     public var unique: Bool
     public var primaryKey: Bool
@@ -67,7 +76,7 @@ public struct Column: SchemaDefined, Hashable, Sendable {
     public var onUpdate: String?
     public var unread: String
 
-    public init(id: PartID = PartID(), name: String, type: TypeRef, nullable: Bool = false, unique: Bool = false, primaryKey: Bool = false,
+    public init(id: PartID = PartID(), name: String, type: String, nullable: Bool = false, unique: Bool = false, primaryKey: Bool = false,
                 default: String? = nil, onDelete: String? = nil, onUpdate: String? = nil, unread: String = "") {
         self.id = id
         self.name = name
@@ -81,11 +90,8 @@ public struct Column: SchemaDefined, Hashable, Sendable {
         self.unread = unread
     }
 
-    public init() { self.init(name: "", type: TypeRef("")) }
+    public init() { self.init(name: "", type: "") }
 }
-
-/// Its type's words may name an enum, which a copy renames.
-extension Column: ShapeNaming {}
 
 /// One rule of a table: a row under its columns, with an id of the table's own that a copy keeps. Its words are SQL's, as the
 /// rule grammar writes them (`RuleGrammar`), and name columns by their names: a column renamed or taken out is followed in
@@ -106,13 +112,13 @@ public struct TableRule: SchemaDefined, Hashable, Sendable {
     public init() { self.init(text: "") }
 }
 
-/// A type as its words say it, and the shape those words name once one matches (a column's enum): a name, not a
-/// binding, so it may be on any board, outlives its shape (its words stay) and a copy renames it, as a reference's
-/// target is. Coded as `{"words": "order_status", "shape": "<uuid>"}`, the shape left out while it names none.
+/// A type as its words say it, and the shape those words name once one matches (the type note a body, a response, an argument or
+/// a return is): a name, not a binding, so it may be on any board, outlives its shape (its words stay) and a copy renames it, as a
+/// reference's target is. Coded as `{"words": "Refund", "shape": "<uuid>"}`, the shape left out while it names none.
 public struct TypeRef: Codable, Hashable, Sendable {
-    /// As written: "uuid", "char(3)", "order_status".
+    /// As written: "Refund", "Order", "string".
     public var words: String
-    /// The shape its words name (an enum), nil for a type of SQL's own or one nothing matches.
+    /// The type note its words name, nil for a type nothing matches.
     public var shape: ShapeID?
 
     public init(_ words: String, shape: ShapeID? = nil) {
@@ -130,7 +136,7 @@ extension TypeRef: SchemaDescribed {
              "additionalProperties": false,
              KindSchema.readsAsKeyword: "words",
              KindSchema.namedByKeyword: "shape",
-             "description": "A type as written, and the shape its words name (an enum), if one matches."]
+             "description": "A type as written, and the type note its words name, if one matches."]
         }
     }
 }
@@ -143,42 +149,7 @@ extension TypeRef: ShapeNaming {
     }
 }
 
-/// An enum type: its values, in order. Its name is Titles' (`title`); its width is its own and its height its rows'.
-public struct DatabaseEnum: BoxShapeProps {
-    public static let kind: ShapeKind = "enum-type"
-    public static let properties = Properties<DatabaseEnum>(title: "Enum") {
-        Property("frame", \.frame).required()
-        Property("values", \.values).description("Its values, in order.")
-    }
-    public var frame: CGRect
-    public var values: [EnumValue]
-
-    public init(frame: CGRect = .zero, values: [EnumValue] = []) {
-        self.frame = frame
-        self.values = values
-    }
-
-    public init() { self.init(frame: .zero) }
-}
-
-/// One value of an enum: a row, with an id of the enum's own, so a rename keeps it.
-public struct EnumValue: SchemaDefined, Hashable, Sendable {
-    public static let properties = Properties<EnumValue>(definition: "enum-value", readsAs: "text") {
-        Property("id", \.id).required()
-        Property("text", \.text).description("The value.")
-    }
-    public var id: PartID
-    public var text: String
-
-    public init(id: PartID = PartID(), text: String) {
-        self.id = id
-        self.text = text
-    }
-
-    public init() { self.init(text: "") }
-}
-
-/// A database: a region of its board that holds tables and enums, as a frame does (the core's containment). Its
+/// A database: a region of its board that holds tables, as a frame does (the core's containment). Its
 /// props are only its frame; its name is Titles'.
 public struct Database: BoxShapeProps {
     public static let kind: ShapeKind = "database"

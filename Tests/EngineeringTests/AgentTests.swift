@@ -9,7 +9,7 @@ import Titles
 
 // What agents read of the kit (K18): `:route("…")`, the APIs with an endpoint of that method and whole path (a parameter is any
 // parameter, no method any method), each row with the endpoints it matched; tests inside its kinds' list attributes and the values
-// that read as one of their members (a column's type its words, an enum's value its text, a method its name); and `--ask`'s
+// that read as one of their members (a body its type's words, a method its name); and `--ask`'s
 // `<tables>`, `<apis>` and `<classes>`.
 // No connector here: a key's `→` on a table's line, an endpoint's relations and the rows at a connection's ends are CompositionTests'
 // (`queryKitBoardTests`).
@@ -148,54 +148,29 @@ extension EditorHarness {
         expectEqual(block.first, "billing API", "the API whose route the question names, before the endpoint that only is one: \(block)")
         expect(try h.fact("apis", "what does createRefund do?").hasPrefix("createRefund (endpoint)\n"), "and one the question names by its name still first")
     },
-    test("a test inside a list attribute holds when any item holds; a column's type reads as its words, an enum's value as its text") {
+    test("a test inside a list attribute holds when any item holds; a column reads as its name, a body as its type's words") {
         let h = try agentHarness()
         let customers = h.table("customers", ["id uuid pk", "email text unique"])
         let orders = h.table("orders", ["id uuid pk", "customer_id uuid", "status order_status"], at: 300)
-        let status = h.add(DatabaseEnum(frame: CGRect(x: 100, y: 600, width: 200, height: 80), values: ["pending", "paid"].map { EnumValue(text: $0) }),
-                           titled: "order_status")
         let api = h.api("orders API", ["POST /orders/{id}/refunds (NewRefund) → 201 Refund"])
         expectEqual(try h.ask(#"table[columns.name="email"]"#).rows.map(\.id), [customers])
         expectEqual(try h.ask(#"table[columns.name^="customer"]"#).rows.map(\.id), [orders])
-        expectEqual(try h.ask(#"table[columns.type="uuid"]"#).rows.map(\.id), [customers, orders], "a type, read as its words")
-        expectEqual(try h.ask(#"table[columns.type.words="order_status"]"#).rows.map(\.id), [orders], "or by its member")
+        expectEqual(try h.ask(#"table[columns.type="uuid"]"#).rows.map(\.id), [customers, orders], "a type, as written")
+        expectEqual(try h.ask(#"table[columns.type="order_status"]"#).rows.map(\.id), [orders], "the person's own as SQL's")
         expectEqual(try h.ask(#"table[columns.unique=true]"#).rows.map(\.id), [customers])
         expectEqual(try h.ask(#"table[columns="customer_id"]"#).rows.map(\.id), [orders], "a column, read as its name")
-        expectEqual(try h.ask(#"enum-type[values="paid"]"#).rows.map(\.id), [status], "an enum's value, read as its text")
-        expectEqual(try h.ask(#"[values="shipped"]"#).count, 0)
         expectEqual(try h.ask(#"api[endpoints.body="NewRefund"]"#).rows.map(\.id), [api], "a body, read as its type's words")
         expectEqual(try h.ask(#"api[endpoints.responses.status="201"]"#).rows.map(\.id), [api])
         expectEqual(try h.ask(#"api[endpoints.method="GET"]"#).count, 0)
         expectEqual(try h.ask(#"[columns.name.first="x"]"#).count, 0, "a member past a string is no value: answered, none")
     },
-    test("a column's type reads as the enum's name now: a rename changes what a test finds, and the words only where it names no enum") {
-        let h = try agentHarness()
-        let status = h.add(DatabaseEnum(frame: CGRect(x: 100, y: 600, width: 200, height: 80), values: ["pending", "paid"].map { EnumValue(text: $0) }),
-                           titled: "order_status")
-        let orders = h.table("orders", ["id uuid pk", "status order_status", "kind ghost"], at: 300)
-        h.editor.transact("Bind") { tx in
-            tx.update(orders, as: DatabaseTable.self) { $0.props.columns[1].type.shape = status; $0.props.columns[2].type.shape = ShapeID() }
-        }
-        expectEqual(try h.ask(#"table[columns.type="order_status"]"#).rows.map(\.id), [orders])
-        expectEqual(try h.ask(#"table[columns.type="ghost"]"#).rows.map(\.id), [orders], "a type that names nothing now is read as written")
-        h.editor.transact("Rename") { $0.update(status) { $0[TitleProperty.self] = "order_state" } }
-        expectEqual(try h.ask(#"table[columns.type="order_state"]"#).rows.map(\.id), [orders], "the new name finds it, as the card and <tables> say it")
-        expectEqual(try h.ask(#"table[columns.type="order_status"]"#).count, 0, "the old one no longer does")
-        expectEqual(try h.ask(#"table[columns.type^="order_"]"#).rows.map(\.id), [orders])
-        let block = try h.fact("tables")
-        expect(block.contains("status order_state"), block)
-        // Not a rename the words kept: the enum gone, the words are what is left.
-        h.editor.transact("Delete") { $0.delete([status]) }
-        expectEqual(try h.ask(#"table[columns.type="order_status"]"#).rows.map(\.id), [orders])
-    },
-    test("<tables>: a table a line, its columns in their grammar, the database it's in; an enum a line; the question's tables first") {
+    test("<tables>: a table a line, its columns in their grammar, the database it's in; the question's tables first") {
         let h = try agentHarness()
         expectEqual(try h.fact("tables"), "", "no tables, no block")
         let shop = h.add(Database(frame: CGRect(x: 0, y: 0, width: 900, height: 900)), titled: "shop")
         h.table("customers", ["id uuid pk", "email text unique"])
         let orders = h.table("orders", ["id uuid pk", "placed_at timestamptz null"], at: 300)
         h.editor.transact { $0.setContainer(orders, to: shop) }
-        h.add(DatabaseEnum(frame: CGRect(x: 1000, y: 600, width: 200, height: 80), values: ["pending", "paid"].map { EnumValue(text: $0) }), titled: "order_status")
         h.add(DatabaseTable(frame: CGRect(x: 1000, y: 100, width: 300, height: 100), columns: []), titled: nil)
         let text = try h.fact("tables")
         let untitled = try require(h.shapes(DatabaseTable.kind).first { h.editor.registry.title(of: $0) == nil }).id
@@ -203,7 +178,6 @@ extension EditorHarness {
         expectEqual(text.split(separator: "\n").map(String.init), [
             #"orders (in "shop"): id uuid pk; placed_at timestamptz null"#,
             "customers: id uuid pk; email text unique",
-            "order_status (enum-type): pending, paid",
             "#\(untitled)",
         ])
         expect(try h.fact("tables", "which customers have an email?").hasPrefix("customers: "), "the tables the question names first")

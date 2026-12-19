@@ -120,13 +120,13 @@ k05	kit	which endpoint writes refunds?	-	00000000-0000-4000-8000-0000000D0053	en
 k06	kit	which API serves POST /orders/{order_id}/refunds?	-	orders API	engineering	:route("POST /orders/{id}/refunds")
 k07	kit	which tables does the orders API read?	-	orders	engineering	table:edge-from("orders API", reads)
 k08	kit	what calls the orders API?	-	Storefront	engineering	:edge-to("orders API", calls)
-k09	kit	which tables use the order_status enum?	-	orders	engineering	table[columns.type="order_status"]
-k10	kit	which enums have a refunded value?	-	order_status	engineering	enum-type[values="refunded"]
+k09	kit	which tables have an order_status column type?	-	orders	engineering	table[columns.type="order_status"]
+k10	kit	which tables can have a refunded status?	-	orders	engineering	table[rules*="refunded"]
 k11	kit	every arrow where an endpoint writes a table	-	00000000-0000-4000-8000-0000000D0053, 00000000-0000-4000-8000-0000000D0057	engineering	arrow[channel=writes]
 k12	kit	add a deleted_at column to orders	-	UNANSWERABLE	unanswerable	-
 k13	kit	which endpoint serves GET /customers/export?	-	exportCustomers	engineering	:route("GET /customers/export")
 k14	kit	what reads the customers table?	-	exportCustomers	engineering	:edge-to("customers", reads)
-k15	kit	which tables have a check constraint?	-	refunds	engineering	table[rules^="check"]
+k15	kit	which tables have a check constraint?	-	orders, refunds	engineering	table[rules^="check"]
 k16	kit	which tables have a unique constraint on more than one column?	-	orders	engineering	table[rules^="unique"]
 k17	kit	which class has a monthly method?	-	ReportsService	engineering	class[methods.name="monthly"]
 k18	kit	what calls ReportsService?	-	exportCustomers	engineering	:edge-to("ReportsService", calls)

@@ -148,7 +148,7 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
   and Types cannot name `TitlePill`'s id without importing Adornments, so the wrapper is Titles'.
   TitlesTests' `pillRectTests` hold it.
 - **A title typed in its pill, or in its tab** (`TitleField.swift`): `TitleField` is the line a shape's name is typed in, laid over its pill,
-  for a kind whose shapes are named as they land (the engineering kit's table and enum: "the caret in its name", T1), or over its tab (`overTab:`,
+  for a kind whose shapes are named as they land (the engineering kit's table and API: "the caret in its name", T1), or over its tab (`overTab:`,
   the tab's corners and a ring of them): Adornments' chip with no text (`AdornmentLabel.drawChip(width:at:scale:as:in:)`, its capsule and symbol,
   in the pill's tint or the tab's, as wide as what's typed needs, `chipWidth`) and over it one line of text (`EditingTextView`, nothing substituted,
   no undo of its own) in the pill's font and ink at the pill's size in world units (`AdornmentLabel.rowFont`, `textStart`, `textInk`:
@@ -200,8 +200,8 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
   the room a pill runs on in, kept for the shape until a commit, over the card too; whole where there is room, cut with "…" down to 30 view points; with less,
   or below 20%, a bar), the ink of the look's tint or white; the bar is as long as its title's columns read at the pill's 11 points (a column 0.52 em,
   and the pill's padding and symbol), no wider than the shape (a shape under 8 view points wide has none, `TitleBar.narrowest`: a bar needs no room for words,
-  so a table of usual width at 10% has its bar, below a cover's 40-point floor), 40% of the pill's height,
-  in the pill's gray (lighter on the dark canvas) or a look's tint (an enum's purple; a light tint's fill), with no cover (`titleCover` is nil for such a kind);
+  so a table of usual width at 10% has its bar, below a cover's 40-point floor), 40% of the pill's height, in the pill's gray (lighter on the dark canvas)
+  or a look's tint (a type's color; a light tint's fill), with no cover (`titleCover` is nil for such a kind);
   the overlay gathers every skeleton's bar in view and fills them a color at a time (a bar under 4 view points thick, `TitleBar.squareBelow`, as a plain rect,
   the whole color in one call: a path each cost a board of 10,000 tables 28 ms at 10%; a plate costs some 24 µs of the thread's CPU,
   `TableBenchmarks` holds a frame at 34% and 26%).

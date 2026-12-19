@@ -75,7 +75,7 @@ struct TableLineGrammar: LineGrammar {
             said = RuleGrammar.columns(in: text.replacingCharacters(in: slot, with: ""), among: table.columns.map(\.name))
         }
         let items = table.columns.filter { !$0.name.isEmpty && !said.contains($0.name) }.map { column in
-            LineOffer(CaretCompletion(label: column.name, detail: column.type.words, insert: RuleGrammar.written(column: column.name)))
+            LineOffer(CaretCompletion(label: column.name, detail: column.type, insert: RuleGrammar.written(column: column.name)))
         }
         return items.isEmpty ? nil : LineOffers(range: slot, query: typed, items: items, anchor: anchor)
     }

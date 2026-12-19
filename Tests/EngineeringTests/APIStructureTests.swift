@@ -283,12 +283,11 @@ private let grouped = ["GET /health", "/users", "GET /{id}", "/orders", "GET /{i
         }
         b.press(.escape)
     },
-    test("the line with the caret sits at its resting height: its baseline where the row's text is drawn at rest, an endpoint's path, a column's name and an enum's value (UX walk 5, connect-7)") {
+    test("the line with the caret sits at its resting height: its baseline where the row's text is drawn at rest, an endpoint's path and a column's name (UX walk 5, connect-7)") {
         let b = try KitBench()
         let api = b.api("orders API", ["GET /orders/{id}", "POST /orders/{id}/refunds"])
         let table = b.table("orders", ["id uuid pk", "customer_id uuid"], at: CGPoint(x: 100, y: 400))
-        let values = b.enumType("status", ["pending", "paid"], at: CGPoint(x: 500, y: 400))
-        for (shape, font) in [(api, KitStyle.codeFont), (table, KitStyle.nameFont), (values, KitStyle.valueFont)] {
+        for (shape, font) in [(api, KitStyle.codeFont), (table, KitStyle.nameFont)] {
             b.begin(shape)
             b.press(.up)
             let view = try require(b.view)

@@ -16,8 +16,8 @@ import Titles
 // ⌘V of SQL as shipped, on a pasteboard of the test's own (ShippedPlugins'): T1 panel 4 by the keys in a new board's window,
 // payments landing selected beside orders with its key to orders drawn and one Undo, "Undo Paste SQL"; the same paste again
 // updating payments in place (its columns' ids and its key's arrow kept, a new column after the one pasted before it, a column
-// the paste doesn't say kept); a key re-aimed where the paste names another target and kept where it names none; an enum and the
-// column it types; a key to a table that isn't there yet drawn by the same pasteboard once it is (the reading holds only the text);
+// the paste doesn't say kept); a key re-aimed where the paste names another target and kept where it names none; an enum
+// as a rule of the table that uses it; a key to a table that isn't there yet drawn by the same pasteboard once it is (the reading holds only the text);
 // a key that names nothing the file has leaving the column's key; a key to a table on another board through its pill; a `.sql` file or two, before their names as text; SQL that reads
 // nothing saying so; a schema wider than the view brought into it, and what the paste says it did; and the kit off, where ⌘V does
 // nothing.
@@ -48,8 +48,7 @@ import Titles
 }
 
 private let orders = #"""
-    enum-type "order_status" values: "pending\npaid\nrefunded"
-    table "orders" right of "order_status" columns: "id uuid pk\ncustomer_id uuid\nstatus order_status\ntotal_cents int\nplaced_at timestamptz?"
+    table "orders" columns: "id uuid pk\ncustomer_id uuid\nstatus order_status\ntotal_cents int\nplaced_at timestamptz?"
     """#
 
 private let payments = """
@@ -63,7 +62,7 @@ private let payments = """
     );
     """
 
-/// A new board's window with the kit on, orders and its enum drawn, orders selected, the canvas with the keys.
+/// A new board's window with the kit on, orders drawn and selected, the canvas with the keys.
 @MainActor private func shopWindow() throws -> EmptyBoardWindow {
     let w = try EmptyBoardWindow()
     try w.turnKitOn()
@@ -158,7 +157,7 @@ private let payments = """
         for column in first.props.columns {
             expectEqual(again.props.columns.first { $0.name == column.name }?.id, column.id, "\(column.name) keeps its id")
         }
-        expectEqual(again.props.columns.first { $0.name == "amount_cents" }?.type.words, "bigint")
+        expectEqual(again.props.columns.first { $0.name == "amount_cents" }?.type, "bigint")
         expectEqual(keys(editor), ["payments.order_id -> orders.id": key], "the same arrow: its column kept its id")
         expectEqual(editor.selectedShapeIDs, [again.id])
         expectEqual(undoTitle(w.window), "Undo Paste SQL")
@@ -182,26 +181,29 @@ private let payments = """
         expectEqual(Set(keys(editor).keys), ["refunds.paid_by -> invoices.number"], "a column pasted with no key keeps its key")
         expect(table(editor, "refunds")?.props.columns.first { $0.name == "paid_by" }?.nullable == false)
     },
-    test("an enum and the table that types a column with it: the enum the paste makes, the column's type its pill; the enum pasted again joined by its values' text") {
+    test("an enum and the table that types a column with it: the table alone, the enum's values a rule of it; pasted again with a value more, the rule takes it, one step and one Undo") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
         try w.turnKitOn()
         let editor = w.editor
-        pasteboardHolds("""
-            CREATE TYPE public.ticket_state AS ENUM ('open', 'closed');
-            CREATE TABLE tickets (id serial PRIMARY KEY, state ticket_state NOT NULL DEFAULT 'open');
-            """)
+        func sql(_ values: String) -> String {
+            "CREATE TYPE public.ticket_state AS ENUM (\(values));\nCREATE TABLE tickets (id serial PRIMARY KEY, state ticket_state NOT NULL DEFAULT 'open');"
+        }
+        pasteboardHolds(sql("'open', 'closed'"))
         expect(commandV(w))
-        let state = try require(editor.document.shapes.first { $0.kind == DatabaseEnum.kind })
-        expectEqual(state[TitleProperty.self], "ticket_state")
-        expectEqual(state.typed(as: DatabaseEnum.self)?.props.values.map(\.text), ["open", "closed"])
         let tickets = try require(table(editor, "tickets"))
-        expectEqual(tickets.props.columns.first { $0.name == "state" }?.type, TypeRef("ticket_state", shape: state.id))
-        expectEqual(Set(editor.selectedShapeIDs), [state.id, tickets.id], "both selected")
-        expect((editor.document[tickets.id]?.box?.minY ?? 0) > (state.box?.maxY ?? 0), "the enums on a row of their own, the tables below (paste 02)")
-        pasteboardHolds("CREATE TYPE ticket_state AS ENUM ('open', 'waiting', 'closed');")
+        expectEqual(editor.document.shapes.map(\.id), [tickets.id])
+        expectEqual(tickets.props.columns.map(ColumnGrammar.print), ["id serial pk", "state ticket_state default 'open'"])
+        expectEqual(tickets.props.rules.map(\.text), ["check (state in ('open', 'closed'))"])
+        pasteboardHolds(sql("'open', 'waiting', 'closed'"))
         expect(commandV(w))
-        expectEqual(editor.document[state.id]?.typed(as: DatabaseEnum.self)?.props.values.map(\.text), ["open", "waiting", "closed"])
+        expectEqual(table(editor, "tickets")?.props.rules.map(\.text), ["check (state in ('open', 'waiting', 'closed'))"], "the list as it is now, not a second one")
+        expectEqual(table(editor, "tickets")?.props.rules.first?.id, tickets.props.rules.first?.id)
+        expectEqual(editor.announcements.last, "Updated Table")
+        editor.undo()
+        expectEqual(table(editor, "tickets")?.props.rules, tickets.props.rules)
+        pasteboardHolds("CREATE TYPE mood AS ENUM ('ok');")
+        expect(!editor.canPaste, "an enum alone is no table's to say")
     },
     test("a key to a table that isn't there is left out, and the same pasteboard pasted once the table is drawn draws it: the reading holds the text, not the file; REFERENCES t alone takes the primary key of the table it finds") {
         let w = try EmptyBoardWindow()
@@ -316,12 +318,12 @@ private let payments = """
         expect(commandV(w))
         expectEqual(editor.announcements.last, "Updated Table")
         let tables = (1...24).map { "CREATE TABLE wide_\($0) (id int PRIMARY KEY, name text, note text, other text);" }
-        pasteboardHolds(tables.joined(separator: "\n") + "\nCREATE TYPE kind AS ENUM ('a');\nCREATE TABLE one (id int PRIMARY KEY);")
+        pasteboardHolds(tables.joined(separator: "\n") + "\nCREATE TABLE one (id int PRIMARY KEY);")
         expect(commandV(w))
         // `one` restated as it is: not updated, and not selected (paste 04).
-        expectEqual(editor.announcements.last, "Pasted Enum and 24 Tables")
+        expectEqual(editor.announcements.last, "Pasted 24 Tables")
         let landed = editor.selectedShapeIDs
-        expectEqual(landed.count, 25)
+        expectEqual(landed.count, 24)
         expect(editor.cameraTarget.zoom < camera.zoom, "zoomed out: \(editor.cameraTarget.zoom)")
         let bounds = try require(editor.shapeContext.bounds(of: landed))
         expect(editor.cameraTarget.toWorld(editor.unobscuredViewport).contains(bounds), "all of it in view")
@@ -335,10 +337,10 @@ private let payments = """
         editor.camera = Camera(origin: editor.camera.origin, zoom: 0.1)
         expect(editor.drawsSkeletons)
         let schema = (1...4).map { "CREATE TABLE t\($0) (id int PRIMARY KEY, name text);" }
-        pasteboardHolds(schema.joined(separator: "\n") + "\nCREATE TYPE payment_method AS ENUM ('card', 'cash');")
+        pasteboardHolds(schema.joined(separator: "\n"))
         expect(commandV(w))
         let landed = editor.selectedShapeIDs
-        expectEqual(landed.count, 5)
+        expectEqual(landed.count, 4)
         let zoom = editor.cameraTarget.zoom
         expect(zoom > 0.35 && zoom <= 1, "zoomed in to read it: \(zoom)")
         let bounds = try require(editor.shapeContext.bounds(of: landed))

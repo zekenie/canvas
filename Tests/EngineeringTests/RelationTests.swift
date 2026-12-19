@@ -37,7 +37,7 @@ import Titles
         expect(registry.takes(DatabaseTable.kind, Reads.id, as: .target))
         expect(!registry.takes(DatabaseTable.kind, Writes.id, as: .source), "a table writes nothing")
         expectEqual(registry.dotChannels(of: DatabaseTable.kind), [], "no dots on a table's sides")
-        expect(!registry.takes(DatabaseEnum.kind, Writes.id, as: .target), "an enum is no table")
+        expect(!registry.takes(CodeClass.kind, Writes.id, as: .target), "a class is no table")
     },
     test("a path prefix's header is no end: its frame says so, and the nearest row an end let go on it meets is an endpoint") {
         let b = try KitBench()
@@ -68,7 +68,7 @@ import Titles
     },
     test("an endpoint's connection line: the relation, then a table's name or an endpoint's API and full name; read, printed, read back the same") {
         let b = try KitBench()
-        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 700, y: 100, width: 200, height: 80), columns: [Column(name: "id", type: TypeRef("uuid"), primaryKey: true)]),
+        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 700, y: 100, width: 200, height: 80), columns: [Column(name: "id", type: "uuid", primaryKey: true)]),
                               titled: "refunds")
         let stripe = b.api("Stripe API", ["POST /v1/refunds"], at: CGPoint(x: 100, y: 500))
         let orders = b.api("orders API", ["POST /orders/{id}/refunds"])
@@ -95,7 +95,7 @@ import Titles
     },
     test("what a connection line offers: the three relations at its start, the file's tables after writes and reads, its endpoints after calls, each lit") {
         let b = try KitBench()
-        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 700, y: 100, width: 200, height: 80), columns: [Column(name: "id", type: TypeRef("uuid"), primaryKey: true)]),
+        let refunds = b.h.add(DatabaseTable(frame: CGRect(x: 700, y: 100, width: 200, height: 80), columns: [Column(name: "id", type: "uuid", primaryKey: true)]),
                               titled: "refunds")
         let stripe = b.api("Stripe API", ["POST /v1/refunds"], at: CGPoint(x: 100, y: 500))
         let orders = b.api("orders API", ["POST /orders/{id}/refunds"])

@@ -84,7 +84,7 @@ Sprint 12 comes to 13 points, and is over. **What is typed on a shape stands ove
 
 ## On one shape
 
-A note, a frame, a subboard or an arrow of no type can hold values too, each under a name you give it (a table, an enum, a database and an API hold none: put a number about one on a note beside it). `fieldValues:` is what you type and `formulas:` what is worked out, and they are that shape's alone:
+A note, a frame, a subboard or an arrow of no type can hold values too, each under a name you give it (a table, a database and an API hold none: put a number about one on a note beside it). `fieldValues:` is what you type and `formulas:` what is worked out, and they are that shape's alone:
 
 ```draw
 sticky-note "Flights" below "Task" text: "Flights" fieldValues: {"cost": 1480}

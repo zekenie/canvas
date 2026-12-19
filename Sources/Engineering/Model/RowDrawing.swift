@@ -13,11 +13,11 @@ import Palette
 /// The lines a kit shape draws, kept by text and role.
 @MainActor
 enum RowText {
-    /// How a line is set: a row's name, a type, a nullable's `?`, an enum's value, a fold's "+N ›"; an API's code (a path, a
+    /// How a line is set: a row's name, a type, a nullable's `?`, a fold's "+N ›"; an API's code (a path, a
     /// header's prefix), its faint code (the server, a status, a count), a method's chip's text, and code in a color of its own
     /// (a path's parameter in its method's, by its RGB's hex).
     enum Role: Hashable {
-        case name, type, null, value, more
+        case name, type, null, more
         case code, faintCode, chip, placeholder
         case coloredCode(UInt32)
         /// A deprecated endpoint's method, in its chip's color by its RGB's hex (the chip hollow).
@@ -29,7 +29,6 @@ enum RowText {
             switch self {
             case .name, .null, .more: KitStyle.nameFont
             case .type, .rule: KitStyle.typeFont
-            case .value: KitStyle.valueFont
             case .code, .faintCode, .coloredCode: KitStyle.codeFont
             case .chip, .hollowChip: KitStyle.chipFont
             case .placeholder: KitStyle.placeholderFont
@@ -38,7 +37,7 @@ enum RowText {
 
         @MainActor var ink: CGColor {
             switch self {
-            case .name, .null, .value, .code: KitStyle.ink.cgColor
+            case .name, .null, .code: KitStyle.ink.cgColor
             case .type, .rule, .more, .faintCode, .placeholder: KitStyle.secondaryInk.cgColor
             case .chip: CGColor(gray: 1, alpha: 1)
             case .coloredCode(let hex), .hollowChip(let hex): RGB(hex: hex).cgColor

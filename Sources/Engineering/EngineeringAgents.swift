@@ -3,7 +3,7 @@ import CanvasRPC
 import Queries
 
 // What agents read of the kit's shapes, through Queries' points: `:route("POST /orders/{id}/refunds")`, the APIs that serve a
-// route and the endpoints taken out of one that are it; the names of a table's columns, an enum's values, an API's rows, an
+// route and the endpoints taken out of one that are it; the names of a table's columns and rules, an API's rows, an
 // endpoint's own row and a class's methods, so a connection's end bound to one says it (`"row": "customer_id"`), and that an
 // endpoint and a method stand alone, so `:downstream-of` and a hover follow one request from row to row; and what `--ask` is told,
 // `<tables>`, `<apis>` and `<classes>`. A plugin value of its own, after Queries, and in no kit: words never switch, so a file with
@@ -32,9 +32,6 @@ public struct EngineeringAgentsPlugin: ListedPlugin {
             record.typed(as: DatabaseTable.self).flatMap { table in
                 table.props.columns.first { $0.id == part }?.name ?? table.props.rules.first { $0.id == part }?.text
             }
-        }
-        registrar.queryPartNames(of: DatabaseEnum.kind) { record, part in
-            record.typed(as: DatabaseEnum.self)?.props.values.first { $0.id == part }?.text
         }
         registrar.queryPartNames(of: API.kind, standAlone: { record, part in
             record.typed(as: API.self)?.props.endpoints.contains { $0.endpoint?.id == part } == true

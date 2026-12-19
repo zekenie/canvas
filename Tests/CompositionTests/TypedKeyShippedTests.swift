@@ -23,7 +23,7 @@ import Topology
 // Keys typed (K5), as shipped, on a board's window with real presses: T7 panels 4 to 7 (`customer_id uuid -> cus`, Tab, ↩, ↩ on
 // the empty row, one ⌥⇧Tab to the key), T3 panel 1 (`→ customers.` offering its columns, the row lit), a line's key re-aimed,
 // taken out and left as words where it names nothing, each its own step; a rename followed by the line; ⌘L on a row (the
-// picker listing tables and their columns, never an enum or a note) and on a table (T5 panel 4, Add Key Column; T3 panel 3,
+// picker listing tables and their columns, before any other shape) and on a table (T5 panel 4, Add Key Column; T3 panel 3,
 // tables listed by where they are); `canvas draw`'s `columns:` lines drawing their keys, and `delete edge` with row ends.
 
 @MainActor private func tables(_ editor: CanvasEditor) -> [ShapeRecord<DatabaseTable>] {
@@ -87,7 +87,7 @@ extension EmptyBoardWindow {
 private let shop = #"""
     table "customers" columns: "id uuid pk\nemail text unique\nname text\ncreated_at timestamptz"
     table "orders" right of "customers" (gap: 200) columns: "id uuid pk\ncustomer_id uuid\ntotal_cents int"
-    enum-type "customer_status" below "customers" values: "active\nclosed"
+    sticky-note "Customer status" below "customers" size: 220x60
     """#
 
 @MainActor let typedKeyShippedTests = Suite("Keys typed, shipped", [
@@ -248,7 +248,7 @@ private let shop = #"""
         walk(w).press(.down)
         expectEqual(undoTitle(w.window), "Undo Rename Table", "a line left as it was shown writes nothing")
     },
-    test("⌘L in a row: the line written, the picker on the row; it lists tables and their columns, what a key goes to, before the notes and enums that match as well; a pick draws the key in place of the one it had") {
+    test("⌘L in a row: the line written, the picker on the row; it lists tables and their columns, what a key goes to, before the notes that match as well; a pick draws the key in place of the one it had") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }
         let editor = w.editor
@@ -266,7 +266,7 @@ private let shop = #"""
         w.type("cust", with: walk)
         let listed = (picker.picker?.list.rows ?? []).compactMap(\.item).map(\.title)
         expectEqual(listed.first, "customers", "the table first: \(listed)")
-        expect(listed.contains("customer_status") && listed.contains("customer notes"), "then what a plain arrow joins: \(listed)")
+        expect(listed.contains("Customer status") && listed.contains("customer notes"), "then what a plain arrow joins: \(listed)")
         // A column by its table's name and its own, a dot between them.
         w.type(".em", with: walk)
         let rows = (picker.picker?.list.rows ?? []).compactMap(\.item)
@@ -461,7 +461,7 @@ private let shop = #"""
         expect(picker.isOpen)
         let listed = (picker.picker?.list.rows ?? []).compactMap(\.item).map(\.title)
         expectEqual(Array(listed.prefix(2)).sorted(), ["customers", "orders"], "the tables first: \(listed)")
-        expect(listed.contains("customer_status"), "then the enum, which a plain arrow joins: \(listed)")
+        expect(listed.contains("Customer status"), "then the note, which a plain arrow joins: \(listed)")
         w.type("customers", with: walk)
         walk.press(.return)
         expectEqual(table(editor, "addresses")?.props.columns.map(ColumnGrammar.print), ["id uuid pk", "customer_id uuid", "street text", "city text"])

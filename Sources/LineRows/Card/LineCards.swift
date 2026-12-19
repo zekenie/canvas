@@ -51,7 +51,7 @@ final class LineCards: LineCardShowing {
     func follow(_ changes: ChangeSet?) {
         guard let shownID, editor.card?.id == AnyHashable(shownID) else { return }
         guard let rect = anchorNow?() else { return editor.closeCard() }
-        // Every commit, not only the card's shape's: the lines read what other shapes hold (the key an arrow is, an enum's name).
+        // Every commit, not only the card's shape's: the lines read what other shapes hold (the key an arrow is, a type note's name).
         let resized = changes != nil ? reload?() ?? false : false
         // A row laid out wider or narrower: the card is at least its width (`LineCardView.size(in:)`).
         let widened = anchorWidth.map { $0 != rect.width } ?? false

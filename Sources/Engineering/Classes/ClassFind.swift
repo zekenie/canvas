@@ -12,7 +12,7 @@ import Types
 enum ClassFind {
     static func register(into registrar: inout PluginRegistrar) {
         registrar.findableTexts("rows", of: CodeClass.self, affected: { changes, context in
-            context.service(RowTypeUsers.self)?.naming(changes, among: CodeClass.kind) ?? []
+            context.service(RowTypeUsers.self)?.naming(changes) ?? []
         }, texts: { shape, context in
             let types = context.editor.types
             return shape.props.methods.map { FindableText(field: $0.id.description, text: pieces(of: $0, types: types).joined()) }

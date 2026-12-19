@@ -4,32 +4,27 @@ import Connections
 import Draw
 import Foundation
 
-// `canvas draw`'s words for a table's columns and an enum's values: each takes text, a row a line in its grammar
-// (`columns: "id uuid pk\ncustomer_id uuid"`, `values: "pending\npaid"`), or the rows as JSON, and joins them onto what the
-// shape holds by name (a column) or text (a value), so a statement names only what it changes, the rows it leaves out
-// stay, and a script run again is `unchanged`. A column's type that names an enum of the file is bound to it. A line's key,
-// `→ customers.id`, is an edge the value implies (`implies`), drawn as `edge "orders".customer_id -> "customers".id channel:
-// foreign-key` on the statement's line, so the column keeps none of its words; a line without one leaves a key alone. A table's
-// rules are a line each too (`rules: "unique (job_id, number)"`), joined by what they say, and as SQL writes them among the columns:
-// a line of `columns:` that says one is `rules:`' (`elsewhere`).
+// `canvas draw`'s words for a table's columns: text, a column a line in the grammar (`columns: "id uuid pk\ncustomer_id
+// uuid"`), or the columns as JSON, joined onto what the table holds by name, so a statement names only what it changes, the
+// columns it leaves out stay, and a script run again is `unchanged`. A line's key, `→ customers.id`, is an edge the value
+// implies (`implies`), drawn as `edge "orders".customer_id -> "customers".id channel: foreign-key` on the statement's line, so
+// the column keeps none of its words; a line without one leaves a key alone. A table's rules are a line each too (`rules:
+// "unique (job_id, number)"`), joined by what they say, and as SQL writes them among the columns: a line of `columns:` that
+// says one is `rules:`' (`elsewhere`).
 
 /// What the writers say the text takes, which `canvas kinds` shows.
 enum RowsDraw {
     static let columnLines = "lines (name type [null] [unique] [default …] [pk] [→ table.column])"
     static let ruleLines = "lines (unique (a, b), check (…), exclude …)"
-    static let valueLines = "lines (a value each)"
     static let reason = "invalid_value"
     /// What a name two shapes answer to is refused as (draw's own, for every name).
     static let ambiguousReason = "ambiguous_title"
 
     /// The columns a script wrote, each as the object a column is coded as: its lines read (every member a line says, a
     /// `default` it doesn't give written null, so a restated column loses it), or its JSON items as they were given (an
-    /// id given to each that has none, only the members it names, a `type` written as a string its words), each type that
-    /// names an enum bound to it. A name
-    /// two enums answer to is refused, not left unbound without a word.
-    @MainActor
-    static func columns(written value: JSONValue, _ context: DrawTextContext) throws(DrawError) -> JSONValue {
-        var items: [[String: JSONValue]]
+    /// id given to each that has none, only the members it names).
+    static func columns(written value: JSONValue) throws(DrawError) -> JSONValue {
+        let items: [[String: JSONValue]]
         switch value {
         case .string(let text):
             items = columnLines(in: text).compactMap { ColumnGrammar.read($0) }.map { column in
@@ -44,27 +39,7 @@ enum RowsDraw {
             items = try given.map { item throws(DrawError) in try decoded(item, as: Column.self).members }
         default: return value
         }
-        // A type given as words alone is the file's enum of that name, when there is one.
-        for index in items.indices {
-            guard let type = items[index]["type"]?.objectValue, type["shape"] == nil, let words = type["words"]?.stringValue, !words.isEmpty,
-                  let found = try enumNamed(words, context) else { continue }
-            var bound = type
-            bound["shape"] = (try? JSONValue(encoding: found)) ?? .null
-            items[index]["type"] = .object(bound)
-        }
         return .array(items.map(JSONValue.object))
-    }
-
-    /// The enum a column's type names, if it names one: a type of SQL's own and a name that isn't an enum's are none,
-    /// but two enums of one name are refused, as any ambiguous name is.
-    @MainActor
-    private static func enumNamed(_ words: String, _ context: DrawTextContext) throws(DrawError) -> ShapeID? {
-        do throws(DrawError) {
-            return try context.shape(called: words, admitting: { $0.kind == DatabaseEnum.kind ? nil : "which isn't an enum" }).id
-        } catch {
-            guard error.reason == ambiguousReason else { return nil }
-            throw error
-        }
     }
 
     /// A block's lines, a rule written over several made one, without the comma each ends with where they come from SQL (`name text,`),
@@ -110,7 +85,8 @@ enum RowsDraw {
         return .array(items.map { item in item.stringValue.map { .object(["text": .string($0)]) } ?? item })
     }
 
-    /// The rules `written` says joined onto `held` by what each says, a new one whose id another has given one of its own.
+    /// The rules `written` says joined onto `held` as the grammar joins (`RuleGrammar.merge`), a new one whose id another has given one
+    /// of its own.
     static func mergedRules(_ written: JSONValue, onto held: JSONValue?) -> JSONValue {
         guard var rules = try? written.decode([TableRule].self) else { return written }
         let held = held.flatMap { try? $0.decode([TableRule].self) } ?? []
@@ -185,31 +161,11 @@ enum RowsDraw {
         return edges
     }
 
-    /// JSON columns as the writer reads them, before their schema checks them: a `type` written as a string (`"type": "uuid"`),
-    /// as an endpoint's body is, is the words of a type, `{"words": "uuid"}`.
-    static func reading(_ value: JSONValue) -> JSONValue {
-        guard case .array(let items) = value else { return value }
-        return .array(items.map { item in
-            guard case .object(var members) = item, let words = members["type"]?.stringValue else { return item }
-            members["type"] = .object(["words": .string(words)])
-            return .object(members)
-        })
-    }
-
-    /// The values a script wrote: its lines read, or its JSON items.
-    @MainActor
-    static func values(written value: JSONValue) throws(DrawError) -> JSONValue {
-        switch value {
-        case .string(let text): return (try? JSONValue(encoding: EnumGrammar.read(lines: text))) ?? value
-        case .array(let items): return (try? JSONValue(encoding: try items.map { item throws(DrawError) in try decoded(item, as: EnumValue.self).row })) ?? value
-        default: return value
-        }
-    }
-
-    /// The columns `written` says joined onto `held`: each item is read over the held column of its name, so a member it
-    /// leaves out stays (a null puts one back to its default), then joined as the grammar joins (`ColumnGrammar.merge`: a new
-    /// one after the column written before it, else before the first held column it writes after it, else last), except that an `onDelete` or `onUpdate` it gives is the column's. A
-    /// new column whose id another holds, or another written one has, is given one of its own.
+    /// The columns `written` says joined onto `held`: each item is read over the held column of its name, so a member it leaves
+    /// out stays (a null puts one back to its default), then joined as the grammar joins (`ColumnGrammar.merge`: a new one
+    /// after the column written before it, else before the first held column it writes after it, else last), except that an
+    /// `onDelete` or `onUpdate` it gives is the column's. A new column whose id another holds, or another written one has, is
+    /// given one of its own.
     static func mergedColumns(_ written: JSONValue, onto held: JSONValue?) -> JSONValue {
         guard case .array(let items) = written else { return written }
         var merged = held.flatMap { try? $0.decode([Column].self) } ?? []
@@ -236,19 +192,6 @@ enum RowsDraw {
         return (try? JSONValue(encoding: merged)) ?? written
     }
 
-    /// The values `written` says joined onto `held` by text, a new value whose id another has given one of its own.
-    static func mergedValues(_ written: JSONValue, onto held: JSONValue?) -> JSONValue {
-        guard let values = try? written.decode([EnumValue].self) else { return written }
-        var merged = held.flatMap { try? $0.decode([EnumValue].self) } ?? []
-        var previous: String?
-        for (index, var value) in values.enumerated() {
-            if !merged.contains(where: { $0.text == value.text }), merged.contains(where: { $0.id == value.id }) { value.id = PartID() }
-            merged = EnumGrammar.merge([value], onto: merged, after: previous, later: values[(index + 1)...].map(\.text))
-            previous = value.text
-        }
-        return (try? JSONValue(encoding: merged)) ?? written
-    }
-
     /// A row written as JSON: an id given where it has none, and the members as it gave them. It must read as a row.
     private static func decoded<Row: Decodable>(_ item: JSONValue, as _: Row.Type) throws(DrawError) -> (members: [String: JSONValue], row: Row) {
         var item = item
@@ -265,10 +208,10 @@ enum RowsDraw {
 }
 
 extension PluginRegistrar {
-    /// The writers of a table's `columns:` and `rules:` and an enum's `values:`.
+    /// The writers of a table's `columns:` and `rules:`.
     mutating func rowsDraw() {
-        drawValueWriter(for: "columns", describes: RowsDraw.columnLines, reading: RowsDraw.reading, write: { value, context throws(DrawError) in
-            try RowsDraw.columns(written: value, context)
+        drawValueWriter(for: "columns", describes: RowsDraw.columnLines, write: { value, _ throws(DrawError) in
+            try RowsDraw.columns(written: value)
         }, implies: { value, context throws(DrawError) in
             try RowsDraw.keys(written: value, context)
         }, notes: { RowsDraw.unread(in: $0, held: $1) }, elsewhere: { RowsDraw.rulesApart(in: $0) }, merge: { written, held in
@@ -278,11 +221,6 @@ extension PluginRegistrar {
             try RowsDraw.rules(written: value)
         }, merge: { written, held in
             RowsDraw.mergedRules(written, onto: held)
-        })
-        drawValueWriter(for: "values", describes: RowsDraw.valueLines, write: { value, _ throws(DrawError) in
-            try RowsDraw.values(written: value)
-        }, merge: { written, held in
-            RowsDraw.mergedValues(written, onto: held)
         })
     }
 }

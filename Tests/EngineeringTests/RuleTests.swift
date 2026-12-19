@@ -15,6 +15,9 @@ import Titles
 // writes them, and followed as the columns they name are renamed, taken out and moved. The grammar they're read and written in is
 // RuleGrammarTests'.
 
+/// How a rule's words go over onto more lines, as a table draws them.
+@MainActor private let wrapping = LineWrapping(font: KitStyle.typeFont, pitch: 18, indent: 16, sides: KitStyle.nameInset + KitStyle.trailingInset, widest: 460)
+
 extension KitBench {
     /// A table titled `name` with columns and rules, a line each, in a step of its own.
     @discardableResult
@@ -241,7 +244,7 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         expectEqual(b.rules(jobs), ["unique (customer_id, number)"])
         expectEqual(b.undoName, "Add Column")
     },
-    test("a rule widens the table to read whole, up to 460, in its step; past that it's cut short until the caret is in it") {
+    test("a rule widens the table to read whole, up to 460, in its step; past that its words go over onto more lines, each 18 under the last, in the line it's typed on as at rest") {
         let b = try KitBench()
         let jobs = b.table("jobs", ["job_id uuid", "number int"])
         b.begin(jobs)
@@ -249,16 +252,186 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
         b.press(.return)
         let whole = b.width(jobs)
         expect(whole > 300 && whole < 400, "39 characters of 7.8 and the insets: \(whole)")
-        let long = (1...12).map { "number <> \($0)" }.joined(separator: " and ")
-        b.type("check (\(long))")
-        expect(try laidOut(b.editor, jobs).width > 1000, "as wide as the line while it's typed")
+        expectEqual(try laidOut(b.editor, jobs).height, KitStyle.height(rows: 4) + 8, "two columns, the waiting line and the rule, a line each")
+        let long = "check (" + (1...12).map { "number <> \($0)" }.joined(separator: " and ") + ")"
+        b.type(long)
+        let lines = wrapping.lines(of: long, in: 460)
+        expect(lines.count > 3, "\(lines.count) lines")
+        let over = CGFloat(lines.count - 1) * 18
+        expectEqual(b.field.linesShown, lines.count, "the field breaks it where it's drawn broken")
+        expectEqual(try laidOut(b.editor, jobs).size, CGSize(width: 460, height: KitStyle.height(rows: 4) + 8 + over), "as it's typed, the waiting line as tall as its words")
         b.press(.return)
         expectEqual(b.width(jobs), 460)
-        expectEqual(try laidOut(b.editor, jobs).width, 460)
-        b.press(.down, times: 2)
-        expect(try laidOut(b.editor, jobs).width > 1000, "the caret in it")
+        expectEqual(try laidOut(b.editor, jobs).height, KitStyle.height(rows: 5) + 8 + over, "the rule as tall, and the next waiting line")
         b.press(.escape)
-        expectEqual(try laidOut(b.editor, jobs).width, 460)
+        let resting = try laidOut(b.editor, jobs)
+        expectEqual(resting.size, CGSize(width: 460, height: KitStyle.height(rows: 4) + 8 + over))
+        let parts = try require(b.editor.shapeContext.geometry(of: jobs)).parts.shownFrames.map(\.rect)
+        expectEqual(parts.map(\.height), [24, 24, 24, 24 + over])
+        expectEqual(parts.map(\.minY), [8, 32, 64, 88].map { resting.minY + $0 })
+        // The caret onto it and off it: nothing moves, and no step.
+        let steps = b.undoName
+        b.begin(jobs)
+        b.go(to: long, of: jobs)
+        expectEqual(try laidOut(b.editor, jobs), resting, "as at rest")
+        expectEqual(b.field.linesShown, lines.count)
+        b.press(.escape)
+        expectEqual(b.undoName, steps)
+    },
+    test("the field breaks a rule where it's drawn broken, at any width: plain words, quoted ones with spaces, hyphens and other scripts in them, one longer than a line") {
+        let b = try KitBench()
+        let rules = ["check (status in ('pending', 'paid', 'shipped', 'refunded', 'partially-refunded', 'written off'))",
+                     "check (region in ('Île-de-France', 'São Paulo', '東京都', '大阪府', 'Österreich', 'Ελλάδα', 'the rest of the world'))",
+                     "check (code ~ '^[A-Z]{3}-[0-9]{4}/[a-z]+(_[a-z0-9]+)*@[a-z0-9.-]+\\.example\\.com$' and length(code) < 200)",
+                     "check (url like 'https://example.com/a/very/long/path/that/never/ends/and/has/no/space/in/it/whatsoever%')",
+                     "check (a + b - c * d / e >= 0 and a <> b and (c is null or d is not null))"]
+        for width in [260, 300, 337, 400, 460, 520] as [CGFloat] {
+            for rule in rules {
+                let jobs = b.table("jobs", ["status text"], rules: [rule])
+                b.editor.transact { $0.update(jobs, as: DatabaseTable.self) { $0.props.frame.size.width = width } }
+                let resting = try laidOut(b.editor, jobs)
+                b.begin(jobs)
+                b.go(to: rule, of: jobs)
+                let lines = wrapping.lines(of: rule, in: width)
+                expectEqual(b.field.linesShown, lines.count, "\(width): \(rule)")
+                expectEqual(b.field.lineStarts, lines.map(\.lowerBound), "\(width): \(rule)")
+                expectEqual(try laidOut(b.editor, jobs), resting, "\(width): nothing moves as the caret comes")
+                b.press(.escape)
+                b.editor.transact { $0.delete([jobs]) }
+            }
+        }
+    },
+    test("in a rule gone over, ↑ and ↓ go through its lines before they leave it, and come onto the nearest; ⇧↓ still selects rows") {
+        let b = try KitBench()
+        let rule = "check (status in ('pending', 'paid', 'shipped', 'refunded', 'partially_refunded', 'written_off', 'void'))"
+        let jobs = b.table("jobs", ["status text"], rules: ["unique (status, id)", rule, "check (length(status) > 0)"])
+        b.editor.transact { $0.update(jobs, as: DatabaseTable.self) { $0.props.frame.size.width = 460 } }
+        let starts = wrapping.lines(of: rule, in: 460).map(\.lowerBound)
+        expectEqual(starts.count, 3)
+        /// The line of the rule the caret is on; nil on another row.
+        @MainActor func line() -> Int? { b.field.string == rule ? starts.lastIndex { $0 <= b.field.selectedRange().location } : nil }
+        b.begin(jobs)
+        b.go(to: "unique (status, id)", of: jobs)
+        b.field.setSelectedRange(NSRange(location: 4, length: 0))
+        var at: [Int?] = []
+        for _ in 0..<4 {
+            b.press(.down)
+            at.append(line())
+        }
+        expectEqual(at, [0, 1, 2, nil], "down through it")
+        expectEqual(b.field.string, "check (length(status) > 0)")
+        at = []
+        for _ in 0..<4 {
+            b.press(.up)
+            at.append(line())
+        }
+        expectEqual(at, [2, 1, 0, nil], "and back up")
+        expectEqual(b.field.string, "unique (status, id)")
+        b.press(.down)
+        expectEqual(b.field.selectedRange().location, 19, "across from the end of the one above")
+        // A press in its second line puts the caret there.
+        let row = try require(b.editor.shapeContext.geometry(of: jobs)?.parts.shownFrames.dropFirst(2).first?.rect)
+        b.field.placeSelection(at: CGPoint(x: 60, y: b.field.middle(ofLine: 1)))
+        expectEqual(line(), 1)
+        expectEqual(row.height, 24 + 2 * 18)
+        // ⌘⌫ from its end clears the row, whatever lines it's on, and ⌫ deletes it, as on any row.
+        b.field.setSelectedRange(NSRange(location: (rule as NSString).length, length: 0))
+        b.press(Chord(Key.delete, .command))
+        expectEqual(b.field.string, "")
+        b.press(.delete)
+        expectEqual(b.rules(jobs), ["unique (status, id)", "check (length(status) > 0)"])
+        b.editor.undo()
+        b.begin(jobs)
+        b.go(to: "unique (status, id)", of: jobs)
+        b.press(.down)
+        b.press(Chord(Key.down, .shift))
+        b.press(Chord(Key.down, .shift))
+        expectEqual(b.editor.announcements.last, "2 rules selected", "⇧↓ takes rows, whatever line of one the caret is on")
+        b.press(.escape)
+    },
+    test("a wrapped rule drawn and typed in the same places, light and dark: its second line further in, under the first") {
+        let b = try KitBench()
+        let rule = "check (status in ('pending', 'paid', 'shipped', 'refunded', 'written_off'))"
+        let jobs = b.table("jobs", ["status text"], rules: [rule])
+        b.editor.transact { $0.update(jobs, as: DatabaseTable.self) { $0.props.frame.size.width = 460 } }
+        let row = try require(b.editor.shapeContext.geometry(of: jobs)?.parts.last?.rect)
+        expectEqual(row.height, 42)
+        for dark in [false, true] {
+            let drawn = render(b.editor, dark: dark)
+            expect(some(drawn, in: CGRect(x: row.minX + 35, y: row.minY + 4, width: 16, height: 16), grey), "the first line from the names' inset, dark \(dark)")
+            expect(!some(drawn, in: CGRect(x: row.minX + 30, y: row.minY + 23, width: 18, height: 17), grey), "the second further in")
+            expect(some(drawn, in: CGRect(x: row.minX + 51, y: row.minY + 23, width: 16, height: 17), grey), "and there")
+        }
+        /// Each row of pixels' ink, left of the caret: the same at rest and typed in where nothing moved.
+        @MainActor func ink() throws -> [Int] {
+            let words = CGRect(x: row.minX + 35, y: row.minY, width: 200, height: row.height)
+            let rep = try require(b.canvas.bitmapImageRepForCachingDisplay(in: words))
+            b.canvas.cacheDisplay(in: words, to: rep)
+            let scale = CGFloat(rep.pixelsHigh) / words.height
+            return (0..<rep.pixelsHigh).map { y in
+                (0..<rep.pixelsWide).reduce(0) { $0 + max(0, 200 - pixel(rep, at: CGPoint(x: CGFloat($1) / scale, y: CGFloat(y) / scale))[0]) }
+            }
+        }
+        @MainActor func middles(_ ink: [Int]) -> [CGFloat] {
+            [0..<ink.count * 22 / 42, (ink.count * 22 / 42)..<ink.count].map { part in
+                let weight = part.reduce(0) { $0 + ink[$1] }
+                return CGFloat(part.reduce(0) { $0 + ink[$1] * $1 }) / CGFloat(max(1, weight)) * 42 / CGFloat(ink.count)
+            }
+        }
+        let resting = middles(try ink())
+        b.begin(jobs)
+        b.go(to: rule, of: jobs)
+        b.field.setSelectedRange(NSRange(location: (rule as NSString).length, length: 0))
+        b.window.settle()
+        let typed = middles(try ink())
+        expect(zip(resting, typed).allSatisfy { abs($0 - $1) < 0.15 }, "at rest \(resting), typed \(typed)")
+        b.press(.escape)
+    },
+    test("a rule dragged among rules gone over drops where its line shows: under the second line of one, never through it") {
+        let b = try KitBench()
+        let long = "check (status in ('pending', 'paid', 'shipped', 'refunded', 'written_off'))"
+        let jobs = b.table("jobs", ["status text"], rules: ["unique (status, id)", long, "check (length(status) > 0)"])
+        b.editor.transact { $0.update(jobs, as: DatabaseTable.self) { $0.props.frame.size.width = 460 } }
+        b.editor.selectedShapeIDs = [jobs]
+        let over = b.rect(ofRow: 2, in: jobs), last = b.rect(ofRow: 3, in: jobs)
+        expectEqual(over.height, 42)
+        expectEqual(last.minY, over.maxY)
+        b.click(at: b.middle(ofRow: 1, in: jobs))
+        // In the second line of the long one, past its middle: the gap under it.
+        b.drag(from: b.middle(ofRow: 1, in: jobs), to: CGPoint(x: over.midX, y: over.maxY - 6))
+        b.h.release()
+        expectEqual(b.rules(jobs), [long, "unique (status, id)", "check (length(status) > 0)"])
+        expectEqual(b.rect(ofRow: 1, in: jobs).height, 42, "the long one, first now")
+        expectEqual(b.undoName, "Move Rule")
+    },
+    test("a rule gone over, shown in a folded table for Find, has the +N line under all of it, where a hidden row stands and a click opens it; Find marks its words on the line they're on") {
+        let h = try EditorHarness(plugins: kitPlugins(find: true))
+        h.editor.viewportDidResize(to: CGSize(width: 1000, height: 800))
+        h.editor.turn(EngineeringKit.self, on: true)
+        let rule = TableRule(text: "check (status in ('pending', 'paid', 'shipped', 'refunded', 'written_off'))")
+        let jobs = h.add(DatabaseTable(frame: CGRect(x: 100, y: 100, width: 460, height: 100), columns: ["id uuid pk", "status text"].compactMap { ColumnGrammar.read($0) }, rules: [rule]), titled: "jobs")
+        let find = try require(h.editor.find)
+        find.open()
+        find.query = "written_off"
+        var turns = 0
+        while find.isIndexing, turns < 10_000 {
+            h.wait(0)
+            turns += 1
+        }
+        _ = try awaitResult { await find.settled() }
+        let row = try require(h.editor.shapeContext.geometry(of: jobs)?.parts.last?.rect)
+        let rects = find.rects(of: try require(find.currentHit).hit, in: jobs)
+        expectEqual(rects.count, 1)
+        expect(rects.allSatisfy { $0.midY == row.minY + 30 && $0.minX > row.minX + 50 }, "on its second line: \(rects) in \(row)")
+        h.editor.selectedShapeIDs = [jobs]
+        expect(h.editor.perform(.foldRows))
+        let parts = try require(h.editor.shapeContext.geometry(of: jobs)?.parts)
+        let shown = try require(parts.frame(rule.id)), hidden = try require(parts.first { !$0.isShown })
+        expectEqual(shown.rect.height, 42, "peeking, as tall as its words")
+        expectEqual(hidden.rect.minY, shown.rect.maxY, "what's hidden stands under it")
+        expectEqual(h.editor.shapeParts(of: jobs).first { $0.title.contains("more") }?.rect, hidden.rect, "where the +N line is opened")
+        expectEqual(try laidOut(h.editor, jobs).maxY, hidden.rect.maxY + 12)
+        find.close()
     },
     test("a rule's words sit in its line where they're drawn at rest: nothing moves as the caret comes onto it") {
         let b = try KitBench()

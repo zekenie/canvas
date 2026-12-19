@@ -41,10 +41,9 @@ In the guide, `docs/plugin-system.md`: [Find](../plugin-system.md#find).
   which Find's asking makes and keeps with the drawn text in `MentionTextMemo` per text and width (drawing keeps none); `affected` = `rowsAffected(by:)`,
   asked before any text is read).
   The engineering kit's `EngineeringFindPlugin` (`engineering-find`, after Find and the kit) gives its rows a text a row, in row order,
-  each field a row's id (`PartID.description`): "rows" (`.marker`) a column's `name type` (its name alone where its type is an enum's pill) and an enum's value,
+  each field a row's id (`PartID.description`): "rows" (`.marker`) a column's `name type`, a rule and a method as it reads,
   marked where the row draws it (`ColumnRow`, the render's own layout, and the line's offsets, `CTLineGetOffsetForStringIndex`);
-  "row pills" (`.ring`) an enum-typed column's pill, by the enum's name now, the pill ringed,
-  both contributions' `affected` the tables of the file that name an enum a commit added, removed, changed or reached elsewhere,
+  a class's `affected` the classes of the file that name a type note a commit added, removed, changed or reached elsewhere,
   from the kit's `RowTypeUsers` ([engineering](engineering.md)).
   Results stay one a shape.
   An arrow's label is mention text, so it is Mentions' and not Connections' (there is no `ArrowFindPlugin`): its rects are looked up in the render's layout,
@@ -238,8 +237,7 @@ In the guide, `docs/plugin-system.md`: [Find](../plugin-system.md#find).
   Return while an input method has marked text stepping nothing; snippets cut on whole characters, with emoji, `FindSnippet`).
   FindTests' `fieldsTests` (`fieldsHit` naming the fields with hits only while open, `whenResultsChange` told of an answer, a commit's patch and a close),
   LineRowsTests' `foldTests` (Find's hits peeking on a folded tally while Find is open, let go as it closes) and EngineeringTests' `foldTests` (T6 panel 4:
-  `fieldsHit` naming weight_grams' row, the mark on its row from the name's start, one result a shape; an enum's pill and values,
-  and a rename of the enum read again) hold `fieldsHit` and the kit's contributor.
+  `fieldsHit` naming weight_grams' row, the mark on its row from the name's start, one result a shape) hold `fieldsHit` and the kit's contributor.
   MentionsTests' `mentionFindTests` (drawing keeping no text layout, Find's rects one, and `Banner`, a kind whose text is `overCanvas`,
   washed where a jot's is marked: the hit that isn't the current one, in blue, a quarter under a marker and over half under a wash),
   TitlesTests' `titleFindTests`, ArrowsTests' `arrowFindTests` (an arrow's label, found through Mentions' contributor) and TextEditingTests'

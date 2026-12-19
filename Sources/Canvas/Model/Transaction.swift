@@ -99,7 +99,8 @@ public struct Transaction {
     /// it takes each as it measures it.
     var widenedToFit: Set<ShapeID> = []
     /// Whether `makeRoom()` makes room at all: off for a body that put every shape where it goes (a program's draw:
-    /// `canvas apply` and the digest, whose plan lays each shape out at the size it will have).
+    /// `canvas apply` and the digest, whose plan lays each shape out at the size it will have), and for a gesture's steps, which make
+    /// it once as it ends (a resize's: `restedAs`).
     public var makesRoom = true
     /// The kinds `makeRoom()` makes room for: those that make room as they grow, and for an agent's step (`byAgent`) the ones that
     /// do when written (`MakesRoomWhenWritten`).
@@ -121,11 +122,16 @@ public struct Transaction {
 
     /// States that `id` was `frame` tall when this step began, at rest, where the body also changes what it shows with no write (a
     /// fold let go as rows are dropped in: a view the layout reads live, so the step's two readings would both see it unfolded):
-    /// `makeRoom()` then measures its growth from that frame, and pushes what's below for all it shows now (review R9).
+    /// `makeRoom()` then measures its growth from that frame, and pushes what's below for all it shows now (review R9). Also as the
+    /// gesture that wrote `id` in steps of its own making no room (`makesRoom`) is let go, from its frame as the gesture began: room is
+    /// made once, for where it ends, though this transaction writes nothing of it.
     public mutating func restedAs(_ frame: CGRect, for id: ShapeID) {
         guard let origin = document[id]?.box?.origin else { return }
         roomBaselines[id] = (origin, frame)
+        roomStated.insert(id)
     }
+    /// The shapes `restedAs` said a frame of, that `makeRoom()` measures whether or not this transaction wrote them.
+    var roomStated: Set<ShapeID> = []
     /// Boards going in with the shapes inserted here that own them, and the boards under those: what
     /// the commit adds to the file. Also the boards shapes were moved onto here (`move(_:to:)`), moved
     /// on (`translate(_:by:on:)`) or settled on (`settle(_:on:)`), whole, with what the file holds

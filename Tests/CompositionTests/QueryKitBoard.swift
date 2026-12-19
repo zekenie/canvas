@@ -18,16 +18,15 @@ import TestKit
 import Titles
 
 // The live evaluation's fifth file (scripts/query-prompts, QueryLiveTests), for the questions about the engineering kit: a database
-// of tables with their keys, an enum, a table outside it, two APIs whose endpoints write, read and call, and a note that calls one,
+// of tables with their keys and rules, a table outside it, two APIs whose endpoints write, read and call, and a note that calls one,
 // built with the shipped kinds and connector as the other files are, with fixed ids, `00000000-0000-4000-8000-0000000D00NN`, and
 // the rows' ids `00000000-0000-4000-9000-0000000D00NN`.
 //
-//     shop          …01  a database holding customers, orders, refunds and order_status
+//     shop          …01  a database holding customers, orders and refunds
 //     customers     …11  id uuid pk; email text unique; name text
 //     orders        …12  id uuid pk; customer_id uuid → customers.id; status order_status; placed_at timestamptz null;
-//                        unique (customer_id, placed_at)
+//                        unique (customer_id, placed_at); check (status in ('pending', 'paid', 'refunded'))
 //     refunds       …13  id uuid pk; order_id uuid → orders.id; amount_cents int; check (amount_cents > 0)
-//     order_status  …14  an enum: pending, paid, refunded
 //     audit_log     …15  outside the database: id uuid pk; actor_email text; action text
 //     orders API    …21  api.shop.dev/v1 bearer; /orders: GET /{id} → 200 Order, POST /{id}/refunds (NewRefund) → 201 Refund;
 //                        /customers: GET /{customer_id}/orders → 200 Order
@@ -59,7 +58,7 @@ enum QueryKitBoard {
     }
 
     static let shop = id(0x01)
-    static let customers = id(0x11), orders = id(0x12), refunds = id(0x13), orderStatus = id(0x14), auditLog = id(0x15)
+    static let customers = id(0x11), orders = id(0x12), refunds = id(0x13), auditLog = id(0x15)
     static let ordersAPI = id(0x21), billingAPI = id(0x22), exportCustomers = id(0x23)
     static let reports = id(0x24), exporter = id(0x25)
     static let storefront = id(0x31)
@@ -73,14 +72,14 @@ enum QueryKitBoard {
     static let ordersID = row(0x21), ordersCustomer = row(0x22), ordersStatus = row(0x23), ordersPlaced = row(0x24)
     static let refundsID = row(0x31), refundsOrder = row(0x32), refundsAmount = row(0x33)
     static let auditID = row(0x51), auditActor = row(0x52), auditAction = row(0x53)
-    static let ordersOnce = row(0x25), refundsPositive = row(0x34)
+    static let ordersOnce = row(0x25), ordersStatuses = row(0x26), refundsPositive = row(0x34)
     static let ordersHeader = row(0x61), getOrder = row(0x62), postRefund = row(0x63), customersHeader = row(0x64), getCustomerOrders = row(0x65)
     static let postBillingRefund = row(0x71), getInvoice = row(0x72)
     static let getExport = row(0x81)
     static let monthly = row(0x91), archive = row(0x92), writeReport = row(0x93)
 
     /// Every shape, in file order: the database followed by what it holds.
-    static let fileOrder = [shop, customers, orders, refunds, orderStatus, auditLog, ordersAPI, billingAPI, storefront, exportCustomers,
+    static let fileOrder = [shop, customers, orders, refunds, auditLog, ordersAPI, billingAPI, storefront, exportCustomers,
                             reports, exporter, customerKey, orderKey, writesRefunds, readsOrder, readsCustomerOrders, callsBilling, writesAudit,
                             exportCalls, reportsCalls, reportsReads, storefrontCalls, readsCustomers]
 
@@ -97,27 +96,26 @@ enum QueryKitBoard {
         let shapes: [AnyShapeRecord] = [
             titled(shop, "shop", Database(frame: CGRect(x: 0, y: 0, width: 1040, height: 520))),
             table(customers, "customers", at: 40, 60, [
-                Column(id: customersID, name: "id", type: TypeRef("uuid"), primaryKey: true),
-                Column(id: customersEmail, name: "email", type: TypeRef("text"), unique: true),
-                Column(id: customersName, name: "name", type: TypeRef("text")),
+                Column(id: customersID, name: "id", type: "uuid", primaryKey: true),
+                Column(id: customersEmail, name: "email", type: "text", unique: true),
+                Column(id: customersName, name: "name", type: "text"),
             ]),
             table(orders, "orders", at: 380, 60, [
-                Column(id: ordersID, name: "id", type: TypeRef("uuid"), primaryKey: true),
-                Column(id: ordersCustomer, name: "customer_id", type: TypeRef("uuid")),
-                Column(id: ordersStatus, name: "status", type: TypeRef("order_status", shape: orderStatus)),
-                Column(id: ordersPlaced, name: "placed_at", type: TypeRef("timestamptz"), nullable: true),
-            ], rules: [TableRule(id: ordersOnce, text: "unique (customer_id, placed_at)")]),
+                Column(id: ordersID, name: "id", type: "uuid", primaryKey: true),
+                Column(id: ordersCustomer, name: "customer_id", type: "uuid"),
+                Column(id: ordersStatus, name: "status", type: "order_status"),
+                Column(id: ordersPlaced, name: "placed_at", type: "timestamptz", nullable: true),
+            ], rules: [TableRule(id: ordersOnce, text: "unique (customer_id, placed_at)"),
+                        TableRule(id: ordersStatuses, text: "check (status in ('pending', 'paid', 'refunded'))")]),
             table(refunds, "refunds", at: 720, 60, [
-                Column(id: refundsID, name: "id", type: TypeRef("uuid"), primaryKey: true),
-                Column(id: refundsOrder, name: "order_id", type: TypeRef("uuid")),
-                Column(id: refundsAmount, name: "amount_cents", type: TypeRef("int")),
+                Column(id: refundsID, name: "id", type: "uuid", primaryKey: true),
+                Column(id: refundsOrder, name: "order_id", type: "uuid"),
+                Column(id: refundsAmount, name: "amount_cents", type: "int"),
             ], rules: [TableRule(id: refundsPositive, text: "check (amount_cents > 0)")]),
-            titled(orderStatus, "order_status", DatabaseEnum(frame: CGRect(x: 380, y: 300, width: 220, height: 112),
-                                                             values: ["pending", "paid", "refunded"].map { EnumValue(text: $0) }), in: shop),
             table(auditLog, "audit_log", at: 1140, 60, [
-                Column(id: auditID, name: "id", type: TypeRef("uuid"), primaryKey: true),
-                Column(id: auditActor, name: "actor_email", type: TypeRef("text")),
-                Column(id: auditAction, name: "action", type: TypeRef("text")),
+                Column(id: auditID, name: "id", type: "uuid", primaryKey: true),
+                Column(id: auditActor, name: "actor_email", type: "text"),
+                Column(id: auditAction, name: "action", type: "text"),
             ], in: nil),
             titled(ordersAPI, "orders API", API(frame: CGRect(x: 40, y: 640, width: 520, height: 200), server: APIServer(host: "api.shop.dev/v1", auth: "bearer"),
                                                 endpoints: [
@@ -239,13 +237,13 @@ enum QueryKitBoard {
         expectEqual(try ids(#":route("GET /customers/export")"#), kitIDs([K.exportCustomers]), "an endpoint of its own, by its route")
         expectEqual(try ids(#":edge-to("customers", reads)"#), kitIDs([K.exportCustomers]), "and by what it reads")
 
-        // Inside a list: a column's name and its type, an enum's value, an endpoint's body.
+        // Inside a list: a column's name and its type, a rule's words, an endpoint's body.
         expectEqual(try ids(#"table[columns.name="email"]"#), kitIDs([K.customers]))
         expectEqual(try ids(#"table[columns.name*="email"]"#), kitIDs([K.customers, K.auditLog]))
         expectEqual(try ids(#"table[columns.type="order_status"]"#), kitIDs([K.orders]))
-        expectEqual(try ids(#"table[rules^="check"]"#), kitIDs([K.refunds]), "a rule of a table's, by its kind")
+        expectEqual(try ids(#"table[rules^="check"]"#), kitIDs([K.orders, K.refunds]), "a rule of a table's, by its kind")
         expectEqual(try ids(#"table[rules*="placed_at"]"#), kitIDs([K.orders]), "or by a column it names")
-        expectEqual(try ids(#"enum-type[values="paid"]"#), kitIDs([K.orderStatus]))
+        expectEqual(try ids(#"table[rules*="refunded"]"#), kitIDs([K.orders]), "or by a value a column may hold")
         expectEqual(try ids(#"api[endpoints.body="NewRefund"]"#), kitIDs([K.ordersAPI]))
 
         expectEqual(try ids(#"class[methods.name="monthly"]"#), kitIDs([K.reports]), "a class by a method's name")
@@ -363,7 +361,7 @@ enum QueryKitBoard {
         expect(lines.contains(#"- POST /v1/refunds → 201; writes "audit_log"; called by "POST /orders/{id}/refunds" POST /orders/{id}/refunds"#), "\(lines)")
         expect(!lines.contains { $0.hasPrefix("- POST /orders/{id}/refunds") && $0.contains("orders API") }, "\(lines)")
     },
-    test("a type note and an enum renamed: a body's type and a column's type are found by the name they have now, and <apis> and <tables> say it") {
+    test("a type note renamed: a body's type is found by the name it has now, and <apis> says it") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         let model = ScriptedLanguageModel(answers: [#"api[endpoints.body="RefundRequest"]"#])
@@ -395,18 +393,14 @@ enum QueryKitBoard {
         expectEqual(try ids(#"api[endpoints.body="NewRefund"]"#), kitIDs([K.ordersAPI]))
         editor.transact("Rename") { tx in
             tx.update(note) { $0[TitleProperty.self] = "RefundRequest" }
-            tx.update(K.orderStatus) { $0[TitleProperty.self] = "order_state" }
         }
         expectEqual(try ids(#"api[endpoints.body="RefundRequest"]"#), kitIDs([K.ordersAPI]), "the name the card shows")
         expectEqual(try ids(#"api[endpoints.body="NewRefund"]"#), [], "the words it was written in no longer")
-        expectEqual(try ids(#"table[columns.type="order_state"]"#), kitIDs([K.orders]))
-        expectEqual(try ids(#"table[columns.type="order_status"]"#), [])
         let asked = try canvas(server, ["query", "--ask", "Which APIs take a RefundRequest?", "--board", "\(board.number)"])
         expectEqual(asked.status, 0, asked.error)
         expectEqual(try rowIDs(asked.output), kitIDs([K.ordersAPI]))
         let request = try require(model.lastRequest?.messages.first?.text)
         expect(request.contains("- POST /orders/{id}/refunds (RefundRequest) → 201 Refund;"), "the block says the name the card does: \(request)")
-        expect(request.contains("status order_state;"), request)
     },
     test("--ask tells the model the file's tables, a line each with their keys and database, and its APIs, a route a line with what each does") {
         let pasteboard = NSPasteboard.withUniqueName()
@@ -427,8 +421,7 @@ enum QueryKitBoard {
         expectEqual(request[tables.upperBound..<tablesEnd.lowerBound].split(separator: "\n").map(String.init), [
             #"refunds (in "shop"): id uuid pk; order_id uuid → orders.id; amount_cents int; check (amount_cents)"#,
             #"customers (in "shop"): id uuid pk; email text unique; name text"#,
-            #"orders (in "shop"): id uuid pk; customer_id uuid → customers.id; status order_status; placed_at timestamptz null; unique (customer_id, placed_at)"#,
-            "order_status (enum-type): pending, paid, refunded",
+            #"orders (in "shop"): id uuid pk; customer_id uuid → customers.id; status order_status; placed_at timestamptz null; unique (customer_id, placed_at); check (status)"#,
             "audit_log: id uuid pk; actor_email text; action text",
         ])
         let apis = try require(request.range(of: "</tables>\n\n<apis>\n"), "the APIs after the tables: \(request)")

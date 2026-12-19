@@ -17,7 +17,7 @@ import Titles
 
 // The engineering kit as shipped: the cold first minute of T1 on a new board's window (the kit turned on, its segment's
 // tools, a table put down with the caret in its name, ⇧↩ beside it), and `canvas draw`'s words for its rows (lines in the
-// column grammar joined by name, an enum's values, a column's type bound to the enum it names, a run again unchanged).
+// column grammar joined by name, a run again unchanged).
 
 @MainActor private func tables(_ editor: CanvasEditor) -> [ShapeRecord<DatabaseTable>] {
     editor.document.shapes.compactMap { $0.typed(as: DatabaseTable.self) }
@@ -251,7 +251,7 @@ extension EmptyBoardWindow {
         controller.runCommand(commandItem(.kit(EngineeringKit.id), title: "Engineering"))
         expect(editor.isOn(EngineeringKit.self))
         expectEqual(registry.tools.filter { registry.kit(ofTool: $0.id) == EngineeringKit.id && editor.isToolEnabled($0.id) }.map(\.label),
-                    ["Table", "Enum", "API", "Class", "Database"])
+                    ["Table", "API", "Class", "Database"])
         w.window.makeFirstResponder(w.canvas)
         expect(editor.perform(.insert(table)), "Insert ▸ Engineering ▸ Table")
         w.window.settle()
@@ -432,7 +432,7 @@ extension EmptyBoardWindow {
         _ = try drawnInProcess(#"table "orders" columns: [{"name":"email","nullable":true}]"#, on: editor)
         var columns = try require(tables(editor).first).props.columns
         expectEqual(columns.map(\.id), held.map(\.id), "no row new or lost")
-        expectEqual(columns[1].type, TypeRef("text"), "a member it leaves out stays")
+        expectEqual(columns[1].type, "text", "a member it leaves out stays")
         expect(columns[1].unique && columns[1].nullable, "unique stays, null is added")
         expectEqual(columns[2].onDelete, "cascade", "an on delete it gives is kept")
         _ = try drawnInProcess(#"table "orders" columns: "customer_id uuid""#, on: editor)
@@ -445,17 +445,12 @@ extension EmptyBoardWindow {
         expectEqual(Set(columns.map(\.id)).count, 5, "an id a row has already is given a new one")
         expectEqual(columns[0].id, held[0].id)
     },
-    test("columns: as JSON items takes a type as its words, a string as an endpoint's body is, or the object a column holds, and binds an enum it names") {
+    test("columns: as JSON items takes a type as its words, SQL's or the person's own; what is no words, or a member misspelt, is refused") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
-        _ = try drawnInProcess(#"enum-type "order_status" values: "pending\npaid""#, on: editor)
-        let status = try require(editor.document.shapes.first { $0.kind == DatabaseEnum.kind }).id
-        _ = try drawnInProcess(#"table "orders" below "order_status" columns: [{"name": "id", "type": "uuid", "primaryKey": true}, {"name": "status", "type": "order_status"}, {"name": "placed_at", "type": {"words": "timestamptz"}, "nullable": true}]"#, on: editor)
-        let columns = try require(tables(editor).first).props.columns
-        expectEqual(columns.map(ColumnGrammar.print), ["id uuid pk", "status order_status", "placed_at timestamptz null"])
-        expectEqual(columns[1].type.shape, status, "a type that names an enum is bound to it, as a line's is")
+        _ = try drawnInProcess(#"table "orders" columns: [{"name": "id", "type": "uuid", "primaryKey": true}, {"name": "status", "type": "order_status"}, {"name": "placed_at", "type": "timestamptz", "nullable": true}]"#, on: editor)
+        expectEqual(try require(tables(editor).first).props.columns.map(ColumnGrammar.print), ["id uuid pk", "status order_status", "placed_at timestamptz null"])
         expectEqual(changes(try drawnInProcess(#"table "orders" columns: [{"name": "status", "type": "order_status"}]"#, on: editor)), ["unchanged"])
-        // The words are read before the schema checks, so the schema still refuses what is neither: a misspelt member, a type that is no words.
         let held = editor.document
         for script in [#"table "orders" columns: [{"name": "x", "tpye": "uuid"}]"#, #"table "orders" columns: [{"name": "x", "type": 5}]"#,
                        #"table "orders" columns: [{"name": "x", "type": ["uuid"]}]"#] {
@@ -464,15 +459,38 @@ extension EmptyBoardWindow {
             expectEqual(editor.document, held, "\(script) changed nothing")
         }
     },
-    test("an enum draw makes is as wide as its name reads in its pill down to 50%, as its values (UX walk 5 paste-5-1)") {
+    test("rules: a check that lists a column's values anew takes the place of the one the table had, so a script that adds a value changes the list") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
-        _ = try drawnInProcess(#"enum-type "payment_method" values: "card\ncash""#, on: editor)
-        let methods = try require(editor.document.shapes.first { $0.kind == DatabaseEnum.kind })
-        let pill = editor.adornmentLeastWidth(of: methods)
-        let width = try require(methods.box).width
-        expect(pill > 0 && width * KitStyle.roomKeptZoom >= pill - 0.5, "the name reads whole at 50%: \(width), the pill \(pill)")
-        expectEqual(changes(try drawnInProcess(#"enum-type "payment_method" values: "card\ncash""#, on: editor)), ["unchanged"], "drawn again, as it is")
+        @MainActor func rules() throws -> [String] { try require(tables(editor).first).props.rules.map(\.text) }
+        _ = try drawnInProcess(#"table "orders" columns: "id uuid pk\nstatus text\ncheck (status in ('pending', 'paid'))\ncheck (status <> '')""#, on: editor)
+        let again = #"table "orders" rules: "check (status in ('pending', 'paid', 'void'))""#
+        expectEqual(changes(try drawnInProcess(again, on: editor)), ["updated"])
+        expectEqual(try rules(), ["check (status in ('pending', 'paid', 'void'))", "check (status <> '')"])
+        expectEqual(changes(try drawnInProcess(again, on: editor)), ["unchanged"])
+    },
+    test("a table draw makes or widens for a long rule stores the height it's laid out at, so what's put below it keeps its gap") {
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
+        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
+        let rule = "check (status in ('pending', 'paid', 'shipped', 'void'))"
+        @MainActor func table(_ name: String) throws -> ShapeRecord<DatabaseTable> {
+            let found = tables(editor).first { editor.registry.title(of: AnyShapeRecord($0)) == name }
+            return try require(found)
+        }
+        @MainActor func stored(_ name: String) throws -> CGRect {
+            let found = try table(name)
+            return found.props.frame
+        }
+        @MainActor func laidOut(_ name: String) throws -> CGRect {
+            let found = try table(name)
+            return editor.shapeContext.frame(of: found)
+        }
+        _ = try drawnInProcess("table \"orders\" columns: \"id uuid pk\\nstatus text\" rules: \"\(rule)\"\ntable \"items\" columns: \"id uuid pk\" below \"orders\" (gap: 80)", on: editor)
+        expectEqual(try stored("orders").size, try laidOut("orders").size, "made as wide as its rule, as tall as it is there")
+        expectEqual(try laidOut("items").minY - laidOut("orders").maxY, 80)
+        _ = try drawnInProcess("table \"jobs\" columns: \"id uuid pk\\nstatus text\"", on: editor)
+        _ = try drawnInProcess("table \"jobs\" rules: \"\(rule)\"", on: editor)
+        expectEqual(try stored("jobs").size, try laidOut("jobs").size, "widened")
     },
     test("an API draw makes is as wide as its rows read whole, and one given a size keeps it (G26)") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
@@ -554,25 +572,25 @@ extension EmptyBoardWindow {
         expectEqual(database.reason, "no_room")
         expect(database.hint?.hasPrefix(#"database "D" size: 640x"#) == true, String(describing: database.hint))
     },
-    test("delete takes a row of any kind that has them: an enum's value and an API's endpoint, by its whole name, its arrows with it") {
+    test("delete takes a row of any kind that has them: a class's method and an API's endpoint, by its whole name, its arrows with it") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
         _ = try drawnInProcess(#"""
-            enum-type "order_status" values: "pending\npaid\nrefunded"
-            table "refunds" right of "order_status" columns: "id uuid pk"
-            api "orders API" below "order_status" endpoints: "/orders\nGET /orders/{id}\nPOST /orders/{id}/refunds\nGET /health"
+            class "RefundsService" methods: "create\nfind\ncancel"
+            table "refunds" right of "RefundsService" columns: "id uuid pk"
+            api "orders API" below "RefundsService" endpoints: "/orders\nGET /orders/{id}\nPOST /orders/{id}/refunds\nGET /health"
             edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: writes
             """#, on: editor)
         let deleted = try drawnInProcess(#"""
-            delete "order_status".pending
+            delete "RefundsService".create
             delete "orders API"."POST /orders/{id}/refunds"
             """#, on: editor)
-        let values = try require(editor.document.shapes.first { $0.kind == DatabaseEnum.kind }?.typed(as: DatabaseEnum.self)).props.values
-        expectEqual(values.map(\.text), ["paid", "refunded"])
+        let service = try require(editor.document.shapes.first { $0.kind == CodeClass.kind }?.typed(as: CodeClass.self))
+        expectEqual(service.props.methods.map(\.name), ["find", "cancel"])
         let api = try require(editor.document.shapes.first { $0.kind == API.kind })
         expectEqual(editor.registry.parts(of: api)?.map(\.name), ["GET /health", "/orders", "GET /orders/{id}"], "the endpoint under its header, by its whole name")
         expect(!editor.document.shapes.contains { $0.kind.rawValue == "arrow" }, "its write went with it")
-        expectEqual(changes(deleted), ["updated", "updated", "deleted"], "the enum, the API, and the arrow said")
+        expectEqual(changes(deleted), ["updated", "updated", "deleted"], "the class, the API, and the arrow said")
         // None of that name: nothing to delete.
         do {
             _ = try drawnInProcess(#"delete "orders API"."GET /nowhere""#, on: editor)
@@ -580,49 +598,6 @@ extension EmptyBoardWindow {
         } catch {
             expect(String(describing: error).contains(#"has no row called "GET /nowhere""#), String(describing: error))
         }
-    },
-    test("values: as JSON items are joined by text, and a new value's repeated id is given a fresh one") {
-        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
-        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
-        _ = try drawnInProcess(#"enum-type "order_status" values: "pending\npaid""#, on: editor)
-        let status = try require(editor.document.shapes.first { $0.kind == DatabaseEnum.kind })
-        let held = try require(status.typed(as: DatabaseEnum.self)).props.values
-        let taken = held[0].id.description
-        _ = try drawnInProcess(#"enum-type "order_status" values: [{"text":"paid"},{"id":"\#(taken)","text":"void"},{"text":"lost"}]"#, on: editor)
-        let values = try require(editor.document[status.id]?.typed(as: DatabaseEnum.self)).props.values
-        expectEqual(values.map(\.text), ["pending", "paid", "void", "lost"])
-        expectEqual(Array(values.prefix(2)).map(\.id), held.map(\.id))
-        expectEqual(Set(values.map(\.id)).count, 4)
-    },
-    test("a column's type that two enums are called is refused, not left as words; one that names no enum, or a table, stays words") {
-        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
-        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
-        _ = try drawnInProcess(#"enum-type "order_status" values: "paid""#, on: editor)
-        let first = try require(editor.document.shapes.first { $0.kind == DatabaseEnum.kind })
-        var second = ShapeRecord(DatabaseEnum(frame: CGRect(x: 2000, y: 0, width: 200, height: 44), values: []))
-        second[TitleProperty.self] = "order_status"
-        editor.transact { $0.insert(second) }
-        expect(first.id != second.id)
-        let refusal = try refusedInProcess(#"table "orders" columns: "id uuid pk\nstatus order_status""#, on: editor)
-        expectEqual(refusal.reason, "ambiguous_title")
-        expect(tables(editor).isEmpty, "nothing was drawn")
-        _ = try drawnInProcess(#"table "orders" columns: "id uuid pk\nname varchar(20)""#, on: editor)
-        expectEqual(try require(tables(editor).first).props.columns.last?.type, TypeRef("varchar(20)"))
-    },
-    test("values: an enum's values a line each; a column whose type is the enum's title is bound to it, and its pill says its name") {
-        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
-        editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
-        _ = try drawnInProcess(#"enum-type "order_status" values: "pending\npaid\nrefunded""#, on: editor)
-        let status = try require(editor.document.shapes.first { $0.kind == DatabaseEnum.kind })
-        expectEqual(status.typed(as: DatabaseEnum.self)?.props.values.map(\.text), ["pending", "paid", "refunded"])
-        _ = try drawnInProcess(#"table "orders" right of "order_status" columns: "id uuid pk\nstatus order_status""#, on: editor)
-        let orders = try require(tables(editor).first)
-        expectEqual(orders.props.columns.last?.type, TypeRef("order_status", shape: status.id))
-        expectEqual(orders.props.columns.first?.type, TypeRef("uuid"), "a type of SQL's own names nothing")
-        expectEqual(changes(try drawnInProcess(#"enum-type "order_status" values: "paid\nvoid""#, on: editor)), ["updated"],
-                    "its box grew a row, as a note's does with its text")
-        expectEqual(editor.document[status.id]?.typed(as: DatabaseEnum.self)?.props.values.map(\.text), ["pending", "paid", "void", "refunded"],
-                    "void after paid, the value written before it")
     },
     test("Create Database is beside Create Frame in a table's menu, after what turns a shape into another, before Cut") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
@@ -637,21 +612,14 @@ extension EmptyBoardWindow {
         let database = try require(outline.firstIndex(of: "Create Database")), frameItem = try require(outline.firstIndex(of: "Create Frame")), cut = try require(outline.firstIndex(of: "Cut"))
         expect(frameItem < database && database < cut, "\(outline)")
     },
-    test("a copy of a table keeps its columns' ids, and one of an enum its values'; a column's enum, copied with it, is the copy's") {
+    test("a copy of a table keeps its columns' ids") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         editor.viewportDidResize(to: CGSize(width: 1440, height: 900))
-        _ = try drawnInProcess(#"enum-type "order_status" values: "pending\npaid""#, on: editor)
-        _ = try drawnInProcess(#"table "orders" right of "order_status" columns: "id uuid pk\nstatus order_status""#, on: editor)
-        let status = try require(editor.document.shapes.first { $0.kind == DatabaseEnum.kind })
+        _ = try drawnInProcess(#"table "orders" columns: "id uuid pk\nstatus order_status""#, on: editor)
         let orders = try require(tables(editor).first)
-        let copies = editor.duplicate([orders.id, status.id])
-        expectEqual(copies.count, 2)
-        let copiedTable = try require(copies.compactMap { editor.document[$0]?.typed(as: DatabaseTable.self) }.first)
-        let copiedEnum = try require(copies.compactMap { editor.document[$0]?.typed(as: DatabaseEnum.self) }.first)
-        expect(copiedTable.id != orders.id && copiedEnum.id != status.id, "new shapes")
-        expectEqual(copiedTable.props.columns.map(\.id), orders.props.columns.map(\.id), "the same parts' ids")
-        expectEqual(copiedEnum.props.values.map(\.id), try require(status.typed(as: DatabaseEnum.self)).props.values.map(\.id))
-        expectEqual(copiedTable.props.columns.last?.type.shape, copiedEnum.id, "its type names the enum copied with it")
+        let copy = try require(editor.duplicate([orders.id]).first.flatMap { editor.document[$0]?.typed(as: DatabaseTable.self) })
+        expect(copy.id != orders.id, "a new shape")
+        expectEqual(copy.props.columns, orders.props.columns, "the same parts' ids")
     },
     test("a table drawn with no columns: has the starter's one, id uuid pk, as the tool puts one down") {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())

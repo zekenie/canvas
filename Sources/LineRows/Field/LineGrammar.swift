@@ -2,11 +2,11 @@ import AppKit
 import Canvas
 import TextEditing
 
-// What a kind's rows are written in: a grammar a role (a table's column, an enum's value), which reads a line into a
+// What a kind's rows are written in: a grammar a role (a table's column, a class's method), which reads a line into a
 // row, prints a row back into its line, says what its words are (spans the field draws, a mark in the gutter) and what
 // fits at the caret (offers, the one caret list's). A row is kept as the kind's value and printed as a line only while
 // it has the caret, so a rename that names it follows on its own; the same `read` serves a pasted block and `canvas
-// draw`'s words. A word that stands for a shape (an enum's name) is a reference: printed or picked, the line carries
+// draw`'s words. A word that stands for a shape (a type note's name) is a reference: printed or picked, the line carries
 // what it stands for, so a line left as it was keeps naming the same shape when two share a name.
 
 /// What kind of row a line is, in the kind's words: "column", "value", "endpoint", "prefix".
@@ -17,7 +17,7 @@ public struct LineRole: Hashable, Sendable, ExpressibleByStringLiteral, CustomSt
     public var description: String { rawValue }
 }
 
-/// A run of a line that stands for a shape or a part of one, by id: an enum's name in a column's line. UTF-16, as
+/// A run of a line that stands for a shape or a part of one, by id: a type note's name in an endpoint's line. UTF-16, as
 /// `NSRange` is.
 public struct LineReference: Hashable, Sendable {
     public var range: NSRange
@@ -56,7 +56,7 @@ public enum LineLook: Equatable {
     case keyword
     /// Words the grammar can't place: as typed, never marked.
     case plain
-    /// A name that stands for a shape, in a pill of its color (an enum's purple), its text in `ink`, monospaced.
+    /// A name that stands for a shape, in a pill of its color (a type note's), its text in `ink`, monospaced.
     case pill(NSColor, ink: NSColor)
     /// A name that stands for nothing yet, in a dashed pill's line of the color it would be.
     case dashedPill(NSColor, ink: NSColor)

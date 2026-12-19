@@ -66,7 +66,7 @@ extension Budget {
 @MainActor private func keyedTables(count: Int, rows: Int, keys: Int, at origin: CGPoint) -> (tables: [AnyShapeRecord], arrows: [AnyShapeRecord]) {
     var tables: [ShapeRecord<DatabaseTable>] = []
     for index in 0..<count {
-        let columns = (0..<rows).map { Column(name: "c\($0)", type: TypeRef("uuid"), primaryKey: $0 == 0) }
+        let columns = (0..<rows).map { Column(name: "c\($0)", type: "uuid", primaryKey: $0 == 0) }
         var table = ShapeRecord(DatabaseTable(frame: CGRect(x: origin.x + CGFloat(index) * 360, y: origin.y + CGFloat(index % 2) * 120,
                                                             width: 260, height: KitStyle.height(rows: rows)), columns: columns))
         table[TitleProperty.self] = "t\(index)"
@@ -98,7 +98,7 @@ private enum Arrows450: CaseIterable { case plain, level, keys }
     let rows = 40
     var tables: [ShapeRecord<DatabaseTable>] = []
     for index in 0..<4 {
-        let columns = (0..<rows).map { Column(name: "c\($0)", type: TypeRef("uuid"), nullable: nullable && $0 != 0, primaryKey: $0 == 0) }
+        let columns = (0..<rows).map { Column(name: "c\($0)", type: "uuid", nullable: nullable && $0 != 0, primaryKey: $0 == 0) }
         var table = ShapeRecord(DatabaseTable(frame: CGRect(x: origin.x + CGFloat(index) * 360, y: origin.y, width: 260, height: KitStyle.height(rows: rows)),
                                               columns: columns))
         table[TitleProperty.self] = "g\(index)"

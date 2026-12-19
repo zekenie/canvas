@@ -57,13 +57,13 @@ import Transform
     return h
 }
 
-/// `orders`: id uuid pk, customer_id uuid unique, status order_status (the enum, when one is given), placed_at timestamptz?.
-func orders(_ frame: CGRect = CGRect(x: 100, y: 100, width: 260, height: 116), status: ShapeID? = nil) -> DatabaseTable {
+/// `orders`: id uuid pk, customer_id uuid unique, status order_status, placed_at timestamptz?.
+func orders(_ frame: CGRect = CGRect(x: 100, y: 100, width: 260, height: 116)) -> DatabaseTable {
     DatabaseTable(frame: frame, columns: [
-        Column(name: "id", type: TypeRef("uuid"), primaryKey: true),
-        Column(name: "customer_id", type: TypeRef("uuid"), unique: true),
-        Column(name: "status", type: TypeRef("order_status", shape: status)),
-        Column(name: "placed_at", type: TypeRef("timestamptz"), nullable: true),
+        Column(name: "id", type: "uuid", primaryKey: true),
+        Column(name: "customer_id", type: "uuid", unique: true),
+        Column(name: "status", type: "order_status"),
+        Column(name: "placed_at", type: "timestamptz", nullable: true),
     ])
 }
 

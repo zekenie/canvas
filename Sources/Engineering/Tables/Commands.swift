@@ -39,12 +39,12 @@ extension CanvasEditor {
 }
 
 extension PluginRegistrar {
-    /// Create Database, the command and its item in the menu of shapes that hold a table or an enum, run on its shapes,
-    /// never mid-press or while a shape is edited.
+    /// Create Database, the command and its item in the menu of shapes that hold a table, run on its shapes, never
+    /// mid-press or while a shape is edited.
     mutating func createDatabaseCommand() {
         command(.createDatabase, title: DatabaseStyle.createStep, runs: .whenIdle, isEnabled: { subject in
             let document = subject.editor.document
-            return subject.shapes.contains { id in document[id].map { [DatabaseTable.kind, DatabaseEnum.kind].contains($0.kind) } ?? false }
+            return subject.shapes.contains { document[$0]?.kind == DatabaseTable.kind }
         }) { $0.editor.createDatabase(named: nil, around: $0.shapes) }
         contextMenuForCanvas {
             MenuItem(command: .createDatabase, in: DatabaseMenuGroup.self)

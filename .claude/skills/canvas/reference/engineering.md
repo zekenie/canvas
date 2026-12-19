@@ -1,12 +1,12 @@
 <!-- ids: 7C1E2A04-4B9E-4E0C-9D8C-5B0E7F3A2C11 -->
 <!-- setup: take-out-endpoint -->
-# Tables, enums, databases, APIs and classes
+# Tables, databases, APIs and classes
 
-The engineering kit draws a database's tables, a REST API and the code between them the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`), with its rules under them (`unique (room, number)`); an **enum** is a card of values, a line each; a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server if it has one; a **class** is a card of methods, a line each (`create(order, amount) → Refund`), for whatever code stands between an API and a table: a controller, a service, a model, a job, a module. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
+The engineering kit draws a database's tables, a REST API and the code between them the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`), with its rules under them (`unique (room, number)`); a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server if it has one; a **class** is a card of methods, a line each (`create(order, amount) → Refund`), for whatever code stands between an API and a table: a controller, a service, a model, a job, a module. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
 
 ## A table and its columns
 
-`columns:` takes the columns as lines in quotes, one a column, `\n` between them, each `name type [null] [unique] [default …] [pk] [→ table.column]`: its name, its type as SQL writes it, then any of `null` (it may be null; a `?` after the type says it too), `unique`, `default` and the word after it, `pk` (part of the primary key), and a key, `→` (or `->`) and the column it references (below), in any order. Words a line can't place stay in the column as written, shown plain, and come back as a warning; a line that says a rule of the table's (`unique (a, b)`, `check (…)`) is [a rule](#a-tables-rules), no column. A type of several words is written as SQL writes it (`timestamp with time zone`, `character varying(255)`, `double precision`), and so is a default that casts to one (`''::character varying`); a name, an enum's name or a default of several words otherwise goes in double quotes (`\"order date\"`, written `\"` inside the quoted lines), a quote in it doubled. A new table drawn with no `columns:` has one, `id uuid pk`.
+`columns:` takes the columns as lines in quotes, one a column, `\n` between them, each `name type [null] [unique] [default …] [pk] [→ table.column]`: its name, its type as SQL writes it, then any of `null` (it may be null; a `?` after the type says it too), `unique`, `default` and the word after it, `pk` (part of the primary key), and a key, `→` (or `->`) and the column it references (below), in any order. Words a line can't place stay in the column as written, shown plain, and come back as a warning; a line that says a rule of the table's (`unique (a, b)`, `check (…)`) is [a rule](#a-tables-rules), no column. A type of several words is written as SQL writes it (`timestamp with time zone`, `character varying(255)`, `double precision`), and so is a default that casts to one (`''::character varying`); a name, a type of your own or a default of several words otherwise goes in double quotes (`\"order date\"`, written `\"` inside the quoted lines), a quote in it doubled. A new table drawn with no `columns:` has one, `id uuid pk`.
 
 ```draw
 table "customers" columns: "id uuid pk\nemail text unique\nname text\ncreated_at timestamp with time zone default now()\n\"display name\" character varying(255) default ''::character varying"
@@ -25,9 +25,9 @@ JSON items name a column's members (`name`, `type`, `nullable`, `unique`, `defau
 table "orders" columns: [{"name": "currency", "type": "char(3)", "nullable": true}]
 ```
 
-The table is as wide as its lines read whole (an enum as its values do, a class as its methods do), at most 560, unless the statement gives a width (`size: 320x`), and as tall as its rows; a height in `size:` is its rows' anyway.
+The table is as wide as its lines read whole (a class as its methods do), at most 560, unless the statement gives a width (`size: 320x`), and as tall as its rows; a height in `size:` is its rows' anyway. A rule widens it to 460 at most, and goes over onto more lines past that, so its row is taller.
 
-A table, enum, API or class that gains rows makes room below it: in the same step, what's under it in its database (or on the board) that its new bottom comes within the room a row and the title pill of what's below need (a few dozen world units, enough at 50% zoom and up) moves down as far as it grew, keeping its gap, and further where that gap was less than that room, and pushes what's under that; a shape the same script places against it (`below "orders" (gap: 20)`) is placed from its grown bottom and keeps the gap the script gave; a database the push takes past its bottom grows. One made wider to read a longer line (a method given its arguments and return type) pushes what's beside it to the right the same way, a gap of at least 60 left, and a database grows wider to hold it. The report lists what moved, `"moved": [{"kind", "title", "id", "at", "down", "right"}]` (`down` and `right` only where it went), only when something did. A locked shape stops it, and nothing moves up when rows go: lay out what it can't by hand. A document applied with `canvas apply` makes no room: its plan places every shape.
+A table, API or class that gains rows makes room below it: in the same step, what's under it in its database (or on the board) that its new bottom comes within the room a row and the title pill of what's below need (a few dozen world units, enough at 50% zoom and up) moves down as far as it grew, keeping its gap, and further where that gap was less than that room, and pushes what's under that; a shape the same script places against it (`below "orders" (gap: 20)`) is placed from its grown bottom and keeps the gap the script gave; a database the push takes past its bottom grows. One made wider to read a longer line (a method given its arguments and return type) pushes what's beside it to the right the same way, a gap of at least 60 left, and a database grows wider to hold it. The report lists what moved, `"moved": [{"kind", "title", "id", "at", "down", "right"}]` (`down` and `right` only where it went), only when something did. A locked shape stops it, and nothing moves up when rows go: lay out what it can't by hand. A document applied with `canvas apply` makes no room: its plan places every shape.
 
 ## Keys
 
@@ -50,7 +50,7 @@ A column's line can say its key itself: `→ customers.id` draws the same edge, 
 table "orders" columns: "billing_id uuid → customers.id\nshipping_id uuid -> customers.id"
 ```
 
-The channel is the one the columns take, so `channel: foreign-key` can be written or left out; only a table's columns take it (an enum, a database, a note or a subboard takes none). The column shows a link in its gutter, and the arrow leaves its row's side facing the other table. Drawn again, the same rows are the same key (`unchanged`); two other rows of the same tables are another key. A row the table doesn't have is `unknown_row`, with the ones like it:
+The channel is the one the columns take, so `channel: foreign-key` can be written or left out; only a table's columns take it (a database, a note or a subboard takes none). The column shows a link in its gutter, and the arrow leaves its row's side facing the other table. Drawn again, the same rows are the same key (`unchanged`); two other rows of the same tables are another key. A row the table doesn't have is `unknown_row`, with the ones like it:
 
 ```draw-error
 // reason: unknown_row
@@ -81,32 +81,29 @@ table "orders" columns: "number int\nunique (customer_id, number)\ncheck (total_
 
 A statement joins its rules onto the table's by what each says, so it writes only new ones and run again changes nothing. Each is kept one way: keywords in lower case, one space, values and quoted names as written, and no `constraint` name. What one column says alone is that column's: `unique (sku)` marks sku `unique`, `primary key (a, b)` marks both `pk`, and a `foreign key` is the `→` on its column's line.
 
+A column that takes only a few values says them in a check that lists them, which is how a database's enum is drawn (its type stays the enum's name). A column has one such list: one written anew, with a value more or fewer, takes the place of the one the table had:
+
+```draw
+table "orders" columns: "status order_status\ncheck (status in ('pending', 'paid', 'shipped'))"
+```
+
+```draw
+table "orders" rules: "check (status in ('pending', 'paid', 'shipped', 'delivered', 'void'))"
+```
+
 A rule names its columns by name, so `delete "orders".number` takes the rules that name it too, each said in a warning (a column renamed in the app is renamed in them). One rule is deleted by what it says; it takes no edge:
 
 ```draw
 delete "orders"."check (total_cents >= 0)"
 ```
 
-## An enum
+## A status's life
 
-`values:` takes the values as lines, one a value, joined onto what the enum holds by text, a new one after the value written before it, else before the first the enum has that is written after it. A column whose type is an enum's title shows it in a pill, whichever is drawn first, in this script or a later one.
-
-```draw
-table "orders" columns: "status order_status"
-enum-type "order_status" below "orders" values: "pending\npaid\nshipped\ndelivered\nvoid"
-```
-
-A value is taken out as a column is, `delete` and the enum's title, a dot and the value:
-
-```draw
-delete "order_status".void
-```
-
-An enum lists a status's values, not which follows which. Draw that as a note for each, in a frame of its own, and an arrow for each move, its `text:` what brings it about. A step back past a note in between takes a `bend:`, or it goes to a reference instead of the note; on an arrow going left, one below zero passes under the row:
+A check lists a status's values, not which follows which. Draw that as a note for each, in a frame of its own, and an arrow for each move, its `text:` what brings it about. A step back past a note in between takes a `bend:`, or it goes to a reference instead of the note; on an arrow going left, one below zero passes under the row:
 
 ```draw
 style step size: 140x80 gap: wide
-frame "Life of an order" right of "order_status" (gap: wide) size: 1120x240
+frame "Life of an order" right of "orders" (gap: wide) size: 1120x240
 sticky-note "pending" in "Life of an order" style: step text: "No money yet"
 sticky-note "paid" in "Life of an order" right of "pending" style: step text: "Card charged"
 sticky-note "shipped" in "Life of an order" right of "paid" style: step text: "With the courier"
@@ -122,7 +119,7 @@ edge "delivered" -> "paid" text: "sent back to swap" bend: -110
 A database holds shapes as a frame does: give it room (`size:`), then put tables in it with `in`, in the script that draws it or a later one.
 
 ```draw
-database "shop" below "order_status" (gap: wide) size: 1200x400
+database "shop" below "orders" (gap: wide) size: 1200x400
 ```
 
 ```draw
@@ -202,13 +199,13 @@ edge "orders API"."POST /orders/{id}/refunds" -> "Stripe API"."POST /v1/refunds"
 edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: writes text: "2 kept"
 ```
 
-Only endpoints, methods and classes start writes and reads, and only tables take them (an enum, a database, a note or a subboard takes none); anything with arrows of its own (a note, a frame, a subboard) may call an endpoint, a method or a class, and an endpoint or a method calls one, of its own shape too; a call ends at an endpoint's row, a method's or a class, never at a subboard, note or frame as a whole. Write each the way it goes, from what does it: an edge from a table to an endpoint is refused (`no_channel`), and the hint says how to write it. A path prefix's header is no endpoint, takes none of them, and an edge naming one is refused (`cannot_connect`). An endpoint or a method on another board is reached through a reference for that row itself, beside the API or the class, as a key's table is: drawn on its own, below the API or level with the row, where its line crosses nothing. Drawn again, the same rows on the same channel are `unchanged`; the same rows on another channel are another arrow:
+Only endpoints, methods and classes start writes and reads, and only tables take them (a database, a note or a subboard takes none); anything with arrows of its own (a note, a frame, a subboard) may call an endpoint, a method or a class, and an endpoint or a method calls one, of its own shape too; a call ends at an endpoint's row, a method's or a class, never at a subboard, note or frame as a whole. Write each the way it goes, from what does it: an edge from a table to an endpoint is refused (`no_channel`), and the hint says how to write it. A path prefix's header is no endpoint, takes none of them, and an edge naming one is refused (`cannot_connect`). An endpoint or a method on another board is reached through a reference for that row itself, beside the API or the class, as a key's table is: drawn on its own, below the API or level with the row, where its line crosses nothing. Drawn again, the same rows on the same channel are `unchanged`; the same rows on another channel are another arrow:
 
 ```draw
 edge "orders API"."POST /orders/{id}/refunds" -> "refunds" channel: reads
 ```
 
-Any other two shapes, one of them of this page, are joined by a plain arrow, with no `channel:` to write: an API as a whole (which meets it at its server's line, where a row's arrow is at the endpoint), a class to a note or an enum, a table, an enum or a database, to or from a note, a subboard, a frame or each other. Use it for what has no word of its own, and say what it is in the arrow's `text:`:
+Any other two shapes, one of them of this page, are joined by a plain arrow, with no `channel:` to write: an API as a whole (which meets it at its server's line, where a row's arrow is at the endpoint), a class to a note, a table or a database, to or from a note, a subboard, a frame or each other. Use it for what has no word of its own, and say what it is in the arrow's `text:`:
 
 ```draw
 edge "Stripe API" -> "refunds" text: "its webhooks settle them"
@@ -366,7 +363,7 @@ An endpoint taken out of its API is found the same way, by its method and whole 
 :route("POST /hooks/stripe")
 ```
 
-A table's columns are its `columns` attribute, a list, each its id and what its line said; a test inside it holds when any column's does. A column reads as its name, and a type as its words, so `[columns.type="order_status"]` is the tables with a column of that enum; an enum's values read as their text, and an endpoint's body and response types as their words (`api[endpoints.body="NewRefund"]`):
+A table's columns are its `columns` attribute, a list, each its id and what its line said; a test inside it holds when any column's does. A column reads as its name, its type is its words (`[columns.type="order_status"]`), and an endpoint's body and response types read as theirs (`api[endpoints.body="NewRefund"]`):
 
 ```query
 /* matches: "customers" */
@@ -383,7 +380,7 @@ table[columns.unique=true]
 table[columns.type="order_status"]
 ```
 
-Its rules are its `rules`, each read as what it says, so it starts with its kind and names its columns: `[rules^="check"]`, `[rules*="total_cents"]`. A column's own `unique` is no rule (`[columns.unique=true]`):
+Its rules are its `rules`, each read as what it says, so it starts with its kind, names its columns and says its values: `[rules^="check"]`, `[rules*="total_cents"]`, `[rules*="paid"]` for a column that may hold paid. A column's own `unique` is no rule (`[columns.unique=true]`):
 
 ```query
 /* matches: "orders" */
@@ -391,8 +388,8 @@ table[rules^="unique"]
 ```
 
 ```query
-/* matches: "order_status" */
-enum-type[values="paid"]
+/* matches: "orders" */
+table[rules*="paid"]
 ```
 
 A class's methods are its `methods`, a list the same way, each read as its name, what it gives back as its words:
