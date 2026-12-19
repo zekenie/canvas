@@ -441,7 +441,7 @@ In the guide, `docs/plugin-system.md`: [Constraints](../plugin-system.md#constra
   A row's words box is "Constraint 1", "Constraint 2" (the words are its value), two lines tall;
   an inherited constraint's read-only query box is labelled "Query of <words>" like the editable one.
 - **`/constrain <words>`** (`ConstraintCommands`, ConstraintCommands.swift: a `SelectionSlashCommand` that answers later, argument "words",
-  waiting "Interpreting…").
+  waiting "Interpreting…"; `/constraints` finds it too).
   Offered where the bar's target is about lists (`lists(of:in:)`): every shape selected keeps one (a container or a holder:
   `constraintWriter.constraints(of:)` is non-nil), or with nothing selected the board shown (a subboard's owner if it is constrainable,
   else the root's file value), and at least one can change (with nothing selected the bar names that board, "Plans", the root by the file's name,

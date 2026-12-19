@@ -1,3 +1,3 @@
 import TestKit
 
-runTests([fuzzyMatcherTests, textSearchTests, pathMatcherTests, boundedHeapTests, suggestionsTests])
+runTests([fuzzyMatcherTests, fuzzyWordsTests, textSearchTests, pathMatcherTests, boundedHeapTests, suggestionsTests])

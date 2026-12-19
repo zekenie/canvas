@@ -14,7 +14,7 @@ import TextEditing
 ///
 /// - A `/` typed (not pasted, not composed) on an empty line, in a view that can be written, with no
 ///   other list open, opens the list at it when the shape offers a command; none offered, a slash
-///   is a slash. What's typed after it is the query (`SlashCommandPicker`).
+///   is a slash. What's typed after it is the query (`SlashCommandPicker`), a name's words with spaces or hyphens between them.
 /// - The keys are every caret list's. Tab, or a click on a row, completes: `/` and the name typed
 ///   become `/` and the command's name, and a space if it takes an argument; one step of the text's
 ///   undo. Return is the list's own: a highlighted command that runs with nothing after it runs at

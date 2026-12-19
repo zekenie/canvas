@@ -4334,11 +4334,14 @@ thread runs it and its values are `Sendable`. FuzzyMatchingTests hold it on Test
   prefix 800, each word of the query a prefix of a word of the label in order 600, substring 400, a
   subsequence at most 300 (fzf's scoring: word starts, runs and the first character count, gaps
   cost), and, for a query of 4 characters or more that matched nothing above, one typo 100 (a
-  Damerau edit of a word's prefix). `match(_:in:)` gives a `FuzzyMatch`: the score and the label's
+  Damerau edit of a word's prefix), else its words on their own, 80 and 10 less for each typo: in any
+  order (`subboard create` finds `create-subboard`), run together, past whole words of the label
+  (`snedback` finds `send-to-back`), with one typo in a word of 4 letters or more and none in a shorter
+  one, the first letter always right. `match(_:in:)` gives a `FuzzyMatch`: the score and the label's
   matched characters, as ranges of `Character` offsets, for a list to set in semibold.
   `matches(_:in:)` matches a list of labels, and `rank` is the two passes a list over many labels
-  makes (every tier but the typo's over the labels it gives by index, nil for one it leaves out,
-  then the typo's over the rest only when fewer than 8 matched), which Mentions' catalog makes
+  makes (every tier but the last two over the labels it gives by index, nil for one it leaves out,
+  then the typo's and the words' over the rest only when fewer than 8 matched), which Mentions' catalog makes
   over its keys, kept back to back in one buffer (`appendKeys`).
 - **`TextSearch`** is Find's matcher: a query, a phrase of words, searched for in texts. A text is
   folded once (`FoldedText`) the way a label is, but a Unicode scalar at a time (a decomposed `e`
@@ -4367,7 +4370,7 @@ thread runs it and its values are `Sendable`. FuzzyMatchingTests hold it on Test
   title, the leaf. The query splits on whitespace into pieces, which go into the segments in order,
   a group of neighbors to a segment (several pieces in one segment are one `FuzzyMatcher` query of
   the words joined), segments may be skipped, and the last group goes in the leaf. A group in a
-  container may score only the exact, prefix, word-prefix, substring and typo tiers, never a bare
+  container may score only the exact, prefix, word-prefix, substring, typo and words tiers, never a bare
   subsequence (a container is named, the leaf is looked for); the leaf's, any tier. The score is
   `PathRanking.leafWeight` (2) × the leaf group's tier score, plus the containers' groups' scores,
   less `PathRanking.skipPenalty` (25) for each segment skipped, which is one that holds no group
@@ -8654,7 +8657,7 @@ follows undo and redo, during which nothing may):
   taking its best tier: exact 1000, a prefix 800, each word a prefix of a word, in order, 600, a
   substring 400, a subsequence (fzf-style: word starts, runs and the first character count, gaps
   cost) at most 300, and, for a query of 4 or more that found fewer than 8 above, one typo (a
-  Damerau edit of a word's prefix) 100; then recent picks and nearness (on the board shown) add to
+  Damerau edit of a word's prefix) 100, else its words in any order with a typo in each, under that; then recent picks and nearness (on the board shown) add to
   the best, and ties go to the shorter name, then the shape in front, the board shown's before
   another's. Two linear passes over the catalog's folded names and a heap: a keystroke at 10,000
   shapes, on one board or two (typed inside the subboard, the catalog the whole file's), and the
@@ -8712,7 +8715,7 @@ follows undo and redo, during which nothing may):
   its name, as Jump To ranks one: the last piece against every name in the same two passes, and the shapes it
   matches scored along their paths through Boards' `ShapePaths` (a row per container, kept for the query).
   The matches are in three bands: the shapes whose own name has the whole query from a substring up, then the
-  shapes found by their path, then the loose matches of the name (a subsequence, a typo); the recent pick and
+  shapes found by their path, then the loose matches of the name (a subsequence, a typo, its words in another order); the recent pick and
   nearness adjust within a band. One word is one band, ranked as it always was. Every filter (the scope,
   `kinds`, `among`, `admitting`, the text's own shape) holds for a path match; the unnamed are matched by
   their placeholder alone. `MentionCandidates.words` says how many words the query had: a second word names a
@@ -9230,8 +9233,8 @@ registrar.shape(LampDefinition()) { lamp in
   each call of the sugar as one entry, its commands, then the kind or the scope they're for
   (`/turn-on /turn-off /level → lamp`, `/lock /unlock → every shape holding locked`).
 - **Other words.** `.otherWords("service", "controller")` on a `SlashCommand` (or a `SelectionSlashCommand`) gives
-  words besides its name that find it: typed from their beginning, three letters or more (`/ser`, not `/se`), they
-  list it, once, by its own name and after every name that matches as well, and typed whole and followed by a space
+  words besides its name that find it: typed from their beginning, three letters or more (`/ser`, not `/se`), or,
+  where no command is found, whole with a typo in it (`/controler`), they list it, once, by its own name and after every name that matches as well, and typed whole and followed by a space
   they are the command, so `/service Refunds` runs what `/class Refunds` does, in the bar and in a line of a shape's
   text. A word that can't be typed as a name, is a command's name or is another command's other word refuses the
   plugin list.
@@ -9375,15 +9378,21 @@ list is open, and one where the shape offers no command at all.
   argument, its detail what the choice says ("2 of 3") or where the shape is, and how many it acts on
   where that's fewer than the target's shapes.
 - **It closes** when the caret leaves the query (before the `/`, past what was typed, or a
-  selection), the `/` is deleted, what's typed holds a line break or a pill, or what a name can't
-  hold (whitespace, punctuation: a name is ASCII letters, digits and hyphens, matched folded) while
-  nothing matches it as an argument (so `/big idea` stays open while Big Idea matches), or is a
+  selection), the `/` is deleted, what's typed holds a line break or a pill, or holds whitespace or
+  punctuation while nothing matches it, or is a
   command's name and whitespace after it (the line is that command's: a choice command's own list
   opens there), or is past 80 characters, a title's longest (`SlashCommandPicker.Closing`, what
   `read` says); and on Escape or ⌘., or when the keyboard or the window goes, as every caret list
   does. The `/` stays as typed, and nothing opens again until another is typed. While it's open the
   text's spelling correction, text replacement, smart quotes and smart dashes are off, and put back
   as they were when it closes (TextEditing's `CaretListSubstitutions`, which Mentions' picker uses too).
+- **A name is typed with spaces too.** A name is ASCII letters, digits and hyphens, and few people
+  type the hyphen: `/create sub`, `/move to` and `/subboard create` find `create-subboard` and
+  `move-to`. Once there's a space, each word typed is a word of the name, from its beginning, in any
+  order and with a typo forgiven, never letters scattered through it, so a line of words that begins
+  with a `/` closes the list and Return on it is a new line. An argument is matched beside them
+  (`/big idea` lists what can be done with Big Idea). All that was typed is the name's place, wherever in it
+  the caret is: a pick puts `/create-subboard` there.
 - **Keys** are every caret list's: ↑ ↓ ⌃P ⌃N and Page Up and Down move (one at a time they wrap,
   a page stops at the ends), Tab picks, Escape and ⌘. close. Return is this list's own, below.
 - **A pick of a name completes, and runs nothing.** Tab, or a click on a command's row, replaces the
@@ -9496,8 +9505,9 @@ A `SlashChoice` is an `id` (opaque to the module), a `title` (matched and shown)
 With something typed, the rows that match come ranked and the best is highlighted. `otherwise` is
 asked with what was typed, and the row it gives comes last, after the matches (the only row, and
 highlighted, where nothing matches), unless a row is titled what was typed (case aside, spaces
-folded, as `FuzzyMatcher` has it: `FuzzyRanking.exact`). The best match stays the highlighted row,
-so Return picks it and never the command's own row by accident. With nothing typed there is no such
+folded, as `FuzzyMatcher` has it: `FuzzyRanking.exact`). The best match is the highlighted row,
+unless it is only a guess (`FuzzyRanking.typo` or under: a typo forgiven, the words another way round);
+then the command's own row is, so a new `Reviewer` isn't taken for the `Review` there is. With nothing typed there is no such
 row; where nothing matches and `otherwise` gives none, the list says "No matches".
 The command never runs with `SlashArguments`, so Return in the names' list completes it. With the
 list closed, Return on the line typed whole runs the first row whose title is the typed text (the

@@ -17,10 +17,10 @@ In the guide, `docs/plugin-system.md`: [FuzzyMatching](../plugin-system.md#fuzzy
   It was TextEditing's `CaretListMatcher`, moved and renamed (`FuzzyMatcher`, `FuzzyMatch`, `FuzzyRanking`) with no aliases:
   TextEditing's caret list takes a `matched` array of `Character` ranges and knows nothing of how they're found,
   and what imports the matcher imports FuzzyMatching (Mentions, SlashCommands, DetailPanel).
-- `FuzzyMatcher` is every list's ranking, unchanged by the move: a `Query` folded once per keystroke and a `Label` once per label (or its keys back to back in a
+- `FuzzyMatcher` is every list's ranking: a `Query` folded once per keystroke and a `Label` once per label (or its keys back to back in a
   list's buffer, `appendKeys`), the tiers in `FuzzyRanking` (exact 1000, prefix 800, word prefixes 600, substring 400, subsequence up to 300,
-  one typo 100 for a query of 4 or more that matched nothing above), `match`, `matches`, and `rank`, the two passes (every tier but the typo's,
-  then the typo's over the rest when fewer than 8 matched), and `ranking`, the same saying whether the second pass ran (what it found was read from every label,
+  one typo 100 for a query of 4 or more that matched nothing above, and under it the words, 80 less 10 a typo, next),
+  `match`, `matches`, and `rank`, the two passes (every tier but those last two, then both over the rest when fewer than 8 matched: `forgiving`), and `ranking`, the same saying whether the second pass ran (what it found was read from every label,
   so a list that ranks a narrowed set gets the same list only when it did not: Mentions' `forgave`).
   Two entry points serve `PathMatcher`: `match(_:in:allowSubsequence:)` (public: the brute force in the tests uses it) and the internal
   `score(_:in:allowSubsequence:)` (no ranges, no allocation), which leave the bare subsequence out,
@@ -29,6 +29,21 @@ In the guide, `docs/plugin-system.md`: [FuzzyMatching](../plugin-system.md#fuzzy
   one word typed, the first letter a word's first, each other further on in that word or the next word's first.
   It ranks nothing; a list that has something else to offer for what's typed asks it (the `@` picker's New note, [mentions](mentions.md)).
   A change to the tiers is a change to every list (Mentions' `MentionWeights` take theirs from `FuzzyRanking`).
+- The words' tier (`FuzzyWords.swift`, `FuzzyMatcher.words`; the owner's ask, 2026-12-18: "slash menu type aheads and typeaheads in general need fuzzy search")
+  is for what the others miss: the query's words in any order (`subboard create`, `create-subboard`), run together with a typo (`createfrmae`),
+  with a label's word passed over (`snedback`, `send-to-back`), and a typo in each.
+  Each query word begins at a label word of its own, with its first letter, and goes on over the separators; one passed on to begins with its own first letter too.
+  A space, a hyphen, an underscore or an apostrophe parts two; a query with any other mark, `create()`, is no words and isn't tried.
+  A word of 4 letters or more may have one typo, a shorter one none (`typosAllowed`).
+  Two in long ones, tried first, made words spelled right find others: `shipping` Snapping, `reviewer` Review.
+  It ranks under every other tier and is tried in the second pass alone, so a list that had matches lists them as it did, and a keystroke that finds eight
+  costs what it did.
+  It is cheap to refuse (too short a label, no word that begins so), then a bounded search (300 steps, the label's first 160 letters).
+  A reader of scores that asks for the typo's tier asks `<= FuzzyRanking.typo` (Mentions' count of the first pass).
+  A match at or under it is a guess: a list that has something else to do with what's typed does that on Return
+  (`/is-a Reviewer` makes the type, [slash commands](slash-commands.md)).
+  A host that wants every word typed to be a word of the label, never scattered letters, asks `match(_:in:allowSubsequence: false)`
+  (a slash command's name typed with spaces, FormulaFaces' names of several words).
 - `TextSearch` and `FoldedText` (Find): fold per Unicode scalar into UTF-16 units (case, diacritics and width through Foundation's folding,
   once per distinct scalar per text; whitespace a plain space; a combining mark Foundation folds into the scalar before it dropped,
   its original units joining that scalar's hit), with a map back to the original's units (`FoldedText.sources`) kept only if some scalar's folded length differs
@@ -89,3 +104,6 @@ In the guide, `docs/plugin-system.md`: [FuzzyMatching](../plugin-system.md#fuzzy
   The bounded heap's Suite: the best capacity of random inserts, best first, fewer than capacity, capacity zero.
   "Did you mean" (`suggestionsTests`, moved from DrawScriptTests): each tier, the fewest edits first, 300 long titles under 500 ms of CPU with none near,
   and the near misses.
+  `fuzzyWordsTests` hold the words' tier: each of its ways with the characters matched, what it doesn't forgive, the second pass alone,
+  a seeded fuzz against `naiveTypos` (the rule tried every way, with a full edit-distance table; the one thing the search misses,
+  a letter left out of a doubled one right before a word passed over, is allowed for and counted), and the cost of a label of one word over and over.

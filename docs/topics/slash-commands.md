@@ -41,7 +41,8 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   or by two scopes that reach one kind, are a `conflict`, and a kind's own command takes the place of a scope's of the same name, offered or not.
   A command may have other words it is found by (`.otherWords("service", "controller")` on a `SlashCommand` or a `SelectionSlashCommand`,
   `OfferedSlashCommand.otherWords`, `isCalled(_:)`): typed from their beginning, three letters or more (`SlashCommandStyle.otherWordsFrom`:
-  `/ser` finds `class` by service, `/se` and `/co` don't, nor `/ice`), they find it, listed once by its own name (no explanation) after every name that matches
+  `/ser` finds `class` by service, `/se` and `/co` don't, nor `/ice`), or, where no command is found,
+  whole with one typo, the first letter right (`/controler`, `/jobs`; `/move` is no slip of model: `isSlip`), they find it, listed once by its own name (no explanation) after every name that matches
   as well, typed whole and followed by a space they are the command (`SlashCommandState.command(named:for:)`, the typing's Return, the choices' list),
   in the bar and on a line of a shape's text alike; a word that isn't typable as a name, is any command's name or is another command's other word refuses the
   plugin list (`invalid`).
@@ -124,11 +125,15 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   else how many shapes it acts on where fewer than the target's, or the shape's (where it is, else its kind) and that count after a `·`, spoken "move-near Idea,
   Note, in Alpha › Beta".
   It closes when the caret leaves the query (before the `/`, past what was typed, or a selection), the `/` is deleted,
-  what's typed holds a line break or a pill, holds what a name can't (whitespace, punctuation: a name is ASCII letters, digits and hyphens,
-  matched folded) and nothing matches it as an argument (`/big idea` stays open while Big Idea matches),
+  what's typed holds a line break or a pill, holds whitespace or punctuation and nothing matches it (`/big idea` stays open while Big Idea matches),
   is a command's name and whitespace after it (the line is the command's: a choice command's own list opens there, as ever), or is past 80 characters,
   a title's longest (`SlashCommandStyle.queryLimit`; `SlashCommandPicker.Closing`), and on Escape or ⌘., leaving the `/` as typed;
   the text's substitutions are off while it's open (`CaretListSubstitutions`).
+  A name is ASCII letters, digits and hyphens, matched folded, and is typed with spaces as well (`SlashCommandPicker.names(matching:)`):
+  `/create sub`, `/move to` and `/subboard create` find `create-subboard` and `move-to`.
+  Each word typed is then a word of the name from its beginning, in any order, a typo forgiven, never letters scattered through it,
+  so `/and so on` is a line and Return on it a new line.
+  All that was typed is the name (`nameRange`, to the query's end, which an edit in its middle moves), so a pick leaves none of it behind.
   The keys are every caret list's.
   Tab, Return or a click on a row with what its command takes runs it at once (`take`): the whole line (from its `/` to its end) out of the text,
   then the command with the choice, as a pick of the choices' list does (`choose`), or with the shape as a pill on its line would give it (`run`,
@@ -231,10 +236,12 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   It asks `choices()` once, when it opens, and keeps the rows while it is open; the query is what is typed from the space to the line's end, trimmed,
   and an empty one lists every row in the command's order (and no `otherwise` row), else `FuzzyMatcher` ranks them (score, then the command's order),
   the matched letters semibold, and `otherwise`'s row (asked with what is typed, on every change of it) comes last, after the matches,
-  unless some row is titled what was typed (a match of `FuzzyRanking.exact`, the compare the closed line's Return makes: case aside, spaces folded);
+  unless some row is titled what was typed (a match of `FuzzyRanking.exact`, the compare the closed line's Return makes: case aside, spaces folded),
+  and is lit where the best match is only a guess (`FuzzyRanking.typo` or under: `/is-a Reviewer` beside Review, `Line Order` beside Order Line),
+  since what was typed is what's meant;
   none matching is that row alone, or "No matches" with nothing highlighted where it gives none, and an empty list with nothing typed is "None".
   With nothing typed the highlight is on the first `isPreferred` row, else the first; with something typed, the first row, the best match,
-  or `otherwise`'s row where it is the only one: it is last, so Return picks a match and never the command's own row by accident.
+  or `otherwise`'s row where it is the only one or the rest are guesses.
   It closes (`SlashChoicePicker.Closing`) when the `/` and the name are not as they were or no whitespace follows the name (`nameChanged`) and when the
   selection is not a caret or the caret leaves the text from the space to the line's end (`caretLeft`, which is also what a line break typed in it does),
   and on Escape.

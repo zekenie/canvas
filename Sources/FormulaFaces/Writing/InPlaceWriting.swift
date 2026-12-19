@@ -272,6 +272,7 @@ public final class InPlaceWriting {
         session.asking?.cancel()
         session.factsTask?.cancel()
         session.titlesTask?.cancel()
+        session.nearTask?.cancel()
         session.evaluating?.cancel()
         session.aiming?.cancel()
         session.words?.cancel()

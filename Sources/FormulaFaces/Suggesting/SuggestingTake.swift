@@ -113,9 +113,11 @@ extension InPlaceWriting {
         refresh(session)
     }
 
-    /// Return on words that read as no formula: the one formula in words that fits them, else the model.
+    /// Return on words that read as no formula: the one formula in words that fits them as they are typed, else the model. One that only
+    /// comes near them is listed, to be picked, and never taken for what was meant.
     func askOrTake(in session: WritingSession) {
-        let formulas = session.listed.indices.filter { session.listed[$0].formula != nil && session.listed[$0].pick != nil }
+        let near = Set(session.ideas.filter { !WholeFormulas.fits($0, session.text) }.map(\.formula))
+        let formulas = session.listed.indices.filter { index in session.listed[index].formula.map { !near.contains($0) } == true && session.listed[index].pick != nil }
         if formulas.count == 1, let pick = session.listed[formulas[0]].pick { return pick() }
         ask(session.text.trimmed, in: session)
     }

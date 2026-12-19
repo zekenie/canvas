@@ -100,6 +100,7 @@ public final class SlashChoicePicker {
     private func setRows(for query: String) {
         self.query = query
         var found: [(choice: SlashChoice, matched: [Range<Int>])]
+        var lit: Int?
         if query.isEmpty {
             found = choices.map { ($0, []) }
         } else {
@@ -107,10 +108,13 @@ public final class SlashChoicePicker {
             found = choices.indices.compactMap { index in matches[index].map { (index, $0) } }
                 .sorted { a, b in a.1.score != b.1.score ? a.1.score > b.1.score : a.0 < b.0 }
                 .map { (choices[$0.0], $0.1.matched) }
-            // The command's own row goes last, after the matches (the highlight stays on the first row, the
-            // best match), unless a row is titled what was typed, which the closed line's Return takes to be
-            // an exact match too.
-            if !matches.contains(where: { $0?.score == FuzzyRanking.exact }), let other = command.choice(otherwise: query) {
+            // The command's own row goes last, after the matches, unless a row is titled what was typed, which
+            // the closed line's Return takes to be an exact match too. The highlight is on the best match, but
+            // where that is only a guess (a typo forgiven, the words another way round) on the command's own
+            // row: what was typed is what's meant, and a new `Reviewer` isn't the `Review` there is.
+            let best = matches.compactMap { $0?.score }.max()
+            if best != FuzzyRanking.exact, let other = command.choice(otherwise: query) {
+                if let best, best <= FuzzyRanking.typo { lit = found.count }
                 found.append((other, []))
             }
         }
@@ -124,7 +128,7 @@ public final class SlashChoicePicker {
                                            separated: query.isEmpty && previous.map { $0 != choice.group } ?? false, chip: choice.chip,
                                            chipInk: choice.chipInk))
             }
-        list.setRows(rows)
+        list.setRows(rows, highlighting: lit)
         if query.isEmpty, let preferred = listed.firstIndex(where: \.isPreferred) { list.highlight(row: preferred) }
     }
 

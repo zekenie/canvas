@@ -64,6 +64,65 @@ import Types
 }
 
 @MainActor let slashBarShippedTests = Suite("The command bar, as shipped", [
+    test("a command is typed as a person says it: with spaces for its hyphens, its words the other way round, or a typo in it; Return runs the one lit, and a line of words runs nothing") {
+        let s = ShippedBar()
+        let milk = s.note(100, 100, "Buy milk")
+        s.editor.selection = milk
+        for (typed, first) in [("create sub", "create-subboard"), ("subboard create", "create-subboard"), ("createsubbaord", "create-subboard"), ("move to", "move-to"),
+                               ("snedback", "send-to-back"), ("bring frotn", "bring-to-front"), ("is a", "is-a"), ("lokc", "lock")] {
+            s.slash()
+            s.window.type(typed)
+            let listed = s.listed
+            expect(listed.contains(first), "\(typed): \(listed)")
+            if typed != "bring frotn" { expectEqual(listed.first, first, typed) }
+            s.window.pressEscape()
+            s.window.pressEscape()
+        }
+        s.slash()
+        s.window.type("and so on")
+        expectEqual(s.listed, [])
+        s.window.pressEscape()
+        s.window.pressEscape()
+        s.slash()
+        s.window.type("create subb")
+        s.window.pressReturn()
+        s.window.settle()
+        expectEqual(s.editor.undoHistory.undoName, "Create Subboard")
+        expect(s.editor.file.record(milk) != nil && s.editor.document[milk] == nil, "the note is on the new subboard's board")
+    },
+    test("/is-a with a new type's name makes it, however near a type there is: the near one is listed, never lit; an @ has New note first, over a title that is only near") {
+        for (typed, near) in [("Reviewer", nil), ("Engineer", nil), ("Contract", "Contact"), ("Line Order", "Order Line")] as [(String, String?)] {
+            let s = ShippedBar()
+            for (index, title) in ["Review", "Engine", "Contact", "Order Line"].enumerated() {
+                _ = s.editor.addTypeNote(TypeSchemaProperty.starter, title: title, frame: CGRect(x: 900 + CGFloat(index) * 250, y: 100, width: 200, height: 200))
+            }
+            let note = s.note(100, 100, "")
+            s.editor.selection = note
+            s.slash()
+            s.window.type("is-a \(typed)")
+            expectEqual(s.typing?.choices?.listed.map(\.title), [near, "New type “\(typed)”"].compactMap { $0 }, typed)
+            s.window.pressReturn()
+            s.window.settle()
+            let type = try require(s.editor.document[note]?[IsAProperty.self]?.first?.shape, typed)
+            expectEqual(s.editor.document[type]?[TitleProperty.self], typed)
+            s.editor.endEditing()
+
+            s.editor.undo()
+            s.editor.selection = note
+            expect(s.editor.beginEditing(note))
+            s.window.type("ask @\(typed)")
+            let rows = try require((s.window.firstResponder as? MentionTextView<AnyMentionable>)?.picker?.rows, typed)
+            expectEqual(rows.compactMap(\.candidate?.appearance.label), [near].compactMap { $0 }, typed)
+            if case .new(_, let called)? = rows.first { expectEqual(called, typed) } else { expect(false, "New note is first: \(rows)") }
+        }
+    },
+    test("/constraints finds constrain") {
+        let s = ShippedBar()
+        _ = s.note(100, 100, "Buy milk")
+        s.slash()
+        s.window.type("constraints")
+        expectEqual(s.listed, ["constrain"])
+    },
     test("/query: with nothing selected / opens for every note, query last; Return asks the model and selects what its query finds, the bar gone; on those two it narrows them; on one it isn't offered") {
         let model = ScriptedLanguageModel()
         let s = ShippedBar(model: model)

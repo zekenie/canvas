@@ -56,6 +56,8 @@ public enum ConstraintsStyle {
     /// The hints beside `/constrain` and `/unconstrain` in the list.
     /// The words typed after the slash.
     static let constrainCommand = "constrain"
+    /// What a person calls what it adds, which finds it too.
+    static let constrainOtherWord = "constraints"
     static let unconstrainCommand = "unconstrain"
     static let constrainArgument = "words"
     static let unconstrainArgument = "constraint"

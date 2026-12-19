@@ -224,6 +224,30 @@ import Types
         rig.press(.escape)
         expectEqual(rig.editor.undoHistory.undoName, "Add Left")
     },
+    test("a kind mistyped is no kind: the one it is near is first of them all, and none is lit, so Return makes no field of another kind") {
+        let rig = try WritingRig()
+        defer { rig.close() }
+        let board = rig.sprints()
+        expect(rig.open(FormulaCell(board.task, "", .new)))
+        rig.type("size")
+        rig.press(.return)
+        for (typed, near) in [("enum", "Number"), ("dtae", "Date"), ("nubmer", "Number")] {
+            rig.type(typed)
+            expect(rig.rows.first?.contains("isn’t a kind of value") == true, typed)
+            expectEqual(rig.rows.dropFirst().first, near, typed)
+            expectEqual(rig.rows.count, 6, "every kind is there to pick: \(rig.rows)")
+            expectEqual(rig.lit, nil, typed)
+            rig.press(.return)
+            expectEqual(try require(rig.editor.fieldDefiner).fields(of: board.task).contains { $0.key == "size" }, false, typed)
+            if typed != "nubmer" { for _ in typed { rig.press(.delete) } }
+        }
+        rig.press(.down)
+        rig.press(.return)
+        let fields = try require(rig.editor.fieldDefiner).fields(of: board.task)
+        expectEqual(fields.last?.key, "size")
+        expectEqual(fields.last?.kind, .number)
+        rig.press(.escape)
+    },
     test("a kind that isn't one is said, and a list of words is a choice") {
         let rig = try WritingRig()
         defer { rig.close() }

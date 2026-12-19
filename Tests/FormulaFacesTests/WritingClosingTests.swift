@@ -100,6 +100,15 @@ private func writingATotal(model: ScriptedLanguageModel = ScriptedLanguageModel(
             return held
         }
     },
+    test("for what of the file is near a word") {
+        try closes {
+            let held = try writingATotal()
+            held.type("{\"Fl")
+            held.rig?.land()
+            held.type("ihgts")
+            return held
+        }
+    },
     test("for what the formula comes to, where that may be several values") {
         try closes {
             let held = Held(try WritingRig())

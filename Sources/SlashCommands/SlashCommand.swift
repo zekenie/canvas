@@ -54,8 +54,8 @@ public enum SlashReach: Sendable, Hashable {
 /// `conflict`, and a kind's own command takes the place of a scope's of the same name.
 ///
 /// Other words it is found by (`otherWords`, as lowercase as a name is) find it as its name does: typed from their
-/// beginning, three letters or more, the list shows it once, by its own name, after every name that matches as well
-/// (`/ser` and `/service` find `class`, `/se` and `/ice` don't), and typed whole and followed by a
+/// beginning, three letters or more, or whole with a typo where no command is found (`/controler`), the list shows it once, by
+/// its own name, after every name that matches as well (`/ser` and `/service` find `class`, `/se` and `/ice` don't), and typed whole and followed by a
 /// space they are the command (`/service RefundsService` is `/class RefundsService`). A word that is another command's
 /// name, or another's other word, refuses the plugin list as a name taken twice does.
 ///

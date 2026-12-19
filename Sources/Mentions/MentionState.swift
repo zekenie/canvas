@@ -519,7 +519,7 @@ public final class MentionState {
     /// path, as Jump To ranks one: the words before the last in the containers it is inside, in order, any skipped,
     /// the last in its name (`ShapePaths`, `PathMatcher`). The matches are in three bands: the shapes whose own name
     /// has the whole query from a substring up, then those found by their path, then the loose matches of the name
-    /// (a subsequence, a typo); the recent pick and nearness adjust within a band. Every filter below holds for a
+    /// (a subsequence, a typo, its words in another order); the recent pick and nearness adjust within a band. Every filter below holds for a
     /// path match; the unnamed are matched by their placeholder alone. `forgave` is true if either pass ran its typo's tier.
     ///
     /// `kinds` and `admitting`, if given, are what a shape must satisfy too (a slash command's, for
@@ -676,10 +676,10 @@ public final class MentionState {
         let leavesOut = !leftOut.isEmpty
 
         // Two linear passes over the catalog's keys, as every caret list matches (`rank`): every
-        // tier but the typo's, then, if that found few, the typo's over the rest.
+        // tier but the last two (a typo, the words loosely), then, if that found few, those over the rest.
         var found: [Found] = []
         var forgave = false
-        /// How many the other tiers than the typo's found.
+        /// How many the first pass's tiers found, those above the typo's.
         var tierFound = 0
         // Words before the last may name the containers a shape is inside (`byPath`); a query of one word
         // is its name's alone, as ever.
@@ -712,7 +712,7 @@ public final class MentionState {
         forgave = pass(of: q, hearing: { slot, score in
             // Of several words, a name that holds them loosely (a subsequence, a typo) comes after the shapes found by their paths.
             found.append(Found(slot: slot, score: score, band: byPath && score < FuzzyRanking.substring ? .loose : .name))
-            if score != FuzzyRanking.typo { tierFound += 1 }
+            if score > FuzzyRanking.typo { tierFound += 1 }
         })
         let entries = catalog.entries
         if byPath {
@@ -843,7 +843,7 @@ public final class MentionState {
                 if spans[label] == nil { spans[label] = .some(FuzzyMatcher.match(q, in: FuzzyMatcher.Label(label))) }
                 return spans[label]! != nil
             }
-            func isTypo(_ id: ShapeID) -> Bool { spans[catalog.unnamed[id]!.appearance.label]!!.score == FuzzyRanking.typo }
+            func isTypo(_ id: ShapeID) -> Bool { spans[catalog.unnamed[id]!.appearance.label]!!.score <= FuzzyRanking.typo }
             let firstPass = tierFound + fits.lazy.filter { !isTypo($0) }.count
             let typoPass = firstPass < FuzzyRanking.typoPassBelow && q.withView { $0.characterCount } >= FuzzyRanking.typoMinimumQuery
             if !typoPass { fits = fits.filter { !isTypo($0) } }

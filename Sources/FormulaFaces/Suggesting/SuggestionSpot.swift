@@ -347,6 +347,16 @@ enum SuggestionReading {
 
     /// The name being typed: of the words of a run, the most of them that begin the name of one of `candidates`, else the last.
     static func word(in run: String, among candidates: [String]) -> String {
+        let words = words(ofRun: run), plains = candidates.map(plain)
+        for start in words.indices {
+            let candidate = words[start...].joined(), typed = plain(candidate)
+            if !typed.isEmpty, plains.contains(where: { $0.hasPrefix(typed) }) { return candidate }
+        }
+        return words.last ?? ""
+    }
+
+    /// The words of a run, each with the spaces after it.
+    static func words(ofRun run: String) -> [String] {
         var words: [String] = [], current = ""
         for character in run {
             if !current.isEmpty, !character.isWhitespace, current.last?.isWhitespace == true {
@@ -356,12 +366,7 @@ enum SuggestionReading {
             current.append(character)
         }
         if !current.isEmpty { words.append(current) }
-        let plains = candidates.map(plain)
-        for start in words.indices {
-            let candidate = words[start...].joined(), typed = plain(candidate)
-            if !typed.isEmpty, plains.contains(where: { $0.hasPrefix(typed) }) { return candidate }
-        }
-        return words.last ?? ""
+        return words
     }
 
     /// A name by its letters and digits alone, in lower case.

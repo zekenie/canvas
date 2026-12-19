@@ -1,5 +1,6 @@
 import Formulas
 import Foundation
+import FuzzyMatching
 
 // What a formula can start as before anyone knows the language: whole formulas in words, each worked out from the names a shape answers to
 // and what stands in them (sums, averages, counts, the latest and the earliest of what its rows, its place and its arrows hold), in the
@@ -209,6 +210,16 @@ enum WholeFormulas {
     static func fits(_ idea: Idea, _ typed: String) -> Bool {
         let have = SuggestionReading.words(in: idea.keys)
         return SuggestionReading.words(in: typed).filter { !quiet.contains($0) }.allSatisfy { word in have.contains { $0.hasPrefix(word) } }
+    }
+
+    /// The same with a typo forgiven in each word that has the letters for one (`bigest cost`).
+    static func isNear(_ idea: Idea, _ typed: String) -> Bool {
+        let typed = SuggestionReading.words(in: typed).filter { !quiet.contains($0) }
+        guard typed.contains(where: { $0.count >= FuzzyRanking.typoMinimumQuery }) else { return false }
+        let have = FuzzyMatcher.Label(idea.keys)
+        return typed.allSatisfy { word in
+            FuzzyMatcher.match(FuzzyMatcher.Query(word), in: have, allowSubsequence: false).map { $0.score != FuzzyRanking.substring } ?? false
+        }
     }
 
     private static let quiet: Set<String> = Set("a an the of its it is are all for their by per to and with in on each every this that s".split(separator: " ").map(String.init))

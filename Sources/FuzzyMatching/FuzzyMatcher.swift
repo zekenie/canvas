@@ -32,18 +32,19 @@ public enum FuzzyRanking {
     /// left out, or two swapped), for a query this long or longer that matched nothing better.
     public static let typo = 100
     public static let typoMinimumQuery = 4
-    /// A list tries the typo's tier only when the others found fewer than this many labels.
+    /// A list tries the typo's tier, and the one under it (`words`), only when the others found fewer than this many labels.
     public static let typoPassBelow = 8
 }
 
 /// Fuzzy matching of what's typed (a list's query) against labels, case and diacritics
 /// ignored. Each label takes its best tier: exact, prefix, word prefixes, substring, subsequence,
-/// and, for a query of four characters or more that matched nothing above, one typo.
+/// and, for a query of four characters or more that matched nothing above, one typo, else its words
+/// in any order, run together or with a typo in each (`words`, FuzzyWords.swift).
 ///
 /// Labels are folded once (`Label`: lowercased, without diacritics, each scalar marked where it
 /// starts a word), and a query once per keystroke (`Query`); matching reads both through buffers,
 /// so a list of many labels (Mentions' catalog) can keep every label's keys back to back
-/// (`appendKeys`), and a keystroke's two passes over them (`rank`: `tier`, then `typo`) allocate
+/// (`appendKeys`), and a keystroke's two passes over them (`rank`: `tier`, then `forgiving`) allocate
 /// nothing but what they find.
 public enum FuzzyMatcher {
     /// How `query` matches `label`; nil for not at all.
@@ -79,9 +80,9 @@ public enum FuzzyMatcher {
         return found
     }
 
-    /// Matches a query against `count` labels, as every caret list does: every tier but the typo's
+    /// Matches a query against `count` labels, as every caret list does: every tier but the last two
     /// over each (`tier`), then, if that found fewer than `FuzzyRanking.typoPassBelow` and the
-    /// query is long enough to have a typo, the typo's over the rest (`typo`). `label` gives the keys
+    /// query is long enough to have a typo, the typo's and the words' over the rest (`forgiving`). `label` gives the keys
     /// of the label at an index (as `appendKeys` wrote them, in a buffer indexed from 0, as
     /// `UnsafeBufferPointer(rebasing:)` makes one), or nil to pass it over (what a list leaves out:
     /// Mentions' owner, and what its scope doesn't admit); it's asked again for each label the
@@ -120,32 +121,32 @@ public enum FuzzyMatcher {
             }
             guard let keys = label(index) else { continue }
             if wantSpans { spans.removeAll(keepingCapacity: true) }
-            guard let score = typo(q, keys, &spans, wantSpans: wantSpans) else { continue }
+            guard let score = forgiving(q, keys, &spans, wantSpans: wantSpans) else { continue }
             found(index, score, spans)
         }
         return true
     }
 
-    /// How a prepared query matches a prepared label, the typo tier included; nil for not at all.
+    /// How a prepared query matches a prepared label, the second pass's tiers included; nil for not at all.
     public static func match(_ query: Query, in label: Label) -> FuzzyMatch? {
         query.withView { q in
             label.keys.withUnsafeBufferPointer { keys in
                 var spans: [Range<Int>] = []
-                guard let score = tier(q, keys, &spans, wantSpans: true) ?? typo(q, keys, &spans, wantSpans: true) else { return nil }
+                guard let score = tier(q, keys, &spans, wantSpans: true) ?? forgiving(q, keys, &spans, wantSpans: true) else { return nil }
                 return FuzzyMatch(score: score, matched: label.characters(spans))
             }
         }
     }
 
     /// How a prepared query matches a prepared label as `match` does, but never as a bare
-    /// subsequence: only the exact, prefix, word-prefix, substring and typo tiers. What a caller
+    /// subsequence: only the exact, prefix, word-prefix, substring, typo and words tiers. What a caller
     /// that wants a match to mean the label's words (a path's container names) asks.
     public static func match(_ query: Query, in label: Label, allowSubsequence: Bool) -> FuzzyMatch? {
         query.withView { q in
             label.keys.withUnsafeBufferPointer { keys in
                 var spans: [Range<Int>] = []
                 guard let score = tier(q, keys, &spans, wantSpans: true, allowSubsequence: allowSubsequence)
-                        ?? typo(q, keys, &spans, wantSpans: true) else { return nil }
+                        ?? forgiving(q, keys, &spans, wantSpans: true) else { return nil }
                 return FuzzyMatch(score: score, matched: label.characters(spans))
             }
         }
@@ -162,7 +163,7 @@ public enum FuzzyMatcher {
         query.withView { q in
             var spans: [Range<Int>] = []
             return tier(q, keys, &spans, wantSpans: false, allowSubsequence: allowSubsequence)
-                ?? typo(q, keys, &spans, wantSpans: false)
+                ?? forgiving(q, keys, &spans, wantSpans: false)
         }
     }
 
@@ -181,6 +182,13 @@ public enum FuzzyMatcher {
         let compact: [UInt32]
         /// Each word, as a range of `scalars`.
         let words: [Range<Int>]
+        /// Its letters and digits alone, and the words they make (a space, a hyphen or an underscore parts two; an apostrophe too, as
+        /// it does a label's), as ranges of them, the longest first: what the last tier goes by. None for a query with anything else
+        /// in it (`create()`, `orders/{id}`), which is no words but something written out.
+        let letters: [UInt32]
+        let letterWords: [Range<Int>]
+        /// The letters those words begin with (`FuzzyMatcher.opening`); 0 for none.
+        let openings: UInt64
         let characterCount: Int
 
         public init(_ text: String) {
@@ -204,17 +212,40 @@ public enum FuzzyMatcher {
             }
             if scalars.count > start { words.append(start..<scalars.count) }
             self.words = words
+            var letters: [UInt32] = [], letterWords: [Range<Int>] = [], opens = true
+            for scalar in scalars {
+                guard isWordScalar(scalar) else {
+                    guard FuzzyMatcher.partsWords(scalar) else {
+                        (letters, letterWords) = ([], [])
+                        break
+                    }
+                    opens = true
+                    continue
+                }
+                let first = opens ? letters.count : letterWords.removeLast().lowerBound
+                letters.append(scalar)
+                letterWords.append(first..<letters.count)
+                opens = false
+            }
+            self.letters = letters
+            openings = letterWords.reduce(0) { $0 | FuzzyMatcher.opening(letters[$1.lowerBound]) }
+            self.letterWords = letterWords.enumerated().sorted { ($1.element.count, $0.offset) < ($0.element.count, $1.offset) }.map(\.element)
             characterCount = characters
         }
 
         public var isEmpty: Bool { scalars.isEmpty }
 
-        /// Reads the query through buffers, for `tier` and `typo`.
+        /// Reads the query through buffers, for `tier` and `forgiving`.
         public func withView<R>(_ body: (QueryView) throws -> R) rethrows -> R {
             try scalars.withUnsafeBufferPointer { scalars in
                 try compact.withUnsafeBufferPointer { compact in
                     try words.withUnsafeBufferPointer { words in
-                        try body(QueryView(scalars: scalars, compact: compact, words: words, characterCount: characterCount))
+                        try letters.withUnsafeBufferPointer { letters in
+                            try letterWords.withUnsafeBufferPointer { letterWords in
+                                try body(QueryView(scalars: scalars, compact: compact, words: words, letters: letters, letterWords: letterWords, openings: openings,
+                                                   characterCount: characterCount))
+                            }
+                        }
                     }
                 }
             }
@@ -226,6 +257,9 @@ public enum FuzzyMatcher {
         let scalars: UnsafeBufferPointer<UInt32>
         let compact: UnsafeBufferPointer<UInt32>
         let words: UnsafeBufferPointer<Range<Int>>
+        let letters: UnsafeBufferPointer<UInt32>
+        let letterWords: UnsafeBufferPointer<Range<Int>>
+        let openings: UInt64
         /// Its length in characters, whitespace left out: what the typo's tier asks of it.
         public let characterCount: Int
     }
@@ -297,7 +331,7 @@ public enum FuzzyMatcher {
 
     // MARK: The tiers
 
-    /// The best tier above the typo's for a label's keys (`L`, as `appendKeys` wrote them): its
+    /// The best tier of the first pass for a label's keys (`L`, as `appendKeys` wrote them): its
     /// score, and, if `wantSpans`, the spans of `L` matched.
     static func tier(_ q: QueryView, _ L: UnsafeBufferPointer<UInt32>, _ spans: inout [Range<Int>], wantSpans: Bool,
                      allowSubsequence: Bool = true) -> Int? {
@@ -452,7 +486,7 @@ public enum FuzzyMatcher {
         return scalars.isEmpty ? [character.unicodeScalars.first!.value] : scalars
     }
 
-    private static func isWordScalar(_ value: UInt32) -> Bool {
+    static func isWordScalar(_ value: UInt32) -> Bool {
         if value < 0x80 {
             return (value >= 0x30 && value <= 0x39) || (value >= 0x61 && value <= 0x7A) || (value >= 0x41 && value <= 0x5A)
         }

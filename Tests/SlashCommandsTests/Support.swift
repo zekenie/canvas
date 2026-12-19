@@ -130,6 +130,21 @@ struct FilledCommandPlugin: CanvasPlugin {
     }
 }
 
+/// Commands whose names are several words, which take nothing and log that they ran.
+struct SeveralWordsPlugin: CanvasPlugin {
+    let log: CommandLog
+    var id: PluginID { "several-words" }
+
+    func register(into registrar: inout PluginRegistrar) {
+        let log = log
+        registrar.slashCommands(Card.self) {
+            SlashCommand("fold-in-half") { _, _, _ in log.runs.append("fold-in-half") }
+            SlashCommand("fold-away") { _, _, _ in log.runs.append("fold-away") }
+            SlashCommand("post-to-attic") { _, _, _ in log.runs.append("post-to-attic") }
+        }
+    }
+}
+
 /// Commands found by other words: `mend` (also `repair`, `fix`) logs its words, `fixture` is another command's name that `fix` is the
 /// start of, and `launch` (also `start`), about the bar's target, runs at once and logs what it was given.
 struct OtherWordsPlugin: CanvasPlugin {

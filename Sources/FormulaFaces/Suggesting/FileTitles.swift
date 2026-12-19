@@ -55,6 +55,11 @@ struct FileTitles: Sendable {
     private let plain: [Values]
     private let typed: [Values]
     private let byShape: [ShapeID: [Value]]
+    /// All of them in that order, and as they are matched loosely (`near`, NearWords.swift).
+    let allTitles: [String]
+    let allValues: [Value]
+    let titleLabels: Labels
+    let valueLabels: Labels
     /// Those of them that have a type.
     private let ofTypes: Set<ShapeID>
     /// The one shape called so; nil in it where several are.
@@ -62,6 +67,8 @@ struct FileTitles: Sendable {
 
     /// The one shape called so; nil for none, and for several, which no title tells apart.
     func shape(called title: String) -> ShapeID? { shapes[title] ?? nil }
+
+    func isOfType(_ shape: ShapeID) -> Bool { ofTypes.contains(shape) }
 
     /// The titles that go on from a word, each once, those of the board in view first.
     func titles(from word: String, limit: Int) -> [String] {
@@ -163,5 +170,9 @@ struct FileTitles: Sendable {
         self.typed = typed.map(Values.init)
         self.byShape = byShape
         self.ofTypes = ofTypes
+        allTitles = titles.flatMap { $0.map(\.item) }
+        allValues = titles.indices.flatMap { plain[$0] + typed[$0] }
+        titleLabels = Labels(allTitles)
+        valueLabels = Labels(allValues.map { "\($0.title) \($0.label)" })
     }
 }

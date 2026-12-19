@@ -16,9 +16,12 @@ extension InPlaceWriting {
         defer { refresh(session) }
         let text = session.text.trimmed
         guard session.giver != nil, !session.isInName, !session.isFormula, !session.isChoosing, !text.contains(",") else { return }
-        let some = DefinedKind.allCases.filter { plain($0.label).hasPrefix(plain(text)) }
+        let all = DefinedKind.allCases, some = all.filter { plain($0.label).hasPrefix(plain(text)) }
         if some.isEmpty { session.choices.append(WritingChoice(note: WritingWords.isNoKind(text))) } else { session.lit = 0 }
-        session.choices += (some.isEmpty ? DefinedKind.allCases : some).map { kind in
+        // Where none begins so it is no kind, and all are there to pick, those it is near first (`nubmer`). None is lit: near isn't
+        // meant (`enum` is near Number).
+        let near = some.isEmpty ? SuggestionReading.near(text, among: all.map(\.label)).map { all[$0] } : []
+        session.choices += (some.isEmpty ? near + all.filter { !near.contains($0) } : some).map { kind in
             WritingChoice(kind.label) { [weak self, weak session] in
                 guard let self, let session else { return }
                 choose(kind, in: session)

@@ -88,9 +88,9 @@ private struct Shop {
         // Gamma by Alpha, skipping Gamma (a little less); "alp ha check" holds the letters only.
         expectEqual(f.ids("alpha check"), [s.notes, s.inAlpha, s.endpoint, s.inGamma, s.loose],
                     "a recent pick is lifted within its band, never across it: the loose one stays last")
-        // A path match is the words along the path, in order.
+        // A path match is the words along the path, in order; a name has its words in any.
         expectEqual(f.ids("beta check"), [s.inBeta])
-        expectEqual(f.ids("check alpha"), [], "in order: the container comes first")
+        expectEqual(f.ids("check alpha"), [s.loose, s.notes], "no Checkout in Alpha: the container comes first")
         expectEqual(f.ids("gamma check"), [s.inGamma])
         expectEqual(f.ids("alpha gamma checkout"), [s.inGamma], "any containers on the path, in order, any skipped")
         expectEqual(f.ids("annex check"), [s.inPocket], "the owner of the board a shape is on is a container too")

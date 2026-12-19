@@ -161,7 +161,10 @@ private func rowText(_ row: CaretListRow) -> String {
         expectEqual(read("/gr", 1, false, 2), .caretLeft, "a selection")
         expectEqual(read("gr", 2, true, 0), .slashDeleted)
         expectEqual(read("", 0, true, 0), .slashDeleted)
-        expectEqual(read("/gr ", 4, true, 0), .nameEnded, "whitespace")
+        expectEqual(read("/gr ", 4, true, 0), nil, "a space after words that begin a name's")
+        expectEqual(read("/grow ", 6, true, 0), .nameEnded, "a command's whole name and a space: the line is that command's")
+        expectEqual(read("/gr x", 5, true, 0), .nameEnded, "a word no name has")
+        expectEqual(read("/ ", 2, true, 0), .nameEnded, "a space and nothing typed")
         expectEqual(read("/gr\n", 4, true, 0), .nameEnded, "a line break")
         expectEqual(read("/gr\u{FFFC}", 4, true, 0), .nameEnded, "a pill")
         expectEqual(read("/gr.", 4, true, 0), .nameEnded, "punctuation")
@@ -201,6 +204,28 @@ private func rowText(_ row: CaretListRow) -> String {
         expectEqual(picker.listed.map(\.name), ["ping"])
         _ = picker.read("/" as NSString, selection: NSRange(location: 1, length: 0), isEdit: true)
         expectEqual(picker.listed.count, 6, "an empty query again lists them all")
+    },
+
+    test("a name of several words is typed with spaces as well as hyphens, its words in any order and a typo in each; letters scattered through a name are no words of it") {
+        let h = try slashHarness([SeveralWordsPlugin(log: CommandLog())])
+        let card = h.add(Card(CGRect(x: 0, y: 0, width: 100, height: 60)))
+        let picker = SlashCommandPicker(at: 0, offering: try require(h.editor.slashCommands).commands(for: card))
+        let read = { (typed: String) in
+            picker.read("/\(typed)" as NSString, selection: NSRange(location: typed.count + 1, length: 0), isEdit: true)
+        }
+        for (typed, listed) in [("fold ", ["fold-in-half", "fold-away"]), ("fold aw", ["fold-away"]), ("fold half", ["fold-in-half"]),
+                                ("half fold", ["fold-in-half"]), ("post attic", ["post-to-attic"]), ("Attic Post", ["post-to-attic"]),
+                                ("fodl awya", ["fold-away"]), ("fodl-awya", ["fold-away"]), ("postatitc", ["post-to-attic"])] {
+            expectEqual(read(typed), nil, typed)
+            expectEqual(picker.listed.map(\.name), listed, typed)
+            expectEqual(picker.nameRange, NSRange(location: 0, length: typed.count + 1), "all that's typed is the name")
+        }
+        expectEqual(picker.query, "postatitc")
+        _ = read("fold aw")
+        expectEqual(picker.rows.compactMap(\.item?.matched), [[0..<4, 5..<7]])
+        for typed in ["fold now", "fd aw", "old ", "fold it away", "fold away.", "f w"] { expectEqual(read(typed), .nameEnded, typed) }
+        expectEqual(read("fdaw"), nil, "one word is matched as every list matches")
+        expectEqual(picker.listed.map(\.name), ["fold-away"])
     },
 
     test("when nothing matches the list is the one row that says so, with nothing to highlight") {

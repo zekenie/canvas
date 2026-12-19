@@ -203,6 +203,7 @@ func registerConstraintCommands(into registrar: inout PluginRegistrar) {
                                                           waiting: InterpretationWords.interpreting,
                                                           when: { target, editor in ConstraintCommands.offersConstrain(target, in: editor) },
                                                           answer: { target, arguments, editor in ConstraintCommands.answer(target, arguments, in: editor) })
+        .otherWords(ConstraintsStyle.constrainOtherWord)
         .naming(everything: { editor in ConstraintCommands.boardName(in: editor) }))
     registrar.selectionSlashCommand(SelectionSlashCommand.choosing(ConstraintCommands.unconstrain, argument: ConstraintsStyle.unconstrainArgument,
                                                                    when: { target, editor in ConstraintCommands.offersUnconstrain(target, in: editor) },

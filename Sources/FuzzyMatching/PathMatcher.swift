@@ -9,8 +9,8 @@ import Foundation
 ///             − skipPenalty × (segments skipped)
 ///
 /// A group's score is the matcher's tier for the group's pieces, as one query, in the segment's
-/// label (`FuzzyRanking`: exact 1000 down to the typo's 100). A group in an ancestor may score
-/// only the exact, prefix, word-prefix, substring or typo tier, never a bare subsequence: an
+/// label (`FuzzyRanking`: exact 1000 down to the typo's 100 and the words' under it). A group in an ancestor may score
+/// only the exact, prefix, word-prefix, substring, typo or words tier, never a bare subsequence: an
 /// ancestor is named, not guessed at ("al" is Alpha, "apa" isn't), while the leaf, the thing
 /// looked for, may be the matcher's loosest. A segment is skipped when it holds no group and a
 /// piece has already gone into one before it: what the query leaves out between what it names.
@@ -18,7 +18,7 @@ import Foundation
 public enum PathRanking {
     /// How much more the leaf's group counts than an ancestor's.
     public static let leafWeight = 2
-    /// What each skipped segment costs: less than a tier's step down from another (the least is
+    /// What each skipped segment costs: less than a step between two tiers of the matcher's first pass (the least is
     /// 100), so a path never loses to another on its skips if its tiers are better.
     public static let skipPenalty = 25
     /// The most pieces a query is split in; the words after the last are part of it.

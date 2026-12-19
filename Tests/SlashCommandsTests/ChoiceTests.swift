@@ -52,7 +52,10 @@ import TextEditing
         expect(title.choiceList == nil, "nor one that takes an argument")
         let partial = try session()
         partial.type("/pic ")
-        expect(partial.choiceList == nil && partial.list == nil, "a name that isn't a command's")
+        expect(partial.choiceList == nil && partial.list != nil, "the beginning of a name, which the names' list goes on with")
+        let unknown = try session()
+        unknown.type("/zip ")
+        expect(unknown.choiceList == nil && unknown.list == nil, "a name that isn't a command's")
     },
 
     test("a click on the name in the names' list opens it, and a space that already follows the name is stepped over") {
@@ -153,6 +156,27 @@ import TextEditing
 ])
 
 @MainActor let slashChoicePickTests = Suite("Slash command choices: picking", [
+    test("a row that is only near what's typed (a typo, its words another way round) is listed and never lit over the command's own row: Return makes what was typed, and the arrows go to the other") {
+        for typed in ["phnoe", "panda red"] {
+            let s = try SlashSession(offering: false, plugins: [ChoicePlugin(log: CommandLog())])
+            s.type("/pick-else \(typed)")
+            expectEqual(s.choiceList?.listed.count, 2, typed)
+            expectEqual(s.choiceList?.listed.last?.title, "Else \(typed)")
+            expectEqual(s.highlightedChoice, "else:\(typed)")
+        }
+        let log = CommandLog()
+        let s = try SlashSession(offering: false, plugins: [ChoicePlugin(log: log)], log: log)
+        s.type("/pick-else phnoe")
+        s.returnKey()
+        expectEqual(log.runs, ["pick else:phnoe"])
+        s.type("/pick-else phnoe")
+        s.up()
+        s.returnKey()
+        expectEqual(log.runs, ["pick else:phnoe", "pick phone"])
+        s.type("/pick betta")
+        expectEqual(s.highlightedChoice, "beta", "a list with no row of the command's own has its guess lit")
+    },
+
     test("Return runs the highlighted row at once: the line goes, editing goes on, one undo step named for the row") {
         let s = try session("keep")
         s.newLine()

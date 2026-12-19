@@ -126,6 +126,10 @@ extension InPlaceWriting {
         if session.isFormula, !isNaming, !isSaying, rows.count < Self.ideasListed {
             rows += continuations(session, facts: facts, force: blank)
         }
+        // Formulas whose words are only near those typed come after every name: a name being typed is what is meant.
+        if !blank, rows.count < WritingStyle.listLines, SuggestionReading.isWords(text) {
+            rows += ideaRows(session, facts: facts, typed: text, isNear: true).filter { near in !rows.contains { $0.formula == near.formula } }
+        }
         if isSaying, canAsk { rows.append(Suggestion(words: text.trimmed, take: .ask(text.trimmed))) }
         var asks: [SuggestionAsk] = [], choices: [WritingChoice] = []
         for suggestion in rows {
@@ -258,7 +262,8 @@ extension InPlaceWriting {
 
     // MARK: Whole formulas in words
 
-    private func ideaRows(_ session: WritingSession, facts: SuggestionFacts, typed: String?) -> [Suggestion] {
+    /// Those the words typed fit, or, `isNear`, those they are near where they fit none (a typo in each word).
+    private func ideaRows(_ session: WritingSession, facts: SuggestionFacts, typed: String?, isNear: Bool = false) -> [Suggestion] {
         guard lightSlot(of: session) != TitleSource.slot else { return [] }
         var ideas = currentIdeas(session, facts: facts)
         if session.role == .new, !givesColor(session) {
@@ -269,7 +274,10 @@ extension InPlaceWriting {
                 ideas = !near.isEmpty || session.isInName ? near : ideas.filter { $0.name != "color" }
             }
         }
-        if let typed { ideas = ideas.filter { WholeFormulas.fits($0, typed) } }
+        if let typed {
+            let fitting = ideas.filter { WholeFormulas.fits($0, typed) }
+            ideas = !isNear ? fitting : fitting.isEmpty ? ideas.filter { WholeFormulas.isNear($0, typed) } : []
+        }
         let pool = Array(ideas.prefix(Self.ideasAsked))
         answers(of: pool.map { SuggestionAsk(text: $0.formula, fills: $0.fills) }, for: session)
         // A color that no shape of the sample has yet is still one the type may give.
@@ -363,11 +371,11 @@ extension InPlaceWriting {
         }
     }
 
-    /// Whether anything is being worked out for the list: what a row comes to, the names of what the shape holds, the titles of the file, the name
-    /// of what is pointed at.
+    /// Whether anything is being worked out for the list: what a row comes to, the names of what the shape holds, the titles of the file and which are near a
+    /// word, the name of what is pointed at.
     public var isWorking: Bool {
         guard let session else { return false }
-        return session.factsTask != nil || session.freshening != nil || session.titlesTask != nil || session.evaluatingText != nil || session.aimingCell != nil || session.answering > 0
+        return session.factsTask != nil || session.freshening != nil || session.titlesTask != nil || session.nearTask != nil || session.evaluatingText != nil || session.aimingCell != nil || session.answering > 0
     }
 
     /// Words are out with the model.

@@ -13,7 +13,8 @@ import Types
 
 // The names that can come next at the caret, each with what it comes to: the shape's own, those of what a path or a query before the caret
 // leads to, and in a test in brackets those of the thing tested; one shape's value by its title; the words of a query and the titles
-// between its quotes; the colors where a color is written. Picking one puts it in place of the whole of the word the caret is in.
+// between its quotes; the colors where a color is written. Those that begin with what is typed come first, then those near it
+// (NearWords.swift). Picking one puts it in place of the whole of the word the caret is in.
 
 extension InPlaceWriting {
     /// The names, words of a query and titles that can come next at the caret.
@@ -68,24 +69,46 @@ extension InPlaceWriting {
             let plain = SuggestionReading.plain(label)
             return plain.hasPrefix(typed) && plain != SuggestionReading.plain(String(characters[start..<end])) ? start..<end : nil
         }
-        var rows: [Suggestion] = [], seen = Set<String>()
-        for candidate in candidates where seen.insert(SuggestionReading.plain(candidate.label)).inserted {
-            guard let place = place(of: candidate.label) else { continue }
+        var seen = Set<String>()
+        candidates = candidates.filter { seen.insert(SuggestionReading.plain($0.label)).inserted }
+        func row(of candidate: Candidate, at place: Range<Int>) -> Suggestion {
             let said = FormulaText.saying(candidate.label, afterDot: !isOwn)
             let insert = spot.quote.map { SuggestionReading.escaped(candidate.label, in: $0) + String($0) } ?? said
             let about: Suggestion.About = spot.isInner ? .text(candidate.kind?.words.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "") : .asks(SuggestionAsk(text: spot.path.text + said, isItems: true))
-            rows.append(Suggestion(words: candidate.label, about: about, take: .mend(place, insert)))
+            return Suggestion(words: candidate.label, about: about, take: .mend(place, insert))
         }
-        guard spot.isRoot else { return rows }
-        if isOwn, titled == nil {
-            if typed.count > 1 { rows += shapeValues(from: word, at: start..<caret, in: session, facts: facts) }
-            if let place = place(of: Self.today) { rows.append(Suggestion(words: Self.today, about: .asks(SuggestionAsk(text: Self.today)), take: .mend(place, Self.today))) }
-        }
-        guard !typed.isEmpty else { return rows }
-        for function in functions {
-            guard let place = place(of: function.name) else { continue }
+        func todayRow(at place: Range<Int>) -> Suggestion { Suggestion(words: Self.today, about: .asks(SuggestionAsk(text: Self.today)), take: .mend(place, Self.today)) }
+        func row(of function: FormulaFunction, at place: Range<Int>) -> Suggestion {
             let isCalled = characters[place.upperBound...].first == "("
-            rows.append(Suggestion(words: function.name, about: .text(function.gives), take: .mend(place, function.name + (isCalled ? "" : "("))))
+            return Suggestion(words: function.name, about: .text(function.gives), take: .mend(place, function.name + (isCalled ? "" : "(")))
+        }
+        var rows = candidates.compactMap { candidate in place(of: candidate.label).map { row(of: candidate, at: $0) } }
+        let saysValues = isOwn && titled == nil
+        if saysValues {
+            if typed.count > 1 { rows += shapeValues(from: word, at: start..<caret, in: session, facts: facts) }
+            if let place = place(of: Self.today) { rows.append(todayRow(at: place)) }
+        }
+        let functions = spot.isRoot ? functions : []
+        if !typed.isEmpty { rows += functions.compactMap { function in place(of: function.name).map { row(of: function, at: $0) } } }
+        // Then what comes near what is typed: the names, today and the functions, and last what other shapes hold. What says more of the words
+        // typed is first (`cost total` is the total cost, and not `cost` and then it).
+        let labels = candidates.map(\.label) + functions.map(\.name) + (saysValues ? [Self.today] : [])
+        func row(_ index: Int, at place: Range<Int>) -> Suggestion {
+            let function = index - candidates.count
+            return function < 0 ? row(of: candidates[index], at: place) : function < functions.count ? row(of: functions[function], at: place) : todayRow(at: place)
+        }
+        func without(_ others: [Suggestion], _ these: [Suggestion]) -> [Suggestion] { others.filter { other in !these.contains { $0.words == other.words } } }
+        if let quote = spot.quote {
+            let place = (caret - spot.run.count)..<SuggestionReading.end(ofQuoted: quote, in: characters, from: caret)
+            rows += SuggestionReading.near(spot.run, among: labels).map { row($0, at: place) }
+        } else if let near = SuggestionReading.nearName(in: spot.run, among: labels) {
+            let found = near.found.map { index in
+                row(index, at: (caret - near.word.count)..<SuggestionReading.end(ofName: near.word, in: characters, from: caret, as: labels[index]))
+            }
+            rows = near.word.count > word.count ? found + without(rows, found) : rows + without(found, rows)
+        }
+        if saysValues, rows.count < WritingStyle.listLines, !SuggestionReading.endsInName(spot.run, among: labels) {
+            rows += without(nearShapeValues(spot.run, at: (caret - spot.run.count)..<caret, in: session, facts: facts), rows)
         }
         return rows
     }
@@ -101,8 +124,20 @@ extension InPlaceWriting {
     /// points at or that comes back to it, which would wait for it. A type's formula, which is for many shapes, is offered those of no type.
     private func shapeValues(from word: String, at range: Range<Int>, in session: WritingSession, facts: SuggestionFacts) -> [Suggestion] {
         guard let sample = session.sample, let titles = titles(for: session) else { return [] }
-        let found = titles.values(from: word, limit: Self.valuesAsked, first: facts.list("incoming"), besides: Set(facts.list("outgoing")).union([sample]), plainOnly: session.giver != nil)
-        return found.map { found in
+        return shown(titles.values(from: word, limit: Self.valuesAsked, first: facts.list("incoming"), besides: Set(facts.list("outgoing")).union([sample]), plainOnly: session.giver != nil),
+                     at: range, in: session)
+    }
+
+    /// Those near what is typed (`flihgts`), once they are found.
+    private func nearShapeValues(_ words: String, at range: Range<Int>, in session: WritingSession, facts: SuggestionFacts) -> [Suggestion] {
+        // Too few letters to be near anything: the file isn't read for them.
+        guard SuggestionReading.plain(words).count >= SuggestionReading.nearFrom, let sample = session.sample, let titles = titles(for: session) else { return [] }
+        let wanted = FileTitles.Wanted.values(besides: Set(facts.list("outgoing")).union([sample]), plainOnly: session.giver != nil)
+        return shown(near(words, wanted, of: titles, in: session).values, at: range, in: session)
+    }
+
+    private func shown(_ values: [FileTitles.Value], at range: Range<Int>, in session: WritingSession) -> [Suggestion] {
+        values.map { found in
             let said = "{" + SuggestionReading.title(found.title) + "}." + FormulaText.saying(found.label, afterDot: true)
             return Suggestion(words: "\(found.title) \(found.label)", about: .asks(SuggestionAsk(text: said, fills: session.role == .cell ? session.slot : nil)), take: .mend(range, said), isTrial: true)
         }
@@ -115,10 +150,12 @@ extension InPlaceWriting {
 
     // MARK: Colors
 
-    /// The file's color names that go on from a word, each with a dot of its color.
+    /// The file's color names that go on from a word, then those near it, each with a dot of its color.
     private func colors(from word: String, placed: (String) -> (range: Range<Int>, text: String)) -> [Suggestion] {
         let typed = SuggestionReading.plain(word)
-        return (editor.colors?.names ?? []).filter { SuggestionReading.plain($0.name).hasPrefix(typed) && SuggestionReading.plain($0.name) != typed }.map { color in
+        let names = editor.colors?.names ?? []
+        let near = SuggestionReading.near(word, among: names.map(\.name)).map { names[$0] }
+        return (names.filter { SuggestionReading.plain($0.name).hasPrefix(typed) && SuggestionReading.plain($0.name) != typed } + near).map { color in
             let place = placed(color.name)
             return Suggestion(words: color.name, about: .asks(SuggestionAsk(text: "'\(color.name)'", fills: FormulaNames.colorSlot)), take: .mend(place.range, place.text))
         }
@@ -126,12 +163,21 @@ extension InPlaceWriting {
 
     // MARK: In braces
 
-    /// The titles of the file that go on from a word in a query's quotes: those of types where it says what is of one.
+    /// The titles of the file that go on from a word in a query's quotes, then those near it: those of types where it says what is of one.
     private func titles(from word: String, of titles: QueryTitles, quote: Character, in session: WritingSession, facts: SuggestionFacts) -> [Suggestion] {
         let caret = session.view.entry.caret, characters = Array(session.text), typed = SuggestionReading.plain(word)
-        let found = switch titles {
-        case .types: Array(facts.typeTitles.filter { SuggestionReading.plain($0).hasPrefix(typed) }.prefix(WritingStyle.listLines))
-        case .shapes: self.titles(for: session)?.titles(from: word, limit: WritingStyle.listLines) ?? []
+        var found: [String]
+        switch titles {
+        case .types:
+            let all = facts.typeTitles
+            found = Array((all.filter { SuggestionReading.plain($0).hasPrefix(typed) } + SuggestionReading.near(word, among: all).map { all[$0] }).prefix(WritingStyle.listLines))
+        case .shapes:
+            guard let all = self.titles(for: session) else { return [] }
+            found = all.titles(from: word, limit: WritingStyle.listLines)
+            // One written whole is what was meant.
+            if found.count < WritingStyle.listLines, !found.contains(where: { SuggestionReading.plain($0) == typed }) {
+                found += near(word, .titles, of: all, in: session).titles.filter { !found.contains($0) }
+            }
         }
         let end = SuggestionReading.end(ofQuoted: quote, in: characters, from: caret), isClosed = characters[end...].first == ")"
         return found.filter { $0 != String(characters[(caret - word.count)..<end]).dropLast(end > caret ? 1 : 0) }.map { title in
@@ -169,6 +215,7 @@ extension InPlaceWriting {
             session.titlesTask = nil
             guard let titles else { return }
             session.titles = titles
+            session.nearAsked = nil
             field.refresh(session)
         }
         return session.titles

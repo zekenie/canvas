@@ -91,6 +91,14 @@ final class WritingSession {
     var titles: FileTitles?
     var areTitlesOld = false
     var titlesTask: Task<Void, Never>?
+    /// What of them was last asked for as near a word, what was last found and for which question, and the question while it is out.
+    struct NearAsked: Equatable {
+        let word: String
+        let wanted: FileTitles.Wanted
+    }
+    var nearAsked: NearAsked?
+    var near: (asked: NearAsked, found: FileTitles.Near)?
+    var nearTask: Task<Void, Never>?
     var ideas: [Idea] = []
     var ideasKey = ""
     /// What the formulas listed come to and what the queries in the text find, by their text, which of them have been asked of the file as it

@@ -73,6 +73,112 @@ import Types
         rig.press(.escape)
         rig.press(.escape)
     },
+    test("a name mistyped, or with its words the other way round, is found after those that begin so, and takes the place of all that was typed; one written whole has nothing near it") {
+        let rig = try WritingRig()
+        defer { rig.close() }
+        let plan = rig.slab("Plan", values: ["average cost": 7, "total cost": 5])
+        expect(rig.open(FormulaCell(plan, "", .new), typed: "="))
+        for typed in ["totl", "toatl", "cost total", "totl cots", "ttlcost"] {
+            rig.write("2 * " + typed)
+            expectEqual(rig.rows.first, "total cost | 5", typed)
+            rig.clear()
+        }
+        rig.write("2 * cos")
+        expect(rig.rows.contains("total cost | 5") && rig.rows.contains("average cost | 7"), "found by a later word: \(rig.rows)")
+        rig.clear()
+        rig.write("2 * total cos")
+        expectEqual(rig.rows, ["total cost | 5"], "words that begin a name are that name's, and the last of them alone finds no other")
+        rig.clear()
+        rig.write("2 * to")
+        expect(!rig.rows.contains { $0.hasPrefix("average cost") }, "two letters find only what begins so: \(rig.rows)")
+        rig.clear()
+        rig.write("2 * total cost")
+        expectEqual(rig.rows, [], "written whole")
+        rig.clear()
+        rig.write("2 * cost total")
+        expectEqual(rig.lit, nil, "none is lit until a key lights one, so Return keeps what is typed")
+        rig.press(.down)
+        rig.press(.tab)
+        expectEqual(rig.text, "2 * total cost")
+        rig.clear()
+        rig.write("avreage")
+        expect(rig.rows.contains { $0.hasPrefix("avg | ") || $0.hasPrefix("average cost") }, "\(rig.rows)")
+        rig.clear()
+        rig.write("cuont")
+        expect(rig.rows.contains { $0.hasPrefix("count | ") }, "a function: \(rig.rows)")
+        rig.press(.escape)
+        rig.press(.escape)
+    },
+    test("a title mistyped is found, of a shape and of a type, and so is a value said by one; words that fit no formula as typed find one they are near, which Return doesn't take") {
+        let rig = try WritingRig()
+        defer { rig.close() }
+        let trip = rig.trip()
+        expect(rig.open(FormulaCell(trip.total, "", .new), typed: "="))
+        rig.write("count({\"Flihgts")
+        expectEqual(rig.rows, ["Flights"], "a shape by its title")
+        rig.press(.down)
+        rig.press(.tab)
+        expectEqual(rig.text, "count({\"Flights\"")
+        rig.clear()
+        rig.write("1 + flihgts")
+        expect(rig.rows.contains("Flights cost | 1480"), "\(rig.rows)")
+        expect(!rig.rows.contains { $0.hasPrefix("Each of us") })
+        rig.clear()
+        rig.write("the bigest cost")
+        expectEqual(rig.rows.first, "largest incoming cost | 1480")
+        rig.press(.escape)
+        rig.press(.escape)
+        let board = rig.sprints()
+        expect(rig.open(FormulaCell(board.sprint, "points", .formula)))
+        rig.clear()
+        rig.write("count({:is-a(\"Sprnit")
+        expectEqual(rig.rows, ["Sprint"], "a type")
+        rig.press(.escape)
+        rig.press(.escape)
+    },
+    test("a name being typed comes before a formula whose words are only near what is typed") {
+        let rig = try WritingRig()
+        defer { rig.close() }
+        let flights = rig.slab("Flights", at: CGPoint(x: 60, y: 60), values: ["cost": 1480]), food = rig.slab("Food", at: CGPoint(x: 60, y: 230), values: ["cost": 420])
+        let trip = rig.slab("Trip", at: CGPoint(x: 420, y: 300), values: ["summary": 4, "address": 5])
+        rig.wire(flights, trip)
+        rig.wire(food, trip)
+        rig.settle()
+        expect(rig.open(FormulaCell(trip, "", .new), typed: "="))
+        for (typed, name) in [("summ", "summary | 4"), ("summa", "summary | 4"), ("addr", "address | 5")] {
+            rig.write(typed)
+            expectEqual(rig.rows.first, name, typed)
+            expect(rig.rows.dropFirst().contains { $0.hasPrefix("sum of incoming cost") }, "the formula is after it: \(rig.rows)")
+            rig.clear()
+        }
+        rig.write("sum")
+        expectEqual(rig.rows.first, "sum of incoming cost | 1900", "one the words fit is first, as ever")
+        rig.press(.escape)
+        rig.press(.escape)
+    },
+    test("a row found near what is typed stays lit as the rest of the file changes") {
+        let rig = try WritingRig()
+        defer { rig.close() }
+        let trip = rig.trip()
+        let other = rig.slab("Notes", at: CGPoint(x: 780, y: 60))
+        expect(rig.open(FormulaCell(other, "", .new), typed: "="))
+        rig.write("1 + flihgts")
+        expectEqual(rig.rows, ["Flights cost | 1480"])
+        rig.press(.down)
+        expectEqual(rig.lit, 0)
+        rig.editor.transact("Other") { $0.update(trip.food) { $0[FieldValuesProperty.self] = FieldValues(["cost": 421]) } }
+        rig.land()
+        expectEqual(rig.lit, 0, "the titles are read again, and the row is what it was until then")
+        rig.press(.return)
+        expectEqual(rig.text, "1 + {\"Flights\"}.cost")
+        rig.editor.transact("Other") { $0.delete([trip.flights]) }
+        rig.land()
+        rig.clear()
+        rig.write("1 + flihgts")
+        expectEqual(rig.rows, [], "and what is gone is gone")
+        rig.press(.escape)
+        rig.press(.escape)
+    },
     test("after and, or and not a name is typed as at the start, and today and the functions are offered once a letter is typed") {
         let rig = try WritingRig()
         defer { rig.close() }

@@ -511,8 +511,22 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   in braces how a query of these shapes starts (`:is-a("`, `:edge-to(:scope)`, `:start-of(`, `:scope > *`),
   then the words of the query language (`QueryCompletions`) and, after a quote, the titles of types or of shapes; where a color is what is written,
   the file's color names after a quote and as a word's end, each with its dot.
+  After those that begin with what is typed comes what is near it (below).
   On a type the shape it is tried on heads whole formulas: of its shapes the one with the most to read, chosen off the main actor (`TypeShapes.first`).
   What titles a type's notes (`$title`) is offered the typed fields it may read and nothing else.
+- **What comes near** (`NearWords.swift`; the owner's ask, 2026-12-18): from three letters (`SuggestionReading.nearFrom`),
+  after the rows that begin with what is typed, those the one matcher finds near it ([fuzzy matching](fuzzy-matching.md)): names,
+  `today` and functions (`totl`, `cuont`), the titles of types and of shapes in quotes, the values other shapes hold by their titles (`flihgts`), and colors.
+  Of several words typed each is a word of the name, in any order (`cost total`), and what says more of them comes first, in place of all of them
+  (`nearName(in:among:)`); a name written whole has nothing near it.
+  None is lit, so Return keeps what is typed.
+  A new field's kind that none begins so is said to be none, all of them listed with the near ones first (`nubmer`, `enum`) and none lit.
+  The file's titles and values are read off the main actor, since a loose match reads every one (`FileTitles.near`, over keys made as the file is read):
+  asked once a word, through `waiting`, and the list is made again as it lands; asked again once the file is read again,
+  the rows what they were until that lands, so a lit one stays lit.
+  The file isn't read for fewer than three letters.
+  Whole formulas fitted by no word as typed are listed where each word is near one of theirs (`WholeFormulas.isNear`: `the bigest cost`),
+  after every name (`summ` is `summary` before it is a sum), to be picked: Return on the words asks the model, never takes one that only comes near (`askOrTake`).
 - **Whole formulas in words** (`WholeFormulas`, pure over `IdeaInput`) are made from the names the shape answers to and what stands in them: sums, averages,
   counts, the latest and the earliest of what its rows, what is inside it and what points at it hold, what is left of a limit,
   a color once a limit is reached or a day has passed; words typed find them by what a person calls them (`fits`:
@@ -552,7 +566,8 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
 - **The whole file** (`FileTitles`): the titles after a quote in braces and the values said by a shape's title are the file's, those of the board shown first.
   The file is read off the main actor, from the table `FormulaIndex.values` takes, when a list first needs it,
   and again once the file has been still for `WritingStyle.still` (`freshen`; the list says what it said until that lands);
-  a letter then looks a prefix up in keys kept in order and reads nothing of the file, whatever it holds.
+  a letter then looks a prefix up in keys kept in order and reads nothing of the file, whatever it holds;
+  what only comes near it is found off the main actor (above).
   A shape deleted or a board shown while a list is up closes the field, and what was out for it is taken back.
 - **One light**: while a formula is written the hover is the field's (`WritingSpot`, held by `editor.heldSpot`,
   on the value pointed at else on the shape the field is over), and `editor.isHoverHeld` is set,

@@ -310,6 +310,22 @@ import Topology
         expectEqual(undoTitle(w.window), "Undo New Class")
         expectEqual(joined(editor), ["orders API.POST /orders/{id}/cancel -> refund calls"])
     },
+    test("a class's other names find it in the command bar whole, begun or with a typo, and not by a word that is only like one") {
+        let w = try EmptyBoardWindow()
+        defer { w.board.close() }
+        try w.turnKitOn()
+        let editor = w.editor
+        editor.selection = editor.add(StickyNote(frame: CGRect(x: 0, y: 0, width: 200, height: 200), text: ""))
+        @MainActor func listed(_ typed: String) -> [String] {
+            w.window.makeFirstResponder(w.canvas)
+            w.window.type("/" + typed)
+            defer { w.window.pressEscape(); w.window.pressEscape() }
+            return editor.slashBar?.typing?.picker?.listed.map(\.name) ?? []
+        }
+        for typed in ["serv", "controller", "controler", "modle", "jobs"] { expectEqual(listed(typed), ["class"], typed) }
+        expectEqual(listed("move"), ["move-to", "move-near"])
+        for typed in ["word", "core"] { expect(!listed(typed).contains("class"), typed) }
+    },
     test("what's typed whole comes before what only begins with it: a call is of the thing called exactly so, a model's name isn't its controller's, and a word that is only a fragment is a search") {
         let w = try EmptyBoardWindow()
         defer { w.board.close() }

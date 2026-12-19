@@ -107,6 +107,8 @@ public final class SlashCommandPicker {
     /// How far the query reaches (a character index): typing moves it, so the caret can go back
     /// over the name and forward again, but not past it.
     private var queryEnd: Int
+    /// The text's length as last read: what an edit in the middle of the query moves its end by.
+    private var lengthRead: Int?
     private let offered: [OfferedSlashCommand]
     private let findShapes: SlashShapeSearch?
     /// Each choice command's rows (by its index in `offered`), asked once, when a query is first typed.
@@ -146,10 +148,11 @@ public final class SlashCommandPicker {
         let caret = selection.location
         guard caret > location, caret <= text.length else { return .caretLeft }
         if isEdit {
-            queryEnd = caret
+            queryEnd = min(text.length, max(caret, queryEnd + text.length - (lengthRead ?? text.length)))
         } else if caret > queryEnd {
             return .caretLeft
         }
+        lengthRead = text.length
         let typed = text.substring(with: NSRange(location: location + 1, length: caret - location - 1))
         guard !typed.utf16.contains(where: { SlashCommandLine.isLineBreak($0) || $0 == SlashCommandLine.pill }) else { return .nameEnded }
         guard typed.utf16.count <= SlashCommandStyle.queryLimit else { return .tooLong }
@@ -157,7 +160,8 @@ public final class SlashCommandPicker {
         if !isName, isCommandDone(typed) { return .nameEnded }
         var nameEnd = caret
         while nameEnd < text.length, SlashCommandLine.isNameCharacter(text.character(at: nameEnd)) { nameEnd += 1 }
-        nameRange = NSRange(location: location, length: nameEnd - location)
+        // A name typed with spaces goes on past the word the caret is in, to the end of what was typed.
+        nameRange = NSRange(location: location, length: max(nameEnd, queryEnd) - location)
         if typed != query { setRows(for: typed) }
         if !isName, entries.isEmpty { return .nameEnded }
         return nil
@@ -178,8 +182,7 @@ public final class SlashCommandPicker {
     /// host finds by name, `SlashCommandStyle.shapesListed`, each with every command that admits it), best
     /// tier first (`FuzzyRanking`), a name before an argument and a choice before a shape, the choices in
     /// the order offered and then their own, the shapes in the host's order, each with its commands in the
-    /// order offered; or the one row that says nothing matches. A query that can't be a name (whitespace,
-    /// punctuation) matches arguments alone.
+    /// order offered; or the one row that says nothing matches. A query with punctuation matches arguments alone.
     private func setRows(for query: String) {
         self.query = query
         var found: [(entry: Entry, matched: [Range<Int>], score: Int, order: [Int])] = []
@@ -187,21 +190,23 @@ public final class SlashCommandPicker {
         if query.isEmpty {
             found = offered.enumerated().map { (Entry(command: $1, argument: nil), [], 0, [$0]) }
         } else {
+            for (index, match) in names(matching: query).enumerated() {
+                guard let match else { continue }
+                found.append((Entry(command: offered[index], argument: nil), match.matched, match.score, [0, index]))
+            }
             if query.utf16.allSatisfy(SlashCommandLine.isNameCharacter) {
-                for (index, match) in FuzzyMatcher.matches(query, in: offered.map(\.name)).enumerated() {
-                    guard let match else { continue }
-                    found.append((Entry(command: offered[index], argument: nil), match.matched, match.score, [0, index]))
-                }
                 // A command found only by another word is listed by its name, after every name that matches as well: its
-                // best word's score, no better than the worst name's. A word is matched from its beginning, and once a few letters are
-                // typed, so the list stays quiet for the first of them.
+                // best word's score, no better than the worst name's.
                 let floor = found.map(\.score).min()
                 for (index, command) in offered.enumerated() where !found.contains(where: { $0.entry.command.name == command.name }) {
-                    let best = command.otherWords.compactMap { word in
-                        query.count >= SlashCommandStyle.otherWordsFrom && word.hasPrefix(query.lowercased()) ? FuzzyMatcher.match(query, in: word)?.score : nil
-                    }.max()
-                    guard let best else { continue }
+                    guard let best = command.otherWords.compactMap({ Self.score(ofOtherWord: $0, for: query) }).max() else { continue }
                     found.append((Entry(command: command, argument: nil), [], floor.map { min(best, $0) } ?? best, [0, offered.count + index]))
+                }
+                // Where no command is found, one whose other word was typed whole with a slip in it.
+                if found.isEmpty {
+                    for (index, command) in offered.enumerated() where command.otherWords.contains(where: { Self.isSlip(query, of: $0) }) {
+                        found.append((Entry(command: command, argument: nil), [], FuzzyRanking.typo, [0, index]))
+                    }
                 }
             }
             found += arguments(matching: words)
@@ -214,6 +219,39 @@ public final class SlashCommandPicker {
             .item(SlashCommandStyle.item(entry, matched: matched))
         }
         list.setRows(rows)
+    }
+
+    /// How a query matches each command's name, index for index. One word as every list matches: letters anywhere, in order. Of
+    /// several (`create sub`, `subboard create`, or one with a space after it) each is a word of the name, from its beginning and
+    /// in any order, a typo forgiven, and never letters scattered through it: a line of words that begins with a `/` is far more
+    /// often only a line. None for a query with anything in it no name has.
+    private func names(matching query: String) -> [FuzzyMatch?] {
+        guard query.contains(where: \.isWhitespace) else {
+            guard query.utf16.allSatisfy(SlashCommandLine.isNameCharacter) else { return [] }
+            return FuzzyMatcher.matches(query, in: offered.map(\.name))
+        }
+        guard query.utf16.allSatisfy({ SlashCommandLine.isNameCharacter($0) || SlashCommandLine.isWhitespace($0) }) else { return [] }
+        let typed = FuzzyMatcher.Query(query)
+        guard !typed.isEmpty else { return [] }
+        return offered.map { command in
+            FuzzyMatcher.match(typed, in: FuzzyMatcher.Label(command.name), allowSubsequence: false).flatMap { $0.score == FuzzyRanking.substring ? nil : $0 }
+        }
+    }
+
+    /// How well what's typed begins one of a command's other words (`SlashCommand.otherWords`), nil for not at all: once a few
+    /// letters are typed, so the list stays quiet for the first of them.
+    private static func score(ofOtherWord word: String, for query: String) -> Int? {
+        query.count >= SlashCommandStyle.otherWordsFrom && word.hasPrefix(query.lowercased()) ? FuzzyMatcher.match(query, in: word)?.score : nil
+    }
+
+    /// Whether what's typed is the whole of a word with one typo in it (`controler`, `jobs`), its first letter right. Each has to
+    /// be the other's beginning but for the typo, so a word that only starts like one (`move` and `model`) is no slip of it.
+    private static func isSlip(_ query: String, of word: String) -> Bool {
+        let typed = query.lowercased()
+        guard typed.count >= FuzzyRanking.typoMinimumQuery, typed.first == word.first else { return false }
+        return [(typed, word), (word, typed)].allSatisfy { one, other in
+            FuzzyMatcher.match(FuzzyMatcher.Query(one), in: FuzzyMatcher.Label(other), allowSubsequence: false) != nil
+        }
     }
 
     /// What the commands take that `words` matches, each with its match, its tier and its order: after
@@ -272,7 +310,7 @@ enum SlashCommandStyle {
     /// The longest query that's typed to list by, in characters: a title's longest (Titles'), what an
     /// argument may be called.
     static let queryLimit = 80
-    /// How many letters are typed before a command's other words find it.
+    /// How many letters are typed before the beginning of one of a command's other words finds it.
     static let otherWordsFrom = 3
     /// How many of the shapes the host finds by name for a query the commands that take one are asked about.
     static let shapesListed = 4

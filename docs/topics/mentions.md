@@ -123,7 +123,7 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   so a name that holds every word is not "found by its path").
   The matches are three bands, `MatchBand`, ahead of the score and the adjustments: the shapes whose own name has the whole query at a tier from a substring up
   (exact, prefix, word prefixes, substring), as for one word; then the shapes found by their path that are not already listed, by the path's score;
-  then the loose name matches (a subsequence, a typo), a loose match that is also found by its path being in the second band.
+  then the loose name matches (a subsequence, a typo, its words in another order), a loose match that is also found by its path being in the second band.
   The recent pick and nearness adjust within a band (a pick is worth 100, a skipped container 25), never across it.
   A query of one word is one band, ranked as it always was.
   `forgave` is true if either pass ran its typo tier (the whole query's, or the last word's over the shapes the first pass did not list).

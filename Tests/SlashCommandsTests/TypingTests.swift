@@ -126,9 +126,12 @@ private let idA = ShapeID(UUID(uuidString: "7C1E0B8A-2F4D-4A6B-9C3E-5D2F1A0B9C8D
 
     test("a space, the slash deleted, the caret leaving the name, Escape, and a view that loses the keyboard close it") {
         let space = try SlashSession()
-        space.type("/gr ")
-        expect(space.list == nil && space.view.caretListWindow == nil)
-        expectEqual(space.string, "/gr ")
+        space.type("/grow ")
+        expect(space.list == nil && space.view.caretListWindow == nil, "after a command's whole name")
+        expectEqual(space.string, "/grow ")
+        let line = try SlashSession()
+        line.type("/gr and more")
+        expect(line.list == nil && line.view.caretListWindow == nil, "and after words no name has")
 
         let deleted = try SlashSession()
         deleted.type("/")
@@ -557,7 +560,9 @@ private let idA = ShapeID(UUID(uuidString: "7C1E0B8A-2F4D-4A6B-9C3E-5D2F1A0B9C8D
 
     test("a command that is no longer offered when its line is entered is left as text, and one that's offered runs after the line is gone") {
         let s = try SlashSession("")
-        s.type("/wide ")
+        s.type("/wide")
+        s.pressEscapeKey()
+        s.type(" ")
         s.returnKey()
         expectEqual(s.string, "/wide \n")
         expectEqual(s.width, 100)
@@ -847,6 +852,53 @@ private let idA = ShapeID(UUID(uuidString: "7C1E0B8A-2F4D-4A6B-9C3E-5D2F1A0B9C8D
         s.view.slashCommands?.didChange(isEdit: false)
         expectEqual(s.marked, [NSRange(location: 0, length: 5)])
     },
+    test("a name typed with spaces is completed and run as one typed with hyphens: its line goes, whole") {
+        let log = CommandLog()
+        let s = try SlashSession("one", offering: false, plugins: [SeveralWordsPlugin(log: log)], log: log)
+        s.newLine()
+        s.type("/fold aw")
+        expectEqual(s.highlighted, "fold-away")
+        expectEqual(s.marked, [NSRange(location: 4, length: 8)], "marked whole, as the name it stands for")
+        s.returnKey()
+        expectEqual(log.runs, ["fold-away"])
+        expectEqual(s.string, "one\n")
+        s.type("/half fold")
+        s.tab()
+        expectEqual(s.string, "one\n/fold-in-half", "Tab writes the name in the place of all that was typed")
+        s.returnKey()
+        expectEqual(log.runs, ["fold-away", "fold-in-half"])
+        s.type("/fold it away")
+        s.returnKey()
+        expectEqual(s.string, "one\n/fold it away\n", "a line of words is a line")
+        expectEqual(log.runs.count, 2)
+    },
+    test("the caret back in a name typed with spaces, and a letter typed there: a pick takes the place of all that was typed, and leaves none of it behind") {
+        let log = CommandLog()
+        @MainActor func session() throws -> SlashSession {
+            let s = try SlashSession("", offering: false, plugins: [SeveralWordsPlugin(log: log)], log: log)
+            s.type("/fold aw")
+            for _ in 0..<3 { s.left() }
+            return s
+        }
+        let tab = try session()
+        expectEqual(tab.list?.query, "fold")
+        expectEqual(tab.listed, ["fold-in-half", "fold-away"], "what is before the caret")
+        expectEqual(tab.marked, [NSRange(location: 0, length: 8)], "the name is all that was typed")
+        tab.tab()
+        expectEqual(tab.string, "/fold-in-half")
+
+        let edited = try session()
+        edited.type("-")
+        expectEqual(edited.string, "/fold- aw")
+        expectEqual(edited.list?.nameRange, NSRange(location: 0, length: 9), "a letter typed in the middle moves its end")
+        edited.returnKey()
+        expectEqual(edited.string, "")
+        expectEqual(log.runs, ["fold-in-half"], "nothing else is on the line, so Return runs it")
+
+        let deleted = try session()
+        deleted.view.deleteBackward(nil)
+        expectEqual(deleted.list?.nameRange, NSRange(location: 0, length: 7), "and one deleted")
+    },
     test("other words find a command as its name does: typed in part the list shows it once, by its name, after the names that match as well; typed whole and followed by a space they are the command, run by Return as its name is") {
         let log = CommandLog()
         let s = try SlashSession(offering: false, plugins: [OtherWordsPlugin(log: log)], log: log)
@@ -866,6 +918,22 @@ private let idA = ShapeID(UUID(uuidString: "7C1E0B8A-2F4D-4A6B-9C3E-5D2F1A0B9C8D
         s.set("")
         s.type("/pai")
         expectEqual(s.listed, [], "nor from its middle, three letters or not")
+        for slip in ["/reapir", "/repiar", "/repaire"] {
+            s.pressEscapeKey()
+            s.set("")
+            s.type(slip)
+            expectEqual(s.rows, ["mend (text)"], "whole, with a typo in it: \(slip)")
+        }
+        for other in ["/rpar", "/rep4", "/repeat"] {
+            s.pressEscapeKey()
+            s.set("")
+            s.type(other)
+            expectEqual(s.listed, [], "letters scattered in it, or only its beginning with a typo, are another word: \(other)")
+        }
+        s.pressEscapeKey()
+        s.set("")
+        s.type("/pair")
+        expectEqual(s.listed, [], "but always from its first letter")
         s.pressEscapeKey()
         s.set("")
         s.type("/fix")
