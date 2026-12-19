@@ -62,4 +62,14 @@ import TestKit
         expectEqual(ranked("mnago", passingOver: [0, 2]).map(\.index), [3], "a label the list leaves out is never matched")
         expectEqual(ranked("mna").map(\.index), [2], "under four characters, no typo's pass (mango would be one)")
     },
+    test("short for a label is letters left out of its words, or the first of each, from a word's start and skipping none; not letters scattered through it") {
+        for (query, label) in [("grcy", "Grocery List"), ("gl", "Grocery List"), ("glst", "Grocery List"), ("lst", "Grocery List"), ("pp", "The pricing page"),
+                               ("GRCY", "grocery"), ("cafe", "Café"), ("rs", "RefundsService"), ("grocery", "Grocery List")] {
+            expect(FuzzyMatcher.isAbbreviation(query, of: label), "\(query) of \(label)")
+        }
+        for (query, label) in [("scent", "Spring concert, our notes"), ("rcy", "Grocery List"), ("tp", "The new page of it"),
+                               ("legal", "Let everyone know the gala is at lunch"), ("gro li", "Grocery List"), ("", "Grocery List"), ("grcyz", "Grocery"), ("a", "")] {
+            expect(!FuzzyMatcher.isAbbreviation(query, of: label), "\(query) of \(label)")
+        }
+    },
 ])

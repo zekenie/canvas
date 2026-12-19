@@ -1,17 +1,21 @@
 import AppKit
 import Canvas
+import FuzzyMatching
 import TextEditing
+import Titles
 
 /// One row of the `@` picker: a section's header, a shape that can be picked, the one row an
-/// empty list shows instead (quiet: "No matches", "Nothing to mention"), or, for a host that takes
-/// words as well as shapes, the words typed (`wordsRow`). A shape's row and the words' can be
-/// highlighted and picked.
+/// empty list shows instead (quiet: "No matches", "Nothing to mention"), what a name nothing has
+/// makes ("New note “Pricing page”"), or, for a host that takes words as well as shapes, the words
+/// typed (`wordsRow`). A shape's row, a new one's and the words' can be highlighted and picked.
 public enum MentionPickerRow: Hashable, Sendable {
     case header(String)
     case candidate(MentionCandidate)
     case empty(String)
     /// What's typed after the `@`, last, for a host that takes words: picked, they're its whole.
     case words(String)
+    /// A shape that isn't there yet, titled with what's typed: picked, it's made near the text's shape and mentioned.
+    case new(MentionMaking, called: String)
 
     /// The shape a row picks; nil for a header or an empty state.
     public var candidate: MentionCandidate? {
@@ -34,6 +38,12 @@ public enum MentionPickerRow: Hashable, Sendable {
 /// space that matches nothing close it (`Closing`). A picker that takes words (`wordsRow`) ends a
 /// typed query's list with the words themselves, set off from the shapes above them, the highlight
 /// on them once no shape is left; it never says "No matches", and a space never closes it.
+///
+/// A picker that can make what's named (`makings`) has a row that does, under the shapes whose name (or whose
+/// place) what's typed is or is short for, over those that only have its letters somewhere, and first when
+/// there are none; never when a shape listed is called just that. A name has spaces, so a space doesn't close
+/// it either, but once nothing there is called that and what's typed goes on as a sentence does, it closes
+/// (`readsAsWriting`). With nothing to mention it says what it can make instead ("New note “…”").
 @MainActor
 public final class MentionPicker {
     /// Why an open picker closes, as the text read after a change says (`read`).
@@ -48,6 +58,8 @@ public final class MentionPicker {
         case tooLong
         /// The query ends in a space and nothing matches: the person was just writing.
         case spaceWithoutMatch
+        /// Nothing is called what's typed, and it reads as a sentence, no name to make something by: the person was just writing.
+        case writing
     }
 
     /// What a command the keys send does while the picker is open: its list's (`CaretList.Action`).
@@ -73,7 +85,7 @@ public final class MentionPicker {
     public private(set) var query = ""
     /// What it lists for the query: its list's rows, index for index, each with its shape.
     public private(set) var rows: [MentionPickerRow] = []
-    /// The index in `rows` of the highlighted row, always a shape's; nil when none can be picked.
+    /// The index in `rows` of the highlighted row, always one that can be picked; nil when none can be.
     public var highlighted: Int? { list.highlighted }
     /// The list the picker shows: its rows as they're drawn and said, and the highlight.
     public let list = CaretList(metrics: MentionStyle.pickerMetrics)
@@ -84,15 +96,18 @@ public final class MentionPicker {
     private let search: @MainActor (String) -> MentionCandidates
     /// Whether a typed query's list ends with its words (`MentionPickerRow.words`).
     public let wordsRow: Bool
+    /// What it offers to make for a name nothing has.
+    public let makings: [MentionMaking]
     /// Called after the rows or the highlight change.
     var onChange: (@MainActor () -> Void)?
 
     /// A picker for the `@` at `location`, listing what `search` finds for each query, and, with
-    /// `wordsRow`, the words typed after the shapes.
-    public init(at location: Int, wordsRow: Bool = false, search: @escaping @MainActor (String) -> MentionCandidates) {
+    /// `wordsRow`, the words typed after the shapes, and, with `makings`, a row for each that makes one called that.
+    public init(at location: Int, wordsRow: Bool = false, makings: [MentionMaking] = [], search: @escaping @MainActor (String) -> MentionCandidates) {
         self.location = location
         self.search = search
         self.wordsRow = wordsRow
+        self.makings = makings
         queryEnd = location + 1
         setRows(for: "")
         list.onChange = { [weak self] in self?.onChange?() }
@@ -107,10 +122,10 @@ public final class MentionPicker {
     public convenience init<S: MentionScope>(at location: Int, mentions: MentionState, scope: S.Type, owners: [ShapeID],
                                              kinds: Set<ShapeKind>? = nil,
                                              admitting admits: (@MainActor (ShapeID) -> Bool)? = nil, listingRows: Bool = false,
-                                             wordsRow: Bool = false) {
+                                             wordsRow: Bool = false, makings: [MentionMaking] = []) {
         // With `listingRows`, the rows of the shapes listed too (a column under its table's name, an endpoint by its own): a pick
         // mentions the row.
-        self.init(at: location, wordsRow: wordsRow) { [weak mentions] query in
+        self.init(at: location, wordsRow: wordsRow, makings: makings) { [weak mentions] query in
             guard let mentions else { return MentionCandidates() }
             if listingRows { return mentions.candidates(matching: query, in: scope, for: owners, kinds: kinds, admitting: admits, listingParts: { _ in true }, ownRows: .row) }
             return mentions.candidates(matching: query, in: scope, for: owners, kinds: kinds, admitting: admits)
@@ -160,14 +175,27 @@ public final class MentionPicker {
         if typed.count > MentionStyle.queryLimit { return .tooLong }
         if typed != query { setRows(for: typed) }
         if typed.last?.isWhitespace == true, highlighted == nil { return .spaceWithoutMatch }
+        if case .new? = rows.first, Self.readsAsWriting(typed) { return .writing }
         return nil
+    }
+
+    /// Whether what's typed goes on as a sentence does, no name: past `MentionStyle.nameWords` words, or past a comma, a semicolon, an
+    /// exclamation or question mark, or a period that ends more than an abbreviation ("Dr. Osei" is a name), with a space after it.
+    static func readsAsWriting(_ typed: String) -> Bool {
+        let words = typed.split(whereSeparator: \.isWhitespace)
+        if words.count > MentionStyle.nameWords { return true }
+        let ended = typed.last?.isWhitespace == true ? words[...] : words.dropLast()
+        return ended.contains { word in
+            guard let last = word.last else { return false }
+            return last == "." ? word.count > MentionStyle.abbreviationLength + 1 : ",;!?".contains(last)
+        }
     }
 
     // MARK: Rows
 
     /// Lists what the query finds, the first shape highlighted: for an empty query, the recent picks
     /// and the shapes nearby, each under its header; for any other, the best matches, and then, for a
-    /// picker that takes words, the words (highlighted where no shape is listed).
+    /// picker that takes words, the words (highlighted where no shape is listed), or among them what can be made by that name.
     private func setRows(for query: String) {
         self.query = query
         let found = search(query)
@@ -175,9 +203,13 @@ public final class MentionPicker {
         if query.isEmpty {
             if !found.recent.isEmpty { rows += [.header(MentionStyle.recentHeader)] + found.recent.map { .candidate($0) } }
             if !found.nearby.isEmpty { rows += [.header(MentionStyle.nearbyHeader)] + found.nearby.map { .candidate($0) } }
-            if rows.isEmpty { rows = [.empty(MentionStyle.nothingToMention)] }
+            if rows.isEmpty { rows = [.empty(makings.first?.title(for: "…") ?? MentionStyle.nothingToMention)] }
         } else {
             rows = found.matches.map { .candidate($0) }
+            if !makings.isEmpty, let name = TitleProperty.folded(query), !found.matches.contains(where: { Self.isCalled(name, $0) }) {
+                let after = found.matches.lastIndex { Self.isMeant(by: query, $0) }.map { $0 + 1 } ?? 0
+                rows.insert(contentsOf: makings.map { .new($0, called: name) }, at: after)
+            }
             if wordsRow, query.contains(where: { !$0.isWhitespace }) {
                 rows.append(.words(query))
             } else if rows.isEmpty {
@@ -188,18 +220,37 @@ public final class MentionPicker {
         list.setRows(Self.listRows(rows))
     }
 
+    /// Whether a shape listed is called just `name`, its case and accents aside: there is no making another by it. A row of a shape is
+    /// called what it is there, and a shape may be too.
+    private static func isCalled(_ name: String, _ candidate: MentionCandidate) -> Bool {
+        (candidate.part?.isItsShape ?? true) && MentionMatcher.match(name, in: candidate.appearance.label)?.score == MentionRanking.exact
+    }
+
+    /// Whether what's typed is, or is short for, what a shape listed is called or where it is, not only letters its name has somewhere
+    /// or a slip away from it.
+    private static func isMeant(by query: String, _ candidate: MentionCandidate) -> Bool {
+        let label = candidate.appearance.label
+        return candidate.place?.matched.isEmpty == false || (MentionMatcher.match(query, in: label)?.score ?? 0) >= MentionRanking.substring
+            || FuzzyMatcher.isAbbreviation(query, of: label)
+    }
+
     /// The rows as the list draws and says them: a shape's symbol in its tint, its label with the
     /// matched characters, a lock after a read-only shape's, and its detail at the trailing end: where
     /// the shape is, if it is in a container ("Alpha › Beta"), else its kind's; said as
-    /// "Groceries, Note, 2 of 7", or "Checkout, Note, in Alpha › Beta, 2 of 7".
+    /// "Groceries, Note, 2 of 7", or "Checkout, Note, in Alpha › Beta, 2 of 7". A line sets what can be made off from the shapes over it
+    /// and those under.
     private static func listRows(_ rows: [MentionPickerRow]) -> [CaretListRow] {
         let shapes = rows.lazy.filter { $0.candidate != nil }.count
         var position = 0
-        return rows.map { row in
-            switch row {
+        return rows.indices.map { index in
+            let isAfterNew = if index > 0, case .new = rows[index - 1] { true } else { false }
+            switch rows[index] {
             case .header(let words): return .header(words)
             case .empty(let words): return .empty(words)
             case .words(let words): return .item(wordsItem(words, separated: shapes > 0))
+            case .new(let making, let name):
+                return .item(CaretListItem(making.title(for: name), symbol: making.symbol, tint: making.tint, separated: index > 0 && !isAfterNew,
+                                           spoken: making.spoken(for: name), isAction: true))
             case .candidate(let candidate):
                 position += 1
                 let appearance = candidate.appearance
@@ -207,7 +258,7 @@ public final class MentionPicker {
                 return .item(CaretListItem(appearance.label, matched: candidate.matched, symbol: appearance.systemImage, tint: appearance.tint,
                                            detail: place?.text ?? appearance.detail, detailMatched: place?.matched ?? [], detailDimmed: place?.dimmed ?? [],
                                            detailTruncatesHead: place != nil, place: place?.caretPlace(),
-                                           trailingSymbol: candidate.isReadOnly ? MentionStyle.readOnlySymbol : nil,
+                                           trailingSymbol: candidate.isReadOnly ? MentionStyle.readOnlySymbol : nil, separated: isAfterNew,
                                            spoken: "\(appearance.label), \(appearance.kindName)\(place.map { ", " + $0.spoken } ?? ""), \(position) of \(shapes)"))
             }
         }
@@ -280,6 +331,10 @@ extension MentionStyle {
     static let nearbyHeader = "Nearby"
     static let noMatches = "No matches"
     static let nothingToMention = "Nothing to mention"
+    /// The longest a name to make something by runs, in words, and the longest word a period shortens ("Dr.", "Inc."), in letters: past
+    /// either, what's typed after an `@` is a sentence (`MentionPicker.readsAsWriting`).
+    static let nameWords = 6
+    static let abbreviationLength = 3
     /// After a read-only shape's label.
     static let readOnlySymbol = "lock.fill"
     /// The words' row: its symbol, and what VoiceOver says before the words.

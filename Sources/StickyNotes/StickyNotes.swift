@@ -116,6 +116,7 @@ public struct StickyNotesPlugin: ListedPlugin {
             note.noteLinks()                                   // and ports: arrows from a note to a note
             note.mentionText { $0.mentionTexts(in: $1) }          // and mentions: its text shows pills,
             note.mentionable(untitled: { $0.props.text.firstLine ?? FieldValues.name(of: $0) })   // called by its title, else its first line, else its values
+            note.madeByMention()                               // and one that isn't there yet is made by mentioning it
             note.typeWords(\.text, drawnIn: { $0.mentionTexts(in: $1).first }, fitting: { StickyNoteDefinition().derive(&$0) })   // and types: its text says what one holds,
             note.canBeType()                                   // and `/is-a type` makes it one
             note.canBeRelationshipType()                       // and a type may be marked as one that relates,

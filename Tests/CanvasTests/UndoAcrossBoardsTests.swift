@@ -201,6 +201,61 @@ extension Stretcher: EditorService {
         history.seal()
         history.group("Group") { expect(!history.resume("nudge"), "an action's commits are its own") }
     },
+    test("a group goes on with the last one under its key while nothing has been done since: what takes it back leaves no step; with anything done since, a step of its own") {
+        let tree = PocketTree()
+        let h = try harness(tree.file, [])
+        let history = h.editor.undoHistory
+        @MainActor func move(to x: CGFloat) { h.editor.transact("Move") { $0.update(tree.a, as: Box.self) { $0.props.frame.origin.x = x } } }
+        @MainActor func put(_ x: CGFloat, key: String = "put", named name: String = "Put") { history.group(name, goingOnWith: key) { move(to: x) } }
+        move(to: 5)
+        let before = h.file
+        put(10)
+        expectEqual(history.undoName, "Put")
+        history.seal()
+        history.group("Look") {}
+        put(5)
+        try expectFile(h, before, "taken back")
+        expectEqual(history.undoName, "Move", "the two came to nothing")
+        put(10)
+        put(20)
+        h.editor.undo()
+        try expectFile(h, before, "one step")
+        h.editor.redo()
+        expectEqual(x(h, tree.a), 20)
+        // Undone and done again, saved, anything else committed, another key, or inside an action: a step of its own.
+        for (what, happens) in [("undone and done again", { h.editor.undo(); h.editor.redo() }), ("saved", { history.breakStep() }), ("committed", { move(to: 30) }),
+                                ("another group", { put(40, key: "other") }), ("a run", { nudge(h, tree.a, to: 50); history.seal() })] as [(String, () -> Void)] {
+            put(60)
+            let made = h.file
+            happens()
+            let since = h.file
+            put(5)
+            h.editor.undo()
+            try expectFile(h, since, what)
+            if since != made { h.editor.undo() }
+            try expectFile(h, made, what)
+        }
+        // Taken back to nothing, and then a step on another board: a group under the key is a step of its own, the other board's still there.
+        move(to: 3)
+        put(60)
+        put(3)
+        h.editor.transact(on: tree.pBoard, "Elsewhere") { $0.update(tree.b, as: Box.self) { $0.props.frame.origin.x = 100 } }
+        let elsewhere = h.file
+        put(60)
+        h.editor.undo()
+        try expectFile(h, elsewhere, "only its own")
+        h.editor.undo()
+        expectEqual(h.editor.board, tree.pBoard)
+        expect(x(h, tree.b) != 100, "and the other board's is undone after it")
+        h.editor.redo()
+        h.editor.showBoard(.root)
+        put(60)
+        history.group("Outer") { put(70) }
+        expectEqual(history.undoName, "Outer")
+        h.editor.undo()
+        expectEqual(x(h, tree.a), 60)
+        expect(!history.resume("put"), "and no run")
+    },
     test("what a step finishes with may ask for more as it commits, which is in the step too; two that answer each other without end stop, and the step closes") {
         let tree = PocketTree()
         let h = try harness(tree.file, [Contributor(id: "stretcher") { $0.service { _ in Stretcher() } }])

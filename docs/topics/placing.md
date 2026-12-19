@@ -92,6 +92,21 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   `joinsClean(_:of:bounds:to:standIn:avoiding:)` asks the same of a pill there already: the straight line from the row's end facing it to its nearest point
   crosses no shape but the row's own, what holds it and the pill, nor any of `avoiding`; `placePill` reuses a pill only where it does,
   and a move's rebinding too (Draw's `CrossingArrows`, [moving](moving.md)), else a fresh one is put down.
+- `nearest(to:put:)` (`NearestSpot.swift`) is where a shape made from the words of another goes while the keyboard stays in them (a note a mention makes,
+  [mentions](mentions.md)): the clear spot nearest it in **any direction**, where `near` goes straight out on each of four sides, past all that is in its way.
+  For a connection it is the spot nearest its label (`box(of:)`).
+  It looks at every spot that lies against something: level with the shape or a gap from it, level with or clear of a thing there,
+  at the edges it must keep to; clear of everything by draw's clearances, and of every connection's line by `lineRoom`.
+  First those in view (`PutBeside`, as the view is, never panned), then, in order, in the innermost of what holds the shape that has room,
+  and wholly past its edge; a container that takes nothing has no room.
+  What holds it is what it is in, though it has grown past the edge since, and for a connection, in nothing, what its label lies within.
+  Of those the least weight wins: how far it is, `slideWeight` (a quarter) of how far it is slid along the shape's side,
+  `unalignedWeight` (40) for a left edge and for a top that line up with nothing there, and of spots alike right, below, left, above.
+  So what's made one after another fills out rows and columns: on an empty board right, below, left, then the corners.
+  It looks `firstReach` (400) out, then twice as far, up to `reachSteps` times while nothing found weighs less than the reach,
+  each reach's shapes and lines read once and what each takes marked in one difference array,
+  and gives up (to `near`) past `mostLookedAt` (400) shapes.
+  PlacingTests' `nearestTests` hold it, with every spot of a grid tried beside it on boards at random.
 - `landing(joinedFrom:of:meeting:keeping:)` is where a **new shape** an arrow from a row will come into lands (what ⌘L's list makes:
   Connections' `ConnectMaking`): `meeting` is how far down it the arrow comes in (its method's row, its strip), `keeping` the room its kind keeps below it.
   It stands in a column beside the shape: on one edge with the nearest of those it is joined to there (Topology, within `columnReach`, 480), else,

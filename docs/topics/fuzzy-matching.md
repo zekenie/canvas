@@ -25,6 +25,9 @@ In the guide, `docs/plugin-system.md`: [FuzzyMatching](../plugin-system.md#fuzzy
   Two entry points serve `PathMatcher`: `match(_:in:allowSubsequence:)` (public: the brute force in the tests uses it) and the internal
   `score(_:in:allowSubsequence:)` (no ranges, no allocation), which leave the bare subsequence out,
   and then a query that's a subsequence and a typo gets the typo's tier.
+  `isAbbreviation(_:of:)` (`Abbreviation.swift`) tells letters left out of a name (`grcy`, `gl` of "Grocery List") from letters scattered through one:
+  one word typed, the first letter a word's first, each other further on in that word or the next word's first.
+  It ranks nothing; a list that has something else to offer for what's typed asks it (the `@` picker's New note, [mentions](mentions.md)).
   A change to the tiers is a change to every list (Mentions' `MentionWeights` take theirs from `FuzzyRanking`).
 - `TextSearch` and `FoldedText` (Find): fold per Unicode scalar into UTF-16 units (case, diacritics and width through Foundation's folding,
   once per distinct scalar per text; whitespace a plain space; a combining mark Foundation folds into the scalar before it dropped,

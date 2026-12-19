@@ -390,6 +390,33 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   notes the pick as recent and hands the host the candidate and where `@query` is, in place of a pill (a rule's box puts the shape's name in as a chip,
   [language rules](language-rules.md)).
   MentionsTests' PickerTests and TextViewTests hold both.
+- A name nothing has makes a shape (`MentionMakings`, `MentionMaking.swift`): a kind says `x.madeByMention()` (sticky notes do),
+  and the picker of text in a shape's own words offers to make one called what's typed.
+  The point is keyed by kind, switched by kits (read through the editor), and refuses a kind that can't be mentioned, holds no title or that no tool places.
+  Offered where `openPicker` lists rows (an owner, no slash command's line, no `onShape` or `onWords`),
+  while the board takes shapes and the text's scope admits the kind (`MentionState.makings(in:)`).
+  The row is `MentionPickerRow.new(making, called:)`, "New note “Pricing page”", its name `TitleProperty.folded` of what's typed.
+  It stands after the last match that is **meant** (the substring tier or better, found by its place, or `FuzzyMatcher.isAbbreviation`),
+  over those that only have the letters or are a slip away, a line on each side of it; matches are never reordered for it.
+  None when a shape listed is called just that (the exact tier; a row of a shape called that doesn't count).
+  With nothing recent or nearby the empty query's one quiet row is "New note “…”" in place of "Nothing to mention".
+  While the row is first (nothing is called that) the list closes once what's typed reads as a sentence (`Closing.writing`, `readsAsWriting`):
+  past `nameWords` (6) words, or a space after `, ; ! ?`, or after a period that ends a word of more than `abbreviationLength` (3) letters.
+  Picking it: `MentionState.make(_:called:for:mentioning:)`, one step named "New Note":
+  the kind's placement, settled, titled, made as its kind says one beside another is (the registry's `madeBeside`),
+  at `Surroundings.nearest(to:put:)` of the shape typed in (or `editingStandIn`, what stands for it on the board shown), else `anywhere(put:)`,
+  then the pill where `@query` was, through the same `replace` as any pick.
+  Where nothing could be put down the text stays as typed, and where the text refuses the pill the shape goes again.
+  It is noted as recent, glides from the middle of the shape typed in, and the step is announced.
+  The view moves only where no spot in it was clear, and only where the shape typed in fits in view with the new one
+  (`revealTakesAway`): zoomed in too far for both, it stays on the words.
+  The text's undo: `registerUndo(of:isThere:)` puts an action in the undo manager's own group with the words' change, which only says what is due (`remade`);
+  `undoDidChangeText` then takes the shape away or puts it back (`MentionState.remake`) and tells the host the words, in one group under the step's key
+  (`undoHistory.group(_:goingOnWith:_:)`, [undo](undo.md)), so one taken back leaves no step on the board.
+  A shape that isn't as it was put down, or that another is joined to (an agent's arrow), is someone's by then, and stays.
+  MentionsTests' `makingTests` hold it over a fixture kind, and CompositionTests' `mentionMakingShippedTests` walk it by keys on notes, in a board's window:
+  a new board, things round the note, a frame that says what belongs in it, an arrow's label, a subboard's description.
+  The gallery's `mention-new-…` states draw its first minute.
 - Following a mention by keys (keyboard navigation's principles 1, 3 and 10).
   Three commands, Mentions' own (`MentionCommands.swift`), run in the menu bar and by key while text has the keyboard: Go › Go to Mention (⌥⌘↩;
   ⌘↓ is the text's move to the end, so not Open Selection's), Go › Show What Mentions and Edit › Remove Mention, each `.betweenPresses` (not `.whenIdle`,

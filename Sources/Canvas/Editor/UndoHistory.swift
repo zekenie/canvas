@@ -76,6 +76,8 @@ public final class UndoHistory {
         /// What an editing session's step is called when nothing else names it (`Editable.editingStepName`).
         var editingName: String?
         var finishes = Finishes()
+        /// What a later group goes on with it by (`group(_:goingOnWith:_:)`).
+        var key: AnyHashable?
         let before: [ObjectIdentifier: any Sendable]
         var name: String? { groupName ?? firstName ?? (holder == .editing ? editingName ?? "Typing" : nil) }
     }
@@ -146,7 +148,8 @@ public final class UndoHistory {
     /// The last step the action under way recorded on a board that isn't shown (`recordStep`): its next commit
     /// there is part of it, while the step is the newest.
     private var far: (builder: DocumentDelta.Builder, at: Int)?
-    /// The last step that was a run of commits under one key, and where it is on the stack: what `resume` goes on with, while it is the newest.
+    /// The last step that was a run of commits under one key, or a group under one, and where it is on the stack: what `resume` or
+    /// `group(_:goingOnWith:_:)` goes on with, while it is the newest.
     private var lastRun: (key: AnyHashable, step: OpenStep, at: Int)?
     /// A commit is under way (`willCommit`): what a step closing then would finish with is dropped.
     private var isCommitting = false
@@ -233,6 +236,37 @@ public final class UndoHistory {
         return try body()
     }
 
+    /// `group`, but its commits go into the step of the last group under the same `key`, where nothing has been done since: it is still
+    /// the newest step, nothing was saved, and what the step open now did, if one is, came to nothing. So what takes back what that group
+    /// did, as no Undo (a text's own undo, of words that put a shape down), leaves neither step, and an Undo then is of what came before.
+    /// With anything done since, a step of its own, which a later group under `key` goes on with in turn.
+    @discardableResult
+    public func group<T>(_ name: String? = nil, goingOnWith key: AnyHashable, _ body: () throws -> T) rethrows -> T {
+        if goOn(with: key) {
+            depth += 1
+            groupNames.append(name)
+        } else {
+            actionBegan(name)
+        }
+        defer {
+            if depth == 1, open?.holder == .action { open?.key = key }
+            actionEnded()
+        }
+        return try body()
+    }
+
+    /// Opens the last step closed again, if it is the one made under `key` and nothing has been done since.
+    private func goOn(with key: AnyHashable) -> Bool {
+        guard depth == 0, lastRun?.key == key, !openHasChanges else { return false }
+        close()
+        guard let last = lastRun, last.key == key, last.step.key == key, last.at == undos.count, last.step.builder.board == editor?.board else { return false }
+        undos.removeLast()
+        // Open now, not on the stack: one that comes to nothing must leave nothing to go on with, where another's step then stands.
+        lastRun = nil
+        open = last.step
+        return true
+    }
+
     /// A new gesture began where the editor can't see it (a click in a panel, the keyboard moving to
     /// another field): ends a run of commits under one coalescing key, or a held key's, so the next
     /// is a step of its own. Never ends a press's, an action's or an editing session's step.
@@ -249,8 +283,10 @@ public final class UndoHistory {
     @discardableResult
     public func resume(_ key: AnyHashable) -> Bool {
         if open != nil { return open?.holder == .run(key) && depth == 0 }
-        guard depth == 0, !isEditing, let run = lastRun, run.key == key, run.at == undos.count, run.step.builder.board == editor?.board else { return false }
+        guard depth == 0, !isEditing, let run = lastRun, run.key == key, run.step.key == nil, run.at == undos.count,
+              run.step.builder.board == editor?.board else { return false }
         undos.removeLast()
+        lastRun = nil
         open = run.step
         return true
     }
@@ -541,7 +577,7 @@ public final class UndoHistory {
             return
         }
         undos.append(Step(name: step.name, delta: delta, before: step.before, after: snapshots()))
-        if case .run(let key) = step.holder { lastRun = (key, step, undos.count) } else { lastRun = nil }
+        if case .run(let key) = step.holder { lastRun = (key, step, undos.count) } else { lastRun = step.key.map { ($0, step, undos.count) } }
         didChange?(.closed)
     }
 

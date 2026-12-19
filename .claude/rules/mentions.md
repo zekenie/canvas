@@ -12,7 +12,7 @@ paths:
 
 # Mentions
 
-Mentions: mentionable kinds, mention text and its stored form, scopes, mention edges, `MentionState`, pills on the canvas and in text, the `@` picker (its matching by name and by path) and its lines (a candidate and where it is), layout by names (an arrow's label), mention text in the panel, what mentions a shape (the quote and Show What Mentions), and mentions' warnings.
+Mentions: mentionable kinds, mention text and its stored form, scopes, mention edges, `MentionState`, pills on the canvas and in text, the `@` picker (its matching by name and by path), its lines (a candidate and where it is) and the note a name nothing has makes, layout by names (an arrow's label), mention text in the panel, what mentions a shape (the quote and Show What Mentions), and mentions' warnings.
 
 Related: [fuzzy matching](fuzzy-matching.md), [topology](topology.md), [arrows](arrows.md), [titles](titles.md), [validation](validation.md), [text editing](text-editing.md), [slash commands](slash-commands.md), [detail panel](detail-panel.md), [table of contents](table-of-contents.md), [context menus](context-menus.md), [selection](selection.md), [jump to](jump-to.md), [neighbors](neighbors.md), [shape references](shape-references.md), [boards in a file](boards-in-a-file.md), [queries](queries.md), [command line](command-line.md), [types](types.md), [connections](connections.md) ([every topic](../../CLAUDE.md#map)).
 
@@ -26,6 +26,7 @@ Details: [docs/topics/mentions.md](../../docs/topics/mentions.md), 66k character
 - The mention text's schema is `mentions.text`, a string, which takes no length or pattern (`MentionTextFormat.checkBounds`).
 - Types' and LanguageRules' readers take a row's mention for no type (`SchemaReferences`, `RelateOffer`).
 - `forgave` is true if either pass ran its typo tier (the whole query's, or the last word's over the shapes the first pass did not list).
+- A name nothing has is made by its kind's `madeByMention()`, near the shape typed in; its undo is the text's (`MentionMade`), and must leave no step on the board.
 
 ## Sections
 

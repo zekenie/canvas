@@ -15,7 +15,11 @@ In the guide, `docs/plugin-system.md`: [Undo](../plugin-system.md#undo).
   the outermost counts), an editing session (with the action that began it: placing a note and typing is one step),
   a run of `transact(coalescing: key)` commits at no action's depth (a panel field typed into, until another commit, an action or `undoHistory.seal()`;
   `undoHistory.resume(key)` goes on with one sealed since, while its step is the newest and nothing was saved: how what a step asked for and waited on,
-  a rule's formula, lands in it), a card's commits (`transact(coalescing: card.id)` while a card with a `stepName` shows, `editor.showCard`;
+  a rule's formula, lands in it;
+  `undoHistory.group(name, goingOnWith: key) { … }` is a group that goes on with the last one under `key` while that is the newest step,
+  nothing was saved, and the step open since, if any, came to nothing:
+  what takes back what the group did by other means than Undo, a text's own undo of words that made a shape, comes to nothing with it and leaves no step;
+  else a step of its own), a card's commits (`transact(coalescing: card.id)` while a card with a `stepName` shows, `editor.showCard`;
   from the card showing until it closes: `undoHistory.keep(_:named:)` and `letGo()`, the editor's alone,
   and `willCommit`'s branch for the kept key between editing's and the run's; a card made with `adoptsPress` and shown inside an action
   (`keep(_:named:adopting:)` remembers `depth > 0`) has `actionEnded` turn the open `.action` step's holder into `.kept(key)`, a branch after editing's,

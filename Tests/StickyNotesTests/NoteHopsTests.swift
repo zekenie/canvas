@@ -72,14 +72,16 @@ import Types
         window.isReleasedWhenClosed = false
         window.contentView?.addSubview(view.view)
         window.makeFirstResponder(textView)
-        for character in "@zzz" { textView.insertText(String(character), replacementRange: textView.selectedRange()) }
+        // No name typed yet and nothing here to mention: one typed would be picked, making a note called that.
+        textView.insertText("@", replacementRange: textView.selectedRange())
         expect(textView.caretListWindow != nil, "the picker is open")
         expect(textView.caretListWindow?.list.highlightedItem == nil, "with nothing to pick")
         _ = KeyDriver(window).send(.tab)
         expectEqual(h.editor.editingShapeID, a, "Tab closed the picker and went to the line that adds a value")
         _ = KeyDriver(window).send(.tab)
         expectEqual(h.editor.editingShapeID, b, "Tab went on to the next note")
-        expectEqual(text(of: a, in: h), "@zzz", "what was typed is kept")
+        expectEqual(text(of: a, in: h), "@", "what was typed is kept")
+        expectEqual(h.editor.document.shapes.count, 2, "and nothing is made")
     },
     test("Tab with no other note to go to does nothing, in the text too") {
         let h = try EditorHarness(plugins: notePlugins)

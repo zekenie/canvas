@@ -649,7 +649,9 @@ public struct Registry {
     var insertionSpot: (@MainActor (CanvasEditor, CGSize, [ShapeID]) -> CGRect?)? {
         contributions(to: CorePoints.InsertionSpots.self).first?.value
     }
-    func madeBeside(_ kind: ShapeKind) -> (@MainActor (AnyShapeRecord, AnyShapeRecord) -> AnyShapeRecord)? {
+    /// How a shape of `kind` put down beside another is made, where the kind says (`ShapeRegistrar.madeBeside`): the new record, and the
+    /// one it is beside. For a plugin that puts one down itself, as Insert does.
+    public func madeBeside(_ kind: ShapeKind) -> (@MainActor (_ made: AnyShapeRecord, _ neighbor: AnyShapeRecord) -> AnyShapeRecord)? {
         contributions(to: CorePoints.MadeBeside.self, for: kind).first?.make
     }
 

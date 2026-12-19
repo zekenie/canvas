@@ -110,6 +110,8 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
 
     /// What the host last heard the text is, to tell after an undo whether it changed.
     private var reported: ScopedMentionText<Scope>?
+    /// What an undo or a redo under way here makes of the shape the words it changes made: gone with them, or there again.
+    private var remade: (made: MentionMade, isThere: Bool)?
     private var observation: MentionObservation?
     private var observedTargets: Set<PartAddress> = []
     private var hoverArea: NSTrackingArea?
@@ -622,9 +624,11 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         slashCommands?.close()
         let shapes = slashCommands?.admittedShapes(at: location)
         // Rows too (a table's columns, an API's endpoints) where what's picked is a mention: in a shape's own text, on a plain line.
+        // And there alone, what a name nothing has yet makes.
         let listsRows = owner != nil && shapes == nil && onShape == nil && onWords == nil
         let picker = MentionPicker(at: location, mentions: mentions, scope: Scope.self, owners: pickerOwners,
-                                   kinds: shapes?.kinds, admitting: shapes?.rule, listingRows: listsRows, wordsRow: onWords != nil)
+                                   kinds: shapes?.kinds, admitting: shapes?.rule, listingRows: listsRows, wordsRow: onWords != nil,
+                                   makings: listsRows ? mentions.makings(in: Scope.self) : [])
         self.picker = picker
         substitutions = CaretListSubstitutions(of: self)
         CaretListSubstitutions.off.apply(to: self)
@@ -713,6 +717,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         switch picker.rows[index] {
         case .candidate(let candidate): pick(candidate)
         case .words(let words): pick(words: words)
+        case .new(let making, let name): pick(making, called: name)
         case .header, .empty: break
         }
     }
@@ -730,7 +735,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     /// whitespace or closing punctuation, the caret after; one step of undo, which gives back the
     /// query as typed.
     private func pick(_ candidate: MentionCandidate) {
-        guard let picker, let storage = textStorage else { return }
+        guard let picker else { return }
         let caret = selectedRange().location
         if let onShape {
             closePicker()
@@ -740,16 +745,33 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         }
         // A row's mention holds the name its pill shows (an endpoint's full path, a column with its table's name).
         let label = candidate.part == nil ? candidate.appearance.label : mentions?.resolve(candidate.address).appearance?.label ?? candidate.appearance.label
-        guard caret > picker.location, let pill = pillString(candidate.address, storedLabel: label) else { return closePicker() }
         closePicker()
-        let replacement = NSMutableAttributedString(attributedString: pill)
-        let next: unichar? = caret < storage.length ? (storage.string as NSString).character(at: caret) : nil
-        if MentionPicker.spaceAfterPick(before: next) { replacement.append(NSAttributedString(string: " ", attributes: typingAttributes)) }
         // Recent picks are shapes: a row picked leaves its shape's place in the list as it was, but a shape that is all its one row
         // (an endpoint taken out of its API) is its row, so picking it is picking the shape.
-        if replace(NSRange(location: picker.location, length: caret - picker.location), with: replacement), candidate.part?.isItsShape ?? true {
+        if mention(candidate.address, storedLabel: label, from: picker.location, to: caret), candidate.part?.isItsShape ?? true {
             mentions?.didPick(candidate.id)
         }
+    }
+
+    /// Picks what a name nothing has makes: the shape, titled with it, near the one typed in, and its pill in the place of `@query` as any
+    /// pick puts one; one step of the text's undo, which takes the shape away too and gives back the query as typed (`takeInUndo`).
+    /// Where nothing could be put down, the text stays as typed.
+    private func pick(_ making: MentionMaking, called name: String) {
+        guard let picker, let mentions else { return closePicker() }
+        let caret = selectedRange().location
+        closePicker()
+        let made = mentions.make(making, called: name, for: owner) { mention(PartAddress($0), storedLabel: name, from: picker.location, to: caret) }
+        if let made { registerUndo(of: made, isThere: true) }
+    }
+
+    /// Puts a pill naming `target` in the place of what's typed from `start` to `end`, a space after it where one belongs
+    /// (`MentionPicker.spaceAfterPick`), the caret after. Whether it did.
+    private func mention(_ target: PartAddress, storedLabel: String, from start: Int, to end: Int) -> Bool {
+        guard let storage = textStorage, end > start, end <= storage.length, let pill = pillString(target, storedLabel: storedLabel) else { return false }
+        let replacement = NSMutableAttributedString(attributedString: pill)
+        let next: unichar? = end < storage.length ? (storage.string as NSString).character(at: end) : nil
+        if MentionPicker.spaceAfterPick(before: next) { replacement.append(NSAttributedString(string: " ", attributes: typingAttributes)) }
+        return replace(NSRange(location: start, length: end - start), with: replacement)
     }
 
     /// The keyboard leaving ends the pointer's hover (and closes the picker, as it closes every
@@ -815,6 +837,7 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
                 if let textStorage { undoManager.removeAllActions(withTarget: textStorage) }
                 undoManager.removeAllActions(withTarget: self)
             }
+            remade = nil
         }
         super.viewWillMove(toWindow: newWindow)
     }
@@ -836,6 +859,29 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
     private func undoDidChangeText(_ manager: UndoManager) {
         guard manager === undoManager else { return }
         isChangingText = false
+        if let (made, isThere) = remade, let mentions {
+            remade = nil
+            mentions.remake(made, isThere: isThere) { takeInUndo() }
+        } else {
+            takeInUndo()
+        }
+    }
+
+    /// Has the text's undo, of words that made a shape (`isThere`: it's on the board now), take it away with them, and its redo put it
+    /// back: in the undo manager's own group, the words', and done once the words have changed (`undoDidChangeText`).
+    private func registerUndo(of made: MentionMade, isThere: Bool) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: self) { view in
+            MainActor.assumeIsolated {
+                view.remade = (made, !isThere)
+                view.registerUndo(of: made, isThere: !isThere)
+            }
+        }
+        undoManager.setActionName(made.step)
+    }
+
+    /// The text after an undo or a redo of it, its pills, its lists and its host brought up to what it says.
+    private func takeInUndo() {
         fitPills()
         refreshPills(of: nil)
         observeTargets()

@@ -164,7 +164,7 @@ public struct Surroundings {
     public let reading: BoardReading
     let grid: ObstacleGrid
     /// The moving shapes' size, all together: the free box's.
-    private var size: CGSize
+    private(set) var size: CGSize
     /// What the shapes hold, by place in the document, on their own board; none on another.
     private let carries: Set<Int>
     /// The middle of the view the board would be shown with (draw's), where a shape with nothing to hang
@@ -174,7 +174,7 @@ public struct Surroundings {
     private weak var topology: TopologyIndex?
     /// The room a kind that grows as rows are typed keeps clear below it (`Registry.roomKeptBelow`), of a shape on this board, and
     /// of the shapes that move together as one box (the most any keeps): a box put below one is spaced past it, as draw's solver spaces it.
-    private let keeps: (ShapeID) -> CGFloat
+    let keeps: (ShapeID) -> CGFloat
     private let movingKeeps: CGFloat
     /// The board's connections' lines, as they're drawn (`DrawEdges`' `line:`), for a landing that keeps off them; nil where none are drawn.
     private let edging: (line: DrawLinePoints, kind: ShapeKind, ends: (AnyShapeRecord) -> (from: ShapeID, to: ShapeID)?)?
@@ -600,7 +600,7 @@ public struct Surroundings {
     }
 
     /// The lines of the board's connections that come through `area`, as they're drawn, and the labels on them, each as points.
-    private func lines(through area: CGRect) -> [[CGPoint]] {
+    func lines(through area: CGRect) -> [[CGPoint]] {
         guard let edging, !area.isNull else { return [] }
         let document = reading.document
         return document.shapes.flatMap { record -> [[CGPoint]] in
@@ -642,9 +642,9 @@ public struct Surroundings {
     /// How far beside a shape the ones it's joined to are looked for, to stand on one edge with.
     private static let columnReach: CGFloat = 480
     /// How far in from the edges of what holds a shape another stands at least, where the shape itself is nearer them.
-    private static let leastInset: CGFloat = 16
+    static let leastInset: CGFloat = 16
     /// How far over or under a connection's line a shape in its way stands: past the pill its title is in.
-    private static let lineRoom: CGFloat = 40
+    static let lineRoom: CGFloat = 40
 
     /// A pill of `size` an arrow joins to row `row` (its rect, world units) of `near`, a shape of this board, landed where the
     /// arrow reads clean: where the straight line from the row to the pill crosses no shape. Tried in order (E4 panel 4): below
