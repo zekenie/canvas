@@ -22,18 +22,22 @@ import Foundation
 /// it's set, setting the default takes the value off the file, and a file with none is written as
 /// one always was. The core knows nothing of what a value means.
 public protocol FileProperty {
-    associatedtype Value: Codable & Equatable & Sendable
+    associatedtype Value: SchemaDescribed & Codable & Equatable & Sendable
     /// Where a file keeps it. Unique among file properties (an added property may share it: a
-    /// shape's values and the file's are kept apart), and never changed once shipped.
+    /// shape's values and the file's are kept apart). Called something else, it says what it was: `formerly`.
     static var key: PropertyKey { get }
     /// What every file reads until it's set, and what no file holds.
     static var defaultValue: Value { get }
-    /// Append only; the count is the version a file records. See `PropertyMigration`.
-    static var migrations: [PropertyMigration] { get }
+    /// The steps its value has been through; the count is the version a file records. A new member with
+    /// a default takes none: see `Migration`.
+    static var migrations: [Migration] { get }
+    /// What files may still call it, from before its key was `key`; none, by default. See `ShapeProps.formerly`.
+    static var formerly: [PropertyKey] { get }
 }
 
 extension FileProperty {
-    public static var migrations: [PropertyMigration] { [] }
+    public static var formerly: [PropertyKey] { [] }
+    public static var migrations: [Migration] { [] }
     /// How many steps the value has been through: what a file records for this property.
     public static var version: Int { migrations.count }
 }
@@ -43,8 +47,9 @@ extension FileProperty {
 /// they were, whole, to be written back.
 struct FileValues: Equatable, Sendable {
     private(set) var values: [PropertyKey: any AddedValue] = [:]
-    /// What the app can't use (no installed plugin declares the key, a newer version, unreadable), by
-    /// key: the whole entry, as read. A key kept aside reads as its default, and can't be set.
+    /// What the app can't use (no installed plugin declares the key, a newer version, a member this build
+    /// doesn't know, unreadable), by key: the whole entry, as read. A key kept aside reads as its default,
+    /// and can't be set.
     var kept: [PropertyKey: JSONValue] = [:]
 
     var isEmpty: Bool { values.isEmpty && kept.isEmpty }

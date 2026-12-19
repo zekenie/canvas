@@ -64,7 +64,7 @@ private enum LaterLetterhead {}
 extension LaterLetterhead: FileProperty {
     static let key: PropertyKey = "letterhead"
     static var defaultValue: String { "" }
-    static let migrations = [PropertyMigration("letterheads take a step")]
+    static let migrations = [Migration("letterheads take a step") { _ in }]
 }
 
 /// An added property under the key the file property has: a shape's values and the file's are apart.

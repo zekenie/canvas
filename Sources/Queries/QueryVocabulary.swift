@@ -98,6 +98,8 @@ public struct QueryVocabulary: Sendable {
 
     // What resolving and answering a query take from it.
 
+    /// What each kind was called before, and is now: a query kept on a shape may still say it (`called(_:)`).
+    let formerKinds: [ShapeKind: ShapeKind]
     /// The names point's contribution, if one.
     let naming: QueryNaming?
     /// What each kind's parts are called and which stand alone (the part names point's), by kind: what a connection's end bound
@@ -125,6 +127,7 @@ public struct QueryVocabulary: Sendable {
 
     @MainActor
     public init(registry: Registry) {
+        formerKinds = registry.formerKinds
         let naming = registry.queryNaming
         let boardNaming = registry.queryBoardNaming
         let formats = Dictionary(registry.contributions(to: QueryTextFormats.self).map { ($0.value.mediaType, $0.value) },
@@ -191,6 +194,12 @@ public struct QueryVocabulary: Sendable {
         containerKinds = containers
         kindIndex = Dictionary(kinds.enumerated().map { ($1.kind, $0) }, uniquingKeysWith: { first, _ in first })
         text = Self.text(kinds: kinds, edgeTypes: edgeTypes, words: words.filter { $0.from != .queries })
+    }
+
+    /// The kind a query's word names: the one called so, or that was.
+    func called(_ name: String) -> ShapeKind {
+        let kind = ShapeKind(rawValue: name)
+        return formerKinds[kind] ?? kind
     }
 
     /// A kind, if the app has it.

@@ -13,7 +13,8 @@ In the guide, `docs/plugin-system.md`: [Properties](../plugin-system.md#properti
 - A kind's props, and any struct stored in them, are a list of properties (`SchemaDefined`):
   `static let properties = Properties<StickyNote>(title: "Sticky note") { Property("frame", \.frame).required(); Property("text", \.text).description("…") }`,
   with `init()` giving the defaults.
-  The list is the type's `Codable` (a member missing from a board reads as its default; a `required()` one has none) and its JSON Schema (2020-12):
+  The list is the type's `Codable` (a member missing from a board reads as its default, and one at its default is left out of a board, by `BoardCodec.encode`
+  alone, `leavesOutDefaults`; a `required()` one has none, and is always written) and its JSON Schema (2020-12):
   each property's type from its member's (`SchemaDescribed`: the core's geometry and `ShapeID` as `core.*` definitions, `SchemaCases` for a string enum,
   a nested struct in place or, with `definition:`, shared and named after its module, `canvastesting.memo-note`), its default,
   and what its modifiers add (`PropertyModifiers`: `minimum`, `maxLength`, `pattern`, `examples`, `keywords` for any other).
@@ -125,8 +126,8 @@ In the guide, `docs/plugin-system.md`: [Properties](../plugin-system.md#properti
 - File values are what a plugin keeps on the file as a whole, no shape's and no board's (the colors a file names):
   to the file what an added property is to a shape, and the core knows nothing of what one means.
   The type is the key: `enum Letterhead {}` with
-  `extension Letterhead: FileProperty { static let key: PropertyKey = "letterhead"; static var defaultValue: String { "" } }` (`Value` is `Codable`,
-  `Equatable` and `Sendable`, with no schema: no kind's schema has it; `migrations` and `version` as an added property's, `PropertyMigration`).
+  `extension Letterhead: FileProperty { static let key: PropertyKey = "letterhead"; static var defaultValue: String { "" } }` (`Value` is `SchemaDescribed`,
+  `Codable`, `Equatable` and `Sendable`, as an added property's is, though no kind's schema has it; `migrations`, `version` and `formerly` too).
   A file holds a value only while it differs from the default: every file reads the default until it's set, setting the default takes it off the file,
   and a file with none is written as one always was, byte for byte.
   Its owner declares it (`registrar.declare(file: P.self)`); the registry refuses a key declared twice among file properties (`conflict` in

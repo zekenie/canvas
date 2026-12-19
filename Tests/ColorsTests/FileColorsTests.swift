@@ -410,30 +410,32 @@ private let brand = RGB(hex: 0x0A1A4A), moss = RGB(hex: 0x336633)
         expectEqual(listed(opened.editor), ["Brand #0A1A4A", "Other #990000"])
         expectPixel(pixel(try render(opened.editor), at: CGPoint(x: 70, y: 70)), brand)
     },
-    test("an entry that is not a name and a hex value is dropped on reading, and so is a name the rules refuse; the file is not refused") {
+    test("an entry whose name the rules refuse is dropped on reading; one that doesn't read keeps the colors aside as they were written; the file is not refused") {
         let h = try colorHarness()
         h.editor.defineColor(named: "Brand", value: brand)
-        let codec = BoardCodec(registry: h.editor.registry)
-        var envelope = try require(JSONSerialization.jsonObject(with: try codec.encode(h.editor.file)) as? [String: Any])
-        var values = try require(envelope["values"] as? [String: Any]), colors = try require(values["colors"] as? [String: Any])
-        colors["value"] = [
-            ["name": "Moss", "value": "#336633"], ["name": "Sale"], ["value": "#336633"], ["name": "Red", "value": "#336633"],
-            "text", 4, ["name": "Sky", "value": "blue"], ["name": "#Hash", "value": "#336633"], ["name": "", "value": "#336633"],
+        let codec = BoardCodec(registry: h.editor.registry), written = try codec.encode(h.editor.file)
+        @MainActor func reading(_ value: Any) throws -> LoadedBoard {
+            var envelope = try require(JSONSerialization.jsonObject(with: written) as? [String: Any])
+            var values = try require(envelope["values"] as? [String: Any]), colors = try require(values["colors"] as? [String: Any])
+            colors["value"] = value
+            values["colors"] = colors
+            envelope["values"] = values
+            return try codec.decode(try JSONSerialization.data(withJSONObject: envelope))
+        }
+        let loaded = try reading([
+            ["name": "Moss", "value": "#336633"], ["name": "Red", "value": "#336633"], ["name": "#Hash", "value": "#336633"], ["name": "", "value": "#336633"],
             ["name": "moss", "value": "#000000"], ["name": String(repeating: "x", count: 41), "value": "#336633"], ["name": "Tan", "value": "#cc9966"],
-        ] as [Any]
-        values["colors"] = colors
-        envelope["values"] = values
-        let loaded = try codec.decode(try JSONSerialization.data(withJSONObject: envelope))
+        ])
         expectEqual(loaded.file[FileColorsProperty.self].entries, [FileColor(name: "Moss", value: moss), FileColor(name: "Tan", value: RGB(hex: 0xCC9966))])
         expect(loaded.report.isEmpty, "\(loaded.report)")
-        expectEqual(loaded.file.keptFileValues, [])
-        // What isn't a list at all is kept aside whole, as any value is.
-        colors["value"] = "Brand"
-        values["colors"] = colors
-        envelope["values"] = values
-        let kept = try codec.decode(try JSONSerialization.data(withJSONObject: envelope))
-        expectEqual(kept.file.keptFileValues, ["colors"])
-        expectEqual(kept.file[FileColorsProperty.self].entries, [])
+        // What doesn't read (a newer app's, maybe) is never lost to a save: the whole value waits as it was.
+        let odd: [Any] = [["name": "Sale"], ["value": "#336633"], "text", 4, ["name": "Sky", "value": "blue"], ["name": "Sea", "value": "#336699", "note": "ours"]]
+        for value in odd.map({ [["name": "Moss", "value": "#336633"], $0] as Any }) + ["Brand"] {
+            let kept = try reading(value)
+            expectEqual(kept.file.keptFileValues, ["colors"], "\(value)")
+            expectEqual(kept.file[FileColorsProperty.self].entries, [])
+            expectEqual(try codec.decode(codec.encode(kept.file)).file, kept.file, "saved as it was: \(value)")
+        }
     },
     test("a real board document saves them with the board and opens them again, unedited") {
         BoardDocument.configuration = BoardConfiguration(registry: try Registry(plugins: colorPlugins())) { _ in AnyView(EmptyView()) }

@@ -10,7 +10,8 @@
 # An executable that last ran whole and passed isn't run again while it, and what it reads as it
 # runs, are as they were then: its binary, the command line's, every file git sees but the Swift
 # sources (which reach a test through its binary), the session records and the Markdown outside
-# .claude/skills and Tests, the Markdown there that its own sources or the test support's name, and
+# .claude/skills and Tests, the Markdown there that its own sources or the test support's name, the
+# records of what boards store (Fixtures/schemas) if it's the one that keeps them, and
 # the environment variables tests read (every name a test's source asks the environment for, and
 # those of the commands they run, by their prefixes).
 # It's named at the end as unchanged since it passed; TEST_ALL=1 runs it anyway.
@@ -60,7 +61,7 @@ for t in $tests build/debug/CanvasCLI(N:t); do binary_hash $t & done
 wait
 read=() docs=()
 for file in ${(0)"$(git ls-files -co --exclude-standard -z)"}; do
-    [[ $file == ((Sources|Examples|Tests)/*.swift|history/*) || ! -f $file ]] && continue
+    [[ $file == ((Sources|Examples|Tests)/*.swift|history/*|Tests/*/Fixtures/schemas/*) || ! -f $file ]] && continue
     [[ $file == *.md && $file != (.claude/skills|Tests)/* ]] && docs+=$file || read+=$file
 done
 # The Markdown elsewhere is the docs, and only a test that names a file reads it (one test reads the
@@ -78,6 +79,15 @@ docs_read() {  # the docs test $1 reads, and their hashes, as one hash
     local file mine=(${(fu)"$(print -rn -- ${named[$1]:-}; for folder in $support; print -rn -- ${named[$folder]:-})"})
     for file in ${(o)mine}; do print -r -- "$file $doc_hash[$file]"; done | md5 -q
 }
+# The records of what boards store (Fixtures/schemas) are written by the test that checks them
+# (CanvasTesting's expectStoredSchemas), so they count for the executable whose sources name the
+# folder alone, and a run of it that wrote one hasn't passed as it was: the next reads what it wrote.
+recorded_in() { cat -- Tests/$1/Fixtures/schemas/**/*.json(N) /dev/null | md5 -q }
+typeset -A records
+for line in ${(f)"$(grep -rlE --include='*.swift' 'Fixtures/schemas' Tests)"}; do
+    folder=${${line#Tests/}%%/*}
+    records[$folder]=$(recorded_in $folder)
+done
 # Where to find things, which a test passes on to what it runs, and what test.sh sets itself, aren't
 # what a test judges.
 asked=(${(f)"$(cat Tests/**/*.swift(N) | grep -oE 'environment\["[A-Z][A-Z0-9_]*"\]' | sed -E 's/environment\["(.*)"\]/\1/' | sort -u)"})
@@ -90,7 +100,7 @@ inputs=$({
 typeset -A key skipped
 run=()
 for t in $tests; do
-    key[$t]="${$(<build/debug/$t/.hash)##* } $inputs $(docs_read $t)"
+    key[$t]="${$(<build/debug/$t/.hash)##* } $inputs $(docs_read $t) ${records[$t]:-}"
     if [[ -z ${TEST_ALL:-} && -z ${TEST_FILTER:-} && -f build/debug/$t/passed && "$(head -n 1 build/debug/$t/passed)" == $key[$t] ]]; then
         skipped[$t]=1
     else
@@ -232,7 +242,7 @@ join_shares() {
             # Whole, in one step, for a run in another checkout reading it meanwhile (and nothing
             # said where that folder can't be written: a sandboxed run's).
             { mkdir -p $shared && cp -f $tmp/$t.suites $shared/$t.$$ && mv -f $shared/$t.$$ $shared/$t } 2> /dev/null
-            (( rc == 0 )) && print -r -- "$key[$t]" > build/debug/$t/passed
+            (( rc == 0 )) && [[ ${records[$t]:-} == ${records[$t]:+$(recorded_in $t)} ]] && print -r -- "$key[$t]" > build/debug/$t/passed
         fi
     fi
     return $rc

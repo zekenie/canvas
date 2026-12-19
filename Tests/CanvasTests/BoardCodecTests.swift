@@ -8,9 +8,9 @@ import TestKit
 /// A kind with a history. Version 0 had a `name`; version 1 renamed it `title`; version 2 added `done`.
 struct Ticket: BoxShapeProps {
     static let kind: ShapeKind = "ticket"
-    static let migrations = [
-        PropsMigration("name becomes title") { props in props["title"] = props.removeValue(forKey: "name") },
-        PropsMigration("tickets can be done") { props in props["done"] = false },
+    static let migrations: [Migration] = [
+        .rename("name", to: "title"),
+        .fill("done", with: false),
     ]
     static let properties = Properties<Ticket> {
         Property("frame", \.frame).required()

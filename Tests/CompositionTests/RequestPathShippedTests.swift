@@ -128,8 +128,6 @@ private struct Path: Equatable, CustomStringConvertible {
     }
 }
 
-private func sample(_ props: some ShapeProps) -> AnyShapeRecord { AnyShapeRecord(ShapeRecord(props)) }
-
 @MainActor let requestPathShippedTests = Suite("One request, row to row, shipped", [
     test("hovering an endpoint lights its own chain and marks the row it calls; another endpoint, its own; and the server line, the whole API's") {
         let board = try RequestBoard()
@@ -321,14 +319,12 @@ private func sample(_ props: some ShapeProps) -> AnyShapeRecord { AnyShapeRecord
     // Which rows stand alone is said twice: on the main actor by the kind (`PartName.standsAlone`), for the pointer, the pickers and
     // the pills, and off it for queries and the reach (`registrar.queryPartNames`' `standAlone`).
     test("every shipped kind with rows says which stand alone alike on the main actor and for queries") {
-        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel()), codec = BoardCodec(registry: registry), vocabulary = QueryVocabulary(registry: registry)
+        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel()), vocabulary = QueryVocabulary(registry: registry)
         var alone: [ShapeKind: Set<Bool>] = [:]
         for kind in registry.partedKinds {
-            let version = try require(codec.version(of: kind))
-            let data = try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/kinds/\(kind.rawValue).v\(version).json"))
-            let shape = sample(try codec.decodeProps(data, kind: kind, version: version))
+            let shape = try require(try exampleShapes(of: kind, in: registry).first)
             let parts = try require(registry.parts(of: shape))
-            expect(!parts.isEmpty, "\(kind)'s fixture has rows")
+            expect(!parts.isEmpty, "\(kind)'s example has rows")
             if kind != StandaloneEndpoint.kind { expectEqual(vocabulary.standsAlone(part: PartID(), of: shape) ?? false, false, "\(kind): a row it hasn't") }
             for part in parts {
                 expectEqual(vocabulary.standsAlone(part: part.id, of: shape) ?? false, part.standsAlone, "\(kind): \(part.name)")

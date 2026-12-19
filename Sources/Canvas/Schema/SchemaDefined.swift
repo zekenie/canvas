@@ -19,7 +19,8 @@ import Foundation
 /// Each property's type comes from its member, and its default from `init()`. A property is named
 /// after its member, every stored member is listed (the registry refuses a kind whose list misses
 /// one: a board wouldn't save it), and a member missing from a board reads as its default, unless
-/// it's `required()`.
+/// it's `required()`. So a board leaves out one that's at its default: what an addition costs a build
+/// without it is the shapes that use it, and no others.
 public protocol SchemaDefined: Codable, SchemaDescribed, Sendable {
     /// Every member at its default: what a member missing from a board reads as, and each
     /// property's `default`.
@@ -43,6 +44,10 @@ public struct Properties<Root: SchemaDefined>: Sendable {
     /// it names, which a rename of that shape changes with nothing written here. It must be one of its properties.
     public let namedBy: String?
     let list: [AnyProperty<Root>]
+    /// The names in `list`: what a board's reader knows of an object of this type.
+    let known: Set<String>
+    /// Every member at its default: what a board's writer leaves out.
+    let defaults: Root
     /// Those whose members name shapes (`ShapeNaming`), in list order: all that walking or
     /// renaming the type's names looks at, none for most types.
     let namingProperties: [AnyProperty<Root>]
@@ -55,6 +60,8 @@ public struct Properties<Root: SchemaDefined>: Sendable {
         self.readsAs = readsAs
         self.namedBy = namedBy
         list = properties()
+        known = Set(list.map(\.name))
+        defaults = Root()
         namingProperties = list.filter { $0.naming != nil }
     }
 
@@ -135,10 +142,18 @@ public struct Property<Root, Value: Codable & SchemaDescribed & Sendable>: Prope
     var keywords: JSONObject = [:]
     var examples: [Value] = []
     var isRequired = false
+    var isSame: @Sendable (Value, Value) -> Bool = { _, _ in false }
 
     public init(_ name: String, _ keyPath: WritableKeyPath<Root, Value> & Sendable) {
         self.name = name
         self.keyPath = keyPath
+    }
+
+    /// Of a type that can be compared, as nearly every one is: a board leaves it out where it's at its default.
+    public init(_ name: String, _ keyPath: WritableKeyPath<Root, Value> & Sendable) where Value: Equatable {
+        self.name = name
+        self.keyPath = keyPath
+        isSame = { $0 == $1 }
     }
 
     /// Has no default: a board, or anyone writing one, must give it. Reading one without it fails.
@@ -153,7 +168,7 @@ public struct Property<Root, Value: Codable & SchemaDescribed & Sendable>: Prope
     }
 
     var erased: AnyProperty<Root> {
-        let name = name, keyPath = keyPath, keywords = keywords, examples = examples, isRequired = isRequired
+        let name = name, keyPath = keyPath, keywords = keywords, examples = examples, isRequired = isRequired, isSame = isSame
         let isOptional = Value.self is any OptionalValue.Type
         let isNil: @Sendable (Value) -> Bool = { isOptional && ($0 as? any OptionalValue)?.isNil == true }
         // Found by a check like an optional's, once: a member that names no shape carries nil, and
@@ -173,6 +188,7 @@ public struct Property<Root, Value: Codable & SchemaDescribed & Sendable>: Prope
             keyPath: keyPath,
             isOptional: isOptional,
             isNil: { isNil($0[keyPath: keyPath]) },
+            isSame: { isSame($0[keyPath: keyPath], $1[keyPath: keyPath]) },
             naming: naming,
             encode: { root, container in
                 let value = root[keyPath: keyPath]
@@ -227,6 +243,8 @@ public struct AnyProperty<Root>: Sendable {
     let isOptional: Bool
     /// Whether it's a nil optional in `root`.
     let isNil: @Sendable (Root) -> Bool
+    /// Whether two roots hold the same of it; never, for a type that can't be compared.
+    let isSame: @Sendable (Root, Root) -> Bool
     /// Set only when its member names shapes (`ShapeNaming`).
     let naming: PropertyNaming<Root>?
     let encode: @Sendable (Root, inout KeyedEncodingContainer<PropertyCodingKey>) throws -> Void
@@ -258,18 +276,27 @@ public enum PropertyListBuilder<Root> {
 }
 
 extension SchemaDefined {
-    /// Each listed property from its key; a missing one keeps `init()`'s value, unless required.
+    /// Each listed property from its key; a missing one keeps `init()`'s value, unless required. A member
+    /// the list doesn't have is noted while a board is read (`UnreadNotes`), so that the board keeps it.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: PropertyCodingKey.self)
+        if let notes = decoder.userInfo[.unreadNotes] as? UnreadNotes {
+            let known = Self.properties.known
+            for key in container.allKeys where !known.contains(key.stringValue) { notes.note(decoder.codingPath, key.stringValue) }
+        }
         var value = Self()
         for property in Self.properties.list { try property.decode(container, &value) }
         self = value
     }
 
-    /// Each listed property under its name; a nil optional is left out.
+    /// Each listed property under its name; a nil optional is left out, and in a board one at its default.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: PropertyCodingKey.self)
-        for property in Self.properties.list { try property.encode(self, &container) }
+        let properties = Self.properties, leavesOut = encoder.userInfo[.leavesOutDefaults] != nil
+        for property in properties.list {
+            if leavesOut, !property.isRequired, property.isSame(self, properties.defaults) { continue }
+            try property.encode(self, &container)
+        }
     }
 
     public static func schema(in definitions: inout SchemaDefinitions) -> JSONObject {
@@ -288,6 +315,8 @@ extension SchemaDefined {
 }
 
 extension CodingUserInfoKey {
+    /// Set while a board is written: a member at its default is left out, which is how it reads without it.
+    static let leavesOutDefaults = CodingUserInfoKey(rawValue: "canvas.leavesOutDefaults")!
     /// The value `Patched` reads members over.
     fileprivate static let patchBase = CodingUserInfoKey(rawValue: "canvas.patchBase")!
 }

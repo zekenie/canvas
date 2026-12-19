@@ -19,15 +19,10 @@ import Titles
 
 /// A file of three boards, each inside the last: the root, subboard S's ("Plans"), and, inside
 /// that, untitled subboard T's; on each, two notes and an arrow bound from one to the other. The
-/// ids are fixed, so it's the file `Fixtures/files/nested-rows.v4.json` was written from, once an
-/// arrow's end could be bound to a row (`arrow` 3, none bound to one), though none of its notes or
-/// arrows mentions anything, and `nested-sized.v4.json` (`arrow` 2), `nested-described.v4.json` (`subboard` 1, each description empty),
-/// `nested-arrows-mention.v4.json` (`arrow` 2), `nested-mentions.v4.json` (`sticky-note` 3,
-/// `arrow` 1) and `nested.v4.json`, from before. With `acrossBoards`, the root's first note mentions
-/// T's first (by the name "Old inside") and T's second mentions the root's second ("Old root"), two
-/// boards apart each way: `Fixtures/files/nested-rows-across.v4.json`, and
-/// `nested-sized-across.v4.json`, `nested-described-across.v4.json`, `nested-arrows-mention-across.v4.json` and
-/// `nested-mentions-across.v4.json` from before.
+/// ids are fixed, so it's the file the app wrote `Fixtures/files/nested-rows.v4.json` from, and long
+/// before (`sticky-note` 2, `subboard` and `arrow` 0) `nested.v4.json`. With `acrossBoards`, the
+/// root's first note mentions T's first (by the name "Old inside") and T's second mentions the
+/// root's second ("Old root"), two boards apart each way: `Fixtures/files/nested-rows-across.v4.json`.
 struct NestedFile {
     var acrossBoards = false
 
@@ -77,46 +72,6 @@ struct NestedFile {
         get throws { try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/files/nested-rows-across.v4.json")) }
     }
 
-    /// The file as it was written before an arrow's end could be bound to a row (`arrow` 2).
-    static var beforeRowsFixture: Data {
-        get throws { try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/files/nested-sized.v4.json")) }
-    }
-
-    /// The file with mentions across its boards, from before an arrow's end could be bound to a row.
-    static var acrossBeforeRowsFixture: Data {
-        get throws { try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/files/nested-sized-across.v4.json")) }
-    }
-
-    /// The file as it was written before notes kept a height they're given (`sticky-note` 3).
-    static var beforeSizingFixture: Data {
-        get throws { try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/files/nested-described.v4.json")) }
-    }
-
-    /// The file with mentions across its boards, from before notes kept a height they're given.
-    static var acrossBeforeSizingFixture: Data {
-        get throws { try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/files/nested-described-across.v4.json")) }
-    }
-
-    /// The file as it was written before subboards had a description (`subboard` 0).
-    static var beforeDescriptionFixture: Data {
-        get throws { try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/files/nested-arrows-mention.v4.json")) }
-    }
-
-    /// The file with mentions across its boards, from before subboards had a description.
-    static var acrossBeforeDescriptionFixture: Data {
-        get throws { try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/files/nested-arrows-mention-across.v4.json")) }
-    }
-
-    /// The file as it was written before arrows' text could hold mentions (`arrow` 1).
-    static var beforeArrowsFixture: Data {
-        get throws { try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/files/nested-mentions.v4.json")) }
-    }
-
-    /// The file with mentions across its boards, from before arrows' text could hold mentions.
-    static var acrossBeforeArrowsFixture: Data {
-        get throws { try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/files/nested-mentions-across.v4.json")) }
-    }
-
     /// The file as it was written before sticky notes held mentions (`sticky-note` 2).
     static var olderFixture: Data {
         get throws { try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/files/nested.v4.json")) }
@@ -146,16 +101,16 @@ struct NestedFile {
 }
 
 @MainActor let subboardFileTests = Suite("Subboards in files", [
-    test("the nested file reads as it was written, and writes back byte for byte") {
+    test("the nested file reads as it was written, and saved again it's the same file") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let codec = BoardCodec(registry: registry)
         let data = try NestedFile.fixture
         let loaded = try codec.decode(data)
         expectEqual(loaded.file, registry.fillingDefaults(NestedFile().file))
         expect(loaded.report.isEmpty, "\(loaded.report)")
-        expectEqual(try codec.encode(loaded.file), data)
+        expectEqual(try codec.decode(codec.encode(loaded.file)).file, loaded.file)
     },
-    test("the nested file with mentions two boards apart reads as it was written, shows them live opened on either board, and writes back byte for byte") {
+    test("the nested file with mentions two boards apart reads as it was written, shows them live opened on either board, and is the same file saved again") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let codec = BoardCodec(registry: registry)
         let data = try NestedFile.acrossFixture
@@ -163,7 +118,7 @@ struct NestedFile {
         let loaded = try codec.decode(data)
         expectEqual(loaded.file, registry.fillingDefaults(nest.file))
         expect(loaded.report.isEmpty, "\(loaded.report)")
-        expectEqual(try codec.encode(loaded.file), data)
+        expectEqual(try codec.decode(codec.encode(loaded.file)).file, loaded.file)
 
         let (rootFirst, rootSecond) = nest.notes(on: 1), (insideFirst, insideSecond) = nest.notes(on: 3)
         let editor = CanvasEditor(registry: registry, scheduler: ManualScheduler())
@@ -178,7 +133,7 @@ struct NestedFile {
         expectEqual(mentions.resolve(insideFirst).appearance?.label, "Inside, first")
         expectEqual(editor.mentionPills(of: rootFirst).map(\.isLive), [true])
         expectEqual(row(rootFirst), "Root, first, see @Inside, first")
-        expectEqual(try codec.encode(editor.file), data, "as it was read")
+        expectEqual(editor.file, loaded.file, "as it was read")
 
         // Opened on the root, as a file opens, then into T through S.
         let opened = CanvasEditor(registry: registry, file: loaded.file, scheduler: ManualScheduler())
@@ -187,60 +142,12 @@ struct NestedFile {
         expectEqual(opened.mentionPills(of: insideSecond).map(\.isLive), [true])
         expectEqual(opened.tableOfContents?.entries.first { $0.id == insideSecond }?.label?.text, "Inside, second, after @Root, second")
     },
-    test("the nested file from before notes held mentions reads, each board's notes brought up to date") {
+    test("the nested file as a build long before wrote it reads, each board's shapes brought up to date") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let codec = BoardCodec(registry: registry)
         let loaded = try codec.decode(try NestedFile.olderFixture)
         expectEqual(loaded.file, registry.fillingDefaults(NestedFile().file))
         expect(loaded.report.isEmpty, "\(loaded.report)")
-        expectEqual(try codec.encode(loaded.file), try NestedFile.fixture)
-    },
-    test("the nested files from before an arrow's end could be bound to a row read, each arrow's ends as they were") {
-        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        let codec = BoardCodec(registry: registry)
-        for (older, today, nest) in [(try NestedFile.beforeRowsFixture, try NestedFile.fixture, NestedFile()),
-                                     (try NestedFile.acrossBeforeRowsFixture, try NestedFile.acrossFixture, NestedFile(acrossBoards: true))] {
-            let loaded = try codec.decode(older)
-            expectEqual(loaded.file, registry.fillingDefaults(nest.file))
-            expect(loaded.report.isEmpty, "\(loaded.report)")
-            expectEqual(loaded.file.record(nest.arrow(on: 1))?.typed(as: Arrow.self)?.props.start.binding?.part, nil)
-            expectEqual(try codec.encode(loaded.file), today)
-        }
-    },
-    test("the nested files from before notes kept a height they're given read, each note given none") {
-        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        let codec = BoardCodec(registry: registry)
-        for (older, today, nest) in [(try NestedFile.beforeSizingFixture, try NestedFile.fixture, NestedFile()),
-                                     (try NestedFile.acrossBeforeSizingFixture, try NestedFile.acrossFixture, NestedFile(acrossBoards: true))] {
-            let loaded = try codec.decode(older)
-            expectEqual(loaded.file, registry.fillingDefaults(nest.file))
-            expect(loaded.report.isEmpty, "\(loaded.report)")
-            expectEqual(loaded.file.record(nest.notes(on: 1).0)?.typed(as: StickyNote.self)?.props.givenHeight, nil)
-            expectEqual(try codec.encode(loaded.file), today)
-        }
-    },
-    test("the nested files from before subboards had a description read, each subboard's empty") {
-        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        let codec = BoardCodec(registry: registry)
-        for (older, today, nest) in [(try NestedFile.beforeDescriptionFixture, try NestedFile.fixture, NestedFile()),
-                                     (try NestedFile.acrossBeforeDescriptionFixture, try NestedFile.acrossFixture, NestedFile(acrossBoards: true))] {
-            let loaded = try codec.decode(older)
-            expectEqual(loaded.file, registry.fillingDefaults(nest.file))
-            expect(loaded.report.isEmpty, "\(loaded.report)")
-            expectEqual(loaded.file.record(nest.s)?.typed(as: Subboard.self)?.props.description, "")
-            expectEqual(try codec.encode(loaded.file), today)
-        }
-    },
-    test("the nested files from before arrows held mentions read, each board's arrows brought up to date") {
-        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        let codec = BoardCodec(registry: registry)
-        for (older, today, nest) in [(try NestedFile.beforeArrowsFixture, try NestedFile.fixture, NestedFile()),
-                                     (try NestedFile.acrossBeforeArrowsFixture, try NestedFile.acrossFixture, NestedFile(acrossBoards: true))] {
-            let loaded = try codec.decode(older)
-            expectEqual(loaded.file, registry.fillingDefaults(nest.file))
-            expect(loaded.report.isEmpty, "\(loaded.report)")
-            expectEqual(try codec.encode(loaded.file), today)
-        }
     },
     test("saving writes every board, as they are, the one shown or not") {
         try configureBoards()

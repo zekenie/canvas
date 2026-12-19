@@ -1,0 +1,148 @@
+{
+  "examples": [
+    {
+      "bend": 85.5,
+      "end": {
+        "free": [47.5, 48.5]
+      },
+      "endArrowhead": false,
+      "labelPosition": 0.6,
+      "start": {
+        "free": [16.5, 15.5]
+      },
+      "startArrowhead": true,
+      "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9486"
+    },
+    {
+      "bend": 85.5,
+      "end": {
+        "bound": {
+          "isExact": true,
+          "isPrecise": true,
+          "normalizedAnchor": [26.5, 25.5],
+          "part": "4D1B347B-0359-4D32-8F2E-712F58DAFE4E",
+          "shapeID": "AD32C487-6784-44D5-84B9-A877C035B7CD"
+        }
+      },
+      "endArrowhead": false,
+      "labelPosition": 0.6,
+      "start": {
+        "bound": {
+          "isExact": true,
+          "isPrecise": true,
+          "normalizedAnchor": [5.5, 6.5],
+          "part": "C4C1F22D-9B43-4671-8799-D5BCDD83D8F9",
+          "shapeID": "076DB2B8-6DF2-4A0C-8D5A-35456E27FD38"
+        }
+      },
+      "startArrowhead": true,
+      "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9486"
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "arrows.terminal": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "free": {
+                "$ref": "#/$defs/core.point"
+              }
+            },
+            "required": ["free"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "bound": {
+                "additionalProperties": false,
+                "properties": {
+                  "isExact": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "isPrecise": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "normalizedAnchor": {
+                    "$ref": "#/$defs/core.point",
+                    "default": [0.5, 0.5]
+                  },
+                  "part": {
+                    "$ref": "#/$defs/core.part-id"
+                  },
+                  "shapeID": {
+                    "$ref": "#/$defs/core.shape-id"
+                  }
+                },
+                "required": ["shapeID"],
+                "type": "object"
+              }
+            },
+            "required": ["bound"],
+            "type": "object"
+          }
+        ]
+      },
+      "core.part-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "mentions.text": {
+        "contentMediaType": "text/x-canvas-mentions",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "bend": {
+        "default": 0,
+        "type": "number"
+      },
+      "end": {
+        "$ref": "#/$defs/arrows.terminal"
+      },
+      "endArrowhead": {
+        "default": true,
+        "type": "boolean"
+      },
+      "labelPosition": {
+        "default": 0.5,
+        "type": "number"
+      },
+      "start": {
+        "$ref": "#/$defs/arrows.terminal"
+      },
+      "startArrowhead": {
+        "default": false,
+        "type": "boolean"
+      },
+      "text": {
+        "$ref": "#/$defs/mentions.text",
+        "default": ""
+      }
+    },
+    "required": ["start", "end"],
+    "type": "object"
+  },
+  "steps": ["text and labelPosition", "change text", "an end may be bound to a part of its shape"]
+}

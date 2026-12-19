@@ -34,6 +34,7 @@ public func apply(document text: String, dryRun: Bool, on target: String?, progr
         throw DocumentError(reason: "invalid_document", message: "the document says no drawing",
                             hint: "write \"drawing\": \"<name>\": a later apply of the same name finds its shapes by their keys")
     }
+    if let no = records.unreadable(in: editor.file) { throw DocumentError(reason: no.reason, message: no.message, hint: no.hint) }
     var run = DocumentRun(document: document, name: name, records: records, program: program, editor: editor)
     try run.prepare(on: target)
     return try run.draw(dryRun: dryRun)
@@ -845,8 +846,9 @@ struct DocumentRun {
             let rows = nodeRows[node.key] ?? []
             let did = made.contains(id) ? "created" : settledAttributes.contains(id) || rows.contains(where: { $0.did != .unchanged }) ? "updated" : "unchanged"
             var overrode: [String]?
-            if let then = before?.shapes[id.description]?.wrote, let now = current[id], let after = DrawnState.of(id, in: copy.file, registry: registry) {
-                let theirs = now.changes(from: then), ours = Set(after.changes(from: now))
+            if let then = before?.shapes[id.description]?.wrote, let now = current[id], let shape = editor.file.record(id),
+               let after = DrawnState.of(id, in: copy.file, registry: registry) {
+                let theirs = now.changes(since: then, of: shape, reading: registry.boardCodec), ours = Set(after.changes(from: now))
                 let both = theirs.filter(ours.contains)
                 if !both.isEmpty { overrode = both }
             }

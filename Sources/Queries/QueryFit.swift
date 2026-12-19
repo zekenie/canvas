@@ -31,14 +31,14 @@ public struct QueryAnchor: Sendable, Equatable {
     /// The id it names (`#7C1E…`); nil when it names none.
     public let id: ShapeID?
 
-    init(_ selector: ComplexSelector) {
+    init(_ selector: ComplexSelector, in vocabulary: QueryVocabulary) {
         text = selector.canonical
         var title: String?, kind: ShapeKind?, id: ShapeID?
         if selector.compounds.count == 1, let compound = selector.compounds.first, compound.filters.isEmpty {
             switch compound.head {
             case .title(let written, _)?: title = written
             case .kindTitle(let name, _, let written, _)?:
-                kind = ShapeKind(rawValue: name)
+                kind = vocabulary.called(name)
                 title = written
             case .id(let uuid, _)?: id = ShapeID(uuid)
             case .kind?, .any?, nil: break
@@ -83,7 +83,7 @@ struct QueryFit {
         var record = record
         switch compound.head {
         case .kind(let name, _)?:
-            let kind = ShapeKind(rawValue: name)
+            let kind = vocabulary.called(name)
             if kind != record.kind {
                 guard open, let turned = turned(record, into: kind) else { return nil }
                 record = turned
@@ -130,7 +130,7 @@ struct QueryFit {
             return makes(text, record, editor)
         case .fileRelation(let relation):
             guard let makes = relation.makes, let list = try? SelectorList(argumentOf: pseudo) else { return nil }
-            return makes(list.selectors.map(QueryAnchor.init), record, editor)
+            return makes(list.selectors.map { QueryAnchor($0, in: vocabulary) }, record, editor)
         case .relation:
             return nil
         }

@@ -1,0 +1,34 @@
+{
+  "examples": [
+    [
+      {
+        "name": "Brand",
+        "value": "#4465E9"
+      }
+    ]
+  ],
+  "schema": {
+    "$defs": {
+      "colors.file-color": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "examples": ["Brand"],
+            "type": "string"
+          },
+          "value": {
+            "examples": ["#4465E9"],
+            "type": "string"
+          }
+        },
+        "required": ["name", "value"],
+        "type": "object"
+      }
+    },
+    "items": {
+      "$ref": "#/$defs/colors.file-color"
+    },
+    "type": "array"
+  },
+  "steps": []
+}

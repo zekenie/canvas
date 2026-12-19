@@ -1,4 +1,5 @@
 import Canvas
+import CanvasRPC
 import Foundation
 import Palette
 
@@ -22,11 +23,12 @@ public struct FileColor: Hashable, Sendable {
 }
 
 extension FileColor: Codable {
-    private enum Keys: String, CodingKey { case name, value }
+    private enum Keys: String, CodingKey, CaseIterable { case name, value }
 
     /// Throws for an entry that doesn't read as a name and a hex value (the list drops it).
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: Keys.self)
+        decoder.noteUnknownMembers(besides: Keys.self)
         let name = try container.decode(String.self, forKey: .name)
         guard let value = RGB(hexString: try container.decode(String.self, forKey: .value)) else {
             throw DecodingError.dataCorruptedError(forKey: .value, in: container, debugDescription: "not a hex value")
@@ -73,6 +75,7 @@ extension FileColorList: Codable {
         while !container.isAtEnd {
             // A failed decode leaves the container where it was: step over the entry.
             guard let entry = try? container.decode(FileColor.self) else {
+                decoder.noteUnreadItem()
                 _ = try container.decode(Skipped.self)
                 continue
             }
@@ -86,6 +89,21 @@ extension FileColorList: Codable {
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.unkeyedContainer()
         for entry in entries { try container.encode(entry) }
+    }
+}
+
+extension FileColorList: SchemaDescribed {
+    public static func schema(in definitions: inout SchemaDefinitions) -> JSONObject {
+        let color = definitions.reference("file-color", of: FileColor.self) { _ in
+            ["type": "object",
+             "properties": [
+                "name": ["type": "string", "description": "What shapes name it by.", "examples": ["Brand"]],
+                "value": ["type": "string", "description": "A hex value: #RRGGBB.", "examples": ["#4465E9"]],
+             ],
+             "required": ["name", "value"],
+             "additionalProperties": false]
+        }
+        return ["type": "array", "items": .object(color)]
     }
 }
 

@@ -13,11 +13,13 @@ import Foundation
 public struct DrawingFacts: Sendable {
     let file: CanvasFile
     let schemas: [String: KindSchema]
+    let codec: BoardCodec
 
     @MainActor
     init(editor: CanvasEditor) {
         file = editor.withoutObservingDocument { editor.file }
         let registry = editor.registry
+        codec = registry.boardCodec
         schemas = registry.memo(SchemaTable()) {
             Dictionary(registry.kinds.map { ($0.rawValue, KindSchema(registry.schema(for: $0) ?? JSONSchema([:]))) }, uniquingKeysWith: { first, _ in first })
         }
@@ -55,7 +57,7 @@ public struct DrawingFacts: Sendable {
     func changes(of record: AnyShapeRecord, on board: BoardID, in drawing: DrawingRecord) -> [String] {
         guard let wrote = drawing.shapes[record.id.description]?.wrote,
               let now = Self.state(of: record, on: board, schema: schemas[record.kind.rawValue]) else { return [] }
-        return now.changes(from: wrote)
+        return now.changes(since: wrote, of: record, reading: codec)
     }
 
     /// A shape as a drawing writes it (`DrawnState.of`), read with its kind's schema alone, off the main actor.
@@ -63,7 +65,6 @@ public struct DrawingFacts: Sendable {
         guard !record.isOpaque else { return nil }
         var props = record.propertiesJSON ?? [:]
         if let schema { for key in props.keys where schema.holdsPlace(key) { props[key] = nil } }
-        let box = record.box.map { [Double($0.minX), Double($0.minY), Double($0.width), Double($0.height)] }
-        return DrawnState(kind: record.kind.rawValue, props: props, board: board.description, container: record.container?.description, box: box)
+        return DrawnState(kind: record.kind.rawValue, props: props, board: board.description, container: record.container?.description, box: DrawnState.numbers(record.box))
     }
 }

@@ -18,14 +18,14 @@ What a program drew on a board's file, kept so it can see a person's changes and
 
 Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`), [editor](editor.md) and [undo](undo.md) (a rehearsal and `adopt`), [properties and schemas](properties-and-schemas.md) (file values), [queries](queries.md), [digest](digest.md) (the render layer, which writes documents), [ingest](ingest.md) (the lens, which writes graph documents) ([every topic](../../CLAUDE.md#map)).
 
-Details: [docs/topics/drawings.md](../../docs/topics/drawings.md), 17k characters. Search it for the names you're changing (`grep -n editor.adopt docs/topics/drawings.md`); don't read it whole.
+Details: [docs/topics/drawings.md](../../docs/topics/drawings.md), 18k characters. Search it for the names you're changing (`grep -n editor.adopt docs/topics/drawings.md`); don't read it whole.
 
 ## Don't break
 
 - `layout` (anywhere) is the render layer's and read here by nothing.
 - The editor takes in what the rehearsal did as one step (`editor.adopt`); a file changed meanwhile is refused (`busy`), and a dry run takes nothing.
 - A document's `nodes` each have a `key`, unique and the same from run to run (`DrawDocument`).
-- At most one `DrawRecords` point (`registrar.drawRecords(read:write:names:)`) keeps what a program drew (`DrawingRecord`).
+- At most one `DrawRecords` point (`registrar.drawRecords(read:write:names:isKeptAside:)`) keeps what a program drew (`DrawingRecord`); while it says the file's drawings are kept aside, `apply` and `draw --drawing` are refused (`drawings_unreadable`), since each run would draw them again beside themselves.
 - The words that read a drawing are Drawings' `DrawingQueriesPlugin` (id `drawing-queries`), and read the file alone.
 
 ## Sections

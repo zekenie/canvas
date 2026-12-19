@@ -1,0 +1,9 @@
+{
+  "examples": ["blue", "#4465E9"],
+  "schema": {
+    "contentMediaType": "text/x-canvas-color",
+    "examples": ["blue", "#4465E9"],
+    "type": "string"
+  },
+  "steps": []
+}

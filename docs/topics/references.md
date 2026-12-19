@@ -28,10 +28,9 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   left or right first (`ShapeEntry.around`, [arrows](arrows.md)), and it has ports on every channel on its left and right (`portsOnEveryChannel`,
   so it takes what it stands for takes: [connections](connections.md), "Ports at a stand-in").
 - The props (`Reference: BoxShapeProps`; fixture `Fixtures/kinds/reference.v3.json` pins all seven, its target a row's, and breaks the mode rule on purpose,
-  since a fixture proves only the encoding; the kind is at version 3: version 1 (`PropsMigration("height 40")`) made the pill 40 tall instead of 32,
-  for its place over its name, a pill stored before keeping its center (its frame's origin moves down by half the difference),
-  version 2 (`PropsMigration("look and scale")`, below) let it be a mirror, and version 3 (`PropsMigration("a pill may stand for a row")`, rewriting nothing:
-  absent reads as the shape as a whole) let a target name a row; `reference.v0.json`, `reference.v1.json` and `reference.v2.json` stay as the pill was stored):
+  since a fixture proves only the encoding; the kind is at version 3, its one real step the first, `.change("frame")`,
+  which made the pill 40 tall instead of 32, for its place over its name, a pill stored before keeping its center;
+  `reference.v0.json`, `reference.v1.json` and `reference.v2.json` stay as the pill was stored):
   `frame` (height 40, the width stored and refitted), `target: ReferenceTarget?` (a `ShapeNaming` leaf, `{id, label}`, and `row` (a `PartID`,
   written only when set) for a pill that stands for one row of its shape (K10): a name, not a binding, so it crosses boards, outlives its shape,
   is renamed by a copy that takes the shape along and kept by a copy that doesn't, by cut and paste, and by a deletion, which writes nothing;
@@ -480,8 +479,8 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
 - Mirrors (`ReferenceMirror.swift`; the owner's design of 2026-11-08, issue 24, look A, wireframes on the Reference Mirrors page): a reference's second look,
   its original drawn again under the pill, quieted, live and typed into there.
   The props' `look` (`ReferenceForm`: `pill`, the default, or `mirror`; a `SchemaCases`) and `scale` (1 the original's own size,
-  `ReferenceStyle.mirrorScales` 0.1 to 4, a pill keeping the scale it last had) made the kind's version 2 (`PropsMigration("look and scale")`,
-  which rewrites nothing; `Fixtures/kinds/reference.v2.json`), and `frame` stays the pill's whatever the look, so collapsing moves nothing.
+  `ReferenceStyle.mirrorScales` 0.1 to 4, a pill keeping the scale it last had; `Fixtures/kinds/reference.v2.json`) are a mirror's,
+  and `frame` stays the pill's whatever the look, so collapsing moves nothing.
   What a mirror shows (`ReferenceState.mirrorOriginal(of:id:)`, read without observing, as a render and a layout ask it): a direct reference's shape,
   or a first-match query's first match as answered, while it's there, public, named (`isMentionable`) and has a box (an arrow has no body to show,
   and a pill for a row, `target.row`, stands for the row, which has none: it stays a pill, never a mirror of the whole shape); else nothing,

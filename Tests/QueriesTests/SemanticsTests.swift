@@ -511,4 +511,15 @@ func story(_ letters: String) -> [ShapeID] {
         expectEqual(spatial.hint, "The kinds that hold shapes: pocket.")
         expectEqual(spatial.span, QuerySpan(offset: 8, length: 11))
     },
+    test("a kind called something else is found by what it was called too, as a query kept on a shape may still say") {
+        let one = ShapeID(), other = ShapeID()
+        let h = try EditorHarness(plugins: queryPlugins(more: [errandsPlugin]), file: CanvasFile(root: CanvasDocument(shapes: [
+            AnyShapeRecord(ShapeRecord(id: one, Errand(note: "Post"))), AnyShapeRecord(ShapeRecord(id: other, Errand())), chore(ShapeID()),
+        ])))
+        for word in ["errand", "job"] {
+            expectEqual(Set(try matched(word, on: h)), [one, other], word)
+            expectEqual(try matched("\(word)[note=Post]", on: h), [one], word)
+            expectEqual(try matched(":not(\(word)):is(\(word), chore)", on: h).count, 1, word)
+        }
+    },
 ])

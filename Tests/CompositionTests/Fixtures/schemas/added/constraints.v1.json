@@ -1,0 +1,67 @@
+{
+  "examples": [
+    [
+      {
+        "names": {
+          "any name": "9456920F-ED0E-40FF-8EA7-81423709BC87"
+        },
+        "query": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5943",
+        "reach": "descendants",
+        "says": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2373"
+      },
+      {
+        "names": {
+          "any name": "23539211-A80D-421D-8F6E-BD7610B0F1D5"
+        },
+        "query": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5237",
+        "reach": "children",
+        "says": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6871"
+      }
+    ]
+  ],
+  "schema": {
+    "$defs": {
+      "constraints.constraints.constraint": {
+        "additionalProperties": false,
+        "properties": {
+          "names": {
+            "additionalProperties": {
+              "$ref": "#/$defs/core.shape-id"
+            },
+            "default": {},
+            "type": "object"
+          },
+          "query": {
+            "type": "string"
+          },
+          "reach": {
+            "default": "children",
+            "oneOf": [
+              {
+                "const": "children"
+              },
+              {
+                "const": "descendants"
+              }
+            ],
+            "type": "string"
+          },
+          "says": {
+            "type": "string"
+          }
+        },
+        "required": ["says"],
+        "type": "object"
+      },
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "items": {
+      "$ref": "#/$defs/constraints.constraints.constraint"
+    },
+    "type": "array"
+  },
+  "steps": ["a constraint holds the shapes its query's titles named"]
+}

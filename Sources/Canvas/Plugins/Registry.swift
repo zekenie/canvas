@@ -98,6 +98,11 @@ public struct Registry {
     let propertyTable: PropertyTable
     /// File properties (`FileProperty`), by key: how each declared one's value is read and written.
     let fileProperties: [PropertyKey: FilePropertyCodec]
+    /// Each name a kind was called before (`ShapeProps.formerly`), and what it's called now: for whatever reads a kind's
+    /// name that was stored, as a query kept on a shape is.
+    public let formerKinds: [ShapeKind: ShapeKind]
+    /// The same of added properties' keys, and of file properties'.
+    let formerProperties, formerFileProperties: [PropertyKey: PropertyKey]
     /// Each kind's schema (`schema(for:)`), described once, as the registry is built.
     private let schemas: [ShapeKind: JSONSchema]
     /// The same, compiled to check its shapes against (`schemaViolations(of:)`).
@@ -180,6 +185,9 @@ public struct Registry {
             let codec = ($0.value as! FilePropertyDeclaration).codec
             return (codec.key, codec)
         }, uniquingKeysWith: { first, _ in first })
+        formerKinds = try Self.former(definitions.map { ($0.key, $0.value.kindCodec.formerly) }, "\(CorePoints.Shapes.self)")
+        formerProperties = try Self.former(table.codecs.values.map { ($0.key, $0.formerly) }, "\(CorePoints.PropertyDeclarations.self)")
+        formerFileProperties = try Self.former(fileProperties.values.map { ($0.key, $0.formerly) }, "\(CorePoints.FilePropertyDeclarations.self)")
         namingKinds = Set(definitions.filter { kind, definition in
             definition.propsNameShapes || (table.byKind[kind] ?? []).contains { table.codecs[$0]?.naming != nil }
         }.keys)
@@ -200,6 +208,21 @@ public struct Registry {
                 + Self.problems(of: described) + SchemaValidator(JSONSchema(json)).problems.map { "its schema is broken: \($0)" }
             if let problem = problems.first {
                 throw .invalid(point: c.pointName, reason: "property \(codec.key) (from \(c.pluginID)): \(problem)")
+            }
+            if codec.migrations.contains(where: \.isForKindsAlone) {
+                throw .invalid(point: c.pointName, reason: "property \(codec.key) (from \(c.pluginID)) hands a member over: only a kind does")
+            }
+        }
+        // And every file property's, which no kind's schema has.
+        for c in byPoint[ObjectIdentifier(CorePoints.FilePropertyDeclarations.self)] ?? [] {
+            let codec = (c.value as! FilePropertyDeclaration).codec
+            var described = SchemaDefinitions()
+            var json = codec.schema(&described)
+            if !described.json.isEmpty { json["$defs"] = .object(described.json) }
+            let problems = Self.problems(of: described) + SchemaValidator(JSONSchema(json)).problems.map { "its schema is broken: \($0)" }
+                + (codec.migrations.contains(where: \.isForKindsAlone) ? ["it hands a member over: only a kind does"] : [])
+            if let problem = problems.first {
+                throw .invalid(point: c.pointName, reason: "file property \(codec.key) (from \(c.pluginID)): \(problem)")
             }
         }
         var schemas: [ShapeKind: JSONSchema] = [:], validators: [ShapeKind: SchemaValidator] = [:]
@@ -226,6 +249,21 @@ public struct Registry {
             catch let error as RegistryError { throw error }
             catch { throw .invalid(point: c.pointName, reason: "\(error)") }
         }
+    }
+
+    /// Each earlier name, and what it names now. One that something is called now, or that two were, says nothing.
+    private static func former<Name: Hashable>(_ named: [(name: Name, formerly: [Name])], _ point: String) throws(RegistryError) -> [Name: Name] {
+        let names = Set(named.map(\.name))
+        var former: [Name: Name] = [:]
+        for (name, formerly) in named {
+            for old in formerly {
+                if let other = names.contains(old) ? old : former[old] {
+                    throw .invalid(point: point, reason: "\(name) was called \(old), which \(other == old ? "something here is called now" : "\(other) was too")")
+                }
+                former[old] = name
+            }
+        }
+        return former
     }
 
     private static func check(_ contributions: [RawContribution], installed: [PluginID]) throws(RegistryError) {
@@ -704,6 +742,9 @@ struct RawContribution {
     var pointName: String { "\(pointType)" }
     var owner: PluginID { pointType.owner }
 
+    /// What it was called, for the report.
+    private static func formerly(_ names: [String]) -> String { names.isEmpty ? "" : " (formerly \(names.joined(separator: ", ")))" }
+
     init<P: ExtensionPoint>(_ value: P.Contribution, to _: P.Type, for target: ShapeTarget, from plugin: PluginID) {
         pointType = P.self
         pluginID = plugin
@@ -714,6 +755,7 @@ struct RawContribution {
         case let shape as ShapeRegistration:
             // A kind's version shows once it has one, so the pinned report shows every bump.
             "shape \(shape.kind)" + (shape.definition.kindCodec.version > 0 ? " v\(shape.definition.kindCodec.version)" : "")
+                + Self.formerly(shape.definition.kindCodec.formerly.map(\.rawValue))
         case let tool as ToolRegistration: "tool \(tool.descriptor.id)"
         case let service as ServiceRegistration: "service \(service.name)"
         case let overlay as any CanvasOverlay: "overlay \(type(of: overlay))"
@@ -721,8 +763,10 @@ struct RawContribution {
         case let provider as LayoutProvider: "layout input \(provider.name)"
         case let declaration as PropertyDeclaration:
             "property \(declaration.codec.key)" + (declaration.codec.version > 0 ? " v\(declaration.codec.version)" : "")
+                + Self.formerly(declaration.codec.formerly.map(\.rawValue))
         case let declaration as FilePropertyDeclaration:
             "file property \(declaration.codec.key)" + (declaration.codec.version > 0 ? " v\(declaration.codec.version)" : "")
+                + Self.formerly(declaration.codec.formerly.map(\.rawValue))
         case let optIn as PropertyOptIn: "property \(optIn.key) → \(target == .any ? "every shape" : "\(target)")"
         case let label as KindLabel: "label \(label.name) → \(target)"
         case is KindTint: "tint → \(target)"

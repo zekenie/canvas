@@ -234,7 +234,7 @@ private let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
                     "PropertyOptIns: more opts every shape into property stars; an opt-in is for a kind, for the kinds holding a property, or for every kind")
         expectEqual(refusal([FixturesPlugin(), ratings { $0.shape(PlainDefinition<Rated>()) { rated in rated.optIn(to: Sticker.self) } },
                              Contributor(id: "more") { r in r.forShapes(holding: Sticker.self) { $0.optIn(to: Stars.self) } }]),
-                    "PropertyOptIns: rated has a property of its own named stars, so it can't opt into the one ratings declares; hand the member over to it (PropsMigration.handOver), or rename one")
+                    "PropertyOptIns: rated has a property of its own named stars, so it can't opt into the one ratings declares; hand the member over to it (.handOver, in its migrations), or rename one")
     },
     test("the registry refuses an undeclared property, two declarations of one, a kind opting in twice, and a kind's own property of the same name") {
         expectEqual(refusal([FixturesPlugin(), Contributor(id: "ratings") { $0.optIn(Box.self, to: Stars.self) }]),
@@ -246,7 +246,7 @@ private let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
         expectEqual(refusal([FixturesPlugin(), ratings { $0.optInEveryShape(to: Stars.self) }]),
                     "PropertyOptIns: ratings opts box into property stars twice")
         expectEqual(refusal([FixturesPlugin(), ratings { $0.shape(PlainDefinition<Rated>()) { rated in rated.optIn(to: Stars.self) } }]),
-                    "PropertyOptIns: rated has a property of its own named stars, so it can't opt into the one ratings declares; hand the member over to it (PropsMigration.handOver), or rename one")
+                    "PropertyOptIns: rated has a property of its own named stars, so it can't opt into the one ratings declares; hand the member over to it (.handOver, in its migrations), or rename one")
     },
     test("the report shows who declares a property, and who opts which kind in") {
         let registry = try Registry(plugins: [FixturesPlugin(), ratings { $0.optInEveryShape(to: Ribbons.self) }])

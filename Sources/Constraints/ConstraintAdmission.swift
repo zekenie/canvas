@@ -149,7 +149,7 @@ extension ConstraintIndex {
                     record = made
                     wrote = true
                 }
-                if isOpen, Self.kinds(namedBy: text).contains(record.kind) { isOpen = false }
+                if isOpen, Self.kinds(namedBy: text).contains(where: { (editor.registry.formerKinds[$0] ?? $0) == record.kind }) { isOpen = false }
             }
         }
         return wrote && record != fit.record ? record : nil

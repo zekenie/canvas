@@ -131,6 +131,24 @@ let boardType = "com.example.InfiniteCanvas.board"
         expect(summary.details.contains("1 repair was made"), summary.details)
         expect(LoadReport().summary == nil)
     },
+    test("a shape that holds something a newer app added is kept as it was, and the alert says what") {
+        try configureBoards()
+        let json = """
+        { "format" : 3, "versions" : { "kinds" : { "subboard" : 1, "table" : 2 } }, "shapes" : [
+          { "id" : "\(ShapeID())", "index" : "a0", "kind" : "subboard", "props" : { "frame" : [[0, 0], [10, 10]], "notYetMade" : "waves" } },
+          { "id" : "\(ShapeID())", "index" : "a1", "kind" : "table", "props" : { "frame" : [[20, 0], [200, 90]],
+            "columns" : [ { "id" : "\(ShapeID())", "name" : "total", "notMadeEither" : "in cents" } ] } },
+          { "id" : "\(ShapeID())", "index" : "a2", "kind" : "table", "props" : { "frame" : [[300, 0], [200, 90]] } } ] }
+        """
+        let board = BoardDocument()
+        defer { board.close() }
+        try board.read(from: Data(json.utf8), ofType: boardType)
+        expectEqual(board.editor.document.shapes.map(\.isOpaque), [true, true, false], "only those that hold something new")
+        let summary = try require(board.loadReport.summary)
+        expectEqual(summary.details, "2 shapes are kept as they were but hidden: 2 shapes from a newer version of the app (subboard: notYetMade, table: notMadeEither). Saving keeps them.")
+        let saved = String(decoding: try board.data(ofType: boardType), as: UTF8.self)
+        expect(saved.contains("waves") && saved.contains("in cents"), saved)
+    },
     test("a board whose shapes hold properties the app can't use opens as it was, unedited, and says so") {
         try configureBoards()
         let id = ShapeID()

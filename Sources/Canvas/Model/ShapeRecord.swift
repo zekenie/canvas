@@ -6,8 +6,13 @@ import Foundation
 /// so is its history: how older boards' props become today's (`migrations`, none by default).
 public protocol ShapeProps: SchemaDefined, Equatable {
     static var kind: ShapeKind { get }
-    /// Append only; see `PropsMigration`.
-    static var migrations: [PropsMigration] { get }
+    /// The steps its props have been through; the count is the version boards record. A new member with a
+    /// default takes none. Renaming, removing or changing what boards already hold takes one, at the end:
+    /// see `Migration`.
+    static var migrations: [Migration] { get }
+    /// What boards may still call the kind, from before it was called `kind`; none, by default. They read as they did,
+    /// and save it under the name it has now. It stays for good, as a step does. CompositionTests prints the line.
+    static var formerly: [ShapeKind] { get }
 }
 
 /// Props of shapes that occupy a rectangle. The core's defaults (geometry, hit testing, culling,

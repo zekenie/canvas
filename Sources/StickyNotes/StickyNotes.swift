@@ -17,20 +17,18 @@ import Types
 
 public struct StickyNote: BoxShapeProps {
     public static let kind: ShapeKind = "sticky-note"
-    /// Append only. The count is the version boards record.
-    public static let migrations = [
+    public static let migrations: [Migration] = [
         // The note no longer keeps a checklist. (This step handed it over to Checklists' added
         // property, since removed.)
-        PropsMigration("checklist becomes the checklist property") { $0["checklist"] = nil },
+        .remove("checklist"),
         // Titles adds the title to every kind that opts in, once someone names the shape; the
         // note no longer keeps one.
-        PropsMigration.handOver("title", to: TitleProperty.self),
+        .handOver("title", to: TitleProperty.self),
         // Its text may mention shapes: text that would now read as a mention (or an escaped one)
         // is escaped, so it stays the text it was.
-        PropsMigration("text may mention shapes") { props in MentionTextFormat.escapeLookalikesV1(in: &props, "text") },
-        // It keeps a height it's given (a resize, `canvas draw`'s `size:`) as the least it is: a member that's new,
-        // so a note saved before it is never shorter than a new one, as it was.
-        PropsMigration("givenHeight"),
+        .change("text") { MentionTextFormat.escapedV1($0) },
+        // From when an addition took a step: `givenHeight`. It keeps its place, since boards record the count.
+        Migration("givenHeight") { _ in },
     ]
     public static let properties = Properties<StickyNote>(title: "Sticky note") {
         Property("frame", \.frame).required()

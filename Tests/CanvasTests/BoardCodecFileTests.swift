@@ -104,7 +104,6 @@ private struct Mutations: RandomNumberGenerator {
                   "index" : "a0",
                   "kind" : "ticket",
                   "props" : {
-                    "done" : false,
                     "frame" : [
                       [
                         0,

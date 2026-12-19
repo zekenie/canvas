@@ -101,9 +101,9 @@ private func decoded(_ json: String) throws -> ConstraintList {
         let report = h.editor.registry.report
         expect(report.contains("constrainable → corral") && report.contains("constrainable → pocket"), report)
     },
-    test("the fixtures: an added property's value and the file's at every version, today's written back byte for byte") {
+    test("the fixtures: an added property's value and the file's at every version, today's coming back with all it held") {
         let h = try constraintHarness()
-        expectPropertyFixtures([ConstraintsProperty.key], in: h.editor.registry, directory: "Tests/CompositionTests/Fixtures/added")
-        expectFilePropertyFixtures([RootConstraintsProperty.key], in: h.editor.registry, directory: "Tests/CompositionTests/Fixtures/file")
+        expectFixtures(in: h.editor.registry, directory: "Tests/CompositionTests/Fixtures",
+                       of: [.property(ConstraintsProperty.key), .fileProperty(RootConstraintsProperty.key)])
     },
 ])

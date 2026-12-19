@@ -179,7 +179,8 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   and on a module writing another module's `ShapeKind`, `PluginID`, `ToolID`, `PropertyKey`,
   `ChannelID` (Connections') or `EdgeTypeID` (Topology's) string without depending on it (a string two modules declare is both's,
   so an id that must equal another module's is made from that module's constant, as a channel's edge type from the channel's `id`; a name in a property list,
-  `Property("…")`, is exempt, and so is a JSON member named by a JSON Schema keyword, a subscript's key, `json["title"]`,
+  `Property("…")`, or in a step of its history, `.rename("…", to: "…")`, is exempt,
+  and so is a JSON member named by a JSON Schema keyword, a subscript's key, `json["title"]`,
   or a key before a colon where a member's name starts, but not in a `case`'s patterns or `where` or a ternary, even across lines:
   the `title` keyword is also Titles' property key; any other member's name, `json["locked"]`, counts; `frame`, the core's own member every box has,
   which Frames' kind is spelled as, and `schema`, a board's own member that once listed its kinds' versions (and `canvas kinds --schema`'s answer),

@@ -364,15 +364,17 @@ public func draw(script text: String, dryRun: Bool, reveal shouldReveal: Bool, p
 
 /// As `draw`, and, with `drawing`, the run joins that drawing (`canvas draw --drawing NAME`): every shape its statements name,
 /// and every arrow it draws, is kept in the drawing's record with what it now is, keyed by its id, in the run's own step, so a
-/// later query says what changed since. Refused, `no_drawings`, where nothing keeps drawings.
+/// later query says what changed since. Refused where nothing keeps drawings (`no_drawings`), or the
+/// file's can't be read (`drawings_unreadable`).
 @MainActor
 public func draw(script text: String, dryRun: Bool, reveal shouldReveal: Bool, program: String, drawing: String?,
                  in editor: CanvasEditor) throws(DrawError) -> DrawResult {
     var options = DrawOptions()
     if let drawing {
-        guard editor.registry.drawRecording != nil else {
+        guard let records = editor.registry.drawRecording else {
             throw DrawError("nothing here keeps drawings, so a run can't join one", reason: "no_drawings", hint: "leave --drawing out")
         }
+        if let no = records.unreadable(in: editor.file) { throw DrawError(no.message, reason: no.reason, hint: no.hint) }
         guard !drawing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw DrawError("a drawing's name can't be blank", reason: ScriptError.Reason.invalidValue.rawValue, hint: "--drawing <name>")
         }

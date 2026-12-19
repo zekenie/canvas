@@ -37,6 +37,7 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   Queries' resolution, every independent one at once), and `[class=…]`, `unsupported` as `.Name` is; and a title or id no shape has (`unknown_title`,
   `unknown_id`), rather than answering none (a title standing for an anchor whose edges point at shapes that aren't there hints the `:dangling` that finds their
   carriers).
+  A kind's word is its name, or one it had (`ShapeProps.formerly`), which a query kept on a shape may still say (`QueryVocabulary.called(_:)`).
   The canvas skill teaches it (`reference/query.md`).
   A query ranges over every shape on every board the app can show, none kept aside, in file order (the root's shapes in no container back to front,
   each container followed at once by what it holds and each owner by its board's shapes: the snapshot's `forEachShape(inFileOrder:)`, `fileOrderKey(of:)`),

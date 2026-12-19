@@ -78,12 +78,13 @@ In the guide, `docs/plugin-system.md`: [Colors](../plugin-system.md#colors).
   a change that changes nothing is no step.
 - **A file's own colors** (`FileColors.swift`): a list of a name and a value, kept on the file as a file value (`FileColorsProperty`, key `colors`,
   a `FileColorList` of `FileColor`s, each `{ "name": …, "value": "#RRGGBB" }`, in the order added; [properties and schemas](properties-and-schemas.md),
-  File values; fixture `Fixtures/file/colors.v0.json`, held by PersistenceTests through CanvasTesting's `expectFilePropertyFixtures`),
+  File values),
   listed after the built-in ones in that file only.
   A name is one line (`ShapeColor.folded`), 1 to 40 characters (`ColorsStyle.maxNameLength`), never starting `#`,
   unlike any other of the file's whatever the case, and never a built-in one: `ColorNameRefusal` (`empty`, `startsWithHash`, `tooLong`, `builtIn`,
   `taken`) is why one is refused, as a value with no words (`ColorNameRefusal.check(_:takenKeys:)`, `book.refusal(ofName:renaming:)`).
-  Reading is lenient, so a board written by hand is never refused for them: an entry that isn't a name and a hex, or whose name the rules refuse, is dropped.
+  Reading is lenient: an entry whose name the rules refuse is dropped, and one that isn't a name and a hex, or that holds more, keeps the file's colors
+  aside as they were written ([boards on disk](boards-on-disk.md)), so the file opens whatever was written by hand.
   The book follows the file: `fileColors` is read as the book is made, on a commit that changed the value (`ChangeSet.fileValues`: an edit, an undo,
   a redo) and on a file put in place (`BoardChange.fileValues`), all through `fileColorsDidChange(to:)`, which lets go of what was made from the old colors,
   calls the `onChange` handlers and redraws; a switch of board reads nothing.

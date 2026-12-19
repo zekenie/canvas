@@ -81,28 +81,36 @@ public struct Constraint: SchemaDefined, Hashable, Sendable {
 
     // MARK: Coding
 
-    private enum Key: String, CodingKey {
+    private enum Key: String, CodingKey, CaseIterable {
         case says, query, reach, names
     }
 
     /// `names` is read as an object of ids by title, and anything else (a value that isn't one, an entry whose id doesn't
-    /// read) is none: a board written by hand is never refused for it.
+    /// read) is none, and noted: a board keeps the list as it was written.
     private struct LenientNames: Decodable {
         let names: [String: ShapeID]
+        /// Whether it read every one.
+        let isWhole: Bool
 
         init(from decoder: any Decoder) throws {
-            let raw = (try? decoder.singleValueContainer().decode([String: String].self)) ?? [:]
-            names = raw.compactMapValues { UUID(uuidString: $0).map { ShapeID($0) } }
+            let raw = try? decoder.singleValueContainer().decode([String: String].self)
+            names = (raw ?? [:]).compactMapValues { UUID(uuidString: $0).map { ShapeID($0) } }
+            isWhole = names.count == raw?.count
         }
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: Key.self)
+        decoder.noteUnknownMembers(besides: Key.self)
         self.init()
         says = try container.decode(String.self, forKey: .says)
         if container.contains(.query), try !container.decodeNil(forKey: .query) { query = try container.decode(String.self, forKey: .query) }
         if container.contains(.reach), try !container.decodeNil(forKey: .reach) { reach = try container.decode(ConstraintReach.self, forKey: .reach) }
-        names = (try? container.decodeIfPresent(LenientNames.self, forKey: .names))??.names ?? [:]
+        if container.contains(.names), try !container.decodeNil(forKey: .names) {
+            let read = try container.decode(LenientNames.self, forKey: .names)
+            if !read.isWhole { decoder.noteUnread(Key.names) }
+            names = read.names
+        }
     }
 
     /// What a constraint writes, in the order a person reads it: the words, the query while there is one, the reach, and `names`
@@ -152,9 +160,10 @@ public struct Constraint: SchemaDefined, Hashable, Sendable {
     }
 }
 
-/// A list of constraints, in order, each once. Read leniently, so a board written by hand is never refused for it: a
-/// member that doesn't read as a constraint, or has no words, is dropped, and a second of the same value too, never the
-/// list. Written in order, each member's keys sorted, as every board value is.
+/// A list of constraints, in order, each once. Read leniently, so nothing written by hand is refused for it: a member
+/// that has no words is dropped, and a second of the same value too, never the list; one that doesn't read as a
+/// constraint is stepped over, and noted, so a board keeps the list as it was written. Written in order, each member's
+/// keys sorted, as every board value is.
 public struct ConstraintList: Hashable, Sendable {
     public var constraints: [Constraint]
 
@@ -180,6 +189,7 @@ extension ConstraintList: Codable {
         while !container.isAtEnd {
             // A failed decode leaves the container where it was: step over the member.
             guard let member = try? container.decode(Constraint.self) else {
+                decoder.noteUnreadItem()
                 _ = try container.decode(Skipped.self)
                 continue
             }
@@ -200,9 +210,9 @@ extension ConstraintList {
     /// (`": "`, `", "`), the keys of `names` sorted. What `JSONDecoder` reads back as this list.
     public var jsonText: String { "[" + constraints.map(\.jsonText).joined(separator: ", ") + "]" }
 
-    /// One step so far, for the one codec every list shares: a constraint holds `names`, left out while there are none, so
-    /// nothing is rewritten.
-    static let migrations = [PropertyMigration("a constraint holds the shapes its query's titles named")]
+    /// For the one codec every list shares. From when an addition (`names`) took a step: it keeps its place, since boards
+    /// record the count.
+    static let migrations = [Migration("a constraint holds the shapes its query's titles named") { _ in }]
 }
 
 /// The shapes a list's constraints name (`names`), so a copy of a container that is pasted with the shapes they name holds
@@ -240,7 +250,7 @@ extension ConstraintsProperty: ShapeProperty {
         PropertyKeywords().description("What the place accepts: each shape within a constraint's reach must match its query.").unlisted()
     }
     public static func isNone(_ value: ConstraintList) -> Bool { value.isEmpty }
-    public static var migrations: [PropertyMigration] { ConstraintList.migrations }
+    public static var migrations: [Migration] { ConstraintList.migrations }
 }
 
 /// The root board's constraints: a file value (the root is no shape), none until one is added.
@@ -249,7 +259,7 @@ public enum RootConstraintsProperty {}
 extension RootConstraintsProperty: FileProperty {
     public static let key: PropertyKey = "constraints"
     public static var defaultValue: ConstraintList { ConstraintList() }
-    public static var migrations: [PropertyMigration] { ConstraintList.migrations }
+    public static var migrations: [Migration] { ConstraintList.migrations }
 }
 
 extension AnyShapeRecord {

@@ -106,6 +106,11 @@ extension Int: SchemaDescribed {
     public static func schema(in _: inout SchemaDefinitions) -> JSONObject { ["type": "integer"] }
 }
 
+/// Any JSON at all.
+extension JSONValue: SchemaDescribed {
+    public static func schema(in _: inout SchemaDefinitions) -> JSONObject { [:] }
+}
+
 /// Finite. A board saves NaN and the infinities as the strings "nan", "inf" and "-inf", so that a
 /// save never fails, and the schema counts those as invalid.
 extension Double: SchemaDescribed {

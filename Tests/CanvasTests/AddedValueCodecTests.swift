@@ -12,7 +12,7 @@ extension Labels: ShapeProperty {
     static let key: PropertyKey = "labels"
     static var defaultValue: [String]? { [] }
     static let migrations = [
-        PropertyMigration("labels are lowercase") { labels in
+        Migration("labels are lowercase") { labels in
             guard let items = labels.arrayValue else { throw NotAList() }
             labels = .array(items.map { .string(($0.stringValue ?? "").lowercased()) })
         },
@@ -24,7 +24,7 @@ struct NotAList: Error {}
 /// A kind with a history that hands a member over: version 0 had `tags`.
 struct Parcel: BoxShapeProps {
     static let kind: ShapeKind = "parcel"
-    static let migrations = [PropsMigration.handOver("tags", to: Labels.self)]
+    static let migrations: [Migration] = [.handOver("tags", to: Labels.self)]
     static let properties = Properties<Parcel> {
         Property("frame", \.frame).required()
     }
@@ -43,7 +43,7 @@ enum LaterDeadline {}
 extension LaterDeadline: ShapeProperty {
     static let key: PropertyKey = "deadline"
     static var defaultValue: Date? { nil }
-    static let migrations = [PropertyMigration("deadlines take a step")]
+    static let migrations = [Migration("deadlines take a step") { _ in }]
 }
 
 @MainActor private func deadlines<P: ShapeProperty>(_: P.Type) throws -> Registry {

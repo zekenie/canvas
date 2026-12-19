@@ -5,7 +5,7 @@ import Foundation
 /// The stored form's shared pieces: its schema definition (`mentions.text`, which every mention
 /// text refers to, whatever its scope), each shipped migration step's escaper, frozen, and the
 /// bounds check the registry runs. A later grammar gets a new escaper and new steps; a shipped
-/// escaper never changes, since a shipped step never does (`PropsMigration`).
+/// escaper never changes, since a step that landed never does (`Migration`).
 public enum MentionTextFormat {
     /// What the definition says the string's content is: an annotation, never checked.
     public static let mediaType = "text/x-canvas-mentions"
@@ -31,20 +31,14 @@ public enum MentionTextFormat {
         + "@[](shape:ID) mentions a shape without a name. A row of a shape is mentioned after it: @[name](shape:ID/row:ROW), ROW "
         + "the row's id. Anything else is text as written."
 
-    /// The migration step for a member that was plain text and now may hold mentions: rewrites
-    /// `props[member]` so it reads back as the text it was, however it was written (a look-alike
-    /// `@[x](shape:…)` stays text). Frozen: this is the escaper of the grammar's first version,
-    /// kept apart from the one that writes text today, so the step it's in never changes. Leaves
-    /// a member that's missing, or not a string, as it is. Text with no `@[` in it is unchanged,
-    /// byte for byte, so a board without look-alikes migrates to itself.
-    public static func escapeLookalikesV1(in props: inout JSONObject, _ member: String) {
-        guard case .string(let text)? = props[member] else { return }
-        props[member] = .string(escapedV1(text))
-    }
-
-    /// Text as version 1 of the stored form writes it: each `@[` as `\@[`, and each run of
-    /// backslashes just before an `@[` doubled. Don't change this: write a V2.
-    static func escapedV1(_ text: String) -> String {
+    /// What the step for a member that was plain text and now may hold mentions makes of it:
+    /// `.change("text") { MentionTextFormat.escapedV1($0) }`. It reads back as the text it was,
+    /// however it was written (a look-alike `@[x](shape:…)` stays text): each `@[` is written `\@[`,
+    /// and each run of backslashes just before an `@[` doubled. Text with no `@[` in it is unchanged,
+    /// byte for byte, so a board without look-alikes migrates to itself. Frozen: this is the escaper of
+    /// the grammar's first version, kept apart from the one that writes text today, so the steps it's
+    /// in never change. Don't change it: write a V2.
+    public static func escapedV1(_ text: String) -> String {
         let at: Unicode.Scalar = "@", open: Unicode.Scalar = "[", backslash: Unicode.Scalar = "\\"
         let c = Array(text.unicodeScalars)
         var out = String.UnicodeScalarView()

@@ -154,7 +154,7 @@ extension QueryVocabulary {
             }
             return verdict
         case .namedKind(let name):
-            guard let entry = kind(ShapeKind(rawValue: name)) else { return true }
+            guard let entry = kind(called(name)) else { return true }
             return naming != nil && entry.names != QueryNameSource.none
         case .typeWord(let name):
             // A word that finds a type's shapes, and a type titled so for it to name.
@@ -204,7 +204,7 @@ extension QueryVocabulary {
     private func holdsShapes(_ compound: Compound, kindOf: (ShapeID) -> ShapeKind?, titled: [String: Set<ShapeKind>]?) -> Bool? {
         switch compound.head {
         case .kind(let name, _)?, .kindTitle(let name, _, _, _)?:
-            let kind = ShapeKind(rawValue: name)
+            let kind = called(name)
             return self.kind(kind) == nil ? nil : containerKinds.contains(kind)
         case .id(let id, _)?:
             return kindOf(ShapeID(id)).flatMap { self.kind($0) == nil ? nil : containerKinds.contains($0) }

@@ -23,34 +23,36 @@ import TestKit
         expectEqual(terminal[1]["properties"]?["bound"]?["properties"]?["shapeID"], ["$ref": "#/$defs/core.shape-id"])
     },
     // What checking a shape reads is what a board writes of it (the encoder that makes it isn't
-    // the board's), and every shipped kind's fixture holds up against its kind's schema.
-    test("every shipped kind's fixture holds up against its schema, and its properties as one object are what the board writes") {
+    // the board's), and every shipped kind's fixtures hold up against its kind's schema.
+    test("every shipped kind's fixtures hold up against its schema, and a shape's properties as one object are what the board writes") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let codec = BoardCodec(registry: registry)
         for kind in registry.kinds {
-            let version = try require(codec.version(of: kind))
-            let data = try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/kinds/\(kind.rawValue).v\(version).json"))
-            let record = try codec.decodeRecord(props: data, kind: kind, version: version)
-            expectEqual(registry.schemaViolations(of: record), [], "\(kind)")
-            var json = try require(record.propertiesJSON)
-            for key in registry.properties(for: kind) { json[key.rawValue] = nil }
-            expectEqual(json, try JSONDecoder().decode(JSONValue.self, from: data).objectValue, "\(kind)")
+            for version in 0...(try require(codec.version(of: kind))) {
+                guard let data = FileManager.default.contents(atPath: "Tests/CompositionTests/Fixtures/kinds/\(kind.rawValue).v\(version).json") else { continue }
+                expectEqual(registry.schemaViolations(of: try codec.decodeRecord(props: data, kind: kind, version: version)), [], "\(kind) at version \(version)")
+            }
+            for record in try exampleShapes(of: kind, in: registry) {
+                var json = try require(record.propertiesJSON)
+                for key in registry.properties(for: kind) { json[key.rawValue] = nil }
+                expectEqual(json, try JSONDecoder().decode(JSONValue.self, from: codec.encodeProps(record.props)).objectValue, "\(kind)")
+            }
         }
     },
-    // Each kind's fixture is how boards write it: every key it writes is a property of its schema,
-    // and every property the schema requires is there.
-    test("every shipped kind's schema describes what its fixture holds, and every $ref in it resolves") {
+    // Every key a board writes of a kind is a property of its schema, and every property the schema
+    // requires is there.
+    test("every shipped kind's schema describes what boards write of it, and every $ref in it resolves") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let codec = BoardCodec(registry: registry)
         for kind in registry.kinds {
             let json = try require(registry.schema(for: kind)).json
-            let version = try require(codec.version(of: kind))
-            let fixture = try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/kinds/\(kind.rawValue).v\(version).json"))
-            let written = try require(try JSONDecoder().decode(JSONValue.self, from: fixture).objectValue)
             let properties = Set(try require(json["properties"]?.objectValue).keys)
             let required = Set((json["required"]?.arrayValue ?? []).compactMap(\.stringValue))
-            expect(Set(written.keys).isSubset(of: properties), "\(kind) writes \(Set(written.keys).subtracting(properties))")
-            expect(required.isSubset(of: written.keys), "\(kind) requires \(required.subtracting(written.keys))")
+            for record in try exampleShapes(of: kind, in: registry) {
+                let written = try require(try JSONDecoder().decode(JSONValue.self, from: codec.encodeProps(record.props)).objectValue)
+                expect(Set(written.keys).isSubset(of: properties), "\(kind) writes \(Set(written.keys).subtracting(properties))")
+                expect(required.isSubset(of: written.keys), "\(kind) requires \(required.subtracting(written.keys))")
+            }
             expectEqual(danglingReferences(in: json), [], "\(kind)")
         }
     },
@@ -162,6 +164,7 @@ private let stickyNoteSchema = #"""
           },
           "names" : {
             "additionalProperties" : {
+              "format" : "uuid",
               "type" : "string"
             },
             "type" : "object"

@@ -14,6 +14,19 @@ private let penRect = CGRect(x: 100, y: 100, width: 400, height: 300)
 private let innerRect = CGRect(x: 150, y: 150, width: 200, height: 150)
 private let noTiles = Constraint(says: "no tiles", query: ":not(tile)")
 
+/// A tent, called a marquee now (`ShapeProps.formerly`).
+private struct Marquee: BoxShapeProps {
+    static let kind: ShapeKind = "marquee"
+    static let formerly: [ShapeKind] = ["tent"]
+    static let properties = Properties<Marquee> { Property("frame", \.frame).required() }
+    var frame: CGRect = .zero
+}
+
+private struct MarqueeDefinition: ShapeDefinition {
+    typealias Props = Marquee
+    func render(_: ShapeRecord<Marquee>, in _: RenderContext) {}
+}
+
 @MainActor let admissionTests = Suite("Constraints: refusing what's moved in", [
     test("a disc dropped into a place that accepts no discs goes back, no step; the hint shows nothing and says nothing; the release says the words once") {
         let log = RefusalLog()
@@ -380,6 +393,20 @@ private let noTiles = Constraint(says: "no tiles", query: ":not(tile)")
         let chosen = try require(h.editor.document.shapes.last)
         expectEqual(chosen.kind, Card.kind)
         expectEqual(h.editor.holder(of: chosen.id), other)
+    },
+    test("a constraint that names a kind by what it was called keeps it as much: an open one is spent on it") {
+        let h = try constraintHarness(Given(), [Contributor(id: "marquees") { r in
+            r.shape(MarqueeDefinition()) { marquee in
+                marquee.tool(label: "Marquee", systemImage: "tent", placing: marquee.placement(size: CGSize(width: 100, height: 60)) { Marquee() })
+            }
+        }])
+        h.corral("Field", penRect, [Constraint(says: "only tents", query: "tent"), Constraint(says: "only tiles", query: "tile")])
+        h.settle()
+        h.editor.place(try require(h.editor.registry.placement(for: Marquee.kind)).openingKind(), at: CGPoint(x: 300, y: 250))
+        let made = try require(h.editor.document.shapes.last)
+        expectEqual(made.kind, Marquee.kind, "a tent by another name, which only tiles doesn't turn")
+        h.settle()
+        expectEqual(h.index.breaches(of: made.id).map(\.constraint.says), ["only tiles"])
     },
     test("words not interpreted and refused queries are passed over; what still doesn't fit goes in, flagged") {
         let h = try constraintHarness()

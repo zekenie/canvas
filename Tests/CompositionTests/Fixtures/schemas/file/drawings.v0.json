@@ -1,0 +1,115 @@
+{
+  "examples": [
+    {
+      "drawings": {
+        "any name": {
+          "board": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6884",
+          "shapes": {
+            "any name": {
+              "key": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7543",
+              "wrote": {
+                "added": {
+                  "any name": 44
+                },
+                "board": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6155",
+                "box": [7.5],
+                "container": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2152",
+                "kind": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 947",
+                "props": {
+                  "any name": {
+                    "any": "text",
+                    "more": {
+                      "list": [true, "item"],
+                      "n": 2.5
+                    }
+                  }
+                },
+                "version": 62
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "draw.drawing": {
+        "additionalProperties": false,
+        "properties": {
+          "board": {
+            "type": "string"
+          },
+          "shapes": {
+            "additionalProperties": {
+              "$ref": "#/$defs/draw.drawn-shape"
+            },
+            "type": "object"
+          }
+        },
+        "required": ["board", "shapes"],
+        "type": "object"
+      },
+      "draw.drawn-shape": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "wrote": {
+            "$ref": "#/$defs/draw.drawn-state"
+          }
+        },
+        "required": ["key", "wrote"],
+        "type": "object"
+      },
+      "draw.drawn-state": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "board": {
+            "type": "string"
+          },
+          "box": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "container": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "props": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": ["kind", "props", "board"],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "drawings": {
+        "additionalProperties": {
+          "$ref": "#/$defs/draw.drawing"
+        },
+        "type": "object"
+      }
+    },
+    "required": ["drawings"],
+    "type": "object"
+  },
+  "steps": []
+}

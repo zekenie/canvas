@@ -1,0 +1,56 @@
+{
+  "examples": [
+    {
+      "frame": [[89.5, 90.5], [46.5, 45.5]]
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": []
+}

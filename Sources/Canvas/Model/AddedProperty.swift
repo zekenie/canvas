@@ -23,7 +23,7 @@ import Foundation
 public protocol ShapeProperty {
     associatedtype Value: SchemaDescribed & Codable & Equatable & Sendable
     /// Where boards keep it, and its name in each kind's schema. Unique among added properties,
-    /// never one of an opted-in kind's own property names, and never changed once shipped.
+    /// never one of an opted-in kind's own property names. Called something else, it says what it was: `formerly`.
     static var key: PropertyKey { get }
     /// What every shape of a kind that opts in has until it's changed, filled in wherever shapes
     /// enter an editor (placed, inserted, opened). Nil: only the shapes it's set on have one, and
@@ -37,14 +37,18 @@ public protocol ShapeProperty {
     /// to one, or read from a board with one, holds nil instead, or the default for a property that
     /// has one, so no shape ever holds it (and a default can't be one). Never, by default.
     static func isNone(_ value: Value) -> Bool
-    /// Append only; the count is the version boards record. See `PropertyMigration`.
-    static var migrations: [PropertyMigration] { get }
+    /// The steps its value has been through, each rewriting one shape's; the count is the version boards
+    /// record. A new member with a default takes none: see `Migration`.
+    static var migrations: [Migration] { get }
+    /// What boards may still call it, from before its key was `key`; none, by default. See `ShapeProps.formerly`.
+    static var formerly: [PropertyKey] { get }
 }
 
 extension ShapeProperty {
+    public static var formerly: [PropertyKey] { [] }
     public static var keywords: PropertyKeywords<Value> { PropertyKeywords() }
     public static func isNone(_: Value) -> Bool { false }
-    public static var migrations: [PropertyMigration] { [] }
+    public static var migrations: [Migration] { [] }
     /// How many steps the value has been through: what a board records for this property.
     public static var version: Int { migrations.count }
 }
@@ -66,25 +70,6 @@ public struct PropertyKeywords<Value: Encodable>: PropertyModifiers, Sendable {
     public func examples(_ values: Value...) -> Self {
         let more = values.compactMap { try? JSONValue(boardEncoding: $0) }
         return keywords(["examples": .array((json["examples"]?.arrayValue ?? []) + more)])
-    }
-}
-
-/// One step in an added property's history: rewrites one shape's value, as JSON (whatever JSON it
-/// is: an object, an array, a string), from the version before it to its own. The rules are a
-/// kind's (`PropsMigration`): append only, pure and deterministic, and up only.
-public struct PropertyMigration: Sendable {
-    /// Says what the step does, for error messages.
-    public let name: String
-    let body: @Sendable (inout JSONValue) throws -> Void
-
-    public init(_ name: String, _ body: @escaping @Sendable (_ value: inout JSONValue) throws -> Void) {
-        self.name = name
-        self.body = body
-    }
-
-    /// A step that rewrites nothing (a new member with a default); see `PropsMigration.init(_:)`.
-    public init(_ name: String) {
-        self.init(name) { _ in }
     }
 }
 

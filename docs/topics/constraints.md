@@ -46,11 +46,13 @@ In the guide, `docs/plugin-system.md`: [Constraints](../plugin-system.md#constra
   a missing member's, or `descendants`) and `names` (`[String: ShapeID]`, the shapes the titles in the query named when it was written,
   by the head as the query writes it: below).
   JSON `{"says": "only tasks", "query": ":is-a(\"Task\")", "reach": "children", "names": {"Task": "7C1E…"}}`,
-  `names` left out while empty (so a constraint with none is written as it always was) and read leniently (anything that isn't an object of ids is none;
-  an entry whose id doesn't read is dropped; a constraint with no query has none), coded by hand in `Constraint` (the listed property makes the schema).
+  `names` left out while empty (so a constraint with none is written as it always was; a constraint with no query has none),
+  coded by hand in `Constraint` (the listed property makes the schema).
   Named by its value everywhere (the writer, the index, an issue's source), never by its place in a list, so what lands later for one finds it or nothing.
-  **A list** (`ConstraintList`, the one codec): read leniently (a member that isn't a constraint, has no words, or equals one before it, by its words,
-  is dropped, never the list: a list holds each words once, whatever their reach or query),
+  **A list** (`ConstraintList`, the one codec): read leniently (a member with no words, or that equals one before it, by its words,
+  is dropped, never the list: a list holds each words once, whatever their reach or query; what doesn't read as a constraint, an id in `names`
+  that isn't one, or a member this build doesn't know, is stepped over, and a board then keeps the list aside as it was written:
+  [boards on disk](boards-on-disk.md)),
   written in order with each member's keys sorted (the board encoder's), as an array; and as the text a person reads in a type's schema
   (`ConstraintList.jsonText`, the one writer for it: `Constraint`'s `members` says which members it has and when they're left out,
   and the codec and the text both write that, the text in the order `says`, `query`, `reach`, `names`, spaced as typed, `names`' keys sorted, slashes unescaped;
@@ -66,9 +68,7 @@ In the guide, `docs/plugin-system.md`: [Constraints](../plugin-system.md#constra
   whose `check` refuses a kind that neither holds shapes (`ShapeContaining`) nor owns a board (`BoardOwning`), since a constraint is a place's;
   `registry.isConstrainable(kind)`.
   The root's, `RootConstraintsProperty` (key `constraints`, a file value, the root being no shape).
-  The value is at version 1 for both (`ConstraintList.migrations`, one step that rewrites nothing: "a constraint holds the shapes its query's titles named",
-  since `names` is a new member of the value, an optional that encodes nothing when empty;
-  [boards on disk](boards-on-disk.md)'s rule for an added property's and a file value's new member, which asks a step and a fixture for the new version):
+  The value is at version 1 for both (`ConstraintList.migrations`, one step that rewrites nothing, from when a new member, `names`, took one):
   fixtures `Fixtures/added/constraints.v0.json` and `v1.json` (a constraint with names), `Fixtures/file/constraints.v0.json` and `v1.json`,
   held by ConstraintsTests' `codecTests` and, now that Constraints ships, by PersistenceTests with every shipped property.
   The v0 fixtures are never edited.

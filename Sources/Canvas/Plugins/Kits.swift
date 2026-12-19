@@ -1,3 +1,4 @@
+import CanvasRPC
 import Foundation
 
 // Kits: a named set of the plugins the app ships, which a file turns on or off as one (File ▸ Kits ▸
@@ -17,6 +18,10 @@ public struct KitID: RawRepresentable, Hashable, Comparable, Codable, Sendable, 
     public init(stringLiteral value: String) { rawValue = value }
     public var description: String { rawValue }
     public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+}
+
+extension KitID: SchemaDescribed {
+    public static func schema(in _: inout SchemaDefinitions) -> JSONObject { ["type": "string", "description": "A kit's id."] }
 }
 
 /// A kit: the type is the key, as a file property's is, and says everything about the kit once.

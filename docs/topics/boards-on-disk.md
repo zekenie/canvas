@@ -1,11 +1,12 @@
 # Boards on disk
 
-`BoardDocument` and `BoardCodec`: the file formats, migrations and fixtures, what's kept aside, the view memory, saving and autosave.
+`BoardDocument` and `BoardCodec`: the file formats, changing what boards store, what's kept aside, the view memory, saving and autosave.
 
 Related: [boards in a file](boards-in-a-file.md), [properties and schemas](properties-and-schemas.md), [undo](undo.md),
 [subboards](subboards.md) ([every topic](../../CLAUDE.md#map)).
 
-In the guide, `docs/plugin-system.md`: [Boards on disk](../plugin-system.md#boards-on-disk).
+In the guide, `docs/plugin-system.md`: [Boards on disk](../plugin-system.md#boards-on-disk),
+[Changing what a board stores](../plugin-system.md#changing-what-a-board-stores).
 
 ## Architecture
 
@@ -18,17 +19,15 @@ In the guide, `docs/plugin-system.md`: [Boards on disk](../plugin-system.md#boar
   the Info.plist that `build.sh` writes exports the `.canvasboard` type (not `.board`: Freeform owns it), or in a worktree's build, a copy of the app,
   imports it ([build](build.md)).
   Order in the stack is each record's `stackingKey`.
-  A kind's props are versioned by its append-only `static let migrations`: changing how they encode needs a migration and a new fixture in
-  `Tests/CompositionTests/Fixtures/kinds` (never edit a fixture), even a new member with a default (`PropsMigration("name")`, which rewrites nothing).
-  An added property's value is versioned by its own (`PropertyMigration`, over the value's JSON), whatever kinds opt in,
-  with fixtures in `Fixtures/added` (`expectPropertyFixtures`); `PropsMigration.handOver("title", to: TitleProperty.self)` hands a kind's own member over to
-  one.
-  Shapes the app can't use are kept aside (`AnyShapeRecord.isOpaque`) and saved back as they were, each with its own version (`v`),
+  What a kind, an added property and a file property store is versioned by each one's append-only `static let migrations`
+  ([Changing what is stored](#changing-what-is-stored), below).
+  Shapes the app can't use (a kind not installed, newer, holding a member this build doesn't know, unreadable) are kept aside
+  (`AnyShapeRecord.isOpaque`) and saved back as they were, each with its own version (`v`),
   since the envelope lists only the kinds the app writes; a horizontal that goes through every shape skips them.
   A kind the app no longer has (the schema card, retired for type notes) is such a shape: `Fixtures/files/frames.v5.json` holds one,
   read kept aside and written back as read but for that version moving onto the card (FramesShippedTests).
   A record's metadata is saved beside its props (`meta`), members no plugin knows included, and its added values in `added`, by key;
-  those the app can't use (not declared, not opted into, newer, unreadable) in `kept`, with their versions,
+  those the app can't use (not declared, not opted into, newer, holding a member this build doesn't know, unreadable) in `kept`, with their versions,
   saved back as they were and listed in `LoadReport.keptValues` (the alert never offers to delete them).
   A board is written in the oldest format that holds it: 6 when the file holds a value of its own (File values, below),
   else 5 when a shape on any board is in a container (its `container`, beside its props, read only from 5;
@@ -81,19 +80,14 @@ In the guide, `docs/plugin-system.md`: [Boards on disk](../plugin-system.md#boar
   each `{ "v" : its version, "value" : … }`, which makes the file format 6, the newest (`BoardCodec.format`):
   a board is written in the oldest format that holds it, so 6 only when the file holds a value (one that differs from its default), else 5, 4, 3,
   2 or 1 as before, byte for byte; read only from 6 (an older format's `values` isn't read).
-  A value of an older version goes through its property's migrations (`FileProperty.migrations`, `PropertyMigration`s over the value's JSON,
-  as an added property's) and is saved at today's; one that reads as its default, or is written null, is none.
-  What the app can't use (no installed plugin declares the key, a newer version, a value that doesn't read or migrate,
+  A value of an older version goes through its property's migrations (`FileProperty.migrations`, as an added property's)
+  and is saved at today's; one that reads as its default, or is written null, is none.
+  What the app can't use (no installed plugin declares the key, a newer version, a member this build doesn't know, a value that doesn't read or migrate,
   an entry that isn't a value with its version) is kept as its whole entry was (`CanvasFile.keptFileValues`), reads as the default, takes no write,
-  is written back as read, and is listed in `LoadReport.keptFileValues` (`KeptFileValue`: `notDeclared`, `newerVersion`, `unreadable`),
+  is written back as read, and is listed in `LoadReport.keptFileValues` (`KeptFileValue`: `notDeclared`, `newerVersion`, `unknownMembers`, `unreadable`),
   which the window's alert says in a line of its own and never offers to delete; `values` that isn't an object, or an entry JSON can't hold, refuses the file,
   as `boards` does.
   `BoardDocument` carries them with no code of its own: it saves `editor.file` and opens and reverts with `replaceFile`.
-  A shipped file property's value is held to fixtures in `Tests/CompositionTests/Fixtures/file` (`<key>.v<N>.json`, the file's value at version N, never edited;
-  `expectFilePropertyFixtures`, CanvasTesting, through `BoardCodec.version(ofFileProperty:)` and `migrateFileValue`),
-  as `expectPropertyFixtures` holds an added property's, since its key and what its versions wrote never change:
-  a new shipped file property needs a fixture at v0, and a change to how its value encodes needs a migration and a fixture for the new version (Colors'
-  `colors`, the file's own named colors, is the first; the core's `kits`, the kits a file has on, has `Fixtures/file/kits.v0.json`: [kits](kits.md)).
   CanvasTests' `fileValueCodecTests` hold the written form, the round trip, a file with none, what's kept and the migrations;
   CompositionTests' BoardDocumentTests a real document's save, open and revert, with CanvasTesting's `LetterheadPlugin` after the shipped list,
   and SavingTests (`savingTests`) the save off the main thread: the file written is what the codec writes, encoded off the main thread;
@@ -107,29 +101,73 @@ In the guide, `docs/plugin-system.md`: [Boards on disk](../plugin-system.md#boar
   a note with rows) never writes the laid-out size, so the codec, the migrations and the fixtures see the box as it was, a preview draws it as stored,
   and a shape whose rows go is the size it was.
   Nothing is stored for rows.
-  A note's kind is at version 4 since notes resize: `givenHeight`, the height it was given (a resize, draw's `size:`), the least it is,
-  a member that's new (`PropsMigration("givenHeight")`: a note saved before reads none, so it's never shorter than a new one, as it was),
-  and `Fixtures/kinds/sticky-note.v4.json` sets it ([editing](editing.md)).
+  A note's `givenHeight` is the height it was given (a resize, draw's `size:`), the least it is: one saved before notes resized reads none,
+  so it's never shorter than a new one, as it was ([editing](editing.md)).
 - A field once named a note (a pointer: a mention token in a string of `fieldValues`, its type's schema a string of media type `text/x-canvas-link`):
   no field does now, and nothing was migrated.
   The token stays in the file as the text it is (a text row shows it, no check calls it wrong, no edge comes of it),
   and a schema that held the media type reads as a text field; no encoding changed, so no fixture was made or edited (TypesShippedTests opens such a board).
-- Two added properties came with relationships, each a new key no board holds yet, so neither needed a migration, and each has its fixture in `Fixtures/added`,
-  the codec's own bytes: `relationship` (a bare `true`, a type's mark) and `endRule` (an object, `needed` and `onlyOne`, an arrow's rule for the end it is).
-  No kind's props changed, so `Fixtures/kinds` has nothing new.
-  [Types](types.md) says what each means.
-  Subboards and frames opting into `is` and `fieldValues` (and a subboard into `autofill`) changed no encoding either:
-  an added property's value reads and writes as it did, so those opt-ins needed no migration and no fixture.
-- One more came with filling a note's fields from its words: `autofill` (Types', a Bool, `false` a value: whether a shape of a type fills,
-  and on a type whether its shapes do), a new key no board holds, so no migration; its fixture is `Fixtures/added/autofill.v0.json`, a bare `false`.
-  The sticky note's schema says it (`SchemaTests`).
-  [Types](types.md) says what it means.
-- Constraints' value (`constraints`, a container's own list as an added property and the root's as a file value,
-  one codec) got a member after its first fixtures: `names`, the shapes a constraint's query's titles named, an object of ids by title, left out while empty.
-  A constraint with none encodes exactly as before, so the v0 fixtures (`Fixtures/added/constraints.v0.json`,
-  `Fixtures/file/constraints.v0.json`) still write back byte for byte, but a new member of a value is a step in its history:
-  `ConstraintList.migrations` is one step that rewrites nothing, the value is at version 1,
-  and `constraints.v1.json` in `Fixtures/added` and `Fixtures/file` holds a constraint with names.
-  The v0 files are not edited.
-  Reading is lenient (a `names` that isn't an object of ids is none), so no migration rewrites anything.
-  [Constraints](constraints.md) says what the member means.
+
+## Changing what is stored
+
+- **The rule.** Add freely: a kind, a property, a member with a default at any depth, an enum case take no step and no fixture.
+  Rename, remove, or change the type, default or meaning of a member boards already hold, and one step goes last in the type's `static let migrations`
+  (`Migration`, one type for kinds, added properties and file properties; the count is the version a board records).
+  The guide has the steps and how to name a member:
+  [Changing what a board stores](../plugin-system.md#changing-what-a-board-stores).
+- **Called something else**: a kind, an added property or a file property says what boards may still call it, beside its name (`formerly`, none by default),
+  for good and with no step.
+  The registry keeps each former name (`formerKinds`, `formerProperties`, `formerFileProperties`) and refuses one that something is called now.
+  The codec reads each under what it's called now (`BoardCodec.current(_:)`), its version the one the board gives the old name,
+  and saves it so; a shape kept aside is written back under the name it had.
+  Where a board holds a value under both names, today's is it, and the other is kept.
+  A drawing's record and a query kept as text (a constraint's, a formula's) may say either (`QueryVocabulary.called(_:)`);
+  `canvas draw` takes today's alone.
+- **The test says which.** CompositionTests' `persistenceTests` run `expectStoredSchemas` (CanvasTesting) over everything the shipped plugins store:
+  an addition passes, the rest fails and prints the line to add (`StoredCheck.message`).
+- **The records.** `Tests/CompositionTests/Fixtures/schemas/{kinds,added,file}/<name>.v<N>.json` are a type at a version: `schema` (`StoredSchema.plain`:
+  less descriptions and bounds, so a better description changes none), `examples` (what that version's code writes: shapes `StoredSchema.examples` makes
+  of the schema, so that every member, choice and form is in one, read and written back), `steps` (the names)
+  and, for one called something else, `formerly`: of several names, main's record is the one under the last.
+  The test writes them (`RecordFolder.keep`), an addition too, and they go in with the change;
+  nobody edits one, and a conflict is settled by taking either side and running it again.
+  A type no example can be made for (a hand-written schema that can't say what its text takes) fails until its schema has `examples`.
+  Every type is held to its own record too, a new one as it's made, so a hand-written schema that isn't true of its type fails at once.
+- **Held to main** (`LandedRecords`): the baseline is the record at the merge base with `main`, or `origin/main` where that is ahead or the only one,
+  as git has it, never the checkout's, so a member or a step that never landed changes freely, and editing a record hides nothing.
+  Where main has changed a type since the branch left, and the branch has too, it asks for a rebase; with no main it fails, saying how to fetch one.
+- **What it asks** (`StoredCheck.verdict(against:)`): main's examples go through the new steps and today's code, and all they hold comes back;
+  a member left out, as a board leaves every one at its default, still means what it meant: a default that changed, or that is inside one that did,
+  or that a step hands over to a property with another, and an optional made plain or required, each ask for a `.fill` (`staysOut`);
+  only `.remove`, `.rename` and `.handOver` take anything away (a closure's result may not lack what it was given);
+  text keeps its meaning (a changed `contentMediaType`, as plain text that may now hold mentions: a `.change` that escapes);
+  main's steps come first by name (one that hands a member over is named for the property too, by what it was called, `isStep`),
+  and a new one names something stored and writes over nothing that's saved.
+  A new step that changes none of the examples is refused where it's a whole-value one (an addition takes no step),
+  and said, as the record is written, where it's a `.change` (a saved value may need it: one outside a bound that narrowed).
+  Every older record comes through too (`verdict(onOlder:)`).
+- **What it can't see**: a new meaning under the same name and type, a bound (`plain` leaves them out),
+  and an added or a file property's `defaultValue`, which no step reaches either, since a shape or a file that holds none has nothing to step.
+  The guide says what to do for each.
+- **A whole kind or property gone**: the test fails, since what boards hold of it would be hidden, and says both ways out:
+  the `formerly` to write where it's called something else now (then main's record under the old name is what it's held to, and stays),
+  or its records to delete where it's meant to go, with no step.
+  One that never landed needs nothing: its records go by themselves (`RecordFolder.remove`).
+- **Why an addition is safe**: reading notes what it doesn't know and never reads past it (`UnreadNotes`, carried by a board's decoder alone,
+  so JSON a person types or a script draws is read as it is).
+  A property list notes a member it hasn't, at any depth; a type coded by hand says so (`decoder.noteUnknownMembers(besides:)`, `noteUnread`, `noteUnreadItem`),
+  and `StoredCheck.readsPast` fails for one that doesn't, by putting a member nobody knows in every object and a word nobody knows in every choice.
+  It's noted and not thrown, since a list that skips what it can't read would swallow an error.
+  The shape, or the one added or file value, is then kept aside whole (`unknownMembers`, in each `Reason` of `LoadReport`),
+  and the window's alert counts it as from a newer version and names the member.
+  A property list leaves a member at its default out of a board (`leavesOutDefaults`; not a `required()` one, nor one whose type isn't `Equatable`),
+  so a build without a new one hides only the shapes that use it; a type coded by hand does so in its `encode(to:)`, or every shape is hidden there.
+  (A step, or a new name, hides every shape of the kind. One that was `required()` and isn't now hides those at its default, which the test says.)
+  What's left out is whatever equals the default, so a type's `==` must miss nothing it saves:
+  PersistenceTests saves and reads every member, choice and form that ships, and compares them as JSON.
+- **The fixtures** in `Fixtures/kinds`, `added` and `file` are shapes and values older builds saved, with forms the records don't have
+  (a real mention, an escaped one): `expectFixtures` reads each with nothing left over, and today's version's comes back with all it holds.
+  A new one is never needed: a test that goes over every shipped kind takes its shapes from `exampleShapes(of:in:)` (CanvasTesting).
+- **`test.sh`** counts the records for CompositionTests alone, and a run that wrote one hasn't passed as it was: the next runs it again.
+- **A copy of a shape's properties kept beside it** (a drawing's record: [drawings](drawings.md)) says the versions it's at, and is read
+  as a board of that build is (`BoardCodec.decodeRecord(properties:kind:version:added:)`) before it's compared with the shape.

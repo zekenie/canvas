@@ -1,0 +1,134 @@
+{
+  "examples": [
+    {
+      "all": true,
+      "frame": [[89.5, 90.5], [46.5, 45.5]],
+      "look": "mirror",
+      "query": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6403",
+      "scale": 2.44,
+      "target": {
+        "id": "39B0E3C0-5F3E-49FF-8FE0-56CCEE870D87",
+        "label": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3448",
+        "row": "5F2F34E1-5584-449E-8BE2-7914195E4AEA"
+      },
+      "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 314"
+    },
+    {
+      "all": true,
+      "frame": [[89.5, 90.5], [46.5, 45.5]],
+      "look": "pill",
+      "query": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6403",
+      "scale": 2.44,
+      "target": {
+        "id": "39B0E3C0-5F3E-49FF-8FE0-56CCEE870D87",
+        "label": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3448",
+        "row": "5F2F34E1-5584-449E-8BE2-7914195E4AEA"
+      },
+      "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 314"
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.part-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "references.reference-target": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/core.shape-id"
+          },
+          "label": {
+            "type": "string"
+          },
+          "row": {
+            "$ref": "#/$defs/core.part-id"
+          }
+        },
+        "required": ["id", "label"],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "all": {
+        "default": false,
+        "type": "boolean"
+      },
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      },
+      "look": {
+        "default": "pill",
+        "oneOf": [
+          {
+            "const": "pill"
+          },
+          {
+            "const": "mirror"
+          }
+        ],
+        "type": "string"
+      },
+      "query": {
+        "format": "x-canvas-query",
+        "type": "string"
+      },
+      "scale": {
+        "default": 1,
+        "type": "number"
+      },
+      "target": {
+        "$ref": "#/$defs/references.reference-target"
+      },
+      "words": {
+        "default": "",
+        "type": "string"
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": ["change frame", "look and scale", "a pill may stand for a row"]
+}

@@ -28,23 +28,31 @@ struct FilePropertyDeclaration {
 /// by the board codec.
 struct FilePropertyCodec: Sendable {
     let key: PropertyKey
+    let formerly: [PropertyKey]
     let version: Int
-    let migrations: [PropertyMigration]
+    let migrations: [Migration]
     /// The property's type: a write names its property by type, and only the declared one is taken.
     let property: ObjectIdentifier
     let decode: @Sendable (any Decoder) throws -> any AddedValue
-    let decodeData: @Sendable (Data) throws -> any AddedValue
+    /// From JSON. `notes` hears what this build would lose of it; with none it's read past.
+    let decodeData: @Sendable (Data, UnreadNotes?) throws -> any AddedValue
     /// Whether a value is the property's default, which no file holds: one read from a board isn't kept.
     let isDefault: @Sendable (any AddedValue) -> Bool
+    /// What its value's type is called in code, for messages.
+    let typeName: String
+    let schema: @Sendable (inout SchemaDefinitions) -> JSONObject
 
     init<P: FileProperty>(_: P.Type) {
         key = P.key
+        formerly = P.formerly
+        typeName = "\(P.self)"
+        schema = { P.Value.schema(in: &$0) }
         version = P.version
         migrations = P.migrations
         property = ObjectIdentifier(P.self)
         // Through a single-value container, so the decoder's settings apply (a date as a board writes one).
         decode = { Boxed(value: try $0.singleValueContainer().decode(P.Value.self)) }
-        decodeData = { Boxed(value: try BoardCodec.makeDecoder().decode(P.Value.self, from: $0)) }
+        decodeData = { Boxed(value: try BoardCodec.makeDecoder(notes: $1).decode(P.Value.self, from: $0)) }
         let defaultValue = P.defaultValue
         isDefault = { ($0 as? Boxed<P.Value>)?.value == defaultValue }
     }

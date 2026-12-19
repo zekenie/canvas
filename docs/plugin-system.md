@@ -390,9 +390,8 @@ Once one plugin works, the question is which piece the next feature needs.
 | Add a right-click item that isn't one shape's, in every menu and on empty canvas | `registrar.contextMenuForCanvas { ... }` | [The clipboard](#the-clipboard) |
 | Show a shape's state in the panel: at its foot, or in a tab that shows while there's something to say | `scope.detailStatus { … }`, with `in: SomeTab.self` for a tab, in `registrar.forEveryShape` (or a `forShapes` for the kinds a scope reaches) | [Validation's Issues tab](#a-tab-of-status-lines-validations-issues-tab) |
 | Show a shape's state at a glance in the table of contents: a dot or a symbol on its row | `scope.contentsMark { … }`, in `registrar.forEveryShape`, or `forShapes(holding: P.self)` for the kinds that opted in | [Validation's dots](#marks-validations-dots) |
-| Change a shipped kind's props | A migration in its `static let migrations`, and a fixture for the new version | [Boards on disk](#boards-on-disk) |
-| Move a kind's own member onto an added property | `PropsMigration.handOver("title", to: TitleProperty.self)` in the kind's migrations | [StickyNotes](#boards-on-disk) |
-| Change how an added property's value encodes | A `PropertyMigration` in the property's `migrations`, and a fixture in `Fixtures/added` | [Boards on disk](#boards-on-disk) |
+| Change what a kind, an added property or a file value stores | Adding: no step, only the record CompositionTests writes. Renaming or removing a member, or changing its type, default or meaning: the one line it prints, last in its `static let migrations`. A kind or a key called something else: its `formerly` | [Changing what a board stores](#changing-what-a-board-stores) |
+| Move a kind's own member onto an added property | `.handOver("title", to: TitleProperty.self)` in the kind's `migrations` | [Changing what a board stores](#changing-what-a-board-stores) |
 
 The rule of thumb: behavior intrinsic to a kind is a [capability](#capabilities), a protocol its
 definition adopts; behavior any plugin can add to any kind is an extension point.
@@ -613,7 +612,8 @@ What `./build.sh audit` enforces:
   "note-link"`), or as its plugin's `id`. A string two modules declare is both of theirs, so a
   module that writes it depends on both: an id that must equal another module's takes it from that
   module's constant rather than declaring it again (a channel's edge type is made from the
-  channel's id, [Topology](#types)). A kind's own property names (`Property("title", ...)`) are only that kind's, so they're
+  channel's id, [Topology](#types)). A kind's own property names (`Property("title", ...)`, and in its
+  steps, `.rename("name", to: "title")`) are only that kind's, so they're
   exempt, and so is a JSON member named by one of JSON Schema's keywords, which schemas write
   wherever they're built or read, and which ordinary words, and so ids, may also be (Titles'
   `title` property): a subscript's key (`json["title"]`) or a key before a colon where a member's
@@ -1776,8 +1776,9 @@ The list is the kind's `Codable` and its schema (`SchemaDefined`, which `ShapePr
 the two never disagree:
 
 - **Writing and reading.** A board writes each property under its name, and leaves out a nil
-  optional. Reading takes each from its name. A member that's missing, or null, reads as its value
-  in `init()`, unless it's `required()`: then the read fails, and a board keeps the shape aside.
+  optional and one that's at its default. Reading takes each from its name. A member that's missing,
+  or null, reads as its value in `init()`, unless it's `required()` (always written): then the read
+  fails, and a board keeps the shape aside.
 - **Types come from the members.** Strings, booleans, integers, `Double` and `CGFloat`, `UUID`,
   `Date` (ISO 8601), arrays, sets (`uniqueItems`), and optionals, as what they wrap. `CGRect`,
   `CGPoint`, `CGSize` and `ShapeID` are the core's shared definitions (`core.rect`, `core.point`,
@@ -1817,9 +1818,10 @@ the two never disagree:
   that holds one adopts `ShapeNaming` too, and the registry refuses one that doesn't ([Values that
   name shapes](#values-that-name-shapes)).
 - **Every list holds up.** A property is named after its member. As it's built, the registry
-  describes every kind's schema and every added property's, and refuses a list, of any struct those
-  reach (a kind's props, a struct inside them or behind a hand-written schema, an added property's
-  value), that misses a stored member (a board would never save it), names one it doesn't have or
+  describes every kind's schema, every added property's and every file property's, and refuses a
+  list, of any struct those reach (a kind's props, a struct inside them or behind a hand-written
+  schema, an added or a file property's value), that misses a stored member (a board would never save
+  it), names one it doesn't have or
   whose key path isn't that stored member (a computed view, or part of one), lists one twice or has
   two properties write one member; an optional that's `required()` (a nil
   one wouldn't save) or has a default that isn't nil (a nil one would read back as the default);
@@ -1834,8 +1836,9 @@ the two never disagree:
   Shapes: unlisted (from kinds): Unlisted.note isn't in Unlisted's properties, so boards wouldn't save it
   ```
 
-Changing the list changes what boards hold. A member renamed, removed or retyped, or a new one, takes
-a step in the kind's `migrations` and a fixture for the new version ([Boards on disk](#boards-on-disk)).
+Changing the list changes what boards hold. A new member with a default is all there is to write; one
+renamed, removed, retyped or given another default takes a step in the kind's `migrations`, which CompositionTests prints
+([Changing what a board stores](#changing-what-a-board-stores)).
 
 ### Added properties
 
@@ -1856,9 +1859,9 @@ extension TitleProperty: ShapeProperty {
 ```
 
 - **`key`** is where boards keep its values, and its name in each kind's schema. It's unique among
-  added properties, never one of an opted-in kind's own property names, and never changes once
-  shipped. The id audit holds a `PropertyKey` literal to the module that declares it, as it does a
-  kind ([The module graph](#the-module-graph)).
+  added properties, and never one of an opted-in kind's own property names. One called something else
+  later says what it was ([`formerly`](#changing-what-a-board-stores)). The id audit holds a
+  `PropertyKey` literal to the module that declares it, as it does a kind ([The module graph](#the-module-graph)).
 - **`defaultValue`** is what every shape of a kind that opts in has until it's changed (a flag's
   `false`, [below](#something-the-user-turns-on)). Nil, as a title's is, means only the shapes it's
   set on have one, and setting it to nil removes it.
@@ -1871,8 +1874,8 @@ extension TitleProperty: ShapeProperty {
   default for a property that has one (which can't itself be none), and a board's reads as none,
   so the shape has the default. A value a board writes as null, among the added values, kept, or
   handed over from a kind's own member, is none too.
-- **`migrations`** is its history (`PropertyMigration`s, none by default), its own whatever kinds
-  opt in ([Boards on disk](#boards-on-disk)).
+- **`migrations`** is its history (none by default), its own whatever kinds opt in
+  ([Changing what a board stores](#changing-what-a-board-stores)).
 - **The value** is `SchemaDescribed`, `Codable`, `Equatable` and `Sendable`: a scalar, an array, or
   a `SchemaDefined` struct.
 
@@ -1942,7 +1945,7 @@ one of its own:
 ```
 PropertyOptIns: ratings opts box into property stars, which no installed plugin declares
 ratings and more both claim box's stars in PropertyOptIns
-PropertyOptIns: rated has a property of its own named stars, so it can't opt into the one ratings declares; hand the member over to it (PropsMigration.handOver), or rename one
+PropertyOptIns: rated has a property of its own named stars, so it can't opt into the one ratings declares; hand the member over to it (.handOver, in its migrations), or rename one
 ```
 
 Its report shows each declaration and opt-in: `property title` on the owner's line (`property
@@ -2004,7 +2007,7 @@ It describes a shape as one object, own and added properties side by side, as wh
 writes a shape (an agent, a form) sees it. A board keeps the two apart, `props` and `added`, each
 with its own versions ([Boards on disk](#boards-on-disk)), so a plugin's property comes and goes
 without touching the kind. CompositionTests also checks that every shipped kind's schema describes
-its fixture, and that every fixture holds up against it.
+what boards write of it, and that every fixture, of every version, holds up against it.
 
 **Text reads a kind's schema through the core's `KindSchema`**
 ([KindSchema.swift](../Sources/Canvas/Schema/KindSchema.swift)), so [`canvas draw`](#draw) and
@@ -2033,7 +2036,8 @@ AutomationTests' and SkillTests'.
 ### Checking shapes against their schemas
 
 `registry.schemaViolations(of: shape)` is where a shape breaks its kind's schema: its properties,
-own and added, as one object (`record.propertiesJSON`, each as a board writes it), checked against
+own and added, as one object (`record.propertiesJSON`: each as a board writes it, those a board leaves
+out, at their default, too), checked against
 `schema(for:)`, one `SchemaViolation` for each keyword broken at each place. Empty when it holds
 up, and for a shape kept aside. Each kind's schema is compiled once, as the registry is built
 (`SchemaValidator`, which checks any JSON against any schema: `schema.violations(of: json)`), so a
@@ -2233,15 +2237,15 @@ extension Letterhead: FileProperty {
 ```
 
 - **`key`** is where a file keeps it. It's unique among file properties (an added property may
-  have the same key: a shape's values and the file's are kept apart), and never changes once
-  shipped.
+  have the same key: a shape's values and the file's are kept apart). One called something else later
+  says what it was, as an added property does.
 - **`defaultValue`** is what every file reads until the value is set. A file holds a value only
   while it differs from the default: setting the default takes it off the file, so a file with
   none is written exactly as one always was.
-- **`migrations`** is its history (`PropertyMigration`s over the value's JSON, none by default),
-  as an added property's is ([Boards on disk](#boards-on-disk)).
-- **The value** is `Codable`, `Equatable` and `Sendable`: a scalar, an array, a struct of the
-  plugin's own. It has no schema, since it's in no kind's.
+- **`migrations`** is its history (none by default), as an added property's is
+  ([Changing what a board stores](#changing-what-a-board-stores)).
+- **The value** is `SchemaDescribed`, `Codable`, `Equatable` and `Sendable`, as an added property's
+  is: a scalar, an array, a `SchemaDefined` struct. No kind's schema has it; it says what files hold.
 
 **Declaring.** The plugin that owns the property declares it, and nothing opts in: every file has
 it.
@@ -2293,8 +2297,8 @@ board, so no board's revision moves; `editor.revision` does, and the canvas redr
 
 **On disk.** A file's values are in the envelope's `values`, each with its version, which makes the
 file format 6; a file with none stays in the format it had. A value the app can't use (no installed
-plugin declares it, a newer version, one that doesn't read) is kept as it was and written back
-([Boards on disk](#boards-on-disk)).
+plugin declares it, a newer version, one holding a member this build doesn't know, one that doesn't
+read) is kept as it was and written back ([Boards on disk](#boards-on-disk)).
 
 **Not built.** The clipboard takes none (a copy is shapes), there's no panel for one, and the
 command line doesn't read or write one.
@@ -7155,8 +7159,9 @@ giving a shape back the id it had.
   every id kept, each shape in its container again.
 - **The pasteboard** holds a small board: `BoardCodec`'s JSON, each kind and added property at its version, under the
   app's own type. So one window can paste what another copied, a paste into a newer app migrates as
-  opening a board does, and a kind the board doesn't install is left out of a paste, on any board,
-  and with it the boards under it. With boards under the copied shapes it's a whole file,
+  opening a board does, and a shape that opening one would keep aside (a kind this app doesn't
+  install, a newer version of one, a member this build doesn't know) is left out of a paste, on any
+  board, and with it the boards under it. With boards under the copied shapes it's a whole file,
   `CanvasFile`, at format 4, the boards under their owners' original ids; without, it's written
   as it always was, so an app that doesn't know boards pastes it, and one that doesn't know format
   4 pastes nothing. A pasted shape whose kind owns no board in this app gets none. With none of
@@ -8534,8 +8539,8 @@ Ask @[Ship the beta](shape:0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9) first
 - **A pill's label.** `MentionResolution.shownLabel(stored:)` is what a pill reads: the live label, else the name it
   holds, else `Deleted` or `Not available`.
 - **The migration.** A note's text became `MentionText` in its third step,
-  `PropsMigration("text may mention shapes")`, which escapes what would now read as a mention
-  (`MentionTextFormat.escapeLookalikesV1`), so old text stays the text it was. The escaper is
+  `.change("text") { MentionTextFormat.escapedV1($0) }`, which escapes what would now read as a
+  mention, so old text stays the text it was. The escaper is
   frozen, as a shipped step is: a later grammar gets a new one.
 
 ### Scopes: what a text may mention
@@ -9133,7 +9138,7 @@ the shipped notes in a subboard (rows across switches, renames there and their u
 deleted, a locked note's pill double-clicked, a subboard copied with the notes inside it and beside
 it, one cut and pasted with every id kept, a note cut inside one and pasted on the root, and
 `canvas draw` naming a note two boards down); `SubboardFileTests` a saved file whose
-notes mention each other two boards apart (`nested-arrows-mention-across.v4.json`).
+notes mention each other two boards apart (`nested-rows-across.v4.json`).
 
 ## Slash commands
 
@@ -10797,9 +10802,9 @@ took up the file, `:current-board`'s, and the boards from the root down to it: w
 the command line's `board` says), and `timings` (thread CPU on the main actor and off it, the
 slices, the longest, and the costliest record: the longest stretch between two reads of a slice's
 clock, the stretch after its last read included). A `QueryRow` is the shape's `id`, `kind`,
-`title` (nil for none), `board`, `inside`, `properties` (its attributes as they read: own properties
-as a board writes them, added ones when set, text through its format, cut at `QueryBudget.cut` (500)
-characters unless `.only([…])` names it, those cut named in `cut`; never where it is, nor its name;
+`title` (nil for none), `board`, `inside`, `properties` (its attributes as they read: every one of its
+own, written as a board writes it, added ones when set, text through its format, cut at
+`QueryBudget.cut` (500) characters unless `.only([…])` names it, those cut named in `cut`; never where it is, nor its name;
 none for `.none`), `connection`, for a shape that carries an edge itself in slot `""` (an arrow: the
 edge's type and the shapes it runs `from` and `to`, each by id and title; and, only when an end went
 through a stand-in, `via` and `more`, [below](#many-at-once-edge-views-and-waiting)), and `editing`; it
@@ -12207,9 +12212,8 @@ as SwiftUI sugar is, and the channel and the ports in `SubboardLinks.swift`.)
 
 - **Its props are its frame and its description**, 240 × 160 placed: `Properties<Subboard>(title:
   "Subboard") { Property("frame", \.frame).required(); Property("description", \.description) }`,
-  the description a `MentionText`, empty until it's written, added by the kind's one migration
-  (`PropsMigration("description")`, which rewrites nothing, so a board from before reads each
-  subboard with an empty one and records the kind at version 1). What it's called is the title
+  the description a `MentionText`, empty until it's written, so a board from before it reads each
+  subboard with an empty one. What it's called is the title
   Titles adds (`title`, marked `x-canvas-owner` in its schema), and its board is the core's, kept
   under its id, so its props hold neither; its schema is marked `x-canvas-board`. Placing one keeps
   no board: a board with no shapes isn't kept.
@@ -12316,18 +12320,11 @@ as SwiftUI sugar is, and the channel and the ports in `SubboardLinks.swift`.)
   on (`2 of 3`). It comes from `SubboardSlashPlugin`, shipped after Moving, for the reason
   `FrameSlashPlugin` is ([Frames](#frames)).
 
-It ships after the sticky note (the toolbar's Subboard, B), with Boards after Titles, and its props
-have a fixture for each version (`Fixtures/kinds/subboard.v0.json`, `subboard.v1.json`) as every
-shipped kind's do; a whole file of boards nested two deep, with notes and a bound arrow on each, is
-`Fixtures/files/nested-described.v4.json`, read and written back byte for byte (written once
-subboards had a description, each empty, and once notes' and arrows' text could hold mentions,
-though none says anything that mentions); `nested-arrows-mention.v4.json` is the same file from
-before subboards had a description, `nested-mentions.v4.json` from before arrows' text could hold
-mentions, and `nested.v4.json` from before sticky notes' could, each read with each board's
-subboards, notes and arrows brought up to date; and `nested-described-across.v4.json` is the same
-file with a note on the root and one two boards down mentioning each other
-(`nested-arrows-mention-across.v4.json` and `nested-mentions-across.v4.json` from before, brought up
-to date), read, shown live opened on either board, and written back byte for byte
+It ships after the sticky note (the toolbar's Subboard, B), with Boards after Titles. A whole file of
+boards nested two deep, with notes and a bound arrow on each, is `Fixtures/files/nested-rows.v4.json`,
+and the same file as a build long before wrote it `nested.v4.json`, read with each board's shapes
+brought up to date; `nested-rows-across.v4.json` is it with a note on the root and one two boards down
+mentioning each other, read, and shown live opened on either board
 ([Mentions across boards](#mentions-across-boards)).
 
 ### The core's part: board previews
@@ -13636,7 +13633,7 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
   where it was (its `frame` is the pill's either way), and under it hangs a mat in the original's color (the pill's
   wash, a 1 pt edge in its solid) with the body in it: the original drawn by its own kind, through the core's
   `RenderContext.drawShape(inFile:through:standingIn:)` (below, [Shapes shown in another's place](#shapes-shown-in-anothers-place)),
-  at `scale` (the kind's version 2, `PropsMigration("look and scale")`, `reference.v2.json`), then quieted by one
+  at `scale` (`reference.v2.json`), then quieted by one
   filter for every kind: a saturation blend pulls its colors toward gray, to 45%, and a wash of the canvas takes it a
   little further, two fills over whatever the kind drew (full strength again while it's typed into,
   `RenderContext.isEditedThrough`). What other plugins draw over the original (its title's pill, chips, rings) isn't
@@ -15060,9 +15057,9 @@ new shape from its kind's placement, and sets every shape's attributes with `sha
   Nothing changes until the record goes in a document: `transaction.update(id) { $0 = shape }`.
 
 Both throw `ShapePropertiesError` (a kind nobody registers, a property the kind doesn't have, a
-value that can't be read). Reading is lenient, as a board's must be (a newer app's board may have
-members this one doesn't know): a member an object's type doesn't have is dropped. To refuse it
-instead, check the JSON first: `registry.schemaViolations(of: properties, kind:)` is where an object
+value that can't be read). Reading is lenient: a member an object's type doesn't have is passed over
+(a board's reader keeps the shape aside for it: [Changing what a board stores](#changing-what-a-board-stores)).
+To refuse it instead, check the JSON first: `registry.schemaViolations(of: properties, kind:)` is where an object
 of a kind's properties (some of them will do) breaks its schema, `additionalProperties` for a
 member its type hasn't, as `draw` does. A shape past its schema's bounds is made, with a warning, as the app
 makes any. What a shape's props are bound to (an arrow's ends, through `ShapeReferencing`,
@@ -17988,7 +17985,7 @@ board it would save back whole, and refuses one it would save without what it do
 Formats 1 and 2 give each kind's version in `schema`; format 3 in `versions`, beside each added
 property's (`kinds` and `added`). A shape's `props` are its kind's own properties; the values of
 the properties plugins add to its kind are beside them, in `added`, by key. What a shape doesn't
-have is left out. The camera, the selection and whether the sidebar, the details and the minimap
+have is left out, and so is a property of its kind's that's at its default. The camera, the selection and whether the sidebar, the details and the minimap
 show aren't in it: they're remembered per file on this Mac (a view remembered before there was a
 sidebar shows it), so panning never marks a board edited. So are the view values plugins keep
 (`editor.setViewValue`: LineRows' folds), in the view's `values`, handed back before the canvas is made. So are the
@@ -18032,64 +18029,9 @@ the 1.3 to 2.6 s the encoding takes. What is changed meanwhile is not in the fil
 edited; the first commit after the snapshot copies the tables it changes, once. Asked for its bytes
 on the main thread (a test, a caller that wants the board as it is) a board encodes there.
 
-**A kind versions its own props.** Its migrations sit beside `static let kind`, and their count
-is the version boards record. The sticky note's steps drop a `checklist` member it kept, hand its
-title over to Titles, and make its text mention text:
-
-```swift
-public struct StickyNote: BoxShapeProps {
-    public static let kind: ShapeKind = "sticky-note"
-    /// Append only. The count is the version boards record.
-    public static let migrations = [
-        // The checklist it kept is dropped.
-        PropsMigration("checklist becomes the checklist property") { $0["checklist"] = nil },
-        // Titles adds the title to every kind that opts in, once someone names the shape.
-        PropsMigration.handOver("title", to: TitleProperty.self),
-        // Its text may mention shapes: what would now read as a mention is escaped.
-        PropsMigration("text may mention shapes") { props in MentionTextFormat.escapeLookalikesV1(in: &props, "text") },
-    ]
-    ...
-}
-```
-
-A step is one of three:
-
-- **`PropsMigration("…") { props in ... }`** rewrites one shape's props as JSON (`JSONObject`), since
-  old props may no longer decode.
-- **`PropsMigration("…")`**, with no body, is the step for a new member with a default. Boards
-  from before it read as the default, but it still takes a version: otherwise an older app would
-  read a board this one wrote as its own version, and drop the member when it saved. The version
-  also gets its fixture.
-- **`PropsMigration.handOver("title", to: TitleProperty.self)`** hands one of the kind's own
-  members over to an added property the kind now opts into. Reading an older board moves the
-  member's value from `props` to `added`, as the property's value at the version the step names
-  (`version:`, the property's version when the step is written; it defaults to 0, so pass it if the
-  property already has steps. Pinned, it stays right as the property takes steps of its own), then
-  migrates it by the property's history. It's a sticky note's second step, which moves its title
-  onto Titles' `TitleProperty`.
-
-The rules:
-
-- Any change to how a kind's props encode needs a step: a member renamed, removed or retyped, a
-  changed unit or meaning, a new member. A step removes what it retires: a member it leaves behind
-  is no longer the kind's, and reading drops it.
-- Migrations are append only, pure (only that shape's props: no registry, no other shapes, no
-  clock, no randomness) and up only.
-- A kind's string never changes once shipped, nor does an added property's key.
-- An added property versions its own value, once, whatever kinds opt in: its
-  `static let migrations`, a list of `PropertyMigration`s, each rewriting one shape's value as JSON
-  (`JSONValue`, since a value may be an array or a string), with the same rules. A value several
-  kinds keep belongs in an added property, so it has one history rather than one per kind.
-- Each shipped kind has a fixture per version, `Tests/CompositionTests/Fixtures/kinds/<kind>.v<N>.json`,
-  one shape's props as boards of that version wrote them. `expectKindFixtures` (CanvasTesting)
-  checks that every fixture migrates and reads, with any member its history hands over reading as
-  that property, and that today's holds every property the kind lists and writes back byte for byte,
-  so a props change without a migration fails, even a new optional member (which a board leaves out
-  when nil). Each shipped added property has the same, `Tests/CompositionTests/Fixtures/added/<key>.v<N>.json`,
-  one shape's value, held by `expectPropertyFixtures` to the byte-for-byte check alone: a value's
-  fixture, and the structs inside a kind's, should set every member, so a new one changes the bytes. Add a fixture for each new version; never
-  edit one. The registry's report shows each kind's version once it has one (`shape sticky-note
-  v1`), and each property's.
+**What's stored has versions.** A kind's props, an added property's value and a file property's each
+have a history of their own, a list of steps whose count is the version a board records. Most changes
+take no step: [Changing what a board stores](#changing-what-a-board-stores) says which do.
 
 **A file holds every board.** A file with boards besides the root (`CanvasFile`, the boards shapes
 of a [`BoardOwning`](#boards-in-a-file) kind own) is format 4: the root's shapes stay in `shapes`, and
@@ -18152,22 +18094,23 @@ that differs from its default); read only from 6:
 A value of an older version goes through its property's migrations and is saved at today's; one
 that reads as its default, or is written null, is none. An entry the app can't use is kept whole
 (`CanvasFile.keptFileValues`), reads as the default, takes no write, and is written back as it
-was: no installed plugin declares the key, it's from a newer version, the value doesn't read or
-migrate, or the entry isn't a value with its version (`LoadReport.keptFileValues`, each a
-`KeptFileValue` with its reason). `values` that isn't an object, or an entry that can't be kept as
-it was, stops the file opening, as `boards` does. `BoardDocument` carries them with nothing of its
+was: no installed plugin declares the key, it's from a newer version, it holds a member this build
+doesn't know, the value doesn't read or migrate, or the entry isn't a value with its version
+(`LoadReport.keptFileValues`, each a `KeptFileValue` with its reason). `values` that isn't an object,
+or an entry that can't be kept as it was, stops the file opening, as `boards` does. `BoardDocument` carries them with nothing of its
 own: it saves `editor.file` and opens and reverts with `replaceFile`.
 
 **Opening never drops a shape.** What the app can't use is kept aside (`AnyShapeRecord.isOpaque`),
 in its place in the stack, and saved back as it was, with its own version (`v`): a kind no plugin
-installs, a newer version of a kind, or props that don't read (or don't migrate, or have a frame
+installs, a newer version of a kind, props holding a member this build doesn't know
+([why](#changing-what-a-board-stores)), or props that don't read (or don't migrate, or have a frame
 that isn't finite). Nothing draws, hits, selects or edits a kept-aside shape; a horizontal that goes
 through every shape skips `isOpaque` records, as Validation does. A kept-aside shape keeps its added
 values the same way, in its `kept`.
 
 **Nor a value.** An added value the app can't use (no installed plugin declares the property, the
-shape's kind doesn't opt in, it's from a newer version of the property, or it doesn't read or
-migrate) is kept in the shape's `kept`, by key, with its version (`{ "v" : 0, "value" : … }`), and
+shape's kind doesn't opt in, it's from a newer version of the property, it holds a member this build
+doesn't know, or it doesn't read or migrate) is kept in the shape's `kept`, by key, with its version (`{ "v" : 0, "value" : … }`), and
 written back as it was. The shape itself is usable, just without it (`record.keptProperties` names
 what it keeps), and nothing can set it. Once the app can use it (the plugin installed, the kind
 opted in), it's taken back into `added`. Opening also fills in the defaults of what each kind opts
@@ -18185,6 +18128,108 @@ board edited, so saving keeps them. Only a file that isn't a board, or comes fro
 refuses to open (`BoardReadError`), or one whose `boards` holds an entry that can't be kept as it
 was.
 
+### Changing what a board stores
+
+**Add freely.** A new kind or property, a member with a default at any depth, a new enum case: write it.
+It takes no step, and boards from before read the default. `./test.sh CompositionTests` puts it in the
+type's record, which goes in with the change.
+
+**A kind or a property that's called something else says what it was**, beside its name:
+
+```swift
+public struct DataStore: BoxShapeProps {
+    public static let kind: ShapeKind = "datastore"
+    public static let formerly: [ShapeKind] = ["database"]
+```
+
+It takes no step. (For an added or a file property it goes beside the `key`, and holds `PropertyKey`s.) Boards
+that hold it under that name read as they did, its steps and all, and save it under the new one; a query kept
+on a shape may say either. It stays for good, as a step does: a board nobody has saved since still holds the
+old name. What a person sees is a label or a title, not this name: change it freely.
+
+**Rename a member boards already hold, remove it, or change its type, its default or what it means, and add
+one step.** Steps go last in `static let migrations`: a kind's beside its `kind`, an added or a file
+property's beside its `key`.
+
+```swift
+public struct DatabaseTable: BoxShapeProps {
+    public static let kind: ShapeKind = "table"
+    public static let migrations: [Migration] = [
+        // A column's type was its words and the enum they named: it is its words.
+        .change("columns[].type") { (type: JSONValue) in type["words"] ?? type },
+    ]
+```
+
+You needn't work out which it is. Make the change and run `./test.sh CompositionTests`: it reads what
+main's boards hold with your code. An addition passes. Anything else fails, with the line to add, `formerly` too:
+
+```
+table: boards already saved hold columns[].onDelete, and nothing reads it now. columns[].onRemove is new.
+  Add to DatabaseTable.migrations, last:
+      .rename("columns[].onDelete", to: "onRemove")    if that's its new name
+      .remove("columns[].onDelete")                    if it should go
+  (Migration.swift has the other steps. A member added with a default needs none.)
+```
+
+| Step | What a saved value then holds |
+|---|---|
+| `.rename("columns[].onDelete", to: "onRemove")` | The same, under another name. |
+| `.remove("checklist")` | Nothing there. |
+| `.change("scale") { (scale: Double) in scale * 100 }` | What the closure makes of what it held; nil for nothing. An enum's case that's gone or renamed is one too: the old word, to a new one. It takes and gives `JSONValue`, `String`, `Double`, `Bool`, `CGRect`, `CGPoint` or `CGSize`, whose JSON never changes, and no type of the app's own. A value that isn't one fails, and the shape is kept aside as it was. |
+| `.fill("dense", with: false)` | That, where it held nothing: for when saved shapes should read as something other than the default new ones get, as when the default changes. |
+| `.handOver("title", to: TitleProperty.self)` | Nothing there: the added property holds it now (a kind's own member only; `version:` is the property's, if it has steps). |
+| `Migration("first and last come from name") { shape in … }` | Whatever the closure makes of the whole value, editing it in place. It runs on every older one, whatever that lacks. It adds and changes; what it makes redundant goes in a `.remove` after it. |
+
+A member is named by where it is: `a.b`, `columns[].type` for each item of a list, `drawings.*.board` for
+what's under every name. Where it's missing, a step leaves it alone; only `.fill` writes there. It's
+missing wherever it's at its default, which a board leaves out. (`.change` passes a null by, and `.fill`
+writes over one.)
+
+- **A step that landed stays as it is**, in its place: boards count them. One that hasn't is yours to
+  change, as is a member that hasn't: what counts is main.
+- **A step sees one saved value**, and nothing else: no registry, no other shape, no clock, nothing random.
+  There's no way down.
+- **Taking out a whole kind or property takes no step.** What boards hold of it is kept aside, as it
+  was. Since that hides it, the test fails until its records are deleted from `Fixtures/schemas`, as it says.
+- **Say what no test can see:**
+  - A new meaning under the same name and type (degrees, then radians) passes. Write the `.change`, and
+    rename the member too, so that it shows.
+  - A bound (`minimum`, `maxLength`) isn't in the record. One that narrows takes a `.change` that brings
+    saved values inside it; without, they read as they are, and Validation warns of a shape's.
+  - Nor is an added or a file property's `defaultValue`, and no step reaches a shape or a file that holds
+    none: change it, and what they read as changes too.
+  - An addition that saved shapes should read otherwise than as its default needs its `.fill`.
+
+**Why an addition is safe.** A build without the new member would drop it when it saved, so it doesn't
+read past one: what it doesn't know, at any depth, keeps the shape aside (`unknownMembers`), hidden, and
+is written back as it was. In an added value or a file's, only that value is kept aside. And a member at its
+default is left out of a board, so an older build hides only the shapes that use the new one. (A step, or a
+new name, hides every shape of the kind there until it's updated. Builds from before this rule do read past
+a member.) A property list does all this by itself. A type coded by hand leaves out what's at its default in
+its `encode(to:)`, and says what it skips in its `init(from:)`, with
+`decoder.noteUnknownMembers(besides: CodingKeys.self)`, `noteUnread(.member)` and `noteUnreadItem()`; the
+test fails for one that skips without a word.
+
+**What the test keeps.** `Tests/CompositionTests/Fixtures/schemas` has a record of each type at each
+version (`kinds/table.v2.json`): its schema, what that version's code writes, and its steps. The test
+writes it, so commit it with the change, and never edit one; a conflict is settled by taking either side and
+running it again. It holds your code to main's record, as git has it, and not to the one in the checkout
+(with no main to be found it fails, and says how to fetch one), and asks that everything main's boards hold:
+
+1. comes back as it was;
+2. means what it meant where a member is left out (a default that changed, or was handed over to a property
+   that has another; an optional made plain or required);
+3. is taken away only by `.remove`, `.rename` or `.handOver`;
+4. means what it meant as text (plain text that may now hold mentions);
+
+and that main's steps come first, in their order, and a new one names something stored and writes over
+nothing. (A `.change` that changes none of the values it's tried on is only said, as the record is written,
+since a saved one may need it; a whole-value `Migration` that changes none is refused, since an addition takes
+no step.) It also puts a member nobody knows into every object, which must be kept. It's
+`expectStoredSchemas` (CanvasTesting), and the check is `StoredCheck`. The shapes and values in
+`Fixtures/kinds`, `added` and `file` are older builds' own, which must still read (`expectFixtures`): a new
+one is never needed.
+
 ## The registry
 
 `Registry(plugins:)` runs every plugin's `register(into:)` once, after the core's own plugin (the
@@ -18196,7 +18241,7 @@ hand tool). It then checks everything and throws on:
 | `ownerNotInstalled` | A contribution to a point whose owner isn't in the list. |
 | `unknownKind` | A contribution for a kind no plugin registers. |
 | `conflict` | Two claims to the same key: a kind, a tool id, a service type, a command, the default tool, the secondary click, key strokes, an added property's key (two declarations), a file property's key (two declarations), one kind's opt-in to a property (from two plugins, or twice from one), or a key in any `KeyedExtensionPoint` (a keyboard shortcut's chord, one kind's double-click claim, one adornment on a kind), and the same key claimed on one kind by two contributions that reach it by a scope or for every kind (a kind's own may share it: where a point keeps the first, it takes the place of the rest, [Scopes](#scopes)). |
-| `invalid` | A property list that doesn't hold up, two types under one definition name, or a struct that holds itself with no name ([Properties](#a-kinds-own-properties)); an opt-in to a property no installed plugin declares, a plugin opting a kind into one both by itself and through `optInEveryShape`, or a kind opting into a property named like one of its own ([added properties](#added-properties)); a scope by a property no installed plugin declares; a contribution for every kind with no scope to a point that takes scopes ("say which shapes it's for"), or a scope or every kind to a point of one kind each ([Scopes](#scopes)); or a point's own `check` refused the list (the default tool must be a registered one). |
+| `invalid` | A property list that doesn't hold up (a kind's, or of an added or a file property's value), two types under one definition name, or a struct that holds itself with no name ([Properties](#a-kinds-own-properties)); a property whose `migrations` hand a member over (only a kind's do); a former name (`formerly`) that something is called now, or that two things had; an opt-in to a property no installed plugin declares, a plugin opting a kind into one both by itself and through `optInEveryShape`, or a kind opting into a property named like one of its own ([added properties](#added-properties)); a scope by a property no installed plugin declares; a contribution for every kind with no scope to a point that takes scopes ("say which shapes it's for"), or a scope or every kind to a point of one kind each ([Scopes](#scopes)); or a point's own `check` refused the list (the default tool must be a registered one). |
 
 Some rules span contributions in a way keys can't express. For those, a point implements `check`,
 which the registry calls once it's built, after the checks above, so a point may assume its owner
@@ -18369,9 +18414,9 @@ A horizontal's opt-in shows as what it contributes: `note.title()` is the opt-in
 titles declares (`property title → sticky-note`), a `ShapeTitles` entry and a `ContentsTitles`
 entry (the title naming the row); the `ShapeDetails` entry after them is the note's header, where
 it's renamed. `sub.opensBoard(…)` is Boards' entry (`board → subboard "Untitled Subboard"`), then
-the `ShapeOpening` and `ShapeContextMenus` entries it brings: opening and Open. `v3` on sticky-note is the version of its props: its steps drop a `checklist`
-member it kept, hand its title over, and make its text mention text ("text may mention shapes",
-which escapes what would now read as a mention). Validation's `ValidationRules → every shape`
+the `ShapeOpening` and `ShapeContextMenus` entries it brings: opening and Open. `v4` on sticky-note is the version of its props: its steps drop a `checklist`
+member it kept, hand its title over, and make its text mention text (escaping what would now read as
+a mention), and the fourth is from when an addition took a step (`givenHeight`). Validation's `ValidationRules → every shape`
 is its schema rule ([Checking shapes](#checking-shapes-against-their-schemas)). Locking opts every
 kind in itself (`property locked → every shape`), and `read-only shapes` is its rule for the core.
 `publishing` is the same for `private` (`property private → every shape`, but for the kinds that
@@ -18610,7 +18655,7 @@ test("Reordering: every kind but those painted by anchor gets Arrange; to front 
   all, with Boards, Titles, the panel and the table of contents installed: the card's pixels (the
   title or its placeholder, the count, no pill), and its header and its description typed into
   beside a `CanvasView` in an unshown window. In the app's window, CompositionTests' `NestedWindow` opens a file of
-  subboards (`NestedFile`, `Fixtures/files/nested-described.v4.json`) in a `BoardDocument`'s own
+  subboards (`NestedFile`, `Fixtures/files/nested-rows.v4.json`) in a `BoardDocument`'s own
   window, as the app wires it: `crumbs` are the path's buttons over the canvas, `hit(_:)` what a
   click would land on, and `goItems()` the app's menus with Go's items sent to its controller (an
   unshown window isn't the key window); `SubboardFileTests` hold saving, reopening on the board
@@ -18989,11 +19034,10 @@ test("Reordering: every kind but those painted by anchor gets Arrange; to front 
   BoardQueriesTests, of Boards; PlacingTests, of Draw; and SelectionQueriesTests, of
   Queries. Each depends on its module, and is a target of its own so the plugins' tests run side by
   side.
-- **Boards.** `expectKindFixtures(kinds, in: registry, directory:)` (CanvasTesting) holds kinds to
-  their fixtures, and `expectPropertyFixtures(keys, in: registry, directory:)` added properties to
-  theirs ([Boards on disk](#boards-on-disk)); CompositionTests runs them for every shipped kind
-  (`registry.kinds`, in `Fixtures/kinds`) and property (`registry.declaredProperties`, in
-  `Fixtures/added`). A document built by hand has none of the defaults an editor fills in, so it
+- **Boards.** `expectStoredSchemas(in: registry, directory:)` (CanvasTesting) holds everything the
+  registry's plugins store to what main's boards hold, and `expectFixtures(in: registry, directory:)` to
+  what older builds saved ([Changing what a board stores](#changing-what-a-board-stores));
+  CompositionTests runs both for what ships. A document built by hand has none of the defaults an editor fills in, so it
   equals one an editor holds, or one a board reads back as, only after
   `registry.fillingDefaults(document)`. CanvasTests read broken and scrambled boards (a seeded fuzz test), and CompositionTests'
   BoardDocumentTests open, save, revert and host boards with `BoardDocument.configuration` set as

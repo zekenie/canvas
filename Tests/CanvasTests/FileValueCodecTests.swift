@@ -9,9 +9,13 @@ import TestKit
 // with none written as it always was; what the app can't use kept whole and written back; migrations.
 
 /// Who signs for the file: a list of structs, as a plugin's own list would be.
-private struct Signatory: Codable, Equatable, Sendable {
-    var name: String
-    var title: String
+private struct Signatory: SchemaDefined, Equatable {
+    static let properties = Properties<Signatory> {
+        Property("name", \.name).required()
+        Property("title", \.title).required()
+    }
+    var name = ""
+    var title = ""
 }
 
 private enum Signatories {}
@@ -33,7 +37,7 @@ extension LoudLetterhead: FileProperty {
     static let key: PropertyKey = "letterhead"
     static var defaultValue: String { "" }
     static let migrations = [
-        PropertyMigration("letterheads are uppercase") { value in
+        Migration("letterheads are uppercase") { value in
             guard let text = value.stringValue else { throw NotText() }
             value = .string(text.uppercased())
         },

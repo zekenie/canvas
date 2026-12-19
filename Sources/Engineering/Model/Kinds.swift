@@ -13,19 +13,11 @@ import Foundation
 /// step where a script makes one.
 public struct DatabaseTable: BoxShapeProps {
     public static let kind: ShapeKind = "table"
-    /// Append only. The count is the version boards record.
-    public static let migrations = [
-        // It keeps its rules: a member that's new, so a table saved before it has none, as it showed none.
-        PropsMigration("rules"),
+    public static let migrations: [Migration] = [
+        // From when an addition took a step. It keeps its place, since boards record the count.
+        Migration("rules") { _ in },
         // A column's type was its words and the enum they named, when the kit had enums: it is its words.
-        PropsMigration("a column's type is its words") { props in
-            guard case .array(let columns) = props["columns"] else { return }
-            props["columns"] = .array(columns.map { column in
-                guard case .object(var members) = column, let words = members["type"]?.objectValue?["words"] else { return column }
-                members["type"] = words
-                return .object(members)
-            })
-        },
+        .change("columns[].type") { (type: JSONValue) in type["words"] ?? type },
     ]
     public static let properties = Properties<DatabaseTable>(title: "Table") {
         Property("frame", \.frame).required()
@@ -115,7 +107,12 @@ public struct TableRule: SchemaDefined, Hashable, Sendable {
 /// A type as its words say it, and the shape those words name once one matches (the type note a body, a response, an argument or
 /// a return is): a name, not a binding, so it may be on any board, outlives its shape (its words stay) and a copy renames it, as a
 /// reference's target is. Coded as `{"words": "Refund", "shape": "<uuid>"}`, the shape left out while it names none.
-public struct TypeRef: Codable, Hashable, Sendable {
+public struct TypeRef: SchemaDefined, Hashable {
+    public static let properties = Properties<TypeRef>(description: "A type as written, and the type note its words name, if one matches.",
+                                                       definition: "type-ref", readsAs: "words", namedBy: "shape") {
+        Property("words", \.words).required()
+        Property("shape", \.shape).description("The type note, on any board of the file.")
+    }
     /// As written: "Refund", "Order", "string".
     public var words: String
     /// The type note its words name, nil for a type nothing matches.
@@ -125,20 +122,8 @@ public struct TypeRef: Codable, Hashable, Sendable {
         self.words = words
         self.shape = shape
     }
-}
 
-extension TypeRef: SchemaDescribed {
-    public static func schema(in definitions: inout SchemaDefinitions) -> JSONObject {
-        definitions.reference("type-ref", of: Self.self) { _ in
-            ["type": "object",
-             "properties": ["words": ["type": "string"], "shape": ["type": "string", "format": "uuid"]],
-             "required": ["words"],
-             "additionalProperties": false,
-             KindSchema.readsAsKeyword: "words",
-             KindSchema.namedByKeyword: "shape",
-             "description": "A type as written, and the type note its words name, if one matches."]
-        }
-    }
+    public init() { self.init("") }
 }
 
 extension TypeRef: ShapeNaming {

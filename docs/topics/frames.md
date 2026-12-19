@@ -95,8 +95,8 @@ In the guide, `docs/plugin-system.md`: [Frames](../plugin-system.md#frames).
   ([connections](connections.md)).
   Shipped after Subboards (the toolbar's Frame (F), between Subboard (B) and Reference (R): the two ways of grouping shapes side by side), with its fixture,
   `Fixtures/kinds/frame.v0.json`; `Fixtures/files/frames.v5.json` is a whole file (frames two deep holding a note, a subboard and a schema card,
-  a locked frame holding a note, a note on the subboard's board), read with its schema card kept aside (the kind is gone) and written back as read,
-  but for that card's version, which a board then writes on the card (`v`), since it lists only the kinds the app writes (CompositionTests' `FrameFile`,
+  a locked frame holding a note, a note on the subboard's board), read with its schema card kept aside (the kind is gone), and the same file saved again:
+  a board then writes that card's version on the card (`v`), since it lists only the kinds the app writes (CompositionTests' `FrameFile`,
   whose Order is a type note).
   FramesTests (their list installs `TypesPlugin()` and `ConstraintsPlugin()`, as every list with `FramesPlugin` does) and CompositionTests'
   `TypedContainersShippedTests` (a frame of a type) hold the kind, its hollow test, its marquee, its look, its tool, Create Frame (CreateFrameTests:

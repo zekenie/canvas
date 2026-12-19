@@ -1,0 +1,20 @@
+{
+  "examples": [
+    {
+      "any": "text",
+      "more": {
+        "list": [true, "item"],
+        "n": 2.5
+      }
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "types.field-values": {
+        "type": "object"
+      }
+    },
+    "$ref": "#/$defs/types.field-values"
+  },
+  "steps": []
+}

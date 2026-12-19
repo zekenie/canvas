@@ -11,7 +11,7 @@ In the guide, `docs/plugin-system.md`: [Subboards](../plugin-system.md#subboards
 
 - Subboards (product, a vertical, on Boards, Colors, Connections, Constraints, DetailPanel, Keyboard, LanguageRules, Mentions, TableOfContents, Titles,
   Transform and Types; `docs/plugin-system.md` "Subboards"): the `subboard` kind, `Subboard` (props: `frame`, required, and `description`, a `MentionText`,
-  empty by default, its one migration, `PropsMigration("description")`, making the kind's version 1; 240 × 160 placed by the Subboard tool, B,
+  empty by default; 240 × 160 placed by the Subboard tool, B,
   `rectangle.stack`, its name typed in its pill as it lands (`NamedAsPlaced`: [titles](titles.md)), one step "Add Subboard"),
   whose `SubboardDefinition` is `BoardOwning`.
   Its description is what it's for, mention text as a note's text is, edited in its panel and drawn nowhere on the canvas (so Find,
@@ -84,13 +84,10 @@ In the guide, `docs/plugin-system.md`: [Subboards](../plugin-system.md#subboards
   a tenth of its board at most; drawn once built, else nothing); its title is Titles' cover, over it.
   Shipped after StickyNotes (the toolbar's Subboard (B), before Frame (F) and Reference (R)), with its fixtures,
   `Fixtures/kinds/subboard.v0.json` and `subboard.v1.json` (a description with mentions, an escaped `]` and backslash in a label, and an escaped `@[`);
-  `Fixtures/files/nested-described.v4.json` is a whole file, boards two deep, each with notes and a bound arrow, its subboards' descriptions empty,
-  read and written back byte for byte (its notes and arrows mention nothing), `nested-arrows-mention.v4.json` the same file from before subboards had a
-  description, `nested-mentions.v4.json` from before arrows' text held mentions and `nested.v4.json` from before notes' did, each read with its subboards,
-  notes and arrows brought up to date, and `nested-described-across.v4.json` the same with a note on the root and one two boards down mentioning each other,
-  live opened on either board, read and brought up to date (`nested-arrows-mention-across.v4.json` and `nested-mentions-across.v4.json`, from before,
-  too) (CompositionTests' `SubboardFileTests`, `NestedFile`); `Fixtures/files/frames.v5.json`'s subboard, from before,
-  is written back with an empty description ([frames](frames.md)).
+  `Fixtures/files/nested-rows.v4.json` is a whole file, boards two deep, each with notes and a bound arrow (its notes and arrows mention nothing),
+  `nested.v4.json` the same file as a build long before wrote it, read with its subboards, notes and arrows brought up to date,
+  and `nested-rows-across.v4.json` the same with a note on the root and one two boards down mentioning each other, live opened on either board
+  (CompositionTests' `SubboardFileTests`, `NestedFile`).
   A locked subboard locks its board, and every board under it, at any depth: the card opens as any does,
   and what's on its board refuses every change (each try shakes it) and takes nothing new,
   since the core makes a board whose owner is read-only read-only itself (`editor.isBoardReadOnly`, [editor](editor.md), [locking](locking.md));

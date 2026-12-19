@@ -18,22 +18,55 @@ import Types
 @MainActor private func record<P: ShapeProps>(_ props: P) -> AnyShapeRecord { AnyShapeRecord(ShapeRecord(props)) }
 
 @MainActor let persistenceTests = Suite("Persistence", [
-    // Fixtures/kinds holds one shape's props per shipped kind and version, written once, never
-    // edited: how boards of that version were written.
-    test("every shipped kind reads its fixture at every version, and writes today's back byte for byte") {
-        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        expectKindFixtures(registry.kinds, in: registry, directory: "Tests/CompositionTests/Fixtures/kinds")
+    // What boards of main hold, read by today's code. It fails where something they hold was renamed, removed
+    // or retyped with no step, and says which to write; an addition passes, and goes into the records in
+    // Fixtures/schemas, which this keeps: commit them, and never edit one.
+    test("everything main's boards store reads as it was, and nothing reads past what it doesn't know") {
+        expectStoredSchemas(in: try ShippedPlugins.registry(model: ScriptedLanguageModel()), directory: "Tests/CompositionTests/Fixtures/schemas")
     },
-    // Fixtures/added holds one shape's value per shipped added property and version, the same way.
-    test("every shipped added property reads its fixture at every version, and writes today's back byte for byte") {
-        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        expectPropertyFixtures(registry.declaredProperties, in: registry, directory: "Tests/CompositionTests/Fixtures/added")
+    // A board leaves out a member at its default, which reads the same only while a member's equality misses nothing
+    // it saves: so every member, choice and form that ships is saved and read, and compared as JSON, whole.
+    test("what a board leaves out reads as it was, in every shipped kind, added value and file value") {
+        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel()), codec = BoardCodec(registry: registry)
+        let types = registry.storedTypes.map { (stored: $0, examples: StoredCheck($0, in: registry).record().record.examples) }
+        @MainActor func saved(_ file: CanvasFile, _ name: String) throws -> (file: CanvasFile, json: JSON) {
+            let data = try codec.encode(file), read = try codec.decode(data)
+            expect(read.report.isEmpty, "\(name): \(read.report)")
+            return (read.file, try JSON(data: data))
+        }
+        var left = 0
+        for (stored, examples) in types {
+            for example in examples {
+                let name = "\(stored.place.name) \(example.compactText.prefix(200))", record: AnyShapeRecord
+                switch stored.place {
+                case .kind(let kind):
+                    record = try codec.decodeRecord(props: JSONEncoder().encode(example), kind: kind, version: stored.version)
+                case .property(let key):
+                    // On a shape of the first kind that opts into it.
+                    let kind = try require(registry.kinds.first { registry.properties(for: $0).contains(key) }, name)
+                    let own = types.first { $0.stored.place == .kind(kind) }?.examples.first?.objectValue
+                    record = try codec.decodeRecord(properties: require(own, name).merging([key.rawValue: example]) { $1 }, kind: kind, version: nil,
+                                                    added: [key.rawValue: stored.version])
+                case .fileProperty(let key):
+                    let made = try codec.decode(Data("""
+                        { "format": 6, "shapes": [], "values": { "\(key)": { "v": \(stored.version), "value": \(example.compactText) } } }
+                        """.utf8))
+                    expect(made.report.isEmpty, "\(name): \(made.report)")
+                    expectEqual(try saved(made.file, name).file, made.file, name)
+                    continue
+                }
+                let (file, json) = try saved(CanvasFile(root: CanvasDocument(shapes: [record])), name)
+                expectEqual(file.root.shapes.first?.propertiesJSON, record.propertiesJSON, name)
+                let shape = json["shapes"]?.arrayValue?.first
+                left += (record.propertiesJSON?.count ?? 0) - (shape?["props"]?.objectValue?.count ?? 0) - (shape?["added"]?.objectValue?.count ?? 0)
+            }
+        }
+        expect(left > 0, "something was at its default")
     },
-    // Fixtures/file holds the file's value per shipped file property and version, the same way.
-    test("every shipped file property reads its fixture at every version, and writes today's back byte for byte") {
-        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        expect(!registry.declaredFileProperties.isEmpty, "the shipped list declares file properties")
-        expectFilePropertyFixtures(registry.declaredFileProperties, in: registry, directory: "Tests/CompositionTests/Fixtures/file")
+    // Fixtures/kinds, added and file hold shapes and values as older builds saved them, with forms the records
+    // don't have (a real mention, an escaped one).
+    test("every shape and value saved in a fixture reads with nothing left over, and one at today's version comes back as it was") {
+        expectFixtures(in: try ShippedPlugins.registry(model: ScriptedLanguageModel()), directory: "Tests/CompositionTests/Fixtures")
     },
     // Since its third version a note's text may mention shapes: what it said before reads as it did.
     test("a note's text from before mentions reads as the text it was; today's fixture holds mentions, and a look-alike that's text") {
@@ -179,11 +212,7 @@ import Types
     test("the sample board, and a board of every shipped kind, read back as they were") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let codec = BoardCodec(registry: registry)
-        var shapes: [AnyShapeRecord] = []
-        for kind in registry.kinds {
-            let data = try Data(contentsOf: URL(fileURLWithPath: "Tests/CompositionTests/Fixtures/kinds/\(kind.rawValue).v\(try require(codec.version(of: kind))).json"))
-            shapes.append(record(try codec.decodeProps(data, kind: kind, version: try require(codec.version(of: kind)))))
-        }
+        let shapes = try registry.kinds.flatMap { try exampleShapes(of: $0, in: registry).map { record($0.props) } }
         // As an editor has them: with the defaults of what their kinds opt into.
         for document in [SampleBoard.document(), CanvasDocument(shapes: shapes)].map(registry.fillingDefaults) {
             let loaded = try codec.decode(try codec.encode(document))
@@ -207,7 +236,7 @@ import Types
         expectEqual(shapes.map { $0["props"]?["title"] }, [nil, nil], "not the note's own")
     },
     // Each note the app ever titled keeps its title, now Titles': the kind hands its own over
-    // (`PropsMigration.handOver`), and a blank one is none.
+    // (`Migration.handOver`), and a blank one is none.
     test("boards from before Titles kept titles read them as Titles' property, and a blank title as none") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         let codec = BoardCodec(registry: registry)

@@ -14,7 +14,6 @@ paths:
   - "Tests/CanvasTests/ScopeTests.swift"
   - "Tests/CanvasTests/PlacementHelperTests.swift"
   - "Tests/CanvasTesting/Fixtures.swift"
-  - "Tests/CanvasTesting/KindFixtures.swift"
   - "Tests/ExamplesTests/**"
   - "Tests/CanvasTests/TakingTests.swift"
   - "Tests/CanvasTesting/Ledgers.swift"

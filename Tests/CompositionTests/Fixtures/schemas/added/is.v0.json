@@ -1,0 +1,17 @@
+{
+  "examples": [["09612B07-B5EC-45A5-81E2-32282BF98B1D"]],
+  "schema": {
+    "$defs": {
+      "types.type-link": {
+        "contentMediaType": "text/x-canvas-type",
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "items": {
+      "$ref": "#/$defs/types.type-link"
+    },
+    "type": "array"
+  },
+  "steps": []
+}

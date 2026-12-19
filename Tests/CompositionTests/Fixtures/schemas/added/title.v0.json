@@ -1,0 +1,7 @@
+{
+  "examples": ["Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6037"],
+  "schema": {
+    "type": "string"
+  },
+  "steps": []
+}

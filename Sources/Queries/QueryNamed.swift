@@ -130,7 +130,7 @@ extension QueryState {
             case .title(let title, _):
                 wanted[naming.fold(title) ?? title, default: []].append((title, nil))
             case .kindTitle(let kind, _, let title, _):
-                wanted[naming.fold(title) ?? title, default: []].append((head.canonical, ShapeKind(rawValue: kind)))
+                wanted[naming.fold(title) ?? title, default: []].append((head.canonical, vocabulary.called(kind)))
             case .kind, .any, .id:
                 break
             }

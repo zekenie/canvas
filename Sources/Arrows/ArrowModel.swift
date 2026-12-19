@@ -6,16 +6,13 @@ import Mentions
 /// An arrow: a shape kind with no box. The record's id is the arrow's id.
 public struct Arrow: ShapeProps {
     public static let kind: ShapeKind = "arrow"
-    /// Append only. The count is the version boards record.
-    public static let migrations = [
-        // It may say something, on its body (tldraw's arrow label).
-        PropsMigration("text and labelPosition"),
+    public static let migrations: [Migration] = [
+        // From when an addition took a step, as the last is: they keep their places, since boards record the count.
+        Migration("text and labelPosition") { _ in },
         // Its text may mention shapes: text that would now read as a mention (or an escaped one)
         // is escaped, so it stays the text it was.
-        PropsMigration("text may mention shapes") { props in MentionTextFormat.escapeLookalikesV1(in: &props, "text") },
-        // An end may be bound to a part of its shape (a row: `ArrowBinding.part`), left out when it isn't, so nothing
-        // written before reads otherwise.
-        PropsMigration("an end may be bound to a part of its shape"),
+        .change("text") { MentionTextFormat.escapedV1($0) },
+        Migration("an end may be bound to a part of its shape") { _ in },
     ]
     public static let properties = Properties<Arrow>(title: "Arrow") {
         Property("start", \.start).required()
@@ -87,12 +84,13 @@ public enum ArrowTerminal: Equatable, Codable, Sendable {
         if case .bound(let binding) = self { binding } else { nil }
     }
 
-    private enum CodingKeys: String, CodingKey { case free, bound }
+    private enum CodingKeys: String, CodingKey, CaseIterable { case free, bound }
 
     /// In a board: `{"free": [x, y]}` or `{"bound": {…}}`. (Synthesized, each would nest its
     /// value under an extra `_0`.)
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        decoder.noteUnknownMembers(besides: CodingKeys.self)
         if let point = try container.decodeIfPresent(CGPoint.self, forKey: .free) {
             self = .free(point)
         } else {

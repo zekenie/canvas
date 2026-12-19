@@ -58,7 +58,7 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   missing again); a copy renames the mentions of shapes copied along, and a cut and paste is a move (Clipboard's),
   so a mention from outside what moved shows it missing between the cut and the paste and live again once it's pasted, on whatever board.
   A note's text became `MentionText` in its v3 migration, which escapes what would now read as a mention through a frozen escaper
-  (`MentionTextFormat.escapeLookalikesV1`).
+  (`MentionTextFormat.escapedV1`).
   What a text may mention is its scope (`MentionScope`): `AnyMentionable`, `Only<Kind>` (a vertical's own kind),
   and `DeclaredMentionScope`s any plugin declares (`registrar.mentionScope(S.self)`, the `MentionScopes` point) and kinds join (`x.mentionable(in: S.self)`,
   `registrar.mentionable(K.self, in:)`); a scope limits what the picker offers and says so in the schema (`x-canvas-mentions`),

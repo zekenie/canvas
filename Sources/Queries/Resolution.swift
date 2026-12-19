@@ -125,7 +125,7 @@ private struct Resolver {
             var together: String?
             if !isSubject, selector.combinators[index] == .descendant, case .kind(let kind, _)? = compound.head,
                case .title(let title, _)? = selector.compounds[index + 1].head, vocabulary.naming != nil,
-               let entry = vocabulary.kind(ShapeKind(rawValue: kind)), entry.names != QueryNameSource.none {
+               let entry = vocabulary.kind(vocabulary.called(kind)), entry.names != QueryNameSource.none {
                 let next = selector.compounds[index + 1]
                 together = Compound(head: .kindTitle(kind, compound.span, title: title, next.span), filters: compound.filters + next.filters,
                                     span: compound.span).canonical
@@ -172,7 +172,7 @@ private struct Resolver {
         case nil, .any?:
             return ([node(.all)], .any)
         case .kind(let name, let span)?:
-            let kind = ShapeKind(rawValue: name)
+            let kind = vocabulary.called(name)
             guard vocabulary.kind(kind) != nil else {
                 problem(unknownKind(name, span: span))
                 return (nil, .unknown)
@@ -182,7 +182,7 @@ private struct Resolver {
             return (titled(title, span: span).map { [$0] }, .any)
         case .kindTitle(let name, let kindSpan, let title, let titleSpan)?:
             // `kind[title="Title"]`, but a title head: one no shape has is refused, as `"Title"` is.
-            let kind = ShapeKind(rawValue: name)
+            let kind = vocabulary.called(name)
             guard let entry = vocabulary.kind(kind) else {
                 problem(unknownKind(name, span: kindSpan, beforeTitle: true))
                 return (nil, .unknown)
@@ -220,7 +220,7 @@ private struct Resolver {
     mutating func checkContainer(_ compound: Compound, heads: [PlanNode], together: String?) {
         switch compound.head {
         case .kind(let name, let span)?, .kindTitle(let name, let span, _, _)?:
-            let kind = ShapeKind(rawValue: name)
+            let kind = vocabulary.called(name)
             guard vocabulary.kind(kind) != nil, !vocabulary.containerKinds.contains(kind) else { return }
             problem(QueryError(.cannotContain, "\(indefinite(name).capitalizedFirst) holds no shapes: nothing is inside it. \(Self.notSpatial)",
                                hint: together.map { "Write them together for one shape: \($0)." } ?? vocabulary.containersListed, span: span))
@@ -368,7 +368,7 @@ private struct Resolver {
             // The kind the value names, or the one it was probably meant as (`task`, a Task, is `chore`);
             // none for an edge type, whatever kind it looks like.
             let kind = value.flatMap { value -> ShapeKind? in
-                if vocabulary.kind(ShapeKind(rawValue: value)) != nil { return ShapeKind(rawValue: value) }
+                if vocabulary.kind(vocabulary.called(value)) != nil { return vocabulary.called(value) }
                 let type = EdgeTypeID(rawValue: value)
                 guard !vocabulary.edgeTree.isDeclared(type), !presentEdgeTypes.contains(type) else { return nil }
                 return vocabulary.kindsLike(value).first
@@ -818,7 +818,7 @@ private struct Resolver {
 
     func unknownType(_ term: TypeTerm, in pseudo: PseudoClass, terms: [TypeTerm], anchors: [ComplexSelector]?) -> QueryError {
         let name = term.name
-        if vocabulary.kind(ShapeKind(rawValue: name)) != nil {
+        if vocabulary.kind(vocabulary.called(name)) != nil {
             // After the shape, a comma starts edge types: a second shape is written with the first, in :is().
             var hint: String?
             if var written = anchors?.map(\.canonical), terms.count == 1, !term.only, let last = written.popLast() {

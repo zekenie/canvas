@@ -1,15 +1,19 @@
 import Adornments
 import Arrows
 import Automation
-import Canvas
+@_spi(Host) import Canvas
 import CanvasRPC
 import CanvasTesting
+import Constraints
 import CoreGraphics
 import Draw
 import DrawScript
 import Drawings
+import Engineering
 import Foundation
+import Frames
 import LanguageModels
+import References
 import ShippedTesting
 import TestKit
 import Titles
@@ -302,6 +306,69 @@ private func json(_ result: DocumentResult) -> JSON { (try? JSON(encoding: resul
         expectEqual(gone.compactMap { $0["key"]?.stringValue }.contains("note:a"), true)
         expectEqual(gone.first { $0["key"] == "note:a" }?["id"]?.stringValue, a.description)
         expectEqual(try queried(#":drawn-by("Other")"#, in: editor)["count"], 0, "another drawing's name finds nothing")
+    },
+    test("what an earlier build recorded is read as its boards are: what a step, or a new member, accounts for is no one's change") {
+        let editor = emptyEditor()
+        let table = ShapeRecord(DatabaseTable(frame: CGRect(x: 0, y: 0, width: 240, height: 120), columns: [Column(name: "id", type: "uuid"), Column(name: "total", type: "int")]))
+        let pill = ShapeRecord(Reference(frame: CGRect(x: 400, y: 100, width: 120, height: 40), words: "Orders"))
+        var frame = ShapeRecord(Frame(frame: CGRect(x: 0, y: 400, width: 300, height: 300)))
+        frame[ConstraintsProperty.self] = ConstraintList([Constraint(says: "only notes", query: "sticky-note")])
+        editor.transact("Put") { transaction in for shape in [AnyShapeRecord(table), AnyShapeRecord(pill), AnyShapeRecord(frame)] { transaction.insert(shape) } }
+
+        @MainActor func recorded(_ id: ShapeID, _ key: String, _ then: (inout DrawnState) -> Void) throws -> (String, DrawingRecord.Shape) {
+            var state = try require(DrawnState.of(id, in: editor.file, registry: editor.registry))
+            then(&state)
+            return (id.description, DrawingRecord.Shape(key: key, wrote: state))
+        }
+        let shapes = try [
+            // A table's columns held their type's words in an object, and it had no rules yet.
+            recorded(table.id, "table") { state in
+                expectEqual(state.version, editor.registry.boardCodec.version(of: DatabaseTable.kind), "it says the version it's at")
+                state.version = 0
+                state.props["rules"] = nil
+                state.props["columns"] = .array((state.props["columns"]?.arrayValue ?? []).map { column in
+                    var column = column
+                    column["type"] = ["words": column["type"] ?? ""]
+                    return column
+                })
+            },
+            // A reference was 32 tall, about the same center, and had no look or scale yet. (A version no build writes is the first.)
+            recorded(pill.id, "pill") { state in
+                state.version = -1
+                state.box = [400, 104, 120, 32]
+                (state.props["look"], state.props["scale"]) = (nil, nil)
+            },
+            recorded(frame.id, "frame") { expectEqual($0.added, ["constraints": 1], "an added value says its own version") },
+        ]
+        editor.transact("Record") { $0.setFileValue(DrawingsProperty.self, to: DrawingRecords(drawings: ["Old": DrawingRecord(board: "root", shapes: Dictionary(uniqueKeysWithValues: shapes))])) }
+        expectEqual(try queried(#":changed("Old")"#, in: editor)["count"], 0, "no one changed any")
+
+        editor.transact("Rename") { $0.update(table.id, as: DatabaseTable.self) { $0.props.columns[1].name = "amount" } }
+        editor.transact("Move") { $0.translate([pill.id], by: CGPoint(x: 10, y: 0)) }
+        let changes = Dictionary(uniqueKeysWithValues: (try queried(#":changed("Old")"#, in: editor)["rows"]?.arrayValue ?? []).compactMap { row in
+            row["key"]?.stringValue.map { ($0, row["changed"]?.arrayValue?.compactMap(\.stringValue) ?? []) }
+        })
+        expectEqual(changes, ["table": ["columns"], "pill": ["moved"]], "only what someone did")
+    },
+    test("where the file's drawings are kept aside, nothing is drawn by key: it would be drawn again beside itself") {
+        let editor = emptyEditor()
+        _ = try apply(document: document(plan()), dryRun: false, on: nil, program: "canvas", in: editor)
+        // As a newer build saved them: with a member this one doesn't know.
+        let codec = BoardCodec(registry: editor.registry)
+        var json = try JSON(data: codec.encode(editor.file))
+        json["values"]?["drawings"]?["value"]?["by"] = "a newer build"
+        editor.replaceFile(with: try codec.decode(JSONEncoder().encode(json)).file)
+        expectEqual(editor.file.keptFileValues, [DrawingsProperty.key])
+        let shapes = editor.document.shapes.count
+        do {
+            _ = try apply(document: document(plan()), dryRun: false, on: nil, program: "canvas", in: editor)
+            expect(false, "refused")
+        } catch { expect("\(error)".contains("can't read what the file keeps of its drawings"), "\(error)") }
+        do {
+            _ = try draw(script: "sticky-note \"More\"", dryRun: false, reveal: false, program: "canvas", drawing: "Plan", in: editor)
+            expect(false, "refused")
+        } catch { expect("\(error)".contains("can't read what the file keeps of its drawings"), "\(error)") }
+        expectEqual(editor.document.shapes.count, shapes)
     },
     test("a shape two drawings hold is judged by each against what that one last wrote") {
         let editor = emptyEditor()

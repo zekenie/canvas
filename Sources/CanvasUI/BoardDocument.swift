@@ -438,11 +438,11 @@ extension LoadReport {
         var lines: [String] = []
         if !keptAside.isEmpty {
             let unknown = keptAside.filter { $0.reason == .unknownKind }.map { $0.kind.rawValue }
-            let newer = keptAside.filter { $0.isNewer }.map { $0.kind.rawValue }
+            let newer = keptAside.filter(\.isNewer)
             let unreadable = keptAside.filter { $0.isUnreadable }
             var parts: [String] = []
             if !unknown.isEmpty { parts.append("\(count(unknown.count)) of a kind this app doesn’t have (\(names(unknown)))") }
-            if !newer.isEmpty { parts.append("\(count(newer.count)) from a newer version of the app (\(names(newer)))") }
+            if !newer.isEmpty { parts.append("\(count(newer.count)) from a newer version of the app (\(names(newer.flatMap(\.newerNames))))") }
             if !unreadable.isEmpty { parts.append("\(count(unreadable.count)) that couldn’t be read") }
             lines.append("\(count(keptAside.count).capitalizedFirst) \(keptAside.count == 1 ? "is" : "are") kept as \(keptAside.count == 1 ? "it was" : "they were") but hidden: \(parts.joined(separator: "; ")). Saving keeps \(keptAside.count == 1 ? "it" : "them").")
         }
@@ -476,8 +476,19 @@ extension LoadReport {
 
 extension LoadReport.KeptShape {
     fileprivate var isNewer: Bool {
-        if case .newerVersion = reason { return true }
-        return false
+        switch reason {
+        case .newerVersion, .unknownMembers: true
+        case .unknownKind, .unreadable: false
+        }
+    }
+
+    /// What this app doesn't know: the kind as it is now, or what it holds besides ("table: comment").
+    fileprivate var newerNames: [String] {
+        guard case .unknownMembers(let members) = reason else { return [kind.rawValue] }
+        return members.map { member in
+            let name = member.split(separator: ".").last { $0 != "[]" }.map { $0.replacingOccurrences(of: "[]", with: "") } ?? ""
+            return name.isEmpty ? kind.rawValue : "\(kind.rawValue): \(name)"
+        }
     }
 
     fileprivate var isUnreadable: Bool {

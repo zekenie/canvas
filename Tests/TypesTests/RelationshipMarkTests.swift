@@ -105,7 +105,7 @@ private struct TiesPlugin: CanvasPlugin {
         expect(loaded.report.isEmpty, "\(loaded.report)")
         expectEqual(loaded.document, document)
     },
-    test("an arrow's rule is saved as an object of both members, and a board reads it back") {
+    test("an arrow's rule is saved as an object of what it asks, and a board reads it back") {
         let registry = try Registry(plugins: typePlugins() + [TiesPlugin(shape: .full)])
         let codec = BoardCodec(registry: registry)
         var both = AnyShapeRecord(ShapeRecord(id: ShapeID(), Tie()))
@@ -117,7 +117,7 @@ private struct TiesPlugin: CanvasPlugin {
         let data = try codec.encode(document)
         let shapes = try require(try JSONDecoder().decode(JSONValue.self, from: data)["shapes"]?.arrayValue)
         expectEqual(shapes[0]["added"]?["endRule"], .object(["needed": .bool(true), "onlyOne": .bool(true)]))
-        expectEqual(shapes[1]["added"]?["endRule"], .object(["needed": .bool(false), "onlyOne": .bool(true)]))
+        expectEqual(shapes[1]["added"]?["endRule"], .object(["onlyOne": .bool(true)]))
         expectEqual(shapes[2]["added"]?["endRule"], nil)
         let loaded = try codec.decode(data)
         expect(loaded.report.isEmpty, "\(loaded.report)")

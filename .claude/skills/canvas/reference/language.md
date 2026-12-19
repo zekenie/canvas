@@ -1159,6 +1159,7 @@ The messages below are examples. The wording can differ, but the reason doesn't.
 | `unsupported` | Something the language doesn't do. `an edge joins two shapes, and this one goes on to a third` · `in` a subboard this script draws · a placement against a shape in a frame the script moves · `frame: says where "N" is, and there are no coordinates here` · `x: would say where "N" is, and there are no coordinates here` · `"N" is new, and title: renames a shape` · `title: null would take the shape's title away, and a script only renames` | Leave it out, write each edge on its own line, place the shape instead, or put the title after the kind. |
 | `nothing_to_delete` | `delete edge` found no connection. | Check the direction, or use `<->`. |
 | `busy` | Someone is dragging on this board. | Try again in a moment. |
+| `drawings_unreadable` | `--drawing` was given (or `canvas apply` run) on a file whose drawings this app can't read (a newer one wrote them, say): `this app can't read what the file keeps of its drawings (a newer one may have written it), so it can't tell what is drawn already`. Nothing was drawn. | Draw with the app that wrote the file. `canvas draw` works without `--drawing` too, the run in no drawing; `canvas apply` has no such way. |
 | `empty_script` | The script has no statements (comments and styles don't count). | Write at least one shape, edge or delete. |
 | `internal` | A bug in the app. | Report it, with the script. |
 | `no_board` | No board is open. | Make one, `canvas new <file>`, or ask the user to open one. |

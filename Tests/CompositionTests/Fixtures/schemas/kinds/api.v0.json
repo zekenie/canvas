@@ -1,0 +1,259 @@
+{
+  "examples": [
+    {
+      "deprecated": true,
+      "endpoints": [
+        {
+          "header": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2336",
+          "id": "7CFA48FF-3643-4110-8D20-7A153C1AE31C"
+        },
+        {
+          "authScope": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6146",
+          "body": {
+            "shape": "FF983EA1-3F5C-47DB-81A3-4F959FFDA903",
+            "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 779"
+          },
+          "deprecated": true,
+          "id": "D5F13CF5-BA3F-4985-8B0F-FAB6D70058FD",
+          "method": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2217",
+          "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7179",
+          "parameters": [
+            {
+              "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9769",
+              "type": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6402"
+            }
+          ],
+          "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3391",
+          "responses": [
+            {
+              "status": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5132",
+              "type": {
+                "shape": "59B2DEEF-CACE-4289-81C1-2EC1F9125B31",
+                "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9373"
+              }
+            }
+          ],
+          "summary": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2016",
+          "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9727"
+        }
+      ],
+      "frame": [[89.5, 90.5], [46.5, 45.5]],
+      "server": {
+        "auth": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5922",
+        "host": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9286"
+      },
+      "version": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 71"
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.part-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "engineering.api-endpoint": {
+        "additionalProperties": false,
+        "properties": {
+          "authScope": {
+            "default": "",
+            "type": "string"
+          },
+          "body": {
+            "$ref": "#/$defs/engineering.type-ref"
+          },
+          "deprecated": {
+            "default": false,
+            "type": "boolean"
+          },
+          "id": {
+            "$ref": "#/$defs/core.part-id"
+          },
+          "method": {
+            "default": "",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "parameters": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/engineering.path-parameter"
+            },
+            "type": "array"
+          },
+          "path": {
+            "default": "",
+            "type": "string"
+          },
+          "responses": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/engineering.endpoint-response"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "default": "",
+            "type": "string"
+          },
+          "unread": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "type": "object"
+      },
+      "engineering.api-row": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/engineering.path-header"
+          },
+          {
+            "$ref": "#/$defs/engineering.api-endpoint"
+          }
+        ]
+      },
+      "engineering.api-server": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "default": "",
+            "type": "string"
+          },
+          "host": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "engineering.endpoint-response": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "default": "",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/$defs/engineering.type-ref"
+          }
+        },
+        "type": "object"
+      },
+      "engineering.path-header": {
+        "additionalProperties": false,
+        "properties": {
+          "header": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/$defs/core.part-id"
+          }
+        },
+        "required": ["id", "header"],
+        "type": "object"
+      },
+      "engineering.path-parameter": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "type": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "engineering.type-ref": {
+        "additionalProperties": false,
+        "properties": {
+          "shape": {
+            "$ref": "#/$defs/core.shape-id"
+          },
+          "words": {
+            "type": "string"
+          }
+        },
+        "required": ["words"],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "deprecated": {
+        "default": false,
+        "type": "boolean"
+      },
+      "endpoints": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/engineering.api-row"
+        },
+        "type": "array"
+      },
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      },
+      "server": {
+        "$ref": "#/$defs/engineering.api-server",
+        "default": {
+          "auth": "",
+          "host": ""
+        }
+      },
+      "version": {
+        "default": "",
+        "type": "string"
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": []
+}

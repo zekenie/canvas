@@ -97,8 +97,7 @@ The design and what the owner decided are the doc "Kits" (https://claude.ai/arti
   ([context menus](context-menus.md), New).
 - **The file value**: `KitsOn`, key `kits`, a sorted list of kit ids, `[]` by default (every kit off, which no file holds,
   so a file with none on is written as it always was, byte for byte, and format 6 only while a kit is on), version 0 with no migration;
-  an id no installed plugin joins stays and is written back.
-  Its fixture is `Tests/CompositionTests/Fixtures/file/kits.v0.json` ([boards on disk](boards-on-disk.md)).
+  an id no installed plugin joins stays and is written back ([boards on disk](boards-on-disk.md)).
 - **Pasting what only an off kit reads**: off means off (the owner's call): an off kit's reader is never asked, so text only it reads pastes nothing,
   and the kit is turned on in File ▸ Kits.
   Pasting this app's own shapes, a kit's included, is never switched.

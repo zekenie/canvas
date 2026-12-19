@@ -70,15 +70,22 @@ public struct KeptFormula: Hashable, Sendable {
 }
 
 extension KeptFormula: Codable {
-    private enum Key: String, CodingKey { case formula, names, draft }
+    private enum Key: String, CodingKey, CaseIterable { case formula, names, draft }
 
-    /// What can't be read of it is left out, never refused: a board is read whole whatever a hand wrote in it.
+    /// What can't be read of it is left out, never refused; a board then keeps the shape's formulas as they were written.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: Key.self)
-        let text = try? container.decode(String.self, forKey: .formula)
-        let written = (try? container.decode([String: String].self, forKey: .names)) ?? [:]
+        decoder.noteUnknownMembers(besides: Key.self)
+        func held<T: Decodable>(_: T.Type, _ key: Key) -> T? {
+            guard container.contains(key), (try? container.decodeNil(forKey: key)) != true else { return nil }
+            let value = try? container.decode(T.self, forKey: key)
+            if value == nil { decoder.noteUnread(key) }
+            return value
+        }
+        let text = held(String.self, .formula), written = held([String: String].self, .names) ?? [:]
         let names = written.compactMapValues { UUID(uuidString: $0).map { ShapeID($0) } }
-        self.init(text.map { FormulaText($0, names: names) }, draft: try? container.decode(String.self, forKey: .draft))
+        if names.count != written.count { decoder.noteUnread(Key.names) }
+        self.init(text.map { FormulaText($0, names: names) }, draft: held(String.self, .draft))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -127,7 +134,8 @@ extension ShapeFormulas: SchemaDescribed {
     public static func schema(in _: inout SchemaDefinitions) -> JSONObject {
         ["type": "object", "additionalProperties": [
             "type": "object",
-            "properties": ["formula": ["type": "string"], "names": ["type": "object", "additionalProperties": ["type": "string"]], "draft": ["type": "string"]],
+            "properties": ["formula": ["type": "string"], "names": ["type": "object", "additionalProperties": ["type": "string", "format": "uuid"]],
+                           "draft": ["type": "string"]],
             "additionalProperties": false,
         ]]
     }

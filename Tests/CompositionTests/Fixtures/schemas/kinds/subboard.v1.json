@@ -1,0 +1,65 @@
+{
+  "examples": [
+    {
+      "description": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8377",
+      "frame": [[89.5, 90.5], [46.5, 45.5]]
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "mentions.text": {
+        "contentMediaType": "text/x-canvas-mentions",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "description": {
+        "$ref": "#/$defs/mentions.text",
+        "default": ""
+      },
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": ["description"]
+}

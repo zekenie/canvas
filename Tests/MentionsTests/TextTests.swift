@@ -369,7 +369,7 @@ private struct LinesDefinition: ShapeDefinition {
         expect(mentioning > 10_000, "most strings hold a mention: \(mentioning)")
     },
 
-    test("escapeLookalikesV1 escapes old text byte for byte, so it reads back as it was, and leaves text without @[ as it is") {
+    test("escapedV1 escapes old text byte for byte, so it reads back as it was, and leaves text without @[ as it is") {
         let cases: [(String, String)] = [
             ("Ask @[Groceries](shape:\(a)) first", "Ask \\@[Groceries](shape:\(a)) first"),
             ("C:\\@[x", "C:\\\\\\@[x"),
@@ -380,40 +380,24 @@ private struct LinesDefinition: ShapeDefinition {
             ("", ""),
         ]
         for (old, escaped) in cases {
-            var props: JSONObject = ["text": .string(old), "frame": [[0, 0], [10, 10]]]
-            MentionTextFormat.escapeLookalikesV1(in: &props, "text")
-            expectEqual(props["text"], .string(escaped), old)
-            expectEqual(props["frame"], [[0, 0], [10, 10]])
+            expectEqual(MentionTextFormat.escapedV1(old), escaped, old)
             let read = MentionText(stored: escaped)
             expectEqual(read.plainText(), old, "reads back as the text it was")
             expectEqual(read.mentioned, [])
             expectEqual(MentionText(plain: old).stored, escaped, "the frozen escaper agrees with today's writer")
         }
-        var missing: JSONObject = ["frame": [[0, 0], [10, 10]]]
-        MentionTextFormat.escapeLookalikesV1(in: &missing, "text")
-        expectEqual(missing, ["frame": [[0, 0], [10, 10]]])
-        var number: JSONObject = ["text": 3]
-        MentionTextFormat.escapeLookalikesV1(in: &number, "text")
-        expectEqual(number, ["text": 3])
     },
 
-    test("escapeLookalikesV1 is idempotent on text without a look-alike, and deterministic on any: fuzzed old text reads back as it was") {
+    test("escapedV1 is idempotent on text without a look-alike, and deterministic on any: fuzzed old text reads back as it was") {
         var rng = SplitMix(seed: 42)
         let alphabet: [Character] = ["@", "[", "]", "(", ")", "\\", "a", " ", "\n", "s", "h", ":"]
         for _ in 0..<5_000 {
             let old = String((0..<Int.random(in: 0...16, using: &rng)).map { _ in alphabet.randomElement(using: &rng)! })
-            var once: JSONObject = ["text": .string(old)]
-            MentionTextFormat.escapeLookalikesV1(in: &once, "text")
-            var again: JSONObject = ["text": .string(old)]
-            MentionTextFormat.escapeLookalikesV1(in: &again, "text")
-            expectEqual(once, again)
-            guard case .string(let escaped)? = once["text"] else { continue }
+            let escaped = MentionTextFormat.escapedV1(old)
+            expectEqual(escaped, MentionTextFormat.escapedV1(old))
             expectEqual(MentionText(stored: escaped).plainText(), old, old.debugDescription)
             if !old.contains("@[") {
-                expectEqual(escaped, old)
-                var twice = once
-                MentionTextFormat.escapeLookalikesV1(in: &twice, "text")
-                expectEqual(twice, once, "without a look-alike, a second pass changes nothing")
+                expectEqual(escaped, old, "without a look-alike, it changes nothing")
             }
         }
     },

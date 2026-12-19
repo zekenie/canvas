@@ -86,7 +86,9 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
   note's title and words, `DocumentTightness.swift` is the answer's wire type, Automation's `Tightness.swift` asks the embedding model:
   [command line](command-line.md), the measure bullet, which owns Draw's files).
   A pill's path names an untitled container by what its kind is called, as the app does.
-- **Records** (Draw's `DrawRecords.swift`: the point `DrawRecords`, at most one, `registrar.drawRecords(read:write:names:)`,
+- **Records** (Draw's `DrawRecords.swift`: the point `DrawRecords`, at most one, `registrar.drawRecords(read:write:names:isKeptAside:)`,
+  the last saying whether the file holds its drawings in a form this build can't use (Drawings: `file.keptFileValues` has `drawings`),
+  when `apply` and `draw --drawing` are refused, `drawings_unreadable`;
   and the values `DrawingRecord` (its `board`, `root` or the owner's id, and `shapes` by id) and `DrawnState` (a shape as the drawing last wrote it: `kind`,
   `props` (its own and added values, as `record.propertiesJSON` holds them, less where it is), `board`, `container`, `box`;
   `changes(from:)` says how one differs: `kind`, `board`, `frame`, `moved`, `resized`, then each property by name)).
@@ -94,12 +96,14 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
   `DrawingRecords`, every drawing by name), shipped after the draw engine's words.
   Nothing is kept on a shape, so a copy of a drawn shape isn't the drawing's; a shape the file no longer holds stays in the record (what the drawing made that
   is gone).
-  `Tests/CompositionTests/Fixtures/file/drawings.v0.json` is its fixture.
+  A state says the version its kind's properties are at (`version`, and `added` for an added value's, if it isn't 0),
+  since a later build may read it: where one differs from the shape now, `changes(since:of:reading:)` reads it as that build's board would be
+  (`BoardCodec.decodeRecord(properties:…)`) and compares again, so a member added since, or renamed, is no one's change.
 - **The words that read a drawing** (Drawings' `DrawingQueriesPlugin`, id `drawing-queries`, after Queries' selection words in the shipped list;
   both take the drawing's name and read the file alone, `reads: .file`): `:drawn-by("NAME")`, the shapes the drawing made that the file holds,
   each row with `key` (its key in the drawing, `#<id>` for what a draw run joined) and `in` (the key of the drawing's shape that holds it: its frame,
   else the shape whose board it is on), and in the answer's `absent` what it made that the file no longer holds (`{id, key}`); `:changed("NAME")`,
-  those of its shapes that differ from what that drawing last wrote (`DrawnState.changes(from:)`, read with the shape's kind as it is now),
+  those of its shapes that differ from what that drawing last wrote (`DrawnState.changes(since:of:reading:)`, read with the shape's kind as it is now),
   each row with its `key` and `in` as `:drawn-by`'s and `changed` saying how.
   Taking them up costs the main actor O(1) (`DrawingsFact`: the file, a value, and every kind's schema, a table the registry keeps, `registry.memo`;
   its revision, for a standing query, is `DrawingsRevision`'s count, a service of `DrawingQueriesPlugin`'s that moves with each commit that writes the file
@@ -108,7 +112,8 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
 - **`canvas draw --drawing NAME`** (`DrawParams.drawing`; Draw's `draw(script:…drawing:in:)`): a real run joins the drawing:
   every shape a row names that the board still has, every arrow and pill it drew (a row's `arrow` and `standIn`, never said),
   kept in the record with what it now is, keyed by `#<id>` where the drawing has no key for it, in the run's own step;
-  a row deleted by its id goes off the record; a dry run keeps nothing; `no_drawings` with nothing that keeps them.
+  a row deleted by its id goes off the record; a dry run keeps nothing; `no_drawings` with nothing that keeps them,
+  and `drawings_unreadable` (as `apply` is) while the file's are kept aside, a newer build's: a drawing it has would be drawn again beside itself.
 - **What the core lends** ([editor](editor.md), [undo](undo.md)): `editor.rehearsal()` remembers the editor and file it was made from (`rehearsed`),
   and `editor.adopt(_:named:byAgent:)` takes in what a rehearsal committed as one commit and one step:
   `DocumentDelta(from:to:on:)` (the board shown shape by shape, every other board whole, the entries that didn't read as boards,
@@ -138,4 +143,6 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
   each side named, one with two ends on a side and one related to itself not, and the two halves `apply` draws lying on the circle through the three middles,
   bent, the lone ends straight), `kindsAttributesTests` (contract 1: every added property a language may write is in `canvas kinds`),
   `drawingQueriesTests` (`:drawn-by` rows' `key`, `in` and `at`, `absent` for what a person deleted, `:changed` saying moved and text,
-  nothing for another drawing's name); the drawings fixture in PersistenceTests (every shipped file property).
+  nothing for another drawing's name; what an earlier build recorded read as its boards are, so a member renamed or added since is no one's change;
+  `apply` and `draw --drawing` refused, and nothing drawn, while the file's drawings are kept aside);
+  the drawings value among what PersistenceTests hold of every shipped file property, its record and its fixture.

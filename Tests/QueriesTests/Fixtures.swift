@@ -196,6 +196,25 @@ func shoutsPlugin() -> Contributor {
 
 // MARK: Lists and files
 
+/// A kind called something else than it was (`ShapeProps.formerly`).
+struct Errand: BoxShapeProps {
+    static let kind: ShapeKind = "errand"
+    static let formerly: [ShapeKind] = ["job"]
+    static let properties = Properties<Errand> {
+        Property("frame", \.frame).required()
+        Property("note", \.note)
+    }
+    var frame = CGRect(x: 0, y: 0, width: 10, height: 10)
+    var note = ""
+}
+
+struct ErrandDefinition: ShapeDefinition {
+    typealias Props = Errand
+    func render(_: ShapeRecord<Errand>, in _: RenderContext) {}
+}
+
+@MainActor let errandsPlugin = Contributor(id: "errands") { $0.shape(ErrandDefinition()) }
+
 /// The fixtures, Topology and Queries, and `more` after them: every point filled.
 @MainActor func queryPlugins(names: Bool = true, words: Bool = true, more: [any CanvasPlugin] = []) -> [any CanvasPlugin] {
     [ChoresPlugin(), PocketsPlugin(), TilesPlugin(), LinksPlugin(), TopologyPlugin(), QueriesPlugin(), graphPlugin(), captionsPlugin()]

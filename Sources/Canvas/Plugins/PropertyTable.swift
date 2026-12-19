@@ -81,13 +81,15 @@ struct PropertyOptIn {
 /// the main actor by the board codec.
 struct PropertyCodec: Sendable {
     let key: PropertyKey
+    let formerly: [PropertyKey]
     let version: Int
-    let migrations: [PropertyMigration]
+    let migrations: [Migration]
     let defaultValue: (any AddedValue)?
     /// The value's type, as its property's name for messages.
     let typeName: String
     let decode: @Sendable (any Decoder) throws -> any AddedValue
-    let decodeData: @Sendable (Data) throws -> any AddedValue
+    /// From JSON. `notes` hears what this build would lose of it; with none it's read past.
+    let decodeData: @Sendable (Data, UnreadNotes?) throws -> any AddedValue
     /// Whether a value is no value at all (`ShapeProperty.isNone`): one read from a board is dropped.
     let isNone: @Sendable (any AddedValue) -> Bool
     let schema: @Sendable (inout SchemaDefinitions) -> JSONObject
@@ -98,13 +100,14 @@ struct PropertyCodec: Sendable {
 
     init<P: ShapeProperty>(_: P.Type) {
         key = P.key
+        formerly = P.formerly
         version = P.version
         migrations = P.migrations
         defaultValue = P.defaultValue.map(Boxed.init)
         typeName = "\(P.self)"
         // Through a single-value container, so the decoder's settings apply (a date as a board writes one).
         decode = { Boxed(value: try $0.singleValueContainer().decode(P.Value.self)) }
-        decodeData = { Boxed(value: try BoardCodec.makeDecoder().decode(P.Value.self, from: $0)) }
+        decodeData = { Boxed(value: try BoardCodec.makeDecoder(notes: $1).decode(P.Value.self, from: $0)) }
         isNone = { ($0 as? Boxed<P.Value>).map { P.isNone($0.value) } ?? false }
         let keywords = P.keywords.json
         schema = { P.Value.schema(in: &$0).merging(keywords) { _, keyword in keyword } }
@@ -157,7 +160,7 @@ struct PropertyTable {
         var byKind: [ShapeKind: [PropertyKey]] = [:], by: [OptInKey: PluginID] = [:]
         func hold(_ key: PropertyKey, _ kind: ShapeKind, at point: String) throws(RegistryError) {
             if let own = definitions[kind]?.ownPropertyNames, own.contains(key.rawValue) {
-                throw .invalid(point: point, reason: "\(kind) has a property of its own named \(key), so it can't opt into the one \(owners[key]!) declares; hand the member over to it (PropsMigration.handOver), or rename one")
+                throw .invalid(point: point, reason: "\(kind) has a property of its own named \(key), so it can't opt into the one \(owners[key]!) declares; hand the member over to it (.handOver, in its migrations), or rename one")
             }
             byKind[kind, default: []].append(key)
         }

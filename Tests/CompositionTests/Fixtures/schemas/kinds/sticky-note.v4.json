@@ -1,0 +1,69 @@
+{
+  "examples": [
+    {
+      "frame": [[89.5, 90.5], [46.5, 45.5]],
+      "givenHeight": 50.5,
+      "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9486"
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "mentions.text": {
+        "contentMediaType": "text/x-canvas-mentions",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      },
+      "givenHeight": {
+        "type": "number"
+      },
+      "text": {
+        "$ref": "#/$defs/mentions.text",
+        "default": ""
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": ["remove checklist", "title becomes the title property", "change text", "givenHeight"]
+}

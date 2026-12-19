@@ -45,9 +45,9 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   New Version and Group by Prefix (the commands, their Shape menu items and `/new-version`, `/group-by-prefix`);
   and a row's keys in the Keyboard Shortcuts window.
   Its kinds, looks, the title field and its draw words are never switched, nor are Find's rows and agents' words, plugins in no kit ([kits](kits.md)).
-- **The kinds**, each complete at version 0 but `table`, at 2 (`rules`, which a table of version 0 has none of: `PropsMigration("rules")` changes nothing;
-  and a column's `type` its words alone, which until version 2 were kept with the enum they named, when the kit had enums),
-  a fixture a version in `Tests/CompositionTests/Fixtures/kinds` holding every member: `table` (`DatabaseTable`: `frame`, `columns`, a `Column` each:
+- **The kinds**, each complete at version 0 but `table`, at 2 (a column's `type` is its words alone,
+  which until version 2 were kept with the enum they named, when the kit had enums),
+  what each holds: `table` (`DatabaseTable`: `frame`, `columns`, a `Column` each:
   `id` a `PartID`, `name`, `type`, its words as written, `nullable`, `unique`, `primaryKey`, `default`, `onDelete`, `onUpdate`, `unread`,
   the words its line held that no part reads, kept as written; and `rules`, a `TableRule` each: `id`, `text`, below) and `database` (`Database`: `frame`,
   `ShapeContaining`, a region that holds shapes as a frame does, its hollow hit test and marquee rule Frames').

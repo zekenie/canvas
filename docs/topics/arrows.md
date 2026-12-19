@@ -41,8 +41,7 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
 
 ## Arrows follow tldraw
 
-- **An end may be bound to a row** (`ArrowBinding.part`, arrow version 3: one migration that rewrites nothing, `part` left out when nil;
-  fixture `arrow.v3.json`).
+- **An end may be bound to a row** (`ArrowBinding.part`, left out when nil; fixture `arrow.v3.json`).
   Departures from tldraw, for a part end only: it sits at the middle of the row's left or right side,
   the side facing the other end (the far end's part's middle, never its side, so two part ends don't hang on each other; else its handle), a tie on the right,
   so a key between two rows of one table leaves and enters one side; it is unclipped and has no head gap (the binding is exact);
@@ -412,9 +411,9 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   The step is "Delete Note and 2 Arrows" (the core counts what the handler deleted: [selection](selection.md)).
   ArrowsTests hold no part of it (the arrow knows no relationship): TypesTests' `relationshipDeleteTests` and CompositionTests' `relationshipSelfDrawTests` do.
 - Labels are tldraw's (`arrowLabel.ts`, `PointingArrowLabel`): `Arrow.text` (`MentionText`, as a note's: pills for shapes,
-  stored as one string with `@[label](shape:ID)` tokens, so the bytes are a string still, and a migration,
-  `PropsMigration("text may mention shapes")` (`MentionTextFormat.escapeLookalikesV1`, as notes'), escapes text from before that reads as a mention,
-  so it stays the text it was; `Fixtures/kinds/arrow.v2.json` sets every property, a mention and a look-alike in its text; a prose map's highlights,
+  stored as one string with `@[label](shape:ID)` tokens, so the bytes are a string still, and a migration, `.change("text")`
+  with `MentionTextFormat.escapedV1`, as notes' is, escapes text from before that reads as a mention, so it stays the text it was;
+  `Fixtures/kinds/arrow.v2.json` sets every property, a mention and a look-alike in its text; a prose map's highlights,
   as type notes have, are to come; `canvas draw` writes both on an edge, `edge "A" -> "B" text: "calls @[Cache]"`,
   the title between the brackets naming the shape as in a note's text) and `labelPosition` (0 to 1 along the visible body, 0.5 by default; `ArrowBody`,
   the body as a segment or a trimmed arc).

@@ -1,0 +1,151 @@
+{
+  "examples": [
+    {
+      "columns": [
+        {
+          "default": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4543",
+          "id": "0EB38287-22BD-4FFF-82E5-66AE3E8FC387",
+          "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6825",
+          "nullable": true,
+          "onDelete": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 760",
+          "onUpdate": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2746",
+          "primaryKey": true,
+          "type": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5474",
+          "unique": true,
+          "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5809"
+        }
+      ],
+      "frame": [[89.5, 90.5], [46.5, 45.5]],
+      "rules": [
+        {
+          "id": "986D30E3-C968-4533-8D24-51CFB08D635B",
+          "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 429"
+        }
+      ]
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.part-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "engineering.column": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/$defs/core.part-id"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "nullable": {
+            "default": false,
+            "type": "boolean"
+          },
+          "onDelete": {
+            "type": "string"
+          },
+          "onUpdate": {
+            "type": "string"
+          },
+          "primaryKey": {
+            "default": false,
+            "type": "boolean"
+          },
+          "type": {
+            "default": "",
+            "type": "string"
+          },
+          "unique": {
+            "default": false,
+            "type": "boolean"
+          },
+          "unread": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "type": "object"
+      },
+      "engineering.table-rule": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/core.part-id"
+          },
+          "text": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "columns": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/engineering.column"
+        },
+        "type": "array"
+      },
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      },
+      "rules": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/engineering.table-rule"
+        },
+        "type": "array"
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": ["rules", "change columns[].type"]
+}

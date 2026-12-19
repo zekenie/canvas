@@ -22,11 +22,9 @@ extension PluginID {
 /// either is here.
 public struct Subboard: BoxShapeProps {
     public static let kind: ShapeKind = "subboard"
-    /// Append only. The count is the version boards record.
-    public static let migrations = [
-        // It may say what it's for, with mentions of other shapes: a member that's new, so nothing
-        // a board wrote before it reads as a mention.
-        PropsMigration("description"),
+    public static let migrations: [Migration] = [
+        // From when an addition took a step. It keeps its place, since boards record the count.
+        Migration("description") { _ in },
     ]
     public static let properties = Properties<Subboard>(title: "Subboard") {
         Property("frame", \.frame).required()

@@ -1,0 +1,28 @@
+{
+  "examples": [
+    {
+      "needed": true,
+      "onlyOne": true
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "types.end-rule": {
+        "additionalProperties": false,
+        "properties": {
+          "needed": {
+            "default": false,
+            "type": "boolean"
+          },
+          "onlyOne": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "$ref": "#/$defs/types.end-rule"
+  },
+  "steps": []
+}

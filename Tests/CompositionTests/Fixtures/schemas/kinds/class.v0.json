@@ -1,0 +1,149 @@
+{
+  "examples": [
+    {
+      "frame": [[89.5, 90.5], [46.5, 45.5]],
+      "methods": [
+        {
+          "arguments": [
+            {
+              "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6812",
+              "type": {
+                "shape": "A4F731FA-62FB-4F14-88FE-946552CF7360",
+                "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5340"
+              }
+            }
+          ],
+          "id": "857FB27A-3733-4668-8360-D887006E4394",
+          "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6334",
+          "returns": {
+            "shape": "8DC3C3B4-0B69-4DB3-8B46-AAC9CBBEE7DB",
+            "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5907"
+          },
+          "summary": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8875",
+          "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5578"
+        }
+      ]
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.part-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.shape-id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "engineering.class-method": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "items": {
+              "$ref": "#/$defs/engineering.method-argument"
+            },
+            "type": "array"
+          },
+          "id": {
+            "$ref": "#/$defs/core.part-id"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "returns": {
+            "$ref": "#/$defs/engineering.type-ref"
+          },
+          "summary": {
+            "default": "",
+            "type": "string"
+          },
+          "unread": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "type": "object"
+      },
+      "engineering.method-argument": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/$defs/engineering.type-ref"
+          }
+        },
+        "type": "object"
+      },
+      "engineering.type-ref": {
+        "additionalProperties": false,
+        "properties": {
+          "shape": {
+            "$ref": "#/$defs/core.shape-id"
+          },
+          "words": {
+            "type": "string"
+          }
+        },
+        "required": ["words"],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      },
+      "methods": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/engineering.class-method"
+        },
+        "type": "array"
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": []
+}

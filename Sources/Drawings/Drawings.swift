@@ -13,12 +13,17 @@ extension PluginID {
 }
 
 /// Every drawing a file keeps, by name.
-public struct DrawingRecords: Codable, Equatable, Sendable {
+public struct DrawingRecords: SchemaDefined, Equatable {
+    public static let properties = Properties<DrawingRecords> {
+        Property("drawings", \.drawings).required()
+    }
     public var drawings: [String: DrawingRecord]
 
     public init(drawings: [String: DrawingRecord] = [:]) {
         self.drawings = drawings
     }
+
+    public init() { self.init(drawings: [:]) }
 }
 
 /// The file's drawings (`drawings`): none until a program draws one.
@@ -41,6 +46,7 @@ public struct DrawingsPlugin: ListedPlugin {
                 all.drawings[name] = record
                 transaction.setFileValue(DrawingsProperty.self, to: all)
             },
-            names: { file in file[DrawingsProperty.self].drawings.keys.sorted() })
+            names: { file in file[DrawingsProperty.self].drawings.keys.sorted() },
+            isKeptAside: { file in file.keptFileValues.contains(DrawingsProperty.key) })
     }
 }

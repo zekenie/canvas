@@ -34,20 +34,14 @@ extension PluginID {
 /// derived and never saved.
 public struct Reference: BoxShapeProps {
     public static let kind: ShapeKind = "reference"
-    /// Append only. The count is the version boards record.
-    public static let migrations = [
+    public static let migrations: [Migration] = [
         // The pill is tall enough for its place over its name: 40, not 32, about the same center.
-        PropsMigration("height 40") { props in
-            guard case .array(let frame)? = props["frame"], frame.count == 2,
-                  case .array(let origin) = frame[0], origin.count == 2, case .number(let y) = origin[1],
-                  case .array(let size) = frame[1], size.count == 2, case .number(let height) = size[1] else { return }
-            // The center stays where it was: the origin moves by half the difference.
-            props["frame"] = .array([.array([origin[0], .number(y + (height - 40) / 2)]), .array([size[0], .number(40)])])
+        .change("frame") { (frame: CGRect) in
+            CGRect(x: frame.origin.x, y: frame.origin.y + (frame.size.height - 40) / 2, width: frame.size.width, height: 40)
         },
-        // A reference may be a mirror: its look and the scale it draws its original at, a pill at 1 before.
-        PropsMigration("look and scale"),
-        // A pill may stand for a row of its shape (`ReferenceTarget.row`): absent reads as the shape as a whole, so nothing changes.
-        PropsMigration("a pill may stand for a row") { _ in },
+        // From when an addition took a step. They keep their places, since boards record the count.
+        Migration("look and scale") { _ in },
+        Migration("a pill may stand for a row") { _ in },
     ]
     public static let properties = Properties<Reference>(title: "Reference") {
         Property("frame", \.frame).required()
@@ -118,7 +112,13 @@ extension Reference {
 /// (a row that stands alone, an endpoint: `PartName.standsAlone`), that row, by the shape's own part id,
 /// which a copy of the shape keeps. Coded as written in a board: `{"id": …, "label": …}`, and `"row": …`
 /// only for a row.
-public struct ReferenceTarget: Codable, Equatable, Hashable, Sendable {
+public struct ReferenceTarget: SchemaDefined, Hashable {
+    public static let properties = Properties<ReferenceTarget>(
+        description: "A shape it names, which may be gone, and what it was called; and the row of it, for a pill for a row.", definition: "reference-target") {
+        Property("id", \.id).required().description("The shape, on any board of the file.")
+        Property("label", \.label).required()
+        Property("row", \.row)
+    }
     public var id: ShapeID
     public var label: String
     /// The row of the shape it stands for; nil for the shape as a whole.
@@ -130,21 +130,10 @@ public struct ReferenceTarget: Codable, Equatable, Hashable, Sendable {
         self.row = row
     }
 
+    public init() { self.init(id: ShapeID(), label: "") }
+
     /// The shape, or the row of it, it stands for.
     public var address: PartAddress { PartAddress(id, part: row) }
-}
-
-extension ReferenceTarget: SchemaDescribed {
-    public static func schema(in definitions: inout SchemaDefinitions) -> JSONObject {
-        definitions.reference("reference-target", of: Self.self) { definitions in
-            let row = PartID.schema(in: &definitions)
-            return ["type": "object",
-             "properties": ["id": ["type": "string", "format": "uuid"], "label": ["type": "string"], "row": .object(row)],
-             "required": ["id", "label"],
-             "additionalProperties": false,
-             "description": "A shape it names, which may be gone, and what it was called; and the row of it, for a pill for a row."]
-        }
-    }
 }
 
 extension ReferenceTarget: ShapeNaming {

@@ -1,8 +1,9 @@
 import CanvasRPC
 /// The props of a shape a board keeps but the app can't use: its kind isn't installed, it's from a
-/// newer version of its kind, or it didn't load. Kept exactly as the JSON it was, at the version it
-/// was, and written back that way. Nothing draws, hits, selects or edits it: definitions see only
-/// their own props type, and horizontals that go through every shape skip `isOpaque` records.
+/// newer version of its kind, it holds a member this build doesn't know, or it didn't load. Kept
+/// exactly as the JSON it was, at the version it was, and written back that way. Nothing draws, hits,
+/// selects or edits it: definitions see only their own props type, and horizontals that go through
+/// every shape skip `isOpaque` records.
 struct OpaqueProps: ShapeProps {
     /// Never a record's kind: the record keeps the one it came with.
     static let kind = ShapeKind(rawValue: "")
@@ -39,8 +40,8 @@ extension AnyShapeRecord {
     }
 
     /// Kept aside by the board it came from: its kind isn't installed, it's from a newer version of
-    /// its kind, or it didn't load. It keeps its place in the stack and is saved as it was, but
-    /// nothing draws, hits, selects or edits it.
+    /// its kind, it holds a member this build doesn't know, or it didn't load. It keeps its place in
+    /// the stack and is saved as it was, but nothing draws, hits, selects or edits it.
     public var isOpaque: Bool { props is OpaqueProps }
 
     var opaqueProps: OpaqueProps? { props as? OpaqueProps }

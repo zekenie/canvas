@@ -596,7 +596,8 @@ strip_comments() {
 # JSON (`#"`), or after a `[`, a `{` or a comma.
 id_uses() {
     sed -E -e 's/(^|[^A-Za-z0-9_])(systemImage|systemName|systemSymbolName|named):[[:space:]]*"[^"]*"/\1\2: ""/g' \
-           -e 's/(^|[^A-Za-z0-9_])Property\([[:space:]]*"[^"]*"/\1Property(""/g' |
+           -e 's/(^|[^A-Za-z0-9_])Property\([[:space:]]*"[^"]*"/\1Property(""/g' \
+           -e 's/(^[^:]*:[0-9]+:[[:space:]]*|[[,(=][[:space:]]*)\.(rename|remove|change|fill|handOver)\([[:space:]]*"[^"]*"(,[[:space:]]*to:[[:space:]]*"[^"]*")?/\1.\2(/g' |
     awk '{
         split($0, part, ":"); prefix = part[1] ":" part[2] ":"; code = substr($0, length(prefix) + 1)
         line = code; sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line)
@@ -717,8 +718,8 @@ audit_sources() {
     # plugin's `id` (`var id: PluginID { "sticky-notes" }`). Test fixtures' ids
     # ("box", "card") are ordinary words, so they own nothing. Any other string literal is a use,
     # except an SF Symbol or asset name (the argument of systemImage:, systemName:, systemSymbolName:
-    # or named:), which only looks like one, and a kind's own property's name (`Property("title", ...)`),
-    # which is only that kind's; nor is a JSON member named by one of JSON Schema's keywords, which ids
+    # or named:), which only looks like one, and a kind's own property's name (`Property("title", ...)`,
+    # or in a step of its history, `.rename("name", to: "title")`), which is only that kind's; nor is a JSON member named by one of JSON Schema's keywords, which ids
     # may be too (Titles' `title`): a subscript's key (`json["title"]`), or a key before a colon where
     # a member's name can start (`["title": ...]`, `, "title": ...`, `"title" : ...` beginning a line
     # of JSON text), but never in a `case`'s patterns or its `where` (on its line, or the lines a

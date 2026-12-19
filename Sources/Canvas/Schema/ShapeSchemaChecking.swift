@@ -6,9 +6,9 @@ import Geometry
 // breaks the schema that describes it, and a shape made from one.
 
 extension AnyShapeRecord {
-    /// Its properties, own and added, side by side in one object, each as a board writes it: what
-    /// its kind's schema describes (`Registry.schema(for:)`), and what `Registry.schemaViolations(of:)`
-    /// checks. Nil for a shape kept aside, which the app can't read.
+    /// Its properties, own and added, side by side in one object, each as a board writes it, those a board
+    /// leaves out, at their default, too: what its kind's schema describes (`Registry.schema(for:)`), and what
+    /// `Registry.schemaViolations(of:)` checks. Nil for a shape kept aside, which the app can't read.
     public var propertiesJSON: JSONObject? {
         let encoder = JSONValueEncoder()
         guard !isOpaque, case .object(var object)? = try? encoder.encode(props) else { return nil }
@@ -80,7 +80,7 @@ extension Registry {
         let encoder = BoardCodec.makeEncoder()
         var record: AnyShapeRecord
         do {
-            record = AnyShapeRecord(id: id, kind: kind, props: try definition.kindCodec.decodeData(encoder.encode(JSONValue.object(ownJSON))),
+            record = AnyShapeRecord(id: id, kind: kind, props: try definition.kindCodec.decodeData(encoder.encode(JSONValue.object(ownJSON)), nil),
                                     stackingKey: nil)
         } catch {
             throw .unreadable(BoardCodec.describe(error))
@@ -91,7 +91,7 @@ extension Registry {
         for (key, value) in addedJSON {
             guard let codec = propertyTable.codecs[key] else { continue }
             do {
-                let read = try codec.decodeData(encoder.encode(value))
+                let read = try codec.decodeData(encoder.encode(value), nil)
                 record.added[key] = codec.isNone(read) ? nil : read
             } catch {
                 let why = BoardCodec.describe(error)
@@ -153,7 +153,7 @@ extension Registry {
             }
             do {
                 // One that's none is no value, as a board reads it: the default, which `normalized` fills.
-                let read = try codec.decodeData(encoder.encode(value))
+                let read = try codec.decodeData(encoder.encode(value), nil)
                 record.added[key] = codec.isNone(read) ? nil : read
             } catch {
                 let why = BoardCodec.describe(error)

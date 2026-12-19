@@ -1,0 +1,36 @@
+{
+  "examples": [
+    {
+      "any name": {
+        "draft": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4416",
+        "formula": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5713",
+        "names": {
+          "any name": "9ED499C6-3BFC-4327-8F8F-937EEFBEF08F"
+        }
+      }
+    }
+  ],
+  "schema": {
+    "additionalProperties": {
+      "additionalProperties": false,
+      "properties": {
+        "draft": {
+          "type": "string"
+        },
+        "formula": {
+          "type": "string"
+        },
+        "names": {
+          "additionalProperties": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "type": "object"
+  },
+  "steps": []
+}

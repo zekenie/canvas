@@ -230,6 +230,12 @@ private func fresh(_ n: Int = 50) -> AnyShapeRecord { chore(id(n)) }
         // A word of another kind's shapes: its writer decides.
         expectEqual(try require(try fit(AnyShapeRecord(ShapeRecord(id: id(54), Tile(unit))), ":urgent", on: h))[Flagged.self], true)
     },
+    test("a kind called something else is written under what it was called too, as a query kept on a shape may still say") {
+        let h = try EditorHarness(plugins: queryPlugins(more: [fitWordsPlugin(), errandsPlugin]), file: CanvasFile())
+        let errand = AnyShapeRecord(ShapeRecord(id: id(55), Errand()))
+        for word in ["errand", "job"] { expectEqual((try fit(errand, "\(word)[note=Post]", on: h)?.props as? Errand)?.note, "Post", word) }
+        expectEqual(try require(try fit(fresh(), #":tied-to(job"Post")"#, on: h))[Caption.self], #"job"Post"|Post|errand|-"#, "by its kind now")
+    },
     test("a relation's writer is given the alternatives of its argument as written, each by its title, kind and id when it names one") {
         let h = try fitting()
         let id1 = "#\(uuid(1))"

@@ -28,18 +28,22 @@ import Geometry
 /// is in on its board (`AnyShapeRecord.container`, a frame's id), in `container`. Format 6 added the
 /// values plugins keep on the file as a whole (`FileProperty`), in the envelope's `values`, by key,
 /// each with its own version: `"values" : { "letterhead" : { "v" : 0, "value" : "Acme" } }`; only
-/// those that differ from their defaults. Members a shape doesn't have are left out. As with a record's, a member a board entry doesn't have yet needs a
-/// newer format: this one reads only `shapes`, and would save a board without any other.
+/// those that differ from their defaults. Members a shape doesn't have are left out, and so is one of its
+/// kind's own at its default. As with a record's, a member a board entry doesn't have yet needs a newer
+/// format: this one reads only `shapes`, and would save a board without any other.
+///
+/// A kind, an added property or a file property that was called something else (`formerly`) is read under
+/// that name too, and written under the one it has.
 ///
 /// Reading never drops a shape and never stops at one: it refuses only a file that isn't a board,
 /// or one in a newer format, or one with an entry in `boards` that isn't a board and can't be kept as
 /// it was (a number JSON can't hold). A shape the app can't use is kept as it was, with its own version in
-/// `v`: its kind isn't installed, it's from a newer version of its kind, or it didn't load. So is
-/// an added value it can't use (no installed plugin declares it, the kind doesn't opt in, it's
-/// from a newer version, or it didn't load), in the shape's `kept`, with its version, while the
-/// shape itself stays usable, and a board it can't show (`LoadReport.KeptBoard`), with its shapes,
-/// and one of the file's own values it can't use (no installed plugin declares it, it's from a newer
-/// version, or it didn't load: `LoadReport.KeptFileValue`), its entry kept whole.
+/// `v`: its kind isn't installed, it's from a newer version of its kind, it holds a member this build
+/// doesn't know (`UnreadNotes`: a newer build added one, which takes no version), or it didn't load. So is
+/// an added value it can't use (no installed plugin declares it, the kind doesn't opt in, or any of
+/// those but the first), in the shape's `kept`, with its version, while the shape itself stays usable,
+/// and a board it can't show (`LoadReport.KeptBoard`), with its shapes, and one of the file's own values
+/// it can't use, for the same reasons (`LoadReport.KeptFileValue`), its entry kept whole.
 /// What reading had to fix, and what it kept aside, is in the report.
 public struct BoardCodec: Sendable {
     /// The newest envelope this app reads. It writes the oldest that holds the file: 1, unless a
@@ -55,6 +59,10 @@ public struct BoardCodec: Sendable {
     private let optIns: [ShapeKind: [PropertyKey]]
     private let fileProperties: [PropertyKey: FilePropertyCodec]
     private let boardOwningKinds: Set<ShapeKind>
+    /// Each name boards may still hold something under, and what it's called now (`ShapeProps.formerly`).
+    private let formerKinds: [ShapeKind: ShapeKind]
+    private let formerProperties: [PropertyKey: PropertyKey]
+    fileprivate let formerFileProperties: [PropertyKey: PropertyKey]
 
     /// For the kinds `registry` installs, and the properties they opt into. Build it once; it reads
     /// and writes off the main actor.
@@ -69,9 +77,15 @@ public struct BoardCodec: Sendable {
         optIns = registry.propertyTable.byKind
         fileProperties = registry.fileProperties
         boardOwningKinds = registry.boardOwningKinds
+        formerKinds = registry.formerKinds
+        formerProperties = registry.formerProperties
+        formerFileProperties = registry.formerFileProperties
     }
 
-    /// An installed kind's version; nil for a kind that isn't installed.
+    /// What a kind is called now, by a name boards may hold it under (`ShapeProps.formerly`); any other as it is.
+    public func current(_ kind: ShapeKind) -> ShapeKind { formerKinds[kind] ?? kind }
+
+    /// An installed kind's version, as a board says it; nil for a kind that isn't installed.
     public func version(of kind: ShapeKind) -> Int? { kinds[kind]?.version }
 
     /// A declared added property's version; nil for one no installed plugin declares.
@@ -120,17 +134,18 @@ public struct BoardCodec: Sendable {
         let containers = root.namesContainers || children.values.contains { $0.namesContainers }
         let format = values != nil ? 6 : containers ? 5 : boards != nil ? 4 : root.shapes.contains { !$0.added.isEmpty } ? 3
             : root.shapes.contains { !$0.meta.isEmpty } ? 2 : 1
-        return try Self.makeEncoder().encode(Envelope(format: format, versions: versions, shapes: root.shapes.map(Record.init), boards: boards,
-                                                      values: values))
+        let encoder = Self.makeEncoder()
+        encoder.userInfo[.leavesOutDefaults] = true
+        return try encoder.encode(Envelope(format: format, versions: versions, shapes: root.shapes.map(Record.init), boards: boards, values: values))
     }
 
-    /// One shape's props, as a board writes them: for fixtures, and tools that edit props as JSON.
+    /// One shape's props as JSON, whole (a board leaves out what's at its default): for fixtures, and tools that edit props as JSON.
     public func encodeProps(_ props: any ShapeProps) throws -> Data { try Self.makeEncoder().encode(props) }
 
     // MARK: Reading
 
     public func decode(_ data: Data) throws(BoardReadError) -> LoadedBoard {
-        let decoder = Self.makeDecoder()
+        let decoder = Self.makeDecoder(notes: UnreadNotes())
         decoder.userInfo[.boardCodec] = self
         let contents: Contents
         do {
@@ -147,27 +162,60 @@ public struct BoardCodec: Sendable {
     /// edit props as JSON. Throws where reading a board would keep the shape aside.
     public func decodeProps(_ data: Data, kind: ShapeKind, version: Int) throws -> any ShapeProps {
         guard let codec = kinds[kind] else { throw ReadProblem("no installed plugin defines \(kind) shapes") }
-        return try props(of: codec, at: version, decode: { try codec.decodeData(data) },
-                         json: { try Self.makeDecoder().decode(JSONValue.self, from: data) }).props
+        return try props(of: codec, at: version, notes: UnreadNotes(), json: { try Self.makeDecoder().decode(JSONValue.self, from: data) }).props
     }
 
     /// One shape from its props at `version` of `kind`, migrated to today's: its props, the values
-    /// its history hands over to added properties (`PropsMigration.handOver`), and the defaults of
+    /// its history hands over to added properties (`Migration.handOver`), and the defaults of
     /// the rest its kind opts into. Stricter than reading a board: it throws where that would keep
     /// the shape, or a value handed over, aside.
     public func decodeRecord(props data: Data, kind: ShapeKind, version: Int) throws -> AnyShapeRecord {
         guard let codec = kinds[kind] else { throw ReadProblem("no installed plugin defines \(kind) shapes") }
-        let (props, handedOver) = try props(of: codec, at: version, decode: { try codec.decodeData(data) },
-                                            json: { try Self.makeDecoder().decode(JSONValue.self, from: data) })
+        let notes = UnreadNotes()
+        let (props, handedOver) = try props(of: codec, at: version, notes: notes, json: { try Self.makeDecoder().decode(JSONValue.self, from: data) })
         var record = AnyShapeRecord(id: ShapeID(), kind: kind, props: props, stackingKey: nil)
         for (key, handed) in handedOver {
             guard let property = properties[key], optIns[kind]?.contains(key) == true else {
                 throw ReadProblem("\(kind) hands \(key) over, but it doesn't opt into that property")
             }
-            let handedValue = try value(of: property, at: handed.version, direct: nil, json: { handed.json })
+            let handedValue = try value(of: property, at: handed.version, notes: notes, json: { handed.json })
             record.added[key] = property.isNone(handedValue) ? nil : handedValue
         }
         fillDefaults(&record.added, kind: kind)
+        return record
+    }
+
+    /// The version of each added value the shape holds, by key, less those at 0: what `decodeRecord(properties:…)` reads
+    /// a copy of them by later.
+    public func addedVersions(of record: AnyShapeRecord) -> [String: Int] {
+        record.added.keys.reduce(into: [:]) { versions, key in if let version = properties[key]?.version, version > 0 { versions[key.rawValue] = version } }
+    }
+
+    /// A shape read from its properties as an earlier build wrote them, its own and its added values side by side
+    /// (`AnyShapeRecord.propertiesJSON`): its own at `version`, and each added value at `added`'s for its key, 0 for one
+    /// it doesn't name (`addedVersions(of:)`); all at today's for no version. For what keeps a copy of a shape's
+    /// properties beside the shape, as a drawing does of each it made, to compare them with the shape's now. Throws
+    /// where reading a board would keep any aside.
+    public func decodeRecord(properties written: JSONObject, kind: ShapeKind, version: Int?, added versions: [String: Int]) throws -> AnyShapeRecord {
+        let kind = current(kind)
+        // A member a step since hands over was the kind's own then, whatever declares it now.
+        let handed = (kinds[kind]?.migrations ?? []).dropFirst(max(version ?? .max, 0)).compactMap { if case .handsOver(let member, _, _) = $0.effect { member } else { nil } }
+        // A value under a name its property had, as the one it has.
+        var written = written, versions = versions
+        for (old, now) in formerProperties
+        where optIns[kind]?.contains(now) == true && written[now.rawValue] == nil && !handed.contains(old.rawValue) {
+            guard let held = written.removeValue(forKey: old.rawValue) else { continue }
+            written[now.rawValue] = held
+            versions[now.rawValue] = versions.removeValue(forKey: old.rawValue)
+        }
+        let added = (optIns[kind] ?? []).filter { written[$0.rawValue] != nil && !handed.contains($0.rawValue) }
+        let own = written.filter { member, _ in !added.contains { $0.rawValue == member } }
+        var record = try decodeRecord(props: Self.makeEncoder().encode(JSONValue.object(own)), kind: kind, version: version ?? kinds[kind]?.version ?? 0)
+        for key in added {
+            guard let property = properties[key], let json = written[key.rawValue] else { continue }
+            let value = try value(of: property, at: version == nil ? property.version : versions[key.rawValue] ?? 0, notes: UnreadNotes(), json: { json })
+            record.added[key] = property.isNone(value) ? nil : value
+        }
         return record
     }
 
@@ -176,8 +224,7 @@ public struct BoardCodec: Sendable {
     /// would keep the value aside.
     public func migrateValue(_ data: Data, property key: PropertyKey, version: Int) throws -> Data {
         guard let property = properties[key] else { throw ReadProblem("no installed plugin declares \(key)") }
-        let value = try value(of: property, at: version, direct: { try property.decodeData(data) },
-                              json: { try Self.makeDecoder().decode(JSONValue.self, from: data) })
+        let value = try value(of: property, at: version, notes: UnreadNotes(), json: { try Self.makeDecoder().decode(JSONValue.self, from: data) })
         return try Self.makeEncoder().encode(value)
     }
 
@@ -186,59 +233,61 @@ public struct BoardCodec: Sendable {
     /// value aside.
     public func migrateFileValue(_ data: Data, property key: PropertyKey, version: Int) throws -> Data {
         guard let property = fileProperties[key] else { throw ReadProblem("no installed plugin declares \(key)") }
-        let value = try value(at: version, of: property.version, migrations: property.migrations, decodeData: property.decodeData,
-                              direct: { try property.decodeData(data) }, json: { try Self.makeDecoder().decode(JSONValue.self, from: data) })
+        let value = try value(at: version, through: property.migrations, decodeData: property.decodeData, notes: UnreadNotes(),
+                              json: { try Self.makeDecoder().decode(JSONValue.self, from: data) })
         return try Self.makeEncoder().encode(value)
     }
 
-    /// Today's props from a shape's props at `version`: straight into the kind's type when it's
-    /// today's version, otherwise through the JSON and each migration since, which may hand members
-    /// over to added properties.
-    private func props(of codec: KindCodec, at version: Int, decode: () throws -> any ShapeProps,
-                       json: () throws -> JSONValue) throws -> (props: any ShapeProps, handedOver: [PropertyKey: Handed]) {
-        guard version <= codec.version else { throw ReadProblem("version \(version) is newer than this app's \(codec.version)") }
-        if version == codec.version { return (try decode(), [:]) }
-        guard case .object(var props) = try json() else { throw ReadProblem("its props aren't a JSON object") }
-        var handedOver: [PropertyKey: Handed] = [:]
-        for migration in codec.migrations[max(version, 0)...] {
+    /// `json` as each of `steps` leaves it, in order. `handingOver` hears of each member a step hands to an
+    /// added property, before it goes.
+    private static func through(_ steps: ArraySlice<Migration>, _ json: JSONValue,
+                                handingOver: (PropertyKey, Handed) -> Void = { _, _ in }) throws -> JSONValue {
+        var json = json
+        for step in steps {
             // A member that's null is one the props didn't have, as a property reads it: nothing to
             // hand over (a title of null was no title).
-            if let handOver = migration.handOver, let member = props[handOver.member], member != .null {
-                handedOver[handOver.key] = Handed(version: handOver.version, json: member)
+            if case .handsOver(let member, let key, let version) = step.effect, let held = json[member], held != .null {
+                handingOver(key, Handed(version: version, json: held))
             }
-            do { try migration.body(&props) } catch {
-                throw ReadProblem("the migration “\(migration.name)” failed: \(Self.describe(error))")
-            }
+            do { try step.body(&json) } catch { throw ReadProblem("the migration “\(step.name)” failed: \(describe(error))") }
         }
-        return (try codec.decodeData(Self.makeEncoder().encode(JSONValue.object(props))), handedOver)
+        return json
     }
 
-    /// Today's value from a value at `version`: straight into its type when it's today's version
-    /// (and `direct` can), otherwise through the JSON and each of its migrations since.
-    private func value(of property: PropertyCodec, at version: Int, direct: (() throws -> any AddedValue)?,
+    /// Today's props from a shape's props at `version`: straight into the kind's type when it's
+    /// today's version (and `direct` can), otherwise through the JSON and each step since, which may hand
+    /// members over to added properties. Throws `UnreadMembers` for props that hold what this build would lose.
+    private func props(of codec: KindCodec, at version: Int, notes: UnreadNotes, direct: (() throws -> any ShapeProps)? = nil,
+                       json: () throws -> JSONValue) throws -> (props: any ShapeProps, handedOver: [PropertyKey: Handed]) {
+        guard version <= codec.version else { throw ReadProblem("version \(version) is newer than this app's \(codec.version)") }
+        if version == codec.version, let direct { return (try notes.refusing(direct), [:]) }
+        let props = try json()
+        guard props.objectValue != nil else { throw ReadProblem("its props aren't a JSON object") }
+        var handedOver: [PropertyKey: Handed] = [:]
+        let data = try Self.makeEncoder().encode(Self.through(codec.migrations[max(version, 0)...], props) { handedOver[$0] = $1 })
+        return (try notes.refusing { try codec.decodeData(data, notes) }, handedOver)
+    }
+
+    /// Today's value from an added property's value at `version`, as `props` reads a shape's.
+    private func value(of property: PropertyCodec, at version: Int, notes: UnreadNotes, direct: (() throws -> any AddedValue)? = nil,
                        json: () throws -> JSONValue) throws -> any AddedValue {
-        try value(at: version, of: property.version, migrations: property.migrations, decodeData: property.decodeData, direct: direct, json: json)
+        try value(at: version, through: property.migrations, decodeData: property.decodeData, notes: notes, direct: direct, json: json)
     }
 
     /// The same, for any value with a history of its own: an added property's, or a file property's.
-    private func value(at version: Int, of current: Int, migrations: [PropertyMigration], decodeData: (Data) throws -> any AddedValue,
-                       direct: (() throws -> any AddedValue)?, json: () throws -> JSONValue) throws -> any AddedValue {
-        guard version <= current else { throw ReadProblem("version \(version) is newer than this app's \(current)") }
-        if version == current, let direct { return try direct() }
-        var value = try json()
-        for migration in migrations[max(version, 0)...] {
-            do { try migration.body(&value) } catch {
-                throw ReadProblem("the migration “\(migration.name)” failed: \(Self.describe(error))")
-            }
-        }
-        return try decodeData(Self.makeEncoder().encode(value))
+    private func value(at version: Int, through migrations: [Migration], decodeData: (Data, UnreadNotes?) throws -> any AddedValue,
+                       notes: UnreadNotes, direct: (() throws -> any AddedValue)? = nil, json: () throws -> JSONValue) throws -> any AddedValue {
+        guard version <= migrations.count else { throw ReadProblem("version \(version) is newer than this app's \(migrations.count)") }
+        if version == migrations.count, let direct { return try notes.refusing(direct) }
+        let data = try Self.makeEncoder().encode(Self.through(migrations[max(version, 0)...], json()))
+        return try notes.refusing { try decodeData(data, notes) }
     }
 
     /// One entry of the envelope's `values` (from format 6): one of the file's own values, typed if the
     /// app can use it (today's value, through its migrations; none if that's the default, which no
     /// file holds), else kept as the entry was, whole, with why. Never throws. `entry` is the entry's
     /// own container, to read a value of today's version straight into its type.
-    fileprivate func readFileValue(_ key: PropertyKey, json: JSONValue, entry: KeyedDecodingContainer<FileValueKeys>?) -> ReadFileValue {
+    fileprivate func readFileValue(_ key: PropertyKey, json: JSONValue, entry: KeyedDecodingContainer<FileValueKeys>?, notes: UnreadNotes) -> ReadFileValue {
         func keep(_ reason: LoadReport.KeptFileValue.Reason) -> ReadFileValue { ReadFileValue(key: key, value: nil, kept: json, reason: reason) }
         guard let version = json["v"]?.numberValue.flatMap(Int.init(exactly:)), let written = json["value"] else {
             return keep(.unreadable("it isn't a value with its version"))
@@ -246,15 +295,14 @@ public struct BoardCodec: Sendable {
         guard let property = fileProperties[key] else { return keep(.notDeclared) }
         guard version <= property.version else { return keep(.newerVersion(file: version, app: property.version)) }
         do {
-            let direct: (() throws -> any AddedValue)? = entry.map { entry in { try property.decode(entry.superDecoder(forKey: .value)) } }
-            let read = try value(at: version, of: property.version, migrations: property.migrations, decodeData: property.decodeData,
-                                 direct: direct, json: { written })
+            let direct: (() throws -> any AddedValue)? = entry.map { entry in { try property.decode(notes.reading(entry.superDecoder(forKey: .value))) } }
+            let read = try value(at: version, through: property.migrations, decodeData: property.decodeData, notes: notes, direct: direct, json: { written })
             return ReadFileValue(key: key, value: property.isDefault(read) ? nil : read, kept: nil, reason: nil)
         } catch {
             // A value written as null (no property's can be, but one whose value is optional) is none:
             // kept aside, it would stop the file ever having one.
             if written == .null { return ReadFileValue(key: key, value: nil, kept: nil, reason: nil) }
-            return keep(.unreadable(Self.describe(error)))
+            return keep((error as? UnreadMembers).map { .unknownMembers($0.members) } ?? .unreadable(Self.describe(error)))
         }
     }
 
@@ -273,8 +321,10 @@ public struct BoardCodec: Sendable {
                               meta: ShapeMeta(), added: AddedValues(), dropped: [], keptAside: .unreadable("it isn't a JSON object"),
                               keptValues: [])
         }
+        let notes = decoder.userInfo[.unreadNotes] as? UnreadNotes ?? UnreadNotes()
         let id = try? container.decode(ShapeID.self, forKey: .id)
-        let kind = ShapeKind(rawValue: (try? container.decode(String.self, forKey: .kind)) ?? "")
+        // What the board calls it: a kept one is written back so.
+        let written = ShapeKind(rawValue: (try? container.decode(String.self, forKey: .kind)) ?? ""), kind = current(written)
         let stackingKey = (try? container.decode(String.self, forKey: .index)).flatMap(StackingKey.init)
         // From format 5: the container it's in, kept aside or not. One that isn't an id names nothing.
         var holder: ShapeID?, holderUnread = false
@@ -282,7 +332,7 @@ public struct BoardCodec: Sendable {
             holder = try? container.decode(ShapeID.self, forKey: .container)
             holderUnread = holder == nil
         }
-        let version = (try? container.decodeIfPresent(Int.self, forKey: .v)) ?? versions.kinds[kind.rawValue] ?? 0
+        let version = (try? container.decodeIfPresent(Int.self, forKey: .v)) ?? versions.kinds[written.rawValue] ?? 0
         let (meta, droppedMeta) = Self.meta(Self.member(.meta, of: container))
         // Added values by key, and kept ones by key with their versions. What isn't can't be read
         // as any property's: it's left out, and the report says so.
@@ -314,7 +364,7 @@ public struct BoardCodec: Sendable {
                 let property = PropertyKey(rawValue: codingKey.stringValue)
                 values.kept[property] = KeptJSON(version: addedVersion(property), json: addedJSON(codingKey))
             }
-            return ReadRecord(id: id, kind: kind, key: stackingKey, props: OpaqueProps(json: json, version: version), meta: meta,
+            return ReadRecord(id: id, kind: written, key: stackingKey, props: OpaqueProps(json: json, version: version), meta: meta,
                               added: values, dropped: dropped.union(holderUnread ? [.container] : []), keptAside: reason, keptValues: [],
                               container: ContainerBits(holder))
         }
@@ -322,10 +372,11 @@ public struct BoardCodec: Sendable {
         guard version <= codec.version else { return keptAside(.newerVersion(file: version, app: codec.version)) }
         let props: any ShapeProps, handedOver: [PropertyKey: Handed]
         do {
-            (props, handedOver) = try self.props(of: codec, at: version, decode: { try codec.decode(container.superDecoder(forKey: .props)) },
+            (props, handedOver) = try self.props(of: codec, at: version, notes: notes,
+                                                 direct: { try codec.decode(notes.reading(container.superDecoder(forKey: .props))) },
                                                  json: { try container.decode(JSONValue.self, forKey: .props) })
         } catch {
-            return keptAside(.unreadable(Self.describe(error)))
+            return keptAside((error as? UnreadMembers).map { .unknownMembers($0.members) } ?? .unreadable(Self.describe(error)))
         }
         if let frame = (props as? any BoxShapeProps)?.frame, !frame.isFinite {
             return keptAside(.unreadable("its frame isn't finite"))
@@ -346,29 +397,34 @@ public struct BoardCodec: Sendable {
             guard version <= property.version else { return keep(.newerVersion(file: version, app: property.version)) }
             do {
                 // A value that's no value at all (a blank title) is none: the shape has the default.
-                let read = try value(of: property, at: version, direct: direct, json: json)
+                let read = try value(of: property, at: version, notes: notes, direct: direct, json: json)
                 values[key] = property.isNone(read) ? nil : read
             } catch {
                 // A value written as null (no property's can be) is none too, as a missing member
                 // of the props is: kept aside, it would stop the shape ever having one.
                 if json() == .null { return }
-                keep(.unreadable(Self.describe(error)))
+                keep((error as? UnreadMembers).map { .unknownMembers($0.members) } ?? .unreadable(Self.describe(error)))
             }
         }
-        let written = Set((addedValues?.allKeys ?? []).map { PropertyKey(rawValue: $0.stringValue) })
-        for (key, handed) in handedOver where !written.contains(key) {
+        // Each under what its property is called now. Where a board holds one under both names, today's is it.
+        let names = Set((addedValues?.allKeys ?? []).map { PropertyKey(rawValue: $0.stringValue) })
+        func now(_ name: PropertyKey) -> PropertyKey { formerProperties[name].flatMap { names.contains($0) ? nil : $0 } ?? name }
+        let added = Set(names.map(now))
+        for (key, handed) in handedOver where !added.contains(key) {
             take(key, at: handed.version, direct: nil, json: { handed.json })
         }
         for codingKey in addedValues?.allKeys ?? [] {
-            let key = PropertyKey(rawValue: codingKey.stringValue)
+            let name = PropertyKey(rawValue: codingKey.stringValue), key = now(name)
             let direct: (() throws -> any AddedValue)? = if let property = properties[key], let addedValues {
-                { try property.decode(addedValues.superDecoder(forKey: codingKey)) }
+                { try property.decode(notes.reading(addedValues.superDecoder(forKey: codingKey))) }
             } else {
                 nil
             }
-            take(key, at: addedVersion(key), direct: direct, json: { addedJSON(codingKey) })
+            take(key, at: addedVersion(name), direct: direct, json: { addedJSON(codingKey) })
         }
-        for (key, entry) in kept where !written.contains(key) && handedOver[key] == nil {
+        for (name, entry) in kept {
+            let key = kept[formerProperties[name] ?? name] == nil ? now(name) : name
+            guard !added.contains(key), handedOver[key] == nil else { continue }
             take(key, at: entry.version, direct: nil, json: { entry.json })
         }
         fillDefaults(&values, kind: kind)
@@ -564,15 +620,17 @@ public struct BoardCodec: Sendable {
         return encoder
     }
 
-    static func makeDecoder() -> JSONDecoder {
+    /// With `notes`, it hears what this build would lose of what it reads; JSON that is no board's has none.
+    static func makeDecoder(notes: UnreadNotes? = nil) -> JSONDecoder {
         let decoder = JSONDecoder()
+        if let notes { decoder.userInfo[.unreadNotes] = notes }
         decoder.dateDecodingStrategy = .iso8601
         decoder.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
         return decoder
     }
 
     /// A decoding error, said briefly: where, and what.
-    static func describe(_ error: any Error) -> String {
+    public static func describe(_ error: any Error) -> String {
         func path(_ codingPath: [any CodingKey]) -> String {
             let text = codingPath.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined()
             return text.hasPrefix(".") ? String(text.dropFirst()) : text
@@ -580,6 +638,8 @@ public struct BoardCodec: Sendable {
         switch error {
         case let problem as ReadProblem:
             return problem.message
+        case let unread as UnreadMembers:
+            return "this build doesn't know \(unread.members.joined(separator: ", "))"
         case DecodingError.keyNotFound(let key, let context):
             return "\(path(context.codingPath + [key])) is missing"
         case DecodingError.dataCorrupted(let context), DecodingError.typeMismatch(_, let context), DecodingError.valueNotFound(_, let context):
@@ -589,6 +649,12 @@ public struct BoardCodec: Sendable {
             return "\(error)"
         }
     }
+}
+
+extension Registry {
+    /// What reads and writes this registry's boards, made once.
+    public var boardCodec: BoardCodec { memo(BoardCodecKey()) { BoardCodec(registry: self) } }
+    private struct BoardCodecKey: Hashable {}
 }
 
 /// A board file, read: what to open, and what reading it took.
@@ -635,6 +701,9 @@ public struct LoadReport: Equatable, Sendable {
             case notDeclared
             /// Written by a newer version of the property's plugin.
             case newerVersion(file: Int, app: Int)
+            /// It holds members this build doesn't know, named where they are (`columns[].comment`): a newer
+            /// build added them, which takes no version.
+            case unknownMembers([String])
             /// It didn't load: an entry that isn't a value with its version, a bad value, or a failed
             /// migration.
             case unreadable(String)
@@ -661,6 +730,9 @@ public struct LoadReport: Equatable, Sendable {
             case unknownKind
             /// Written by a newer version of the kind's plugin.
             case newerVersion(file: Int, app: Int)
+            /// It holds members this build doesn't know, named where they are (`columns[].comment`): a newer
+            /// build added them, which takes no version.
+            case unknownMembers([String])
             /// It didn't load: bad props, a failed migration, a frame that isn't finite.
             case unreadable(String)
         }
@@ -691,6 +763,9 @@ public struct LoadReport: Equatable, Sendable {
             case notOptedIn
             /// Written by a newer version of the property's plugin.
             case newerVersion(file: Int, app: Int)
+            /// It holds members this build doesn't know, named where they are (`columns[].comment`): a newer
+            /// build added them, which takes no version.
+            case unknownMembers([String])
             /// It didn't load: a bad value, or a failed migration.
             case unreadable(String)
         }
@@ -712,8 +787,8 @@ public struct LoadReport: Equatable, Sendable {
         }
 
         public enum Reason: Equatable, Sendable {
-            /// Its owner is kept aside (`KeptShape`): a kind no plugin installs, a newer version,
-            /// or it didn't load.
+            /// Its owner is kept aside (`KeptShape`): a kind no plugin installs, a newer version, a member
+            /// this build doesn't know, or it didn't load.
             case ownerKeptAside(ShapeKind)
             /// Its owner's kind owns no board (`BoardOwning`).
             case ownerNotABoard(ShapeKind)
@@ -764,18 +839,21 @@ public enum BoardReadError: Error, Equatable, CustomStringConvertible {
 
 /// How a board reads one kind's props: its migrations, and its type.
 struct KindCodec: Sendable {
-    let migrations: [PropsMigration]
+    let formerly: [ShapeKind]
+    let migrations: [Migration]
     let decode: @Sendable (any Decoder) throws -> any ShapeProps
-    let decodeData: @Sendable (Data) throws -> any ShapeProps
+    /// From JSON. `notes` hears what this build would lose of it; with none it's read past.
+    let decodeData: @Sendable (Data, UnreadNotes?) throws -> any ShapeProps
     /// Props of this kind, with the members a JSON object has read over them
     /// (`SchemaDefined.patching(_:with:)`).
     let patchData: @Sendable (any ShapeProps, Data) throws -> any ShapeProps
     var version: Int { migrations.count }
 
     init<P: ShapeProps>(_: P.Type) {
+        formerly = P.formerly
         migrations = P.migrations
         decode = { try P(from: $0) }
-        decodeData = { try BoardCodec.makeDecoder().decode(P.self, from: $0) }
+        decodeData = { try BoardCodec.makeDecoder(notes: $1).decode(P.self, from: $0) }
         patchData = { base, data in
             guard let base = base as? P else { throw ReadProblem("these aren't \(P.kind) props") }
             return try P.patching(base, with: data)
@@ -962,13 +1040,17 @@ private struct Contents: Decodable {
             guard let entries = try? container.nestedContainer(keyedBy: PropertyCodingKey.self, forKey: .values) else {
                 throw BoardReadError.unreadable("its values aren’t an object")
             }
+            let names = Set(entries.allKeys.map { PropertyKey(rawValue: $0.stringValue) })
             for key in entries.allKeys {
                 // Kept only to be written back, so kept whole, or the file isn't read: a save would lose it.
                 guard let json = try? entries.decode(JSONValue.self, forKey: key) else {
                     throw BoardReadError.unreadable("values.\(key.stringValue) can’t be kept as it is")
                 }
-                fileValues.append(codec.readFileValue(PropertyKey(rawValue: key.stringValue), json: json,
-                                                      entry: try? entries.nestedContainer(keyedBy: FileValueKeys.self, forKey: key)))
+                let name = PropertyKey(rawValue: key.stringValue)
+                let now = codec.formerFileProperties[name].flatMap { names.contains($0) ? nil : $0 } ?? name
+                fileValues.append(codec.readFileValue(now, json: json,
+                                                      entry: try? entries.nestedContainer(keyedBy: FileValueKeys.self, forKey: key),
+                                                      notes: decoder.userInfo[.unreadNotes] as? UnreadNotes ?? UnreadNotes()))
             }
         }
         guard format >= 4, container.contains(.boards) else { return }
