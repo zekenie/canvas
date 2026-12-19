@@ -1,6 +1,6 @@
 # The commands this repository has, as tasks: `mise tasks` lists them, `mise run TASK` runs one (`mise run`
 # alone offers a picker), and `mise run TASK --help` says what it takes. Why it's built this way is in
-# .claude/rules/build.md ("The tasks"). Writing a task:
+# docs/topics/build.md ("The tasks"). Writing a task:
 # - It runs a script that stays the way to do it (build.sh, test.sh, scripts/, the skills) and does none of
 #   that script's work itself. A new script, or a new mode of build.sh, gets its task here in the same commit.
 # - Nothing that needs `mise trust`: no templates, [env], [settings], task templates or tools.
@@ -330,7 +330,7 @@ run = "scripts/record-poc-fixtures.sh"
 # --- Boards, agents and history ---------------------------------------------------------------------
 
 # The main checkout's ingest, on the main checkout as it is, from any checkout: run in a worktree, ingest
-# would draw through that worktree's own build, which isn't the app that's running (.claude/rules/ingest.md).
+# would draw through that worktree's own build, which isn't the app that's running (docs/topics/ingest.md).
 # --commit names any branch, the worktrees sharing git's objects; HEAD is the main checkout's.
 [tasks.ingest]
 description = "Draw this repository as boards on the running app's board in front: the main checkout's ingest, from any checkout"

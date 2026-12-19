@@ -13,7 +13,7 @@
 - **The core refuses and closes every card among skeletons.** `showCard` returns false for a card about a shape drawn as a skeleton and, for a card about none, while `drawsSkeletons` (`Sources/Canvas/Editor/Cards.swift:96`, `:99`); `cardFollowsCamera` closes a showing one `.skeleton` as the zoom crosses the level (`:165`). That's right for every card so far: each shows what a shape holds (a row's card, an arrow's card, a relationship type's definition), and zoomed out the shape shows none of it.
 - **The bar is about no shape's content.** It hangs under the selection's bounds and acts on the selection; a skeleton draws the bounds as well as a full shape does. Refusing it there would make `/` do nothing below 35%.
 - **The core knows no particular card** (`Cards.swift:7`, "The core knows nothing of what is in it"). A card saying what it is about is data on `CanvasCard`, as `adoptsPress` is; the core keeps no list of kinds of card.
-- **Why not a view of the bar's own over the canvas** (`registrar.hostOverlay`, as Jump To's palette is, `.claude/rules/jump-to.md`): the card already hangs under a world rect and goes over it where there's no room below, follows the camera and the view's size, stays inside `unobscuredViewport`, gives its view's responder the keyboard and the canvas it back, closes on a press elsewhere, another board, an undo or editing, and is a popover to VoiceOver with a label (`.claude/rules/editor.md`, Cards). A view of the bar's own would write all of that again. This flag is the one thing in the way.
+- **Why not a view of the bar's own over the canvas** (`registrar.hostOverlay`, as Jump To's palette is, `docs/topics/jump-to.md`): the card already hangs under a world rect and goes over it where there's no room below, follows the camera and the view's size, stays inside `unobscuredViewport`, gives its view's responder the keyboard and the canvas it back, closes on a press elsewhere, another board, an undo or editing, and is a popover to VoiceOver with a label (`docs/topics/editor.md`, Cards). A view of the bar's own would write all of that again. This flag is the one thing in the way.
 
 ## Tactics
 
@@ -43,7 +43,7 @@ With CanvasTesting's `CardProbe` and `probeCard`, `skeletonZoom` set above the z
 
 ### Docs (same commit)
 
-- `.claude/rules/editor.md`, Cards: the flag, and that every other card is refused and closed among skeletons.
+- `docs/topics/editor.md`, Cards: the flag, and that every other card is refused and closed among skeletons.
 - `docs/plugin-system.md`, Cards (`:13781`): the flag in the init's list, with the bar as its reason.
 
 ## Verification

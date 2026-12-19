@@ -27,7 +27,7 @@ swiftc -O tools/grid.swift -o grid
 | One board beside today's | `node proto/planar/look.mjs "$PWD" proto/stars/module.mjs judge/look stars module:Mentions` |
 | The planarity test's own checks | `node proto/planar/selftest.mjs` |
 
-To draw a build in the app, give the digest the build's folder: `.claude/skills/canvas-digest/digest apply --out <run dir> --board <id>`. Use a copy of the app on its own `CANVAS_SOCKET` (`.claude/rules/build.md`).
+To draw a build in the app, give the digest the build's folder: `.claude/skills/canvas-digest/digest apply --out <run dir> --board <id>`. Use a copy of the app on its own `CANVAS_SOCKET` (`docs/topics/build.md`).
 
 **Last full run of this copy** (2026-11-07): all 71 boards clean, nothing on top of anything, 6,455 pills, median area 1.05× today's engine's.
 

@@ -65,7 +65,7 @@ extension SampleBoardWindow {
     test("the table is the principle's: every row of its keys has a meaning, and every row with exceptions has them named, each with a reason") {
         // The repository's, found from this file, not from the process's working directory.
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent(".claude/rules/keyboard-navigation.md"), encoding: .utf8)
+        let text = try String(contentsOf: root.appendingPathComponent("docs/topics/keyboard-navigation.md"), encoding: .utf8)
         let sections = text.components(separatedBy: "## What each key means")
         expectEqual(sections.count, 2, "the principle has a section \"What each key means\"")
         let table = sections.last?.components(separatedBy: "\n## ").first ?? ""

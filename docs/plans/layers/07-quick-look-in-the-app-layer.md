@@ -47,10 +47,10 @@
    - The die messages that say "the app or its extension" stay true.
 3. **Sources:** none. The extension's three files import Canvas, CanvasUI and system frameworks, which the app's rule allows.
 4. **Docs:**
-   - `.claude/rules/build.md`:
+   - `docs/topics/build.md`:
      - "The module graph and the audit": the layer list, and "an appex is…" → "an executable the app carries (`app of InfiniteCanvas`)";
      - "Building": "both the appex layer's one executable" → "the executable the app carries".
-   - `.claude/rules/quick-look.md`: where it names the appex layer.
+   - `docs/topics/quick-look.md`: where it names the appex layer.
    - `docs/plugin-system.md`: the module-graph table (drop the appex row, extend the app row) and the audit list ("the app, its Quick Look extension…" stays true).
    - `CLAUDE.md`: nothing names appex. Check with `grep -n appex CLAUDE.md`.
 

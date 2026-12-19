@@ -2741,7 +2741,7 @@ the caret leaves, and an untouched line is emptied, so leaving never puts back w
 narrower write that width in the same step, so the shape keeps it as the caret leaves. The line's field is placed so its
 baseline is where the kind sets the row's text at rest (the style's font's middle on the row's middle), so nothing moves as
 the caret comes onto a row. While it is laid out wider or taller than it stores, the core paints and hits the shape edited
-above what it overlaps and no other shape's pill is drawn in its room, so a shape beside it never covers its rows. [line rows](../.claude/rules/line-rows.md) is
+above what it overlaps and no other shape's pill is drawn in its room, so a shape beside it never covers its rows. [line rows](topics/line-rows.md) is
 the whole of it.
 
 **A row's card.** ⌘↓ in a row writes its line and shows what more the row holds than its line says, a line
@@ -3655,7 +3655,7 @@ level in from the shape, and the keys reach it there: with one shape selected, �
 part in reading order and ⌥⇧Tab its last, and again steps to the next or previous, round inside the
 shape; Return or Space presses the focused part, an arrow key adjusts a part that moves (a handle), and
 Escape goes back to the shape, still selected ([Parts.swift](../Sources/Selection/Parts.swift);
-[keyboard navigation](../.claude/rules/keyboard-navigation.md), principles 1 to 5). Tab stays the
+[keyboard navigation](topics/keyboard-navigation.md#the-principles), principles 1 to 5). Tab stays the
 shapes'. A plugin writes no key code for it: it lists the parts, scoped as any face on other kinds'
 shapes is (the `ShapeParts` point; the registry refuses a list for every shape with no scope, and its
 report names each scope, "parts LockChip → every shape holding locked"):
@@ -10007,7 +10007,7 @@ hiding the inspector while Find is open closes Find: the window's rule for any t
 A commit before the first ⌘F costs one test; a drag with Find open, nothing; an edit, the
 shapes it changed. A keystroke costs the main actor a fold and a handover, and the search runs off
 it. A frame costs the shapes in view with hits, their layouts once each. `./build.sh bench` holds
-them (Find's suite, `.claude/rules/benchmarks.md`).
+them (Find's suite, `docs/topics/benchmarks.md`).
 
 ### Testing Find
 
@@ -11693,7 +11693,7 @@ What a person types is kept as it is typed, in the one undo step the card holds:
 answers follow, one that doesn't is kept beside the one before as a draft, and a value typed over an answer is the shape's own, the
 formula under it staying. Writing goes through `FieldWriter` and `FieldDefiner`, so a type's formula, a shape's own and a name given are
 written as any surface writes them. Where a press on a value of the shape itself lands, and who has the line that adds the next
-value, is in [formulas](../.claude/rules/formulas.md#writing-in-place).
+value, is in [formulas](topics/formulas.md#writing-in-place).
 
 **The list by a field that holds a formula** offers what can come next, from the names the shape answers to: what mends a slip, the
 values shapes hold where a number goes, what makes one of several, whole formulas in words with what each comes to, the names that go on
@@ -11712,7 +11712,7 @@ CanvasCard(id: id, anchor: rect, view: view, size: size,
            pressed: { world in write(valueAt(world)) })        // what the plugin does with it
 ```
 
-The sections are in [formulas](../.claude/rules/formulas.md#suggesting).
+The sections are in [formulas](topics/formulas.md#suggesting).
 
 ### Resting on an answer
 
@@ -11747,7 +11747,7 @@ arrows are tinted outlines. The formula is said in a pill after the chip of the 
 type, though it only shows once a shape is worked out), a loop and a shape's own trouble are issues
 (`FormulaIssuesPlugin`). Escape is offered to services before the
 session and the tool (`EditorService.cancelWasPressed`), so a light the pointer's rest brought lets go
-with it. How it is held is in [formulas](../.claude/rules/formulas.md#resting-on-one).
+with it. How it is held is in [formulas](topics/formulas.md#resting-on-one).
 
 ### Words
 
@@ -11765,7 +11765,7 @@ and at its arrows' ends, today, and what the file's types say of themselves (`Sh
 person's is, tried on the sample, and asked for again once with what is wrong with it. A
 formula that is yes or no, to check a shape by, is asked for with `ask(_:for:as:on:)` and a `FormulaWordsTest`, words of the caller's own after those. A
 failure is a `FormulaWordsProblem`, whose `words` are the app's one set for a model's failures; cancelling the task takes the question back.
-Nothing is kept in the document. How it is held, and its live check, is in [formulas](../.claude/rules/formulas.md#words).
+Nothing is kept in the document. How it is held, and its live check, is in [formulas](topics/formulas.md#words).
 
 ### What it costs
 
@@ -11782,7 +11782,7 @@ A part that is the same for many shapes is worked out once: one that names nothi
 A plugin that gives names or takes a formula is tested with `FormulasPlugin(today:)`, a day of the
 test's own, and `h.wait(0)` (an answer that takes longer lands off the main actor: `spinRunLoop(until:
 { !editor.formulas!.isBusy })`). FormulasTests hold the engine over fixtures of their own (`Goods`);
-how, and what to run after a change to it, is in [formulas](../.claude/rules/formulas.md#testing).
+how, and what to run after a change to it, is in [formulas](topics/formulas.md#testing).
 
 ## Boards
 

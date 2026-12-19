@@ -50,8 +50,8 @@ Where each part should live, then:
    - `docs/plugin-system.md`:
      - "Every shape: Reordering" (`:3515`): the example shrinks to the menu over the core's operations. That makes it a better "smallest plugin" (it shows a feature contributing to a surface over core API).
      - Wherever the guide lists the core's restacking: add the two step operations and the several-shape forms.
-   - `.claude/rules/containers.md:23`, the restacking bullet, and the guide wherever it names `bringToFront` (`docs/plugin-system.md:3528, :4767, :10556, :11288`): add the new operations.
-   - `.claude/rules/context-menus.md`: the Reordering mention stays accurate (still Arrange, still `PaintOrderAnchored`).
+   - `docs/topics/containers.md:23`, the restacking bullet, and the guide wherever it names `bringToFront` (`docs/plugin-system.md:3528, :4767, :10556, :11288`): add the new operations.
+   - `docs/topics/context-menus.md`: the Reordering mention stays accurate (still Arrange, still `PaintOrderAnchored`).
 
 ## Verification
 

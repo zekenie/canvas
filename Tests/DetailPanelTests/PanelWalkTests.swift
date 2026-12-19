@@ -7,7 +7,7 @@ import Selection
 import SwiftUI
 import TestKit
 
-// The panel by keys (P3, P4, P5, P8, P9 of keyboard-navigation.md): Tab walks a panel's title, text
+// The panel by keys (P3, P4, P5, P8, P9 of docs/topics/keyboard-navigation.md): Tab walks a panel's title, text
 // box, code editor, list and checkbox in reading order and comes round inside the panel, the way back
 // undoes each step, Escape leaves, and each stop has a role and a label.
 

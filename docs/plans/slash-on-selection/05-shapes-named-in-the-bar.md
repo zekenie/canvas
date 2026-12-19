@@ -6,7 +6,7 @@
 
 ## The ask
 
-"i want to make them a function of selection, this will open them up to all shapes." [02](02-shipped-commands-on-several-shapes.md) made `/move-to` and `/move-near` move several shapes as one block; until the bar's field can name a shape, the bar leaves them out ([04](04-the-command-bar.md), `takesShapes: false`). Moving's own list of what's not built has "moving several selected shapes with a command" (`.claude/rules/moving.md`).
+"i want to make them a function of selection, this will open them up to all shapes." [02](02-shipped-commands-on-several-shapes.md) made `/move-to` and `/move-near` move several shapes as one block; until the bar's field can name a shape, the bar leaves them out ([04](04-the-command-bar.md), `takesShapes: false`). Moving's own list of what's not built has "moving several selected shapes with a command" (`docs/topics/moving.md`).
 
 ## What it looks like
 
@@ -16,7 +16,7 @@ The `@` list shows only the places that take all three, nearest the selection fi
 
 ## Justification
 
-- **SlashCommands knows no mention.** A command that takes a shape is given one by its host's reader ("the module knows no mention, so a pill is a shape only because the host reads it so", `.claude/rules/slash-commands.md`; `SlashCommandTyping(… arguments:)`, `Sources/SlashCommands/SlashCommandTyping.swift:72`).
+- **SlashCommands knows no mention.** A command that takes a shape is given one by its host's reader ("the module knows no mention, so a pill is a shape only because the host reads it so", `docs/topics/slash-commands.md`; `SlashCommandTyping(… arguments:)`, `Sources/SlashCommands/SlashCommandTyping.swift:72`).
 - **Mentions' text view is that host everywhere else.** `MentionTextView` makes its `SlashCommandTyping` with its pill reader (`Sources/Mentions/MentionTextView.swift:112`) and opens the `@` picker with the kinds and the rule of the command on the line, so it lists only what the command takes (`openPicker`, `:558`, asking `admittedShapes(at:)`).
 - **Mentions imports SlashCommands** (`Package.swift:276`), so SlashCommands can't import it. The bar asks for its field through a point it declares, and Mentions fills it, as the owner of a meaning fills an engine's point everywhere else (`Package.swift`, the comment over the graph: "a word in a language is given by the module that owns its meaning, as a plugin value of its own, through the engine's points"). A plugin value of its own, so a list with Mentions needs no bar.
 - **The `@` picker measures nearness from one owner**: `MentionState.candidates(matching:in:for owner:…)` (`Sources/Mentions/MentionState.swift:435`) takes its origin from the owner's bounds (`:484`) and leaves the owner out (`:495`). The bar has no owner; it has the selection, whose middle is where "near" is, and none of whose shapes is a place to move it to.
@@ -25,7 +25,7 @@ The `@` list shows only the places that take all three, nearest the selection fi
 
 ### Code
 
-1. **SlashCommands: the point** (`SlashBar.swift`): `SlashBarFields`, owned by `slash-bar`, at most one contribution (keyed by one key, as `PressFocused` is: `.claude/rules/keyboard.md`; the report's word `slash bar field`):
+1. **SlashCommands: the point** (`SlashBar.swift`): `SlashBarFields`, owned by `slash-bar`, at most one contribution (keyed by one key, as `PressFocused` is: `docs/topics/keyboard.md`; the report's word `slash bar field`):
 
    ```swift
    /// The field the command bar types in, from the one plugin that gives it (Mentions', whose pills are
@@ -72,15 +72,15 @@ The `@` list shows only the places that take all three, nearest the selection fi
   - two notes and the arrow between them: `move-to · 2 of 3`, and the arrow rides along, both its ends moving;
   - a frame too small for the block isn't listed.
 - **ShippedTests**' report: `mention-slash-bar  slash bar field` (and the guide's copy).
-- **BenchmarkTests**: `Budget.slashBarPickerOpen`, the `@` on `/move-to`'s line with 1,000 notes selected on a board of 10,000 and five frames (the kinds' members, as the `@` picker's benchmark on a command's line has them, `.claude/rules/benchmarks.md`), set from the first quiet run.
+- **BenchmarkTests**: `Budget.slashBarPickerOpen`, the `@` on `/move-to`'s line with 1,000 notes selected on a board of 10,000 and five frames (the kinds' members, as the `@` picker's benchmark on a command's line has them, `docs/topics/benchmarks.md`), set from the first quiet run.
 
 ### Docs (same commit)
 
-- `.claude/rules/mentions.md`: the bar's field (`MentionSlashBarPlugin`), the picker over a set of owners.
-- `.claude/rules/slash-commands.md`: `SlashBarFields` and `SlashBarField`; a command that takes a shape is listed in the bar only with a field that names one.
-- `.claude/rules/moving.md`: typed on a selection; "Not built: moving several selected shapes with a command" goes.
+- `docs/topics/mentions.md`: the bar's field (`MentionSlashBarPlugin`), the picker over a set of owners.
+- `docs/topics/slash-commands.md`: `SlashBarFields` and `SlashBarField`; a command that takes a shape is listed in the bar only with a field that names one.
+- `docs/topics/moving.md`: typed on a selection; "Not built: moving several selected shapes with a command" goes.
 - `docs/plugin-system.md`: the bar's subsection gains this plan's wireframe; Mentions' section, the bar's field.
-- `.claude/rules/benchmarks.md`: `slashBarPickerOpen`.
+- `docs/topics/benchmarks.md`: `slashBarPickerOpen`.
 
 ## Verification
 

@@ -111,7 +111,7 @@ The lexicon finding: "dependency inversion around `QueryLexicon` and `DrawLexico
    - **The registry report gains the draw-engine row.** Update the pinned report in `Tests/CompositionTests/ShippedTests.swift:99-169` and the guide's block in `docs/plugin-system.md`. The test "the guide shows the registry report as it is" compares the two byte for byte. Paste the report the built registry prints.
 8. **Docs:**
    - `.claude/rules/command-line.md`: Automation is the command line's commands, and `canvas draw`'s engine is Draw, a surface. Say what moved. Its `paths:` frontmatter adds `Sources/Draw/**`.
-   - `.claude/rules/build.md`, "Layers": Draw joins the surfaces ("the draw engine, which every plugin may run, as the query engine"), Automation's import list shrinks, and the sentence "A language (Automation's `canvas draw`, and the query engine, Queries, though it is a surface)…" is rewritten.
+   - `docs/topics/build.md`, "Layers": Draw joins the surfaces ("the draw engine, which every plugin may run, as the query engine"), Automation's import list shrinks, and the sentence "A language (Automation's `canvas draw`, and the query engine, Queries, though it is a surface)…" is rewritten.
    - `docs/plugin-system.md`:
      - the surface bullet in "Horizontal and vertical";
      - the module-graph table's surface row;
@@ -125,7 +125,7 @@ The lexicon finding: "dependency inversion around `QueryLexicon` and `DrawLexico
    - `git mv Sources/Placing/Surroundings.swift Sources/Draw/Surroundings.swift` and delete `Sources/Placing`. Only its comments change: it's Draw's placement for plugins now, beside `DrawLayout`, not a surface of its own.
    - `import Placing` → `import Draw` in Moving (`Dropping.swift`, `Landing.swift`, `Move.swift`), Types (`TypeLinks.swift`) and `Tests/PlacingTests/SurroundingsTests.swift`.
    - `Package.swift`: delete the Placing target. Moving's and Types' dependencies swap `Placing` for `Draw`. PlacingTests depends on `Draw` in place of `Placing` and is tagged `// layer: test of Draw`, named after the part of Draw it tests; its other dependencies (Canvas, CanvasTesting, TestKit) are in Draw's closure or testsupport.
-   - Docs: `.claude/rules/placing.md` (its `paths:` name `Sources/Draw/Surroundings.swift`, and "Placing is a surface" becomes Draw's placement for plugins); `moving.md`, `types.md` and `build.md` where they name the module; `docs/plugin-system.md`'s module table (the surface row drops Placing) and its other mentions. The placing line in CLAUDE.md's map names no module and stays.
+   - Docs: `docs/topics/placing.md` (its `paths:` name `Sources/Draw/Surroundings.swift`, and "Placing is a surface" becomes Draw's placement for plugins); `moving.md`, `types.md` and `build.md` where they name the module; `docs/plugin-system.md`'s module table (the surface row drops Placing) and its other mentions. The placing line in CLAUDE.md's map names no module and stays.
 
 ## Verification
 

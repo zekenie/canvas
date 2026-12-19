@@ -23,7 +23,7 @@ Every plural writer exists; each command only has to call it with what it's hand
 | `/move-to @X` | `Sources/Moving/Moving.swift:23` | one owner (`Move`, `Sources/Moving/Move.swift:9`) | `Drop(_ ids:to:in:)` (`Sources/Moving/Dropping.swift:41`), the one Move To ▸ and the table of contents' drops move a selection with: a block, kept where its shapes are to each other |
 | `/move-near @X` | `Moving.swift:33` | one owner | `Block` (`Move.swift:48`), beside X as `near` puts one shape |
 
-And two commands that text could never reach become reachable: `/unlock` (Locking: "There is no `/unlock`: a locked shape's text can't be edited, so it couldn't be typed", `Locking.swift:128`) and `/turn-into-subboard` (Transform: "no shipped kind that has text offers the channel, so `/turn-into-subboard` is typeable nowhere in the app yet", `.claude/rules/transform.md`). Both arrive here, headless; [04](04-the-command-bar.md) gives them a surface.
+And two commands that text could never reach become reachable: `/unlock` (Locking: "There is no `/unlock`: a locked shape's text can't be edited, so it couldn't be typed", `Locking.swift:128`) and `/turn-into-subboard` (Transform: "no shipped kind that has text offers the channel, so `/turn-into-subboard` is typeable nowhere in the app yet", `docs/topics/transform.md`). Both arrive here, headless; [04](04-the-command-bar.md) gives them a surface.
 
 ## Tactics
 
@@ -88,15 +88,15 @@ Each plugin's own, headless through `editor.slashCommands?.commands(for: .select
 
 ### Docs (same commit)
 
-- `.claude/rules/titles.md`: `/title` is one shape's.
-- `.claude/rules/locking.md`: `/unlock`, offered where a locked shape can be reached (a selection, not its text); the sentence "there's no `/unlock`" goes; the report line.
-- `.claude/rules/publishing.md`: `/public`'s `when`.
-- `.claude/rules/transform.md`: `/turn-into-<kind>` turns every shape it's handed, as the menu's item does; "typeable nowhere in the app yet" stays until [04](04-the-command-bar.md).
-- `.claude/rules/colors.md`: `/color` on several, `None` while any holds one.
-- `.claude/rules/types.md`: `/is-a` on several (the rows, the count, New type beside several); `newType(named:besides:)` for several.
-- `.claude/rules/moving.md`: `/move-to` and `/move-near` move several as one block, by Move To ▸'s rule; "Not built: moving several selected shapes with a command" goes once [05](05-shapes-named-in-the-bar.md) makes it typeable, and is said so here.
-- `.claude/rules/slash-commands.md`: the shipped commands' sentence says each one's reach.
-- `.claude/rules/benchmarks.md`: `isAListOpenSelection`.
+- `docs/topics/titles.md`: `/title` is one shape's.
+- `docs/topics/locking.md`: `/unlock`, offered where a locked shape can be reached (a selection, not its text); the sentence "there's no `/unlock`" goes; the report line.
+- `docs/topics/publishing.md`: `/public`'s `when`.
+- `docs/topics/transform.md`: `/turn-into-<kind>` turns every shape it's handed, as the menu's item does; "typeable nowhere in the app yet" stays until [04](04-the-command-bar.md).
+- `docs/topics/colors.md`: `/color` on several, `None` while any holds one.
+- `docs/topics/types.md`: `/is-a` on several (the rows, the count, New type beside several); `newType(named:besides:)` for several.
+- `docs/topics/moving.md`: `/move-to` and `/move-near` move several as one block, by Move To ▸'s rule; "Not built: moving several selected shapes with a command" goes once [05](05-shapes-named-in-the-bar.md) makes it typeable, and is said so here.
+- `docs/topics/slash-commands.md`: the shipped commands' sentence says each one's reach.
+- `docs/topics/benchmarks.md`: `isAListOpenSelection`.
 - `docs/plugin-system.md`: the shipped commands in "Slash commands" (`:7291`), Locking's `/unlock`, Moving's and Transform's sections.
 
 ## Verification

@@ -16,7 +16,7 @@ import Types
 
 // What picking in a relation row costs (`RelationPickBenchmarks.swift`): a relationship drawn or deleted from a row, a keystroke in
 // the row's list over a hub's candidates (a typed side, an open side, and the worst case of all of them left out), and a hub's pills when the note they name is renamed or edited. Each figure is the
-// design's proposal, held by a run alone on a quiet machine (`.claude/rules/benchmarks.md` has the figures). Run them alone with
+// design's proposal, held by a run alone on a quiet machine (`docs/topics/benchmarks.md` has the figures). Run them alone with
 // `TEST_FILTER="Relation pick benchmarks" ./build.sh bench` (release, the thread's CPU).
 
 extension Budget {

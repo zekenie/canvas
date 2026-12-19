@@ -2,7 +2,7 @@ import AppKit
 @_spi(Host) import Canvas
 import TestKit
 
-// The keyboard-navigation principles as checks (.claude/rules/keyboard-navigation.md): a walk
+// The keyboard-navigation principles as checks (docs/topics/keyboard-navigation.md): a walk
 // presses real keys (`KeyDriver`) in a window, reads where the keyboard went after each (`Focus`,
 // through the rig's readers, then AppKit's), and holds the surface to P3 (every stop once, in
 // order, wrapping, no trap), P4 (the opposite key undoes each step), P5 (Escape one level at a

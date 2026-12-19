@@ -20,12 +20,12 @@ Where there's no room below, the card goes over the selection (the card's rule) 
 
 ## Justification
 
-- **`/` is free on the canvas.** No shortcut names it (the one menu key with it is Help › Keyboard Shortcuts, ⌥⌘/, `Sources/CanvasUI/BoardMenus.swift:139`), and typing the canvas doesn't take stops there ("typing (`insertText:`) stop[s] at the canvas, so a stray key doesn't beep", `.claude/rules/keyboard.md`). Keyboard answers a chord of punctuation held with ⇧ as the chord without it ("when ⇧ may be only what typed it"), so a German keyboard's ⇧7, which types `/`, opens the bar too.
+- **`/` is free on the canvas.** No shortcut names it (the one menu key with it is Help › Keyboard Shortcuts, ⌥⌘/, `Sources/CanvasUI/BoardMenus.swift:139`), and typing the canvas doesn't take stops there ("typing (`insertText:`) stop[s] at the canvas, so a stray key doesn't beep", `docs/topics/keyboard.md`). Keyboard answers a chord of punctuation held with ⇧ as the chord without it ("when ⇧ may be only what typed it"), so a German keyboard's ⇧7, which types `/`, opens the bar too.
 - **Typing in a note keeps its `/`.** While a shape is edited its text view has the keyboard, so the canvas never sees the key; and the command runs `.whenIdle` (no press, nothing edited: `Sources/Canvas/Plugins/Commands.swift`, `CommandMoment`), so a `/` that reached it then would pass.
 - **The text surface's machinery serves a field as it serves a note.** `SlashCommandTyping` works over any `EditingTextView` (`Sources/SlashCommands/SlashCommandTyping.swift:72`): the names list, completing, the choices list, the marks and Return. After [01](01-targets-in-the-engine.md) it types for a target. A one-line `EditingTextView` exists already in Jump To's palette (`JumpToTextView`, `Sources/JumpTo/JumpToPalette.swift:149`: one line, Return and Tab with nothing to pick insert nothing, `closesListOnTab` false, so modal).
-- **The card hangs it under the selection** ([03](03-cards-shown-zoomed-out.md)): under a world rect, over it where there's no room below, inside the clear part of the view, following the camera, with the keyboard given to the field and back to the canvas, closed by a press elsewhere, another board, an undo or editing, and named for VoiceOver (`.claude/rules/editor.md`, Cards).
-- **The selection is Selection's**: `editor.selectedShapeIDs`, `editor.selectionBounds` (kept by the selection's revision, `.claude/rules/selection.md`), `registrar.selectionChanged` (`SelectionObservers`), `editor.revealIfOffscreen(_:)`.
-- **Where it lives.** In SlashCommands, as a plugin value of its own, `SlashBarPlugin`: the house rule for a face a plugin list should be able to leave out (`Package.swift`, the comment over the graph: "A face a plugin list should be able to leave out (Validation's Issues tab) is a plugin value of its own in its owner's module"). So the many lists that hold `SlashCommandsPlugin()` because Titles or Locking needs it (`.claude/rules/slash-commands.md`, Testing) need neither `KeyboardPlugin()` nor `SelectionPlugin()`. SlashCommands then imports Keyboard and Selection, both platform modules that import nothing of it: no cycle, no rung crossed. A module of its own would break the layers plan's fifth rule ("A module splits from another only when something must build without the other, or a layer forbids an import", `docs/plans/layers/README.md`).
+- **The card hangs it under the selection** ([03](03-cards-shown-zoomed-out.md)): under a world rect, over it where there's no room below, inside the clear part of the view, following the camera, with the keyboard given to the field and back to the canvas, closed by a press elsewhere, another board, an undo or editing, and named for VoiceOver (`docs/topics/editor.md`, Cards).
+- **The selection is Selection's**: `editor.selectedShapeIDs`, `editor.selectionBounds` (kept by the selection's revision, `docs/topics/selection.md`), `registrar.selectionChanged` (`SelectionObservers`), `editor.revealIfOffscreen(_:)`.
+- **Where it lives.** In SlashCommands, as a plugin value of its own, `SlashBarPlugin`: the house rule for a face a plugin list should be able to leave out (`Package.swift`, the comment over the graph: "A face a plugin list should be able to leave out (Validation's Issues tab) is a plugin value of its own in its owner's module"). So the many lists that hold `SlashCommandsPlugin()` because Titles or Locking needs it (`docs/topics/slash-commands.md`, Testing) need neither `KeyboardPlugin()` nor `SelectionPlugin()`. SlashCommands then imports Keyboard and Selection, both platform modules that import nothing of it: no cycle, no rung crossed. A module of its own would break the layers plan's fifth rule ("A module splits from another only when something must build without the other, or a layer forbids an import", `docs/plans/layers/README.md`).
 
 ## Tactics
 
@@ -136,14 +136,14 @@ Any of: Escape, ⌘. or the `/` deleted; a run (before the command runs); the se
 ### Docs (same commit)
 
 - `CLAUDE.md`, the map: "[slash commands](.claude/rules/slash-commands.md): commands typed on a line of a shape's text, and in the command bar `/` opens under the selection".
-- `.claude/rules/slash-commands.md`: a bullet for the bar (all of the above), and its Testing.
+- `docs/topics/slash-commands.md`: a bullet for the bar (all of the above), and its Testing.
 - `docs/plugin-system.md`, "Slash commands": the opening paragraph, and a subsection "The command bar" with this plan's wireframes and the README's flows.
-- `.claude/rules/keyboard.md`: the `/` command and where the Keyboard Shortcuts window files it.
-- `.claude/rules/keyboard-navigation.md`, "How the app meets them": the bar (P1: every command on every shape by keys; P5; P8; P9), and Tab in the bar beside Jump To's in the table's named exceptions.
-- `.claude/rules/accessibility.md`: the bar's names and what's announced after a run.
-- `.claude/rules/transform.md`: `/turn-into-subboard` is typed in the bar; "typeable nowhere in the app yet" and the not-built "`/` typed on the canvas" go.
-- `.claude/rules/locking.md`: `/unlock` is typed in the bar.
-- `.claude/rules/benchmarks.md`: the two budgets.
+- `docs/topics/keyboard.md`: the `/` command and where the Keyboard Shortcuts window files it.
+- `docs/topics/keyboard-navigation.md`, "How the app meets them": the bar (P1: every command on every shape by keys; P5; P8; P9), and Tab in the bar beside Jump To's in the table's named exceptions.
+- `docs/topics/accessibility.md`: the bar's names and what's announced after a run.
+- `docs/topics/transform.md`: `/turn-into-subboard` is typed in the bar; "typeable nowhere in the app yet" and the not-built "`/` typed on the canvas" go.
+- `docs/topics/locking.md`: `/unlock` is typed in the bar.
+- `docs/topics/benchmarks.md`: the two budgets.
 
 ## Verification
 

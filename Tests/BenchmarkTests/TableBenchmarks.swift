@@ -21,13 +21,13 @@ extension Budget {
     /// build did on 2026-11-07 8 ms fitted and 10 at 6%, where a row is under 2 points and its bars aren't drawn; with them it
     /// was 20 ms at 6% (some 5 µs a table in view), which is why they aren't. Since K17 the floor is 3 points (about 12%) for every
     /// kind written as lines: at 10% a row is 2.4 points, so the fitted frame draws no row bars either, only each table's title bar,
-    /// filled as a plain rect where thinner than 4 points (benchmarks.md has the numbers).
+    /// filled as a plain rect where thinner than 4 points (docs/topics/benchmarks.md has the numbers).
     static let tablesZoomedOut = zoomedOut
     /// What a paste again of a 200-table dump that widens one table costs more than one that changes it without widening it: the
     /// widening put is drawn on a rehearsal of the file and taken in as one step (U7, review R4), so a refused put leaves
     /// nothing. A person feels a pause of about 100 ms more (U10's scope); it was 222 ms more until the put stopped asking a draw
     /// of the whole script which shapes it changes before drawing it, then 10 (release, 2026-11-09): three times that.
-    /// benchmarks.md has the numbers.
+    /// docs/topics/benchmarks.md has the numbers.
     static let widenedPaste = 30.0
 }
 

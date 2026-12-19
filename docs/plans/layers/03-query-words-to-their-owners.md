@@ -18,7 +18,7 @@
   - `e1127f8` relayered Queries to surface ("whose imports were already only foundation and surface modules"). Concerns may import surfaces, so since then Titles, Boards, Mentions and Validation could fill the points themselves. No layer rule stops them.
   - QueryLexicon imports no language at all, so it no longer joins a language to concerns, which is the lexicon layer's one stated job.
 - **The docs admit this.**
-  - `.claude/rules/build.md:43`: "any concern may now contribute a query word directly, which the convention, words for a concern through QueryLexicon, leaves to the lexicon, and the audit does not yet enforce".
+  - `docs/topics/build.md:43`: "any concern may now contribute a query word directly, which the convention, words for a concern through QueryLexicon, leaves to the lexicon, and the audit does not yet enforce".
   - `docs/plugin-system.md:7067`: "words for a concern still come through QueryLexicon, by convention, though the layers don't forbid a concern contributing one".
 - **The pattern is already shipped.**
   - `Connections.ArrowLightsPlugin` and `Mentions.MentionLightsPlugin` live in their concern modules and write queries into Neighbors' point. Neighbors is a surface that imports Queries.
@@ -71,12 +71,12 @@
    - `Sources/Queries/Queries.swift`.
    - `Tests/BenchmarkTests/QueryBenchmarks.swift:729`.
 6. **Docs:**
-   - `.claude/rules/queries.md`:
+   - `docs/topics/queries.md`:
      - the points sentence ("Its points, each filled by QueryLexicon");
      - the shipped-list sentence ("(QueryLexicon's)");
      - the Testing paragraph ("QueryLexicon's tests use fixtures only" → each owner's).
-   - `.claude/rules/titles.md`, `boards.md`, `mentions.md` and `validation.md`: one line each, for the word the module now gives. Also `selection.md`, if it names `SelectionQueriesPlugin`; otherwise `queries.md` covers it.
-   - `.claude/rules/build.md`, "Layers": QueryLexicon leaves the lexicon list and Queries' import list. Also `build.md:26` and `build.sh:255`'s comment, whose example of a test of a plugin is "TitleQueriesTests, of QueryLexicon" (now "of Titles"). Replace the "any concern may now contribute… the audit does not yet enforce" sentence with the rule above.
+   - `docs/topics/titles.md`, `boards.md`, `mentions.md` and `validation.md`: one line each, for the word the module now gives. Also `selection.md`, if it names `SelectionQueriesPlugin`; otherwise `queries.md` covers it.
+   - `docs/topics/build.md`, "Layers": QueryLexicon leaves the lexicon list and Queries' import list. Also `build.md:26` and `build.sh:255`'s comment, whose example of a test of a plugin is "TitleQueriesTests, of QueryLexicon" (now "of Titles"). Replace the "any concern may now contribute… the audit does not yet enforce" sentence with the rule above.
    - `docs/plugin-system.md`:
      - "Horizontal and vertical": the lexicon bullet and the surface bullet's "still come through QueryLexicon";
      - the module-graph table's lexicon row (DrawLexicon only, until 05);

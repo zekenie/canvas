@@ -47,7 +47,7 @@ extension Budget {
     static let rowDragFrame = frame
     /// A column added to the top table of a column of 50 in a database, on a board of 4,000 shapes, every table under it
     /// pushed down a line (U3, `Transaction.makeRoom()`) in the commit: the scope's "within the field keystroke budget's
-    /// order". Never measured before the push: see benchmarks.md for what it measured, and the same commit with nothing under it.
+    /// order". Never measured before the push: see docs/topics/benchmarks.md for what it measured, and the same commit with nothing under it.
     static let roomPush = 2 * fieldKeystroke
     /// A column added to a table on the board itself, nothing under it, on the same board: the push finds what is under it by
     /// the editor's index, so it costs what it reaches and not the board (U3). Held to the same two keystrokes.

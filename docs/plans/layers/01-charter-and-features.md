@@ -92,12 +92,12 @@ Each layer answers one question. Its import rule follows from that answer, and i
      - "The module graph" table (`:508-521`): add the feature row, add a "why it exists" column, and change the vertical row's module list.
      - The audit list: add the four layer tests.
      - "Placing a new module": the seven questions above, as a short subsection.
-   - `.claude/rules/build.md`, "Layers": add features, drop the "a feature no kind opts into and nothing imports" phrasing from the vertical list, add the four tests to the audit bullet.
+   - `docs/topics/build.md`, "Layers": add features, drop the "a feature no kind opts into and nothing imports" phrasing from the vertical list, add the four tests to the audit bullet.
    - `CLAUDE.md`:
      - The module-graph rule bullet: add "features use surfaces and concerns, and nothing imports one".
      - The map: add a **Features** heading with jump-to, moving and snapping. Move Snapping's line out of Concerns and Jump To's and Moving's out of Verticals. Reordering's pointer, in the sticky-notes line, moves under Features.
-   - `.claude/rules/jump-to.md`, `moving.md` and `snapping.md`: their opening lines ("a vertical…", "a concern on the core alone").
-   - `.claude/rules/context-menus.md`: nothing; it doesn't name Reordering's layer.
+   - `docs/topics/jump-to.md`, `moving.md` and `snapping.md`: their opening lines ("a vertical…", "a concern on the core alone").
+   - `docs/topics/context-menus.md`: nothing; it doesn't name Reordering's layer.
 
 ## Verification
 

@@ -49,14 +49,14 @@
    - Delete the HostSlotsTests target.
 5. **`build.sh`:** no change. It names no module, and the audit's "public type named like a module" check is satisfied, since no type is called `HostSlots`.
 6. **Docs:**
-   - `.claude/rules/host-slots.md`:
+   - `docs/topics/host-slots.md`:
      - its `paths:` frontmatter: `Sources/Canvas/Plugins/HostSlots.swift` and `Tests/CanvasTests/HostSlotsTests.swift`, in place of the two directories;
      - "Why it exists": the slots are the core's points, declared in the core, which imports SwiftUI and the wire for them;
      - "Adding a slot";
      - the Testing bullet (HostSlotsTests → CanvasTests' suite).
 
      It still loads for the right files, since the frontmatter names them.
-   - `.claude/rules/build.md`, "Layers": the foundation list and the HostSlots parenthesis.
+   - `docs/topics/build.md`, "Layers": the foundation list and the HostSlots parenthesis.
    - `docs/plugin-system.md`:
      - "Host slots" (`:2667`, the source path, and `:2725`, its tests);
      - the module-graph table's foundation row (`:511`), and `:8929`;

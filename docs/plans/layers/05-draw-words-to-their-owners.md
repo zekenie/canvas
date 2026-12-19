@@ -49,7 +49,7 @@ Same as 03: let "modules define their own behavior instead of having these high 
    - Candidates: `registry.titleIsDerived`, `TitleProperty.folded`, Validation's `cachedResult(for:)`, `MentionText.plainText`, `MentionTextFormat.resolvingNames`, `registry.mentionAdmission`, and the Connections APIs `PortEdges` reads.
    - Draw's own API (`drawCanName` and the point sugar) stays public. It's how concerns fill the points.
 6. **Docs:**
-   - `.claude/rules/build.md`, "Layers": lexicons and their import lists go, and rule 3 replaces the paragraph on what a lexicon is.
+   - `docs/topics/build.md`, "Layers": lexicons and their import lists go, and rule 3 replaces the paragraph on what a lexicon is.
    - `docs/plugin-system.md`:
      - "Horizontal and vertical": the lexicon bullet becomes rule 3, and "No module joins two others but a lexicon" becomes "No module joins two others".
      - "The module graph": the example target line at `:505` is DrawLexicon's, so use another module's. The table's lexicon row goes. In the audit list, "only a lexicon joins a language to concerns" becomes "a language can't import a concern, nor a concern a language: a concern fills the engine's points".
