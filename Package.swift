@@ -431,7 +431,7 @@ let package = Package(
         // is why it builds on Types, Keyboard and ContextMenus; Types never imports it. The list by that field (`Suggesting/`: whole formulas in
         // words, names with what they come to, mends, pointing at a value, words for the model) reads a query's words (QueryTranslation, Queries,
         // DetailPanel) and asks FormulaWords for a formula from words.
-        .target(name: "FormulaFaces", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Colors", "ContextMenus", "DetailPanel", "Formulas", "FormulaWords", "FuzzyMatching", "Geometry", "Keyboard", "Palette", "Queries", "QueryTranslation", "Selection", "TextEditing", "Titles", "Topology", "Types", "Validation"]), // layer: platform
+        .target(name: "FormulaFaces", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Colors", "ContextMenus", "DetailPanel", "Formulas", "FormulaWords", "FuzzyMatching", "Geometry", "Keyboard", "Palette", "Queries", "QueryTranslation", "Selection", "SlashCommands", "TextEditing", "Titles", "Topology", "Types", "Validation"]), // layer: platform
         // FormulaWords: a person's words made into a formula by the model `--ask` asks, told the shape's names and what they come to.
         .target(name: "FormulaWords", dependencies: ["Canvas", "Formulas", "LanguageModels", "Queries", "QueryTranslation", "Topology"]), // layer: platform
         .target(name: "Draw", dependencies: ["Adornments", "Canvas", "CanvasRPC", "DrawScript", "FuzzyMatching", "Geometry", "Queries", "QueryLanguage", "Topology"]), // layer: platform

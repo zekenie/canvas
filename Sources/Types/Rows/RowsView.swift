@@ -151,6 +151,8 @@ public final class RowsView: NSView {
     /// wrote shown.
     public func reposition() {
         guard let book, let rect = book.viewRect(of: shape), let origin = host.origin() else {
+            // The last of its rows may have gone (a note's only value, taken away) with the keyboard on it: the caret goes back to the words.
+            refresh()
             isHidden = true
             return
         }

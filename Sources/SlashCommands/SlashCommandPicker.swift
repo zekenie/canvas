@@ -194,17 +194,19 @@ public final class SlashCommandPicker {
                 guard let match else { continue }
                 found.append((Entry(command: offered[index], argument: nil), match.matched, match.score, [0, index]))
             }
-            if query.utf16.allSatisfy(SlashCommandLine.isNameCharacter) {
+            // One of two words (`add-value`) is typed with a space for its hyphen as well, as a name is.
+            let word = query.split(whereSeparator: \.isWhitespace).joined(separator: "-")
+            if word.utf16.allSatisfy(SlashCommandLine.isNameCharacter) {
                 // A command found only by another word is listed by its name, after every name that matches as well: its
                 // best word's score, no better than the worst name's.
                 let floor = found.map(\.score).min()
                 for (index, command) in offered.enumerated() where !found.contains(where: { $0.entry.command.name == command.name }) {
-                    guard let best = command.otherWords.compactMap({ Self.score(ofOtherWord: $0, for: query) }).max() else { continue }
+                    guard let best = command.otherWords.compactMap({ Self.score(ofOtherWord: $0, for: word) }).max() else { continue }
                     found.append((Entry(command: command, argument: nil), [], floor.map { min(best, $0) } ?? best, [0, offered.count + index]))
                 }
                 // Where no command is found, one whose other word was typed whole with a slip in it.
                 if found.isEmpty {
-                    for (index, command) in offered.enumerated() where command.otherWords.contains(where: { Self.isSlip(query, of: $0) }) {
+                    for (index, command) in offered.enumerated() where command.otherWords.contains(where: { Self.isSlip(word, of: $0) }) {
                         found.append((Entry(command: command, argument: nil), [], FuzzyRanking.typo, [0, index]))
                     }
                 }

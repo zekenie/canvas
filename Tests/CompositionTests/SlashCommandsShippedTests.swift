@@ -1,8 +1,11 @@
 import AppKit
 import Arrows
 @_spi(Host) import Canvas
+import CanvasRPC
 import CanvasTesting
 import CoreGraphics
+import FormulaFaces
+import Formulas
 import Frames
 import LanguageModels
 import Locking
@@ -40,10 +43,10 @@ private let noteFrame = CGRect(x: 100, y: 100, width: 200, height: 200)
         let locked = editor.add(StickyNote(frame: CGRect(x: 100, y: 800, width: 200, height: 200), text: "Locked"))
         editor.lock([locked])
         @MainActor func listed(_ ids: [ShapeID]) -> [String] { state.commands(for: .selection(ids)).map(\.name) }
-        expectEqual(listed([note]), ["title", "lock", "private", "is-a", "color", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind"], "a note's text lists the same")
-        expectEqual(listed([frame]), ["turn-into-subboard", "title", "lock", "private", "is-a", "color", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind", "constrain"], "a frame can be of a type, though it has no text, and say what it accepts")
-        expectEqual(listed([subboard]), ["title", "lock", "private", "is-a", "color", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind", "constrain"])
-        expectEqual(listed([arrow]), ["lock", "is-a", "color"], "its label's list, and its color")
+        expectEqual(listed([note]), ["title", "lock", "private", "is-a", "color", "value", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind"], "a note's text lists the same")
+        expectEqual(listed([frame]), ["turn-into-subboard", "title", "lock", "private", "is-a", "color", "value", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind", "constrain"], "a frame can be of a type, though it has no text, and say what it accepts")
+        expectEqual(listed([subboard]), ["title", "lock", "private", "is-a", "color", "value", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind", "constrain"])
+        expectEqual(listed([arrow]), ["lock", "is-a", "color", "value"], "its label's list, and its color")
         expectEqual(listed([reference]), ["lock", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind"])
         expectEqual(listed([locked]), ["unlock"], "a locked note only what can act on it")
         let mixed = state.commands(for: .selection([note, frame, arrow])).map { "\($0.name) \($0.shapes.count) of \($0.targetCount)" }
@@ -73,12 +76,12 @@ private let noteFrame = CGRect(x: 100, y: 100, width: 200, height: 200)
         window.type("/")
         expect(editing.slashCommands?.picker == nil, "mid-line")
         window.pressDelete()
-        // On a new line it lists what the note offers: /title, then /lock, then /private, then /is-a, then /color, then Moving's two,
+        // On a new line it lists what the note offers: /title, then /lock, then /private, then /is-a, then /color, then /value, then Moving's two,
         // /create-frame and /create-subboard, and Reordering's four.
         window.pressReturn()
         window.type("/")
         let picker = try require(editing.slashCommands?.picker, "the list is open")
-        expectEqual(picker.listed.map(\.name), ["title", "lock", "private", "is-a", "color", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind"])
+        expectEqual(picker.listed.map(\.name), ["title", "lock", "private", "is-a", "color", "value", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind"])
         expect(editing.caretListWindow === editing.slashCommands?.window)
         expect(editing.holdsKeys)
         window.type("lo")
@@ -137,7 +140,7 @@ private let noteFrame = CGRect(x: 100, y: 100, width: 200, height: 200)
         expectEqual(text(), "keep\n", "Return is a new line")
         window.type("/")
         let picker = try require(editing.slashCommands?.picker, "the list is open")
-        expectEqual(picker.listed.map(\.name), ["lock", "is-a", "color"], "what an arrow offers: no title, nothing public, and Moving leaves it alone; it may be an instance of a type, and it has a color")
+        expectEqual(picker.listed.map(\.name), ["lock", "is-a", "color", "value"], "what an arrow offers: no title, nothing public, and Moving leaves it alone; it may be an instance of a type, it has a color and it can hold values")
         window.type("lo")
         expectEqual(picker.highlightedCommand?.name, "lock")
         window.settle()
@@ -150,6 +153,40 @@ private let noteFrame = CGRect(x: 100, y: 100, width: 200, height: 200)
         editor.undo()
         expect(!editor.isLocked(arrow), "Undo Lock unlocks it")
         expectEqual(editor.undoHistory.undoName, "Typing")
+    },
+
+    test("/value on an arrow, typed in its label: a name and a value are the arrow's at once; with nothing after it the line for the next opens over the arrow") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), pasteboard: pasteboard, model: ScriptedLanguageModel())
+        let (window, _) = windowed(editor)
+        let arrow = editor.add(Arrow(start: .free(CGPoint(x: 100, y: 300)), end: .free(CGPoint(x: 500, y: 300)), text: "ships"))
+        editor.selection = arrow
+        expect(editor.beginEditing(arrow))
+        let editing = try require(window.firstResponder as? MentionTextView<AnyMentionable>, "the label's editor has the keyboard")
+        editing.setSelectedRange(NSRange(location: 5, length: 0))
+        window.pressReturn()
+        window.type("/value weight 3")
+        window.pressReturn()
+        window.settle()
+        expectEqual((editor.document[arrow]?[FieldValuesProperty.self]?.values ?? [:]).keys.sorted(), ["weight"])
+        expect(editor.card == nil)
+        expectEqual(editor.editingShapeID, arrow, "editing goes on")
+        expectEqual(editing.string, "ships\n")
+        // Return on its row in the list, with nothing after it.
+        window.type("/val")
+        window.pressReturn()
+        window.settle()
+        expectEqual(editing.string, "ships\n")
+        expectEqual(editor.inPlaceWriting?.cell, FormulaCell(arrow, "", .new))
+        window.type("days 2")
+        window.pressReturn()
+        window.pressEscape()
+        window.settle()
+        expectEqual((editor.document[arrow]?[FieldValuesProperty.self]?.values ?? [:]).keys.sorted(), ["days", "weight"])
+        expect(editor.card == nil)
+        expect(window.firstResponder === editing, "back in the label")
+        window.pressEscape()
     },
 
     test("with nothing typed after the / on a new line of an arrow's label, Return writes /lock and locks nothing, editing going on; a second Return locks the arrow") {
@@ -226,6 +263,56 @@ private let noteFrame = CGRect(x: 100, y: 100, width: 200, height: 200)
         window.pressEscape()
     },
 
+    test("/value cost 1480 typed on a new line of a plain note and entered gives it the value: editing goes on, the line is gone, the value's row is under the words, and Undo is one step; /value alone opens the line for one, and the keyboard comes back to the words as it closes") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), pasteboard: pasteboard, model: ScriptedLanguageModel())
+        let (window, canvas) = windowed(editor)
+        let note = editor.add(StickyNote(frame: noteFrame, text: "Flights"))
+        @MainActor func text() -> String? { editor.document[note]?.typed(as: StickyNote.self)?.props.text.plainText() }
+        @MainActor func values() -> [String] { (editor.rowBook?.rows(of: note) ?? []).map(\.name) }
+        editor.selection = note
+        expect(editor.beginEditing(note))
+        let editing = try require(window.firstResponder as? MentionTextView<AnyMentionable>, "the note's editor has the keyboard")
+        editing.setSelectedRange(NSRange(location: 7, length: 0))
+        expect(canvas.descendants(RowsView.self).first?.isHidden != false, "nothing is under the words of a note with no value")
+        window.pressReturn()
+        window.type("/value cost 1480")
+        window.pressReturn()
+        window.settle()
+        expectEqual(editor.document[note]?[FieldValuesProperty.self]?["cost"], 1480)
+        expectEqual(values(), ["cost"])
+        expectEqual(text(), "Flights\n", "the line is gone from its text, its line break is not")
+        expectEqual(editor.editingShapeID, note, "editing goes on")
+        expect(window.firstResponder === editing, "in the words")
+        expectEqual(editor.undoHistory.undoName, "Add Value")
+        editor.undo()
+        expectEqual(values(), [], "one step")
+        editor.redo()
+        expectEqual(values(), ["cost"])
+
+        // With nothing after it, the line for the next one opens over the board.
+        expect(editor.beginEditing(note))
+        let again = try require(window.firstResponder as? MentionTextView<AnyMentionable>)
+        again.setSelectedRange(NSRange(location: again.textStorage?.length ?? 0, length: 0))
+        window.type("/value ")
+        window.pressReturn()
+        window.settle()
+        expect(editor.card != nil, "the line is open")
+        expectEqual(editor.inPlaceWriting?.cell, FormulaCell(note, "", .new))
+        window.type("nights 3")
+        window.pressReturn()
+        window.settle()
+        expectEqual(values(), ["cost", "nights"])
+        window.pressEscape()
+        window.settle()
+        expect(editor.card == nil)
+        expectEqual(editor.editingShapeID, note, "editing goes on")
+        expect(window.firstResponder === again, "in the words")
+        expectEqual(text(), "Flights\n")
+        window.pressEscape()
+    },
+
     test("/create-frame typed on a new line of a note and entered puts a frame around it: editing ends, the line is gone from its text, the frame selected, Undo is Undo Create Frame, and the step before is the typing; /create-subboard takes it onto a new subboard's board") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
@@ -297,7 +384,7 @@ private let noteFrame = CGRect(x: 100, y: 100, width: 200, height: 200)
         editing.setSelectedRange(NSRange(location: 4, length: 0))
         window.pressReturn()
         window.type("/")
-        expectEqual(try require(editing.slashCommands?.picker).listed.map(\.name), ["title", "lock", "private", "is-a", "color", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind"], "public, as every note starts: /private, not /public")
+        expectEqual(try require(editing.slashCommands?.picker).listed.map(\.name), ["title", "lock", "private", "is-a", "color", "value", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind"], "public, as every note starts: /private, not /public")
         window.type("private")
         window.pressReturn()
         window.settle()
@@ -306,7 +393,7 @@ private let noteFrame = CGRect(x: 100, y: 100, width: 200, height: 200)
         expectEqual(text(), "keep\n", "the line is gone from its text")
         expectEqual(editor.undoHistory.undoName, "Make Private")
         window.type("/")
-        expectEqual(try require(editing.slashCommands?.picker).listed.map(\.name), ["title", "lock", "public", "is-a", "color", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind"], "private: /public, not /private")
+        expectEqual(try require(editing.slashCommands?.picker).listed.map(\.name), ["title", "lock", "public", "is-a", "color", "value", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind"], "private: /public, not /private")
         window.type("public")
         window.pressReturn()
         window.settle()

@@ -9,6 +9,7 @@ import Formulas
 import Foundation
 import Geometry
 import Locking
+import Mentions
 import Selection
 import StickyNotes
 import Subboards
@@ -312,10 +313,10 @@ private struct Surface {
         s.note("Flights", CGRect(x: 400, y: 300, width: 210, height: 117))
         s.begin()
         let flights = try s.id("Flights")
-        for values in 0..<5 {
+        for values in 1..<5 {
             for zoom: CGFloat in [0.6, 1] {
                 let names = ["cost", "nights", "seats", "bags", "stops"].prefix(values)
-                s.editor.transact { $0.update(flights) { $0[FieldValuesProperty.self] = values == 0 ? nil : FieldValues(Dictionary(uniqueKeysWithValues: names.map { ($0, 1) })) } }
+                s.editor.transact { $0.update(flights) { $0[FieldValuesProperty.self] = FieldValues(Dictionary(uniqueKeysWithValues: names.map { ($0, 1) })) } }
                 s.settle()
                 let frame = try require(s.editor.shapeContext.frame(of: flights))
                 s.look(at: CGPoint(x: frame.midX, y: frame.midY), zoom: zoom)
@@ -330,6 +331,31 @@ private struct Surface {
                 }
             }
         }
+    },
+    test("the only value of a note being edited, a formula, emptied in the field: Return takes it away and leaves the caret in the note's words") {
+        let s = try Story.trip()
+        defer { s.close() }
+        let hotel = try s.id("Hotel")
+        try s.clickAdd("Hotel")
+        s.type("cost = 3 * 140")
+        s.press(.return, .escape)
+        expectEqual(try s.says("Hotel"), ["cost = 420"])
+        s.editor.selection = hotel
+        // Its name, its answer, then the formula, in the pill that says it once the answer is lit.
+        s.press(.return, .tab, .tab)
+        s.land()
+        s.press(.tab, .return)
+        expectEqual(s.editor.inPlaceWriting?.cell, FormulaCell(hotel, "cost"))
+        try s.selectAll()
+        s.press(.delete, .return)
+        expectEqual(try s.says("Hotel"), [])
+        expectEqual(s.editor.editingShapeID, hotel)
+        expect(s.window.firstResponder is MentionTextView<AnyMentionable>, String(describing: s.window.firstResponder))
+        s.type("!")
+        expectEqual(s.editor.document[hotel]?.typed(as: StickyNote.self)?.props.text.plainText().contains("!"), true)
+        // With nothing left under its words, Tab goes on to the next note.
+        s.press(.tab)
+        expect(s.editor.editingShapeID != nil && s.editor.editingShapeID != hotel)
     },
     test("the window closed with a line half typed keeps it: what is saved has it") {
         try configureBoards()
@@ -436,12 +462,9 @@ private struct Surface {
         s.type("cost 1480")
         try s.shoot("f-add-typed", around: "Flights")
         s.press(.return, .escape)
-        s.click(at: try s.point(FormulaCell(try s.id("Hotel"), "", .new)))
-        s.out()
-        s.editor.selection = try s.id("Insurance")
-        s.settle()
-        try s.shoot("f-add-faint", around: "Insurance")
-        s.editor.selection = nil
+        // The line after the value it has, which the pointer on that brings out.
+        s.mouse(.mouseMoved, at: try s.point(FormulaCell(try s.id("Flights"), "cost")))
+        try s.shoot("f-add-faint", around: "Flights")
         try s.clickAdd("Insurance")
         try s.shoot("f-add-open", around: "Insurance")
         s.type("=4 * 45")

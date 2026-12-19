@@ -449,12 +449,29 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
   **The shapes typed over** a type's formula (`.overs`): `Use the formula for all 3` (never for one alone) and up to eight shapes, `Acme 50 → 48.5`,
   the lit row tried on the board and put back as the light moves on or the list shuts; a type's first formula over values already typed ends in
   `Use the formula for all 5`, `Keep the 5 as they are`.
-- **The line that adds a value** (`NewLine.swift`): faint `add value` (`add field` on a type) at the `.new` place while the pointer is on the shape (a frame:
-  on its tab) or it is selected alone (`fieldBook.offersNewValue`: a type, or a shape of no type that has a box),
-  never on an arrow (the line would lie over what the arrow is drawn as and over its handles: it is given values by `=`, its context menu,
-  its pill and the panel), a skeleton, a read-only shape or while something is dragged; an overlay, so nothing moves.
+- **The line that adds a value** (`NewLine.swift`): faint `add value` (`add field` on a type) at the `.new` place, after the values a shape has,
+  while the pointer is on them or on the line (`newLineCandidates`), while a note that has some is typed in (its rows view draws it),
+  and while it has the keyboard.
+  It is of a type, and of a shape of no type that has a value already (`fieldBook.offersNewValue`).
+  **A shape with none says nothing of it**, pointed at, selected or typed in: nearly every shape could hold a value and most never do,
+  so a line offered on each would be all over the board.
+  Nor does a shape that is only selected, or hovered by what names it (a row of the table of contents, a mention), or a shape of a type;
+  nor an arrow (the line would lie over what the arrow is drawn as and over its handles), a skeleton, a read-only shape or anything while something is dragged.
+  Which part of its shape the pointer is on is no change of hover, so the line keeps what it was last drawn for (`drawnNewLines`),
+  and a move that changes that asks for a frame.
+  It is an overlay, so nothing moves.
   A press on a value or on it, on the shape itself, is Selection's face (a typed value in a note's row is the rows' own);
   where it stands off its shape it is a canvas button; it is also a part (⌥Tab, Return).
+- **The first value** of a shape is given by its context menu's Add Value, `=`, and `/value`.
+  **`/value`** (`FormulaWritingPlugin`, for one shape that can hold values, never a type; found as `add-value` and `formula` too) reads what follows it
+  as the line reads it (`NewValueLine.read`).
+  `/value cost 1480`, `/value owner: Dana` and `/value cost = sum(incoming.cost)` are added at once, the step "Add Value".
+  Anything less opens the line with what was typed on it, so nothing typed is lost (`InPlaceWriting.addValue(to:saying:)`): nothing after it,
+  a name alone (it is the name, whatever name other shapes make likely), a value or a formula with no name, a name the shape has already,
+  a formula with a slip in it.
+  A draft left on the shape with no name stays where it is, and is not run together with what was typed.
+  As the line closes the keyboard goes back to the words the command was typed in.
+  A shape that can't show the line (a skeleton) shakes.
   **`=`** with one shape selected that can take a value opens it with `=` typed, and Shape ▸ Add Value (Add Field on a type) is the same command (`.addValue`);
   the key is shared with Keyboard's zoom in (`registrar.shortcut(chord, title, joining:)`: the commands run before the key's own,
   and the key goes on when none can).

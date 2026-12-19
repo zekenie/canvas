@@ -41,7 +41,8 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   or by two scopes that reach one kind, are a `conflict`, and a kind's own command takes the place of a scope's of the same name, offered or not.
   A command may have other words it is found by (`.otherWords("service", "controller")` on a `SlashCommand` or a `SelectionSlashCommand`,
   `OfferedSlashCommand.otherWords`, `isCalled(_:)`): typed from their beginning, three letters or more (`SlashCommandStyle.otherWordsFrom`:
-  `/ser` finds `class` by service, `/se` and `/co` don't, nor `/ice`), or, where no command is found,
+  `/ser` finds `class` by service, `/se` and `/co` don't, nor `/ice`), one of two words with a space for its hyphen too
+  (`/add value` finds `value` by add-value), or, where no command is found,
   whole with one typo, the first letter right (`/controler`, `/jobs`; `/move` is no slip of model: `isSlip`), they find it, listed once by its own name (no explanation) after every name that matches
   as well, typed whole and followed by a space they are the command (`SlashCommandState.command(named:for:)`, the typing's Return, the choices' list),
   in the bar and on a line of a shape's text alike; a word that isn't typable as a name, is any command's name or is another command's other word refuses the
@@ -164,8 +165,9 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   a command that ends editing (a lock) ends it as the core does.
   Mentions' `MentionTextView` hosts it (`slashCommands`, made for a view with an owner when the editor has `SlashCommandState`, else nil;
   its `caretListWindow` is the `@` picker's or the slash list's), so every text where mentions are typed takes slash commands (a note's editor,
-  an arrow's label's (`ArrowLabelEditor`: Return on a command line runs it, where in tldraw it's a new line; an arrow offers `/lock`, Locking's, and `/is-a`,
-  Types', and nothing else of the shipped commands: it has no title, is never public and Moving takes no arrow), the panel's `MentionTextArea`),
+  an arrow's label's (`ArrowLabelEditor`: Return on a command line runs it, where in tldraw it's a new line; an arrow offers `/lock`, Locking's, `/is-a`,
+  Types', `/color`, Colors', and `/value`, FormulaFaces', and nothing else of the shipped commands:
+  it has no title, is never public and Moving takes no arrow), the panel's `MentionTextArea`),
   a pill in a command line is a shape it's given, the `@` picker opened on a line of a command that takes one shape lists only the shapes the command admits,
   ranking only those of the kinds it names and, with nothing typed, listing every one of those it admits,
   on every board (`MentionTextView` asks `admittedShapes(at:)` as it opens it: [mentions](mentions.md)),
@@ -182,6 +184,9 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   a subboard in its description's text, a frame in the command bar alone), taking one choice: `Type` (while the shape can be a type and isn't one:
   "Make Type") or one of the file's types the shape may be (`TypeIndex.admits`: never the shape itself, one it is already, one that is it in turn, or a pill:
   "Add Type"); Colors' `/color` ([colors](colors.md)), on the kinds that have colors, taking one choice (a named color, a hex typed, `None`, Edit Colors…);
+  FormulaFaces' `/value` ([formulas](formulas.md#writing-in-place)), on the kinds that hold values (those of `/is-a`), never on a type, which holds fields:
+  `/value cost 1480` gives the shape the value at once, and whatever can't be added as it stands, nothing typed among it,
+  opens the line a value is typed on with what was typed there;
   Moving's `/move-to` and `/move-near` ([moving](moving.md)), on every kind with a box, each taking one shape (a frame or a subboard, by `kinds`; any shape),
   so the `@` picker on their line lists what they take; Frames' `/create-frame` and Subboards' `/create-subboard` ([frames](frames.md),
   [subboards](subboards.md)), on every kind with a box, taking nothing: Create Frame around the shapes (`editor.perform(.createFrame, on:)`,
@@ -200,15 +205,17 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   and one the frame holds may not); run as the core's `bring(_:inFrontOf:)` and `send(_:behind:)` ([containers](containers.md)),
   which put the shapes just above it and what it holds (just below it) in their order, those there already staying, steps "Bring in Front" and "Send Behind";
   and the bar lists QueryTranslation's `/query` and StickyNotes' `/bulk-create`, commands about its target as a whole (below).
-  On several shapes (the command bar) `/title` stays one shape's (`.one`: ten shapes of one title would be ten paths alike), the declared ones (`/lock`,
+  On several shapes (the command bar) `/title` stays one shape's (`.one`: ten shapes of one title would be ten paths alike), and `/value`, whose line is
+  on one shape; the declared ones (`/lock`,
   `/unlock`, `/public`, `/private`) act on all they reach together, and `/turn-into-<kind>`, `/is-a`, `/color`, `/move-to`, `/move-near`, `/create-frame`,
   `/create-subboard` and Reordering's four are `together`: one turn of all, one type given to all that may take it (its rows the types some would gain,
   `2 of 3`, and New type beside them all), one color, one block moved, one frame around them all, one subboard holding them all;
   the scopes' commands are offered in the order of the plugins that contribute them, so where a turnable kind has text it lists before `title` and `lock`,
   Subboards being before Titles and Locking in the shipped list, and Moving's come next, then `/create-frame` and `/create-subboard`,
   and Reordering's last (`MovingPlugin()`, `FrameSlashPlugin()` and `SubboardSlashPlugin()` are right before `ReorderingPlugin()`): a note lists `title`,
-  `lock`, `private` (or `public`), `is-a`, `color`, `move-to`, `move-near`, `create-frame`, `create-subboard`, `bring-to-front`, `send-to-back`,
-  `bring-in-front-of`, `send-behind`, an arrow in its label `lock`, `is-a`, a subboard `title`, `lock`, `private`, `is-a`, `color`, `move-to`, `move-near`,
+  `lock`, `private` (or `public`), `is-a`, `color`, `value`, `move-to`, `move-near`, `create-frame`, `create-subboard`, `bring-to-front`, `send-to-back`,
+  `bring-in-front-of`, `send-behind`, an arrow in its label `lock`, `is-a`, `color`, `value`,
+  a subboard `title`, `lock`, `private`, `is-a`, `color`, `value`, `move-to`, `move-near`,
   `create-frame`, `create-subboard` and Reordering's four, and a frame `turn-into-subboard` before the same.
 - A kit switches both points (`ShapeSlashCommands` and `SelectionSlashCommands` are `KitSwitched`, [kits](kits.md)):
   `SlashCommandState` reads them through the editor (a kind's candidates kept by the kits they were gathered for,

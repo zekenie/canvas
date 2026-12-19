@@ -6,9 +6,10 @@ import Selection
 import Types
 import Geometry
 
-// The faint line that gives a shape its next value (`add value`, or `add field` on a type): where the next value would stand, drawn
-// while the pointer is on the shape (a frame: on its tab) or it is the only one selected, never on a skeleton, a read-only shape or
-// while something is dragged. It changes no layout: it is an overlay, and a press on it opens the field.
+// The faint line that gives a shape its next value (`add value`, or `add field` on a type): after the values the shape has, drawn while the
+// pointer is on them (or on the line) or the keyboard is on the line, and by the rows view while its note is typed in. A shape with no
+// value says nothing of it, nor does one that is only selected, a skeleton, a read-only shape or anything while something is dragged:
+// its first is given by `=`, Add Value and `/value`. It changes no layout: it is an overlay, and a press on it opens the field.
 
 /// A press on a value or the line that adds one.
 struct WritingFace: Hashable, Sendable {
@@ -21,27 +22,29 @@ struct NewLineButton: Hashable, Sendable {
 }
 
 extension InPlaceWriting {
-    /// The shapes the line may show on: the one the pointer is on, the one it was last on while it is on that one's line off it (a frame's,
-    /// by its tab), and the one selected alone.
+    /// The shapes the line may show on: the one whose values the pointer is on, also from the line off it (a frame's, by its tab), and the
+    /// one whose line has the keyboard (⌥Tab). What only names a shape (a row of the table of contents, a mention) hovers it with the
+    /// pointer elsewhere, and shows none.
     func newLineCandidates() -> [ShapeID] {
         var shapes: [ShapeID] = []
-        if let hovered = editor.hovered {
-            shapes.append(hovered)
-        } else if let last = lastHovered, isPointerOnLine(of: last) {
-            shapes.append(last)
-        }
-        let selected = editor.selectedShapeIDs
-        if selected.count == 1, !shapes.contains(selected[0]) { shapes.append(selected[0]) }
+        if editor.pointerOverCanvas != nil, let shape = editor.hovered ?? lastHovered, isPointerOnValues(of: shape) { shapes.append(shape) }
+        if let cell = editor.focusedPart?.id.base as? FormulaCell, cell.content == .new, !shapes.contains(cell.shape) { shapes.append(cell.shape) }
         return shapes
     }
 
-    private func isPointerOnLine(of shape: ShapeID) -> Bool {
-        guard let record = editor.shape(inFile: shape), let (place, _) = newLine(of: record), standsOff(place, of: record) else { return false }
-        return place.rect.insetBy(dx: -2, dy: -2).contains(editor.pointerWorldLocation)
+    /// Whether the pointer is on the values a shape has, or on the line after them: the block of a note's rows, the values at the end of a
+    /// frame's tab or along the foot of a card. A type with no field to point at is pointed at as a whole.
+    private func isPointerOnValues(of shape: ShapeID) -> Bool {
+        guard let record = editor.document[shape], book?.offersNewValue(on: record) == true else { return false }
+        let places = editor.formulaPlaces(of: record)
+        guard let line = places.first(where: { $0.content == .new })?.rect else { return false }
+        let values = editor.registry.typeRows(of: record.kind) != nil ? editor.rowBook?.rowsRect(of: shape) ?? editor.shapeContext.frame(of: shape)
+            : places.filter { SchemaDirectives.isField($0.slot) && $0.content != .new }.map(\.rect).reduce(nil) { $0?.union($1) ?? $1 }
+        return (values.map(line.union) ?? line).insetBy(dx: -2, dy: -2).contains(editor.pointerWorldLocation)
     }
 
-    /// Whether the faint line shows on a shape now: it is one of those the line may show on, it can take another value (a shape of a type
-    /// says what its type has), it is drawn in full and can change, and nothing is being dragged or written on it.
+    /// Whether the faint line shows on a shape now: it is one of those the line may show on, it has values and can take another, it is drawn in
+    /// full and can change, and nothing is being dragged or written on it.
     func showsNewLine(on record: AnyShapeRecord) -> Bool {
         (editor.session == nil || editor.pressedButton != nil) && canShowNewLine(on: record) && newLineCandidates().contains(record.id)
     }
@@ -93,13 +96,13 @@ extension InPlaceWriting {
         return nil
     }
 
-    /// The line off its shape under a view point. Asked as the pointer moves, before the shape under it is another: the one it leaves is kept.
+    /// The line off its shape under a view point. Asked as the pointer moves, before the shape under it is another: the one it leaves is
+    /// kept, since the pointer that has gone from a frame onto the line off it is on neither.
     func button(atViewPoint point: CGPoint) -> NewLineButton? {
         if let hovered = editor.hovered { lastHovered = hovered }
-        let world = editor.camera.toWorld(point)
-        // The pointer that has gone from a frame onto the line off it is the shape it was last on.
-        var shapes = newLineCandidates()
-        if let last = lastHovered, !shapes.contains(last) { shapes.append(last) }
+        let shapes = newLineCandidates(), world = editor.camera.toWorld(point)
+        // The pointer went onto the values of the shape it is on, or off them, which is no change of what it hovers.
+        if shapes != drawnNewLines { editor.setNeedsDisplay() }
         for id in shapes {
             guard let record = editor.shape(inFile: id), canShowNewLine(on: record), let (place, _) = newLine(of: record),
                   standsOff(place, of: record), place.rect.contains(world) else { continue }
@@ -129,6 +132,26 @@ extension InPlaceWriting {
         _ = open(FormulaOpening(FormulaCell(record.id, "", .new), typed: typed))
     }
 
+    // MARK: /value
+
+    /// `/value cost 1480`: added at once, where it says a name the shape can have and a value that reads. Anything less (`/value` alone, a
+    /// name the shape has already, a formula with a slip in it) opens the line with what was typed on it, to be gone on with, so nothing
+    /// typed is lost; a shape that can't show the line shakes.
+    func addValue(to shape: ShapeID, saying typed: String) {
+        guard let record = editor.shape(inFile: shape) else { return }
+        let line = NewValueLine.read(typed)
+        if !line.name.isEmpty, reads(line, on: record), writer?.addValue(line, to: shape) == .done { return }
+        // A name alone is the name, with its value to come.
+        let said = typed.isEmpty ? nil : line.isPastName ? typed : line.name + ":"
+        if !open(FormulaOpening(FormulaCell(shape, "", .new), typed: said), isWholeLine: said != nil) { editor.refuseChanges(to: [shape]) }
+    }
+
+    /// Whether the formula a line says, if it says one, has no slip in it.
+    private func reads(_ line: NewValueLine.Reading, on record: AnyShapeRecord) -> Bool {
+        guard line.isFormula, FormulaEntry.number(line.text) == nil, let index, let key = index.key(of: record) else { return true }
+        return index.problem(with: FormulaText(line.text, order: .labelsFirst), for: key) == nil
+    }
+
     // MARK: Parts
 
     /// The line that adds a value as a part of its shape, which ⌥Tab reaches and Return opens.
@@ -145,9 +168,11 @@ struct NewLineOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
 
     func draw(in context: OverlayContext) {
-        guard let writing = context.editor.inPlaceWriting, !context.drawsSkeletons else { return }
-        let editor = context.editor
-        for id in writing.newLineCandidates() {
+        guard let writing = context.editor.inPlaceWriting else { return }
+        let editor = context.editor, shapes = writing.newLineCandidates()
+        writing.drawnNewLines = shapes
+        guard !context.drawsSkeletons else { return }
+        for id in shapes {
             guard let record = editor.shape(inFile: id), writing.showsNewLine(on: record), let (place, words) = writing.newLine(of: record) else { continue }
             let offset = context.worldDrawingOffset(of: id), rect = place.rect.offsetBy(dx: offset.x, dy: offset.y)
             // On the paper of a kind that draws rows it is a row as the paper says one; elsewhere, words on the canvas or on a card.

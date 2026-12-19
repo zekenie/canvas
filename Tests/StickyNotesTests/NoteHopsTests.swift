@@ -7,7 +7,6 @@ import Selection
 import StickyNotes
 import TestKit
 import TextEditing
-import Types
 
 // The keys in a note's editor that go on to another note (tldraw's adjacent notes): ⇧↩ puts a new note
 // down beside the one edited, and Tab and ⇧Tab edit the next and previous note in reading order.
@@ -17,18 +16,8 @@ import Types
     try require(h.editor.makeEditingView()?.firstResponder as? NSTextView)
 }
 
-/// Tab out of a note's words: a note with no values has the line that adds one after them, which the first Tab goes to and the second
-/// goes on from.
-@MainActor private func tabOut(_ h: EditorHarness) throws {
-    let note = h.editor.editingShapeID
-    let view = try require(h.editor.makeEditingView())
-    pressTab(try require(view.firstResponder as? NSTextView))
-    guard h.editor.editingShapeID == note else { return }
-    pressTab(try require(view.view.subviews.compactMap { $0 as? RowsView }.first, "the line that adds a value"))
-}
-
 /// Tab, or ⇧Tab, sent to a text view as a key.
-@MainActor private func pressTab(_ textView: NSResponder, back: Bool = false) {
+@MainActor private func pressTab(_ textView: NSTextView, back: Bool = false) {
     let typed = back ? "\u{19}" : "\t"
     textView.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: back ? .shift : [], timestamp: 1, windowNumber: 0,
                                             context: nil, characters: typed, charactersIgnoringModifiers: typed, isARepeat: false, keyCode: 48)!)
@@ -50,7 +39,7 @@ import Types
         var textView = try editingText(h)
         textView.insertText("One", replacementRange: NSRange(location: 0, length: 0))
         for next in [b, c, d, a] {
-            try tabOut(h)
+            pressTab(textView)
             expectEqual(h.editor.editingShapeID, next)
             expectEqual(h.editor.selectedShapeIDs, [next])
             textView = try editingText(h)
@@ -77,9 +66,7 @@ import Types
         expect(textView.caretListWindow != nil, "the picker is open")
         expect(textView.caretListWindow?.list.highlightedItem == nil, "with nothing to pick")
         _ = KeyDriver(window).send(.tab)
-        expectEqual(h.editor.editingShapeID, a, "Tab closed the picker and went to the line that adds a value")
-        _ = KeyDriver(window).send(.tab)
-        expectEqual(h.editor.editingShapeID, b, "Tab went on to the next note")
+        expectEqual(h.editor.editingShapeID, b, "Tab closed the picker and went on to the next note")
         expectEqual(text(of: a, in: h), "@", "what was typed is kept")
         expectEqual(h.editor.document.shapes.count, 2, "and nothing is made")
     },

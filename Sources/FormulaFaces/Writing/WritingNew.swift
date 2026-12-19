@@ -10,11 +10,11 @@ import Types
 // its kind.
 
 extension InPlaceWriting {
-    func openNew(_ opening: FormulaOpening, _ record: AnyShapeRecord) -> Bool {
+    func openNew(_ opening: FormulaOpening, _ record: AnyShapeRecord, isWholeLine: Bool) -> Bool {
         guard record[RelationshipProperty.self] != true, let standing = standing(of: opening) else { return false }
         let session = WritingSession(role: .new, opening: opening, standing: standing, hasName: true)
         if record[TypeSchemaProperty.self] != nil { session.giver = record.id }
-        start(session, typed: opening.typed)
+        start(session, typed: opening.typed, isWholeLine: isWholeLine)
         wire(session)
         session.view.name?.onEnter = { [weak self, weak session] _ in
             guard let self, let session, !session.isEnding else { return }
@@ -33,8 +33,9 @@ extension InPlaceWriting {
     }
 
     /// A line with nothing in it yet, or what was left of one that has no name, with the likely name offered and what was typed on it at its
-    /// end. The keyboard is in the name while there is none, and after it where something is typed already.
-    private func start(_ session: WritingSession, typed: String?) {
+    /// end. The keyboard is in the name while there is none, and after it where something is typed already. A whole line typed elsewhere
+    /// (`isWholeLine`, `/value`'s) stands by itself: what was left stays where it is.
+    private func start(_ session: WritingSession, typed: String?, isWholeLine: Bool = false) {
         session.name = ""
         session.text = ""
         session.isFormula = false
@@ -51,7 +52,7 @@ extension InPlaceWriting {
         // A whole line typed (`color = `) says its name, and is no more of what was left.
         let line = typed.map(NewValueLine.read).flatMap { $0.isPastName && !$0.name.isEmpty ? $0 : nil }
         if session.giver == nil, line == nil {
-            if let left = writer?.held("", of: session.shape).formula?.draft {
+            if !isWholeLine, let left = writer?.held("", of: session.shape).formula?.draft {
                 session.holdsLeft = true
                 session.isFormula = FormulaEntry.isFormula(left)
                 session.text = session.isFormula ? FormulaEntry.text(left) : left
@@ -64,7 +65,13 @@ extension InPlaceWriting {
         if let line {
             take(line, in: session)
         } else if let typed {
-            if FormulaEntry.isFormula(typed) { (session.isFormula, session.isFresh) = (true, true) } else { session.text += typed }
+            if FormulaEntry.isFormula(typed) {
+                let said = FormulaEntry.text(typed)
+                (session.isFormula, session.isFresh) = (true, said.isEmpty)
+                if !said.isEmpty { session.text = said }
+            } else {
+                session.text += typed
+            }
         }
         session.isInName = line == nil && (session.giver != nil || (session.name.isEmpty && typed == nil))
         session.view.isFormula = session.isFormula

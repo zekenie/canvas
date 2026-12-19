@@ -95,9 +95,9 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   read-only ones passed over (Selection's `editor.shape(_:from:among:)`, [selection](selection.md)),
   the note selected and brought into view if it isn't (`revealIfOffscreen`), the edit before kept in its own step; with no other note Tab does nothing,
   in the text too.
-  A note with rows has its rows first, and a note that takes values by itself (a note of no type,
-  with rows or none yet) has the line that adds a value as its last stop (`RowsView`, [typing in a row](types.md#typing-in-a-row)):
-  Tab in its words goes to its first row, or with none to that line, and Tab off its last stop goes on to the next note (Types' `RowsHost.tabbedOut`),
+  A note with rows has its rows first, and one of no type with values of its own has the line that adds the next as its last stop
+  (`RowsView`, [typing in a row](types.md#typing-in-a-row)):
+  Tab in its words goes to its first row, and Tab off its last stop goes on to the next note (Types' `RowsHost.tabbedOut`),
   and ⇧Tab begins the previous note at its last row (`NoteHops.startsAtLastRow`, asked once as its editor is made),
   so Tab and ⇧Tab undo each other stop by stop; with no other note, Tab off the last row comes round to the words and ⇧Tab from the words goes to the last row
   ([Typing in a row](types.md#typing-in-a-row)).
@@ -128,7 +128,7 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   `NoteStyle.linesHeight` is the one rounding `fittedHeight` and `NoteWords` share.
   Debug builds: `NoteWordsCounts.measured` and `block(of:in:)`, for tests.
   `NoteLayout.bare` says, for a note with no rows, its paper and where its rows would start under its words (a line of them kept while it is edited):
-  the place of the line that adds a value ([types](types.md#rows-on-a-note-that-is-one)).
+  the place of its first value ([types](types.md#rows-on-a-note-that-is-one)).
 - A note resizes with Selection's handles on its paper ([selection](selection.md)): the note's definition is `CustomSizing` (the core's,
   [plugins and kinds](plugins-and-kinds.md)), so a resize, and `canvas draw`'s whole `size:`, give it a frame through `registry.sized`:
   it takes the origin and the width (a side's handle that gives no width leaves it), keeps a height it's given as the least it is (`StickyNote.givenHeight`,

@@ -143,20 +143,37 @@ private func isOneColor(_ a: NSBitmapImageRep, in box: CGRect) -> Bool {
 }
 
 @MainActor let ownRowsShippedTests = Suite("A note's own values, shipped", [
-    test("a note with words and no values has the line that adds one as the stop after its words; Tab goes on from it, and ⇧Tab back to the words") {
+    test("a note with no values says nothing of one while it is typed in: nothing is under its words, and Tab goes on to the next note; its first still has a place to go") {
         let n = try Notes()
         defer { n.close() }
-        let note = n.note("Insurance")
-        n.edit(note)
-        expectEqual(n.tabs(1), ["add value"])
-        let places = n.editor.formulaPlaces(of: try require(n.editor.document[note]))
-        expectEqual(places.map(\.content), [.new])
-        let line = try require(places.first)
-        expect(line.rule != nil, "after the hairline under the words")
-        expectEqual(line.rect.height, TypesStyle.rowHeight)
-        expectEqual(try require(line.rule).minY + TypesStyle.rowsLead, line.rect.minY)
-        _ = KeyDriver(n.window).send(.tab)
-        expect(n.rowsView?.focusedRow == nil, "no other note: back round to the words")
+        for words in ["Insurance", ""] {
+            let note = n.note(words), next = n.note("Next", at: CGPoint(x: 500, y: 100))
+            n.edit(note)
+            expect(n.rowsView?.isHidden != false, "“\(words)”: no line under the words")
+            expectEqual(n.editor.rowBook?.viewRect(of: note), nil)
+            _ = KeyDriver(n.window).send(.tab)
+            expectEqual(n.editor.editingShapeID, next, "“\(words)”: one Tab from note to note")
+            _ = KeyDriver(n.window).send(.backTab)
+            expectEqual(n.editor.editingShapeID, note, "and one back")
+            // Where `=`, Add Value and `/value` put it.
+            let places = n.editor.formulaPlaces(of: try require(n.editor.document[note]))
+            expectEqual(places.map(\.content), [.new])
+            let line = try require(places.first)
+            expect(line.rule != nil, "after the hairline under the words")
+            expectEqual(line.rect.height, TypesStyle.rowHeight)
+            expectEqual(try require(line.rule).minY + TypesStyle.rowsLead, line.rect.minY)
+            n.editor.endEditing()
+            n.editor.transact { $0.delete([note, next]) }
+        }
+    },
+    test("a type with no fields yet has the line that adds one under its words, as the stop after them") {
+        let n = try Notes()
+        defer { n.close() }
+        let type = n.type(#"{"type": "object", "properties": {}}"#, "Venue", words: "Where it is.")
+        n.edit(type)
+        expectEqual(n.tabs(1), ["add field"])
+        KeyDriver(n.window).send(.return)
+        expectEqual(n.opened.last?.cell, FormulaCell(type, "", .new))
     },
     test("a note's own values are walked by their names and their values, an answer's formula after it, the line that adds a value last") {
         let n = try Notes()
@@ -325,7 +342,7 @@ private func isOneColor(_ a: NSBitmapImageRep, in box: CGRect) -> Bool {
         expectEqual(n.rowsView?.focusedRow, "owner", "Tab goes on to the next")
         expectEqual(try n.rows(note).map(\.name), ["nights", "owner"])
         expectEqual(try require(n.editor.rowBook?.rowsRect(of: note)).height, height - TypesStyle.rowHeight)
-        // The only one a note has, emptied, leaves it the line that adds one.
+        // The only one a note has, emptied and left, leaves a note with no values: Tab goes on past it.
         let other = n.note("Cost", at: CGPoint(x: 100, y: 500))
         try n.give(other, [("cost", 8)])
         n.edit(other)
@@ -333,8 +350,29 @@ private func isOneColor(_ a: NSBitmapImageRep, in box: CGRect) -> Bool {
         try n.fill("")
         expectEqual(try n.rows(other).map(\.name), ["cost"])
         _ = n.tabs(1)
-        expectEqual(n.rowsView?.focusedRow, "add value")
         expectEqual(try n.rows(other), [])
+        expectEqual(n.editor.editingShapeID, note, "round to the first note")
+    },
+    test("the only value a note has taken away by something else while the keyboard is on its name, or on the line after it: the rows go, and the caret is back in the words, the note still edited") {
+        for (stops, at) in [(1, "its name"), (3, "the line after it")] {
+            let n = try Notes()
+            defer { n.close() }
+            let note = n.note("Flights")
+            try n.give(note, [("cost", 1480)])
+            n.edit(note)
+            let words = try require(n.window.firstResponder as? MentionTextView<AnyMentionable>)
+            _ = n.tabs(stops)
+            expect(n.window.firstResponder === n.rowsView, at)
+            n.editor.transact { $0.update(note) { $0[FieldValuesProperty.self] = nil } }
+            n.window.settle()
+            n.settle()
+            expectEqual(try n.rows(note), [], at)
+            expectEqual(n.rowsView?.isHidden, true, at)
+            expectEqual(n.editor.editingShapeID, note, at)
+            expect(n.window.firstResponder === words, "\(at): \(n.window.firstResponder.map { String(describing: type(of: $0)) } ?? "nothing") has the keyboard")
+            n.window.type("!")
+            expectEqual(n.editor.document[note]?.typed(as: StickyNote.self)?.props.text.plainText(), "Flights!", at)
+        }
     },
     test("a value over a type's formula emptied as it is typed doesn't show the answer under the caret; left so, it does") {
         let n = try Notes()
@@ -416,7 +454,7 @@ private func isOneColor(_ a: NSBitmapImageRep, in box: CGRect) -> Bool {
     test("the line that adds a value is under the rows view, under any words, and a click on it opens it") {
         let n = try Notes()
         defer { n.close() }
-        for (index, (words, values)) in [("", 0), ("Total", 0), ("Total", 2), (String(repeating: "word ", count: 200), 0), ("", 7), ("Total", 12)].enumerated() {
+        for (index, (words, values)) in [("", 1), ("Total", 1), ("Total", 2), (String(repeating: "word ", count: 200), 1), ("", 7), ("Total", 12)].enumerated() {
             let note = n.note(words, at: CGPoint(x: 100, y: 100))
             try n.give(note, (0..<values).map { ("v\($0)", .number(Double($0))) })
             n.edit(note)

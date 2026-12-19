@@ -279,7 +279,7 @@ import Validation
         formula-words          service FormulaTranslator
         formula-faces          service FormulaLooking · ShapeSpots · ShapeSpots · CanvasButtons · overlay FacesOverlay · overlay FarEdgesOverlay · outlines · command showWhatWasRead in WhatWasReadSection after IssuesSection
         formula-issues         service FormulaTrouble · ValidationRules → every shape holding formulas
-        formula-writing        service InPlaceWriting · overlay NewLineOverlay · overlay PointingOverlay · outlines · ShapeSpots · ShapeFaces · CanvasButtons · shortcut = → command addValue · command addValue · parts → every shape holding fieldValues · CanvasContextMenu in ShapeMenuGroup first → every shape holding fieldValues
+        formula-writing        service InPlaceWriting · overlay NewLineOverlay · overlay PointingOverlay · outlines · ShapeSpots · ShapeFaces · CanvasButtons · shortcut = → command addValue · command addValue · parts → every shape holding fieldValues · /value → every shape holding fieldValues · CanvasContextMenu in ShapeMenuGroup first → every shape holding fieldValues
         drawing-queries        service DrawingsRevision · query word :drawn-by("…") members key, in · query word :changed("…") members key, in, changed
         query-commands         command line query · command line query-vocabulary
         decision-commands      command line decide

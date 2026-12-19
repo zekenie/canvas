@@ -27,6 +27,7 @@ Details: [docs/topics/formulas.md](../../docs/topics/formulas.md), 77k character
 - Both sides of `and` and `or` are read, only the taken side of `if`.
 - A day where a number goes (`round(today)`, `sum(orders.placed)`) is said, never blank.
 - Only the formulas that fill a slot and the checks of givers' formulas are worked out for their own sake (`want`).
+- A shape with no value says nothing of one (`offersNewValue`): its menu, `=` and `/value` give the first.
 - `inside` leaves out what has no box; `incoming`, `outgoing`, `from` and `to` are connections, never an edge with a slot.
 
 ## Sections

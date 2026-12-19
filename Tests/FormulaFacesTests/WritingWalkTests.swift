@@ -13,6 +13,14 @@ import Types
 
 // The design's two examples, written: a trip with no types, and a sprint with the types of its tasks, by the pointer and then by keys alone.
 
+/// Counts the frames the editor asks its view for.
+private final class DisplayCounter: CanvasEditorDelegate {
+    var redraws = 0
+    func editorNeedsDisplay(_ editor: CanvasEditor) { redraws += 1 }
+    func editorCursorDidChange(_ editor: CanvasEditor) {}
+    func editorEditingDidChange(_ editor: CanvasEditor) {}
+}
+
 @MainActor let writingWalkTests = Suite("Writing the trip and the sprint", [
     // MARK: The trip, by the pointer
 
@@ -20,11 +28,11 @@ import Types
         let rig = try WritingRig()
         defer { rig.close() }
         let trip = rig.trip()
-        // Pointing at a shape shows the faint line that adds a value; a press on it opens it.
-        expect(!(rig.editor.inPlaceWriting?.isOffering(trip.insurance) ?? true))
+        // A shape with no value says nothing of one; its menu gives it the first.
         rig.hover(trip.insurance)
-        expect(rig.editor.inPlaceWriting?.isOffering(trip.insurance) ?? false, "the line shows while the pointer is on the shape")
-        try rig.click(FormulaCell(trip.insurance, "", .new))
+        expect(!(rig.editor.inPlaceWriting?.isOffering(trip.insurance) ?? true), "no line on a shape with no value")
+        try require(rig.h.secondaryClick(at: rig.editor.camera.toView(CGPoint(x: 80, y: 600)))).choose("Add Value")
+        rig.window.settle()
         expect(rig.isOpen)
         expectEqual(rig.texts, ["cost", ""], "the likely name is filled in")
         rig.type("180")
@@ -50,6 +58,12 @@ import Types
         expectEqual(rig.rows, ["Rename it on the other 5 too", "Only here"])
         rig.press(.return)
         rig.settle()
+        // The next ones are given on the line after the values it has, which shows while the pointer is on them.
+        try rig.point(at: FormulaCell(trip.insurance, "fee"))
+        expect(rig.editor.inPlaceWriting?.isOffering(trip.insurance) ?? false, "the line shows while the pointer is on the value")
+        try rig.click(FormulaCell(trip.insurance, "", .new))
+        expect(rig.isOpen, "a press on it opens it")
+        rig.press(.escape)
         for shape in [trip.flights, trip.hotel, trip.food, trip.insurance, trip.total, trip.each] {
             let said = try rig.line(shape)
             expect(said.allSatisfy { $0.hasPrefix("fee") }, "\(said)")
@@ -78,14 +92,75 @@ import Types
         expectEqual(try rig.line(trip.each), ["cost = 500"], "each of them is one step")
     },
 
-    test("a frame's line that adds a value stands off the frame, on a ground of its own, and is a canvas button; none on a shape of a type") {
+    test("the line that adds a value shows while the pointer is on the values a shape has, and at no other time: not over its words, not for being selected, not where a list names the shape, and never where there are none") {
+        let rig = try WritingRig()
+        defer { rig.close() }
+        let trip = rig.trip(), writing = try require(rig.editor.inPlaceWriting)
+        for shape in [trip.flights, trip.hotel, trip.total] {
+            rig.hover(shape)
+            expect(!writing.isOffering(shape), "over its words")
+            for cell in [FormulaCell(shape, "cost"), FormulaCell(shape, "cost", .name), FormulaCell(shape, "", .new)] {
+                try rig.point(at: cell)
+                expect(writing.isOffering(shape), "\(cell.content)")
+            }
+            rig.h.move(to: rig.editor.camera.toView(CGPoint(x: 700, y: 700)))
+            expect(!writing.isOffering(shape), "the pointer off it")
+            rig.editor.selection = shape
+            expect(!writing.isOffering(shape), "selected")
+            rig.editor.selection = nil
+            // A row of the table of contents, or a mention, hovers the shape it names.
+            rig.editor.hovered = shape
+            expect(!writing.isOffering(shape), "named elsewhere")
+            try rig.point(at: FormulaCell(shape, "cost"))
+            rig.editor.pointerExited()
+            rig.editor.hovered = shape
+            expect(!writing.isOffering(shape), "named elsewhere, the pointer last on its value")
+            rig.editor.hovered = nil
+        }
+        // Where the first would stand on a shape with none, a press is the shape's.
+        let place = FormulaCell(trip.insurance, "", .new)
+        try rig.point(at: place)
+        expect(!writing.isOffering(trip.insurance))
+        try rig.click(place)
+        expect(!rig.isOpen)
+        expectEqual(rig.editor.selectedShapeIDs, [trip.insurance])
+    },
+    test("the pointer going onto a shape's values, and off them within the shape, draws the board again; moving about its words or its values doesn't") {
+        let rig = try WritingRig()
+        defer { rig.close() }
+        let trip = rig.trip(), counter = DisplayCounter()
+        rig.editor.delegate = counter
+        /// Whether the pointer's move asks for a frame, once the board is drawn as it stood.
+        @MainActor func redraws(_ move: () throws -> Void) rethrows -> Bool {
+            _ = renderBitmap(rig.editor, size: CGSize(width: 1200, height: 800))
+            let before = counter.redraws
+            try move()
+            return counter.redraws > before
+        }
+        rig.hover(trip.flights)
+        expect(try redraws { try rig.point(at: FormulaCell(trip.flights, "cost")) }, "onto its values")
+        expect(!(try redraws { try rig.point(at: FormulaCell(trip.flights, "cost", .name)) }), "from one to another")
+        expect(redraws { rig.hover(trip.flights) }, "back to its words")
+        expect(!redraws { rig.h.move(to: rig.editor.camera.toView(CGPoint(x: 90, y: 84))) }, "about its words")
+        // On one with none there is nothing to draw.
+        rig.hover(trip.insurance)
+        expect(!(try redraws { try rig.point(at: FormulaCell(trip.insurance, "", .new)) }), "where the first would stand")
+    },
+
+    test("a frame's line that adds a value stands off the frame, on a ground of its own, and is a canvas button; none on a frame with no value, or on a shape of a type") {
         let rig = try WritingRig()
         defer { rig.close() }
         let board = rig.sprints()
-        let plan = rig.pen("Plan", frame: CGRect(x: 40, y: 700, width: 300, height: 60))
-        expect(!(rig.editor.inPlaceWriting?.isOffering(plan) ?? true))
+        let bare = rig.pen("Later", frame: CGRect(x: 400, y: 700, width: 300, height: 60))
+        rig.hover(bare)
+        try rig.point(at: FormulaCell(bare, "", .new))
+        expect(!(rig.editor.inPlaceWriting?.isOffering(bare) ?? true), "a frame with no value")
+        expect(rig.editor.hoveredButton == nil)
+        let plan = rig.pen("Plan", frame: CGRect(x: 40, y: 700, width: 300, height: 60), values: ["budget": 900])
         rig.hover(plan)
-        expect(rig.editor.inPlaceWriting?.isOffering(plan) ?? false, "the line shows while the pointer is on the frame")
+        expect(!(rig.editor.inPlaceWriting?.isOffering(plan) ?? true), "on the frame, off its values")
+        try rig.point(at: FormulaCell(plan, "budget"))
+        expect(rig.editor.inPlaceWriting?.isOffering(plan) ?? false, "the line shows while the pointer is on its values")
         let line = try rig.place(FormulaCell(plan, "", .new)).rect
         rig.h.move(to: rig.editor.camera.toView(CGPoint(x: line.midX, y: line.midY)))
         expect(rig.editor.hoveredButton != nil, "the pointer is on a button")
@@ -94,6 +169,7 @@ import Types
         expectEqual(rig.card?.placement, .over(leading: 0, line: 18), "a tab's words are small")
         rig.press(.escape)
         rig.hover(board.thirteen)
+        try rig.point(at: FormulaCell(board.thirteen, "capacity"))
         expect(!(rig.editor.inPlaceWriting?.isOffering(board.thirteen) ?? true), "one of a type says what its type has: no faint line")
     },
     test("an undo while the field is open takes the field down and loses nothing the file kept; a shape that goes takes it too") {

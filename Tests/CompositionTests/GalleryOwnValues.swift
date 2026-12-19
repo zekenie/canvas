@@ -14,7 +14,7 @@ import Titles
 import Types
 
 // The gallery's states for a note's rows of values it has of its own: a note of no type with its values and a formula or two (the trip),
-// a draft and a value with no name yet, the line that adds a value under the words, what is typed over a type's formula with the answer
+// a draft and a value with no name yet, a plain note that says nothing of one, the line that adds the next after a value, what is typed over a type's formula with the answer
 // struck out beside it and the type saying how many, a type's rows beside a sprint's and bugs' notes, and a note made a type. Added to
 // `galleryStates` (GalleryTypesLook.swift) as `ownValueStates`.
 
@@ -151,16 +151,32 @@ let ownValueStates: [GalleryState] = [
         editor.selection = nil
         return canvas(stage)
     },
-    GalleryState("Own-plus", answers: "new-row (add value)", "a note being edited that has words and no values: the line that adds one stands under them, after the hairline, faint", size: noteStage) { stage in
-        let editor = stage.editor
-        let note = editor.plainNote("Insurance", at: CGPoint(x: 60, y: 40), width: 210)
+    GalleryState("Own-plain", answers: "-", "a note with no values, selected, the pointer on it: nothing is said of one", size: noteStage) { stage in
+        let note = stage.editor.plainNote("Insurance", at: CGPoint(x: 60, y: 40), width: 210)
+        stage.editor.selection = note
+        _ = canvas(stage)
+        stage.hover(at: stage.viewPoint(CGPoint(x: 110, y: 100)))
+        return .image(stage.picture())
+    },
+    GalleryState("Own-plain-edited", answers: "-", "the same being edited: its words, and nothing under them", size: noteStage) { stage in
+        let note = stage.editor.plainNote("Insurance", at: CGPoint(x: 60, y: 40), width: 210)
         _ = try stage.edit(note)
         return canvas(stage)
     },
-    GalleryState("Own-plus-focus", answers: "new-row (add value)", "the same with the keyboard on the line that adds a value", size: noteStage) { stage in
+    GalleryState("Own-plus", answers: "new-row (add value)", "the pointer on the value a note has: the line that adds the next stands under it, faint", size: noteStage) { stage in
         let note = stage.editor.plainNote("Insurance", at: CGPoint(x: 60, y: 40), width: 210)
+        try stage.editor.hold(note, [("cost", 180)])
+        stage.editor.selection = nil
+        _ = canvas(stage)
+        let value = try require(stage.editor.formulaPlace(of: FormulaCell(note, "cost")))
+        stage.hover(at: stage.viewPoint(CGPoint(x: value.midX, y: value.midY)))
+        return .image(stage.picture())
+    },
+    GalleryState("Own-plus-focus", answers: "new-row (add value)", "the same being edited, with the keyboard on the line that adds a value", size: noteStage) { stage in
+        let note = stage.editor.plainNote("Insurance", at: CGPoint(x: 60, y: 40), width: 210)
+        try stage.editor.hold(note, [("cost", 180)])
         _ = try stage.edit(note)
-        try walk(stage, 1)
+        try walk(stage, 3)
         return canvas(stage)
     },
     GalleryState("Own-name-focus", answers: "-", "a note being edited with the keyboard on a value's name, and the line that adds one under its rows", size: noteStage) { stage in
@@ -177,7 +193,7 @@ let ownValueStates: [GalleryState] = [
         try walk(stage, 2)
         return canvas(stage)
     },
-    GalleryState("Own-empty", answers: "new-row (add value)", "a note with nothing in it, edited: where its first words go and the line that adds a value", size: noteStage) { stage in
+    GalleryState("Own-empty", answers: "-", "a note with nothing in it, edited: blank, as it is put down", size: noteStage) { stage in
         let note = stage.editor.plainNote("", at: CGPoint(x: 60, y: 40), width: 210)
         _ = try stage.edit(note)
         return canvas(stage)

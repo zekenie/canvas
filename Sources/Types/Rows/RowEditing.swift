@@ -58,8 +58,8 @@ struct EditedRows {
     let shown: ShownRows
     let block: CGRect
     let classes: [RowClass]
-    /// The stops after the rows, top to bottom. The line that adds a value is the last, where the shape is given one by itself (a note of
-    /// a type is not) and can change.
+    /// The stops after the rows, top to bottom. The line that adds a value is the last, where the shape has one (`FieldBook.offersNewValue`:
+    /// a note with no value yet and a note of a type have none) and can change.
     let stops: [FormulaStop]
 
     var count: Int { shown.rows.count }
@@ -132,13 +132,13 @@ extension RowBook {
                           classes: zip(template.items, shown.rows).map { classOf($0, shown: $1) }, stops: addingStop(of: record, in: block, rows: block))
     }
 
-    /// A note edited that has no rows yet: only the line that adds a value, under its words.
+    /// A type edited that has no fields yet: only the line that adds one, under its words.
     private func bareRows(of record: AnyShapeRecord) -> EditedRows? {
-        guard isEdited(record), let block = bareRect(of: record) else { return nil }
+        guard isEdited(record), offersNewValue(on: record), let block = bareRect(of: record) else { return nil }
         return EditedRows(record: record, in: block, renames: renames, stops: addingStop(of: record, in: block, rows: nil))
     }
 
-    /// Where the rows of an edited shape that has none would start, as far as the line that adds the first, which a paper with little room
+    /// Where the rows of an edited type that has no fields would start, as far as the line that adds the first, which a paper with little room
     /// left has higher up.
     func bareRect(of record: AnyShapeRecord) -> CGRect? {
         guard let editor, let bare = editor.registry.typeRows(of: record.kind)?.bare(record, editor.shapeContext, isEdited(record)) else { return nil }
@@ -147,18 +147,18 @@ extension RowBook {
         return CGRect(x: room.minX, y: min(room.minY, line.minY), width: room.width, height: line.maxY - min(room.minY, line.minY))
     }
 
-    /// Where the rows view of a shape stands: over its rows, or, with none, where they would start; and the line that adds a value, which
-    /// is under them.
+    /// Where the rows view of a shape stands: over its rows, or, of a type with none yet, where they would start; and the line that adds a
+    /// value, which is under them. Nil for a note with no rows: it has nothing under its words.
     public func viewRect(of id: ShapeID) -> CGRect? {
         guard let record = editor?.shape(inFile: id) else { return nil }
-        guard let rows = rowsRect(of: record) else { return isEdited(record) ? bareRect(of: record) : nil }
+        guard let rows = rowsRect(of: record) else { return isEdited(record) && offersNewValue(on: record) ? bareRect(of: record) : nil }
         guard isEdited(record), offersNewValue(on: record), let line = newLine(of: record, rows: rows)?.line else { return rows }
         return rows.union(line)
     }
 
     private func offersNewValue(on record: AnyShapeRecord) -> Bool { editor?.fieldBook?.offersNewValue(on: record) == true }
 
-    /// The line that adds a value, as the last stop of a shape that is given one by itself (`offersNewValue`) and can change.
+    /// The line that adds a value, as the last stop of a shape that has one (`offersNewValue`) and can change.
     private func addingStop(of record: AnyShapeRecord, in block: CGRect, rows: CGRect?) -> [FormulaStop] {
         guard offersNewValue(on: record), let line = newLine(of: record, rows: rows)?.line else { return [] }
         let title = record[TypeSchemaProperty.self] == nil ? FieldWords.addValue : FieldWords.addField

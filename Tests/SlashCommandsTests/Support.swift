@@ -145,7 +145,7 @@ struct SeveralWordsPlugin: CanvasPlugin {
     }
 }
 
-/// Commands found by other words: `mend` (also `repair`, `fix`) logs its words, `fixture` is another command's name that `fix` is the
+/// Commands found by other words: `mend` (also `repair`, `fix`, `touch-up`) logs its words, `fixture` is another command's name that `fix` is the
 /// start of, and `launch` (also `start`), about the bar's target, runs at once and logs what it was given.
 struct OtherWordsPlugin: CanvasPlugin {
     let log: CommandLog
@@ -154,7 +154,7 @@ struct OtherWordsPlugin: CanvasPlugin {
     func register(into registrar: inout PluginRegistrar) {
         let log = log
         registrar.slashCommands(Card.self) {
-            SlashCommand("mend", argument: "text") { _, arguments, _ in log.runs.append("mend \(arguments.text)") }.otherWords("repair", "fix")
+            SlashCommand("mend", argument: "text") { _, arguments, _ in log.runs.append("mend \(arguments.text)") }.otherWords("repair", "fix", "touch-up")
             SlashCommand("fixture") { _, _, _ in log.runs.append("fixture") }
         }
         registrar.selectionSlashCommand(SelectionSlashCommand.atOnce("launch", argument: "words") { _, arguments, _ in

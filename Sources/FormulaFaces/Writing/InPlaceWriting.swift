@@ -28,6 +28,8 @@ public final class InPlaceWriting {
     private(set) lazy var functionTable = FormulaFunctionTable(registry: editor.registry)
     /// The shape the pointer was last on, whose line that stands off it the pointer may be on.
     var lastHovered: ShapeID?
+    /// The shapes the line for the next value was last drawn for (`newLineCandidates`): the pointer moving goes by it.
+    var drawnNewLines: [ShapeID] = []
     /// The most main-thread CPU time a list took to make since the field opened, in nanoseconds: what is read of the board and the rows made
     /// of it, never what the engine works out for them.
     public internal(set) var listingCost: UInt64 = 0
@@ -82,7 +84,7 @@ public final class InPlaceWriting {
     // MARK: Opening
 
     /// Opens what stands in a cell. False where nothing comes of it: the shape can't change, or has no such value.
-    func open(_ opening: FormulaOpening) -> Bool {
+    func open(_ opening: FormulaOpening, isWholeLine: Bool = false) -> Bool {
         finish(.left)
         listingCost = 0
         let cell = opening.cell
@@ -96,7 +98,7 @@ public final class InPlaceWriting {
         case .value: return SchemaDirectives.isField(cell.slot) ? openValue(opening, record) : openFormula(opening, record)
         case .formula: return openFormula(opening, record)
         case .name: return openName(opening, record)
-        case .new: return openNew(opening, record)
+        case .new: return openNew(opening, record, isWholeLine: isWholeLine)
         case .covered: return useTypesFormula(opening)
         case .overs: return openOvers(opening, record)
         case .field: return false

@@ -946,6 +946,26 @@ private let idA = ShapeID(UUID(uuidString: "7C1E0B8A-2F4D-4A6B-9C3E-5D2F1A0B9C8D
         expectEqual(log.runs, ["mend fresh paint"])
         expectEqual(s.string, "", "its line goes, as it does for its name")
     },
+    test("an other word of two words is typed with a space for its hyphen, as a name is: in part, whole or with a typo it finds its command, a pick leaves none of it behind, and a line that only begins like it is a line") {
+        let log = CommandLog()
+        let s = try SlashSession(offering: false, plugins: [OtherWordsPlugin(log: log)], log: log)
+        for typed in ["/touch", "/touch ", "/touch u", "/touch up", "/touch-up", "/Touch  Up", "/touch pu"] {
+            s.type(typed)
+            expectEqual(s.rows, ["mend (text)"], typed)
+            s.pressEscapeKey()
+            s.set("")
+        }
+        s.type("/touch up")
+        s.returnKey()
+        expectEqual(s.string, "/mend ", "completed, for what it takes")
+        s.set("")
+        for line in ["/touch and go", "/touch up the paint", "/to up"] {
+            s.type(line)
+            expect(s.list == nil, line)
+            s.set("")
+        }
+        expectEqual(log.runs, [])
+    },
 ])
 
 extension SlashSession {

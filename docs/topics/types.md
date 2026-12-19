@@ -818,7 +818,7 @@ so an Employee with none of its own has Person's); a note that is one has its fi
 Types owns it, a kind opts in, and the core learns nothing.
 
 - A kind says where its rows go: `registrar.typeRows(drawnIn: { shape, context in … }, starting: { shape, context, isEdited in … })` (`starting` says where the
-  rows of a shape that has none would begin, as `BareRows`: its paper and the room under its words, which the line that adds a value goes by;
+  rows of a shape that has none would begin, as `BareRows`: its paper and the room under its words, which where its first value goes is told by;
   a note's is `NoteLayout.bare`) (`TypeRowsPlaces`, a `KeyedExtensionPoint`, one contribution a kind, `Registry.typeRows(of:)`;
   `check` refuses a kind that holds neither `schema` nor `is`) and its render calls `context.drawTypeRows(of:in:)` (StickyNotes: `NoteLayout.block`,
   after the highlights, before the editing guard, so the rows draw under the editor too).
@@ -1081,9 +1081,12 @@ the value left-aligned in the column after it (`›` follows a summary), as the 
   and a press on a struck-out answer or on the name of a value of the shape's own is no face of the rows.
 - **The rows view of an edited note** (`RowsView`) is given the stops that are no row (`EditedRows.stops`, a `FormulaStop` each: its cell, its box,
   what VoiceOver calls it).
-  A shape with no type, and not read-only, has one, the line that adds a value after its last row, outlined when it has the keyboard,
-  drawn faint (`add value`) by the view; a note with no rows yet has the view over that line alone (`RowBook.viewRect(of:)`,
-  which holds the line wherever it stands).
+  A shape with no type that has a value of its own, and is not read-only, has one, the line that adds the next after its last row,
+  outlined when it has the keyboard, drawn faint (`add value`) by the view (`RowBook.viewRect(of:)` holds the line wherever it stands).
+  A note with no value has no view and no stop ([formulas](formulas.md#writing-in-place)):
+  nothing is under its words, and Tab goes on from them to the next note.
+  A type with no fields yet has the view over its line alone.
+  Where the last of a note's rows goes with the keyboard on it (its only value taken away), the caret goes back to the words (`RowsView.reposition`).
   **A type's** are its formulas, each after how many say something over it, and `add field` (`RowBook.formulaStops(of:subject:in:)`,
   the same list its parts at rest are): Tab from its words goes to the first and walks them, ↑ and ↓ go past the counts, and Return, Space,
   a press and a character open one as on a note (a character on a count does nothing: it is no text).

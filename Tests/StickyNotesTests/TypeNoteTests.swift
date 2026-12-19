@@ -17,6 +17,12 @@ import Types
 // its render, under its editor too; its editor following the sync, read-only and faint while the
 // model writes its text, showing what lands; and the popover its highlights show in the editor.
 
+/// The editing view without the line under a type's fields for adding one: what is compared is the words and what is behind them.
+@MainActor private func withoutAddLine(_ editing: EditingView) -> EditingView {
+    for rows in editing.view.subviews.compactMap({ $0 as? RowsView }) { rows.removeFromSuperview() }
+    return editing
+}
+
 /// Sends Return to a text view as a key, with `modifiers`.
 @MainActor func pressReturn(_ textView: NSTextView, _ modifiers: NSEvent.ModifierFlags = []) {
     textView.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 1, windowNumber: 0, context: nil,

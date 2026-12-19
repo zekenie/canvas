@@ -5,7 +5,6 @@ import Geometry
 import Mentions
 import StickyNotes
 import TestKit
-import Types
 import Titles
 
 // The note's editing view (a TextKit 2 text view) against the canvas's render (string drawing): the
@@ -63,12 +62,6 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
         && abs(a.minY - b.minY) <= tolerance && abs(a.maxY - b.maxY) <= tolerance
 }
 
-/// The editing view without the line under a note's words or rows for adding one: what these tests compare is the words.
-@MainActor func withoutAddLine(_ editing: EditingView) -> EditingView {
-    for rows in editing.view.subviews.compactMap({ $0 as? RowsView }) { rows.removeFromSuperview() }
-    return editing
-}
-
 @MainActor let noteEditorTests = Suite("Note editor", [
     test("the render draws a note's text as it did before its lines had a fixed height, to the pixel, at 1× and 2×") {
         let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
@@ -94,7 +87,7 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
             let drawn = renderBitmap(editor, size: size, scale: scale)
             expect(editor.beginEditing(note.id))
             let fill = renderBitmap(editor, size: size, scale: scale)       // the canvas leaves the text to the editing view
-            let edited = renderBitmap(editor, size: size, scale: scale, editing: withoutAddLine(try require(editor.makeEditingView())))
+            let edited = renderBitmap(editor, size: size, scale: scale, editing: try require(editor.makeEditingView()))
             let tops = lineTops(drawn, over: fill, in: inView, scale: scale)
             expectEqual(tops.count, 6, "at \(scale)×, zoom \(zoom): the render's lines")
             expectEqual(lineTops(edited, over: fill, in: inView, scale: scale), tops, "at \(scale)×, zoom \(zoom): the editor's lines")
@@ -122,7 +115,7 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
             expectEqual(pills.map(\.isLive), [true, true, false], "at \(scale)×, zoom \(zoom): the canvas's pills")
             expect(editor.beginEditing(note.id))
             let fill = renderBitmap(editor, size: size, scale: scale)
-            let editing = withoutAddLine(try require(editor.makeEditingView()))
+            let editing = try require(editor.makeEditingView())
             let edited = renderBitmap(editor, size: size, scale: scale, editing: editing)
             // Laid out alike: each pill where the canvas has it.
             let textView = try require(editing.firstResponder as? NSTextView)
@@ -152,7 +145,7 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
         let note = ShapeRecord(StickyNote(frame: CGRect(x: 20, y: 15, width: 200, height: 200)))
         editor.transact { $0.insert(note) }
         expect(editor.beginEditing(note.id))
-        let editing = withoutAddLine(try require(editor.makeEditingView()))
+        let editing = try require(editor.makeEditingView())
         let textView = try require(editing.firstResponder as? NSTextView)
         textView.insertText("Scratch that", replacementRange: textView.selectedRange())
         textView.selectAll(nil)

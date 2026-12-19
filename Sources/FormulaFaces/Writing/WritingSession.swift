@@ -223,6 +223,8 @@ enum WritingWords {
     static func typedOver(_ name: String) -> String { "\(name), typed over" }
     static func kind(of name: String) -> String { "Kind of \(name)" }
     static let value = "Value"
+    /// What `/value` is given, as the list of commands says it: the way of typing one that always reads as a name and a value.
+    static let valueArgument = "name: value"
     static let nameField = "Name"
     static let interpreting = "Interpreting…"
     static func ask(_ words: String) -> String { "✦ " + words }

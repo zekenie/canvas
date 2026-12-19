@@ -185,6 +185,12 @@ final class WritingRig {
         window.settle()
     }
 
+    /// The pointer on a cell's place, resting.
+    func point(at cell: FormulaCell) throws {
+        let rect = try place(cell).rect
+        h.move(to: editor.camera.toView(CGPoint(x: rect.midX, y: rect.midY)))
+    }
+
     /// The pointer on a point of a shape, resting.
     func hover(_ id: ShapeID) {
         guard let frame = editor.shapeContext.frame(of: id) else { return }

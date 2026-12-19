@@ -3,6 +3,7 @@ import ContextMenus
 import Formulas
 import Keyboard
 import Selection
+import SlashCommands
 import Types
 
 extension PluginID {
@@ -20,9 +21,10 @@ extension CanvasEditor {
 }
 
 /// The field a value, a formula or a name is written in, wherever it stands: it answers what the plugins that draw values hand to
-/// `formulaLight.open`. Also the faint line that adds the next value, the presses on values of a shape, `=`, and Shape ▸ Add Value. After
-/// `FormulasPlugin`, whose light it opens through, `TypesPlugin` and `TypeFormulasPlugin`, whose writers it writes by, Selection, whose
-/// faces, buttons and parts it is reached by, and Keyboard and ContextMenus, whose key and menu it is.
+/// `formulaLight.open`. Also the faint line that adds the next value, the presses on values of a shape, and the ways a shape with none is
+/// given its first: `=`, Shape ▸ Add Value and `/value`. After `FormulasPlugin`, whose light it opens through, `TypesPlugin` and
+/// `TypeFormulasPlugin`, whose writers it writes by, Selection, whose faces, buttons and parts it is reached by, and Keyboard, ContextMenus
+/// and SlashCommands, whose key, menu and command it is.
 public struct FormulaWritingPlugin: ListedPlugin {
     public init() {}
 
@@ -51,6 +53,14 @@ public struct FormulaWritingPlugin: ListedPlugin {
         }
         registrar.forShapes(holding: FieldValuesProperty.self) { valued in
             valued.shapeParts { editor, record in editor.inPlaceWriting?.parts(of: record) ?? [] }
+            // A type's own note holds fields, which its `add field` line and its words give it.
+            valued.slashCommands {
+                SlashCommand("value", argument: WritingWords.valueArgument, reach: .one,
+                             when: { $0[TypeSchemaProperty.self] == nil }, accepts: { _ in true }, step: "Add Value") { id, arguments, editor in
+                    editor.inPlaceWriting?.addValue(to: id, saying: arguments.text)
+                }
+                .otherWords("add-value", "formula")
+            }
             valued.contextMenuForCanvas {
                 MenuItem(command: .addValue, title: "Add Value", when: { subject in !(subject.editor.isTypeNote(subject.shapes.first)) })
                 MenuItem(command: .addValue, title: "Add Field", when: { subject in subject.editor.isTypeNote(subject.shapes.first) })

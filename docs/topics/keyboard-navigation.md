@@ -109,7 +109,7 @@ in any other text they are the line's own start and end.
   While a typed note is edited its words keep a line however empty they are, so the caret sits above its rows (`RowsExtent.wordsLine`;
   the core lays the edited shape out afresh as editing begins and ends) ([editing](editing.md), [types](types.md#typing-in-a-row)).
   A value of a note's own is walked by its name, its value and the answer struck out after it;
-  the line that adds a value is the last stop of a note of no type (also one with no rows yet, where it is the first after the words): Return,
+  the line that adds a value is the last stop of a note of no type that has values (one with none has no such stop: `=` and `/value` give it its first): Return,
   Space or a character on it, on a name, on an answer or on a struck-out answer opens that cell through the formula light and the keyboard comes back where the
   field says as it closes; a type's formulas, the counts beside them and `add field` are walked the same way after its words
   ([types](types.md#rows-on-a-note-that-is-one)).

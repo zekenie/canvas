@@ -69,7 +69,7 @@ import Types
         let milk = s.note(100, 100, "Buy milk")
         s.editor.selection = milk
         for (typed, first) in [("create sub", "create-subboard"), ("subboard create", "create-subboard"), ("createsubbaord", "create-subboard"), ("move to", "move-to"),
-                               ("snedback", "send-to-back"), ("bring frotn", "bring-to-front"), ("is a", "is-a"), ("lokc", "lock")] {
+                               ("snedback", "send-to-back"), ("bring frotn", "bring-to-front"), ("is a", "is-a"), ("lokc", "lock"), ("add value", "value"), ("formula", "value")] {
             s.slash()
             s.window.type(typed)
             let listed = s.listed
@@ -182,7 +182,7 @@ import Types
         s.editor.selection = note
         s.slash()
         expect(s.bar?.isOpen == true)
-        expectEqual(s.listed, ["title", "lock", "private", "is-a", "color", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind"], "Moving's two, then Create Frame's and Create Subboard's, then Reordering's four")
+        expectEqual(s.listed, ["title", "lock", "private", "is-a", "color", "value", "move-to", "move-near", "create-frame", "create-subboard", "bring-to-front", "send-to-back", "bring-in-front-of", "send-behind"], "Moving's two, then Create Frame's and Create Subboard's, then Reordering's four")
         s.window.type("col")
         s.window.pressReturn()
         expectEqual(s.field?.string, "/color ")

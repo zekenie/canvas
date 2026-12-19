@@ -168,11 +168,14 @@ struct OwnRow: Hashable, Sendable {
 }
 
 extension FieldBook {
-    /// Whether the line that gives a shape another value shows by itself while the shape is pointed at or is the one selected: on a type,
-    /// whose next field it makes, and on a shape of no type. One of a type says what its type has, and is given others by `=` and in the
-    /// panel; so is a shape with no box (an arrow), where the line would lie over what the shape is drawn as and over its handles.
+    /// Whether the line that gives a shape its next value stands after those it has, for whoever points at them, is typing in the shape or
+    /// walks its parts: on a type, whose next field it makes, and on a shape of no type that has a value already. Any other says
+    /// nothing of it: most shapes never hold a value, and a line offered on each would be on all of them. The first one is given by `=`,
+    /// Add Value and `/value`. One of a type says what its type has, and is given others by those and in the panel; so is a shape with no
+    /// box (an arrow), where the line would lie over what the shape is drawn as and over its handles.
     public func offersNewValue(on record: AnyShapeRecord) -> Bool {
-        record.box != nil && (record[TypeSchemaProperty.self] != nil || record[IsAProperty.self]?.isEmpty != false)
+        guard record.box != nil else { return false }
+        return record[TypeSchemaProperty.self] != nil || (record[IsAProperty.self]?.isEmpty != false && !ownRows(of: record).isEmpty)
     }
 
     /// The values a shape has that no type of it names, in their order, and what each is: what is typed under a name of its own, what a

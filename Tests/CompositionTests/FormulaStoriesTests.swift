@@ -149,11 +149,24 @@ final class Story {
         click(at: try point(FormulaCell(try id(title), slot, content)))
     }
 
-    /// A click where the next value of a shape goes, with the pointer on the shape, which is what brings it out.
-    /// On its words, at its start: its middle is where the bottom handle of a note selected already is.
+    /// The line the next value of a shape is written on, opened by the mouse: a click on it, after the values the shape has, or Add Value in
+    /// the menu of one that has none, which shows no line.
     func clickAdd(_ title: String) throws {
-        let cell = FormulaCell(try id(title), "", .new), place = try require(editor.formulaPlace(of: cell), "\(title) has no place for another value")
+        let shape = try id(title), record = try require(editor.document[shape])
+        guard editor.fieldBook?.offersNewValue(on: record) == true else { return try choose("Add Value", on: title) }
+        let place = try require(editor.formulaPlace(of: FormulaCell(shape, "", .new)), "\(title) has no place for another value")
+        // On its words, at its start: its middle is where the bottom handle of a note selected already is.
         click(at: editor.camera.toView(CGPoint(x: place.minX + 30, y: place.midY)))
+    }
+
+    /// An item of a shape's menu, chosen: the menu a secondary click on the shape's words opens.
+    func choose(_ item: String, on title: String) throws {
+        let frame = try require(editor.shapeContext.frame(of: try id(title)))
+        let point = editor.camera.toView(CGPoint(x: frame.minX + 24, y: frame.minY + 24))
+        mouse(.mouseMoved, at: point)
+        time += 1
+        try require(canvas.menu(for: window.mouse(.rightMouseDown, at: point, time: time)), "\(title) has a menu").choose(item)
+        settle()
     }
 
     /// The board with nothing on it under the pointer, clicked.
@@ -369,12 +382,14 @@ extension Story {
             byMouse.press(.return, .escape)
         }
         try tripStandsComplete(byMouse)
-        // A value, from the note's last stop; a formula, from = on the note itself.
+        // A value, said in the command bar; a formula, from = on the note itself.
         try s.walk(to: "Flights")
-        s.press(.return, .tab)
-        s.type("cost 1480")
+        s.press(Chord("/"))
+        s.type("value cost 1480")
         s.press(.return)
         s.out()
+        expectEqual(try s.says("Flights"), ["cost 1480"])
+        expectEqual(s.editor.selection, try s.id("Flights"), "the note is still the one selected")
         for (title, formula) in [("Hotel", "3 * 140"), ("Food", "4 * 3 * 30"), ("Total", "sum(incoming.cost)"), ("Each of us", "incoming.cost / 4")] {
             try s.walk(to: title)
             s.press(Chord("="))

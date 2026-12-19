@@ -9150,7 +9150,7 @@ text view that reads the line says so. And `/` on the canvas, with shapes select
 [command bar](#the-command-bar) under them, where a command is typed for them all and run on them
 with Return: `/color blue` on two notes colors both, and frames, subboards and references, which have
 no text to type in, take commands too; with nothing selected it opens for every shape on the board, as
-if Select All had selected them. Titles' `/title`, Locking's `/lock` and `/unlock`, Publishing's `/public` and `/private`, Transform's `/turn-into-…`, [Types](#types-shapes-that-hold-a-schema)' `/is-a` (the choice form: `/is-a Person` or `/is-a type`, in a note's text or an arrow's label), [Moving](#moving)'s `/move-to` and `/move-near`, [Frames](#frames)' `/create-frame` and [Subboards](#subboards)' `/create-subboard` (a frame around the shapes, or a subboard holding them on its board), and [Reordering](#many-kinds-reordering)'s `/bring-to-front`, `/send-to-back`, `/bring-in-front-of @Milk` and `/send-behind @Milk` are the commands that ship, and in the bar QueryTranslation's `/query`, a [command about the selection](#commands-about-the-selection-selectionslashcommand) that selects what a question in English finds.
+if Select All had selected them. Titles' `/title`, Locking's `/lock` and `/unlock`, Publishing's `/public` and `/private`, Transform's `/turn-into-…`, [Types](#types-shapes-that-hold-a-schema)' `/is-a` (the choice form: `/is-a Person` or `/is-a type`, in a note's text or an arrow's label), [Formulas](#formulas)' `/value` (`/value cost 1480` gives the shape a value; with nothing after it, it opens the line one is typed on), [Moving](#moving)'s `/move-to` and `/move-near`, [Frames](#frames)' `/create-frame` and [Subboards](#subboards)' `/create-subboard` (a frame around the shapes, or a subboard holding them on its board), and [Reordering](#many-kinds-reordering)'s `/bring-to-front`, `/send-to-back`, `/bring-in-front-of @Milk` and `/send-behind @Milk` are the commands that ship, and in the bar QueryTranslation's `/query`, a [command about the selection](#commands-about-the-selection-selectionslashcommand) that selects what a question in English finds.
 
 ```swift
 // In LockingPlugin.register, in its one scope:
@@ -9274,7 +9274,8 @@ registrar.shape(LampDefinition()) { lamp in
   each call of the sugar as one entry, its commands, then the kind or the scope they're for
   (`/turn-on /turn-off /level → lamp`, `/lock /unlock → every shape holding locked`).
 - **Other words.** `.otherWords("service", "controller")` on a `SlashCommand` (or a `SelectionSlashCommand`) gives
-  words besides its name that find it: typed from their beginning, three letters or more (`/ser`, not `/se`), or,
+  words besides its name that find it: typed from their beginning, three letters or more (`/ser`, not `/se`), one of
+  two words (`add-value`) with a space for its hyphen too, or,
   where no command is found, whole with a typo in it (`/controler`), they list it, once, by its own name and after every name that matches as well, and typed whole and followed by a space
   they are the command, so `/service Refunds` runs what `/class Refunds` does, in the bar and in a line of a shape's
   text. A word that can't be typed as a name, is a command's name or is another command's other word refuses the
@@ -18334,7 +18335,7 @@ rule-formulas          formula checks · service RuleFormulas · service RuleFor
 formula-words          service FormulaTranslator
 formula-faces          service FormulaLooking · ShapeSpots · ShapeSpots · CanvasButtons · overlay FacesOverlay · overlay FarEdgesOverlay · outlines · command showWhatWasRead in WhatWasReadSection after IssuesSection
 formula-issues         service FormulaTrouble · ValidationRules → every shape holding formulas
-formula-writing        service InPlaceWriting · overlay NewLineOverlay · overlay PointingOverlay · outlines · ShapeSpots · ShapeFaces · CanvasButtons · shortcut = → command addValue · command addValue · parts → every shape holding fieldValues · CanvasContextMenu in ShapeMenuGroup first → every shape holding fieldValues
+formula-writing        service InPlaceWriting · overlay NewLineOverlay · overlay PointingOverlay · outlines · ShapeSpots · ShapeFaces · CanvasButtons · shortcut = → command addValue · command addValue · parts → every shape holding fieldValues · /value → every shape holding fieldValues · CanvasContextMenu in ShapeMenuGroup first → every shape holding fieldValues
 drawing-queries        service DrawingsRevision · query word :drawn-by("…") members key, in · query word :changed("…") members key, in, changed
 query-commands         command line query · command line query-vocabulary
 decision-commands      command line decide
