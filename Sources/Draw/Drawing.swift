@@ -54,7 +54,7 @@ struct ShapeItem {
     /// What it was pushed past, by name: only what it was kept clear of itself, not what a shape
     /// it moved along with was.
     var pushedPast: [String] = []
-    /// Whether the statement made a shape the file has wider, to read whole what it now says (`DrawnWhole`): what the commit tells
+    /// Whether the statement made a shape the file has wider, to read whole what it now says (`ReadsWhole`): what the commit tells
     /// the transaction, so room is made beside it (`Transaction.widenedByWords(_:)`).
     var widenedByWords = false
     /// The board's shapes it would overlap, resized where it is: said of one it still does once the run has made room and settled it.
@@ -1424,12 +1424,13 @@ struct Drawing {
         if !settings.isEmpty || item.existing == nil {
             built = try record(built, setting: settings, item, vocabulary)
             if let existing = item.existing { built = withoutRowsGoneAlong(built, from: existing, before: statement.line) }
-            // A kind as wide as what it holds reads whole (a table's columns: `DrawnWhole`), written at no size of the statement's,
+            // A kind as wide as what it holds reads whole (a table's columns: `ReadsWhole`), written at no size of the statement's,
             // is made that wide where it's narrower, as a commit of its rows makes it, as far as there is room where it stays; where
             // the run makes room, what is beside it is pushed (`Transaction.widenedByWords(_:)`), but for what it can't move.
             if shape.size == nil {
                 let narrow = built.box?.width
-                built = registry.drawnWhole(built, in: target.shapes) { roomAcross(item, as: $0) }
+                // What the kind works out from its width is worked out at this one: a table's height, its rules on fewer lines.
+                built = registry.widened(toReadWhole: built, in: target.shapes, most: { roomAcross(item, as: $0) }).map(registry.derived) ?? built
                 if let narrow, let wide = built.box?.width, wide > narrow { items[index].widenedByWords = true }
             }
         }

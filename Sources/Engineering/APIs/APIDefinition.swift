@@ -18,8 +18,9 @@ import Types
 @MainActor
 struct APIDefinition {}
 
-/// Drawn by `canvas draw`, it's as wide as its rows read whole at rest, as a commit of its lines makes it.
-extension APIDefinition: DrawnWhole {
+/// As wide as every row's path and pills read whole at rest (`APIDrawing.wholeWidth`, as a pasted API is made): a commit of its lines
+/// widens it so, and so does a menu's change of a method and what `canvas draw` writes.
+extension APIDefinition: ReadsWhole {
     func wholeWidth(of shape: ShapeRecord<API>, in context: ShapeContext) -> CGFloat? { APIDrawing.wholeWidth(of: shape.props.endpoints) }
 }
 
@@ -80,11 +81,11 @@ extension APIDefinition: ShapeDefinition {
         let server = APIRows.serverRect(in: frame)
         return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts), entries: ShapeEntry.around(frame, line: server), line: server)
     }
-
-    func indicatorPath(of shape: ShapeRecord<API>, in context: ShapeContext) -> CGPath {
-        KitStyle.paperPath(context.frame(of: shape))
-    }
 }
+
+/// A card (`KitCard`) whose rows are typed (`KitRowsCard`): it makes room as its rows grow, an API gaining an endpoint pushing what
+/// is below it down, and a line that reads wider what is beside it right, in the same step.
+extension APIDefinition: KitRowsCard {}
 
 /// As wide as it stores, as tall as its server's band and its rows.
 extension APIDefinition: LaidOutBox {
@@ -94,29 +95,11 @@ extension APIDefinition: LaidOutBox {
     }
 }
 
-/// Makes room as its rows grow: an API gaining an endpoint pushes what is below it down, and a line that reads wider what is beside it right, in the same step.
-extension APIDefinition: MakesRoomAsItGrows {
-    var roomKeptBelow: CGFloat { KitStyle.roomKeptBelow }
-    var roomKeptBeside: CGFloat { KitStyle.roomKeptBeside }
-}
-
 /// Its stored height is kept in step with its rows wherever it's made from properties (`canvas draw`).
 extension APIDefinition: DerivedProps {
     func derive(_ api: inout API) {
         api.frame.size.height = APIRows.height(lines: api.endpoints.count)
     }
-}
-
-/// Given a frame (a resize, `size:`), it takes its place and its width; its height stays its rows'.
-extension APIDefinition: CustomSizing {
-    func size(_ shape: inout ShapeRecord<API>, to frame: CGRect, giving axes: SizeAxes, in context: ShapeContext) {
-        shape.props.frame.origin = frame.origin
-        if axes.contains(.width) { shape.props.frame.size.width = frame.width }
-        derive(&shape.props)
-    }
-
-    /// Its height is its rows': only its width is given by hand, so it is resized by its corners (no handle on a row's end).
-    func resizedAxes(of shape: ShapeRecord<API>) -> SizeAxes { .width }
 }
 
 /// Its rows are its parts: an endpoint by its method and full path ("POST /orders/{id}/refunds", standing alone, its method in a
@@ -221,10 +204,6 @@ extension APIDefinition: CustomSkeleton {
 
 /// Edited, its name is typed in its pill, and its server and its rows a line each.
 extension APIDefinition: Editable {
-    func editingFrame(of shape: ShapeRecord<API>, in context: ShapeContext) -> CGRect? {
-        TitleField.editingFrame(around: context.frame(of: shape), zoom: context.zoom)
-    }
-
     func makeEditingView(for shape: ShapeRecord<API>, context: EditContext<API>) -> EditingView {
         LineRowsView.make(shape, context: context, model: APILines(), title: LineTitle { title in
             TitleField(title: title, systemImage: APIStyle.symbol, tint: nil, placeholder: APIStyle.placeholder, name: APIStyle.titleFieldName)
@@ -232,10 +211,6 @@ extension APIDefinition: Editable {
     }
 
     var editingStepName: String? { APIStyle.renameStep }
-
-    /// Its rows are typed in the line editor, which reads and writes the board shown only: not edited where a mirror shows it
-    /// (`Editable.editsThroughStandIn`, [mirrors](references.md)).
-    var editsThroughStandIn: Bool { false }
 }
 
 /// What an API's lines draw at rest, world units: the server, a header, an endpoint.

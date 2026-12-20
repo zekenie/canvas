@@ -46,10 +46,10 @@ enum RowRelations {
     /// Whether a relation ends on a table as a whole (writes, reads), not on what can be called (calls).
     static func endsOnTable(_ channel: ChannelID) -> Bool { channel != Calls.id }
 
-    /// Whether a relation can go to `target` (of a shape of `kind`): writes and reads to a shape as a whole, a table; calls to a row
-    /// (an endpoint, a method), or to a class as a whole.
-    static func canEnd(_ channel: ChannelID, at target: PartAddress, of kind: ShapeKind) -> Bool {
-        endsOnTable(channel) ? target.part == nil : target.part != nil || kind == CodeClass.kind
+    /// Whether a relation can go to `target` (of a shape of `kind`), by the kind's ports: writes and reads to a table as a whole; calls to
+    /// a row (an endpoint, a method), or to a class as a whole.
+    static func canEnd(_ channel: ChannelID, at target: PartAddress, of kind: ShapeKind, _ registry: Registry) -> Bool {
+        target.part == nil ? registry.takesAsWhole(kind, channel, as: .target) : registry.takesOnParts(kind, channel, as: .target)
     }
 }
 
@@ -80,13 +80,12 @@ struct RowLinkGrammar: LineGrammar {
     static func target(_ words: String, at range: NSRange, in line: LineText, channel: ChannelID, _ context: LineContext) -> PartAddress? {
         let editor = context.editor
         if let found = line.references.first(where: { NSIntersectionRange($0.range, range).length > 0 })?.target, let record = editor.shape(inFile: found.shape),
-           RowRelations.canEnd(channel, at: found, of: record.kind) {
+           RowRelations.canEnd(channel, at: found, of: record.kind, editor.registry) {
             return found
         }
         let names = editor.service(KitNames.self)
-        if RowRelations.endsOnTable(channel) { return names?.tableNamed(words, besides: context.shape).map { PartAddress($0) } }
-        // Its own class is nothing a method calls.
-        return names?.callable(named: words, near: context.shape).flatMap { $0 == PartAddress(context.shape) ? nil : $0 }
+        if RowRelations.endsOnTable(channel) { return names?.storeNamed(words, on: channel, besides: context.shape).map { PartAddress($0) } }
+        return names?.callable(named: words, from: context.row, of: context.shape)
     }
 
     func print(_ link: RowLink, in context: LineContext) -> LineText {
@@ -105,13 +104,9 @@ struct RowLinkGrammar: LineGrammar {
     }
 
     func offers(at caret: Int, in line: LineText, reading: LineReading<RowLink>, context: LineContext) -> LineOffers? {
-        let words = ColumnGrammar.placedWords(of: line.string)
-        let at = words.firstIndex { caret >= $0.range.location && caret <= NSMaxRange($0.range) }
-        let index = at ?? words.filter { NSMaxRange($0.range) < caret }.count
+        let (words, _, index, wordRange, wordTyped) = ColumnGrammar.caretWord(in: line.string, at: caret)
         if index == 0 {
-            let range = at.map { words[$0].range } ?? NSRange(location: caret, length: 0)
-            let typed = at.map { String(words[$0].text.utf16.prefix(caret - words[$0].range.location)) ?? "" } ?? ""
-            return LineOffers(range: range, query: typed, items: RowRelations.all.map { relation in
+            return LineOffers(range: wordRange, query: wordTyped, items: RowRelations.all.map { relation in
                 LineOffer(CaretCompletion(label: relation.title, insert: relation.title + " ", chip: relation.tint))
             })
         }
@@ -125,18 +120,14 @@ struct RowLinkGrammar: LineGrammar {
         let editor = context.editor
         guard let names = editor.service(KitNames.self) else { return nil }
         if RowRelations.endsOnTable(channel) {
-            var seen: Set<String> = []
-            return LineOffers(range: range, query: typed, items: names.tables.compactMap { table in
-                guard seen.insert(table.name).inserted else { return nil }
-                return LineOffer(CaretCompletion(label: table.name, detail: names.boardName(table.board), insert: table.name), light: PartAddress(table.id))
-            })
+            return LineOffers(range: range, query: typed, items: names.offered(names.stores(on: channel).map { table in
+                (table.id, LineOffer(CaretCompletion(label: table.name, detail: names.boardName(table.board), insert: table.name), light: PartAddress(table.id)))
+            }, near: context.shape))
         }
         // What can be called, its shape's name before it: the line says whose it is, the list too.
-        return LineOffers(range: range, query: typed, items: names.callables.compactMap { callable in
-            // Not itself, nor the shape it's a row of.
-            guard callable.address.shape != context.shape || callable.address.part != nil && callable.address.part != context.row else { return nil }
-            return LineOffer(CaretCompletion(label: callable.label, detail: callable.detail, insert: callable.written), light: callable.address)
-        })
+        return LineOffers(range: range, query: typed, items: names.offered(names.callables(from: context.row, of: context.shape).map { callable in
+            (callable.address.shape, LineOffer(CaretCompletion(label: callable.label, detail: callable.detail, insert: callable.written), light: callable.address))
+        }, near: context.shape))
     }
 
     func spoken(_ link: RowLink, in context: LineContext) -> String {
@@ -259,46 +250,4 @@ extension KitNames {
     /// What a list says of a board, as Boards calls it (a subboard's title, the file's name for the root), the board shown's too: the
     /// frames' offers say `refunds  shop` for a table beside the API.
     func boardName(_ board: BoardID) -> String { editor.mentions?.boardName(of: board) ?? "" }
-
-    /// Something of the file that can be called: an endpoint, a class's method, or a class as a whole.
-    struct Callable {
-        let address: PartAddress
-        /// What it's called alone: `POST /v1/refunds`, `create`, `RefundsService`.
-        let name: String
-        /// What the shape it's a row of is called, "" for a class as a whole.
-        let shape: String
-        /// Whether its name is read after its shape's wherever it's listed (a method, `RefundsService.create`).
-        let isReadWithShape: Bool
-
-        /// As a line writes it: `Stripe API.POST /v1/refunds`, `RefundsService.create`, `RefundsService`.
-        var written: String { shape.isEmpty ? name : "\(shape).\(name)" }
-        /// As a list says it, and what it says after.
-        var label: String { isReadWithShape ? written : name }
-        var detail: String { shape.isEmpty ? CodeClass.kindWord : isReadWithShape ? "" : shape }
-    }
-
-    /// What can be called in the file, of the shapes that have a name, the board shown's first: each API's endpoints, an endpoint
-    /// standing alone (its name as its API's), and each class with its methods after it.
-    var callables: [Callable] {
-        let file = editor.file, registry = editor.registry, shown = editor.board
-        let boards = [shown] + file.everyBoard.filter { $0 != shown }.sorted { ($0.owner?.description ?? "") < ($1.owner?.description ?? "") }
-        var found: [Callable] = []
-        for board in boards {
-            for record in file[board].shapes where record.kind == API.kind || record.kind == StandaloneEndpoint.kind || record.kind == CodeClass.kind {
-                guard let shape = registry.title(of: record), let parts = registry.parts(of: record) else { continue }
-                if record.kind == CodeClass.kind { found.append(Callable(address: PartAddress(record.id), name: shape, shape: "", isReadWithShape: false)) }
-                for part in parts where part.standsAlone {
-                    found.append(Callable(address: PartAddress(record.id, part: part.id), name: part.name, shape: shape, isReadWithShape: part.isReadWithShape))
-                }
-            }
-        }
-        return found
-    }
-
-    /// What `words` name of what can be called, nearest `shape`: its shape's name, a dot and its own, or its own name alone.
-    func callable(named words: String, near shape: ShapeID) -> PartAddress? {
-        let folded = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let all = callables
-        return (all.first { $0.written == folded } ?? all.first { $0.name == folded })?.address
-    }
 }

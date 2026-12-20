@@ -47,14 +47,14 @@ extension ClassDefinition: ShapeDefinition {
         let line = ClassRows.lineRect(in: frame)
         return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts), entries: ShapeEntry.around(frame, line: line), line: line)
     }
-
-    func indicatorPath(of shape: ShapeRecord<CodeClass>, in context: ShapeContext) -> CGPath {
-        KitStyle.paperPath(context.frame(of: shape))
-    }
 }
 
-/// Drawn by `canvas draw`, it's as wide as its methods read whole at rest, as a commit of its lines makes it.
-extension ClassDefinition: DrawnWhole {
+/// A card (`KitCard`) whose rows are typed (`KitRowsCard`): it makes room as its methods grow, a class gaining one pushing what is
+/// below it down, and a line that reads wider what is beside it right, in the same step.
+extension ClassDefinition: KitRowsCard {}
+
+/// As wide as every method reads whole at rest: a commit of its lines widens it so, and so does what `canvas draw` writes.
+extension ClassDefinition: ReadsWhole {
     func wholeWidth(of shape: ShapeRecord<CodeClass>, in context: ShapeContext) -> CGFloat? {
         MethodRow.wholeWidth(of: shape.props.methods, types: context.service(TypeIndex.self))
     }
@@ -68,29 +68,11 @@ extension ClassDefinition: LaidOutBox {
     }
 }
 
-/// Makes room as its methods grow: a class gaining one pushes what is below it down, and a line that reads wider what is beside it right, in the same step.
-extension ClassDefinition: MakesRoomAsItGrows {
-    var roomKeptBelow: CGFloat { KitStyle.roomKeptBelow }
-    var roomKeptBeside: CGFloat { KitStyle.roomKeptBeside }
-}
-
 /// Its stored height is kept in step with its methods wherever it's made from properties (`canvas draw`).
 extension ClassDefinition: DerivedProps {
     func derive(_ shape: inout CodeClass) {
         shape.frame.size.height = ClassRows.height(lines: shape.methods.count)
     }
-}
-
-/// Given a frame (a resize, `size:`), it takes its place and its width; its height stays its methods'.
-extension ClassDefinition: CustomSizing {
-    func size(_ shape: inout ShapeRecord<CodeClass>, to frame: CGRect, giving axes: SizeAxes, in context: ShapeContext) {
-        shape.props.frame.origin = frame.origin
-        if axes.contains(.width) { shape.props.frame.size.width = frame.width }
-        derive(&shape.props)
-    }
-
-    /// Its height is its methods': only its width is given by hand, so it is resized by its corners (no handle on a row's end).
-    func resizedAxes(of shape: ShapeRecord<CodeClass>) -> SizeAxes { .width }
 }
 
 /// Its methods are its parts, each by its name: one stands alone (a pill on another board is for the method, a plain arrow ends at
@@ -108,10 +90,6 @@ extension ClassDefinition: PartedShape {
         return left
     }
 }
-
-/// Deleting a class takes the arrows bound to it ("Delete Class and 3 Arrows"), taking a method out the arrows at it, and a copy of
-/// several takes the arrows among them, as the kit's other kinds do.
-extension ClassDefinition: TakesBoundShapes {}
 
 /// Zoomed out: its paper, and a bar a method (its name and what it takes), with one at the right for what it gives back, in the
 /// type's color where it names one; a row under three view points, the paper alone.
@@ -139,10 +117,6 @@ extension ClassDefinition: CustomSkeleton {
 
 /// Edited, its name is typed in its pill, and its methods a line each.
 extension ClassDefinition: Editable {
-    func editingFrame(of shape: ShapeRecord<CodeClass>, in context: ShapeContext) -> CGRect? {
-        TitleField.editingFrame(around: context.frame(of: shape), zoom: context.zoom)
-    }
-
     func makeEditingView(for shape: ShapeRecord<CodeClass>, context: EditContext<CodeClass>) -> EditingView {
         LineRowsView.make(shape, context: context, model: ClassLines(), title: LineTitle { title in
             TitleField(title: title, systemImage: ClassStyle.symbol, tint: nil, placeholder: ClassStyle.placeholder, name: ClassStyle.titleFieldName)
@@ -150,9 +124,6 @@ extension ClassDefinition: Editable {
     }
 
     var editingStepName: String? { ClassStyle.renameStep }
-
-    /// Its methods are typed in the line editor, which reads and writes the board shown only: not edited where a mirror shows it.
-    var editsThroughStandIn: Bool { false }
 }
 
 /// Where a class's lines are, world units: the strip at its top, then its methods, 24 apart.

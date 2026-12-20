@@ -289,11 +289,11 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   A change of that width pans the view by as little as keeps the caret and the rest of its line, to the line's end, in the clear view (`EditContext.keepInView`,
   `keepCaretInView`), as a text editor scrolls to its caret: a long line typed into a table by the inspector's edge is never typed blind under it (U11,
   UX walk 4 tables-4-1).
-- **The width at rest** (U1, apis 17, tables 30, paste 03): a kind may say how wide its rows read whole at rest (`LineModel.wholeWidth(of:in:)`,
+- **The width at rest** (U1, apis 17, tables 30, paste 03): a kind's definition may say how wide its rows read whole at rest (the core's `ReadsWhole.wholeWidth(of:in:)`,
   asked of the shape's record, so a kind may keep more of it whole than its rows; at most its own widest; nil by default).
-  A commit that leaves the shape narrower writes that width in the same step (`widening`, never narrower, held to `widestLine` where the kind has one):
-  `write` (a typed line, the card, rows selected on the canvas), rows pasted or dropped into a shape (`LineRowsMoving.widening`),
-  and a take-out's new shape before it's placed; `write` and rows dropped into a shape say so to the transaction (`widenedByWords`),
+  A commit that leaves the shape narrower writes that width in the same step (`Transaction.widenToReadWhole`, never narrower, held to `widestLine` where the kind has one):
+  `write` (a typed line, the card, rows selected on the canvas; public, so a kind's other writers of a row go through it), rows pasted or dropped into a shape,
+  and a take-out's new shape before it's placed (`Registry.widened(toReadWhole:in:)`); `write` and rows dropped into a shape say so to the transaction (`widenedByWords`),
   so a shape that widens to read what was typed makes room to its right as one that grows taller does below ([containers](containers.md)),
   while a width given by hand moves no neighbor.
   So what was typed reads whole once the caret leaves, and the shape doesn't jump narrower; the width while typing then has nothing left to do.

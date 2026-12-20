@@ -25,9 +25,6 @@ public struct CodeClass: BoxShapeProps {
     }
 
     public init() { self.init(frame: .zero) }
-
-    /// What a class as a whole is called where a list says what kind of thing a name is.
-    static let kindWord = "class"
 }
 
 /// One method of a class: a row, its id the class's own. What its line says (its name, what it takes, what it gives back, words no

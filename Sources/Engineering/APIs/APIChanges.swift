@@ -50,9 +50,7 @@ enum EndpointMethods {
 
     /// The method row `row` of `record` has (an API's endpoint, or an endpoint standing alone).
     static func method(of row: PartID, in record: AnyShapeRecord) -> String? {
-        if let api = record.typed(as: API.self) { return api.props.endpoints.first { $0.id == row }?.endpoint?.method }
-        if let alone = record.typed(as: StandaloneEndpoint.self), alone.props.endpoint.id == row { return alone.props.endpoint.method }
-        return nil
+        record.wholeEndpoints?.first { $0.id == row }?.method
     }
 
     /// Pops the method menu up under `rect` (world units): a chip each, the current checked and highlighted, so Return keeps it; a
@@ -100,22 +98,19 @@ enum EndpointMethods {
     }
 
     /// Rows `rows` of `shape` given `method`, one step, "Change Method" (nothing where each has it already); a read-only shape
-    /// refuses it, and shakes. Whether it changed.
+    /// refuses it, and shakes. Whether it changed. An API's rows are written as its lines are (`LineModel.write`: the step's name, the
+    /// width that reads whole, VoiceOver); an endpoint standing alone holds its one row itself.
     @discardableResult
     static func change(_ rows: [PartID], of shape: ShapeID, to method: String, in editor: CanvasEditor) -> Bool {
         let wanted = Set(rows)
         guard let record = editor.document[shape], rows.contains(where: { self.method(of: $0, in: record).map { $0 != method } ?? false }) else { return false }
+        if let api = record.typed(as: API.self) {
+            let changes: [LineChange<APIRow>] = api.props.endpoints.filter { wanted.contains($0.id) && $0.endpoint?.method != method }
+                .map { .change(from: $0, to: APILines.changing($0) { $0.method = method }) }
+            return APILines().write(changes, to: shape, in: editor)
+        }
         let done: Bool? = editor.transactWhole(APIStyle.changeMethodStep, shaking: [shape]) { transaction in
-            guard let fresh = transaction.document[shape] else { throw Transaction.Refused([shape]) }
-            if fresh.kind == API.kind {
-                transaction.update(shape, as: API.self) { api in
-                    for index in api.props.endpoints.indices where wanted.contains(api.props.endpoints[index].id) {
-                        api.props.endpoints[index] = APILines.changing(api.props.endpoints[index]) { $0.method = method }
-                    }
-                }
-            } else {
-                transaction.update(shape, as: StandaloneEndpoint.self) { $0.props.endpoint.method = method }
-            }
+            transaction.update(shape, as: StandaloneEndpoint.self) { $0.props.endpoint.method = method }
             guard transaction.refusedShapes.isEmpty else { throw Transaction.Refused([shape]) }
             return true
         }

@@ -731,7 +731,65 @@ private let e5Rows = ["/orders", "GET /{id}", "POST /", "POST /{id}/refunds (New
         expectEqual(b.editor.document[made]?.typed(as: StandaloneEndpoint.self)?.props.endpoint.id, rows[1].id, "the first stands")
         expect(copy != made)
     },
+    test("Change Method from the selection's menu widens the API to read whole, as the card's method line does: DELETE's chip is wider than GET's, so the path keeps its room") {
+        let b = try APIBench()
+        let path = "/customers/{customerId}/orders/{orderId}/items/{itemId}/refunds"
+        // How wide the API is to read whole with each method, as the card widens a narrow one to it.
+        let narrow = b.api("probe", ["DELETE \(path)"], width: 100, at: CGPoint(x: 40, y: 700))
+        try b.changeMethodFromCard(of: narrow, to: "GET")
+        let get = b.width(narrow)
+        let other = b.api("probe", ["GET \(path)"], width: 100, at: CGPoint(x: 40, y: 800))
+        try b.changeMethodFromCard(of: other, to: "DELETE")
+        let delete = b.width(other)
+        expect(delete > get, "DELETE reads wider than GET: \(get) to \(delete)")
+        // One just wide enough for GET, changed from the card and from the menu: the same width.
+        let fromCard = b.api("card", ["GET \(path)"], width: get, at: CGPoint(x: 40, y: 40))
+        let fromMenu = b.api("menu", ["GET \(path)"], width: get, at: CGPoint(x: 40, y: 400))
+        try b.changeMethodFromCard(of: fromCard, to: "DELETE")
+        try b.changeMethodFromMenu(of: fromMenu, to: "DELETE")
+        expectEqual(b.undoName, "Change Method")
+        expectEqual(b.width(fromCard), delete, "from the card")
+        expectEqual(b.width(fromMenu), delete, "from the menu")
+    },
 ])
+
+extension APIBench {
+    /// An API titled `name` at `width` holding `lines`, in a step of its own.
+    func api(_ name: String, _ lines: [String], width: CGFloat, at origin: CGPoint) -> ShapeID {
+        let id = h.add(API(frame: CGRect(origin: origin, size: CGSize(width: width, height: 100)), endpoints: lines.compactMap { EndpointGrammar.read($0) }), titled: name)
+        editor.undoHistory.seal()
+        return id
+    }
+
+    /// The width of shape `id`.
+    func width(_ id: ShapeID) -> CGFloat { editor.document[id]?.box?.width ?? 0 }
+
+    /// Row 0 of `api` given `method` from the card's method line, as the person does: the row's card, Space, a choice.
+    func changeMethodFromCard(of api: ShapeID, to method: String) throws {
+        editor.selectedShapeIDs = [api]
+        editor.beginEditing(api)
+        window.settle()
+        view?.go(to: .row(rows(api)[0].id))
+        window.settle()
+        press(Chord(Key.down, .command))
+        let card = try require(self.card, "the card shows")
+        card.go(to: "method")
+        press(.space)
+        try require(menus.last).choose(method)
+        window.settle()
+        press(.escape)
+        press(.escape)
+        editor.endEditing()
+    }
+
+    /// Row 0 of `api` given `method` from Change Method in the selection's menu.
+    func changeMethodFromMenu(of api: ShapeID, to method: String) throws {
+        editor.selectedShapeIDs = [api]
+        editor.selectItems([AnyHashable(rows(api)[0].id)], of: api)
+        let menu = try require(h.secondaryClick(at: rect(ofRow: 0, in: api).center))
+        try menu.choose("Change Method", method)
+    }
+}
 
 /// The kit's command names, as typed in the command bar.
 enum APIStyleWords {

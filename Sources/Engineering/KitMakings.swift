@@ -61,7 +61,7 @@ enum KitMakings {
         }
         guard let member = call.member else {
             guard !call.owner.isEmpty else { return nil }
-            return ConnectCalled(shapes: [CodeClass.kind, API.kind, DatabaseTable.kind, Database.kind].compactMap { names.owner(called: call.owner, $0, near: source.shape) })
+            return ConnectCalled(shapes: names.owners(called: call.owner, near: source.shape))
         }
         switch member {
         case .method(let method):
@@ -179,13 +179,10 @@ enum KitMakings {
     private static func row(_ method: ClassMethod, of id: ShapeID, in editor: CanvasEditor) -> ConnectMaking? {
         guard let code = editor.shape(inFile: id)?.typed(as: CodeClass.self), !editor.isReadOnly(inFile: id), !method.name.isEmpty,
               !code.props.methods.contains(where: { $0.name == method.name }) else { return nil }
-        let types = editor.types
         return ConnectMaking(title: "\(KitStyle.newMethod) \(method.name)", detail: "in \(editor.registry.title(of: AnyShapeRecord(code)) ?? ClassStyle.placeholder)",
-                             symbol: ClassStyle.symbol, step: KitStyle.newMethodStep, made: .row(method.id, of: id) { record in
-            record.modify(as: CodeClass.self) { shape in
-                shape.props.methods.append(method)
-                shape.props.frame.size.width = max(shape.props.frame.width, min(MethodRow.wholeWidth(of: shape.props.methods, types: types), ClassStyle.mostWholeWidth))
-            }
+                             symbol: ClassStyle.symbol, step: KitStyle.newMethodStep, made: .row(method.id, of: id) { [weak editor] record in
+            record.modify(as: CodeClass.self) { $0.props.methods.append(method) }
+            record.widenToReadWhole(editor)
         }, isWhole: true, goesOn: goesOnHere)
     }
 
@@ -195,14 +192,14 @@ enum KitMakings {
               APIGroups.index(of: endpoint.method, endpoint.path, in: api.props.endpoints) == nil else { return nil }
         return ConnectMaking(title: "\(KitStyle.newEndpoint) \(APIGroups.fullName(method: endpoint.method, path: endpoint.path))",
                              detail: "in \(editor.registry.title(of: AnyShapeRecord(api)) ?? APIStyle.placeholder)",
-                             symbol: APIStyle.symbol, step: KitStyle.newEndpointStep, made: .row(endpoint.id, of: id) { record in
+                             symbol: APIStyle.symbol, step: KitStyle.newEndpointStep, made: .row(endpoint.id, of: id) { [weak editor] record in
             record.modify(as: API.self) { shape in
                 let (at, path) = APIGroups.place(endpoint.path, in: shape.props.endpoints)
                 var placed = endpoint
                 placed.path = path
                 shape.props.endpoints.insert(.endpoint(placed), at: at)
-                shape.props.frame.size.width = max(shape.props.frame.width, min(APIDrawing.wholeWidth(of: shape.props.endpoints), APIStyle.mostWholeWidth))
             }
+            record.widenToReadWhole(editor)
         }, isWhole: true, goesOn: goesOnHere)
     }
 
@@ -210,6 +207,14 @@ enum KitMakings {
     private static let goesOnHere: @MainActor (ConnectEnd, CanvasEditor) -> Void = { end, editor in
         guard let part = end.part, editor.document[end.shape] != nil else { return }
         editor.service(LineRowsService.self)?.edit(part, of: end.shape, at: nil)
+    }
+}
+
+extension AnyShapeRecord {
+    /// This record as wide as what it holds reads whole (`ReadsWhole`), where it's narrower: a row put in by a pick, on the board it's on.
+    @MainActor
+    fileprivate mutating func widenToReadWhole(_ editor: CanvasEditor?) {
+        if let editor, let wider = editor.registry.widened(toReadWhole: self, in: editor.shapeContext) { self = wider }
     }
 }
 

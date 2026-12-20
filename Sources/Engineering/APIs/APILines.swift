@@ -109,11 +109,7 @@ struct APILineGrammar: LineGrammar {
     }
 
     func offers(at caret: Int, in line: LineText, reading: LineReading<APIRow>, context: LineContext) -> LineOffers? {
-        let words = ColumnGrammar.placedWords(of: line.string)
-        let at = words.firstIndex { caret >= $0.range.location && caret <= NSMaxRange($0.range) }
-        let index = at ?? words.filter { NSMaxRange($0.range) < caret }.count
-        let range = at.map { words[$0].range } ?? NSRange(location: caret, length: 0)
-        let typed = at.map { String(words[$0].text.utf16.prefix(caret - words[$0].range.location)) ?? "" } ?? ""
+        let (words, at, index, range, typed) = ColumnGrammar.caretWord(in: line.string, at: caret)
         // At the start: the methods (a path typed there is a header's, and offered nothing).
         if index == 0 {
             guard !typed.hasPrefix("/") else { return nil }
@@ -232,12 +228,8 @@ struct ServerLineGrammar: LineGrammar {
     func print(_ server: APIServer, in context: LineContext) -> LineText { LineText(ServerGrammar.print(server)) }
 
     func offers(at caret: Int, in line: LineText, reading: LineReading<APIServer>, context: LineContext) -> LineOffers? {
-        let words = ColumnGrammar.placedWords(of: line.string)
-        let at = words.firstIndex { caret >= $0.range.location && caret <= NSMaxRange($0.range) }
-        let index = at ?? words.filter { NSMaxRange($0.range) < caret }.count
+        let (_, _, index, range, typed) = ColumnGrammar.caretWord(in: line.string, at: caret)
         guard index == 1 else { return nil }
-        let range = at.map { words[$0].range } ?? NSRange(location: caret, length: 0)
-        let typed = at.map { String(words[$0].text.utf16.prefix(caret - words[$0].range.location)) ?? "" } ?? ""
         return LineOffers(range: range, query: typed, items: ServerGrammar.schemes.map { LineOffer(CaretCompletion(label: $0, insert: $0)) })
     }
 
@@ -251,9 +243,6 @@ struct APILines: LineModel {
 
     var noun: LineNoun { LineNoun("endpoint") }
     var headerNoun: LineNoun? { LineNoun("path prefix", plural: "path prefixes") }
-    /// As wide as every row's path and pills read whole at rest (`APIDrawing.wholeWidth`, as a pasted API is made): a commit
-    /// widens it so.
-    func wholeWidth(of shape: ShapeRecord<API>, in editor: CanvasEditor) -> CGFloat? { APIDrawing.wholeWidth(of: shape.props.endpoints) }
     var style: LineStyle { APILooks.line }
     func rows(of props: API) -> [APIRow] { props.endpoints }
     func setRows(_ rows: [APIRow], in props: inout API) { props.endpoints = rows }

@@ -57,6 +57,40 @@ extension MakesRoomAsItGrows {
     public var roomKeptBeside: CGFloat { 0 }
 }
 
+/// A box kind whose shapes are as wide as what they hold reads whole at rest (a table's columns, an API's paths, a class's methods,
+/// each its line's width). The one place that says how wide: a write that changes what such a shape holds widens it to this,
+/// never narrower (`Transaction.widenToReadWhole(_:most:)`: a line's commit, a menu's change of an endpoint's method, a key column
+/// made for a table), and so does `canvas draw` for a shape it makes or writes at no size (`Registry.widened(toReadWhole:in:most:)`),
+/// so what an agent draws reads as what a person types. Conform in an extension.
+public protocol ReadsWhole: ShapeDefinition {
+    /// How wide `shape` is for what it holds to read whole, over `context` (the board as the write leaves it: the one written, which a
+    /// shape widened on another board isn't on); nil for no width of its own.
+    func wholeWidth(of shape: ShapeRecord<Props>, in context: ShapeContext) -> CGFloat?
+}
+
+extension ReadsWhole {
+    func erasedWholeWidth(of record: AnyShapeRecord, in context: ShapeContext) -> CGFloat? {
+        record.typed(as: Props.self).flatMap { wholeWidth(of: $0, in: context) }
+    }
+}
+
+extension Registry {
+    /// `record` as wide as its kind says what it holds reads whole (`ReadsWhole`), where it's narrower, and no wider than `most`
+    /// says of the box it would be (by default, no limit); nil where it's wide enough already, or its kind has no such width. Only
+    /// ever wider: a shape the person widened keeps its width. What the kind works out from its width (`derived(_:)`) is the
+    /// caller's to work out, where it keeps it.
+    @MainActor public func widened(toReadWhole record: AnyShapeRecord, in context: ShapeContext, most: (CGRect) -> CGFloat = { _ in .infinity }) -> AnyShapeRecord? {
+        guard let kind = definition(for: record.kind) as? any ReadsWhole, var box = record.box,
+              let whole = kind.erasedWholeWidth(of: record, in: context)?.rounded(.up), whole > box.width else { return nil }
+        let width = min(whole, most(CGRect(origin: box.origin, size: CGSize(width: whole, height: box.height))))
+        guard width > box.width else { return nil }
+        box.size.width = width
+        var wider = record
+        wider.box = box
+        return wider
+    }
+}
+
 /// A kind whose shapes grow to fit what's written into them (a note's text) and make room below them as they do, as
 /// `MakesRoomAsItGrows` kinds do, but only for an agent's write (`Transaction.byAgent`: `canvas draw`), never when a person
 /// types: typing in a note must not push what is below it, as adding a row to a table does. Conform in an extension.

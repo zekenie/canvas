@@ -164,13 +164,8 @@ struct ColumnLineGrammar: LineGrammar {
     }
 
     func offers(at caret: Int, in line: LineText, reading: LineReading<ColumnLine>, context: LineContext) -> LineOffers? {
-        let words = ColumnGrammar.placedWords(of: line.string)
-        // The word the caret is in or at the end of, and how many come before it.
-        let at = words.firstIndex { caret >= $0.range.location && caret <= NSMaxRange($0.range) }
-        let index = at ?? words.filter { NSMaxRange($0.range) < caret }.count
+        let (words, at, index, range, typed) = ColumnGrammar.caretWord(in: line.string, at: caret)
         guard index > 0 else { return nil }
-        let range = at.map { words[$0].range } ?? NSRange(location: caret, length: 0)
-        let typed = at.map { String(words[$0].text.utf16.prefix(caret - words[$0].range.location)) ?? "" } ?? ""
         let before = words.prefix(index).map(\.text)
         // The caret in a type (all its words, `timestamp with time zone`), or in the word after one that goes on with a word typed so
         // far (`double pre`): SQL's types, a pick replacing the type from its first word.
@@ -239,12 +234,7 @@ struct ColumnLineGrammar: LineGrammar {
         // Every table of the file a key can reach, nearest first (Mentions' ranking): one on another board through a pill for it,
         // so only one a pill can stand for as it is (typing never makes a shape public).
         let verdicts = FarVerdicts(editor)
-        let found = mentions.candidates(matching: typed, in: AnyMentionable.self, for: context.shape, kinds: [DatabaseTable.kind]) { id in
-            switch verdicts.verdict(of: id) {
-            case .here, .reads: true
-            case .fulfils, .cannot: false
-            }
-        }
+        let found = mentions.candidates(matching: typed, in: AnyMentionable.self, for: context.shape, kinds: [DatabaseTable.kind]) { verdicts.reads($0) }
         var seen: Set<ShapeID> = []
         var offered: [(id: ShapeID, offer: LineOffer)] = []
         for candidate in found.all where seen.insert(candidate.id).inserted {
@@ -255,7 +245,7 @@ struct ColumnLineGrammar: LineGrammar {
             }
         }
         // Two tables of one name in one place say the same: one is offered, the one typing would bind.
-        let items = Self.distinct(offered, near: context.shape, editor.service(KitNames.self))
+        let items = editor.service(KitNames.self)?.offered(offered, near: context.shape) ?? offered.map(\.offer)
         return items.isEmpty ? nil : LineOffers(range: range, query: typed, items: items)
     }
 
@@ -268,17 +258,6 @@ struct ColumnLineGrammar: LineGrammar {
             return typed.count > spelling[..<space].count + 1 && spelling.hasPrefix(typed)
         }
         return (spelled + LineLooks.offeredTypes).map { LineOffer(CaretCompletion(label: $0, insert: $0)) }
-    }
-
-    /// `found`'s offers, one of those that say the same (a label and what it says of where): the shape nearest `shape`, as typing
-    /// binds it.
-    private static func distinct(_ found: [(id: ShapeID, offer: LineOffer)], near shape: ShapeID, _ names: KitNames?) -> [LineOffer] {
-        func said(_ offer: LineOffer) -> [String] { [offer.completion.label, offer.completion.detail, offer.completion.insert] }
-        var alike: [[String]: [ShapeID]] = [:]
-        for item in found { alike[said(item.offer), default: []].append(item.id) }
-        var kept: [[String]: ShapeID] = [:]
-        for (said, ids) in alike where ids.count > 1 { kept[said] = names?.nearest(ids, to: shape) ?? ids[0] }
-        return found.filter { item in kept[said(item.offer)].map { $0 == item.id } ?? true }.map(\.offer)
     }
 
     var substitutions: [LineSubstitution] { [LineSubstitution(ColumnGrammar.typedArrow, becomes: ColumnGrammar.arrow)] }
@@ -329,10 +308,6 @@ struct TableLines: LineModel {
     func isInSecondBlock(_ row: TableLine) -> Bool { row.rule != nil }
     func wrapped(_ row: TableLine) -> WrappedWords? { row.rule.map { WrappedWords($0.text, TableStyle.ruleWrapping) } }
     var style: LineStyle { LineLooks.table }
-    /// As wide as every column and rule reads whole at rest (`TableDefinition.wholeWidth`): a commit widens it so.
-    func wholeWidth(of shape: ShapeRecord<DatabaseTable>, in editor: CanvasEditor) -> CGFloat? {
-        TableDefinition.wholeWidth(of: shape.props)
-    }
     func rows(of props: DatabaseTable) -> [TableLine] { props.columns.map { .column(ColumnLine($0)) } + props.rules.map(TableLine.rule) }
     func setRows(_ rows: [TableLine], in props: inout DatabaseTable) {
         props.columns = rows.compactMap { $0.column?.column }

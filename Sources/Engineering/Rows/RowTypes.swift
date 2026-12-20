@@ -176,16 +176,7 @@ enum RowTypes {
 
     /// The types a shape's rows name, each with its row, in order: an API's bodies and responses, a class's arguments and returns.
     static func refs(of record: AnyShapeRecord?) -> [(row: PartID, ref: TypeRef)] {
-        guard let record else { return [] }
-        func refs(of endpoint: Endpoint) -> [(row: PartID, ref: TypeRef)] {
-            ([endpoint.body] + endpoint.responses.map(\.type)).compactMap { $0.map { (endpoint.id, $0) } }
-        }
-        if let api = record.typed(as: API.self) { return api.props.endpoints.compactMap(\.endpoint).flatMap(refs(of:)) }
-        if let alone = record.typed(as: StandaloneEndpoint.self) { return refs(of: alone.props.endpoint) }
-        guard let code = record.typed(as: CodeClass.self) else { return [] }
-        return code.props.methods.flatMap { method in
-            ((method.arguments ?? []).map(\.type) + [method.returns]).compactMap { $0.map { (method.id, $0) } }
-        }
+        (record?.props as? any NamesRowTypes)?.rowTypes ?? []
     }
 
     /// The types a shape names already, as it holds them now.

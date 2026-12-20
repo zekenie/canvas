@@ -66,7 +66,7 @@ extension TableDefinition: ShapeDefinition {
     /// How wide a table is drawn for every row to read whole at rest: a column as `ColumnRow` lays it out (its name, a row's gap,
     /// `KitStyle.wholeGap`, its type, a nullable's `?`), at most `TableStyle.mostWholeWidth`, and a rule's text, at most
     /// `TableStyle.mostRuleWidth`, past which it goes over onto more lines; never narrower than a new table (`TableStyle.width`). What a commit widens a table to
-    /// (`TableLines.wholeWidth`) and what a pasted table is made at.
+    /// (`ReadsWhole`) and what a pasted table is made at.
     static func wholeWidth(of table: DatabaseTable) -> CGFloat { wholeWidth(of: table.columns, rules: table.rules.map(\.text)) }
 
     /// The same, of columns and rules by their texts: what the SQL paste makes a table at.
@@ -91,11 +91,11 @@ extension TableDefinition: ShapeDefinition {
         let entries = parts.first(where: { $0.isShown && $0.isConnectable }).map { ShapeEntry.sides(of: $0.rect) } ?? []
         return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts), entries: entries)
     }
-
-    func indicatorPath(of shape: ShapeRecord<DatabaseTable>, in context: ShapeContext) -> CGPath {
-        KitStyle.paperPath(context.frame(of: shape))
-    }
 }
+
+/// A card (`KitCard`) whose rows are typed (`KitRowsCard`): it makes room as its rows grow, a table gaining a column pushing what is
+/// below it in its database down, and a line that reads wider what is beside it right, in the same step.
+extension TableDefinition: KitRowsCard {}
 
 /// As wide as it stores, as tall as its rows.
 extension TableDefinition: LaidOutBox {
@@ -103,13 +103,6 @@ extension TableDefinition: LaidOutBox {
         let rows = TableRows(shape, in: context)
         return CGSize(width: rows.rows.width(stored: shape.frame.width), height: rows.height)
     }
-}
-
-/// Makes room as its rows grow: a table gaining a column pushes what is below it in its database down, and a line that reads
-/// wider what is beside it right, in the same step.
-extension TableDefinition: MakesRoomAsItGrows {
-    var roomKeptBelow: CGFloat { KitStyle.roomKeptBelow }
-    var roomKeptBeside: CGFloat { KitStyle.roomKeptBeside }
 }
 
 /// Wherever it's made from properties (`canvas draw`), a rule that says what its columns say themselves is their mark
@@ -121,23 +114,12 @@ extension TableDefinition: DerivedProps {
     }
 }
 
-/// Drawn by `canvas draw`, it's as wide as its rows read whole at rest, as a commit of its lines makes it.
-extension TableDefinition: DrawnWhole {
+/// As wide as every column and rule reads whole at rest (`TableDefinition.wholeWidth`): a commit of its lines widens it so, and so
+/// does a key column made for it and what `canvas draw` writes.
+extension TableDefinition: ReadsWhole {
     func wholeWidth(of shape: ShapeRecord<DatabaseTable>, in context: ShapeContext) -> CGFloat? {
         Self.wholeWidth(of: shape.props)
     }
-}
-
-/// Given a frame (a resize, `size:`), it takes its place and its width; its height stays its rows'.
-extension TableDefinition: CustomSizing {
-    func size(_ shape: inout ShapeRecord<DatabaseTable>, to frame: CGRect, giving axes: SizeAxes, in context: ShapeContext) {
-        shape.props.frame.origin = frame.origin
-        if axes.contains(.width) { shape.props.frame.size.width = frame.width }
-        derive(&shape.props)
-    }
-
-    /// Its height is its rows': only its width is given by hand, so it is resized by its corners (no handle on a row's end).
-    func resizedAxes(of shape: ShapeRecord<DatabaseTable>) -> SizeAxes { .width }
 }
 
 /// Its rows are its parts: a column each, by its name, and a rule each, by what it says, no end of a connection; and taken out by
@@ -205,10 +187,6 @@ extension TableDefinition: CustomSkeleton {
 
 /// Edited, its name is typed in its pill (the field over the pill's row, above its paper) and its columns a line each.
 extension TableDefinition: Editable {
-    func editingFrame(of shape: ShapeRecord<DatabaseTable>, in context: ShapeContext) -> CGRect? {
-        TitleField.editingFrame(around: context.frame(of: shape), zoom: context.zoom)
-    }
-
     func makeEditingView(for shape: ShapeRecord<DatabaseTable>, context: EditContext<DatabaseTable>) -> EditingView {
         LineRowsView.make(shape, context: context, model: TableLines(table: shape.id, keys: context.service(KeyIndex.self)), title: LineTitle { title in
             TitleField(title: title, systemImage: TableStyle.symbol, tint: nil, placeholder: TableStyle.placeholder, name: TableStyle.titleFieldName)
@@ -216,10 +194,6 @@ extension TableDefinition: Editable {
     }
 
     var editingStepName: String? { TableStyle.renameStep }
-
-    /// Its rows are typed in the line editor, which reads and writes the board shown only: not edited where a mirror shows it
-    /// (`Editable.editsThroughStandIn`, [mirrors](references.md)).
-    var editsThroughStandIn: Bool { false }
 }
 
 /// Where a column's row puts what it says, world units: at the right its nullable's `?`, then its type (grey text, which wins the

@@ -67,6 +67,22 @@ private func grey(_ p: [Int]) -> Bool { abs(p[0] - p[2]) < 12 && p[0] > 70 && p[
             for edge in ["Left Edge", "Right Edge", "Top Edge", "Bottom Edge"] { expect(!titles.contains(edge), "no \(edge): \(titles)") }
         }
     },
+    test("an endpoint standing alone is resized by its corners alone, as a table and an API are: no handle at a side's middle, and a width is all a resize gives it") {
+        let h = try kitHarness()
+        let id = h.add(StandaloneEndpoint(frame: CGRect(x: 100, y: 100, width: 420, height: 44),
+                                          endpoint: Endpoint(method: "POST", path: "/orders/{id}/refunds", name: "createRefund")), titled: nil)
+        expectEqual(h.editor.registry.resizedAxes(of: try require(h.editor.document[id])), .width, "its height is its card's")
+        h.editor.selection = id
+        var titles: [String] = []
+        for _ in 0..<12 {
+            h.key(Chord.optionTab)
+            if let title = h.editor.focusedPart?.title, !titles.contains(title) { titles.append(title) }
+        }
+        for corner in ["Top Left Corner", "Top Right Corner", "Bottom Right Corner", "Bottom Left Corner"] {
+            expect(titles.contains(corner), "\(corner) among \(titles)")
+        }
+        for edge in ["Left Edge", "Right Edge", "Top Edge", "Bottom Edge"] { expect(!titles.contains(edge), "no \(edge): \(titles)") }
+    },
     test("a table's corners show the side's resize cursor and ⇧ keeps no proportions: its width is all a drag gives it (review U9-E7)") {
         let (h, table) = try board()
         h.editor.selection = table

@@ -45,6 +45,18 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   New Version and Group by Prefix (the commands, their Shape menu items and `/new-version`, `/group-by-prefix`);
   and a row's keys in the Keyboard Shortcuts window.
   Its kinds, looks, the title field and its draw words are never switched, nor are Find's rows and agents' words, plugins in no kit ([kits](kits.md)).
+- **What its kinds share is named once.**
+  A kind drawn as a card on the kit's paper is a `KitCard` (Model): its width is its own, its height what it holds,
+  resized by its corners, outlined as its paper, the arrows at it going with it.
+  One whose rows are typed a line each is a `KitRowsCard`: it makes room as they grow, its name is typed in its pill, and a mirror doesn't edit it.
+  Conform in an extension; the kind writes how it derives and lays out its height.
+  How wide one is for its rows to read whole is the core's `ReadsWhole`, asked by every write that widens it (`Transaction.widenToReadWhole`) and by draw.
+  What a typed name means is `KitNames`' (Model): a table, an owner, what can be called.
+  It is the nearest of those called so, and of those on other boards one a pill can stand for.
+  What a line offers is the same shapes (`offered`), each of two alike saying where it is, and a call neither offers nor means the row it's typed at.
+  What can be called, written or read is asked of the kinds' ports, never of a list of kinds.
+  Props that hold endpoints are `HoldsEndpoints`, those whose rows name types `NamesRowTypes` (Rows): what reads either asks the props, never the kinds.
+  Where a caret is in a line's words is `ColumnGrammar.caretWord` (Grammar), which every grammar's offers start from.
 - **The kinds**, each complete at version 0 but `table`, at 2 (a column's `type` is its words alone,
   which until version 2 were kept with the enum they named, when the kit had enums),
   what each holds: `table` (`DatabaseTable`: `frame`, `columns`, a `Column` each:
@@ -131,7 +143,9 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
 - **Whole at rest** (U1): a table is as wide as its columns read whole (`TableDefinition.wholeWidth`: as `ColumnRow` lays a row out, its name,
   a row's gap (`KitStyle.wholeGap`, 24, so a widened row's name never runs into its type: U11, UX walk 4 firstminute-4-4), its type, a nullable's `?`;
   at least a new table's 260, at most `TableStyle.mostWholeWidth`, 560), an API as its rows do (`APIDrawing.wholeWidth`, at most 760; a draw too,
-  through `DrawnWhole`): `TableLines` and `APILines` say it (`wholeWidth`), so a committed line widens the shape in its step ([line rows](line-rows.md)),
+  through `ReadsWhole`): `TableDefinition`, `APIDefinition` and `ClassDefinition` say it (`wholeWidth`), so a committed line widens the shape in its step
+  ([line rows](line-rows.md)), and so does a change of an endpoint's method (`EndpointMethods.change`, written as the card's line is, through `LineModel.write`),
+  and a key column made for a table,
   and the SQL paste makes each new table at it (`DrawPut.Shape.size`, as the OpenAPI paste does an API;
   a table the file has keeps its width unless the paste changes it and its new widest line needs more: then it is widened, `DrawPut.Dimensions.widens`,
   in the Paste SQL step before what lands beside it is placed, never narrowed, U4 paste new-2; its widening pushes what is beside it right in that step;
@@ -140,7 +154,7 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   So is a table given a key column by ⌘L (Add Key Column), in that step,
   and what a line or a row put in widens to read whole pushes the cards beside it to the right as a row gained pushes those below,
   in the same step (the core's push: [containers](containers.md); `KitStyle.roomKeptBeside`, 60, kept clear beside; RoomTests' `roomBesideTests`),
-  and a table `canvas draw` makes or writes a value of at no `size:` is made as wide where it's narrower (Draw's `DrawnWhole`, which a table,
+  and a table `canvas draw` makes or writes a value of at no `size:` is made as wide where it's narrower (the core's `ReadsWhole`, which a table,
   a class and an API conform to: [command line](command-line.md)) (U5, R33).
   A new API's name pill says "API" dimmed as a table's says "Table".
 - **Room below** (U3; the core's push, [containers](containers.md)): the table, the class and the API adopt `MakesRoomAsItGrows`,

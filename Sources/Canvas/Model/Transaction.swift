@@ -120,6 +120,17 @@ public struct Transaction {
         widenedToFit.insert(id)
     }
 
+    /// Widens `id`, a shape of the file on any board, to read whole what it holds (`ReadsWhole`) where it's narrower, in this step,
+    /// and says it did so (`widenedByWords(_:)`), so room is made beside it: what every write of a shape's rows does that may change
+    /// how wide they read. No wider than `most` says of the box (by default, no limit). Whether it widened.
+    @discardableResult
+    public mutating func widenToReadWhole(_ id: ShapeID, most: (CGRect) -> CGFloat = { _ in .infinity }) -> Bool {
+        guard let record = record(inFile: id), let wider = registry.widened(toReadWhole: record, in: shapes, most: most) else { return false }
+        widenedByWords(id)
+        update(inFile: id) { $0 = wider }
+        return true
+    }
+
     /// States that `id` was `frame` tall when this step began, at rest, where the body also changes what it shows with no write (a
     /// fold let go as rows are dropped in: a view the layout reads live, so the step's two readings would both see it unfolded):
     /// `makeRoom()` then measures its growth from that frame, and pushes what's below for all it shows now (review R9). Also as the

@@ -72,10 +72,7 @@ enum KitAskFacts {
                 if api.props.deprecated { about.append("deprecated") }
                 var lines = [name + (about.isEmpty ? "" : " (\(about.joined(separator: ", ")))")]
                 var said = [name]
-                let paths = APIGroups.fullPaths(in: api.props.endpoints)
-                for (index, row) in api.props.endpoints.enumerated() {
-                    guard var endpoint = row.endpoint else { continue }
-                    endpoint.path = paths[index]
+                for endpoint in api.props.wholeEndpoints {
                     guard let line = self.line(of: endpoint, in: record, snapshot, editor) else { continue }
                     said.append(line)
                     lines.append(line)

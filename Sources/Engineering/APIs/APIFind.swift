@@ -2,6 +2,7 @@ import AppKit
 import Canvas
 import Find
 import LineRows
+import Titles
 
 // Find over an API (E8 panel 3): an endpoint is found by its method and full path ("POST /orders/{id}/refunds"), a text a row in
 // row order, each by its row's id (the field), as Find's list and its steps read it. Where a hit is drawn follows where each part of
@@ -82,29 +83,62 @@ enum APIFind {
                 found.append(hit(text, at: start + APIStyle.memberIndent, range.clamped(to: laid.prefix), on: line))
             case .endpoint(let endpoint):
                 let member = header != nil
-                if range.overlaps(laid.method), let chip = APIDrawing.chipRect(endpoint.method, member: member, in: line) {
-                    found.append(chip.insetBy(dx: -1, dy: -1))
-                }
+                found += chipHit(of: endpoint, laid, range, member: member, on: line)
                 if range.overlaps(laid.prefix), let header, case .header(let group) = rows[header] {
                     // The prefix drawn on its header, from where the prefix begins.
                     let headerLine = APIRows.rowRect(kit.line(of: header), in: frame)
                     let local = (range.clamped(to: laid.prefix).lowerBound - laid.prefix.lowerBound)..<(range.clamped(to: laid.prefix).upperBound - laid.prefix.lowerBound)
                     found.append(hit(RowText.line(group.prefix, .code), at: headerLine.minX + APIStyle.inset + APIStyle.memberIndent, local, on: headerLine))
                 }
-                if range.overlaps(laid.own) {
-                    let x = APIDrawing.chipRect(endpoint.method, member: member, in: line).map { $0.maxX + APIStyle.gap }
-                        ?? start + (member ? APIStyle.memberIndent : 0)
-                    let clamped = range.clamped(to: laid.own)
-                    let from = max(0, clamped.lowerBound - laid.own.lowerBound - laid.ownSkip), to = max(from, clamped.upperBound - laid.own.lowerBound - laid.ownSkip)
-                    found.append(hit(RowText.line(endpoint.path, .code), at: x, from..<to, on: line))
-                }
+                found += pathHit(of: endpoint, laid, range, member: member, on: line)
             }
             return found.map { $0.offsetBy(dx: -bounds.minX, dy: -bounds.minY) }
         }
     }
 
+    /// Where `range` of an endpoint's found text is on its method's chip, on `line`, its row's: the chip's rect, none for a range
+    /// outside the method.
+    static func chipHit(of endpoint: Endpoint, _ laid: EndpointText, _ range: Range<Int>, member: Bool, on line: CGRect) -> [CGRect] {
+        guard range.overlaps(laid.method), let chip = APIDrawing.chipRect(endpoint.method, member: member, in: line) else { return [] }
+        return [chip.insetBy(dx: -1, dy: -1)]
+    }
+
+    /// Where `range` of an endpoint's found text is in its own path, on `line`: after the chip, or from the row's start where it has none.
+    static func pathHit(of endpoint: Endpoint, _ laid: EndpointText, _ range: Range<Int>, member: Bool, on line: CGRect) -> [CGRect] {
+        guard range.overlaps(laid.own) else { return [] }
+        let x = APIDrawing.chipRect(endpoint.method, member: member, in: line).map { $0.maxX + APIStyle.gap }
+            ?? line.minX + APIStyle.inset + (member ? APIStyle.memberIndent : 0)
+        let clamped = range.clamped(to: laid.own)
+        let from = max(0, clamped.lowerBound - laid.own.lowerBound - laid.ownSkip), to = max(from, clamped.upperBound - laid.own.lowerBound - laid.ownSkip)
+        return [hit(RowText.line(endpoint.path, .code), at: x, from..<to, on: line)]
+    }
+
     /// Where UTF-16 `range` of `text`, drawn from `x`, is on `row`: cut at the row's end.
     private static func hit(_ text: RowText.Line, at x: CGFloat, _ range: Range<Int>, on row: CGRect) -> CGRect {
         RowText.hit(range, of: text, at: x, room: max(0, row.maxX - KitStyle.trailingInset - x), on: row)
+    }
+}
+
+/// Find over an endpoint standing alone: its method and whole path, found as an API's row is, by its row's id (the field), the method
+/// marked on its chip and its path on its first line. Its name is found as its title is (Titles'), and so are its method and path where it's
+/// called by them, so it's one place its words are, not two.
+@MainActor
+enum EndpointFind {
+    static func register(into registrar: inout PluginRegistrar) {
+        registrar.findableTexts("rows", of: StandaloneEndpoint.self, texts: { shape, context in
+            let endpoint = shape.props.endpoint
+            guard let laid = EndpointText.of(0, in: [.endpoint(endpoint)]), !laid.text.isEmpty,
+                  laid.text != context.editor.registry.title(of: AnyShapeRecord(shape)) else { return [] }
+            return [FindableText(field: endpoint.id.description, text: laid.text)]
+        }, rects: { shape, field, ranges, context in
+            let endpoint = shape.props.endpoint, shapes = context.editor.shapeContext
+            guard field == endpoint.id.description, let laid = EndpointText.of(0, in: [.endpoint(endpoint)]),
+                  let bounds = shapes.geometry(of: shape.id)?.bounds, !bounds.isNull else { return ranges.map { _ in [] } }
+            let line = EndpointCard.headerRect(in: shapes.frame(of: shape))
+            return ranges.map { range in
+                (APIFind.chipHit(of: endpoint, laid, range, member: false, on: line) + APIFind.pathHit(of: endpoint, laid, range, member: false, on: line))
+                    .map { $0.offsetBy(dx: -bounds.minX, dy: -bounds.minY) }
+            }
+        })
     }
 }

@@ -73,11 +73,6 @@ public protocol LineModel {
     /// The widest the shape is laid out while a line typed in it is wider than it is (world units), past which the line
     /// slides in its field; nil, by default, for no limit.
     var widestLine: CGFloat? { get }
-    /// How wide `shape` is drawn for every row of it to read whole at rest (world units: a column's type, an endpoint's
-    /// path), and whatever else of it the kind keeps whole (its name in its pill), at most what the kind lets a row widen
-    /// it to; nil, by default, for a kind whose rows never widen it. A commit that leaves the shape narrower writes this width in
-    /// the same step (`widening`), so the shape doesn't jump narrower as the caret leaves a line and what was typed reads whole.
-    func wholeWidth(of shape: ShapeRecord<Props>, in editor: CanvasEditor) -> CGFloat?
     /// A row's card, ⌘↓ in its line: what more it holds than the line says (a column's on delete), a line each. Nil, by
     /// default, for a row with nothing more (a table's rule): ⌘↓ does nothing there.
     func card(of row: Row, in context: LineContext) -> LineCard<Row>?
@@ -172,19 +167,7 @@ extension LineModel {
     public func wrapped(_ row: Row) -> WrappedWords? { nil }
     public func peeks(_ row: Row, at index: Int, of rows: [Row], hitAt ranges: [Range<Int>]) -> Bool { true }
     public var widestLine: CGFloat? { nil }
-    public func wholeWidth(of shape: ShapeRecord<Props>, in editor: CanvasEditor) -> CGFloat? { nil }
 
-    /// `record` as wide as its rows read whole at rest (`wholeWidth`, no wider than `widestLine`), where it's narrower: nil where
-    /// it's wide enough, or isn't of the kind. Only ever wider: a shape the person widened keeps its width.
-    func widening(_ record: AnyShapeRecord, in editor: CanvasEditor) -> AnyShapeRecord? {
-        guard let shape = record.typed(as: Props.self), let box = record.box, var whole = wholeWidth(of: shape, in: editor) else { return nil }
-        if let widest = widestLine { whole = min(whole, max(widest, box.width)) }
-        whole = whole.rounded(.up)
-        guard whole > box.width else { return nil }
-        var wider = record
-        wider.box = CGRect(origin: box.origin, size: CGSize(width: whole, height: box.height))
-        return wider
-    }
     public func card(of row: Row, in context: LineContext) -> LineCard<Row>? { nil }
     public func takeOut(_ rows: [Row], from shape: ShapeRecord<Props>) -> Props {
         var props = shape.props
@@ -356,20 +339,20 @@ extension LineModel {
 
     /// One step of `changes` to shape `id`, named as `stepName(of:along:in:)` names it (by `naming` where the changes are how a
     /// kind placed one, a paste placed under its headers), and heard by VoiceOver: what a row's line, a row's card and rows
-    /// selected on the canvas write. A refusal (a locked shape) writes nothing and shakes it.
+    /// selected on the canvas write, and what a kind's other writers (a menu's change of a row) go through as well, so the shape is
+    /// widened to read whole, room made beside it, the step named and VoiceOver told, as a typed line's commit does. A refusal (a locked
+    /// shape) writes nothing and shakes it.
     @discardableResult
-    func write(_ changes: [LineChange<Row>], to id: ShapeID, in editor: CanvasEditor, coalescing key: AnyHashable? = nil,
+    public func write(_ changes: [LineChange<Row>], to id: ShapeID, in editor: CanvasEditor, coalescing key: AnyHashable? = nil,
                named naming: LineChange<Row>? = nil) -> Bool {
         var name = ""
         let registry = editor.registry
         let written: Bool? = editor.transactWhole(nil, coalescing: key, shaking: [id]) { transaction in
             let held = rows(of: transaction.document[id])
             guard apply(changes, to: id, in: &transaction) else { throw Transaction.Refused([id]) }
-            // As wide as its rows read whole at rest, in the same step, and room made beside it for what it says.
-            if let wider = transaction.document[id].flatMap({ widening($0, in: editor) }) {
-                transaction.widenedByWords(id)
-                transaction.update(id) { $0 = wider }
-            }
+            // As wide as its rows read whole at rest (the kind's `ReadsWhole`), in the same step, and room made beside it for what it says.
+            let current = transaction.document[id]?.box?.width ?? 0
+            transaction.widenToReadWhole(id) { _ in widestLine.map { max($0, current) } ?? .infinity }
             name = stepName(of: naming.map { [$0] } ?? changes, rows: wentAlong(changes, from: held, to: rows(of: transaction.document[id])),
                             along: transaction.deletedAlong, in: registry)
             transaction.stepName = name

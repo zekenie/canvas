@@ -146,11 +146,11 @@ extension EndpointDefinition: ShapeDefinition {
         return ShapeGeometry(outline: frame.polygon, bounds: frame,
                              parts: PartFrames([PartFrame(id: shape.props.endpoint.id, rect: EndpointCard.headerRect(in: frame))]))
     }
-
-    func indicatorPath(of shape: ShapeRecord<StandaloneEndpoint>, in context: ShapeContext) -> CGPath {
-        KitStyle.paperPath(context.frame(of: shape))
-    }
 }
+
+/// A card (`KitCard`), resized by its corners alone and taking the arrows bound to it along ("Delete Endpoint and 3 Arrows"); its rows
+/// aren't typed in a line editor, so it is no `KitRowsCard`.
+extension EndpointDefinition: KitCard {}
 
 /// As wide as it stores, as tall as what its card shows.
 extension EndpointDefinition: LaidOutBox {
@@ -163,15 +163,6 @@ extension EndpointDefinition: LaidOutBox {
 extension EndpointDefinition: DerivedProps {
     func derive(_ endpoint: inout StandaloneEndpoint) {
         endpoint.frame.size.height = EndpointCard.height(of: endpoint.endpoint)
-    }
-}
-
-/// Given a frame (a resize, `size:`), it takes its place and its width; its height stays its card's.
-extension EndpointDefinition: CustomSizing {
-    func size(_ shape: inout ShapeRecord<StandaloneEndpoint>, to frame: CGRect, giving axes: SizeAxes, in context: ShapeContext) {
-        shape.props.frame.origin = frame.origin
-        if axes.contains(.width) { shape.props.frame.size.width = frame.width }
-        derive(&shape.props)
     }
 }
 
@@ -243,9 +234,3 @@ enum EndpointStyle {
         endpoint.name.isEmpty ? nil : APIGroups.fullName(method: endpoint.method, path: endpoint.path)
     }
 }
-
-// The kit's kinds take what is bound to them along (the core's `TakesBoundShapes`), an API and an endpoint as a table does: deleting
-// one deletes the arrows bound to it ("Delete API and 3 Arrows"), taking a row out the arrows at it ("Delete Endpoint and 3 Arrows",
-// E6 panel 2), and a copy of several takes the arrows among them. A pill for one on another board keeps its arrow, dashed (E6 panel 3).
-extension APIDefinition: TakesBoundShapes {}
-extension EndpointDefinition: TakesBoundShapes {}

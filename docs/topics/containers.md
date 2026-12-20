@@ -189,7 +189,7 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   A step that grows a shape both ways works both axes out over the level as it was and moves each shape by both at once (`madeRoom` and what `makeRoom` returns
   are both ways, `roomShift` too), the down pass first when the one budget, `Style.roomMoves`, runs out; no pass along an axis where nothing grew along it.
   Marked by LineRows (a line committed, rows moved into a card), Connections (a row put in by ⌘L, `ConnectPlan.adding`), the kit's key column (Add Key Column),
-  Draw (`DrawnWhole`'s widening of a shape the file has, a paste of SQL's widening) and nothing else.
+  `Transaction.widenToReadWhole` (the kind's `ReadsWhole`), Draw (its widening of a shape the file has, a paste of SQL's widening) and nothing else.
   O(what it reaches) on the board shown, O(the level) in a container, a commit's cost only where something that makes room grew.
   CanvasTests' `makingRoomTests` hold it with piles, boxes and corrals (a pile widened with `setWidth`, by its words or by hand;
   a `Keeper` keeps room beside it too): the push and the gap kept, one step named as the commit, what's beside and beyond reach staying,

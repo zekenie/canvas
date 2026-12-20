@@ -115,10 +115,6 @@ struct ClassLines: LineModel {
     var hasOwnLine: Bool { true }
     var firstRowPlaceholder: String? { ClassStyle.firstMethod }
     var showsCardChevron: Bool { true }
-    /// As wide as every method reads whole at rest: a commit widens it so.
-    func wholeWidth(of shape: ShapeRecord<CodeClass>, in editor: CanvasEditor) -> CGFloat? {
-        MethodRow.wholeWidth(of: shape.props.methods, types: editor.types)
-    }
 
     func renaming(_ row: ClassMethod, to id: PartID) -> ClassMethod {
         var row = row

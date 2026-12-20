@@ -41,6 +41,18 @@ extension KitBench {
         expect(field.listedOffers.contains("double precision"), "\(field.listedOffers)")
         expect(!field.listedOffers.contains("timestamp with time zone"), "\(field.listedOffers)")
     },
+    test("the card's references line offers the tables' keys, never SQL's types: typed past its first word (time w) it offers no type") {
+        let b = try KitBench()
+        let customers = b.table("customers", ["id uuid pk"])
+        let orders = b.table("orders", ["id uuid pk", "customer_id uuid"], at: CGPoint(x: 100, y: 400))
+        _ = customers
+        let card = try b.openCard(orders, column: "customer_id")
+        card.go(to: "references")
+        let field = try require(card.field(of: "references"))
+        field.selectAll(nil)
+        b.type("time w")
+        expect(!field.listedOffers.contains("time with time zone"), "\(field.listedOffers)")
+    },
     test("⌘↓ on orders.customer_id: its card under the row, Details of customer_id: type, references, null, unique, primary key, default, on delete, on update") {
         let b = try KitBench()
         let orders = b.table("orders", ["id uuid pk", "customer_id uuid unique", "placed_at timestamptz null default now()"])

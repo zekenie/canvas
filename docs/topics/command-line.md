@@ -886,15 +886,15 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   targets inside X first, duplicates by identity, renames beside, group, share, measure, show,
   capture) and CompositionTests' `drawPathsShippedTests` (`canvas` as built over the shipped frames and subboards: a shape moved between frames by its id,
   `board`'s hint off the window's board) and `drawBroughtFarShippedTests` (two instances of one title on two boards, each warned of by its path) hold it.
-- **A kind drawn as wide as what it holds reads** (Draw's `DrawnWhole.swift`; guide, "draw"): a box kind that conforms to `DrawnWhole` (in an extension:
+- **A kind drawn as wide as what it holds reads** (the core's `ReadsWhole`, Capabilities.swift; guide, "draw"): a box kind that conforms to `ReadsWhole` (in an extension:
   `wholeWidth(of:in:)`, the width its values read whole at, over the board as the run leaves it) is made that wide where it's narrower,
   as a line typed makes it, what it derives from its width (a table's height) worked out again there:
   what it is in grows to hold it and what is beside it there is pushed right ([containers](containers.md)), short only of what nothing pushes,
   a read-only shape beside it or beside a container it is in, which grows no farther than that leaves room for (`Drawing.roomAcross`);
   where the run makes no room (`canvas apply`), as far as it has room where it stays,
   short of its frame's edge and of every shape beside it the run doesn't move.
-  Never narrower, when a statement makes it or sets a value of it and gives no `size:` (`registry.drawnWhole(_:in:)`, after the registry builds the record),
-  as a commit of its rows widens it (LineRows' `widening`); a restated shape a script leaves as it is keeps its width, so a run again is `unchanged`.
+  Never narrower, when a statement makes it or sets a value of it and gives no `size:` (`registry.widened(toReadWhole:in:most:)`, after the registry builds the record),
+  as a commit of its rows widens it (`Transaction.widenToReadWhole`); a restated shape a script leaves as it is keeps its width, so a run again is `unchanged`.
   The engineering kit's table (its columns' lines), class (its methods) and API (its endpoints) conform ([engineering](engineering.md)).
 - Room below what grows (U11, [placing](placing.md)): with no `gap:` said, the solver keeps a box placed below a shape of a kind that keeps room below it as it
   grows (`MakesRoomAsItGrows.roomKeptBelow`: the kit's table, enum and API, 86) at least that far under it,

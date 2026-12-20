@@ -80,6 +80,32 @@ import Topology
         b.press(.escape)
         expectEqual(try laidOut(b.editor, id).height, KitStyle.height(rows: 3), "folded again")
     },
+    test("Find finds an endpoint standing alone by its method and path, whatever its name, as it finds an API's row; a hit on it is one result a shape") {
+        let h = try EditorHarness(plugins: kitPlugins(find: true))
+        h.editor.viewportDidResize(to: CGSize(width: 1000, height: 800))
+        h.editor.turn(EngineeringKit.self, on: true)
+        let id = h.add(StandaloneEndpoint(frame: CGRect(x: 100, y: 100, width: 420, height: 44),
+                                          endpoint: Endpoint(method: "POST", path: "/orders/{id}/refunds", name: "createRefund")), titled: nil)
+        let find = try require(h.editor.find)
+        find.open()
+        find.query = "refunds"
+        var turns = 0
+        while find.isIndexing, turns < 10_000 {
+            h.wait(0)
+            turns += 1
+        }
+        _ = try awaitResult { await find.settled() }
+        expect(find.texts(of: id).contains("POST /orders/{id}/refunds"), "its method and path: \(find.texts(of: id))")
+        expectEqual(find.results.map(\.id), [id])
+        let row = try require(h.editor.document[id]?.typed(as: StandaloneEndpoint.self)?.props.endpoint.id)
+        expectEqual(find.fieldsHit(of: id), [row.description], "its row is the field")
+        let frame = try require(h.editor.shapeContext.geometry(of: id)?.bounds)
+        let first = KitStyle.rowRect(0, in: frame)
+        let hit = try require(find.currentHit)
+        let rects = find.rects(of: hit.hit, in: id)
+        expect(!rects.isEmpty && rects.allSatisfy { first.insetBy(dx: 0, dy: -2).contains($0) }, "marked on its first line: \(rects) in \(first)")
+        find.close()
+    },
     test("T6 panel 4, ⌘F weight: Find finds a text a column, by its row's id; the folded table shows weight_grams while Find is open, then +37 ›") {
         let h = try EditorHarness(plugins: kitPlugins(find: true))
         h.editor.viewportDidResize(to: CGSize(width: 1000, height: 800))

@@ -67,9 +67,7 @@ enum RouteWord {
     /// whole); none for any other shape, or a route that says no path.
     static func routes(_ record: AnyShapeRecord, _ route: RoutePattern?) -> [String] {
         guard let route else { return [] }
-        if let api = record.typed(as: API.self) { return route.routes(in: api.props) }
-        guard let endpoint = record.typed(as: StandaloneEndpoint.self)?.props.endpoint,
-              route.matches(method: endpoint.method, path: endpoint.path) else { return [] }
-        return [APIGroups.fullName(method: endpoint.method, path: endpoint.path)]
+        return (record.wholeEndpoints ?? []).filter { route.matches(method: $0.method, path: $0.path) }
+            .map { APIGroups.fullName(method: $0.method, path: $0.path) }
     }
 }

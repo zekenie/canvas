@@ -119,4 +119,49 @@ import Titles
         expectEqual(calls.items.first?.completion.insert, "Stripe API.POST /v1/refunds")
         expectEqual(calls.items.first?.light, PartAddress(stripe, part: b.rows(stripe)[0].id))
     },
+    test("a name typed in a line binds the one nearest it: calls OrdersService.create in the second database's class is that database's, as writes orders is its table") {
+        let b = try KitBench()
+        @MainActor func database(_ name: String, at x: CGFloat) -> (database: ShapeID, table: ShapeID, service: ShapeID, caller: ShapeID) {
+            let database = b.h.add(Database(frame: CGRect(x: x, y: 40, width: 500, height: 400)), titled: name)
+            let table = b.h.add(DatabaseTable(frame: CGRect(x: x + 20, y: 80, width: 200, height: 80), columns: [Column(name: "id", type: "uuid", primaryKey: true)]), titled: "orders")
+            let service = b.h.add(CodeClass(frame: CGRect(x: x + 20, y: 200, width: 200, height: 80), methods: [MethodGrammar.read("create")!]), titled: "OrdersService")
+            let caller = b.h.add(CodeClass(frame: CGRect(x: x + 260, y: 200, width: 200, height: 80), methods: [MethodGrammar.read("run")!]), titled: "Job" + name)
+            b.editor.put([table, service, caller], in: database)
+            b.editor.undoHistory.seal()
+            return (database, table, service, caller)
+        }
+        let first = database("shop", at: 0), second = database("depot", at: 700)
+        let method = try require(b.editor.document[second.caller]?.typed(as: CodeClass.self)?.props.methods.first?.id)
+        let context = LineContext(editor: b.editor, shape: second.caller, row: method)
+        let serviceMethod = try require(b.editor.document[second.service]?.typed(as: CodeClass.self)?.props.methods.first?.id)
+        let grammar = EngineeringAPILines.links
+        expectEqual(grammar.read(LineText("writes orders"), id: method, in: context).row, RowLink(channel: Writes.id, target: PartAddress(second.table)))
+        expectEqual(grammar.read(LineText("calls OrdersService.create"), id: method, in: context).row,
+                    RowLink(channel: Calls.id, target: PartAddress(second.service, part: serviceMethod)), "the class beside it")
+        expectEqual(grammar.read(LineText("calls ordersservice.create"), id: method, in: context).row,
+                    RowLink(channel: Calls.id, target: PartAddress(second.service, part: serviceMethod)), "capitals don't matter, as for an owner")
+        // The lists offer both, each told apart by where it is, and a pick stands for the one picked.
+        for (words, label, wanted) in [("writes ord", "orders", [first.table, second.table]), ("calls OrdersService.c", "OrdersService.create", [first.service, second.service])] {
+            let line = LineText(words)
+            let offers = grammar.offers(at: (words as NSString).length, in: line, reading: grammar.read(line, id: method, in: context), context: context)
+            let alike = offers?.items.filter { $0.completion.label == label } ?? []
+            expectEqual(Set(alike.compactMap { $0.light?.shape }), Set(wanted), words)
+            expectEqual(Set(alike.map(\.completion.detail)).count, 2, "said apart: \(alike.map(\.completion.detail))")
+        }
+    },
+    test("a call typed by a name its own row has too goes to the other, as the list offers it") {
+        let b = try KitBench()
+        let controller = b.h.add(CodeClass(frame: CGRect(x: 0, y: 0, width: 260, height: 80), methods: ["create", "store"].map { MethodGrammar.read($0)! }), titled: "OrdersController")
+        let service = b.h.add(CodeClass(frame: CGRect(x: 400, y: 0, width: 260, height: 80), methods: [MethodGrammar.read("create")!]), titled: "OrdersService")
+        let box = b.h.add(Database(frame: CGRect(x: -40, y: -80, width: 360, height: 300)), titled: "web")
+        b.editor.put([controller], in: box)
+        let rows = try require(b.editor.document[controller]?.typed(as: CodeClass.self)?.props.methods)
+        let created = try require(b.editor.document[service]?.typed(as: CodeClass.self)?.props.methods.first?.id)
+        let grammar = EngineeringAPILines.links, context = LineContext(editor: b.editor, shape: controller, row: rows[0].id)
+        @MainActor func call(_ words: String) -> PartAddress? { grammar.read(LineText(words), id: rows[0].id, in: context).row?.target }
+        expectEqual(call("calls create"), PartAddress(service, part: created), "not the row it's typed at, which is nearer")
+        expectEqual(call("calls store"), PartAddress(controller, part: rows[1].id), "another method of its own class")
+        expectEqual(call("calls OrdersController.create"), PartAddress(controller, part: rows[0].id), "itself, named in full: the line is refused, its words kept")
+        expectEqual(call("calls OrdersController"), nil, "its own class as a whole")
+    },
 ])

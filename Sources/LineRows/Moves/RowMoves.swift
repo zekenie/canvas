@@ -54,8 +54,6 @@ public struct LineRowsMoving {
     let takesOut: @MainActor (AnyShapeRecord) -> Bool
     /// A carrier's rows as their lines print, one a line: what goes on the pasteboard as text beside them.
     let lines: @MainActor (AnyShapeRecord, CanvasEditor) -> [String]
-    /// The shape as wide as its rows read whole at rest, where it's narrower (`LineModel.widening`); nil where it's wide enough.
-    let widening: @MainActor (AnyShapeRecord, CanvasEditor) -> AnyShapeRecord?
 
     public init(noun: LineNoun, takes: @escaping @MainActor (ShapeKind) -> Bool, rows: @escaping @MainActor (AnyShapeRecord) -> [PartID]?,
                 carrier: @escaping @MainActor (AnyShapeRecord, [PartID]) -> AnyShapeRecord?,
@@ -64,9 +62,7 @@ public struct LineRowsMoving {
                 reordering: @escaping @MainActor (AnyShapeRecord, [PartID], Int) -> AnyShapeRecord?,
                 takeOut: @escaping @MainActor (AnyShapeRecord) -> AnyShapeRecord?, takeOutStep: @escaping @MainActor (AnyShapeRecord) -> String? = { _ in nil },
                 editsTitle: Bool, goesWithItsRows: Bool = false, takesOut: @escaping @MainActor (AnyShapeRecord) -> Bool = { _ in true },
-                lines: @escaping @MainActor (AnyShapeRecord, CanvasEditor) -> [String],
-                widening: @escaping @MainActor (AnyShapeRecord, CanvasEditor) -> AnyShapeRecord? = { _, _ in nil }) {
-        self.widening = widening
+                lines: @escaping @MainActor (AnyShapeRecord, CanvasEditor) -> [String]) {
         self.noun = noun
         self.takes = takes
         self.rows = rows
@@ -276,14 +272,14 @@ extension CanvasEditor {
             landing = .into(target, index: before.flatMap { order.firstIndex(of: $0) } ?? order.count, renaming: renaming)
         case .board(let origin):
             guard var made = moving.takeOut(carrier) else { return nil }
-            if let wider = moving.widening(made, self) { made = wider }
+            if let wider = registry.widened(toReadWhole: made, in: shapeContext) { made = wider }
             made = placed(made, at: origin)
             landing = .out(made)
         case .beside(let shapes):
             besideShapes = shapes.filter { document[$0] != nil }
             guard var made = moving.takeOut(carrier) else { return nil }
             // As wide as its rows read whole, before it's placed.
-            if let wider = moving.widening(made, self) { made = wider }
+            if let wider = registry.widened(toReadWhole: made, in: shapeContext) { made = wider }
             guard let size = laidOutSize(of: made),
                   let frame = insertionFrame(of: size, beside: shapes.filter { document[$0] != nil }) else { return nil }
             landing = .out(placed(made, at: frame.origin))
@@ -323,9 +319,8 @@ extension CanvasEditor {
                 case .into(let target, let index, let renaming):
                     guard let fresh = transaction.document[target], let into = registry.rowMoving(of: fresh.kind),
                           let filled = into.inserting(fresh, carrier, index, renaming) else { throw Transaction.Refused([target]) }
-                    let whole = into.widening(filled, self) ?? filled
-                    transaction.widenedByWords(target)
-                    transaction.update(target) { $0 = whole }
+                    transaction.update(target) { $0 = filled }
+                    transaction.widenToReadWhole(target)
                     if let targetWas { transaction.restedAs(targetWas, for: target) }
                 case .out(let made):
                     transaction.insert(made)

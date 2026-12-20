@@ -295,7 +295,7 @@ extension Registry {
 
     /// Whether `kind` has ports on `channel` on the shape as a whole that let it be `role`, on `side` if one is named: false for a
     /// channel it takes on its rows alone (`takesOnParts`). A kind may take one both ways.
-    func takesAsWhole(_ kind: ShapeKind, standingFor targets: [ShapeKind] = [], _ channel: ChannelID, as role: PortRole, side: PortSide? = nil) -> Bool {
+    public func takesAsWhole(_ kind: ShapeKind, standingFor targets: [ShapeKind] = [], _ channel: ChannelID, as role: PortRole, side: PortSide? = nil) -> Bool {
         guard let entry = kindPorts(kind, standingFor: targets)?.entry(on: channel), entry.isWhole, entry.role.allows(role) else { return false }
         return side.map(entry.sides.contains) ?? true
     }

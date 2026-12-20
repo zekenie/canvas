@@ -262,11 +262,8 @@ public enum KeyPicks {
             let after = props.columns.lastIndex { $0.primaryKey || keyed.contains($0.id) }.map { $0 + 1 } ?? 0
             props.columns.insert(made, at: after)
             TableRules.settle(&props.columns, &props.rules)
-            // As wide as its rows read whole at rest, as a line's commit widens it (`TableLines.wholeWidth`), never narrower.
-            let whole = TableDefinition.wholeWidth(of: props)
-            props.frame.size.width = max(props.frame.width, whole)
-            transaction.widenedByWords(table)
             transaction.update(table, as: DatabaseTable.self) { $0.props = props }
+            transaction.widenToReadWhole(table)
             guard transaction.document[table]?.typed(as: DatabaseTable.self)?.props.columns == props.columns else { throw Transaction.Refused([table]) }
             return (ConnectEnd(table, part: made.id), target)
         }
@@ -362,6 +359,5 @@ public enum KeyPicks {
 
 // The kit's kinds take what is bound to them along (the core's `TakesBoundShapes`): deleting a table deletes its keys
 // ("Delete Table and 3 Arrows"), taking a column out deletes the keys at it ("Delete Column and 1 Arrow"), and copying tables
-// copies the keys among them. Any other kind keeps tldraw's rule.
-extension TableDefinition: TakesBoundShapes {}
+// copies the keys among them. Any other kind keeps tldraw's rule. A card is one (`KitCard`); a database says so itself.
 extension DatabaseDefinition: TakesBoundShapes {}

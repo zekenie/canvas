@@ -70,16 +70,4 @@ public struct RoutePattern: Hashable, Sendable {
         if let method, method != other.uppercased() { return false }
         return Self.segments(of: path) == segments
     }
-
-    /// The endpoints of `api` that are this route, by their whole names (`POST /orders/{id}/refunds`), in the API's order.
-    public func routes(in api: API) -> [String] {
-        var found: [String] = []
-        let paths = APIGroups.fullPaths(in: api.endpoints)
-        for (index, row) in api.endpoints.enumerated() {
-            guard let endpoint = row.endpoint else { continue }
-            let path = paths[index]
-            if matches(method: endpoint.method, path: path) { found.append(APIGroups.fullName(method: endpoint.method, path: path)) }
-        }
-        return found
-    }
 }
