@@ -30,9 +30,13 @@ public struct ChangeSet: Equatable, Sendable {
     /// acts on edits (a sync) follows none, and puts back what it kept of them as they were then (as
     /// an `UndoParticipant`).
     public internal(set) var restoredStep = false
-    /// Whether an agent made the change (`Transaction.byAgent`: the command line's `draw`) rather
-    /// than a person at the app: a service that acts on a person's edits (a sync that asks a
-    /// language model) takes the shapes it changed as it takes shapes it sees for the first time.
+    /// Whether the step it put back (`restoredStep`) was an agent's, every commit in it (`UndoStep.byAgent`), whoever undid or
+    /// redid it: what it changed is the agent's still (Checkpoints counts none of it as the person's).
+    public internal(set) var restoredAgentStep = false
+    /// Whether an agent made the change (`Transaction.byAgent`: the command line's `draw`; an undo,
+    /// a redo or a file put back that an agent asked for) rather than a person at the app: a service
+    /// that acts on a person's edits (a sync that asks a language model) takes the shapes it changed
+    /// as it takes shapes it sees for the first time.
     public internal(set) var byAgent = false
     /// Boards it brought into the file with the shapes that own them (`insert(_:contents:)`: a
     /// paste), or made for shapes it moved onto a board the file held none on

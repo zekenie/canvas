@@ -5,8 +5,10 @@ paths:
   - "Sources/Canvas/Model/DocumentDelta.swift"
   - "Sources/CanvasUI/BoardWindow.swift"
   - "Sources/Canvas/Editor/TextUndo.swift"
+  - "Sources/Canvas/Editor/CanvasEditor+FileStates.swift"
   - "Tests/CanvasTests/Undo*.swift"
   - "Tests/CanvasTests/DocumentDeltaTests.swift"
+  - "Tests/CanvasTests/FileStateTests.swift"
   - "Tests/CanvasTests/WritesAcrossBoardsTests.swift"
   - "Tests/CanvasTests/FileValueTests.swift"
   - "Tests/CompositionTests/Undo*.swift"
@@ -16,7 +18,7 @@ paths:
 
 # Undo
 
-The core's undo: steps, groups and coalescing, `DocumentDelta`, one history across a file's boards, and testing it.
+The core's undo: steps, groups and coalescing, `DocumentDelta`, one history across a file's boards, whether a step is an agent's, a state of the file put back as one step (`FileState`, `restore`), and testing it.
 
 Related: [editor](editor.md), [boards in a file](boards-in-a-file.md), [boards on disk](boards-on-disk.md), [selection](selection.md), [editing](editing.md) ([every topic](../../CLAUDE.md#map)).
 
@@ -30,6 +32,7 @@ Details: [docs/topics/undo.md](../../docs/topics/undo.md), 15k characters. Searc
 - A held arrow key's nudges are one step; `undoHistory.group("Name")` makes several one, and nested, the outermost counts.
 - A step of file values alone names no shape and reaches no board; it is still made on the board shown (or `transact(on:)`'s).
 - Change counts are synchronous (no run-loop spin for `isDocumentEdited`).
+- A step is an agent's only when every commit in it was (`ChangeSet.byAgent`); an undo, a redo or a restore an agent asks for commits as an agent's.
 
 ## Sections
 

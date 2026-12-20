@@ -1,6 +1,7 @@
 # Undo
 
-The core's undo: steps, groups and coalescing, `DocumentDelta`, one history across a file's boards, and testing it.
+The core's undo: steps, groups and coalescing, `DocumentDelta`, one history across a file's boards, whether a step is an agent's,
+a state of the file put back as one step, and testing it.
 
 Related: [editor](editor.md), [boards in a file](boards-in-a-file.md), [boards on disk](boards-on-disk.md), [selection](selection.md),
 [editing](editing.md) ([every topic](../../CLAUDE.md#map)).
@@ -87,6 +88,20 @@ In the guide, `docs/plugin-system.md`: [Undo](../plugin-system.md#undo).
   a file changed since it was made, or while nothing may commit.
   `canvas apply` is its caller ([drawings](drawings.md)).
   CanvasTests' `adoptTests`.
+- Whose a step is: each records whether every commit in it was an agent's (`Step.byAgent`, from each commit's `ChangeSet.byAgent`, in `willCommit`
+  and `recordStep`; one commit of a person's makes the step theirs).
+  `editor.undo(byAgent:)` and `redo(byAgent:)` return what they took back or put back (`UndoStep`: the step's name, the board it was made on and that),
+  nil with none; with `byAgent` (the command line's `undo` and `redo`, [command line](command-line.md)) their commit says so too, beside `restoredStep`.
+  Their commit says whether the step was an agent's (`ChangeSet.restoredAgentStep`), whoever ran it: what it changes was the agent's, not the person's.
+  CanvasTests' `undoByAgentTests`.
+- A state of the file put back (`CanvasEditor+FileStates.swift`): `editor.fileState()` keeps the file as it is now (`FileState`, its boards shared with the
+  file until either is written, so keeping one costs what changes after it), `isAt(_:)` says whether the file is as one has it,
+  `changes(restoring:)` what putting one back would change, as its commit would say it, and `restore(_:named:byAgent:)` puts it back as one commit and one
+  new step, an agent's unless said: `DocumentDelta(from:to:on:)` from the file now to the state's, applied and recorded as `adopt`'s is.
+  A state that hasn't the board shown (a subboard made since) is put back from the deepest board on the way down to it that it has, shown first;
+  another editor's state, or a time nothing may commit, or a press that keeps that board from being shown, puts back nothing.
+  Checkpoints' `canvas rewind` is its caller ([checkpoints](checkpoints.md)).
+  CanvasTests' `fileStateTests`.
 - A file value ([properties and schemas](properties-and-schemas.md), File values) set in a transaction (`setFileValue`) is in that commit's step with whatever
   else it changed: `DocumentDelta.fileValues` holds each one a step changed, before and after (`DocumentDelta.FileValue`, nil where the file held none),
   the builder noting it from before the first commit that names it (`ChangeSet.fileValues`), and `CanvasFile.apply` puts it back or again.

@@ -119,7 +119,7 @@ import Validation
     },
     test("and what the app takes besides is the plugins' too: every plugin's command for its server") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        expectEqual(registry.hostCommands.specs.map(\.name), ["draw", "apply", "rehearse", "show", "capture", "kinds", "measure", "query", "query-vocabulary", "decide", "calculate", "changes"])
+        expectEqual(registry.hostCommands.specs.map(\.name), ["draw", "apply", "rehearse", "undo", "redo", "show", "capture", "kinds", "measure", "query", "query-vocabulary", "decide", "calculate", "checkpoint", "checkpoints", "rewind", "changes"])
         // measure takes a document's tightness, and waits as long as the embedding model may: its flag waits 120 s.
         let measure = try require(registry.hostCommands.specs.first { $0.name == "measure" })
         expectEqual(measure.params["properties"]?["tightness"]?["type"], "boolean")
@@ -249,7 +249,7 @@ import Validation
         rule-details           service RuleLights · outlines · ShapeDetails in Rules before Style → every shape holding schema · ShapeDetails in Issues after Style → every shape holding ignoredRules · command retryRuleChecks · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup, ShapeMenuGroup first → every shape holding ignoredRules · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape holding schema · adornment RulesChip after TypeChips → every shape holding schema
         prose-maps             service ProseMapService · overlay ProseMapFrames
         draw-engine            draw engine · insertion spot
-        automation             command line draw · command line apply · command line rehearse · command line show · command line capture · command line kinds · command line measure · host commands
+        automation             command line draw · command line apply · command line rehearse · command line undo · command line redo · command line show · command line capture · command line kinds · command line measure · host commands
         title-names            draw names
         port-edges             draw edges
         validation-checks      draw checks
@@ -284,6 +284,7 @@ import Validation
         query-commands         command line query · command line query-vocabulary
         decision-commands      command line decide
         formula-commands       command line calculate
+        checkpoints            service CheckpointBook · command line checkpoint · command line checkpoints · command line rewind
         constraints            property constraints v1 · file property constraints v1 · service ConstraintIndex · service ConstraintWriter · admission · placement fit
         constraint-validation  ValidationRules → every shape with a box · IssueScopes
         constraint-faces       service ConstraintBoxes · service ConstraintBoard · host overlay · adornment ConstraintFunnel after TitlePill → every shape holding constraints · parts ConstraintFunnel → every shape holding constraints · accessibility → every shape holding constraints · ShapeDetails in Rules before Style → every shape holding constraints · /constrain → the command bar's target · /unconstrain → the command bar's target · command showConstraints · command removeAllConstraints · command showBoardConstraints in ViewMenu.Panels · CanvasContextMenu in ShapeMenuGroup first · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape holding constraints · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape with a box

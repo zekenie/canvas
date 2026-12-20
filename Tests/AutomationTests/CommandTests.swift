@@ -228,7 +228,7 @@ extension SizeWord: ShapeProperty {
         expectEqual(draw.usage(), "canvas draw <script>|- [--brief] [--drawing <name>] [--dry-run] [--reveal] [--board <board>]")
         expect(draw.arguments.first { $0.name == "script" }?.readsStandardInput == true)
         expectEqual(registry.automationCommands.first { $0.name == "kinds" }?.scope, .app)
-        expect(registry.report.contains("automation    command line draw · command line apply · command line rehearse · command line show · command line capture · command line kinds · command line measure · host commands"), registry.report)
+        expect(registry.report.contains("automation    command line draw · command line apply · command line rehearse · command line undo · command line redo · command line show · command line capture · command line kinds · command line measure · host commands"), registry.report)
         let rehearse = try require(registry.automationCommands.first { $0.name == "rehearse" })
         expectEqual(rehearse.scope, .board)
         expectEqual(rehearse.positionals, ["scripts"])
@@ -239,7 +239,7 @@ extension SizeWord: ShapeProperty {
         let registry = try Registry(plugins: [AutomationPlugin(), more])
         let commands = registry.hostCommands
         expectEqual(commands.specs, registry.automationCommands)
-        expectEqual(commands.specs.map(\.name), ["draw", "apply", "rehearse", "show", "capture", "kinds", "measure", "ping"])
+        expectEqual(commands.specs.map(\.name), ["draw", "apply", "rehearse", "undo", "redo", "show", "capture", "kinds", "measure", "ping"])
         expectEqual(try awaitResult { try await commands.run("ping", [:], nil) }, "pong")
         do {
             _ = try awaitResult { try await commands.run("pang", [:], nil) }

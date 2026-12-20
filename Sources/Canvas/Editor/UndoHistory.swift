@@ -49,6 +49,8 @@ public final class UndoHistory {
         let delta: DocumentDelta
         let before: [ObjectIdentifier: any Sendable]
         let after: [ObjectIdentifier: any Sendable]
+        /// Every commit in it was an agent's (`ChangeSet.byAgent`).
+        let byAgent: Bool
     }
 
     /// What holds the open step open.
@@ -78,6 +80,8 @@ public final class UndoHistory {
         var finishes = Finishes()
         /// What a later group goes on with it by (`group(_:goingOnWith:_:)`).
         var key: AnyHashable?
+        /// Every commit in it so far was an agent's.
+        var byAgent = true
         let before: [ObjectIdentifier: any Sendable]
         var name: String? { groupName ?? firstName ?? (holder == .editing ? editingName ?? "Typing" : nil) }
     }
@@ -114,6 +118,8 @@ public final class UndoHistory {
     private struct RecordedStep {
         var builder: DocumentDelta.Builder
         var finishes = Finishes()
+        /// Every commit in it so far was an agent's.
+        var byAgent = true
     }
 
     /// Where a commit comes from: an editing view's (`EditContext`), or anything else.
@@ -457,6 +463,7 @@ public final class UndoHistory {
         }
         guard var step = open else { return }
         step.builder.willCommit(changes, from: old)
+        step.byAgent = step.byAgent && changes.byAgent
         if step.groupName == nil { step.groupName = groupNames.lazy.compactMap { $0 }.first }
         if let rename { step.firstName = rename } else if step.firstName == nil { step.firstName = name }
         open = step
@@ -507,6 +514,7 @@ public final class UndoHistory {
         // What finishes the step being recorded, on its board, is part of it.
         if recorded?.builder.board == board {
             recorded?.builder.willCommit(changes, from: old)
+            if !changes.byAgent { recorded?.byAgent = false }
             return commit()
         }
         // A step that holds a board this one reaches whole (a card's, that reached it), its own or any it
@@ -522,6 +530,7 @@ public final class UndoHistory {
         let joined = begun == nil ? nil : undos.popLast()
         var step = RecordedStep(builder: begun ?? DocumentDelta.Builder(board: board))
         step.builder.willCommit(changes, from: old)
+        step.byAgent = changes.byAgent && joined?.byAgent != false
         let before = joined?.before ?? snapshots()
         redos = []
         if joined == nil { didChange?(.began) }
@@ -529,14 +538,14 @@ public final class UndoHistory {
         recorded = step
         commit()
         if editor.canTransact { runFinishes { recorded?.finishes.take() ?? [] } }
-        let builder = (recorded ?? step).builder, delta = builder.delta(now: editor.storedFile)
+        let builder = (recorded ?? step).builder, byAgent = (recorded ?? step).byAgent, delta = builder.delta(now: editor.storedFile)
         recorded = outer
         guard !delta.isEmpty else {
             far = nil
             didChange?(.discarded)
             return
         }
-        undos.append(Step(name: joined?.name ?? name, delta: delta, before: before, after: snapshots()))
+        undos.append(Step(name: joined?.name ?? name, delta: delta, before: before, after: snapshots(), byAgent: byAgent))
         far = depth > 0 ? (builder, undos.count) : nil
         didChange?(.closed)
     }
@@ -576,7 +585,7 @@ public final class UndoHistory {
             didChange?(.discarded)
             return
         }
-        undos.append(Step(name: step.name, delta: delta, before: step.before, after: snapshots()))
+        undos.append(Step(name: step.name, delta: delta, before: step.before, after: snapshots(), byAgent: step.byAgent))
         if case .run(let key) = step.holder { lastRun = (key, step, undos.count) } else { lastRun = step.key.map { ($0, step, undos.count) } }
         didChange?(.closed)
     }

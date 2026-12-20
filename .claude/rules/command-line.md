@@ -35,7 +35,7 @@ paths:
 
 # The command line
 
-The `canvas` command line: the wire (CanvasRPC), the CLI, `CommandServer`, Automation's commands (`draw`, `rehearse`, which draws several scripts on a copy of the file, `show`, `kinds`, `measure`, which reads a board's types, and `capture`, which takes a picture of a board), Draw (platform, an engine), the engine under `canvas draw`, with its language and its points (`is:`, a note's values joined member by member, what each shape's values still need), and the canvas skill that teaches them.
+The `canvas` command line: the wire (CanvasRPC), the CLI, `CommandServer`, Automation's commands (`draw`, `rehearse`, which draws several scripts on a copy of the file, `show`, `kinds`, `measure`, which reads a board's types, `capture`, which takes a picture of a board, and `undo` and `redo`), Draw (platform, an engine), the engine under `canvas draw`, with its language and its points (`is:`, a note's values joined member by member, what each shape's values still need), and the canvas skill that teaches them.
 
 Related: [queries](queries.md), [adornments](adornments.md), [language models](language-models.md), [properties and schemas](properties-and-schemas.md), [shape references](shape-references.md), [containers](containers.md), [titles](titles.md), [connections](connections.md), [validation](validation.md), [boards in a file](boards-in-a-file.md), [digest](digest.md) (the skill built on `canvas measure` and `share:`), [types](types.md) ([every topic](../../CLAUDE.md#map)).
 

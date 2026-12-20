@@ -8,7 +8,8 @@ import Draw
 // be. Each is the draw engine's (Draw) behind the command line: it finds
 // the board, hands the engine the script, and says what the engine did, or why it couldn't, as the
 // wire does. `show` moves the window to another board (Show.swift), and `capture` takes a picture of
-// one (Capture.swift), each finding shapes by the engine's names. Other plugins add theirs with
+// one (Capture.swift), each finding shapes by the engine's names; `undo` and `redo` are the app's
+// Edit › Undo and Redo, run for an agent (Undo.swift). Other plugins add theirs with
 // `registrar.automationCommand`.
 
 public struct AutomationPlugin: ListedPlugin {
@@ -110,6 +111,37 @@ public struct AutomationPlugin: ListedPlugin {
             runAsync: { (params: RehearseParams, context: AutomationContext) async throws(AutomationError) -> RehearsalResult in
                 try await rehearse(params, program: canvas, in: context)
             })
+        registrar.automationCommand(
+            "undo", "Take back the newest step of the file's undo history, as Edit › Undo does.",
+            discussion: """
+                A file has one history, the person's steps and every agent's in the order they were made: an undo takes \
+                back the newest whoever made it, as ⌘Z does, and the result says what it was called (name, as Edit › \
+                Undo says it) and whether an agent made it (byAgent). A draw or an apply is one step. A step made on \
+                another board shows that board first, as ⌘Z does, and board says where the window is now. Refused while \
+                someone presses or types on the board (busy). `\(canvas) redo` puts it back, until something else \
+                changes the file.
+                """,
+            params: UndoParams.self,
+            examples: [
+                CommandExample("\(canvas) undo", "Take back the newest step: the last draw, if nothing came after it."),
+            ]
+        ) { _, context throws(AutomationError) in
+            try undo(redo: false, in: context)
+        }
+        registrar.automationCommand(
+            "redo", "Put back the step undo took back last, as Edit › Redo does.",
+            discussion: """
+                Puts back what the last undo took back, the person's or an agent's, as ⇧⌘Z does; anything else that \
+                changes the file leaves nothing to redo. The result says what the step is called (name) and whether an \
+                agent made it (byAgent). Refused while someone presses or types on the board (busy).
+                """,
+            params: RedoParams.self,
+            examples: [
+                CommandExample("\(canvas) redo", "Put back what the last undo took back."),
+            ]
+        ) { _, context throws(AutomationError) in
+            try undo(redo: true, in: context)
+        }
         registrar.automationCommand(
             "show", "Show another board of the file in its window: a subboard's, by its title, or the top one.",
             discussion: """

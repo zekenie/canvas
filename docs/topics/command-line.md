@@ -1,7 +1,8 @@
 # The command line
 
 The `canvas` command line: the wire (CanvasRPC), the CLI, `CommandServer`, Automation's commands (`draw`, `rehearse`,
-which draws several scripts on a copy of the file, `show`, `kinds`, `measure`, which reads a board's types, and `capture`, which takes a picture of a board),
+which draws several scripts on a copy of the file, `show`, `kinds`, `measure`, which reads a board's types, `capture`, which takes a picture of a board,
+and `undo` and `redo`, the app's own run for an agent),
 Draw (platform, an engine), the engine under `canvas draw`, with its language and its points (`is:`, a note's values joined member by member,
 what each shape's values still need), and the canvas skill that teaches them.
 
@@ -170,6 +171,13 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   and a restatement that changes nothing is `unchanged`; one run is one board (`several_boards`, but for an edge between boards, next),
   its result's `on` says which, and a delete can't take the board shown or one above it (`board_shown`).
   `canvas show <name>` or `--root` (Automation's) moves the window; the name is a title, or an id or a path as a script writes one (below, Paths as names).
+  `canvas undo` and `canvas redo` (Automation's, `Undo.swift`, no params) are Edit › Undo and Redo run for an agent: `editor.undo(byAgent: true)`,
+  whose commit is an agent's (`ChangeSet.byAgent`), on the file's one history, so the step is the newest whoever made it, as ⌘Z's is.
+  The answer is `{undid | redid: {name?, byAgent}, board: {shows, showsPath}, canUndo, canRedo}`: the step as the core's `UndoStep` says it
+  (byAgent when every commit in it was an agent's: [undo](undo.md)), and where the window is, since a step made on another board shows that board first.
+  Refused `busy` while a press is held or a session runs, and while a shape is edited (`editingShapeID`), since ending the editing would close the typing
+  as the newest step, which the undo would take back; `nothing_to_undo` and `nothing_to_redo` with none.
+  AutomationTests' `undoCommandTests`.
   What it doesn't own comes from Draw's points (seven here; three more, for a property's values, a run's reports and the lines a measure says,
   are under Types in draw, below), at most one contribution each (`DrawTextFormats`, one for each media type),
   filled by the plugins that own each meaning (AutomationTests fill them with fixtures of their own): `DrawNames` (`registrar.drawNames`: `TitleNamesPlugin`),
@@ -276,6 +284,9 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   `FormulaFunctionTable(registry:)`).
   Refusals: the query's own (`AutomationError(_:in:)`), a blank formula `invalid_params`, `no_queries`, `no_formulas`.
   The canvas skill teaches it (SKILL.md "One question of many shapes", `reference/formulas.md` "Asking without drawing").
+- **`canvas checkpoint`, `checkpoints` and `rewind`** (Checkpoints, platform, for agents, on Automation, the core's file states and Draw's names;
+  `CheckpointsPlugin`, shipped after `FormulaCommandsPlugin`): the file kept as an agent's turn begins, and put back as one undo step:
+  [checkpoints](checkpoints.md).
 - **`canvas changes apply|discard`** (Engineering's `EngineeringCommandsPlugin`, the one product module with a command;
   `[--shape <name>]... [--dry-run]`, a board command, `run:`): what's marked on the kit's cards and on arrows made so, or taken back, on every
   board of the file or of the shapes named ([engineering](engineering.md), "Changes marked").

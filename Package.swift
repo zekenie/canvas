@@ -241,6 +241,9 @@ let ships = [
     // `canvas calculate`: a formula worked out for the shapes a query finds, what it came to and what it read. After the commands and
     // the formulas it asks.
     "FormulaCommands.FormulaCommandsPlugin",
+    // `canvas checkpoint`, `checkpoints` and `rewind`: the file kept as it is when an agent's turn begins, and put back as one
+    // undo step. After Automation, whose point it fills.
+    "Checkpoints.CheckpointsPlugin",
     // Constraints: what a place accepts (a frame's, a subboard's board's, the root's, a type's for the places of it): a shape
     // moved in that doesn't fit is refused, one made there is made to fit, one already there is an error. After the queries
     // it stands and the translator it asks, Topology's tree, Validation, the panel, the menus, the bar and the adornments.
@@ -454,6 +457,8 @@ let package = Package(
         .target(name: "DecisionCommands", dependencies: ["Automation", "Canvas", "CanvasRPC", "DecisionModels", "LanguageRules", "Queries", "QueryLanguage"]), // layer: platform
         // `canvas calculate`: a formula worked out for the shapes a query finds, and what it was read from.
         .target(name: "FormulaCommands", dependencies: ["Automation", "Canvas", "CanvasRPC", "Formulas", "Queries", "QueryLanguage", "Topology"]), // layer: platform
+        // `canvas checkpoint`, `checkpoints` and `rewind`: an agent going back to where a turn of its began.
+        .target(name: "Checkpoints", dependencies: ["Automation", "Canvas", "CanvasRPC", "Draw"]), // layer: platform
 
         // PRODUCT: the verticals, shapes that hold something of their own.
         // Arrows: tldraw's arc arrows, a kind like any other, and the connector that makes them what ports draw.
@@ -531,6 +536,7 @@ let package = Package(
         .executableTarget(name: "SelectionQueriesTests", dependencies: ["Canvas", "CanvasTesting", "Keyboard", "Queries", "QueryLanguage", "Selection", "TestKit", "Topology"], path: "Tests/SelectionQueriesTests"), // layer: test of Queries
         .executableTarget(name: "QueryTranslationTests", dependencies: ["Canvas", "CanvasTesting", "Keyboard", "LanguageModels", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "SlashCommands", "TestKit", "Topology"], path: "Tests/QueryTranslationTests"), // layer: test
         .executableTarget(name: "FormulaCommandsTests", dependencies: ["Automation", "Canvas", "CanvasRPC", "CanvasTesting", "FormulaCommands", "Formulas", "Queries", "TestKit", "Topology"], path: "Tests/FormulaCommandsTests"), // layer: test
+        .executableTarget(name: "CheckpointsTests", dependencies: ["Automation", "Canvas", "CanvasRPC", "CanvasTesting", "Checkpoints", "Draw", "TestKit"], path: "Tests/CheckpointsTests"), // layer: test
         .executableTarget(name: "QueryCommandsTests", dependencies: ["Automation", "Canvas", "CanvasRPC", "CanvasTesting", "LanguageModels", "Queries", "QueryCommands", "QueryLanguage", "QueryTranslation", "TestKit", "Topology"], path: "Tests/QueryCommandsTests"), // layer: test
         .executableTarget(name: "AutomationTests", dependencies: ["Automation", "Canvas", "CanvasRPC", "CanvasTesting", "Draw", "DrawScript", "EmbeddingModels", "Geometry", "Queries", "TestKit", "Topology"], path: "Tests/AutomationTests"), // layer: test
         .executableTarget(name: "TitleNamesTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "Draw", "Keyboard", "Selection", "SlashCommands", "TestKit", "Titles"], path: "Tests/TitleNamesTests"), // layer: test of Titles
