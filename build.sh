@@ -954,12 +954,11 @@ keep_changed() {
 #              @inlinable, and the benchmarks measured no difference.
 #   object     its code, from the same, an object per source at fixed paths, so the same inputs make
 #              the same bytes; a library's are archived (lib<name>.a), in the order of its sources.
-#              In release the module is compiled whole (LLVM's work spread over OBJECT_THREADS
-#              threads); in debug incrementally, so a source edited compiles again alone, with what
-#              depends on what changed in it (the driver's record of each source is kept in the
-#              module's folder, `incremental`). In debug an executable's job emits its module too,
-#              which its link names for the debugger (as swiftc -g does when it compiles and links at
-#              once).
+#              Every source is compiled each time, in debug too (why it isn't incremental is below):
+#              in release the module whole (LLVM's work spread over OBJECT_THREADS threads), in debug
+#              in batches of BATCH_SOURCES, all at once. In debug an executable's job emits its
+#              module too, which its link names for the debugger (as swiftc -g does when it compiles
+#              and links at once).
 #   link       an executable, from its objects and every library it depends on, and, for one that
 #              is the product, the product's text files (SHIPPED_TEXTS).
 #   parts      for a module that has parts (Package.swift's table), each part type-checked with only
@@ -974,12 +973,22 @@ keep_changed() {
 # adds protocol conformances), so no code that nothing names is dropped (where `as? any Capability`
 # would then quietly fail). Each prints "compiled" or "linked" when it did.
 OBJECT_THREADS=4
-# Debug compiles what changed in one batch (the driver's one job, which reads each module imported
-# once: two or four batches cost a third to a half more CPU for a full build, as each reads them
-# all), and an executable's module for the debugger in a job beside it. TypesTests' 139 sources:
-# whole, 41.5 s for 51 s of CPU; incrementally, all of them 37 s for 54 s, one edited 19 s for 20 s,
-# which is the module, made whole whatever changed (its global suites can't be skipped); a library
-# has none, so one source edited is about a second.
+# About how many sources a debug batch holds. A batch is a process of its own that reads every module
+# imported, so batches cost CPU (a build from nothing, a quarter more than a module at a time) and
+# save time where a module is large: `./build.sh tests CompositionTests` after an edit to one of its
+# 238 sources takes 33 s, and 61 with the module compiled whole.
+BATCH_SOURCES=40
+# No compile goes by what an earlier one left, so whatever was edited, a build links only what was
+# compiled against the sources and the interfaces as they are. Debug was incremental for a while: the
+# Swift driver (-incremental) compiled what its records of the last build said an edit reached, and
+# tests crashed or misread memory, since the records leave things out:
+#   - a type whose own words are as they were, though its layout isn't: a stored property gets its
+#     type from another type's method or typealias, or an associated type is worked out in an
+#     extension, and that changed. Sources that use it kept the old layout, in other modules too;
+#   - what the compiler takes from inside one source's functions into another's code: the type behind
+#     a `some` result, whether a didSet reads oldValue;
+#   - in a checkout copied with its build folder, everything: they name an imported module by its
+#     absolute path, so the copy watched the other checkout's.
 # Fails the job if module $1's sources ($2...) aren't as they were when this build began (READS): an
 # interface and an object compiled from different edits would link, and run wrong.
 as_begun() {
@@ -1015,50 +1024,25 @@ build_job() {
                 products+=($dir/$name.swiftmodule)
             fi
         fi
-        local compile work=$dir/object deps=() n
-        if [[ $CONFIG == debug ]]; then
-            # In debug, incrementally (above), in a folder kept from build to build: each source's
-            # object named by its path, since the driver goes by what it compiled to before.
-            work=$dir/incremental
-            for src in $srcs; do
-                objects+=$work/${${src#$DIR[$name]/}//\//+}.o
-                deps+=$work/${${src#$DIR[$name]/}//\//+}.swiftdeps
-            done
-            [[ -n $module ]] && module=(-emit-module -emit-module-path $work/module/$name.swiftmodule)
-            compile=(${SWIFTC:#-wmo} $entry -c -incremental -enable-batch-mode -driver-batch-count 1 -j 2 $module
-                     -module-name $name $includes -output-file-map $work/objects.json $srcs)
-        else
-            # Each source's object, named by its place in the list, so two sources of one name don't collide.
-            for src in $srcs; do objects+=$dir/object/$(( ${#objects} + 1 )).o; done
-            compile=($SWIFTC $entry -c -num-threads $OBJECT_THREADS $module -module-name $name $includes
-                     -output-file-map $dir/object/objects.json $srcs)
+        # Each source's object, named by its place in the list, so two sources of one name don't collide.
+        for src in $srcs; do objects+=$dir/object/$(( ${#objects} + 1 )).o; done
+        local flags=($SWIFTC) how=(-num-threads $OBJECT_THREADS) batches=$(( ${#srcs} / BATCH_SOURCES + 1 ))
+        if [[ $CONFIG == debug ]]; then     # the batches at once, and an executable's module beside them
+            flags=(${SWIFTC:#-wmo}); how=(-enable-batch-mode -driver-batch-count $batches -j $(( batches + 1 )))
         fi
+        local compile=($flags $entry -c $how $module -module-name $name $includes
+                       -output-file-map $dir/object/objects.json $srcs)
         STAMP=$dir/.object
         local product; for product in $products; do [[ -e $product ]] || rm -f -- $STAMP; done
         up_to_date $compile && return 0
-        rm -rf -- $dir/object; mkdir -p $dir/object $work
-        (( ${#module} )) && mkdir -p ${module[-1]:h}
-        {
-            print '{'
-            for (( n = 1; n <= ${#srcs}; n++ )); do
-                print -rn -- "  \"$srcs[n]\": {\"object\": \"$objects[n]\""
-                (( ${#deps} )) && print -rn -- ", \"swift-dependencies\": \"$deps[n]\""
-                print '},'
-            done
-            (( ${#deps} )) && print -r -- "  \"\": {\"swift-dependencies\": \"$work/module.swiftdeps\"}" || print '  "": {}'
-            print '}'
-        } > $work/objects.json
+        # (`incremental` held the driver's records while debug was incremental.)
+        rm -rf -- $dir/object $dir/incremental; mkdir -p $dir/object
+        { print '{'; for src in $srcs; do print -r -- "  \"$src\": {\"object\": \"$objects[1]\"},"; shift objects; done; print '  "": {}'; print '}' } > $dir/object/objects.json
         $compile || return 1
         as_begun $name $srcs || return 1
-        if [[ $work != $dir/object ]]; then
-            # The archive and the link take copies (copy-on-write) of the driver's objects, which it
-            # compiles over next time.
-            cp -c -- $objects $dir/object/ || return 1
-            objects=($dir/object/${^objects:t})
-            [[ -n $module ]] && { mkdir -p $dir/object/module && cp -c -- $work/module/*(N.) $dir/object/module/ || return 1 }
-        fi
         rm -f -- $dir/object/objects.json
         if [[ $KIND[$name] == target ]]; then
+            objects=($dir/object/*.o(Nn))
             libtool -static -o $dir/object/lib$name.a $objects || return 1
             rm -f -- $objects
             keep_changed $dir/object $dir

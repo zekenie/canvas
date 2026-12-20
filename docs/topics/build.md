@@ -49,13 +49,24 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   A module's code compiles to an object per source at fixed paths (through an output file map), so the same inputs make the same bytes,
   and what comes out the same isn't replaced: an edit inside a function recompiles only its module and links the executables again,
   and a touch or a checkout that changes nothing links nothing.
-  In release a module compiles whole (`-wmo`, `-num-threads 4`); in debug incrementally (the driver's `-incremental`,
-  its record of each source kept in the module's `incremental` folder, each object named by its source's path), in one batch,
-  so a source edited compiles again alone, with the sources that depend on what changed in it,
-  and a library's edit is about a second where the whole module took 8 to 12 (Types).
-  An executable's module for the debugger is a job of the driver's beside the batch, made whole whatever changed,
-  as a test target's global suites can't be skipped (TypesTests' about 13 s): a test file edited there builds in about 19 s where the whole module took 41,
-  and a full build costs what it did (two or four batches cost a third to a half more CPU, each reading every imported module).
+  Every source of a module compiles each time the module does, in debug as in release,
+  so whatever was edited, a build links only what was compiled against the sources and the interfaces as they are.
+  In release a module compiles whole (`-wmo`, `-num-threads 4`); in debug in batches of about 40 sources (`BATCH_SOURCES`), all at once,
+  each a process of its own that reads every module imported, and an executable's module for the debugger in a job beside them.
+  Batches cost a quarter more CPU on a build from nothing and save time where a module is large:
+  `./build.sh tests CompositionTests` after an edit to one of its 238 sources takes 33 s, and 61 with the module compiled whole.
+  Debug was incremental for a while (`-incremental`): the Swift driver compiled only what its records of the last build said an edit reached.
+  The records leave things out, so stale objects were linked, and tests crashed, or misread memory, until `build/debug` was deleted.
+  They miss a type whose own words are as they were, though its layout isn't: a stored property gets its type from another type's method or typealias,
+  or an associated type is worked out in an extension, and that changed; what uses the type kept its old layout, in other modules too.
+  They miss what the compiler takes from inside one source's functions into another's code: the type behind a `some` result
+  (`AddedValues.keys` came to return a sorted array, and Canvas's tests died), and whether a `didSet` reads `oldValue`.
+  In a checkout copied with its `build` folder they miss everything: they name an imported module by its absolute path,
+  so the copy watched the other checkout's modules (`-disable-incremental-imports` goes by the same path).
+  What an edit costs, and cost incrementally, each the whole command's time: CompositionTests after one in its sources 33 s (32),
+  TypesTests 25 to 29 (23), and every test after one inside a function of `Canvas` 29 (23), after a public method added to `TypeIndex` 65 (43),
+  and after one added to `CanvasEditor` 122 (102 to 112); a build from nothing takes 126 s (145).
+  A checkout can be copied with its `build` folder, dates kept (`cp -cRp`), and builds on from there.
   In debug an executable's object job emits its module too, which its link hands the debugger (`-add_ast_path`), as a one-step `swiftc -g` does.
   A build fails, saying so, if a module's sources change while it builds (an interface and an object from different edits would link).
   Builds of one configuration wait for each other (`build/.debug.lock`), and however build.sh or test.sh ends (^C, a TERM), what it started stops with it.

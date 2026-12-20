@@ -1,6 +1,6 @@
-# Migrations for what boards store
+# Migrations for what boards store, and debug builds that linked stale objects
 
-Claude Code session `b71b6788-eb32-4a28-8fd9-5357affffb2f`, 2026-12-19 15:58 to 2026-12-20 00:15 UTC, on `main`, `shape-migrations`.
+Claude Code session `b71b6788-eb32-4a28-8fd9-5357affffb2f`, 2026-12-19 15:58 to 2026-12-20 13:28 UTC, on `main`, `shape-migrations`, `stale-debug-builds`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -822,3 +822,202 @@ echo "keys or private addresses in it:"; grep -cE "sk-[A-Za-z0-9]{8}|API_KEY=[^ 
 tail -4 $R/transcript.md | cut -c1-200
 git add $R && git commit -q --amend --no-edit && git log -1 --format='%h %s%n%(trailers)' | cut -c1-150
 echo "files that differ from the commit that was tested:"; git diff --name-only $before HEAD; git status --short | wc -l
+
+[2026-12-20 00:15] ASSISTANT:
+Two lines in the record matched my check for keys or private addresses. I need to see what they are before this goes to origin, with anything sensitive masked.
+
+[2026-12-20 00:15] ASSISTANT:
+Both are just my own search commands written down in the record: no key and no address. Nothing else in the commit matches either. Now into the main checkout to merge.
+
+[2026-12-20 00:15] ASSISTANT:
+The main checkout has two uncommitted things of yours, `.canvas/ingest.json` and `dogfood/model/`. I'm making sure my commit doesn't touch them, then fast-forwarding.
+
+[2026-12-20 00:15] GIT:
+cd /Users/zekenie/code/native-canvas
+echo "my commit's files among yours: $(git diff --name-only main shape-migrations | grep -cE '^(\.canvas/|dogfood/)')"
+a=$(shasum .canvas/ingest.json | cut -c1-12); n=$(find dogfood/model -type f | wc -l | tr -d ' ')
+git merge --ff-only shape-migrations 2>&1 | tail -2; echo "merge exit ${pipestatus[1]}"
+echo "main is now: $(git log -1 --format='%h %s' main | cut -c1-120)"
+echo "same commit as the branch: $([[ $(git rev-parse main) == $(git rev-parse shape-migrations) ]] && echo yes || echo no)"
+echo "yours untouched: ingest.json $([[ $a == $(shasum .canvas/ingest.json | cut -c1-12) ]] && echo same || echo CHANGED), dogfood/model $n files then, $(find dogfood/model -type f | wc -l | tr -d ' ') now"
+git status --short
+
+[2026-12-20 00:15] ASSISTANT:
+Merged, and your files are as they were. Now pushing:
+
+[2026-12-20 00:15] GIT:
+cd /Users/zekenie/code/native-canvas
+echo "to push: $(git log --oneline origin/main..main | wc -l | tr -d ' ') commit"; git log --oneline origin/main..main | cut -c1-100
+git push origin main 2>&1 | tail -4; echo "push exit ${pipestatus[1]}"
+git fetch origin; echo "origin/main $(git rev-parse --short origin/main), main $(git rev-parse --short main), on the server $(git ls-remote origin refs/heads/main | cut -c1-8)"
+
+[2026-12-20 00:15] ASSISTANT:
+Origin has it. Last is the worktree: I'm checking for anything in it that isn't in the commit before removing it.
+
+[2026-12-20 00:15] ASSISTANT:
+Only build output is left in it, everything else is on main, and nothing is using it.
+
+[2026-12-20 00:16] ASSISTANT:
+The migrations work is merged into main and pushed to origin as commit `c4ae7277`. Main hadn't moved, so the code is exactly what I tested. I removed the worktree and branch, and left your uncommitted `.canvas/ingest.json` and `dogfood/model/` alone.
+
+**One thing to watch:** this commit adds private properties to shared structs, which can trigger the `build.sh` bug I mentioned. Your main checkout is safe, because its debug build is from October, before builds became incremental. In any other checkout with a newer debug build, delete `build/debug` once after it picks up this commit, or its tests may crash.
+
+The trial features (several servers, deprecated columns, Data Store and Service) exist only as patches in a temporary folder, so tell me soon if you want to keep any.
+
+Want me to fix the `build.sh` bug next?
+
+[2026-12-20 01:10] COMPACTED:
+(the context was summarized here)
+
+[2026-12-20 01:18] USER:
+Yes in sub agent
+
+[2026-12-20 01:19] ASSISTANT:
+I'll set up a worktree, hand the fix to a sub agent, and check its work myself before telling you it's done.
+
+[2026-12-20 01:21] ASSISTANT:
+The worktree is ready and I have my earlier steps for reproducing the crash. I'm writing the brief now, then starting the sub agent on Opus, which is what your router picked.
+
+[2026-12-20 01:23] AGENT Fix stale objects in debug builds:
+Fix a fault in `build.sh`: an incremental debug build can link code that was compiled against an older version of another module's interface.
+
+You're in a git worktree made for this: `/Users/zekenie/code/native-canvas/.claude/worktrees/stale-debug-builds`, branch `stale-debug-builds`, cut from main at c4ae7277, nothing built yet. Work and commit only there. Put temporary files in `/private/tmp/claude-501/s/394627160531/scratchpad/stale/`.
+
+## What goes wrong
+
+Measured today in another checkout that had a full debug build:
+1. Add `private let padding: [Int] = [1, 2, 3]` as the first stored property of `BoardCodec` in `Sources/Canvas/Persistence/BoardCodec.swift`.
+2. `./build.sh tests CompositionTests` succeeds, yet 149 objects that mention `BoardCodec` are still older than the edit, among them `build/debug/LineRows/incremental/Moves+RowsPayload.swift.o` and `build/debug/Drawings/incremental/DrawingFacts.swift.o`.
+3. `TEST_FILTER=Persistence build/debug/CompositionTests/CompositionTests` exits 138 (a bus error).
+
+Deleting `build/debug` and building the same source again makes it pass. A crash is the lucky outcome: the same fault can misread memory quietly, so a test can pass or fail for a reason that isn't in the source.
+
+## Where it is
+
+`build_job` in `build.sh`, the `object` stage in debug (about lines 1018 to 1030): it compiles with `-incremental -enable-batch-mode -driver-batch-count 1` and keeps the Swift driver's records in `build/debug/<Module>/incremental`. That came in […6485 more chars]
+
+[2026-12-20 01:23] ASSISTANT:
+A sub agent is now working on the `build.sh` bug, in its own worktree.
+
+It will find out why the build keeps stale code and fix that for any change to another module, not just the private property that crashed. It will also measure whether the fix makes everyday builds slower.
+
+Checkouts that already have stale builds should come right on their own, so nobody has to delete `build/debug` by hand.
+
+When it finishes, I'll check the fix myself and tell you what it found. Nothing goes into main until you say so.
+
+[2026-12-20 05:50] ASSISTANT:
+The sub agent is back with a fix, and it says the crash I showed you came from how I'd copied the repo, not from a normal checkout. I'm checking that claim and the fix before I tell you anything is done.
+
+[2026-12-20 05:54] ASSISTANT:
+While that runs, I'm checking the landed session records for times this fault has bitten in practice.
+
+[2026-12-20 06:08] ASSISTANT:
+Restored. Now I'm writing the batched version into the script properly, with comments that say what I've now seen it get wrong.
+
+[2026-12-20 06:09] ASSISTANT:
+The compile step is now what it was before incremental builds, plus the batches. Updating the docs to match, then starting the clean build and full test run.
+
+[2026-12-20 06:09] ASSISTANT:
+The build and tests are running. Meanwhile I'm setting up an independent review, with four reviewers working from different angles and then a check of whatever they find. Routing them first:
+
+[2026-12-20 06:10] ASSISTANT:
+The draft says the "drop the records when an import changes" option still crashes on `some` results, but the sub agent's log shows that variant passing everything. Checking which is right:
+
+[2026-12-20 06:13] ASSISTANT:
+That settles it: dropping the records fixes other modules but leaves stale code inside the edited one, so the draft's reason for rejecting it stands. Checking on the full run:
+
+[2026-12-20 06:14] WORKFLOW:
+Review the change that makes debug builds compile every source again, then verify each finding
+
+[2026-12-20 06:16] ASSISTANT:
+Not finished yet. The sub agent found the cause and wrote a fix, and I'm testing a faster version of it now. The full test run and an independent review are both still running.
+
+**I need to correct something I told you.** The crash I showed you came from a copy of the repo I'd made along with its build folder. A normal checkout handles that particular change correctly.
+
+The bug is still real, though. I tried harder changes in a normal checkout, and some also crashed or gave garbage values. One example is a property whose type comes from another type's method, when that method starts returning something else.
+
+I'll report the result and what it costs in build time once both runs are done. Nothing is merged.
+
+[2026-12-20 06:16] NOTICE:
+background task completed: Background command "Build everything from nothing and run the whole test suite" completed (exit code 0)
+
+[2026-12-20 06:16] ASSISTANT:
+12,647 of 12,648 passed. The one failure is a timing comparison in TypesTests, run while the machine was heavily loaded. I'm running it alone a few times to see whether it's the load or my change:
+
+[2026-12-20 06:17] ASSISTANT:
+It passes alone every time, so that was the load. While the review runs, I'm putting the final script through all 36 small-project cases, in a normal checkout and in a copied one:
+
+[2026-12-20 06:24] ASSISTANT:
+All 33 small-project cases now match a clean build, both in a normal checkout and in a copied one. The single failure in the full run was a timing test, and it passes alone every time, so that was the busy machine.
+
+I'm waiting on the independent review, then one last check on the real project.
+
+[2026-12-20 06:31] NOTICE:
+background task completed: Dynamic workflow "Review the change that makes debug builds compile every source again, then verify each finding" completed
+
+[2026-12-20 06:31] ASSISTANT:
+The review is in. Two of the four reviewers found nothing wrong, including the one trying to break it. Reading the rest:
+
+[2026-12-20 06:32] ASSISTANT:
+While that runs, I'm finishing the commit message with what was checked:
+
+[2026-12-20 06:33] ASSISTANT:
+I reproduced it here in a normal checkout with today's script. I changed `AddedValues.keys` to return its keys sorted, and only 1 of 104 files compiled again. `CanvasTests` then crashed.
+
+The new script is now running on what that left behind. Two more builds after that, then I'll commit it on the branch and give you the full report.
+
+[2026-12-20 06:40] NOTICE:
+background task completed: Background command "Run the last checks on the real project, old script then new" completed (exit code 0)
+
+[2026-12-20 06:40] GIT:
+S=/private/tmp/claude-501/s/394627160531/scratchpad/stale; cat >> $S/commit-message.txt <<'EOF'
+- here, in a checkout built in place: with the old script the sorted `AddedValues.keys` compiled 1 of Canvas's 104 sources, and
+  CanvasTests crashed; this script's first build put that right with no source touched. With this one the `BoardCodec` edit passes, and
+  with everything taken back all 1,622 objects, libraries and modules are, byte for byte, those of a build from nothing;
+- the whole suite from a clean build: 12,647 of 12,648 pass. The other compares times (TypesTests, "K unrelated statements beside one
+  end given a rule"), failed while other work loaded the machine, and passes alone, four times of four.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git add build.sh docs/topics/build.md .claude/rules/build.md && git commit -q --amend -F $S/commit-message.txt && git log --oneline -2 | cut -c1-160 && git show --stat --format= HEAD && git status --short | wc -l && git log -1 --format=%B | awk 'NR>1 && length($0)>135{print "long: "length($0)}' ; git log -1 --format=%B | sed -n 1,70p; git rev-parse main origin/main HEAD^
+
+[2026-12-20 06:41] ASSISTANT:
+Main has moved on by a commit since I started, so I'm checking that it doesn't clash. The cleanup also tripped on a pattern with no matches, so I'm redoing that:
+
+[2026-12-20 06:41] GIT:
+git log --oneline c4ae7277..main | cut -c1-200; git diff --stat c4ae7277 main -- build.sh test.sh docs/topics/build.md .claude/rules/build.md Package.swift mise.toml | tail -8; git merge-tree --write-tree main HEAD > /dev/null && echo "merges cleanly with main"
+
+[2026-12-20 06:41] ASSISTANT:
+The `build.sh` bug is fixed and committed on its own branch, `stale-debug-builds`, but not merged. Debug builds were reusing old compiled files, because the Swift compiler's records of what an edit affects miss some changes.
+
+**What I got wrong:** the crash I showed you came from a copy of the repo I'd made along with its build folder. A normal checkout handles that change correctly. Other changes do break a normal checkout, though. When I made `AddedValues.keys` return its keys sorted, only 1 of 104 files recompiled and `CanvasTests` crashed.
+
+**The fix:** when a module needs building, debug builds now recompile all its files, in parallel batches. Checkouts that are already stale repair themselves on their first build (about two minutes), so nobody needs to delete `build/debug`.
+
+The sub agent's version compiled each module in one go. I switched it to batches, which cuts a `CompositionTests` edit from 61 s to 33 s.
+
+| Edit | Before | After |
+|---|---|---|
+| A `CompositionTests` file | 32 s | 33 s |
+| Inside a function in `Canvas` | 23 s | 29 s |
+| New method in `Types` | 43 s | 65 s |
+| New method on `CanvasEditor` | 102–112 s | 122 s |
+| Build from nothing | 145 s | 126 s |
+
+**Testing:**
+- **Against clean builds:** 33 kinds of change on a small test project all matched, and so did the real project.
+- **Full test suite:** 12,647 of 12,648 tests passed. The other is a timing test that failed while the machine was busy; it passes alone.
+- **Independent review:** it found no bugs, only wording to fix.
+
+Main has gained one commit since I started; it merges cleanly with this.
+
+Want me to merge the debug build fix into main and push it to origin?
+
+[2026-12-20 07:35] COMPACTED:
+(the context was summarized here)
+
+[2026-12-20 13:27] USER:
+Yes
+
+[2026-12-20 13:27] ASSISTANT:
+I'll add this session's record to the commit, then merge and push.
