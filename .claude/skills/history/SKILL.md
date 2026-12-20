@@ -26,8 +26,10 @@ When a change lands on main as one squashed commit:
    directory. A session that lands more than once rewrites its one record, which then covers both
    landings. The record covers the session up to this step, so the landing itself is in the next
    landing's record, or none.
-2. Add the directory to the squashed commit.
-3. End the message with the trailer `Session: history/sessions/<record>/`, above
+2. Take out everything that came from a user's report, from the record and from the rest of the
+   commit: [A user's report](#a-users-report).
+3. Add the directory to the squashed commit.
+4. End the message with the trailer `Session: history/sessions/<record>/`, above
    `Co-Authored-By`.
 
 The transcript keeps the owner's messages whole, the questions and answers, refusals, the
@@ -40,8 +42,29 @@ message, a comment sent from a page, a prompt the SDK sent), never as the owner'
 (SkillToolsTests) holds it. A plan file
 is taken from disk, or rebuilt from the transcript's writes and edits when it's gone; plans only
 accumulate, so one recorded before stays when it can no longer be found. Both redact
-anything shaped like a key. Read them before committing, as the commit publishes them to everyone
-with the repository.
+anything shaped like a key, and nothing else. Read them before committing: the repository is
+public, so the commit publishes them to everyone.
+
+## A user's report
+
+Nothing from a user's report is ever committed. A report is anything a user of the app sent, however
+it reached the session: a photo or a screenshot of their board, the board itself, a log, what they
+wrote. What's in it is theirs: the names on the board (tables, columns, classes, methods,
+endpoints, services, people, companies), its words and its data. When it isn't clear whose a board
+is, it's a user's.
+
+- **In the record**, plans and the owner's own messages included, put
+  `[redacted: from a user's report]` in its place. `condense.py` writes it all back each time it
+  runs, so take it out again after every run.
+- **In the rest of the commit** (the message, code, tests, fixtures, docs, pictures), say what went
+  wrong in general words, and reproduce it with made-up names.
+- **Before committing**, search the message and what's staged (`git diff --cached | grep -i <name>`)
+  for each name.
+- **If it was committed anyway**, rewrite that commit before anything is pushed; a later commit that
+  takes it out leaves it in the history. If it was pushed, tell the owner at once.
+
+On 2026-12-20 a fix's record quoted two names from a photo of a user's board, and was caught only
+just before the push.
 
 ## Reading a commit's why
 
@@ -66,8 +89,8 @@ scratchpad. `python3 .claude/skills/history/backfill.py [--dry-run]` makes every
 `<record>/transcript.md`) and writes the plans of every recorded session whose transcript is still
 on this machine. It leaves the transcripts as they were committed, since the weekly review read
 those, and a pull request's record, whose session never ran here. It prints what it moved and which
-records' plans it wrote; run it again and it writes only plans that are new or changed. Commit what
-it writes like any other change.
+records' plans it wrote; run it again and it writes only plans that are new or changed. Take
+[a user's report](#a-users-report) out of what it writes, then commit it like any other change.
 
 ## Weekly review
 
@@ -108,7 +131,9 @@ Work in a worktree off main.
    When records were found from transcripts, they go in one commit at the tip, with this
    session's record, condensed then: write that commit's message to FILE first (the range
    reviewed, what changed, and the records added). It moves no ref: it prints the new tip and
-   checks every tree against the old.
+   checks every tree against the old. It condenses those records and commits them itself, so read
+   them in the new tip: if one holds anything from [a user's report](#a-users-report), don't land
+   it, and tell the owner.
 6. When the owner says to land it, `review.py land <run>` makes a mirror backup beside the
    repository, tags the old tip `pre-history-review-<date>`, moves main by compare-and-swap
    (refused if main moved since the rebuild: rebuild again), moves `history-reviewed` to the last
