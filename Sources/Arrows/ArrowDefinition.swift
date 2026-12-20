@@ -185,7 +185,7 @@ extension ArrowDefinition: StrokedShape {
         let drawn = context.geometry(of: shape.id), path = CGMutablePath()
         if drawn?.isHidden == true { return path }
         let label = labelFrame(of: shape, in: context)
-        func add(_ body: CGPath) { path.addPath(label.map { body.lineSubtracting(ArrowLabels.cut($0)) } ?? body) }
+        func add(_ body: CGPath) { path.addPath(label.map { body.cuttingOut(ArrowLabels.cut($0)) } ?? body) }
         // A level arrow's, or one with a look's, as it is kept: its marks are outlined too (as tldraw's indicator holds its heads).
         if let drawing = drawn?.arrowDetail?.drawing {
             add(drawing.body)

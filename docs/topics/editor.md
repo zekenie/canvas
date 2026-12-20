@@ -691,6 +691,8 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   Geometry's `Cubic` (point, derivative and tangent, split and trim, flattening, length, distance, polygon crossings refined on the curve,
   tight bounds) and `CubicMeasure` (a curve by length, both ways) are pure; CanvasTests' `cubicTests` hold them against the polynomial written out and the
   chords' length.
+  `CGPath.cuttingOut(_:)` is an open path less what of it is in a closed one (an arrow's line less its label's box: [arrows](arrows.md)),
+  for Core Graphics' `lineSubtracting(_:)`, which gets open paths wrong; `openPathTests` hold it against the line's own points.
   CanvasTesting's `StretchesPlugin` (a `Stretch` laid out by the `Gauge` it names, with `StretchLog`) stands in for a typed note in tests.
 - A transaction turns a shape into another kind (`transaction.turn(_:into:)`, with a record, or props): the record's kind and props in place of its own,
   the same shape otherwise, so whatever binds or names it, its place in the stack, its container,

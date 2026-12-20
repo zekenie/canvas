@@ -23,13 +23,13 @@ import TestKit
 }
 
 /// Two rosters (`LevelBoard`) whose arrows' bundles `answers` gives.
-@MainActor private func bundleBoard(_ answers: BundleAnswers, looks: Bool = false) throws -> LevelBoard {
+@MainActor private func bundleBoard(_ answers: BundleAnswers, looks: Bool = false, more: [any CanvasPlugin] = []) throws -> LevelBoard {
     try LevelBoard(looks: looks, more: [ArrowPortsPlugin(), Contributor(id: "bundles") { r in
         r.layoutInput(ConnectionBundle.input) { record, _ in
             answers.asked.append(record.id)
             return answers.answers[record.id]
         }
-    }])
+    }] + more)
 }
 
 @MainActor let bundleTests = Suite("Arrows drawn together", [
@@ -464,6 +464,47 @@ import TestKit
             expect(abs(line.inward(at: .end).y) < 0.25, "level: \(line.inward(at: .end))")
         }
         expectEqual(try b.geometry(aimed).end, was.end, "where it was aimed")
+    },
+    test("lit, a line with words is covered whole and nothing off it is, wherever the words sit and however straight it comes in (a hover ran from its turn back to its start, and left its last stretch black)") {
+        let red = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
+        let toRow = ConnectionBundle(fans: [.init(end: .end, index: 0, count: 2)], landings: [.end: .down(60)])
+        // Out of a row and back to a landing on a shape below it, the words by the row, on the turn and on the way in; a key's marks at both ends,
+        // the line cut inside a circle, between two shapes and back to one; and a line with no straight stretch.
+        let cases: [(what: String, row: String?, words: CGFloat, ends: (LevelBoard, ShapeID) -> (ArrowTerminal, ArrowTerminal), answer: ConnectionBundle?)] = [
+            ("words by its row, in along a landing", nil, 0.5, { ($0.end($0.left, 1), $0.whole($1)) }, toRow),
+            ("words on its turn", nil, 0.5, { ($0.end($0.left, 1), $0.whole($1)) }, ConnectionBundle(landings: [.end: .down(60)])),
+            ("words on the landing", nil, 0.9, { ($0.end($0.left, 1), $0.whole($1)) }, ConnectionBundle(landings: [.end: .down(60)])),
+            ("a key", "two", 0.5, { b, _ in (b.end(b.left, 1), b.end(b.right, 2)) }, nil),
+            ("a key that may be empty", "null", 0.5, { b, _ in (b.end(b.left, 1), b.end(b.right, 2)) }, nil),
+            ("a key between rows of one shape", "two", 0.5, { b, _ in (b.end(b.left, 1), b.end(b.left, 2)) }, nil),
+            ("no straight stretch", nil, 0.5, { b, _ in (b.end(b.left, 0), b.end(b.right, 2)) }, nil),
+        ]
+        for (what, row, words, ends, answer) in cases {
+            let answers = BundleAnswers(), tinted = TintedOutlinesBox()
+            var b = try bundleBoard(answers, looks: row != nil, more: [Contributor(id: "lights") { r in r.outlines { _ in Outlines(tinted: tinted.groups) } }])
+            if let row { b.rename(1, to: row) }
+            let below = b.h.add(Roster(CGRect(x: 100, y: 220, width: 200, height: 90), rows: []))
+            let (start, end) = ends(b, below)
+            let id = b.h.add(Arrow(start: start, end: end, endArrowhead: true, text: "ok", labelPosition: words))
+            answers.answers[id] = answer
+            b.h.editor.connectionBundlesDidChange([id])
+            let line = try require(b.geometry(id).levelBody), label = try require(b.h.editor.arrowLabelFrame(of: id))
+            for linesAlone in [false, true] {
+                tinted.groups = [TintedOutlines(color: red, shapes: [id], linesAlone: linesAlone)]
+                let rep = renderBitmap(b.h.editor, size: CGSize(width: 800, height: 320))
+                // Its own ink along the line clear of the words, and the light farther from the line than a mark, a head or the words' frame is.
+                let showing = (0...400).map { line.point(at: CGFloat($0) / 400) }.filter { !label.insetBy(dx: -4, dy: -4).contains($0) && pixel(rep, at: $0).prefix(3).allSatisfy { $0 < 100 } }
+                expect(showing.isEmpty, "\(what)\(linesAlone ? ", its line alone" : ""): black at \(showing.count) of 401 points, the first \(String(describing: showing.first))")
+                var off: [CGPoint] = []
+                for y in stride(from: 1, to: 320, by: 3) {
+                    for x in stride(from: 1, to: 800, by: 3) {
+                        let point = CGPoint(x: x, y: y), p = pixel(rep, at: point)
+                        if p[0] > 200, p[1] < 80, p[2] < 80, !label.insetBy(dx: -3, dy: -3).contains(point), line.distance(to: point) > 12 { off.append(point) }
+                    }
+                }
+                expect(off.isEmpty, "\(what)\(linesAlone ? ", its line alone" : ""): lit off the line at \(off.count) points, the first \(String(describing: off.first))")
+            }
+        }
     },
     test("two keys fanned into a row too short to hold their bars a bar's height and a gap apart stand one's marks past the other's (UX walk 4 tables-2)") {
         let answers = BundleAnswers()

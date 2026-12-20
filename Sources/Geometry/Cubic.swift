@@ -107,9 +107,12 @@ public struct Cubic: Sendable, Hashable {
             }
             // Which side of the edge's line a point is on.
             func side(_ point: CGPoint) -> CGFloat { edge.cross(point - p) }
+            let (left, right, top, bottom) = (min(p.x, q.x), max(p.x, q.x), min(p.y, q.y), max(p.y, q.y))
             for index in 1..<points.count {
                 let a = points[index - 1], b = points[index]
-                guard !Geometry.intersections(ofSegmentFrom: a, to: b, withPolygon: [p, q]).isEmpty else { continue }
+                // Most pieces are nowhere near the edge, and a frame asks this of every lit curve with words on it.
+                guard max(a.x, b.x) >= left, min(a.x, b.x) <= right, max(a.y, b.y) >= top, min(a.y, b.y) <= bottom,
+                      !Geometry.intersections(ofSegmentFrom: a, to: b, withPolygon: [p, q]).isEmpty else { continue }
                 // Refined by halving between the piece's ends, against the edge's line.
                 var low = CGFloat(index - 1) / CGFloat(count), high = CGFloat(index) / CGFloat(count)
                 let lowSide = side(a)

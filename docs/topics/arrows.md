@@ -35,9 +35,14 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   where the skeleton is a point-wide line, the plain 2 points.
   A group that lights lines alone (`TintedOutlines.linesAlone`) and a dashed one are stroked along `linePath`, the body and its heads less the label's cut,
   with nothing round the words.
+  The cut is taken out of the body by Geometry's `CGPath.cuttingOut(_:)`, never Core Graphics' `lineSubtracting(_:)`,
+  which gets an open path wrong (macOS 26.6): where the label isn't on the body's last straight stretch, that stretch comes back running to the body's start,
+  or not at all, so a hover on an arrow with words that comes in straight (along a landing, to a key's marks) drew a stray line from its turn to its start
+  and left its last stretch black.
   The selection's and a hover's outlines stay as thin as they are, and tldraw's arrows light nothing of this kind (the light is this app's).
   ArrowsTests: the arrow says 3.5 (`registry.lineWidth(of:in:)`, nil for a box) and a tinted arrow is as wide as its line and a point more at 50% and 200%,
   with none of it showing, and lit by its line alone, or dashed, has no frame round its words; the core's cover is CanvasTests' ([drawing](drawing.md)).
+  `bundleTests` hold, by ink, that a lit line with words is covered whole and nothing off it is, wherever the words sit and however it comes in.
 
 ## Arrows follow tldraw
 
@@ -170,7 +175,7 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   double bar or set-back bar and circle, v5.0.1): `ArrowMarks` (pure, nonisolated, measured from the frames:
   arrow-look §0) draws each end's mark along the line from its visible end by length, square to the line where it is, at the line's width: `many`,
   toes 8.5 either side at the end meeting on the line 13 out, the middle toe on it; `one`, bars 9 either side at 12 and 17.5; `zeroOrOne`,
-  a bar at 12 and a hollow circle of radius 5 centred 25 out, the body cut inside it (`lineSubtracting`).
+  a bar at 12 and a hollow circle of radius 5 centred 25 out, the body cut inside it (`ArrowGeometry.bodyPath(cuttingOut:)`).
   A marked end (the look gives it a mark, `arrowhead` and `none` included) has no gap and draws the look's head, never the stored one,
   which is kept (`ArrowDetail.drawn`); so Toggle Arrowhead is left out there: the double-click on the end does nothing,
   Return and Space on its End part do nothing (`marked-end`, a named exception, [keyboard navigation](keyboard-navigation.md)),

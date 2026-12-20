@@ -157,3 +157,95 @@ private func chordLength(_ cubic: Cubic, count: Int) -> CGFloat {
         expect(sCurve.intersections(withPolygon: CGRect(x: 400, y: 0, width: 10, height: 10).polygon).isEmpty)
     },
 ])
+
+/// A path's pieces as cubics, read apart from how `cuttingOut(_:)` reads them, and as text, to a whole unit.
+private func pieces(of path: CGPath) -> (cubics: [Cubic], text: String) {
+    var cubics: [Cubic] = [], text: [String] = [], at = CGPoint.zero
+    func said(_ points: [CGPoint]) -> String { points.map { "\(Int($0.x.rounded())),\(Int($0.y.rounded()))" }.joined(separator: " ") }
+    path.applyWithBlock { element in
+        let points = element.pointee.points
+        switch element.pointee.type {
+        case .moveToPoint:
+            text.append("M" + said([points[0]]))
+            at = points[0]
+        case .addLineToPoint:
+            text.append("L" + said([points[0]]))
+            cubics.append(CubicChain.line(from: at, to: points[0]))
+            at = points[0]
+        case .addCurveToPoint:
+            text.append("C" + said([points[0], points[1], points[2]]))
+            cubics.append(Cubic(at, points[0], points[1], points[2]))
+            at = points[2]
+        default:
+            text.append("?")
+        }
+    }
+    return (cubics, text.joined(separator: " "))
+}
+
+@MainActor let openPathTests = Suite("A box cut out of a line", [
+    test("every stretch outside the box is as it was, a last straight one too, and none runs back to the line's start") {
+        // Out straight, round, and in straight: an arrow from a row back to a shape below it.
+        let line = CubicChain([CubicChain.line(from: CGPoint(x: 400, y: 100), to: CGPoint(x: 80, y: 100)),
+                               Cubic(CGPoint(x: 80, y: 100), CGPoint(x: 40, y: 100), CGPoint(x: 60, y: 460), CGPoint(x: 120, y: 460)),
+                               CubicChain.line(from: CGPoint(x: 120, y: 460), to: CGPoint(x: 390, y: 460))]).cgPath
+        func less(_ box: CGRect) -> String { pieces(of: line.cuttingOut(CGPath(roundedRect: box, cornerWidth: 4, cornerHeight: 4, transform: nil))).text }
+        let first = "M400,100 L80,100", turn = "C40,100 60,460 120,460", last = "L390,460"
+        expectEqual(less(CGRect(x: 130, y: 80, width: 235, height: 40)), "M400,100 L365,100 M130,100 L80,100 \(turn) \(last)", "a box on its first stretch")
+        expectEqual(less(CGRect(x: 200, y: 440, width: 100, height: 40)), "\(first) \(turn) L200,460 M300,460 \(last)", "on its last")
+        expectEqual(less(CGRect(x: 600, y: 80, width: 60, height: 40)), "\(first) \(turn) \(last)", "nowhere on it")
+        expectEqual(less(CGRect(x: 380, y: 80, width: 60, height: 40)), "M380,100 L80,100 \(turn) \(last)", "over its start")
+        expectEqual(less(CGRect(x: 370, y: 440, width: 60, height: 40)), "\(first) \(turn) L370,460", "over its end")
+        expectEqual(less(CGRect(x: 0, y: 0, width: 500, height: 500)), "", "over all of it")
+    },
+    test("of lines of every kind, in one piece or two, with a box anywhere on them, it holds every point outside the box and none in it") {
+        var seed: UInt64 = 0x9E3779B97F4A7C15
+        func next(_ range: ClosedRange<CGFloat>) -> CGFloat {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return range.lowerBound + (range.upperBound - range.lowerBound) * CGFloat(seed >> 33) / CGFloat(1 << 31)
+        }
+        func point() -> CGPoint { CGPoint(x: next(-300...300).rounded(), y: next(-300...300).rounded()) }
+        // A curve as 128 straight pieces, which are within 0.04 of it at the tightest turn here (64 are 0.16 off).
+        func flat(_ cubics: [Cubic]) -> [[CGPoint]] { cubics.map { $0.flattened(segments: $0.isStraight ? 1 : 128) } }
+        func distance(_ point: CGPoint, _ lines: [[CGPoint]]) -> CGFloat {
+            var least = CGFloat.infinity
+            for points in lines { for index in 1..<points.count { least = min(least, distanceToSegment(from: point, points[index - 1], points[index])) } }
+            return least
+        }
+        for round in 0..<140 {
+            // Straight; an arc; and a curve between two sides, straight for a stretch at neither end, the first, the last and both, the last of them
+            // in two pieces (a key's line, cut inside its circle).
+            let a = point(), b = point(), kind = round % 7
+            let line: CGPath
+            if kind == 1, let arc = Arc(from: a, through: (a + b) / 2 + CGPoint(x: next(20...90), y: next(20...90)), to: b) {
+                let path = CGMutablePath()
+                path.addArc(center: arc.center, radius: arc.radius, startAngle: arc.startAngle, endAngle: arc.startAngle + arc.sweep, clockwise: arc.sweep < 0)
+                line = path
+            } else {
+                let out = CGPoint(x: next(0...1) < 0.5 ? -1 : 1, y: 0), back = CGPoint(x: next(0...1) < 0.5 ? -1 : 1, y: 0)
+                let from = [3, 5, 6].contains(kind) ? a + out * next(20...200) : a, to = [4, 5, 6].contains(kind) ? b + back * next(40...200) : b
+                let curve = Cubic(from, from + out * 70, to + back * 70, to)
+                let chain = CubicChain(kind < 2 ? [CubicChain.line(from: a, to: b)]
+                    : (from == a ? [] : [CubicChain.line(from: a, to: from)]) + [curve] + (to == b ? [] : [CubicChain.line(from: to, to: b)]))
+                if kind == 6 {
+                    let path = CGMutablePath(), measure = chain.measured()
+                    path.addPath(chain.trimmed(from: 0, to: measure.parameter(atLength: measure.length - 30)).cgPath)
+                    path.addPath(chain.trimmed(from: measure.parameter(atLength: measure.length - 20), to: 1).cgPath)
+                    line = path
+                } else {
+                    line = chain.cgPath
+                }
+            }
+            let whole = pieces(of: line).cubics
+            // Over a point of it, an end's too; sometimes on none of it.
+            let middle = round % 11 == 0 ? point() : whole[Int(next(0...0.999) * CGFloat(whole.count))].point(at: next(0...1))
+            let box = CGRect(center: middle, size: CGSize(width: next(20...200), height: next(20...60)))
+            let kept = pieces(of: line.cuttingOut(CGPath(rect: box, transform: nil))).cubics
+            func along(_ cubics: [Cubic]) -> [CGPoint] { cubics.flatMap { cubic in (0...16).map { cubic.point(at: CGFloat($0) / 16) } } }
+            let was = flat(whole), now = flat(kept)
+            let lost = along(whole).filter { !box.insetBy(dx: -0.1, dy: -0.1).contains($0) && distance($0, now) > 0.1 }
+            let stray = along(kept).filter { box.insetBy(dx: 0.1, dy: 0.1).contains($0) || distance($0, was) > 0.1 }
+            expect(lost.isEmpty && stray.isEmpty, "line \(round), \(pieces(of: line).text), less \(box): lost \(lost.first.map(String.init(describing:)) ?? "nothing"), strayed to \(stray.first.map(String.init(describing:)) ?? "nowhere")")
+        }
+    },
+])

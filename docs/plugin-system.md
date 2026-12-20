@@ -1221,8 +1221,10 @@ extension PolylineDefinition: CustomTranslation {
   the selection's and a hover's stay thin, and zoomed out, where the skeleton is a point-wide line,
   so does a tint's. A kind whose outline has more in it than the line says the line by itself,
   `linePath(of:in:)` (its `indicatorPath` unless it does): an arrow's is its body and heads without
-  the frame round its words. A tinted group that asks for the line alone (`linesAlone`: a line lit to
-  be followed) is stroked along that, as a dashed one always is, which stands in for the line.
+  the frame round its words. Cut a box out of a line with Geometry's `CGPath.cuttingOut(_:)`: Core
+  Graphics' `lineSubtracting(_:)` runs an open path's last straight stretch back to its start. A tinted
+  group that asks for the line alone (`linesAlone`: a line lit to be followed) is stroked along that,
+  as a dashed one always is, which stands in for the line.
 - **Zoomed out it's the core's default [skeleton](#skeletons)**, its points a view point wide, in
   its own indigo (`CustomSkeleton`, its code shown there), at the default's cost.
 
