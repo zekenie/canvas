@@ -526,6 +526,8 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   or `context.geometry(of:)` on the board shown, through the mirror's transform, each as wide as the mat,
   so a line at one ends at the card's side with its head showing; kept with the mirror's geometry and so worked out again when the original is laid out again),
   so an end bound to (the mirror, a column) meets the card's side level with the row drawn in the body, a level curve;
+  an arrow is let go on a row there, or its end moved onto one by hand or by the keys, as on the original's own row,
+  and on the pill it's at the original as a whole ([connections](connections.md), "The rows a stand-in shows");
   the original's line of its own (`ShapeGeometry.line`, an API's server) is mapped the same way, so an arrow to the mirror as a whole is level there; a pill,
   and a mirror showing a shape with none, lists none and is met whole at its middle.
   Expand makes room as a table gaining a row does (`ReferenceDefinition` is `MakesRoomAsItGrows`:
@@ -657,7 +659,8 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   a row moved to another shape followed in the step and undone, and an arrow into one read as an edge into its shape's row,
   and Expand dimmed for one (its row there or gone) while a pill for the shape as a whole expands,
   and a pill that follows an endpoint taken out back into its API a pill again (its look `pill`, the undo bringing the mirror back).
-  CompositionTests' `mirrorEngineeringTests` hold a table's mirror: never typed into, its columns lent to a key through the pill, room made below as it expands.
+  CompositionTests' `mirrorEngineeringTests` hold a table's mirror: never typed into, its columns lent to a key through the pill, room made below as it expands;
+  and an arrow let go on a method and on an endpoint that one draws, its edge the row's through Collapse and Expand.
   CompositionTests' `acrossBoardsShippedTests` hold a table's pill as shipped (keys through it: [engineering](engineering.md)).
 - Mirrors: ReferencesTests' `mirrorTests` (`MirrorTests.swift`, boxes on a pocket's board: the plan's arithmetic and anchor,
   Expand and Collapse and their steps and undo, what can't be expanded, following the original with no commit of its own through a growth,
@@ -668,5 +671,6 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   a locked original refused with the mirror shaking; ⇧↩ through a mirror refused; a relationship type's name typed through its mirror;
   a frame's note typed into through the frame's mirror; a subboard's board opened, one step back;
   every kind shown and zoomed out) and `ReferenceLookShippedTests` (draw's `look:` and `scale:` and the queries);
-  the gallery's `Mirror-1` to `Mirror-8` (`GalleryReferenceMirrors.swift`: a note's mirror, every kind's, typing through one, one selected,
-  its original deleted, zoomed out, the menus' Expand and Collapse as an outline, and the inspector of a typed note's mirror on the note's Types tab).
+  the gallery's `Mirror-1` to `Mirror-10` (`GalleryReferenceMirrors.swift`: a note's mirror, every kind's, typing through one, one selected,
+  its original deleted, zoomed out, the menus' Expand and Collapse as an outline, the inspector of a typed note's mirror on the note's Types tab,
+  and arrows let go on rows of expanded references, one still held over an endpoint).

@@ -57,6 +57,7 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   never the line a shape has of its own, `plainEndIsAtPart`, [connections](connections.md)), and a re-aimed end, or a port's drag (`ArrowConnecting.bindsPart`),
   binds the row under the pointer (`frame(nearestY:)`), lit as the core's `hintedPart`; a drag from a row's dot starts at the row and, let go on its own row,
   draws nothing, on another row of its table, a key, never a loop.
+  Let go on that same row in an expanded reference to its shape, it draws nothing either (`isOneShape`, by what each end's shape stands for).
   `boundParts`/`movingParts` (`ShapeReferencing`) let the core's `removeParts`/`moveParts` reach an arrow's rows:
   a removed row of a kind that takes bound shapes deletes the arrow, of another kind binds the end to the shape as a whole (its middle).
   A request by name (`ConnectionRequest.fromPart/toPart`) binds the rows it names and binds an end again whose part differs; a row to itself is refused.

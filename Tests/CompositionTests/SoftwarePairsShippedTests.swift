@@ -66,14 +66,24 @@ private let software: Set<String> = ["table", "database", "api", "endpoint", "cl
         menu.performActionForItem(at: menu.indexOfItem(withTitle: title))
     }
 
-    /// The pointer over `shown` (so its shape's dots show), then from `dot` to `end` as a hand does, all view points.
-    func drag(showing shown: CGPoint, from dot: CGPoint, to end: CGPoint) {
+    /// The pointer over `shown` (so its shape's dots show), then from `dot` to `end` as a hand does, all view points. Answers the row
+    /// lit as it's let go.
+    @discardableResult
+    func drag(showing shown: CGPoint, from dot: CGPoint, to end: CGPoint) -> PartID? {
         move(to: shown)
         move(to: dot)
         press()
         drag(to: end, speed: 2)
         wait(200)
-        release()
+        defer { release() }
+        return editor.hintedPart
+    }
+
+    /// The window made large enough to have every shape of a test in view.
+    func widen(to size: CGSize) {
+        window.setContentSize(NSSize(width: size.width, height: size.height))
+        canvas.frame = CGRect(origin: .zero, size: size)
+        editor.viewportDidResize(to: size)
     }
 
     /// Where a shape's own dot is, and a point over it that shows it: on its right, at the line of its own where it has one (an
@@ -136,6 +146,51 @@ private let software: Set<String> = ["table", "database", "api", "endpoint", "cl
     }
     said.append("lists \(listed.isEmpty ? "nothing" : listed.sorted().joined(separator: " "))")
     return said.joined(separator: "; ")
+}
+
+/// The kinds with rows, which an expanded reference draws.
+private let rowKinds = ["table", "api", "endpoint", "class"]
+
+/// A window with some shapes at the left and, at the right, a shape of a kind with rows, or (`expanded`) a reference to one expanded, what
+/// it stands for far below.
+@MainActor private struct RowsBoard {
+    let w: KeyDragWindow
+    let others: [ShapeID]
+    /// The shape, or the reference to it.
+    let target: ShapeID
+    /// The rows it shows, top to bottom.
+    let parts: [PartID]
+
+    init(_ kind: String, expanded: Bool, beside others: [AnyShapeRecord]) throws {
+        let one = shape(kind, "B", at: 900, expanded ? 3000 : 500)
+        w = KeyDragWindow(shapes: others + [one])
+        self.others = others.map(\.id)
+        w.widen(to: CGSize(width: 1300, height: 1200))
+        if expanded {
+            let reference = AnyShapeRecord(ShapeRecord(Reference(frame: CGRect(x: 900, y: 460, width: 200, height: 40), target: ReferenceTarget(id: one.id, label: "B"))))
+            w.editor.transact { $0.insert(reference) }
+            w.editor.perform(.expandReference, on: [reference.id])
+            w.wait(400)
+            target = reference.id
+        } else {
+            target = one.id
+        }
+        w.editor.selectedShapeIDs = []
+        w.editor.undoHistory.seal()
+        parts = try require(w.editor.shapeContext.geometry(of: target)?.parts.shownFrames.map(\.id))
+        expectEqual(parts, w.editor.registry.parts(of: one)?.map(\.id), "\(kind): every row is shown")
+    }
+
+    /// The middle of a row, where it's shown (view points).
+    func middle(_ part: PartID) -> CGPoint {
+        let row = w.editor.camera.toView(w.editor.shapeContext.geometry(of: target)?.parts.frame(part)?.rect ?? .zero)
+        return CGPoint(x: row.midX, y: row.midY)
+    }
+}
+
+extension Array {
+    /// With one more, where there is one.
+    fileprivate func appending(_ element: Element?) -> [Element] { element.map { self + [$0] } ?? self }
 }
 
 @MainActor let softwarePairsShippedTests = Suite("Software shapes joined, shipped", [
@@ -472,5 +527,124 @@ private let software: Set<String> = ["table", "database", "api", "endpoint", "cl
         let row = try require(alone.typed(as: StandaloneEndpoint.self)?.props.endpoint.id)
         expectEqual(ConnectPicker(editor: editor, source: alone.id)?.sourceEnd, ConnectEnd(alone.id, part: row))
         expect(editor.connectPicker?.canOpen(on: alone.id) == true)
+    },
+    test("an expanded reference takes on a row it draws what the row itself takes: every kind, dragged from its own dot and from a row, ends at the same row, on the same channel, offered the same") {
+        var through: [String] = []
+        for to in rowKinds {
+            var said: [[String]] = []
+            for expanded in [false, true] {
+                let board = try RowsBoard(to, expanded: expanded, beside: kinds.enumerated().map { index, kind in
+                    shape(kind, "A", at: index % 2 == 0 ? 40 : 460, 60 + CGFloat(index / 2) * 270)
+                })
+                let w = board.w, before = w.editor.document, aimed = try require(board.parts.last)
+                said.append(zip(kinds, board.others).flatMap { kind, id in
+                    [("", w.ownDot(id))].appending(w.rows(id).last.map { (".row", w.rowDot($0)) }).map { from, dot in
+                        let lit = w.drag(showing: dot.shown, from: dot.dot, to: board.middle(aimed)), bound = w.arrows.first?.props.end.binding?.part
+                        expectEqual(lit, bound, "\(kind)\(from) -> \(to): the row lit is the row bound")
+                        expect(bound == nil || bound == aimed, "\(kind)\(from) -> \(to): the row aimed at")
+                        return "\(kind)\(from) -> \(to): " + w.said(since: before, [id: "A", board.target: "B"])
+                    }
+                })
+            }
+            expectEqual(said[1].joined(separator: "\n"), said[0].joined(separator: "\n"))
+            through += said[1]
+        }
+        // Some of them written out, so that the two agreeing says what it should.
+        for line in ["note -> api: A -> B.row calls", "class.row -> api: A.row -> B.row calls", "endpoint.row -> endpoint: A.row -> B.row calls",
+                     "table.row -> table: A.row -> B.row foreign-key", "database -> class: A -> B.row plain",
+                     "table -> class: A -> B.row plain or writes, reads", "api.row -> table: A.row -> B plain or writes, reads"] {
+            expect(through.contains(line), "\(line), of:\n\(through.joined(separator: "\n"))")
+        }
+    },
+    test("one row of an expanded reference is joined to another there as in the shape itself; let go on its name, or on the line its shape has of its own, it's the shape as a whole, but an endpoint is its row") {
+        for (to, rowToRow, named) in [("table", "B.row -> B.row foreign-key", "A.row -> B plain or key"), ("api", "B.row -> B.row calls", "A.row -> B plain"),
+                                      ("class", "B.row -> B.row calls", "A.row -> B calls"), ("endpoint", nil, "A.row -> B.row calls")] as [(String, String?, String)] {
+            let board = try RowsBoard(to, expanded: true, beside: [shape(to == "table" ? "table" : "class", "A", at: 40)]), w = board.w, before = w.editor.document
+            let names = [board.others[0]: "A", board.target: "B"], rows = w.rows(board.target)
+            if let rowToRow {
+                let dot = w.rowDot(rows[0])
+                w.drag(showing: dot.shown, from: dot.dot, to: CGPoint(x: rows[1].midX, y: rows[1].midY))
+                expectEqual(w.said(since: before, names), rowToRow, to)
+            }
+            let from = w.rowDot(try require(w.rows(board.others[0]).last))
+            let name = w.editor.camera.toView(try require(w.editor.document[board.target]?.box))
+            w.drag(showing: from.shown, from: from.dot, to: CGPoint(x: name.midX, y: name.midY))
+            expectEqual(w.said(since: before, names), named, "\(to), on its name")
+            guard let line = w.line(board.target) else { continue }
+            w.drag(showing: from.shown, from: from.dot, to: CGPoint(x: line.midX, y: line.midY))
+            expectEqual(w.said(since: before, names), named, "\(to), on its own line")
+        }
+    },
+    test("a row isn't joined to itself through an expanded reference to its own shape, either way round: nothing is lit and nothing made; another row there is joined") {
+        for kind in ["table", "api", "class"] {
+            let one = shape(kind, "B", at: 100, 500), w = KeyDragWindow(shapes: [one])
+            w.widen(to: CGSize(width: 1300, height: 1200))
+            let reference = AnyShapeRecord(ShapeRecord(Reference(frame: CGRect(x: 800, y: 460, width: 200, height: 40), target: ReferenceTarget(id: one.id, label: "B"))))
+            w.editor.transact { $0.insert(reference) }
+            w.editor.perform(.expandReference, on: [reference.id])
+            w.wait(400)
+            w.editor.selectedShapeIDs = []
+            w.editor.undoHistory.seal()
+            let before = w.editor.document, channel = kind == "table" ? "foreign-key" : "calls", names = [one.id: "B", reference.id: "R"]
+            for (from, to) in [(one.id, reference.id), (reference.id, one.id)] {
+                let dot = w.rowDot(w.rows(from)[0]), rows = w.rows(to)
+                expectEqual(w.drag(showing: dot.shown, from: dot.dot, to: CGPoint(x: rows[0].midX, y: rows[0].midY)), nil, "\(kind): nothing lit")
+                expectEqual(w.arrows.count, 0, "\(kind): nothing made")
+                while w.editor.document != before, w.editor.undoHistory.canUndo { w.editor.undo() }
+                w.drag(showing: dot.shown, from: dot.dot, to: CGPoint(x: rows[1].midX, y: rows[1].midY))
+                expectEqual(w.said(since: before, names), "\(names[from]!).row -> \(names[to]!).row \(channel)")
+            }
+        }
+    },
+    test("an arrow drawn already is moved onto a row of an expanded reference as onto the row itself, dragged there or by the keys (⌥⌘→, then ↑ ↓ from row to row); one its rows don't take is let go of, as there") {
+        for to in rowKinds {
+            var said: [[String]] = []
+            for expanded in [false, true] {
+                let near = [shape("note", "N", at: 40, 40), shape("class", "C", at: 40, 320), shape("table", "T", at: 40, 480), shape("class", "D", at: 420, 320), shape("table", "U", at: 420, 480)]
+                let board = try RowsBoard(to, expanded: expanded, beside: near), w = board.w, editor = w.editor
+                @MainActor func row(_ index: Int) throws -> ConnectEnd { ConnectEnd(near[index].id, part: try require(editor.shapeContext.geometry(of: near[index].id)?.parts.frames.last?.id)) }
+                let drawn = try [("a note's call", editor.connect(ConnectEnd(near[0].id), to: row(3))), ("a method's call", editor.connect(row(1), to: row(3))),
+                                 ("a key", editor.connect(row(2), to: row(4))), ("a plain arrow", editor.connect(ConnectEnd(near[0].id), to: ConnectEnd(near[4].id)))]
+                editor.menuDidPopUp()
+                editor.undoHistory.seal()
+                let before = editor.document
+                var lines: [String] = []
+                for (name, made) in drawn {
+                    let arrow = try require(made, name)
+                    /// Where its end is: a row of the target by its place, the target, another shape, or nowhere.
+                    @MainActor func end() -> String {
+                        guard let binding = editor.document[arrow]?.typed(as: Arrow.self)?.props.end.binding else { return "loose" }
+                        guard binding.shapeID == board.target else { return "elsewhere" }
+                        return binding.part.map { part in board.parts.firstIndex(of: part).map { "row \($0)" } ?? "no row of it" } ?? "whole"
+                    }
+                    @MainActor func restore() {
+                        while editor.document != before, editor.undoHistory.canUndo { editor.undo() }
+                        editor.selection = arrow
+                    }
+                    editor.selection = arrow
+                    w.move(to: editor.camera.toView(try require(editor.arrowGeometry(of: arrow)).endHandle))
+                    w.press()
+                    w.drag(to: board.middle(try require(board.parts.last)), speed: 2)
+                    w.wait(200)
+                    w.release()
+                    lines.append("\(name) dragged: \(end())")
+                    restore()
+                    w.window.makeFirstResponder(w.canvas)
+                    w.window.press(.optionTab)
+                    while let part = editor.focusedPart?.title, part != "End" { w.window.press(.optionTab) }
+                    var walked: [String] = []
+                    for chord in [Chord(Key.right, [.option, .command]), .down, .down, .up, .up, .up] {
+                        w.window.press(chord)
+                        walked.append(end())
+                    }
+                    lines.append("\(name) by the keys: \(walked.joined(separator: ", "))")
+                    restore()
+                    editor.selectedShapeIDs = []
+                }
+                said.append(lines)
+            }
+            expectEqual(said[1].joined(separator: "\n"), said[0].joined(separator: "\n"), to)
+            expect(said[1].contains { $0.hasSuffix("dragged: row \(to == "endpoint" ? 0 : 1)") }, "\(to) takes one: \(said[1])")
+        }
     },
 ])

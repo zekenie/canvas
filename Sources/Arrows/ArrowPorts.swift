@@ -88,7 +88,7 @@ public struct ArrowPortsPlugin: ListedPlugin {
                 return query.shapes.plainEndIsAtPart(of: query.shape, at: query.point)
             }
             let role: PortRole = query.end == .start ? .source : .target, other = query.arrow.typed(as: Arrow.self)?.props[query.end.opposite].binding
-            if other?.shapeID == query.shape.id, other?.part != nil, query.registry.takesOnParts(query.shape.kind, channel, as: role) { return true }
+            if other?.shapeID == query.shape.id, other?.part != nil, query.shapes.takesOnRows(query.shape, channel, as: role) { return true }
             return query.shapes.channelEndIsAtPart(of: query.shape, on: channel, as: role, at: query.point)
         }
         registrar.arrowBindingRule { query in

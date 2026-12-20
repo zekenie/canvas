@@ -112,6 +112,17 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   and what it names on boards it took or changed, `elsewhere`, a kept one of which is worked out again when next asked;
   every one for a board or file put in place; nothing for a move, and nothing at all while none is kept),
   so a pointer move costs a dictionary hit and a session that deletes stand-ins keeps none of theirs (`editor.standingPortsKept`, debug builds).
+  **The rows a stand-in shows**: one that draws what it stands for (a reference expanded, whose geometry lists the rows where it draws them) is let go on as
+  that shape is, row for row: a call on an endpoint, a key on a column, a plain arrow on a row that stands alone.
+  One that shows none (a pill) has no row to let go on, and a key dropped there would end at none, so what its shape takes on its rows alone is named instead.
+  `PortState.dropEntry(of:on:as:)` is the ports a drop, or an end moved, may be at: a stand-in's entry on rows alone only while `showsRowsStoodFor`,
+  asked of its geometry each time and never kept with its ports, since it opens and closes with nothing it stands for changing.
+  `ShapeContext.takesOnRows` says the same of a connection drawn already.
+  `row(of:at:)` reads a row there as the row of the shape stood for (`partName(_:stoodForBy:)`: whether it stands alone), and what is over the rows,
+  the stand-in's own name, as that shape as a whole, but one that is all its one row (an endpoint taken out of its API) is that row anywhere on it.
+  A row is never joined to itself there, as on its own shape: Arrows' `bindPart` reads both ends' shapes through what they stand for.
+  PortsTests' `shownRowsTests` hold it over a `Bay`, a stand-in that opens and closes, with dockets and rosters;
+  CompositionTests' `softwarePairsShippedTests` hold an expanded reference to its original, every kind onto a row of every kind with rows.
   A re-aimed arrow end is judged the same way: `ArrowTargeting.filter` adds `editor.portsAllow(_:as:at:)` (Connections' public face of `PortState.allows`,
   which takes the end's role, the start a source and the end a target, so the port side names no arrow) to the plugins' rules and `also` (a stand-in only;
   an arrow on no channel, or one nobody declares, binds anywhere; the arrow's channel must be taken now in that end's role),
@@ -184,6 +195,7 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   which a person's pick passes and nothing a script runs does.
   Each end is read as a drag ends there (`asJoined`): a shape that is all its one row (an endpoint taken out of its API) and a pill for a row are that row,
   and a row no connection is at (a table's rule) is its shape.
+  An expanded reference to a shape that is all its one row isn't read so: here it is that shape as a whole, joined plainly, where a drag ends at its row.
   A pair that shares no channel is made plain where either joins anything (asked again with `channel: none`), also where `canvas draw` has a script write it.
   A pair the maker refuses (no channel both take and neither joins anything, a note and a frame; one holding the other, a frame and a shape in it;
   a glossy fixture tile), such a pill, a far shape that cannot be reached, `plan.prepare` throwing, or an insert the core refuses (a board that takes nothing,
@@ -487,7 +499,7 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   where it shows no row (`ShapeContext.channelEndIsAtPart(of:on:as:at:)`, what `ArrowPortsPlugin`'s part rule asks; with no point,
   an end put on a shape by keys, the shape).
   Its own dots left and right are at that line's ends (`entries`) and give way to a row's while one shows, as a plain one's do.
-  By name (`EdgeChannels`) each end says which; a stand-in for one takes it both ways, and a drop on that pill is the shape.
+  By name (`EdgeChannels`) each end says which; a stand-in for one takes it both ways, and a drop on that pill is the shape, on a row it shows the row.
   PortsTests' `partPortTests`, ArrowPortsTests' `plainArrowTests`, EngineeringTests' `classTests`.
 - **What isn't there, made and joined** (`ConnectMaking.swift`): ⌘L's list offers to make the next thing along,
   so a person names what comes next before it's there.
@@ -547,9 +559,9 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   (`portsOnEveryChannel`: a subboard) have ports on it too; false for `foreign-key` (Engineering's), so a subboard takes no keys,
   while a stand-in (a reference) still takes it, since what it stands for decides.
   A channel the shapes a stand-in stands for take on their rows (`partPorts`: a table's keys) it takes on its parts too (`KindPorts.standing(for:asRow:)` keeps
-  part entries, K10): it has no rows, so no dot of it shows and no drag ends on it (the channel is left out of the roles a drop reads, `KindPorts.roles`:
-  it would end a key at no row), and a connection made by name that names a row through it (`End.takes` with `isPart`:
-  a key to a column through a pill for its table) is taken; a stand-in that stands for one row (`topology.directPart(of:)`,
+  part entries, K10): a connection made by name that names a row through it (`End.takes` with `isPart`: a key to a column through a pill for its table)
+  is taken, and a drag ends on one only where the stand-in shows its rows ("The rows a stand-in shows", above);
+  a stand-in that stands for one row (`topology.directPart(of:)`,
   a pill for an endpoint) takes those on its own sides, as the row (`PortState.ports(of:)`). ⌘L's picker lists the rows of a shape on another board a pill can
   reach (`farReaches`).
   The rest of that data is `Channel.anyKindMayStart` (above: any kind with dots starts `calls`).

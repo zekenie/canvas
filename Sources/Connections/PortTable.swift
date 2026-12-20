@@ -50,8 +50,6 @@ struct KindPorts {
     private(set) var joinsAnything = false
     /// The channels a part's dots start connections on, in plugin order: none, no dots on its rows.
     private(set) var partDots: [ChannelID] = []
-    /// Each channel it has ports on, and what they let it be.
-    private(set) var roles: [ChannelID: PortRole] = [:]
 
     /// A kind's ports, from the registry's `ShapePorts` contributions in plugin order: nil if it has
     /// none, or no installed plugin registers it. Built on demand from the frozen registry (a few
@@ -82,7 +80,7 @@ struct KindPorts {
         // channels it has ports on, on the sides its dots are on.
         if !dots.isEmpty {
             let sides = PortSide.allCases.filter { dots[$0] != nil }
-            for channel in registry.contributions(to: Channels.self).map(\.value) where channel.anyKindMayStart && roles[channel.id] == nil {
+            for channel in registry.contributions(to: Channels.self).map(\.value) where channel.anyKindMayStart && entry(on: channel.id) == nil {
                 add(Entry(channel: channel.id, role: .source, sides: sides, isOwn: false))
             }
         }
@@ -110,11 +108,13 @@ struct KindPorts {
     /// or no target, or the first has no ports. With one target, that kind's channels and roles; with
     /// several, the channels they all take.
     ///
-    /// A channel the shapes take on their rows (a table's keys) the stand-in takes on its parts too, as they do: it has no rows,
-    /// so no dot of it shows and no drag ends on it, and a connection made by name that names a row through it (a key to a
-    /// column of a table on another board: the pill, with the column on the binding) is taken. One they take as a whole it takes
-    /// on its own sides, as a whole, and one they take both ways, both. A stand-in for one row
-    /// (`asRow`: a pill for an endpoint) is that row: what the row takes on its rows it takes on its own sides, as a whole.
+    /// A channel the shapes take on their rows (a table's keys) the stand-in takes on its parts too, as they do: a connection made
+    /// by name that names a row through it (a key to a column of a table on another board: the pill, with the column on the
+    /// binding) is taken. Whether a drag may end there is the shape's to say, not its kind's: one that draws those rows (a
+    /// reference expanded) is let go on at one, as their own shape is, and one that shows none (a pill) has none to let go on
+    /// (`PortState.dropEntry(of:on:as:)`). One they take as a whole it takes on its own sides, as a whole, and one they take both
+    /// ways, both. A stand-in for one row (`asRow`: a pill for an endpoint) is that row: what the row takes on its rows it takes on
+    /// its own sides, as a whole.
     ///
     /// Standing for shapes that all join anything, it does too, its own sides having a plain dot where no channel starts.
     func standing(for targets: [KindPorts?], asRow: Bool = false) -> KindPorts? {
@@ -143,9 +143,6 @@ struct KindPorts {
         }
         guard !shared.isEmpty || joins else { return nil }
         var ports = KindPorts(entries: shared)
-        // A stand-in has no rows for a drag to be let go on to name one: what its shapes take on their rows alone is taken by name
-        // only (Connect, `canvas draw`, a typed key), never by a drop on the pill, which would end a key at no row.
-        for entry in shared where !entry.isWhole { ports.roles[entry.channel] = nil }
         if joins {
             ports.joinsAnything = true
             ports.addPlainDots(on: PortSide.allCases.filter { side in entries.contains { $0.sides.contains(side) } })
@@ -170,11 +167,10 @@ struct KindPorts {
     }
 
     private mutating func add(_ entry: Entry) {
-        guard roles[entry.channel] == nil else { return }
+        guard self.entry(on: entry.channel) == nil else { return }
         let sides = entry.sides.reduce(into: [PortSide]()) { sides, side in if !sides.contains(side) { sides.append(side) } }
         let entry = Entry(channel: entry.channel, role: entry.role, sides: sides, onParts: entry.onParts, isOwn: entry.isOwn)
         entries.append(entry)
-        roles[entry.channel] = entry.role
         addDots(entry)
     }
 

@@ -923,10 +923,11 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   a class or an API shown by a mirror is drawn by its own kind through the mirror's transform (with the rows its fold shows,
   a closed group's bundle drawn by its lead alone, never its members) and quieted; it is never typed into through the mirror (`editsThroughStandIn` false:
   the line editor reads and writes the board shown only, so Return and a double-click on it do what they do for a mirror that opens nothing;
-  type in the original on its board), and it lends its columns where it draws them, so a key through the pill for a table, once the pill is expanded,
+  type in the original on its board), and it lends its rows where it draws them, so a key through the pill for a table, once the pill is expanded,
   meets the row drawn in the body at its side.
+  An arrow is let go on a row there as on the row itself: a call on an endpoint or a method, a key on a column ([connections](connections.md)).
   Expanding a pill in a database pushes what is below it down (`MakesRoomAsItGrows`).
-  CompositionTests' `mirrorEngineeringTests` (`MirrorEngineeringTests.swift`) hold a table's.
+  CompositionTests' `mirrorEngineeringTests` (`MirrorEngineeringTests.swift`) hold a table's, a class's and an API's.
 - Not built: a query parameter's line in an endpoint's card (Paste OpenAPI keeps them in `parameters`, after the path's; the card shows the path's);
   an endpoint of its own drawn by `canvas draw` (no tool places one: a person takes it out of an API) or edited in place (its kind has no editing view;
   its card is drawn open).
@@ -1140,7 +1141,9 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   a frame and the kit's kinds, either way round, by a drag from each dot and by ⌘L with both selected and with one,
   written out as a table a person reads (the pairs of the first three as they were before the kit's opted in); a table,
   a column and a pill drawn to an endpoint and turned around; the key offered between two tables and taken back;
-  an API met at its server's line from either side and from below, with calls at its endpoints and through an expanded pill; and the picker's order.
+  an API met at its server's line from either side and from below, with calls at its endpoints and through an expanded pill; the picker's order;
+  and an expanded reference held to its original: every kind onto a row of every kind with rows, one row of it to another,
+  its name and its original's line, and ends moved onto its rows by hand and by the keys.
   Change it there first.
 - What an API does (K14): EngineeringTests' `relationTests` (`RelationTests.swift`, no connector: the three channels declared and titled,
   `calls` unsaid on one line, an endpoint's row's dots calls first then writes and reads, a table taking writes and reads whole with no dot, a header no end,

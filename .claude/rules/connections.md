@@ -34,6 +34,7 @@ Details: [docs/topics/connections.md](../../docs/topics/connections.md), 80k cha
 - An arrow keeps its channel: a `note-link` is re-aimed onto notes and subboards only, a `subboard-link` onto subboards only.
 - A far shape that must be made public first (`FarVerdict.fulfils`) is connected only with `fulfil: true`, which a person's pick passes and nothing a script runs does.
 - The pair rule is `PortState.joinsPlainly`; `PortEdgesPlugin` picks a channel for a row end from the row's dots, so a channel on rows is never a whole shape's.
+- A stand-in takes a drop at a row only while its geometry lists rows (`PortState.dropEntry`): ask it each time, never keep it with its ports.
 - Dots draw only while `editor.pointerOverCanvas` is set: a test moves onto a dot (`h.hoverDot`) before pressing.
 
 ## Sections

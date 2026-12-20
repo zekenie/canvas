@@ -84,10 +84,11 @@ final class PortState {
     func ending(of connection: Connection, at shape: AnyShapeRecord, point: CGPoint?) -> ConnectionEnding? {
         let shapes = editor.shapeContext
         guard !shape.isOpaque, shapes.mayConnect(shape.id, connection.shape) else { return nil }
-        let ports = ports(of: shape), isOwn = shape.id == connection.shape
+        let isOwn = shape.id == connection.shape
         // Back on its own shape a connection from a row joins two rows or nothing: let go on the line the row came from, it's no arrow.
         func isPlain() -> Bool { !(isOwn && connection.part != nil) && editor.document[connection.shape].map { joinsPlainly($0, shape) } == true }
-        if let channel = connection.channels.first(where: { ports?.roles[$0]?.allows(.target) == true }), let entry = ports?.entry(on: channel) {
+        if let entry = dropEntry(of: shape, on: connection.channels, as: .target) {
+            let channel = entry.channel
             guard entry.onParts else { return ConnectionEnding(isAtPart: false, channel: channel) }
             // On no row of it (the line it has of its own, or it shows none), or back from its dots as a whole: it as a whole, on the
             // channel where it takes it so, else plain.
@@ -99,6 +100,39 @@ final class PortState {
         }
         guard isPlain() else { return nil }
         return ConnectionEnding(isAtPart: !isOwn && shapes.plainEndIsAtPart(of: shape, at: point), channel: nil)
+    }
+
+    /// The ports of `shape` a connection let go on it would be at in `role`, on the first of `channels` it takes there, as a whole or at a
+    /// row of it; nil where it takes none. What the shapes a stand-in stands for take on their rows alone, it takes while it shows
+    /// those rows (a reference expanded: `showsRowsStoodFor`); a pill shows none to let go on, and a key let go on it would end at no
+    /// row, so there they are named instead (Connect, `canvas draw`, a typed key).
+    func dropEntry(of shape: AnyShapeRecord, on channels: [ChannelID], as role: PortRole) -> KindPorts.Entry? {
+        guard let ports = ports(of: shape) else { return nil }
+        lazy var showsRows = !isStandIn(shape) || showsRowsStoodFor(shape, in: editor.shapeContext)
+        for channel in channels {
+            if let entry = ports.entry(on: channel), entry.role.allows(role), entry.isWhole || showsRows { return entry }
+        }
+        return nil
+    }
+
+    // MARK: The rows a stand-in shows
+
+    /// Whether a shape is of a kind that stands for others (Topology's stand-ins: a reference).
+    func isStandIn(_ shape: AnyShapeRecord) -> Bool { standIns?.kinds.contains(shape.kind) == true }
+
+    /// Whether a stand-in shows rows of what it stands for now: its geometry lists them, where it draws them (a reference expanded).
+    /// Asked of the shape as it is, never kept: it opens and closes with nothing it stands for changing.
+    func showsRowsStoodFor(_ shape: AnyShapeRecord, in shapes: ShapeContext) -> Bool {
+        isStandIn(shape) && shapes.geometry(of: shape.id)?.parts.shownFrames.isEmpty == false
+    }
+
+    /// What a row a stand-in shows is called, and how it's met, by the shape it stands for that has the row; nil for a row of none.
+    func partName(_ part: PartID, stoodForBy shape: AnyShapeRecord) -> PartName? {
+        guard let topology = standIns?.graph, isStandIn(shape) else { return nil }
+        for id in topology.forwards(of: shape.id) {
+            if let stood = editor.shape(inFile: id), let name = editor.registry.parts(of: stood)?.first(where: { $0.id == part }) { return name }
+        }
+        return nil
     }
 
     // MARK: A shape's ports
@@ -143,9 +177,8 @@ final class PortState {
     /// role. True for any other shape, and for a connection on no channel, or one no plugin
     /// declares, which binds wherever the connector's rules let it.
     func allows(_ connection: AnyShapeRecord, as role: PortRole, at shape: AnyShapeRecord) -> Bool {
-        guard standIns?.kinds.contains(shape.kind) == true,
-              let channel = connection[ChannelProperty.self], editor.registry.declares(channel) else { return true }
-        return ports(of: shape)?.roles[channel]?.allows(role) == true
+        guard isStandIn(shape), let channel = connection[ChannelProperty.self], editor.registry.declares(channel) else { return true }
+        return dropEntry(of: shape, on: [channel], as: role) != nil
     }
 
     /// Whether ports show at all: there's a connector, the select tool is current, the board takes

@@ -7828,6 +7828,13 @@ drawn). For a shape whose kind stands in (Topology's `standInKinds`) it answers 
 - **Nothing** (empty, pending, missing, private, unavailable): none. No dots show, and no drag ends
   on it. An arrow on no channel (`channel: none`'s) still binds there, as it binds anywhere.
 
+A stand-in that draws what it stands for (a reference expanded) lists that shape's **rows** in its own
+geometry, where it draws them, and a connection is let go on one as on the shape's own row: a call on an
+endpoint, a key on a column, a plain arrow on a row that stands alone. On its name, over the rows, it's at
+the shape as a whole. A pill lists none, so what its shape takes on its rows alone (a key) it takes by
+name, never by a drop, which would end at no row. Nothing is declared for it: the rows in the geometry
+say it, asked as the pointer moves.
+
 It is kept for each stand-in until `topology.revision(of:)` changes (re-pointed, what it stands for
 made private or deleted, an answer provided), so a pointer move costs a dictionary hit, and until the
 stand-in goes (deleted on the board shown, taken with a board, or the file put in place), so a session
@@ -13649,7 +13656,7 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
   (`ShowingShapes`, `editor.shownShape(at:in:)`): the original's own editor laid over it at its scale
   (`editor.beginEditing(_:through:)`), so a note's words and a typed note's rows are typed into where they show, each
   keystroke written to the original on its board in a step made on the board shown; a subboard's board, one step back;
-  a note a frame holds, typed into through the frame's mirror; a table, an API or a class, whose rows are typed in the line editor that reaches the board shown only, is not (`Editable.editsThroughStandIn`), and a mirror of one lends its columns where it draws them, as wide as its card, so a key through the pill meets the card's side level with the drawn row. Return does the same; a double-click on the pill
+  a note a frame holds, typed into through the frame's mirror; a table, an API or a class, whose rows are typed in the line editor that reaches the board shown only, is not (`Editable.editsThroughStandIn`), and a mirror of one lends its rows where it draws them, as wide as its card, so an arrow is let go on one as on the original's own row ([Ports at a stand-in](#ports-at-a-stand-in)) and meets the card's side level with it. Return does the same; a double-click on the pill
   re-points it, as a pill's does. Its handles scale it in proportion (`CustomSizing`), never the original. Its panel is
   its Reference tab, then the original's own tabs, each section bound to the original wherever it is (the panel's own
   rule for a stand-in, `editor.shown(through:)`, every binding reading and writing the file: [The detail panel](#the-detail-panel)),

@@ -474,9 +474,8 @@ extension CanvasEditor {
     /// shape under the pointer: it reads the port table the editor keeps, a stand-in's, kept until
     /// what it stands for changes, and the two shapes' containers.
     public func channel(of connection: Connection, endingAt shape: AnyShapeRecord) -> ChannelID? {
-        guard !shape.isOpaque, shapeContext.mayConnect(shape.id, connection.shape),
-              let ports = service(PortState.self)?.ports(of: shape) else { return nil }
-        return connection.channels.first { ports.roles[$0]?.allows(.target) == true }
+        guard !shape.isOpaque, shapeContext.mayConnect(shape.id, connection.shape) else { return nil }
+        return service(PortState.self)?.dropEntry(of: shape, on: connection.channels, as: .target)?.channel
     }
 
     /// Where `connection` would end if it were let go at `point` (world units) of `shape`, and on what: nil where it ends nowhere on
@@ -536,32 +535,49 @@ extension ShapeContext {
 
     /// Whether the end of a connection on no channel let go at `point` (world units) of `shape` is at the row there, not the shape
     /// as a whole: where its rows stand alone (an API's endpoints), but on the line it has of its own over them (its server, which
-    /// is the API). With no point (an end put on a shape by keys), only for a shape that is all its one row.
+    /// is the API). With no point (an end put on a shape by keys), only for a shape that is all its one row. A stand-in that shows the
+    /// rows of what it stands for (a reference expanded) answers as that shape does.
     public func plainEndIsAtPart(of shape: AnyShapeRecord, at point: CGPoint?) -> Bool {
-        registry.isAllItsOneRow(shape.kind) || point.flatMap { row(of: shape, at: $0) }?.standsAlone == true
+        isAllItsOneRow(shape) || point.flatMap { row(of: shape, at: $0) }?.standsAlone == true
     }
 
     /// Whether the end, in `role`, of a connection on `channel` let go at `point` (world units) of `shape` is at the row there, not
-    /// the shape as a whole: where its kind takes the channel on its rows, but, for one that takes it as a whole too (a class), not on
-    /// the line it has of its own over them, nor where it shows none, nor with no point (an end put on a shape by keys). A stand-in for
-    /// one of those is taken at the rows it shows (a class's, its pill expanded), else as it.
+    /// the shape as a whole: where its rows take the channel (`takesOnRows`), but, for one that takes it as a whole too (a class), not on
+    /// the line it has of its own over them, nor where it shows none, nor with no point (an end put on a shape by keys).
     public func channelEndIsAtPart(of shape: AnyShapeRecord, on channel: ChannelID, as role: PortRole, at point: CGPoint?) -> Bool {
-        func isOnRow() -> Bool { point.flatMap { row(of: shape, at: $0) } != nil }
-        guard registry.takesOnParts(shape.kind, channel, as: role) else {
-            guard registry.standIns.kinds.contains(shape.kind), let stood = service(PortState.self)?.standingKinds(of: shape), !stood.isEmpty else { return false }
-            return registry.takesOnParts(shape.kind, standingFor: stood, channel, as: role) && registry.takesAsWhole(shape.kind, standingFor: stood, channel, as: role) && isOnRow()
-        }
-        return !registry.takesAsWhole(shape.kind, channel, as: role) || isOnRow()
+        guard takesOnRows(shape, channel, as: role) else { return false }
+        return !registry.takesAsWhole(shape.kind, standingFor: kindsStoodFor(by: shape), channel, as: role) || point.flatMap { row(of: shape, at: $0) } != nil
+    }
+
+    /// Whether `shape` has rows that take `channel` in `role`: its kind's own; for a stand-in, those of what it stands for while it shows
+    /// them (a reference expanded: a class's, an API's, a table's), and none of a pill's, which shows none.
+    public func takesOnRows(_ shape: AnyShapeRecord, _ channel: ChannelID, as role: PortRole) -> Bool {
+        let stood = kindsStoodFor(by: shape)
+        guard registry.takesOnParts(shape.kind, standingFor: stood, channel, as: role) else { return false }
+        return stood.isEmpty || service(PortState.self)?.showsRowsStoodFor(shape, in: self) == true
+    }
+
+    /// The kinds of the shapes a stand-in stands for now; none for any other shape, and for one that stands for nothing.
+    private func kindsStoodFor(by shape: AnyShapeRecord) -> [ShapeKind] { service(PortState.self)?.standingKinds(of: shape) ?? [] }
+
+    /// Whether `shape` is all its one row (an endpoint taken out of its API), or is a stand-in that shows one that is.
+    private func isAllItsOneRow(_ shape: AnyShapeRecord) -> Bool {
+        if registry.isAllItsOneRow(shape.kind) { return true }
+        let stood = kindsStoodFor(by: shape)
+        return !stood.isEmpty && stood.allSatisfy(registry.isAllItsOneRow) && service(PortState.self)?.showsRowsStoodFor(shape, in: self) == true
     }
 
     /// The row of `shape` an end let go at `point` would be at, the nearest that is one (`PartFrames.frame(nearestY:)`), and
     /// whether it stands alone; nil for a shape that shows none, and on the line a shape has of its own over its rows
-    /// (`ShapeGeometry.line`), which is the shape as a whole.
+    /// (`ShapeGeometry.line`), which is the shape as a whole. A row a stand-in shows (a reference expanded) is read as the row of the
+    /// shape it stands for, and what is over the rows there, its own name, is that shape as a whole too.
     func row(of shape: AnyShapeRecord, at point: CGPoint) -> (id: PartID, standsAlone: Bool)? {
         guard let geometry = geometry(of: shape.id), let row = geometry.parts.frame(nearestY: point.y) else { return nil }
-        if registry.isAllItsOneRow(shape.kind) { return (row.id, true) }
+        if isAllItsOneRow(shape) { return (row.id, true) }
         if let line = geometry.line, point.y < line.maxY { return nil }
-        return (row.id, registry.standsAlone(part: row.id, of: shape))
+        guard let ports = service(PortState.self), ports.isStandIn(shape) else { return (row.id, registry.standsAlone(part: row.id, of: shape)) }
+        if let first = geometry.parts.shownFrames.first, point.y < first.rect.minY { return nil }
+        return (row.id, ports.partName(row.id, stoodForBy: shape)?.standsAlone == true)
     }
 }
 

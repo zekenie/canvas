@@ -12,6 +12,7 @@ import ShippedTesting
 import StickyNotes
 import TestKit
 import Titles
+import Topology
 
 // Mirrors of the engineering kit's kinds: what a mirror of a table does with what the person does to it. A table's rows are
 // typed in the line editor, which reaches the board shown only, so a table's mirror is never typed into (Return finds nothing
@@ -191,6 +192,39 @@ import Titles
                 expectEqual(try drawn(to: row.rect.center), row.id, "drawn to a method")
                 expectEqual(try reaimed(to: row.rect.center), row.id, "dragged to it")
             }
+        }
+    },
+    test("an arrow let go on an endpoint an expanded reference draws is at that endpoint of the API on the other board: its edge and VoiceOver say so; collapsed it meets the pill, still at the endpoint, and expanded it is level with it again; one step") {
+        try GalleryStage.with(dark: false, size: CGSize(width: 1000, height: 560)) { stage in
+            try mirrorRows(stage)
+            let editor = stage.editor, refunds = try stage.shape("Refunds"), mirror = try stage.pill(for: "Orders API"), api = try stage.shape("Orders API")
+            let post = try require(editor.registry.parts(of: try require(editor.shape(inFile: api)))?.first { $0.name == "POST /orders" }?.id)
+            let cancel = try require(editor.registry.parts(of: try require(editor.document[refunds]))?.last?.id), before = editor.document
+            try stage.drawArrow(fromRow: 1, of: refunds, toRow: 1, of: mirror)
+            let arrow = try require(editor.document.shapes.compactMap { $0.typed(as: Arrow.self) }.first)
+            expectEqual(arrow.props.end.binding?.address, PartAddress(mirror, part: post))
+            let edge = try require(editor.topology?.edges(of: api, .incoming, types: .only("calls")).first)
+            expectEqual([PartAddress(edge.source, part: edge.sourcePart), PartAddress(edge.target, part: edge.targetPart)], [PartAddress(refunds, part: cancel), PartAddress(api, part: post)])
+            let said = editor.accessibleDescription(of: arrow.id)?.label ?? ""
+            expect(said.contains("POST /orders"), said)
+            /// Where its end is drawn.
+            @MainActor func met() throws -> CGPoint {
+                let geometry = try require(editor.arrowGeometry(of: arrow.id))
+                return geometry.endHandle
+            }
+            let level = try met(), row = try require(editor.shapeContext.geometry(of: mirror)?.parts.frame(post)?.rect)
+            expectClose(level.y, row.midY, within: 0.5)
+            editor.undoHistory.seal()
+            editor.perform(.collapseReference, on: [mirror])
+            stage.settlePills()
+            let pill = try require(editor.document[mirror]?.box)
+            expectEqual(try met(), CGPoint(x: pill.midX, y: pill.midY), "collapsed, it meets the pill")
+            expectEqual(editor.document[arrow.id]?.typed(as: Arrow.self)?.props.end.binding?.part, post, "and is still at the endpoint")
+            editor.perform(.expandReference, on: [mirror])
+            stage.settlePills()
+            expectEqual(try met(), level)
+            while editor.document != before, editor.undoHistory.canUndo { editor.undo() }
+            expectEqual(editor.document, before)
         }
     },
     test("expanding a pill pushes what is below it down in the same step, and the step undoes whole") {

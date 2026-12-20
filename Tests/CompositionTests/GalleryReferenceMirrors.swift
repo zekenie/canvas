@@ -32,6 +32,59 @@ extension GalleryStage {
     }
 }
 
+/// The clock the gallery's hand draws by: on from one arrow to the next.
+@MainActor private var handClock: TimeInterval = 10
+
+extension GalleryStage {
+    /// An arrow drawn by hand from the dot at the right of one row (of `source`) to another (of `target`), by their places, as a person
+    /// draws one: over the row, so its dots show, then pressed, dragged and let go, the pointer taken off after. A list the release
+    /// opens is passed over, the arrow left plain. `releasing` false: still held there.
+    func drawArrow(fromRow row: Int, of source: ShapeID, toRow place: Int, of target: ShapeID, releasing: Bool = true) throws {
+        let from = try require(editor.shapeContext.geometry(of: source)?.parts.frames[row].rect)
+        let to = try require(editor.shapeContext.geometry(of: target)?.parts.frames[place].rect)
+        let start = CGPoint(x: from.maxX + 12, y: from.midY), end = CGPoint(x: to.minX + 60, y: to.midY)
+        @MainActor func event(_ point: CGPoint, clicks: Int = 1) -> PointerEvent {
+            handClock += 0.05
+            return PointerEvent(location: editor.camera.toView(point), timestamp: handClock, clickCount: clicks)
+        }
+        editor.pointerMoved(event(CGPoint(x: from.midX, y: from.midY), clicks: 0))
+        editor.pointerMoved(event(start, clicks: 0))
+        editor.pointerDown(event(start))
+        for step in 1...12 {
+            let t = CGFloat(step) / 12
+            editor.pointerDragged(event(CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)))
+        }
+        guard releasing else { return }
+        editor.pointerUp(event(end))
+        editor.menuDidPopUp()
+        editor.pointerMoved(event(CGPoint(x: from.midX, y: from.minY - 400), clicks: 0))
+        settlePills()
+    }
+}
+
+/// A class and an API on Core, drawn on Checkout by references to them, expanded, beside a class and a table of its own.
+@MainActor func mirrorRows(_ stage: GalleryStage) throws {
+    try stage.run("""
+    subboard "Core" size: 200x100
+    subboard "Checkout" right of "Core" size: 200x100
+    """)
+    try stage.run(#"class "Ledger" in "Core" methods: "post(entry)\nbalance(account)\nclose(period)""#)
+    try stage.run(#"api "Orders API" in "Core" right of "Ledger" (gap: 160) endpoints: "GET /orders\nPOST /orders\nDELETE /orders/{id}""#)
+    try stage.show(try stage.board(of: "Checkout"))
+    try stage.run(#"class "Refunds" methods: "create(order)\ncancel(refund)""#)
+    try stage.run(#"table "refunds" below "Refunds" (gap: 130) columns: "id uuid pk\norder_id uuid\namount_cents int""#)
+    let own = try require(stage.editor.shapeContext.frame(of: try stage.shape("Refunds")))
+    for (index, title) in ["Ledger", "Orders API"].enumerated() {
+        var pill = Reference(frame: CGRect(origin: CGPoint(x: own.maxX + 220, y: own.minY - 50 + CGFloat(index) * 200), size: Reference.defaultSize))
+        ReferenceEdits.pick(&pill, ReferenceTarget(id: try stage.shape(title), label: title))
+        stage.editor.add(pill)
+    }
+    try stage.expand(["Ledger", "Orders API"])
+    stage.look(at: CGPoint(x: own.minX - 40, y: own.minY - 90))
+    stage.editor.selectedShapeIDs = []
+    stage.editor.undoHistory.seal()
+}
+
 /// Policies holds Pricing rules in its Pricing frame; Checkout's Confirm points at it through a pill, which Checkout shows.
 @MainActor func mirrorCheckout(_ stage: GalleryStage) throws {
     try stage.run("""
@@ -161,5 +214,21 @@ extension GalleryStage {
         try stage.expand(["Order #1042"])
         let mirror = try stage.pill(for: "Order #1042")
         return .image(try stage.panelPicture(of: mirror, tab: .of(TypesTab.self), size: CGSize(width: 340, height: 560)))
+    },
+    GalleryState("Mirror-9-arrows", "arrows let go on rows of expanded references: a method's call at a method, another's at an endpoint, and a column's at an endpoint",
+                 size: CGSize(width: 1000, height: 560)) { stage in
+        try mirrorRows(stage)
+        let refunds = try stage.shape("Refunds"), table = try stage.shape("refunds"), ledger = try stage.pill(for: "Ledger"), orders = try stage.pill(for: "Orders API")
+        try stage.drawArrow(fromRow: 0, of: refunds, toRow: 2, of: ledger)
+        try stage.drawArrow(fromRow: 1, of: refunds, toRow: 1, of: orders)
+        try stage.drawArrow(fromRow: 1, of: table, toRow: 2, of: orders)
+        stage.editor.selectedShapeIDs = []
+        return .image(stage.picture())
+    },
+    GalleryState("Mirror-10-aiming", "an arrow from a method held over an endpoint of an expanded reference: the endpoint lit, and what else it could end on outlined",
+                 size: CGSize(width: 1000, height: 560)) { stage in
+        try mirrorRows(stage)
+        try stage.drawArrow(fromRow: 1, of: try stage.shape("Refunds"), toRow: 1, of: try stage.pill(for: "Orders API"), releasing: false)
+        return .image(stage.picture())
     },
 ]

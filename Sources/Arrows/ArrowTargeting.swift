@@ -168,7 +168,7 @@ final class ArrowTargeting {
             return
         }
         // Not the row the other end is at: a key from a row to itself joins nothing, so nothing is lit where a release would make it.
-        if arrow[end.opposite].binding?.address == PartAddress(target.id, part: frame.id) {
+        if let other = arrow[end.opposite].binding, other.part == frame.id, isOneShape(other.shapeID, target.id) {
             updateArrow(arrowID) {
                 $0[end] = .free(point)
                 reshape?(&$0)
@@ -185,6 +185,13 @@ final class ArrowTargeting {
         }
         editor.hintedShapeID = target.id
         editor.hintedPart = frame.id
+    }
+
+    /// Whether two shapes are one: the same, or one or both standing for it (a reference expanded, which draws its original's rows).
+    private func isOneShape(_ a: ShapeID, _ b: ShapeID) -> Bool {
+        guard a != b else { return true }
+        func stood(_ id: ShapeID) -> [ShapeID] { [id] + (editor.topology?.forwards(of: id) ?? []) }
+        return !Set(stood(a)).isDisjoint(with: stood(b))
     }
 
     func startPreciseTimer(after delay: Duration, _ fire: @escaping @MainActor (ArrowTargeting) -> Void) {
