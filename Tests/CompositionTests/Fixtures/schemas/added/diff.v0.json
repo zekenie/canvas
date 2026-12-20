@@ -1,0 +1,18 @@
+{
+  "examples": ["modified", "removed", "added"],
+  "schema": {
+    "oneOf": [
+      {
+        "const": "added"
+      },
+      {
+        "const": "removed"
+      },
+      {
+        "const": "modified"
+      }
+    ],
+    "type": "string"
+  },
+  "steps": []
+}

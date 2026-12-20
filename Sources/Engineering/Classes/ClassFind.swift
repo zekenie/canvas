@@ -19,8 +19,9 @@ enum ClassFind {
         }, rects: { shape, field, ranges, context in
             let shapes = context.editor.shapeContext, types = context.editor.types
             guard let index = shape.props.methods.firstIndex(where: { $0.id.description == field }),
-                  let bounds = shapes.geometry(of: shape.id)?.bounds, !bounds.isNull else { return ranges.map { _ in [] } }
-            let method = shape.props.methods[index], row = ClassRows.rowRect(KitRows(shape, in: shapes).line(of: index), in: shapes.frame(of: shape))
+                  let geometry = shapes.geometry(of: shape.id), case let bounds = geometry.bounds, !bounds.isNull,
+                  let row = geometry.parts.frame(shape.props.methods[index].id)?.rect else { return ranges.map { _ in [] } }
+            let method = shape.props.methods[index]
             return ranges.map { rects(of: $0, in: method, on: row, types: types).map { $0.offsetBy(dx: -bounds.minX, dy: -bounds.minY) } }
         })
     }

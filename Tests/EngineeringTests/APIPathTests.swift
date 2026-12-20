@@ -29,7 +29,7 @@ private func fullPaths(_ rows: [APIRow]) -> [String] { APIGroups.fullPaths(in: r
         expectEqual(b.field.string, "GET /projects/{id}")
         b.press(Chord(Key.down, .command))
         let card = try require(b.canvas.cardView as? LineCardView)
-        expectEqual(card.stopNames, ["name", "summary", "auth", "{workspace}", "{id}", "body", "responses 1", "method", "deprecated", "relations 1"])
+        expectEqual(card.stopNames, ["name", "summary", "auth", "{workspace}", "{id}", "body", "responses 1", "method", "deprecated", "diff", "relations 1"])
         card.go(to: "{id}")
         b.type("uuid")
         b.press(.tab)

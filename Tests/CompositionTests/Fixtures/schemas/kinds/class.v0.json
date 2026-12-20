@@ -13,6 +13,7 @@
               }
             }
           ],
+          "diff": "modified",
           "id": "857FB27A-3733-4668-8360-D887006E4394",
           "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6334",
           "returns": {
@@ -20,7 +21,50 @@
             "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5907"
           },
           "summary": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8875",
-          "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5578"
+          "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5578",
+          "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 986"
+        },
+        {
+          "arguments": [
+            {
+              "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8330",
+              "type": {
+                "shape": "9B9FACFC-7A13-42C6-8887-9646599ADAF2",
+                "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4154"
+              }
+            }
+          ],
+          "diff": "removed",
+          "id": "9F6324EB-5080-481E-8F8B-5FE194CC926A",
+          "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4280",
+          "returns": {
+            "shape": "8097A1DC-1614-45C9-81F2-DFB6DFE8A2F1",
+            "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5485"
+          },
+          "summary": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2265",
+          "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8500",
+          "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9876"
+        },
+        {
+          "arguments": [
+            {
+              "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8255",
+              "type": {
+                "shape": "AE6E88A9-8F32-4E53-870E-2213CAE3ABFB",
+                "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2355"
+              }
+            }
+          ],
+          "diff": "added",
+          "id": "9F6325EB-5080-49D1-8AA9-542AD2DFBD59",
+          "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2491",
+          "returns": {
+            "shape": "CBF78EF9-66F9-49E2-8D4C-F57453DB3B3E",
+            "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2710"
+          },
+          "summary": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4054",
+          "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6711",
+          "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8087"
         }
       ]
     }
@@ -80,6 +124,20 @@
             },
             "type": "array"
           },
+          "diff": {
+            "oneOf": [
+              {
+                "const": "added"
+              },
+              {
+                "const": "removed"
+              },
+              {
+                "const": "modified"
+              }
+            ],
+            "type": "string"
+          },
           "id": {
             "$ref": "#/$defs/core.part-id"
           },
@@ -96,6 +154,9 @@
           },
           "unread": {
             "default": "",
+            "type": "string"
+          },
+          "was": {
             "type": "string"
           }
         },

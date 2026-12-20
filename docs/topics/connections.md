@@ -436,7 +436,13 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   puts a titled channel's pill on its connections: `ChannelPill`, an adornment at the label's lead (`inLabelLead`, as a relationship type's pill),
   scoped `forShapes(holding: ChannelProperty.self)` (the connector's kind), one `AdornmentLabel` kept per channel (a tint is equal to itself only);
   zoomed out the skeleton's capsule is its tint; a pill that says more of the connection takes the lead before it and begins with it,
-  `ChannelPill.label(of:in:)` (Types' `ValuesPill`: "writes qty 3"); for VoiceOver the pill's title is a label part of the connection (a scoped accessibility
+  `ChannelPill.label(of:in:)` (Types' `ValuesPill`: "writes qty 3").
+  A plugin that knows something of a connection starts its pill with a sign (`ConnectionSigns`, a list point, owner `.ports`,
+  `registrar.connectionSign { connection, context in … }`, the first answer winning: the kit's `+ writes`, a connection that's new): a `ConnectionSign`'s
+  character or two, the tint it has where it is all the pill says (a channel left unsaid, a plain connection), and how strong the pill is.
+  `ConnectionSigns.signed(_:of:in:)` puts it before any pill that leads the label, Types' relationship pill too.
+  What a sign reads besides the connection is told with `editor.adornmentsDidChange(for:)`.
+  For VoiceOver the pill's title is a label part of the connection (a scoped accessibility
   contribution of the same plugin: "Arrow, from Checkout to Payment, writes"; none for a plain one).
   Lines stay ink: a person's own color for the connection colors the line and never the pill.
   `Channel.anyKindMayStart` (false by default; the kit's `calls`) has every kind with dots on its sides start connections on it too, `.source`,
@@ -479,6 +485,7 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   top to bottom by where they meet the one on the right, `end` the end at that shape: what a narrow gap turns each at), and `runMarks`,
   the marks that run's connections end with at each of its shapes (`RunMarks`: `ConnectionLooks`' marks and the most nudges any of them stand out,
   by its place in its fan), which the connector keeps the turns clear of (U13), read over the board the run is on, shown or not (review U13-C3).
+  A lead has the connections it is drawn for too, itself first (`bundled`), for a pill that says something of them all.
   Which side of a row an end leaves by is `PartSide` (Connections', `PartSides.swift`, pure): `sides` (rows sided together by the boxes at rest),
   `drawn` (with the far end's facing and a shared container's flip, `containerSideRoom`, `containerClearance`),
   `sideRoom` (how far beside a shape with no rows a line has to come from to meet its side) and `entered` (a whole end joined to a row of a shape whose span
@@ -544,7 +551,8 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   the plugin that owns what a connection means answers for its channel and nil for any other.
   The query (`ConnectionLookQuery`) is the connection's record, its channel (`ChannelProperty`), each end's `PartAddress` (a shape and the part a row end is at;
   nil for a free end) and the `ShapeContext` to read through; the answer (`ConnectionLook`) an `EndMark` for each end (`none`, `arrowhead`, `one`, `zeroOrOne`,
-  `many`; nil: the connector's own, an arrow's stored head) and a line width (nil: the connector's).
+  `many`; nil: the connector's own, an arrow's stored head), a line width (nil: the connector's) and whether it is faint (`isFaint`: one that's going;
+  how faint is the connector's).
   `registry.connectionLook(of:from:to:in:)` asks it; the connector asks it when it works out a connection's geometry and keeps the answer,
   so a read in the answer is a read of the geometry and a change to what was read (a column made nullable) works it out again,
   never per frame ([arrows](arrows.md)).
@@ -554,7 +562,8 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   which the drag says (`ArrowTargeting.provisionalChannels`, set with the end's binding and cleared at the release, never stored on the arrow,
   since a channel restricts what an end binds to), so the marks show as it is drawn.
   Marks and widths are worked out, never stored.
-  The kit's keys are the one answer that ships ([engineering](engineering.md)); writes, reads and calls answer nil and keep the chevron.
+  The kit's is the one answer that ships ([engineering](engineering.md)): its keys' marks, and any connection that goes with a row marked removed faint;
+  writes, reads and calls keep the chevron.
 - **A channel says which kinds may be at its ends** as data: `Channel.isOnEveryChannel` (default true) is whether kinds with ports on every channel
   (`portsOnEveryChannel`: a subboard) have ports on it too; false for `foreign-key` (Engineering's), so a subboard takes no keys,
   while a stand-in (a reference) still takes it, since what it stands for decides.

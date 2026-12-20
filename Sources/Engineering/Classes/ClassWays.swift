@@ -4,8 +4,8 @@ import Draw
 import Foundation
 import Types
 
-// `canvas draw`'s `methods:` for a class: lines in the method grammar or JSON items, joined onto what the class holds by name, so a
-// statement names only what it changes, the methods it leaves out stay, and a run again is `unchanged`. A type that names a type
+// `canvas draw`'s `methods:` for a class: lines in the method grammar, each marked as its sign says, or JSON items, joined onto what the
+// class holds by name, so a statement names only what it changes, the methods it leaves out stay, and a run again is `unchanged`. A type that names a type
 // note of the file is bound to it, a pill, never an arrow.
 
 extension PluginRegistrar {
@@ -13,7 +13,7 @@ extension PluginRegistrar {
     mutating func classDraw() {
         drawValueWriter(for: "methods", describes: ClassWords.methodLines, write: { value, context throws(DrawError) in
             try ClassWords.methods(written: value, context)
-        }, merge: { written, held in
+        }, notes: { ClassWords.marks(in: $0, held: $1) }, merge: { written, held in
             ClassWords.merged(written, onto: held)
         })
     }
@@ -21,12 +21,12 @@ extension PluginRegistrar {
 
 /// What `canvas draw` says of a class.
 enum ClassWords {
-    static let methodLines = "lines (name[(argument[: Type], …)] [→ Type])"
+    static let methodLines = "lines ([+ | - | ~] name[(argument[: Type], …)] [→ Type])"
     static let reason = "invalid_value"
 
     /// The methods a script wrote, each as the members it says of a method: a line's (what it takes and gives back null where it
-    /// doesn't say, so a method written again without them loses them; never its summary, which a line can't say), or a JSON item's as
-    /// given, a name written as a whole line read as one, an argument written as a string its line's (`dto: NewRefund`), a type
+    /// doesn't say, so a method written again without them loses them, and its mark null with no sign; never its summary, which a line can't
+    /// say), or a JSON item's as given, a name written as a whole line read as one, an argument written as a string its line's (`dto: NewRefund`), a type
     /// as its words. An id is given to each with none, and each type that names a type note is bound to it.
     @MainActor
     static func methods(written value: JSONValue, _ context: DrawTextContext) throws(DrawError) -> JSONValue {
@@ -50,18 +50,35 @@ enum ClassWords {
         return .array(items.map(JSONValue.object))
     }
 
+    /// What its signs say that likely isn't meant (`DiffLines.notes`).
+    static func marks(in value: JSONValue, held: JSONValue?) -> [String] {
+        let had = held.flatMap { try? $0.decode([ClassMethod].self) }?.map(\.name)
+        switch value {
+        case .string(let text):
+            return DiffLines.notes(DiffLines.lines(of: text), MethodGrammar.read(lines: text).map { WrittenRow($0.name, $0) }, had: had)
+        case .array(let items):
+            let lines = items.map { $0.stringValue ?? $0.objectValue?["name"]?.stringValue ?? "" }
+            let rows = zip(items, lines).compactMap { item, line -> WrittenRow? in
+                guard let method = DiffLines.read(line, { MethodGrammar.read($0) }) else { return nil }
+                return item.stringValue == nil ? WrittenRow(method.name, item: DiffLines.unsigned(item, "name")) : WrittenRow(method.name, method)
+            }
+            return DiffLines.notes(lines, rows, had: had)
+        default: return []
+        }
+    }
+
     /// The members a line says of its method.
     private static func said(_ method: ClassMethod) -> [String: JSONValue] {
         var members = (try? JSONValue(encoding: method))?.objectValue ?? [:]
         members["summary"] = nil
         for part in ["arguments", "returns"] where members[part] == nil { members[part] = .null }
-        return members
+        return members.merging(DiffLines.members(of: method)) { $1 }
     }
 
     /// The members a JSON item says: a string is a line.
     private static func members(of item: JSONValue) throws(DrawError) -> [String: JSONValue] {
-        if case .string(let line) = item, let method = MethodGrammar.read(line) { return said(method) }
-        guard var members = item.objectValue else { throw refused(item) }
+        if case .string(let line) = item, let method = DiffLines.read(line, { MethodGrammar.read($0) }) { return said(method) }
+        guard var members = DiffLines.unsigned(item, "name").objectValue else { throw refused(item) }
         if let line = members["name"]?.stringValue, let method = MethodGrammar.read(line), method.arguments != nil || method.returns != nil {
             members.merge(said(method).filter { $0.value != .null && $0.key != "id" }) { given, read in given.stringValue == line ? read : given }
         }
@@ -103,7 +120,7 @@ enum ClassWords {
             let match = held.first { $0.id == id }
             var members = match.flatMap { try? JSONValue(encoding: $0).objectValue } ?? [:]
             for (key, member) in given where match == nil || key != "id" { members[key] = member == .null ? nil : member }
-            return (try? JSONValue.object(members).decode(ClassMethod.self)).map(MethodGrammar.normalized)
+            return (try? JSONValue.object(members).decode(ClassMethod.self)).map { DiffLines.marked(MethodGrammar.normalized($0), over: match, by: given) }
         }
         return (try? JSONValue(encoding: MethodGrammar.merge(methods, onto: held))) ?? written
     }

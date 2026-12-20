@@ -1,7 +1,7 @@
 import Canvas
 import CoreGraphics
 
-// What a connection looks like beyond what the connector draws for any: a mark at each end and a line width, answered by the
+// What a connection looks like beyond what the connector draws for any: a mark at each end, a line width, a faint line, answered by the
 // plugin that owns what the connection means (its channel), never stored. A key is a crow's foot at its column and two bars at
 // the row it references, 2.5 wide (the engineering kit's). The connector asks when it works out a connection's geometry and
 // keeps the answer with it, so nothing is asked per frame, and what the answer read (a column made nullable) works it out
@@ -34,18 +34,21 @@ extension EndMark {
     }
 }
 
-/// How a connection looks: each end's mark and its line's width. Nil for any of them: the connector's own (an arrow's stored
-/// head, its width).
+/// How a connection looks: each end's mark and its line's width, nil for any of them being the connector's own (an arrow's stored
+/// head, its width), and whether it is drawn faint.
 public struct ConnectionLook: Hashable, Sendable {
     public var start: EndMark?
     public var end: EndMark?
     /// In world units.
     public var lineWidth: CGFloat?
+    /// One that's going (it ends at a row about to be taken out): its line and its words are faint, as the connector draws that.
+    public var isFaint: Bool
 
-    public init(start: EndMark? = nil, end: EndMark? = nil, lineWidth: CGFloat? = nil) {
+    public init(start: EndMark? = nil, end: EndMark? = nil, lineWidth: CGFloat? = nil, isFaint: Bool = false) {
         self.start = start
         self.end = end
         self.lineWidth = lineWidth
+        self.isFaint = isFaint
     }
 
     /// The mark at an end where the connection starts (`isStart`) or ends.

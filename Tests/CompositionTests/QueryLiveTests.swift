@@ -34,6 +34,8 @@ struct QueryEvalCase: Sendable {
         case fields
         case school
         case kit
+        /// The kit's board with a change proposed on it (`QueryKitBoard.proposal`).
+        case proposal
         /// The accepts board (`QueryAcceptsBoard`): its question is the words of a constraint, asked as one is
         /// (`TranslationContext.accepting`), and scored by the shapes the query it becomes matches.
         case accepts
@@ -86,7 +88,7 @@ func queryEvalCases() throws -> [QueryEvalCase] {
     return try lines.dropFirst().filter { !$0.isEmpty }.map { line in
         let cells = line.components(separatedBy: "\t")
         _ = try require(cells.count == 7 ? true : nil, "seven columns: \(line)")
-        let file = try require(QueryEvalCase.File(rawValue: cells[1]), "a file, story, eval-board, fields, school, kit, accepts or orders: \(line)")
+        let file = try require(QueryEvalCase.File(rawValue: cells[1]), "a file, story, eval-board, fields, school, kit, proposal, accepts or orders: \(line)")
         let selection = QueryEvalCase.names(cells[3])
         let board = selection.first { $0.hasPrefix("in ") }.map { String($0.dropFirst(3)) }
         let expected: QueryEvalCase.Expected = switch cells[4] {
@@ -120,6 +122,7 @@ func openQueryCase(_ evalCase: QueryEvalCase, model: any LanguageModel, pasteboa
     case .fields: QueryFieldsBoard.file(in: registry)
     case .school: QuerySchoolBoard.file(in: registry)
     case .kit: QueryKitBoard.file(in: registry)
+    case .proposal: QueryKitBoard.proposal(in: registry)
     case .accepts: QueryAcceptsBoard.file(in: registry)
     case .orders: QueryOrdersBoard.file(in: registry)
     }

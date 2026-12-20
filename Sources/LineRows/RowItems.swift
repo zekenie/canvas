@@ -171,7 +171,7 @@ enum RowItems {
         guard let shown = shapes.layoutInput(LineRowsLayout.shown, of: record) else {
             let parts = shapes.geometry(of: record.id)?.parts, places = kind.places(of: rows, shown: nil, in: frame)
             return rows.enumerated().map { index, row in
-                ShapeItem(id: row.id, title: title(row.id), rect: parts?.frame(row.id)?.rect ?? places.rect(index),
+                ShapeItem(id: row.id, title: title(row.id), rect: parts?.frame(row.id)?.whole ?? places.rect(index),
                           outline: row.isHeader ? .open : nil, heads: members(of: index))
             }
         }

@@ -171,6 +171,9 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   a plain arrow keeps no detail (`detail` nil) and is worked out and drawn every frame as before.
   What the look read (a key's column) is read through the context, so a change to it works the geometry out again with nothing written to the arrow.
   `editor.arrowLook(of:)` says the kept look.
+  One whose look is faint (`ConnectionLook.isFaint`, a connection that's going) has its line, marks and heads at `ArrowStyle.faintOpacity` (0.42),
+  its words at `faintTextOpacity` (0.75), in full and as a skeleton, where it is drawn as one layer so a head is no darker on its line; tldraw has an
+  opacity a person sets, which this isn't: nothing is stored.
 - **End marks** (a departure from tldraw, whose heads are one of nine stored per end, `TLArrowShape.ts`, drawn in `arrowheads.ts`, with no crow's foot,
   double bar or set-back bar and circle, v5.0.1): `ArrowMarks` (pure, nonisolated, measured from the frames:
   arrow-look §0) draws each end's mark along the line from its visible end by length, square to the line where it is, at the line's width: `many`,

@@ -468,7 +468,8 @@ let boardType = "com.example.InfiniteCanvas.board"
         try command("Edit", "Duplicate", .duplicate, "d")
         let edit = try require(menus.main.item(withTitle: "Edit")?.submenu)
         expectEqual(edit.items.map(\.title), ["Undo", "Redo", "", "Cut", "Copy", "Copy as Image", "Paste", "Paste at Pointer", "Paste as Note", "Duplicate", "Delete",
-                                              "Select All", "Remove Mention", "", "Find", "Spelling and Grammar"], "the window's own items and Clipboard's and Find's, each at its order")
+                                              "Select All", "Remove Mention", "", "Apply Changes", "Discard Changes", "", "Find", "Spelling and Grammar"],
+                    "the window's own items and Clipboard's, the kit's and Find's, each at its order")
         // Insert: New Shape Beside first, with ⇧Return, then an item for each tool that places a shape, in the toolbar's order.
         try command("Insert", "New Shape Beside", .insertBeside, "\r", .shift)
         try command("Insert", "Note", .insert(ToolID(placing: StickyNote.kind)))

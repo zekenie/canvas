@@ -11,6 +11,9 @@ enum ArrowStyle {
     /// What an arrow is shown by: its row, its kind's label.
     static let symbol = "arrow.up.right"
     static let strokeWidth: CGFloat = 3.5
+    /// How strong one whose look is faint is: its line, and its words, which have to be read.
+    static let faintOpacity: CGFloat = 0.42
+    static let faintTextOpacity: CGFloat = 0.75
 
     // An arrow with an end at a row is a level curve (`ArrowGeometry.Path.level`): each end leaves along the way out of its
     // side, reaching this far before it turns, in world units: half the way to the other end when that is ahead, else

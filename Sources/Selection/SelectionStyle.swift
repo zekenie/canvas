@@ -82,7 +82,7 @@ enum SelectionStyle {
     /// shape's sides, in view points.
     static let itemOutlineWidth: CGFloat = 2
     static let itemRadius: CGFloat = 5
-    static let itemInset: CGFloat = 4
+    static let itemInset: CGFloat = 2
     /// How far an arrow key nudges the selection, and with ⇧, in world units (tldraw's 1 and 10).
     static let nudge: CGFloat = 1
     static let shiftNudge: CGFloat = 10

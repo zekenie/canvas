@@ -57,8 +57,9 @@ extension Budget {
     /// The fix landings' keys cost more to lay out: a level stub at each marked end (U9), partings and a run's turn columns
     /// (U12), a run's marks said once and stood clear of each other (U13): 8.5 to 11.7 ms on 2026-11-09 (release, load 1 to 9),
     /// some 70 µs a key, inside a move and its frame of 33 to 37.8 (`keyedTableMove`, which holds the two at 60); the budget
-    /// moved from 10 to 15.
-    static let keyedTableRelay = 15.0
+    /// moved from 10 to 15. Whether what an arrow is at is marked to go (the kit's `diff`) is asked for each too: 14.4 to 15.0 ms against
+    /// 12.6 to 13.0 on main the same hour, 2026-12-20, some 4 µs an arrow; the budget moved to 17.
+    static let keyedTableRelay = 17.0
 }
 
 /// `count` tables of `rows` rows each, laid in a row from `origin`, 360 apart, each titled `t<n>`, and `keys` keys between

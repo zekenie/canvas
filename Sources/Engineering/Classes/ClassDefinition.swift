@@ -11,7 +11,7 @@ import Types
 /// A class, at rest: the kit's paper, and a method a line, 24 apart: its name in code, what it takes after it in grey (a type note
 /// its arguments name in the type's ink), and at the right an arrow and what it gives back, a type note's pill where it names one.
 /// Where a line is longer than the class is wide, what it takes is cut first, then what it gives back goes, and its name is cut last
-/// (`MethodRow`). Its width is its own, its height its methods' (`LaidOutBox`); with none it is a strip under its name. Its methods
+/// (`MethodRow`). A method marked is drawn as its mark says (`DiffStyle`). Its width is its own, its height its methods' (`LaidOutBox`); with none it is a strip under its name. Its methods
 /// are its parts; its top strip is the class as a whole, where an arrow to it comes in. Edited, its name is typed in its pill and its
 /// methods a line each (LineRows).
 @MainActor
@@ -20,30 +20,36 @@ struct ClassDefinition {}
 extension ClassDefinition: ShapeDefinition {
     func render(_ shape: ShapeRecord<CodeClass>, in context: RenderContext) {
         let frame = context.shapes.frame(of: shape)
-        KitPaper.draw(frame, in: context)
-        let methods = shape.props.methods, rows = KitRows(shape, in: context.shapes)
+        KitPaper.draw(frame, shape[DiffProperty.self], in: context)
+        let methods = shape.props.methods, rows = KitRows(shape, in: context.shapes), placed = KitLines(methods, rows)
         let rowsFrame = ClassRows.rowsFrame(frame)
-        let lines = KitPaper.rowsInView(rows.lines(methods.count), in: rowsFrame, context)
+        let lines = placed.inView(in: rowsFrame, context)
         guard !lines.isEmpty else { return }
-        let types = context.shapes.service(TypeIndex.self), more = rows.more
+        let types = context.shapes.service(TypeIndex.self), more = rows.more, cg = context.cg
         for line in lines {
-            let rect = KitStyle.rowRect(line, in: rowsFrame)
+            let rect = placed.rect(ofLine: line, in: rowsFrame)
             if line == more?.line, let more {
                 MoreLine.draw(more.count, in: rect, at: ClassStyle.inset, context)
                 continue
             }
-            guard let index = rows.row(atLine: line), methods[index].id != rows.focused else { continue }
-            rows.drawing(methods[index].id, in: context.cg) { MethodRow(methods[index], types: types, in: rect).draw(in: context.cg) }
+            guard let index = rows.row(atLine: line) else { rows.drawWaiting(in: rect, cg); continue }
+            let method = methods[index], own = placed.own(ofLine: line, in: rowsFrame)
+            rows.drawing(method.id, in: cg) {
+                rows.draw(method, method.id, in: rect, own: own, from: rect.minX + ClassStyle.inset, cg) { isTyped in
+                    guard !isTyped else { return [] }
+                    let row = MethodRow(method, types: types, in: own)
+                    row.draw(in: cg)
+                    return [row.strike]
+                }
+            }
         }
     }
 
     /// Its laid-out frame, a part a method, and its top strip, which is the class as a whole: a line to it comes in there (or above or
     /// below), never beside a method it says nothing of.
     func geometry(of shape: ShapeRecord<CodeClass>, in context: ShapeContext) -> ShapeGeometry {
-        let frame = context.frame(of: shape), rows = KitRows(shape, in: context)
-        let parts = shape.props.methods.enumerated().map {
-            PartFrame(id: $1.id, rect: ClassRows.rowRect(rows.line(of: $0), in: frame), isShown: rows.isShown($0))
-        }
+        let frame = context.frame(of: shape), placed = KitLines(shape.props.methods, KitRows(shape, in: context)), rowsFrame = ClassRows.rowsFrame(frame)
+        let parts = shape.props.methods.enumerated().map { placed.part($0, id: $1.id, in: rowsFrame) }
         let line = ClassRows.lineRect(in: frame)
         return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts), entries: ShapeEntry.around(frame, line: line), line: line)
     }
@@ -63,15 +69,15 @@ extension ClassDefinition: ReadsWhole {
 /// As wide as it stores, as tall as its strip and its methods.
 extension ClassDefinition: LaidOutBox {
     func laidOutSize(of shape: ShapeRecord<CodeClass>, in context: ShapeContext) -> CGSize {
-        let rows = KitRows(shape, in: context)
-        return CGSize(width: rows.width(stored: shape.frame.width), height: ClassRows.height(lines: rows.lines(shape.props.methods.count)))
+        let rows = KitRows(shape, in: context), placed = KitLines(shape.props.methods, rows)
+        return CGSize(width: rows.width(stored: shape.frame.width), height: ClassRows.height(lines: placed.count) + placed.tall.total)
     }
 }
 
 /// Its stored height is kept in step with its methods wherever it's made from properties (`canvas draw`).
 extension ClassDefinition: DerivedProps {
     func derive(_ shape: inout CodeClass) {
-        shape.frame.size.height = ClassRows.height(lines: shape.methods.count)
+        shape.frame.size.height = ClassRows.height(lines: shape.methods.count) + shape.methods.reduce(0) { $0 + DiffStyle.roomUnder($1) }
     }
 }
 
@@ -92,24 +98,29 @@ extension ClassDefinition: PartedShape {
 }
 
 /// Zoomed out: its paper, and a bar a method (its name and what it takes), with one at the right for what it gives back, in the
-/// type's color where it names one; a row under three view points, the paper alone.
+/// type's color where it names one, a marked one's on its mark's paper; a row under three view points, the paper alone.
 extension ClassDefinition: CustomSkeleton {
     func renderSkeleton(_ shape: ShapeRecord<CodeClass>, in context: RenderContext) {
         let frame = context.shapes.frame(of: shape)
-        KitPaper.drawSkeleton(frame, in: context)
-        let methods = shape.props.methods, rows = KitRows(shape, in: context.shapes), more = rows.more
+        KitPaper.drawSkeleton(frame, shape[DiffProperty.self], in: context)
+        let drawsRows = KitPaper.skeletonDrawsRows(context)
+        guard drawsRows || MarkedShapes.has(shape.id, context.shapes) else { return }
+        let methods = shape.props.methods, rows = KitRows(shape, in: context.shapes), more = rows.more, placed = KitLines(methods, rows)
         let rowsFrame = ClassRows.rowsFrame(frame)
-        var bars: [CGRect] = [], faded: [CGRect] = []
-        for line in KitPaper.skeletonRowsInView(rows.lines(methods.count), in: rowsFrame, context) {
-            let rect = KitStyle.rowRect(line, in: rowsFrame)
+        guard drawsRows else { return DiffPapers(methods, rows, context) { placed.rect(ofLine: $0, in: rowsFrame) }.fill(in: context.cg) }
+        var bars: [CGRect] = [], faded: [CGRect] = [], papers = DiffPapers()
+        for line in placed.skeletonInView(in: rowsFrame, context) {
+            let rect = placed.own(ofLine: line, in: rowsFrame)
             if line == more?.line, let more {
                 if let bar = MoreLine.bar(more.count, in: rect, at: ClassStyle.inset) { bars.append(bar) }
                 continue
             }
             guard let index = rows.row(atLine: line) else { continue }
+            papers.add(methods[index].diff, placed.rect(ofLine: line, in: rowsFrame))
             let drawn = MethodRow.bars(of: methods[index], in: rect)
             if rows.faded?.contains(methods[index].id) == true { faded += drawn } else { bars += drawn }
         }
+        papers.fill(in: context.cg)
         context.fillSkeletonText(bars)
         rows.fillFaded(text: faded, in: context) {}
     }
@@ -139,7 +150,7 @@ enum ClassRows {
         CGRect(x: frame.minX, y: frame.minY + ClassStyle.band, width: frame.width, height: max(0, frame.height - ClassStyle.band))
     }
 
-    /// Line `line`'s rect on paper at `frame`.
+    /// Line `line`'s rect on paper at `frame`, every line as tall.
     static func rowRect(_ line: Int, in frame: CGRect) -> CGRect { KitStyle.rowRect(line, in: rowsFrame(frame)) }
 
     /// How tall a class of `lines` lines is.
@@ -190,6 +201,12 @@ struct MethodRow {
         } else if let words = given.words {
             returns = Run(line: words, x: at, room: words.width)
         }
+    }
+
+    /// What a removed method has a line through: its name and what it takes, as far as they're drawn.
+    var strike: RowStrike {
+        let last = after.last ?? name
+        return RowStrike(x: name.x, width: last.x + min(last.room, last.line.width) - name.x, middle: middle)
     }
 
     func draw(in cg: CGContext) {
@@ -257,7 +274,8 @@ struct MethodRow {
         for method in methods {
             let name = RowText.line(method.name, .code).width, given = mostGiven(method, types: types)
             longest = max(longest, sides + name)
-            widest = max(widest, sides + name + words(of: method, types: types).reduce(0) { $0 + RowText.line($1.text, $1.role).width } + (given > 0 ? ClassStyle.gap + given : 0))
+            widest = max(widest, sides + name + words(of: method, types: types).reduce(0) { $0 + RowText.line($1.text, $1.role).width } + (given > 0 ? ClassStyle.gap + given : 0),
+                         sides + DiffStyle.wasWidth(method))
         }
         return max(min(widest.rounded(.up), ClassStyle.mostWholeWidth), longest.rounded(.up))
     }

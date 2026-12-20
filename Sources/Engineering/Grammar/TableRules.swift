@@ -32,16 +32,33 @@ public enum TableRules {
         for var rule in rules {
             switch RuleGrammar.mark(in: rule.text, among: names) {
             case .unique(let name):
-                if let at = names.firstIndex(of: name) { columns[at].unique = true }
+                if let at = names.firstIndex(of: name) { write(&columns[at], by: rule) { $0.unique = rule.diff != .removed } }
             case .primaryKey(let key):
                 let marked = Set(key.compactMap { names.firstIndex(of: $0) })
-                for index in columns.indices { columns[index].primaryKey = marked.contains(index) }
-                for index in marked { columns[index].nullable = false }
+                for index in columns.indices {
+                    write(&columns[index], by: rule) { column in
+                        // A key that's to go leaves the columns it names; one that comes is those and no others.
+                        guard rule.diff != .removed else { return column.primaryKey = column.primaryKey && !marked.contains(index) }
+                        column.primaryKey = marked.contains(index)
+                        if marked.contains(index) { column.nullable = false }
+                    }
+                }
             case nil:
                 rule.text = RuleGrammar.spelled(rule.text, as: names)
                 kept.append(rule)
             }
         }
         rules = kept
+    }
+
+    /// Changes a column as a rule that is its mark says. A rule that's marked says it of the column: modified, with what it was, where that
+    /// makes it say something else; one new with the column, or going with it, is the column's own.
+    private static func write(_ column: inout Column, by rule: TableRule, _ body: (inout Column) -> Void) {
+        guard rule.diff == nil || column.diff != .removed else { return }
+        var changed = column
+        body(&changed)
+        guard changed != column else { return }
+        if rule.diff != nil, changed.diff == nil { changed.diff = .modified }
+        column = changed.written(over: column)
     }
 }

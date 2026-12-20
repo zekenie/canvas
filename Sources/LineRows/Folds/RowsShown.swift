@@ -147,7 +147,7 @@ public struct RowsShown: Hashable, Sendable {
 }
 
 /// What a shape written as lines is laid out by, besides its record: while it's edited, what the session sets (the waiting
-/// line, the focused row, a line wider than the shape); folded, the lines it shows. Nothing on a shape that is neither,
+/// line, the focused row, a line wider than the shape, the sign it starts with); folded, the lines it shows. Nothing on a shape that is neither,
 /// so a frame pays nothing more.
 public enum LineRowsLayout {
     /// Where the waiting line is while it has the caret, an index among the rows (its count: last): the kind lays itself
@@ -165,6 +165,10 @@ public enum LineRowsLayout {
     /// by LineRows from the session, nil at rest and for a line of one. The kind lays out that line (`focused`'s, or the waiting one)
     /// so much taller, and the lines under it further down.
     public static let extra = LayoutInputKey<CGFloat>("line-rows-extra")
+    /// What the line with the caret starts with in its margin, as typed (`LineMargin`: "+ "): provided by LineRows from the session, nil
+    /// at rest and for a line with none. The kind draws that line's paper as the sign says now, whatever its row says in the file; the
+    /// field draws the sign.
+    public static let sign = LayoutInputKey<String>("line-rows-sign")
     /// The kind's fixed line has the caret (`LineFixedLine`): the kind draws it not at all, since the field draws it as it's
     /// typed. Nil at rest and while the title or a row has it.
     public static let fixed = LayoutInputKey<Bool>("line-rows-fixed")

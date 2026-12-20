@@ -279,6 +279,9 @@ let ships = [
     // What agents read of the kit's shapes: `:route`, the names of rows at a connection's ends, and `--ask`'s `<tables>` and
     // `<apis>`. After Queries, whose points it fills, and the kit; in no kit, so its words never switch.
     "Engineering.EngineeringAgentsPlugin",
+    // `canvas changes`, what's marked on the kit's cards and on arrows made so or taken back. After Automation, whose point it fills,
+    // and the kit; in no kit, as the rest of what agents use.
+    "Engineering.EngineeringCommandsPlugin",
 ]
 // The modules those plugins are in, once each, in the list's order: what `+ shipped` links.
 let shipped = ships.reduce(into: [String]()) { modules, plugin in
@@ -458,7 +461,7 @@ let package = Package(
         .target(name: "StickyNotes", dependencies: ["Canvas", "Clipboard", "Colors", "Connections", "DetailPanel", "Draw", "Keyboard", "LanguageRules", "Mentions", "Palette", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Types"]), // layer: product
         .target(name: "Subboards", dependencies: ["Boards", "Canvas", "Colors", "Connections", "Constraints", "DetailPanel", "Keyboard", "LanguageRules", "Mentions", "Palette", "SlashCommands", "TableOfContents", "Titles", "Transform", "Types"]), // layer: product
         .target(name: "Frames", dependencies: ["Canvas", "Colors", "Connections", "Constraints", "ContextMenus", "DetailPanel", "Geometry", "Keyboard", "LanguageRules", "Mentions", "Palette", "Selection", "SlashCommands", "TableOfContents", "Titles", "Transform", "Types"]), // layer: product
-        .target(name: "Engineering", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Transform", "Types"]), // layer: product
+        .target(name: "Engineering", dependencies: ["Adornments", "Automation", "Canvas", "CanvasRPC", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "FuzzyMatching", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Transform", "Types"]), // layer: product
 
         .target(name: "TestKit", dependencies: [], path: "Tests/TestKit"),                                        // layer: testsupport
         .target(name: "CanvasTesting", dependencies: ["Canvas", "CanvasRPC", "Geometry", "TestKit"], path: "Tests/CanvasTesting"), // layer: testsupport

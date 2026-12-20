@@ -222,9 +222,9 @@ public enum EndpointGrammar {
         return words.joined(separator: " ")
     }
 
-    /// The rows of a block, one a line, blank lines left out, each a new id.
+    /// The rows of a block, one a line, blank lines left out, each a new id, marked as their signs say.
     public static func read(lines text: String) -> [APIRow] {
-        text.split(whereSeparator: \.isNewline).compactMap { read(String($0)) }
+        DiffLines.rows(of: text, names: APIGroups.names(of:)) { read($0) }
     }
 }
 
@@ -324,6 +324,11 @@ public enum APIGroups {
         return fullName(method: rows[index].endpoint?.method ?? "", path: fullPath(of: index, in: rows))
     }
 
+    /// What tells each of `rows` from the others: an endpoint's method and full path, a header's prefix.
+    static func names(of rows: [APIRow]) -> [String] {
+        zip(rows, fullPaths(in: rows)).map { fullName(method: $0.endpoint?.method ?? "", path: $1) }
+    }
+
     /// Whether `path` is `prefix` or under it, by whole segments (`/orders/{id}` is under `/orders`; `/ordersX` isn't).
     public static func isUnder(_ path: String, _ prefix: String) -> Bool {
         guard !prefix.isEmpty else { return false }
@@ -385,7 +390,7 @@ public enum APIGroups {
             let last = groups.count - 1, prefix = groups[last].prefix ?? ""
             guard case .endpoint(var endpoint) = row, prefix.count < header.prefix.count,
                   case let full = joined(prefix, endpoint.path), fits(full, under: header.prefix) else { groups[last].rows.append(row); continue }
-            endpoint.path = relative(full, under: header.prefix)
+            endpoint.write(path: relative(full, under: header.prefix))
             members.append(.endpoint(endpoint))
             from = from ?? last + 1
         }
@@ -433,9 +438,9 @@ public enum APIGroups {
                 guard !kept.contains(endpoint.id), let before = was[endpoint.id], before.header != current?.id else { result.append(row); continue }
                 if let current {
                     guard fits(before.full, under: current.prefix) else { strays.append((endpoint, before.full)); continue }
-                    endpoint.path = relative(before.full, under: current.prefix)
+                    endpoint.write(path: relative(before.full, under: current.prefix))
                 } else {
-                    endpoint.path = before.full
+                    endpoint.write(path: before.full)
                 }
                 result.append(.endpoint(endpoint))
             }
@@ -443,7 +448,7 @@ public enum APIGroups {
         for stray in strays {
             var endpoint = stray.endpoint
             let spot = place(stray.full, in: result)
-            endpoint.path = spot.path
+            endpoint.write(path: spot.path)
             result.insert(.endpoint(endpoint), at: spot.index)
         }
         return result
@@ -472,7 +477,7 @@ public enum APIGroups {
         guard rows.indices.contains(index), let header = rows[index].header, !rows[..<index].contains(where: { $0.header != nil }),
               let taken = rows[..<index].lastIndex(where: { $0.endpoint.map { fits($0.path, under: header.prefix) } ?? false }),
               case .endpoint(var endpoint) = rows[taken] else { return nil }
-        endpoint.path = relative(endpoint.path, under: header.prefix)
+        endpoint.write(path: relative(endpoint.path, under: header.prefix))
         var result = rows
         result.remove(at: index)
         result.remove(at: taken)
@@ -526,7 +531,7 @@ public enum APIGroups {
             guard let prefix = prefixes[first] else { continue }
             rows.append(.header(PathHeader(prefix: prefix)))
             for var endpoint in endpoints where group(of: endpoint) == first {
-                endpoint.path = relative(endpoint.path, under: prefix)
+                endpoint.write(path: relative(endpoint.path, under: prefix))
                 rows.append(.endpoint(endpoint))
             }
         }

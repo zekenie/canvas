@@ -142,6 +142,9 @@ public enum RuleGrammar {
         return named.count == 1 ? .unique(named[0]) : nil
     }
 
+    /// Whether a rule's words are only what its columns say themselves (`mark(in:among:)`), in a table that has those it names.
+    static func isMark(_ text: String) -> Bool { mark(in: text, among: tokens(of: text).filter(\.isName).map(\.text)) != nil }
+
     /// What's said of a rule where the values in it are never told: its kind and the columns it names, `check (status, shipped_at)`.
     public static func summary(of text: String, among columns: [String]) -> String {
         let named = Self.columns(in: text, among: columns)
@@ -187,6 +190,10 @@ public enum RuleGrammar {
         }
         return merged
     }
+
+    /// What tells a rule from the others of its table, so a line of a diff finds the one it's about: what it says, and, for a check that
+    /// lists a column's values, that column, which has one such list.
+    static func name(of text: String) -> String { listedColumn(in: text).map { "values of \($0)" } ?? folded(text) }
 
     /// A rule as two that say the same compare: its names in one case, since a name outside quotes is a column's in any.
     static func folded(_ text: String) -> String {

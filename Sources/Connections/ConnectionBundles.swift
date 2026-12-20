@@ -61,6 +61,8 @@ public struct ConnectionBundle: Hashable, Sendable {
     }
 
     public var role: Role
+    /// For a lead, the connections it is drawn for, itself first: what its pill speaks for. Empty for any other.
+    public var bundled: [ShapeID]
     /// Its place among the connections drawn with the same two ends (bundles' leads among them), 0 ..< `slots`: each bows apart
     /// by its slot, its pill on a line of its own. One slot for a connection that shares its ends with none.
     public var slot: Int
@@ -133,10 +135,11 @@ public struct ConnectionBundle: Hashable, Sendable {
         }
     }
 
-    public init(role: Role = .alone, slot: Int = 0, slots: Int = 1, sharing: [ShapeID] = [], fans: [Fan] = [], entries: [End: PartID] = [:],
+    public init(role: Role = .alone, bundled: [ShapeID] = [], slot: Int = 0, slots: Int = 1, sharing: [ShapeID] = [], fans: [Fan] = [], entries: [End: PartID] = [:],
                 parting: Fan? = nil, parted: [ShapeID] = [], run: Fan? = nil, loop: Loop? = nil, runMarks: [End: RunMarks] = [:], landings: [End: Landing] = [:],
                 abreast: [ShapeID] = [], nest: Int = 0) {
         self.role = role
+        self.bundled = bundled
         self.slot = slot
         self.slots = slots
         self.sharing = sharing

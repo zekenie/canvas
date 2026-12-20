@@ -24,6 +24,8 @@ enum RowText {
         case hollowChip(UInt32)
         /// A table's rule: as a type, on the line its text sits on while it's typed.
         case rule
+        /// A marked row's sign in its margin, and what a modified one was on the line under it, after the word that says so.
+        case sign(Diff), wasWord, was
 
         @MainActor var font: NSFont {
             switch self {
@@ -32,13 +34,18 @@ enum RowText {
             case .code, .faintCode, .coloredCode: KitStyle.codeFont
             case .chip, .hollowChip: KitStyle.chipFont
             case .placeholder: KitStyle.placeholderFont
+            case .sign: DiffStyle.signFont
+            case .wasWord: DiffStyle.wasWordFont
+            case .was: DiffStyle.wasFont
             }
         }
 
         @MainActor var ink: CGColor {
             switch self {
             case .name, .null, .code: KitStyle.ink.cgColor
-            case .type, .rule, .more, .faintCode, .placeholder: KitStyle.secondaryInk.cgColor
+            case .type, .rule, .more, .faintCode, .placeholder, .was: KitStyle.secondaryInk.cgColor
+            case .sign(let diff): DiffStyle.ink(diff).cgColor
+            case .wasWord: DiffStyle.ink(.modified).cgColor
             case .chip: CGColor(gray: 1, alpha: 1)
             case .coloredCode(let hex), .hollowChip(let hex): RGB(hex: hex).cgColor
             }
@@ -147,17 +154,18 @@ enum RowMarks {
 enum KitPaper {
     static let color = NSColor(KitStyle.paper)
     static let cgColor = KitStyle.paper.cgColor
+    private static let marked: [Diff: NSColor] = Dictionary(uniqueKeysWithValues: Diff.allCases.map { ($0, NSColor(DiffStyle.paper($0))) })
 
-    /// The paper with the note's shadow, rounded.
-    static func draw(_ frame: CGRect, in context: RenderContext) {
-        context.fillWithShadow(KitStyle.paperPath(frame), color)
+    /// The paper with the note's shadow, rounded: in its mark's color for a card marked whole.
+    static func draw(_ frame: CGRect, _ diff: Diff? = nil, in context: RenderContext) {
+        context.fillWithShadow(KitStyle.paperPath(frame), diff.flatMap { marked[$0] } ?? color)
     }
 
     /// Zoomed out: the paper, square, and on the light canvas a ring as wide on screen at every zoom (a shape too small
     /// for one is all ring), so it stays seen on white, where in full its shadow does that.
-    static func drawSkeleton(_ frame: CGRect, in context: RenderContext) {
+    static func drawSkeleton(_ frame: CGRect, _ diff: Diff? = nil, in context: RenderContext) {
         let cg = context.cg
-        cg.setFillColor(cgColor)
+        cg.setFillColor(diff.map { DiffStyle.skeletonPaper($0).cgColor } ?? cgColor)
         cg.fill(frame)
         guard !NSAppearance.currentDrawing().isDark else { return }
         let width = KitStyle.skeletonEdgeWidth / context.zoom, inside = frame.insetBy(dx: width, dy: width)
@@ -179,9 +187,12 @@ enum KitPaper {
     /// points tall, where its bars would be a smear of fractions of a pixel the paper alone says as well, so a board of
     /// thousands of tables far out costs a card each, and not a bar a row of every one.
     static func skeletonRowsInView(_ count: Int, in frame: CGRect, gap: CGFloat = 0, _ context: RenderContext) -> Range<Int> {
-        guard KitStyle.rowHeight * context.zoom >= KitStyle.skeletonLeastRow else { return 0..<0 }
+        guard skeletonDrawsRows(context) else { return 0..<0 }
         return rowsInView(count, in: frame, gap: gap, context)
     }
+
+    /// Whether a skeleton draws its rows' bars at all.
+    static func skeletonDrawsRows(_ context: RenderContext) -> Bool { KitStyle.rowHeight * context.zoom >= KitStyle.skeletonLeastRow }
 
     /// A bar of `columns` columns of `column` wide each, from `x` (or ending at it, `trailing`), in row `row`'s middle.
     static func bar(columns: Int, column: CGFloat, at x: CGFloat, trailing: Bool = false, in row: CGRect, room: CGFloat) -> CGRect? {
@@ -192,8 +203,8 @@ enum KitPaper {
 }
 
 /// Where a shape's rows go: while it's edited (LineRows' layout inputs, set only on the shape being edited), a line left for
-/// the waiting line, the rows after it a line down, the row the field draws, which the shape doesn't, and a width as wide
-/// as the typed line needs; folded (`LineRowsLayout.shown`), the lines it shows, a hidden row standing at the "+N ›" line;
+/// the waiting line, the rows after it a line down, the row the field draws, which the shape doesn't, the mark its line starts with, and a
+/// width as wide as the typed line needs; folded (`LineRowsLayout.shown`), the lines it shows, a hidden row standing at the "+N ›" line;
 /// while its rows are dragged, those rows faded. None of it at rest.
 @MainActor
 struct KitRows {
@@ -207,6 +218,8 @@ struct KitRows {
     let width: CGFloat?
     /// The rows a drag is taking, drawn faded where they are.
     let faded: Set<PartID>?
+    /// The mark the line with the caret starts with, as typed, whatever its row says in the file.
+    let typed: Diff?
 
     init<P: ShapeProps>(_ shape: ShapeRecord<P>, in context: ShapeContext) {
         waiting = context.layoutInput(LineRowsLayout.waiting, of: shape)
@@ -214,6 +227,7 @@ struct KitRows {
         shown = context.layoutInput(LineRowsLayout.shown, of: shape)
         width = context.layoutInput(LineRowsLayout.width, of: shape)
         faded = context.layoutInput(LineRowsLayout.faded, of: shape)
+        typed = context.layoutInput(LineRowsLayout.sign, of: shape)?.utf16.lazy.compactMap(Diff.init(sign:)).first
     }
 
     /// Draws row `id` with `draw`: faded, as one layer, while a drag takes it (`RowDragStyle.fadedOpacity`), else as it is.

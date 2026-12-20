@@ -55,23 +55,28 @@ public struct LineSecondBlock: Hashable, Sendable {
 }
 
 /// A row as a fold reads it: its id, whether it heads the rows after it (a path prefix's header), whether it's of the kind's
-/// second block, and its words where they go over onto more lines.
+/// second block, its words where they go over onto more lines, the room the kind draws in under its own line, and whether it shows
+/// through every fold.
 public struct FoldRow: Hashable, Sendable {
     public let id: PartID
     public let isHeader: Bool
     public let isSecond: Bool
     public let wrapped: WrappedWords?
+    public let roomUnder: CGFloat
+    public let staysShown: Bool
 
-    public init(id: PartID, isHeader: Bool = false, isSecond: Bool = false, wrapped: WrappedWords? = nil) {
+    public init(id: PartID, isHeader: Bool = false, isSecond: Bool = false, wrapped: WrappedWords? = nil, roomUnder: CGFloat = 0, staysShown: Bool = false) {
         self.id = id
         self.isHeader = isHeader
         self.isSecond = isSecond
         self.wrapped = wrapped
+        self.roomUnder = roomUnder
+        self.staysShown = staysShown
     }
 }
 
 /// Where a shape's lines are, laid out at a frame, world units: each as its kind draws it, the second block's a gap further down, and
-/// those whose words go over as tall as their lines, with the ones under them further down for it.
+/// those whose words go over, or that have something drawn under them, as tall as that, with the ones under them further down for it.
 @MainActor
 struct LinePlaces {
     let even: @MainActor (Int, CGRect) -> CGRect
@@ -80,8 +85,12 @@ struct LinePlaces {
     let gap: (line: Int, height: CGFloat)?
     var tall = TallLines()
 
-    func rect(_ line: Int) -> CGRect {
-        let rect = tall.rect(even(line, frame), ofLine: line)
+    func rect(_ line: Int) -> CGRect { gapped(tall.rect(even(line, frame), ofLine: line), line) }
+
+    /// A line without what is drawn under its row's own (`LineModel.roomUnder`): where its words are typed, and a connection comes in.
+    func own(_ line: Int) -> CGRect { gapped(tall.own(even(line, frame), ofLine: line), line) }
+
+    private func gapped(_ rect: CGRect, _ line: Int) -> CGRect {
         guard let gap, line >= gap.line else { return rect }
         return rect.offsetBy(dx: 0, dy: gap.height)
     }
@@ -156,11 +165,13 @@ public struct LineRowsContribution {
         var gap: (line: Int, height: CGFloat)?
         if let second, let line = LineBlocks.gapLine(before: rows.firstIndex(where: \.isSecond), shown: shown, waiting: nil) { gap = (line, second.gap) }
         // A row a fold hides is on no line of its own.
-        var tall: [(line: Int, extra: CGFloat)] = []
-        for index in rows.indices where rows[index].wrapped != nil && shown?.isShown(index) ?? true {
-            tall.append((shown?.line(standingFor: index) ?? index, rows[index].wrapped?.extra(in: frame.width) ?? 0))
+        var tall: [(line: Int, extra: CGFloat)] = [], under: [(line: Int, room: CGFloat)] = []
+        for index in rows.indices where (rows[index].wrapped != nil || rows[index].roomUnder > 0) && shown?.isShown(index) ?? true {
+            let line = shown?.line(standingFor: index) ?? index
+            tall.append((line, rows[index].wrapped?.extra(in: frame.width) ?? 0))
+            under.append((line, rows[index].roomUnder))
         }
-        return LinePlaces(even: lineRect, frame: frame, gap: gap, tall: TallLines(tall))
+        return LinePlaces(even: lineRect, frame: frame, gap: gap, tall: TallLines(tall, under: under))
     }
 }
 

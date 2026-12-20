@@ -2,6 +2,7 @@ import Adornments
 import AppKit
 import Canvas
 import Colors
+import Connections
 import Geometry
 
 /// An arrow zoomed out (`CustomSkeleton`): its body as its kept geometry has it, never worked out
@@ -20,6 +21,19 @@ import Geometry
 extension ArrowDefinition: CustomSkeleton {
     func renderSkeleton(_ shape: ShapeRecord<Arrow>, in context: RenderContext) {
         guard let geometry = context.shapes.geometry(of: shape.id) else { return }
+        // Faint as one, so its heads are no darker where they lie on its line.
+        let isFaint = geometry.arrowDetail?.look?.isFaint == true
+        if isFaint {
+            context.cg.saveGState()
+            context.cg.setAlpha(ArrowStyle.faintOpacity)
+            context.cg.beginTransparencyLayer(auxiliaryInfo: nil)
+        }
+        defer {
+            if isFaint {
+                context.cg.endTransparencyLayer()
+                context.cg.restoreGState()
+            }
+        }
         let cg = context.cg, color = context.colors(of: shape)?.solid ?? ArrowStyle.color.cgColor, arrow = shape.props
         let width = max(geometry.arrowDetail?.width ?? ArrowStyle.strokeWidth, ArrowStyle.skeletonLineWidth / context.zoom)
         if let drawing = geometry.arrowDetail?.drawing {

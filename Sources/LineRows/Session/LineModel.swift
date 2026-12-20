@@ -45,9 +45,12 @@ public protocol LineModel {
     /// A row read from its line joined onto the row it was: what the line doesn't say (a card's fields) kept. By default
     /// the row read.
     func merged(_ read: Row, onto held: Row) -> Row
+    /// The same for a line typed in `context`, where what a row's words stand for is known, so a line can be told to say what it did
+    /// though a name in it is called something else now. By default `merged(_:onto:)`.
+    func merged(_ read: Row, onto held: Row, in context: LineContext) -> Row
     /// Writes `changes` to shape `id` in `transaction`: its props and whatever goes with them. By default the rows set
-    /// in order and each row taken out handed to the core (`removeParts`), so nothing stays bound to it. False writes
-    /// nothing and the shape shakes.
+    /// in order and each row taken out handed to the core (`removeParts`), so nothing stays bound to it (`applyPlainly`, what a kind
+    /// that has more to say of a change goes on to). False writes nothing and the shape shakes.
     func apply(_ changes: [LineChange<Row>], to id: ShapeID, in transaction: inout Transaction) -> Bool
     /// What a change is called, as its step is.
     func stepName(of change: LineChange<Row>) -> String
@@ -67,6 +70,11 @@ public protocol LineModel {
     /// A row's words, where they go over onto more lines once they're wider than the shape is, so the row is as tall as its lines, at
     /// rest and while it's typed in (a table's rule). Nil, by default, for a row of one line.
     func wrapped(_ row: Row) -> WrappedWords?
+    /// The room the kind draws in under a row's own line, world units (what a row said before it was changed): the row is as tall as
+    /// both, its words typed in its own line and a connection to it come in there. 0 by default.
+    func roomUnder(_ row: Row) -> CGFloat
+    /// Whether a row shows through every fold, in its place, as a hit of Find's does (one that is about to change). By default none does.
+    func staysShown(_ row: Row) -> Bool
     /// Whether row `index` of `rows`, folded away, shows while Find is open for hits at `ranges` of its found text (UTF-16): by
     /// default for any. An API's endpoint doesn't for hits only in its group's prefix, which are drawn on the group's header.
     func peeks(_ row: Row, at index: Int, of rows: [Row], hitAt ranges: [Range<Int>]) -> Bool
@@ -137,6 +145,9 @@ public protocol LineModel {
     /// The changes that put the pasted rows `made` in, the block wanted at `index` of `rows`: by default the block itself, there.
     /// A kind whose rows say where they go (a full path under its header) places each where it belongs.
     func placing(pasted made: [Row], at index: Int, among rows: [Row]) -> [LineChange<Row>]
+    /// The same for rows read from a block of lines pasted as text, whose lines may say what becomes of rows the shape has already (a
+    /// diff's do). By default they're rows pasted.
+    func placing(read made: [Row], at index: Int, among rows: [Row]) -> [LineChange<Row>]
     /// What VoiceOver calls the row at `index` of `rows`: by default "Column 2 of 5", the noun and its place.
     func accessibleLabel(of row: Row, at index: Int, among rows: [Row]) -> String
     /// `rows` with those `moved` names taken out and put back as one block at `index` among the rest, in their order: what ⌥↑
@@ -160,11 +171,14 @@ public protocol LineModel {
 extension LineModel {
     public func firstNamed(_ id: ShapeID, _ now: String?, after was: String?, in transaction: inout Transaction, _ editor: CanvasEditor) {}
     public func merged(_ read: Row, onto held: Row) -> Row { read }
+    public func merged(_ read: Row, onto held: Row, in context: LineContext) -> Row { merged(read, onto: held) }
     public func marked(_ shape: ShapeRecord<Props>, in reading: LayoutReading) -> Set<PartID> { [] }
     public func isHeader(_ row: Row) -> Bool { false }
     public var secondBlock: LineSecondBlock? { nil }
     public func isInSecondBlock(_ row: Row) -> Bool { false }
     public func wrapped(_ row: Row) -> WrappedWords? { nil }
+    public func roomUnder(_ row: Row) -> CGFloat { 0 }
+    public func staysShown(_ row: Row) -> Bool { false }
     public func peeks(_ row: Row, at index: Int, of rows: [Row], hitAt ranges: [Range<Int>]) -> Bool { true }
     public var widestLine: CGFloat? { nil }
 
@@ -192,6 +206,7 @@ extension LineModel {
     public var firstRowPlaceholder: String? { nil }
     public func indent(at index: Int, of rows: [Row], isNew: Bool) -> CGFloat { 0 }
     public func placing(pasted made: [Row], at index: Int, among rows: [Row]) -> [LineChange<Row>] { [.add(made, at: index)] }
+    public func placing(read made: [Row], at index: Int, among rows: [Row]) -> [LineChange<Row>] { placing(pasted: made, at: index, among: rows) }
     public func accessibleLabel(of row: Row, at index: Int, among rows: [Row]) -> String {
         // Counted in its own block: "Column 2 of 5", "Rule 1 of 2".
         let start = secondStart(of: rows) ?? rows.count
@@ -220,7 +235,9 @@ extension LineModel {
     func newLine(among rows: [Row]) -> Int { secondStart(of: rows) ?? rows.count }
 
     /// What a fold, and what names rows, knows of one.
-    func foldRow(_ row: Row) -> FoldRow { FoldRow(id: id(of: row), isHeader: isHeader(row), isSecond: isInSecondBlock(row), wrapped: wrapped(row)) }
+    func foldRow(_ row: Row) -> FoldRow {
+        FoldRow(id: id(of: row), isHeader: isHeader(row), isSecond: isInSecondBlock(row), wrapped: wrapped(row), roomUnder: roomUnder(row), staysShown: staysShown(row))
+    }
 
     /// What some of its rows are called (`LineNoun.naming`).
     func noun(of rows: some Sequence<Row>) -> LineNoun { LineNoun.naming(rows.map(foldRow), noun, header: headerNoun, second: secondBlock) }
@@ -231,13 +248,14 @@ extension LineModel {
     func places(of rows: [Row], waiting: Int?, typed: (line: Int, extra: CGFloat)? = nil, in frame: CGRect) -> LinePlaces {
         var gap: (line: Int, height: CGFloat)?
         if let second = secondBlock, let line = LineBlocks.gapLine(before: secondStart(of: rows), shown: nil, waiting: waiting) { gap = (line, second.gap) }
-        var tall = rows.enumerated().compactMap { index, row -> (line: Int, extra: CGFloat)? in
-            guard let wrapped = wrapped(row) else { return nil }
-            let line = LineRowsLayout.line(of: index, waiting: waiting)
-            return line == typed?.line ? nil : (line, wrapped.extra(in: frame.width))
+        var tall: [(line: Int, extra: CGFloat)] = [], under: [(line: Int, room: CGFloat)] = []
+        for (index, row) in rows.enumerated() {
+            let line = LineRowsLayout.line(of: index, waiting: waiting), room = roomUnder(row)
+            if line != typed?.line, let wrapped = wrapped(row) { tall.append((line, wrapped.extra(in: frame.width))) }
+            if room > 0 { under.append((line, room)) }
         }
         if let typed { tall.append(typed) }
-        return LinePlaces(even: { self.lineRect($0, in: $1) }, frame: frame, gap: gap, tall: TallLines(tall))
+        return LinePlaces(even: { self.lineRect($0, in: $1) }, frame: frame, gap: gap, tall: TallLines(tall, under: under))
     }
 
     /// `rows` with `gone` taken out as `applying` takes rows out (an API's endpoints keeping their full paths): what's left of a
@@ -285,7 +303,10 @@ extension LineModel {
         return true
     }
 
-    public func apply(_ changes: [LineChange<Row>], to id: ShapeID, in transaction: inout Transaction) -> Bool {
+    public func apply(_ changes: [LineChange<Row>], to id: ShapeID, in transaction: inout Transaction) -> Bool { applyPlainly(changes, to: id, in: &transaction) }
+
+    /// `changes` written as they are, the rows set in order (`applying`) and each taken out handed to the core.
+    public func applyPlainly(_ changes: [LineChange<Row>], to id: ShapeID, in transaction: inout Transaction) -> Bool {
         guard let record = transaction.document[id]?.typed(as: Props.self) else { return false }
         var rows = rows(of: record.props)
         let held = rows.map(self.id(of:))

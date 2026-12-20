@@ -29,6 +29,57 @@ public enum TableLine: Equatable, Sendable {
     public var rule: TableRule? { if case .rule(let rule) = self { rule } else { nil } }
 }
 
+/// Its column's, or its rule's.
+extension TableLine: Diffed {
+    public var diff: Diff? {
+        get {
+            switch self {
+            case .column(let line): line.column.diff
+            case .rule(let rule): rule.diff
+            }
+        }
+        set {
+            switch self {
+            case .column(var line):
+                line.column.diff = newValue
+                self = .column(line)
+            case .rule(var rule):
+                rule.diff = newValue
+                self = .rule(rule)
+            }
+        }
+    }
+
+    public var was: String? {
+        get {
+            switch self {
+            case .column(let line): line.column.was
+            case .rule(let rule): rule.was
+            }
+        }
+        set {
+            switch self {
+            case .column(var line):
+                line.column.was = newValue
+                self = .column(line)
+            case .rule(var rule):
+                rule.was = newValue
+                self = .rule(rule)
+            }
+        }
+    }
+
+    public var said: String {
+        switch self {
+        case .column(let line): line.column.said
+        case .rule(let rule): rule.said
+        }
+    }
+
+    /// Its key too, which its column doesn't say.
+    public func saysTheSame(as other: TableLine) -> Bool { said == other.said && column?.key == other.column?.key }
+}
+
 /// A table's line as it reads: a column's line as `ColumnLineGrammar` reads it, or a rule's, which is all grey code, as it is at
 /// rest. In a rule's brackets it offers the table's columns, and while a line has only a rule's first word (`unique `, `check `)
 /// it offers no type.

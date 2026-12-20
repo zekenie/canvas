@@ -337,14 +337,14 @@ extension CanvasEditor {
         return (outlines, hint)
     }
 
-    /// A lit part of a shape (a row), from its kept geometry: its rect a little inside, rounded, stroked in `color` (`width` in
+    /// A lit part of a shape (a row), from its kept geometry: all of it, a little inside, rounded, stroked in `color` (`width` in
     /// view points) and filled with `fill` of it, where the shape is drawn. Nothing for a part the geometry doesn't list, or one it
     /// shows none of.
     private func drawPart(_ part: PartID, of id: ShapeID, in color: NSColor, width: CGFloat, fill: CGFloat, context: CGContext, shapes: ShapeContext) {
         guard let frame = shapes.geometry(of: id)?.parts.frame(part), frame.isShown else { return }
         let zoom = camera.zoom, offset = drawingOffset(of: id)
         let inset = Style.hintedPartInset / zoom, radius = Style.hintedPartRadius / zoom
-        let rect = frame.rect.offsetBy(dx: offset.x / zoom, dy: offset.y / zoom).insetBy(dx: inset, dy: inset)
+        let rect = frame.whole.offsetBy(dx: offset.x / zoom, dy: offset.y / zoom).insetBy(dx: inset, dy: inset)
         guard rect.width > 0, rect.height > 0 else { return }
         let path = CGPath(roundedRect: rect, cornerWidth: min(radius, rect.width / 2), cornerHeight: min(radius, rect.height / 2), transform: nil)
         context.saveGState()

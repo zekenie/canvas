@@ -276,6 +276,13 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   `FormulaFunctionTable(registry:)`).
   Refusals: the query's own (`AutomationError(_:in:)`), a blank formula `invalid_params`, `no_queries`, `no_formulas`.
   The canvas skill teaches it (SKILL.md "One question of many shapes", `reference/formulas.md` "Asking without drawing").
+- **`canvas changes apply|discard`** (Engineering's `EngineeringCommandsPlugin`, the one product module with a command;
+  `[--shape <name>]... [--dry-run]`, a board command, `run:`): what's marked on the kit's cards and on arrows made so, or taken back, on every
+  board of the file or of the shapes named ([engineering](engineering.md), "Changes marked").
+  Named `changes` since `apply` is a document's.
+  It finds shapes by `AutomationContext.shapes(named:)` (Capture.swift), public for any plugin's command: `canvas capture --shape`'s lookup, a title,
+  a path or `#<id>` on whichever board, refused in the same words.
+  The canvas skill teaches it (`reference/engineering.md`, "Proposing a change").
 - **`canvas install`** (`Sources/CanvasCLI/Install.swift`) is the one command `canvas` runs without the app:
   `Invocation.run` takes it before it opens the socket, so it works before the app has ever run, with no socket,
   and a test gives it a `CANVAS_SOCKET` nothing listens at.

@@ -56,6 +56,8 @@ public struct Column: SchemaDefined, Hashable, Sendable {
         Property("onDelete", \.onDelete).description("What a key from it does when the row it names is deleted, as written (cascade, restrict, set null).")
         Property("onUpdate", \.onUpdate).description("What a key from it does when the row it names changes its key, as written.")
         Property("unread", \.unread).description("Words its line held that no part of a column reads, kept as written.")
+        Property("diff", \.diff).description("What is to become of it: added, removed or modified; none for one that stays as it is.")
+        Property("was", \.was).description("What its line said before it was modified, as written.")
     }
     public var id: PartID
     public var name: String
@@ -67,9 +69,12 @@ public struct Column: SchemaDefined, Hashable, Sendable {
     public var onDelete: String?
     public var onUpdate: String?
     public var unread: String
+    /// What is to become of it, and what its line said before.
+    public var diff: Diff?
+    public var was: String?
 
     public init(id: PartID = PartID(), name: String, type: String, nullable: Bool = false, unique: Bool = false, primaryKey: Bool = false,
-                default: String? = nil, onDelete: String? = nil, onUpdate: String? = nil, unread: String = "") {
+                default: String? = nil, onDelete: String? = nil, onUpdate: String? = nil, unread: String = "", diff: Diff? = nil, was: String? = nil) {
         self.id = id
         self.name = name
         self.type = type
@@ -80,6 +85,8 @@ public struct Column: SchemaDefined, Hashable, Sendable {
         self.onDelete = onDelete
         self.onUpdate = onUpdate
         self.unread = unread
+        self.diff = diff
+        self.was = was
     }
 
     public init() { self.init(name: "", type: "") }
@@ -92,13 +99,20 @@ public struct TableRule: SchemaDefined, Hashable, Sendable {
     public static let properties = Properties<TableRule>(definition: "table-rule", readsAs: "text") {
         Property("id", \.id).required()
         Property("text", \.text).description("The rule as SQL writes it: unique (a, b), check (…), exclude …")
+        Property("diff", \.diff).description("What is to become of it: added, removed or modified; none for one that stays as it is.")
+        Property("was", \.was).description("What its line said before it was modified, as written.")
     }
     public var id: PartID
     public var text: String
+    /// What is to become of it, and what its line said before.
+    public var diff: Diff?
+    public var was: String?
 
-    public init(id: PartID = PartID(), text: String) {
+    public init(id: PartID = PartID(), text: String, diff: Diff? = nil, was: String? = nil) {
         self.id = id
         self.text = text
+        self.diff = diff
+        self.was = was
     }
 
     public init() { self.init(text: "") }

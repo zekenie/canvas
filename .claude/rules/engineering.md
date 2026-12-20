@@ -3,6 +3,7 @@ paths:
   - "Sources/Engineering/**"
   - "Tests/EngineeringTests/**"
   - "Tests/CompositionTests/EngineeringShippedTests.swift"
+  - "Tests/CompositionTests/DiffsShippedTests.swift"
   - "Tests/CompositionTests/MirrorEngineeringTests.swift"
   - "Tests/CompositionTests/KeyShippedTests.swift"
   - "Tests/CompositionTests/TypedKeyShippedTests.swift"
@@ -38,7 +39,7 @@ paths:
 
 # The engineering kit
 
-The engineering kit (`Sources/Engineering`, product): database tables and the databases that hold them, REST APIs, and classes, the code between the two; the module and its parts, the kinds and what they keep, the column, endpoint, header and server grammars, a table's columns and an API's server and endpoints written a line each (what a line offers, its steps).
+The engineering kit (`Sources/Engineering`, product): database tables and the databases that hold them, REST APIs, and classes, the code between the two; the module and its parts, the kinds and what they keep, the column, endpoint, header and server grammars, a table's columns and an API's server and endpoints written a line each, and what is to change, marked.
 
 Related: [kits](kits.md), [line rows](line-rows.md), [types](types.md), [plugins and kinds](plugins-and-kinds.md), [titles](titles.md), [containers](containers.md), [frames](frames.md), [slash commands](slash-commands.md), [context menus](context-menus.md), [command line](command-line.md), [boards on disk](boards-on-disk.md), [palette](palette.md) ([every topic](../../CLAUDE.md#map)).
 
@@ -53,5 +54,6 @@ Details: [docs/topics/engineering.md](../../docs/topics/engineering.md), 150k ch
 - A commit joins the line onto the row (`merged`): what only the card says (name, summary, scope, parameters' types, responses past the first, deprecated) stays.
 - A type's words that are a note with a schema in the file are bound to it, a name two answer to refused (`ambiguous_title`).
 - What says no rule is refused in `rules:`.
+- A line's sign (`+ `, `- `, `~ `) is read by `DiffLines` alone.
 - Keys are listed in `EngineeringPlugin`'s `keyHint`s, only while the kit is on (`kitTests`).
 - A render draws only the rows its clip reaches (`RowText`).

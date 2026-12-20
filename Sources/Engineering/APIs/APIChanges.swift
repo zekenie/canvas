@@ -110,7 +110,11 @@ enum EndpointMethods {
             return APILines().write(changes, to: shape, in: editor)
         }
         let done: Bool? = editor.transactWhole(APIStyle.changeMethodStep, shaking: [shape]) { transaction in
-            transaction.update(shape, as: StandaloneEndpoint.self) { $0.props.endpoint.method = method }
+            transaction.update(shape, as: StandaloneEndpoint.self) {
+                let held = $0.props.endpoint
+                $0.props.endpoint.method = method
+                $0.props.endpoint = $0.props.endpoint.written(over: held)
+            }
             guard transaction.refusedShapes.isEmpty else { throw Transaction.Refused([shape]) }
             return true
         }
@@ -280,19 +284,15 @@ extension CanvasEditor {
 
 extension APIGroups {
     /// `rows` grouped by prefix (Group by Prefix): each endpoint by its full path, in order, under the kit's one rule (`byPrefix`),
-    /// a header of a prefix `rows` had keeping its id.
+    /// a header of a prefix `rows` had the one it was.
     static func groupedByPrefix(_ rows: [APIRow]) -> [APIRow] {
         let endpoints: [Endpoint] = rows.indices.compactMap { index in
             guard var endpoint = rows[index].endpoint else { return nil }
-            endpoint.path = fullPath(of: index, in: rows)
+            endpoint.write(path: fullPath(of: index, in: rows))
             return endpoint
         }
-        let held = Dictionary(rows.compactMap(\.header).map { ($0.prefix, $0.id) }) { first, _ in first }
-        return byPrefix(endpoints).map { row in
-            guard case .header(var header) = row, let id = held[header.prefix] else { return row }
-            header.id = id
-            return .header(header)
-        }
+        let held = Dictionary(rows.compactMap(\.header).map { ($0.prefix, $0) }) { first, _ in first }
+        return byPrefix(endpoints).map { row in row.header.flatMap { held[$0.prefix] }.map(APIRow.header) ?? row }
     }
 }
 

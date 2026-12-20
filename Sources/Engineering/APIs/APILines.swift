@@ -237,7 +237,7 @@ struct ServerLineGrammar: LineGrammar {
 }
 
 /// An API written as lines: its server, its rows, the grammar, its steps, and its endpoints' cards.
-struct APILines: LineModel {
+struct APILines: DiffedLines {
     typealias Props = API
     typealias Row = APIRow
 
@@ -249,7 +249,31 @@ struct APILines: LineModel {
     func id(of row: APIRow) -> PartID { row.id }
     func role(of row: APIRow) -> LineRole { row.header == nil ? APILooks.endpoint : APILooks.header }
     func roleOfNewRow(at index: Int, in props: API) -> LineRole { APILooks.endpoint }
-    func grammar(for role: LineRole) -> any LineGrammar<APIRow> { APILineGrammar() }
+    func grammar(for role: LineRole) -> any LineGrammar<APIRow> { DiffGrammar(APILineGrammar()) }
+
+    func names(of rows: [APIRow]) -> [String] { APIGroups.names(of: rows) }
+
+    /// Those under a header the API has already whole, as one on its own is written, so each goes under it; a new header after them, with
+    /// its own.
+    func standing(_ indices: [Int], of read: [APIRow]) -> [APIRow] {
+        let wanted = Set(indices), paths = APIGroups.fullPaths(in: read)
+        var loose: [APIRow] = [], groups: [APIRow] = [], isUnderNew = false
+        for (index, row) in read.enumerated() {
+            if row.header != nil { isUnderNew = wanted.contains(index) }
+            guard wanted.contains(index) else { continue }
+            guard !isUnderNew, case .endpoint(var endpoint) = row else { groups.append(row); continue }
+            endpoint.write(path: paths[index])
+            loose.append(.endpoint(endpoint))
+        }
+        return loose + groups
+    }
+
+    /// Its path as it's written there, under the header it is under.
+    func joined(_ read: APIRow, onto held: APIRow) -> APIRow {
+        guard case .endpoint(var endpoint) = read, let path = held.endpoint?.path else { return merged(read, onto: held) }
+        endpoint.write(path: path)
+        return merged(.endpoint(endpoint), onto: held)
+    }
     func lineRect(_ line: Int, in frame: CGRect) -> CGRect { APIRows.rowRect(line, in: frame) }
     func isHeader(_ row: APIRow) -> Bool { row.header != nil }
     /// What a fold keeps of the endpoints under no header: those an arrow is at. With none, the first two.
@@ -291,11 +315,14 @@ struct APILines: LineModel {
         return (above.contains { $0.header != nil } ? APIStyle.memberIndent : 0) + APIStyle.chipPadding
     }
 
-    /// What a line doesn't say stays: an endpoint's name, summary, scope, parameters' types, its responses past the first, deprecated.
+    /// What a line doesn't say stays: an endpoint's name, summary, scope, parameters' types, its responses past the first, deprecated; and
+    /// what either was.
     func merged(_ read: APIRow, onto held: APIRow) -> APIRow {
         guard case .endpoint(var line) = read, case .endpoint(let kept) = held else {
-            if case .header(var header) = read { header.id = held.id; return .header(header) }
-            return read
+            guard case .header(var header) = read else { return read }
+            header.id = held.id
+            header.was = header.was ?? held.header?.was
+            return .header(header.marked(header.diff))
         }
         line.id = kept.id
         line.name = kept.name
@@ -304,7 +331,8 @@ struct APILines: LineModel {
         line.parameters = kept.parameters
         line.deprecated = kept.deprecated
         line.responses = Array(line.responses.prefix(1)) + kept.responses.dropFirst()
-        return .endpoint(line)
+        line.was = line.was ?? kept.was
+        return .endpoint(line.marked(line.diff))
     }
 
     /// What a change does to the rows, keeping each endpoint's full path where the change isn't about it: a header taken out (or
@@ -314,7 +342,7 @@ struct APILines: LineModel {
     /// exact), and one moved across to another keeps its own path under the new one.
     func applying(_ change: LineChange<APIRow>, to rows: inout [APIRow]) -> Bool {
         let old = rows
-        switch change {
+        switch keepingWas(change, in: rows) {
         case .add(let added, let index):
             rows.insert(contentsOf: added, at: min(max(0, index), rows.count))
             // A header put in among rows (typed, pasted) heads those after it: each keeps the full path it had, written under it
@@ -348,7 +376,7 @@ struct APILines: LineModel {
             rows.insert(held, at: to)
             if case .endpoint(var endpoint) = held, let path = Self.path(of: endpoint, was: was, from: APIGroups.header(of: at, in: old),
                                                                             to: APIGroups.header(of: to, in: rows)) {
-                endpoint.path = path
+                endpoint.write(path: path)
                 rows[to] = .endpoint(endpoint)
             }
         }
@@ -372,7 +400,7 @@ struct APILines: LineModel {
             for row in loose {
                 guard case .endpoint(var endpoint) = row else { continue }
                 let spot = APIGroups.place(endpoint.path, in: working)
-                endpoint.path = spot.path
+                endpoint.write(path: spot.path)
                 working.insert(.endpoint(endpoint), at: spot.index)
                 changes.append(.add([.endpoint(endpoint)], at: spot.index))
             }
@@ -402,7 +430,7 @@ struct APILines: LineModel {
         for (at, row) in rest.enumerated() {
             guard case .endpoint(var endpoint) = row, let was = full[row.id] else { continue }
             if let path = Self.path(of: endpoint, was: was.path, from: was.header, to: APIGroups.header(of: at, in: rest)) {
-                endpoint.path = path
+                endpoint.write(path: path)
                 rest[at] = .endpoint(endpoint)
             }
             kept.insert(row.id)
@@ -471,8 +499,8 @@ struct APILines: LineModel {
         return row.endpoint?.deprecated == true ? "\(said), \(APIStyle.deprecatedState)" : said
     }
 
-    /// Add Endpoint (Add Path Prefix for a header), Paste Endpoints (Paste Path Prefixes, every row a header), Change Method (the
-    /// method alone changed), Rename Path Prefix (a header retyped), Change Endpoint, Delete Endpoint (Delete Path Prefix, and Delete
+    /// Add Endpoint (Add Path Prefix for a header), Paste Endpoints (Paste Path Prefixes, every row a header), Mark as Added (a row's mark
+    /// alone changed), Change Method (the method alone changed), Rename Path Prefix (a header retyped), Change Endpoint, Delete Endpoint (Delete Path Prefix, and Delete
     /// Endpoints or Delete Path Prefixes for several, as `headerNoun` names a block of headers), Move Endpoint.
     func stepName(of change: LineChange<APIRow>) -> String {
         switch change {
@@ -480,13 +508,17 @@ struct APILines: LineModel {
             rows.count == 1 ? (rows[0].header == nil ? APIStyle.addEndpointStep : APIStyle.addPrefixStep)
                 : rows.allSatisfy({ $0.header != nil }) ? APIStyle.pastePrefixesStep : APIStyle.pasteEndpointsStep
         case .change(let from, let to):
-            switch (from, to) {
-            case (.header, .header): APIStyle.renamePrefixStep
-            case (.endpoint, .header): APIStyle.addPrefixStep
-            case (.endpoint(let was), .endpoint(let now)) where Self.onlyMethod(was, now): APIStyle.changeMethodStep
-            case (.endpoint(let was), .endpoint(let now)) where Self.onlyDeprecated(was, now):
-                now.deprecated ? APIStyle.deprecateStep : APIStyle.undeprecateStep
-            default: APIStyle.changeEndpointStep
+            if let step = markStep(from, to) {
+                step
+            } else {
+                switch (from, to) {
+                case (.header, .header): APIStyle.renamePrefixStep
+                case (.endpoint, .header): APIStyle.addPrefixStep
+                case (.endpoint(let was), .endpoint(let now)) where Self.onlyMethod(was, now): APIStyle.changeMethodStep
+                case (.endpoint(let was), .endpoint(let now)) where Self.onlyDeprecated(was, now):
+                    now.deprecated ? APIStyle.deprecateStep : APIStyle.undeprecateStep
+                default: APIStyle.changeEndpointStep
+                }
             }
         case .delete(let rows):
             rows.count == 1 ? (rows[0].header == nil ? APIStyle.deleteEndpointStep : APIStyle.deletePrefixStep)
@@ -502,15 +534,15 @@ struct APILines: LineModel {
         return changed == now && was.deprecated != now.deprecated
     }
 
-    /// Whether `now` is `was` with only its method changed.
+    /// Whether `now` is `was` with only its method changed, however it's marked for it.
     static func onlyMethod(_ was: Endpoint, _ now: Endpoint) -> Bool {
         var changed = was
-        changed.method = now.method
+        (changed.method, changed.diff, changed.was) = (now.method, now.diff, now.was)
         return changed == now && was.method != now.method
     }
 
     /// An endpoint's card (⌘↓, or the "›" on its row): its name (operationId), summary, auth scope, each path parameter's type, its
-    /// body, its responses a line each, and deprecated. A header has none.
+    /// body, its responses a line each, deprecated, and what is to become of it. A header has none.
     func card(of row: APIRow, in context: LineContext) -> LineCard<APIRow>? {
         guard case .endpoint(let endpoint) = row else { return nil }
         let rows = context.editor.document[context.shape]?.typed(as: API.self)?.props.endpoints ?? []
@@ -542,6 +574,7 @@ struct APILines: LineModel {
                     set: { row, method in row = Self.changing(row) { $0.method = method } }),
             // Space: "Deprecate Endpoint" (E5 panel 3), the row's chip hollow and its words faint.
             .toggle(APIStyle.deprecatedLine, get: { $0.endpoint?.deprecated ?? false }, set: { row, on in row = Self.changing(row) { $0.deprecated = on } }),
+        ] + markLines + [
             // Its connections, a line each (`writes refunds`): each its arrow, written in a step of the line's own.
             .list(RowStyle.connectionsLine, grammar: RowLinkGrammar(),
                   get: { row, context in RowLinks.shown(row.id, of: context.shape, in: context.editor) },
@@ -582,7 +615,7 @@ enum APIRows {
         CGRect(x: frame.minX, y: frame.minY + APIStyle.serverBand, width: frame.width, height: max(0, frame.height - APIStyle.serverBand))
     }
 
-    /// Line `line`'s rect on paper at `frame`.
+    /// Line `line`'s rect on paper at `frame`, every line as tall.
     static func rowRect(_ line: Int, in frame: CGRect) -> CGRect { KitStyle.rowRect(line, in: rowsFrame(frame)) }
 
     /// How tall an API of `lines` lines is.
@@ -606,7 +639,7 @@ enum APILooks {
         style.chipHeight = APIStyle.chipHeight
         style.chipRadius = APIStyle.chipRadius
         style.chipPadding = APIStyle.fieldChipPad
-        return style
+        return style.signed
     }()
 }
 
@@ -614,7 +647,7 @@ enum APILooks {
 @MainActor
 public enum EngineeringAPILines {
     /// An endpoint's or a header's line.
-    public static var rows: any LineGrammar<APIRow> { APILineGrammar() }
+    public static var rows: any LineGrammar<APIRow> { DiffGrammar(APILineGrammar()) }
     /// An API's server line.
     public static var server: any LineGrammar<APIServer> { ServerLineGrammar() }
     /// An endpoint's connection line, in its card: `writes refunds`, `calls Stripe API.POST /v1/refunds`.

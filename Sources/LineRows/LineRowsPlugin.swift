@@ -36,7 +36,7 @@ extension ShapeRegistrar {
                       let row = model.rows(of: shape.props).first(where: { model.id(of: $0) == part }) else { return nil }
                 let context = LineContext(editor: editor, shape: record.id, row: part)
                 guard let card = model.card(of: row, in: context) else { return nil }
-                return LineRowCard(name: card.header.name, lines: card.lines.map { LineRowCard.Line(label: $0.label, value: $0.printed(row, in: context)) })
+                return LineRowCard(name: card.header.name, lines: card.lines.filter { $0.isShown(row) }.map { LineRowCard.Line(label: $0.label, value: $0.printed(row, in: context)) })
             },
             peeks: { record, part, ranges in
                 guard let shape = record.typed(as: Model.Props.self) else { return true }
@@ -98,6 +98,7 @@ public struct LineRowsPlugin: ListedPlugin {
         registrar.layoutInput(LineRowsLayout.shown) { record, reading in reading.service(RowFolds.self)?.shown(of: record, in: reading) }
         registrar.layoutInput(LineRowsLayout.width) { record, reading in reading.isResting ? nil : reading.service(LineRowsService.self)?.width(of: record.id) }
         registrar.layoutInput(LineRowsLayout.extra) { record, reading in reading.isResting ? nil : reading.service(LineRowsService.self)?.extra(of: record.id) }
+        registrar.layoutInput(LineRowsLayout.sign) { record, reading in reading.isResting ? nil : reading.service(LineRowsService.self)?.sign(of: record.id) }
         // ⌃⌘↑ ⌃⌘↓: a view, no step; never while a shape is edited (it shows every row then), so the text keeps the keys.
         registrar.command(.foldRows, title: LineFoldStyle.foldTitle, in: RowFoldsSection.self,
                           shortcut: KeyChord(KeyChord.upArrow.key, [.control, .command]), runs: .whenIdle,

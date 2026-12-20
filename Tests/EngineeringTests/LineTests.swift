@@ -23,8 +23,8 @@ final class KitBench {
     var menus: [NSMenu] = []
 
     /// `straps`: straps draw keys, as arrows do when the kit ships; without, nothing draws a connection.
-    init(straps: Bool = false) throws {
-        h = straps ? try EditorHarness(plugins: kitPlugins() + [StrapsPlugin(), strapConnector()]) : try kitHarness()
+    init(straps: Bool = false, _ refusals: RefusalLog = RefusalLog()) throws {
+        h = straps ? try EditorHarness(plugins: kitPlugins(refusals) + [StrapsPlugin(), strapConnector()]) : try kitHarness(refusals)
         if straps {
             h.editor.turn(EngineeringKit.self, on: true)
             h.editor.undoHistory.seal()

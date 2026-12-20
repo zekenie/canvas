@@ -3,7 +3,8 @@ import Canvas
 import LineRows
 
 /// Where a table's rows are drawn: its columns a line each, then its rules, a gap further down with a thin line in it, each as tall as
-/// the lines its words go over (`TableStyle.ruleWrapping`); what a fold, a line being typed and a drag make of them is `KitRows`'. Its rows are counted through both, a rule's index past the columns'.
+/// the lines its words go over (`TableStyle.ruleWrapping`), and either taller where it says what it was (`DiffStyle.roomUnder`); what a
+/// fold, a line being typed and a drag make of them is `KitRows`'. Its rows are counted through both, a rule's index past the columns'.
 @MainActor
 struct TableRows {
     let rows: KitRows
@@ -11,7 +12,8 @@ struct TableRows {
     let rules: Int
     /// The line the gap is before, the first that shows a rule; nil where none does, or no line is above it.
     let gapLine: Int?
-    /// The lines taller than one: the rules whose words go over, and the line with the caret while what's typed on it does.
+    /// The lines taller than one: the rules whose words go over, the line with the caret while what's typed on it does, and the rows that
+    /// say what they were.
     let tall: TallLines
 
     init(_ shape: ShapeRecord<DatabaseTable>, in context: ShapeContext) {
@@ -23,8 +25,12 @@ struct TableRows {
     }
 
     private static func tall(_ table: DatabaseTable, _ rows: KitRows, typed: CGFloat?) -> TallLines {
-        guard typed != nil || !table.rules.isEmpty else { return TallLines() }
         let columns = table.columns.count, width = rows.width(stored: table.frame.width)
+        var under = rows.roomUnder(table.columns)
+        for (index, rule) in table.rules.enumerated() where rule.was != nil && rows.isShown(columns + index) {
+            under.append((rows.line(of: columns + index), DiffStyle.roomUnder(rule)))
+        }
+        guard typed != nil || !table.rules.isEmpty else { return TallLines(under: under) }
         var extras = table.rules.enumerated().compactMap { index, rule -> (line: Int, extra: CGFloat)? in
             guard rule.id != rows.focused, rows.isShown(columns + index) else { return nil }
             return (rows.line(of: columns + index), TableStyle.ruleWrapping.extra(for: rule.text, in: width))
@@ -36,7 +42,7 @@ struct TableRows {
             }
             if let line = focused.map(rows.line(of:)) ?? rows.waiting { extras.append((line, typed)) }
         }
-        return TallLines(extras)
+        return TallLines(extras, under: under)
     }
 
     private var gap: CGFloat { gapLine == nil ? 0 : TableStyle.rulesGap }
@@ -44,7 +50,8 @@ struct TableRows {
     /// How tall a table is at rest, as wide as it is.
     static func height(of table: DatabaseTable) -> CGFloat {
         KitStyle.height(rows: table.columns.count + table.rules.count) + (!table.columns.isEmpty && !table.rules.isEmpty ? TableStyle.rulesGap : 0)
-            + table.rules.reduce(0) { $0 + TableStyle.ruleWrapping.extra(for: $1.text, in: table.frame.width) }
+            + table.rules.reduce(0) { $0 + TableStyle.ruleWrapping.extra(for: $1.text, in: table.frame.width) + DiffStyle.roomUnder($1) }
+            + table.columns.reduce(0) { $0 + DiffStyle.roomUnder($1) }
     }
 
     /// How tall it is as it's drawn now.
@@ -57,15 +64,22 @@ struct TableRows {
     func inView(in frame: CGRect, _ context: RenderContext) -> Range<Int> { KitPaper.rowsInView(lines, in: frame, gap: gap + tall.total, context) }
     func skeletonInView(in frame: CGRect, _ context: RenderContext) -> Range<Int> { KitPaper.skeletonRowsInView(lines, in: frame, gap: gap + tall.total, context) }
 
-    /// Line `line` of the table laid out at `frame`.
-    func rect(ofLine line: Int, in frame: CGRect) -> CGRect {
-        let rect = tall.rect(KitStyle.rowRect(line, in: frame), ofLine: line)
+    /// Line `line` of the table laid out at `frame`, with what its row was under it, and without.
+    func rect(ofLine line: Int, in frame: CGRect) -> CGRect { gapped(tall.rect(KitStyle.rowRect(line, in: frame), ofLine: line), line) }
+    func own(ofLine line: Int, in frame: CGRect) -> CGRect { gapped(tall.own(KitStyle.rowRect(line, in: frame), ofLine: line), line) }
+
+    private func gapped(_ rect: CGRect, _ line: Int) -> CGRect {
         guard let gapLine, line >= gapLine else { return rect }
         return rect.offsetBy(dx: 0, dy: TableStyle.rulesGap)
     }
 
-    /// The line row `index` is drawn on, or stands at, folded.
-    func rect(ofRow index: Int, in frame: CGRect) -> CGRect { rect(ofLine: rows.line(of: index), in: frame) }
+    /// The line row `index` is drawn on, or stands at, folded: its own words'.
+    func own(ofRow index: Int, in frame: CGRect) -> CGRect { own(ofLine: rows.line(of: index), in: frame) }
+
+    /// The part row `index` is; nothing is bound to a rule, so it shows no port's dots.
+    func part(_ index: Int, id: PartID, in frame: CGRect) -> PartFrame {
+        PartFrame(id: id, rect: own(ofRow: index, in: frame), under: tall.under(rows.line(of: index)), isShown: rows.isShown(index), isConnectable: rule(index) == nil)
+    }
 
     /// The rule row `index` is, as an index into the table's rules; nil for a column.
     func rule(_ index: Int) -> Int? { index < columns ? nil : index - columns }

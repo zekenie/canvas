@@ -4,7 +4,7 @@ import LineRows
 import Palette
 
 // A column's card (⌘↓ in its line, T4 panel 1): its type, the row its key references, null, unique, primary key, its default,
-// and what its key does on delete and on update. Each line writes the column as its line would say it, through the column
+// what its key does on delete and on update, and what is to become of it. Each line writes the column as its line would say it, through the column
 // grammar (a type or a default is printed into the line and read back, so `uuid?` is a nullable uuid and words the grammar
 // can't place stay unread, as typed in the line), in one step the table names by what changed: Change Column, Add Key, Change
 // Key, Delete Key, Change Key Action. References reads the key index (a key is its arrow): a row named makes the key, re-aims it
@@ -35,7 +35,7 @@ extension TableLines {
                    set: { row, value, _ in row.written = ColumnCard.defaulted(row.written, value) }),
             .choice(TableStyle.onDeleteLine, options: TableStyle.keyActions, get: \.written.onDelete, set: { $0.written.onDelete = $1 }),
             .choice(TableStyle.onUpdateLine, options: TableStyle.keyActions, get: \.written.onUpdate, set: { $0.written.onUpdate = $1 }),
-        ])
+        ] + markLines)
     }
 }
 
@@ -64,8 +64,7 @@ enum ColumnCard {
         guard !text.isEmpty, let name = placed.first,
               var read = ColumnGrammar.read(printed.substring(to: NSMaxRange(name.range)) + " " + text + printed.substring(from: tail ?? NSMaxRange(name.range)), id: column.id)
         else { return normalized(untyped) }
-        read.onDelete = column.onDelete
-        read.onUpdate = column.onUpdate
+        keep(column, in: &read)
         return read
     }
 
@@ -76,13 +75,16 @@ enum ColumnCard {
         return normalized(written)
     }
 
-    /// A column as its line, printed and read again, says it: what a line would hold, with what no line says (on delete, on
-    /// update) kept.
+    /// A column as its line, printed and read again, says it: what a line would hold, with what no line says kept.
     static func normalized(_ column: Column) -> Column {
         guard var read = ColumnGrammar.read(ColumnGrammar.print(column), id: column.id) else { return column }
-        read.onDelete = column.onDelete
-        read.onUpdate = column.onUpdate
+        keep(column, in: &read)
         return read
+    }
+
+    /// What none of a column's words say stays: on delete, on update, its mark and what it was.
+    private static func keep(_ column: Column, in read: inout Column) {
+        (read.onDelete, read.onUpdate, read.diff, read.was) = (column.onDelete, column.onUpdate, column.diff, column.was)
     }
 
     /// The row a column's key references, read from the key index, or the words its line's `→` keeps that name none.

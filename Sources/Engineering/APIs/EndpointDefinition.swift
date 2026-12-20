@@ -7,7 +7,7 @@ import Types
 
 // One endpoint standing alone (E3 panel 4: the row dragged out by its chip is createRefund): the `endpoint` kind, drawn as the
 // row's card open on the API's paper. Its first line is the row as an API draws it (its method's chip, its full path with its
-// parameters in the chip's color, at the right a lock and its scope), a hairline, its path parameters' types and its body, a
+// parameters in the chip's color, at the right a lock and its scope; marked, on its mark's paper, what it was under it), a hairline, its path parameters' types and its body, a
 // hairline, its responses a line each. Its one part is its row, under the row's id it was taken out as, on that first line, so a
 // call, a write or a pill for it on another board stays bound to it; it has a row's dots and its chip (the method menu, a drag into
 // an API, where it becomes a row again). Its title is derived (its name, else its method and path); it isn't edited in place.
@@ -33,15 +33,15 @@ enum EndpointCard {
     /// Its first line (the row's), at `frame`.
     static func headerRect(in frame: CGRect) -> CGRect { KitStyle.rowRect(0, in: frame) }
 
-    /// Where detail `index` is, at `frame`.
-    static func detailRect(_ index: Int, in frame: CGRect) -> CGRect {
-        let top = headerRect(in: frame).maxY + EndpointStyle.sectionGap
+    /// Where detail `index` is, at `frame`, `under` the room what the endpoint was takes under its first line (`DiffStyle.roomUnder`).
+    static func detailRect(_ index: Int, under: CGFloat, in frame: CGRect) -> CGRect {
+        let top = headerRect(in: frame).maxY + under + EndpointStyle.sectionGap
         return CGRect(x: frame.minX, y: top + CGFloat(index) * KitStyle.rowHeight, width: frame.width, height: KitStyle.rowHeight)
     }
 
     /// Where response `index` is, at `frame`, under `details` details.
-    static func responseRect(_ index: Int, details: Int, in frame: CGRect) -> CGRect {
-        let above = details == 0 ? headerRect(in: frame).maxY : detailRect(details - 1, in: frame).maxY
+    static func responseRect(_ index: Int, details: Int, under: CGFloat, in frame: CGRect) -> CGRect {
+        let above = details == 0 ? headerRect(in: frame).maxY + under : detailRect(details - 1, under: under, in: frame).maxY
         let top = above + EndpointStyle.sectionGap
         return CGRect(x: frame.minX, y: top + CGFloat(index) * KitStyle.rowHeight, width: frame.width, height: KitStyle.rowHeight)
     }
@@ -49,7 +49,7 @@ enum EndpointCard {
     /// How tall its card is: its first line, then each section that has lines, a gap before it.
     static func height(of endpoint: Endpoint) -> CGFloat {
         let details = details(of: endpoint).count, responses = endpoint.responses.count
-        var height = KitStyle.topInset + KitStyle.rowHeight + KitStyle.bottomInset
+        var height = KitStyle.topInset + KitStyle.rowHeight + DiffStyle.roomUnder(endpoint) + KitStyle.bottomInset
         if details > 0 { height += EndpointStyle.sectionGap + CGFloat(details) * KitStyle.rowHeight }
         if responses > 0 { height += EndpointStyle.sectionGap + CGFloat(responses) * KitStyle.rowHeight }
         return height
@@ -63,11 +63,12 @@ struct EndpointDefinition {}
 extension EndpointDefinition: ShapeDefinition {
     func render(_ shape: ShapeRecord<StandaloneEndpoint>, in context: RenderContext) {
         let frame = context.shapes.frame(of: shape)
-        KitPaper.draw(frame, in: context)
         let endpoint = shape.props.endpoint, cg = context.cg
+        KitPaper.draw(frame, endpoint.diff, in: context)
         let rows = KitRows(shape, in: context.shapes)
         rows.drawing(endpoint.id, in: cg) {
             drawCard(endpoint, in: frame, types: context.shapes.service(TypeIndex.self), cg)
+            DiffStyle.drawWas(of: endpoint, under: EndpointCard.headerRect(in: frame), from: frame.minX + APIStyle.inset, cg)
         }
     }
 
@@ -98,11 +99,11 @@ extension EndpointDefinition: ShapeDefinition {
         }
         APIDrawing.drawPath(endpoint, from: x, room: right - x, middle: middle, cg)
         let details = EndpointCard.details(of: endpoint)
-        let value = start + EndpointStyle.valueOffset
+        let value = start + EndpointStyle.valueOffset, under = DiffStyle.roomUnder(endpoint)
         if !details.isEmpty {
-            hairline(above: EndpointCard.detailRect(0, in: frame), in: frame, cg)
+            hairline(above: EndpointCard.detailRect(0, under: under, in: frame), in: frame, cg)
             for (index, detail) in details.enumerated() {
-                let rect = EndpointCard.detailRect(index, in: frame)
+                let rect = EndpointCard.detailRect(index, under: under, in: frame)
                 switch detail {
                 case .parameter(let name, let type):
                     RowText.draw(RowText.line("{\(name)}", .coloredCode(APIStyle.parameterHex(endpoint.method))), at: start, middle: rect.midY,
@@ -115,9 +116,9 @@ extension EndpointDefinition: ShapeDefinition {
             }
         }
         guard !endpoint.responses.isEmpty else { return }
-        hairline(above: EndpointCard.responseRect(0, details: details.count, in: frame), in: frame, cg)
+        hairline(above: EndpointCard.responseRect(0, details: details.count, under: under, in: frame), in: frame, cg)
         for (index, response) in endpoint.responses.enumerated() {
-            let rect = EndpointCard.responseRect(index, details: details.count, in: frame)
+            let rect = EndpointCard.responseRect(index, details: details.count, under: under, in: frame)
             RowText.draw(RowText.line(response.status, .code), at: start, middle: rect.midY, room: value - start - APIStyle.gap, in: cg)
             if let type = response.type, !type.words.isEmpty { drawTyped(type, at: value, in: rect, end: end, types: types, cg) }
         }
@@ -144,7 +145,7 @@ extension EndpointDefinition: ShapeDefinition {
     func geometry(of shape: ShapeRecord<StandaloneEndpoint>, in context: ShapeContext) -> ShapeGeometry {
         let frame = context.frame(of: shape)
         return ShapeGeometry(outline: frame.polygon, bounds: frame,
-                             parts: PartFrames([PartFrame(id: shape.props.endpoint.id, rect: EndpointCard.headerRect(in: frame))]))
+                             parts: PartFrames([PartFrame(id: shape.props.endpoint.id, rect: EndpointCard.headerRect(in: frame), under: DiffStyle.roomUnder(shape.props.endpoint))]))
     }
 }
 
@@ -181,7 +182,7 @@ extension EndpointDefinition: PartedShape {
 extension EndpointDefinition: CustomSkeleton {
     func renderSkeleton(_ shape: ShapeRecord<StandaloneEndpoint>, in context: RenderContext) {
         let frame = context.shapes.frame(of: shape)
-        KitPaper.drawSkeleton(frame, in: context)
+        KitPaper.drawSkeleton(frame, shape.props.endpoint.diff, in: context)
         guard KitStyle.rowHeight * context.zoom >= KitStyle.skeletonLeastRow else { return }
         let endpoint = shape.props.endpoint
         let start = frame.minX + APIStyle.inset, end = frame.maxX - KitStyle.trailingInset
@@ -194,9 +195,9 @@ extension EndpointDefinition: CustomSkeleton {
         }
         if let bar = KitPaper.bar(columns: SkeletonText.columns(of: endpoint.path, upTo: KitStyle.skeletonMostColumns), column: APIStyle.skeletonColumn,
                                   at: x, in: header, room: end - x) { bars.append(bar) }
-        let details = EndpointCard.details(of: endpoint).count
-        var lines = (0..<details).map { EndpointCard.detailRect($0, in: frame) }
-        lines += endpoint.responses.indices.map { EndpointCard.responseRect($0, details: details, in: frame) }
+        let details = EndpointCard.details(of: endpoint).count, under = DiffStyle.roomUnder(endpoint)
+        var lines = (0..<details).map { EndpointCard.detailRect($0, under: under, in: frame) }
+        lines += endpoint.responses.indices.map { EndpointCard.responseRect($0, details: details, under: under, in: frame) }
         for line in lines {
             if let bar = KitPaper.bar(columns: EndpointStyle.skeletonLineColumns, column: APIStyle.skeletonColumn, at: start, in: line, room: end - start) {
                 bars.append(bar)

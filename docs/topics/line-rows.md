@@ -105,6 +105,20 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   A row that isn't gone over is as it was: entered by an arrow or a press,
   its caret lands at its end once the field has been drawn (AppKit hits replaced text by the drawn one's lines until the view lays out again;
   `LineField.placeSelection` does so only for words gone over).
+- **A sign in the margin, a line under a row, and rows a fold never hides**: what a row that says something is to become of it needs (the engineering kit's
+  added, removed and modified rows, [engineering](engineering.md)), each for any kind.
+  A reading may say how much of the line's start is a sign (`LineReading.margin`, a `LineMargin`: its length and ink): the field draws it in the row's margin
+  (`LineStyle.signFont`, `signInset`), its words where they are without one, so nothing moves as it's typed.
+  The kern that does it is on the sign, never the space (the words sat 1.56 points off with it there).
+  ⌫ where the words start takes the sign off whole, and ⌘← stops there first.
+  The sign typed is a layout input (`LineRowsLayout.sign`), so the kind draws the row on its mark's paper before anything is written.
+  `LineModel.roomUnder(_:)` is room the kind draws in under a row's own line (what it said before): `TallLines` keeps both the whole row and its own line
+  (`rect(_:ofLine:)`, `own(_:ofLine:)`), and the core's `PartFrame` has `under` beside its `rect`, so pointing at either line is pointing at the row (`whole`),
+  while a connection comes in at its own line, where its words are typed.
+  `LineModel.staysShown(_:)` is a row that shows through every fold, as a hit of Find's does, under its header closed.
+  `merged(_:onto:in:)` joins a typed line onto its row with the context its words were read in, and `placing(read:at:among:)` is what a pasted block does,
+  which may change rows the shape has instead of only putting rows in.
+  A card's line may come and go with what its row says (`LineCardLine.shown(when:)`).
 - **A fixed first line** (`LineFixedLine<Props>`, a kind's `fixedLine`: an API's server).
   A line above the rows that every shape of the kind has, never a row, so nothing adds or takes it out: its name for VoiceOver ("Server"),
   a placeholder the session draws faint and slanted while it's empty ("server"), its step ("Change Server"), where it's drawn in a frame (`rect`),
@@ -219,7 +233,9 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   held or repeated one step (coalesced under the shape and row); ⌘⌫ empties the line (the text's) and ⌫ on an empty row takes it out, one step,
   the caret to the end of the row above (else the start of the one below), and on the waiting line goes to the row above;
   a pasted block of several lines is a row a line where the caret's line is (in place of an empty one, after one with words), one step ("Paste Columns"),
-  the caret at the end of the last, and one line is typed; ⇧↩ writes the line, ends editing and puts a shape of the kind beside it
+  the caret at the end of the last, and one line is typed
+  (but pasted on the empty waiting line it changes the row it's about, where `placing(read:)` says one there already: `- cancel` marks `cancel`);
+  ⇧↩ writes the line, ends editing and puts a shape of the kind beside it
   (`editor.insert(ToolID(placing:), beside:)`, shaking where it can't); Escape, ⌘↩ and ⌘↑ write the line and end editing (Escape closes a list first); ⌘L,
   Connect's key (Connections' `ConnectKey`, which the field answers as a key equivalent before the menu bar's Connect, which would end editing),
   writes the line and opens ⌘L's picker on the row (`editor.connectPicker?.open(on: ConnectEnd(shape, part: row), returningKeyboardTo: field)`),
@@ -243,6 +259,7 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
 - **A row's card** (`Card`, K7). ⌘↓ in a row writes its line (the waiting line with words becomes its row first) and shows the card the kind gives for it
   (`LineModel.card(of:in:)`, a `LineCard`: a `LineCardHeader`, the row's name and mark, and its lines,
   and a `width` where the kind's values are longer than the usual card's (an endpoint's, 360;
+  it hangs under all of the row, what the kind draws under its own line with it (`PartFrame.whole`);
   a card is never narrower than the row it hangs from as the shape is laid out now (`LineCardView.size(in:)`, followed as the row widens: tables 7),
   and a field without the keyboard shows its text from its start, cut short of the card's edge between two characters and ending in "…" where it runs past it,
   as every cut text does, `isCut(_:)`, connect 19 to 21; only the one with the keyboard slides to its caret, whole), `LineCardLine`:

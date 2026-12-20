@@ -26,13 +26,15 @@ extension ArrowDefinition: NeverPublic {}
 extension ArrowDefinition: ShapeDefinition {
     /// Draws in world coordinates; the caller has already applied the camera transform. With a
     /// label, the body (heads and all) is cut where it is, and its text is drawn there; while it's
-    /// edited, the editing view draws the text, over the cut, an empty label's too.
+    /// edited, the editing view draws the text, over the cut, an empty label's too. One whose look is
+    /// faint (`ConnectionLook.isFaint`) is drawn so, line and words.
     func render(_ shape: ShapeRecord<Arrow>, in context: RenderContext) {
         let kept = context.shapes.geometry(of: shape.id), detail = kept?.arrowDetail
         let cg = context.cg
         let colors = context.colors(of: shape)
-        let width = detail?.width ?? ArrowStyle.strokeWidth
+        let width = detail?.width ?? ArrowStyle.strokeWidth, isFaint = detail?.look?.isFaint == true
         cg.saveGState()
+        if isFaint { cg.setAlpha(ArrowStyle.faintOpacity) }
         if let drawing = detail?.drawing {
             // A level arrow, or one with a look: what its kept geometry drew, its body, heads and marks, worked out nothing again.
             let laid = context.isEditing ? editedLabel(of: shape, on: arrowGeometry(of: shape, in: context.shapes), in: context.shapes)
@@ -59,7 +61,12 @@ extension ArrowDefinition: ShapeDefinition {
         cg.restoreGState()
         let laid = context.isEditing ? nil : kept.flatMap(ArrowLabels.laid(from:))
         // The pill that leads the label is Adornments' (drawn over the canvas, where it is clicked): the body is cut around it.
-        if let laid, shape.props.hasText { context.drawMentionText(ArrowLabels.placement(of: shape.props.text, in: laid.text, ink: colors?.ink)) }
+        if let laid, shape.props.hasText {
+            cg.saveGState()
+            if isFaint { cg.setAlpha(ArrowStyle.faintTextOpacity) }
+            context.drawMentionText(ArrowLabels.placement(of: shape.props.text, in: laid.text, ink: colors?.ink))
+            cg.restoreGState()
+        }
     }
 
     /// Clips to everything around the label's cut: what the body (`body`, its bounds) and its heads and marks reach, less the cut.

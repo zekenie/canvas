@@ -16,7 +16,7 @@ extension API: HoldsEndpoints {
         let paths = APIGroups.fullPaths(in: endpoints)
         return endpoints.enumerated().compactMap { index, row in
             guard var endpoint = row.endpoint else { return nil }
-            endpoint.path = paths[index]
+            endpoint.write(path: paths[index])
             return endpoint
         }
     }

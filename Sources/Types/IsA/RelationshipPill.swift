@@ -47,11 +47,17 @@ extension RelationshipPill {
         return shape[IsAProperty.self]?.first { relationships.graph.isRelationshipType($0.shape) }
     }
 
-    /// The pill an arrow has: its type's name in the type's tint, after it the first value the arrow holds, typed or worked
+    /// The pill an arrow has: its sign, if a plugin gives it one (Connections' `ConnectionSigns`), its type's name in the type's tint, after
+    /// it the first value the arrow holds, typed or worked
     /// out (`firstValue(of:in:)`); red with a wave while the check calls an end a misfit.
     /// The faces it may take instead, widest first: the name alone, then a dot.
     @MainActor
     static func label(of shape: AnyShapeRecord, in context: AdornmentContext) -> AdornmentLabel? {
+        words(of: shape, in: context).flatMap { ConnectionSigns.signed($0, of: shape, in: context) }
+    }
+
+    @MainActor
+    private static func words(of shape: AnyShapeRecord, in context: AdornmentContext) -> AdornmentLabel? {
         guard let link = link(of: shape, in: context), let types = context.service(TypeIndex.self) else { return nil }
         let tag = AdornmentTag(link.shape)
         let isWrong = context.service(RelationshipHooks.self)?.tone(shape.id) == .wrong

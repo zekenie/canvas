@@ -70,9 +70,8 @@ enum APIFind {
     static func rects(of shape: ShapeRecord<API>, field: String, ranges: [Range<Int>], in editor: CanvasEditor) -> [[CGRect]] {
         let shapes = editor.shapeContext, rows = shape.props.endpoints
         guard let index = rows.firstIndex(where: { $0.id.description == field }), let laid = EndpointText.of(index, in: rows),
-              let bounds = shapes.geometry(of: shape.id)?.bounds, !bounds.isNull else { return ranges.map { _ in [] } }
-        let frame = shapes.frame(of: shape), kit = KitRows(shape, in: shapes)
-        let line = APIRows.rowRect(kit.line(of: index), in: frame)
+              let geometry = shapes.geometry(of: shape.id), case let bounds = geometry.bounds, !bounds.isNull,
+              let line = geometry.parts.frame(rows[index].id)?.rect else { return ranges.map { _ in [] } }
         let start = line.minX + APIStyle.inset
         let header = rows[..<index].lastIndex { $0.header != nil }
         return ranges.map { range in
@@ -84,9 +83,8 @@ enum APIFind {
             case .endpoint(let endpoint):
                 let member = header != nil
                 found += chipHit(of: endpoint, laid, range, member: member, on: line)
-                if range.overlaps(laid.prefix), let header, case .header(let group) = rows[header] {
+                if range.overlaps(laid.prefix), let header, case .header(let group) = rows[header], let headerLine = geometry.parts.frame(group.id)?.rect {
                     // The prefix drawn on its header, from where the prefix begins.
-                    let headerLine = APIRows.rowRect(kit.line(of: header), in: frame)
                     let local = (range.clamped(to: laid.prefix).lowerBound - laid.prefix.lowerBound)..<(range.clamped(to: laid.prefix).upperBound - laid.prefix.lowerBound)
                     found.append(hit(RowText.line(group.prefix, .code), at: headerLine.minX + APIStyle.inset + APIStyle.memberIndent, local, on: headerLine))
                 }

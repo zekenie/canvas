@@ -10,7 +10,8 @@ import Topology
 // taken out of an API is an API of one route); `<classes>`, each class a line and its methods a line each, the same. So a question
 // about a column, an endpoint or a method finds the shape that holds it. Names, types and paths only, as the shapes' own lines show
 // them, a column's default only as the word, a rule only its kind and the columns it names (`check (status)`): never a note's text or
-// a value, nor a word a row kept unread. Each block at most `blockLimit` characters, the shapes whose words the question names first,
+// a value, nor a word a row kept unread. What is to become of a row or a card follows it in brackets (`(added)`), never what a
+// modified row said before. Each block at most `blockLimit` characters, the shapes whose words the question names first,
 // then in file order; past the limit, the rest named on a last line, as many as fit.
 
 @MainActor
@@ -45,11 +46,11 @@ enum KitAskFacts {
                    let row = registry.parts(of: far)?.first(where: { $0.id == part }) {
                     line += " \(ColumnGrammar.arrow) " + ColumnGrammar.written(table: self.name(of: far, registry), column: row.name)
                 }
-                return line
+                return line + mark(column.diff)
             }
             let database = record.container.flatMap { snapshot.shape($0) }.flatMap { $0.kind == Database.kind ? registry.title(of: $0) : nil }
-            let head = name + (database.map { " (in \(quoted($0)))" } ?? "")
-            let names = table.props.columns.map(\.name), rules = table.props.rules.map { RuleGrammar.summary(of: $0.text, among: names) }
+            let head = name + (database.map { " (in \(quoted($0)))" } ?? "") + mark(record.diff)
+            let names = table.props.columns.map(\.name), rules = table.props.rules.map { RuleGrammar.summary(of: $0.text, among: names) + mark($0.diff) }
             let rows = columns + rules
             entries.append(Entry(name: name, lines: [rows.isEmpty ? head : head + ": " + rows.joined(separator: "; ")],
                                  words: words(in: ([name] + names + table.props.columns.map(\.type) + rules).joined(separator: " "))))
@@ -70,7 +71,7 @@ enum KitAskFacts {
                 var about: [String] = []
                 if !api.props.server.isEmpty { about.append(ServerGrammar.print(api.props.server)) }
                 if api.props.deprecated { about.append("deprecated") }
-                var lines = [name + (about.isEmpty ? "" : " (\(about.joined(separator: ", ")))")]
+                var lines = [name + (about.isEmpty ? "" : " (\(about.joined(separator: ", ")))") + mark(record.diff)]
                 var said = [name]
                 for endpoint in api.props.wholeEndpoints {
                     guard let line = self.line(of: endpoint, in: record, snapshot, editor) else { continue }
@@ -101,8 +102,11 @@ enum KitAskFacts {
             if let type = endpoint.responses[place].type { endpoint.responses[place].type?.words = RowTypes.printed(type, editor) }
         }
         endpoint.unread = ""
-        return "- " + EndpointGrammar.print(endpoint) + relations(of: record.id, part: endpoint.id, snapshot, editor.registry)
+        return "- " + EndpointGrammar.print(endpoint) + mark(endpoint.diff) + relations(of: record.id, part: endpoint.id, snapshot, editor.registry)
     }
+
+    /// What is to become of a row or a card, after it: ` (added)`. Nothing for one that stays as it is.
+    private static func mark(_ diff: Diff?) -> String { diff.map { " (\($0.rawValue))" } ?? "" }
 
     /// `<classes>`: a class a line, with what it does as a whole where its arrows say no method, then its methods a line each, `-
     /// create(order, amount: Int) → Refund; writes "refunds"; calls "PaymentsGateway" refund; called by "orders API" POST
@@ -119,9 +123,9 @@ enum KitAskFacts {
                 method.arguments = method.arguments?.map { MethodArgument($0.name, type: $0.type.map { TypeRef(RowTypes.printed($0, editor), shape: $0.shape) }) }
                 if let given = method.returns { method.returns?.words = RowTypes.printed(given, editor) }
                 method.unread = ""
-                return "- " + MethodGrammar.print(method) + relations(of: record.id, part: method.id, snapshot, registry)
+                return "- " + MethodGrammar.print(method) + mark(method.diff) + relations(of: record.id, part: method.id, snapshot, registry)
             }
-            let lines = [name + relations(of: record.id, part: nil, snapshot, registry)] + methods
+            let lines = [name + mark(record.diff) + relations(of: record.id, part: nil, snapshot, registry)] + methods
             entries.append(Entry(name: name, lines: lines, words: words(in: lines.joined(separator: " "))))
         })
         return block(entries, question: question, noun: ("class", "classes"))

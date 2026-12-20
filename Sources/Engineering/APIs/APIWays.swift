@@ -5,7 +5,7 @@ import Foundation
 import Types
 
 // `canvas draw`'s words for an API: `server:` (its first line: `"api.shop.dev/v1 bearer"`) and `endpoints:` (lines in the endpoint
-// grammar with whole paths, each put under the longest header it starts with, else at the top; a path alone a header; or JSON
+// grammar, each marked as its sign says, with whole paths, each put under the longest header it starts with, else at the top; a path alone a header; or JSON
 // items, a header `{"header": "/orders"}`), joined onto what the API holds by method and full path, so a statement names only what
 // it changes, the rows it leaves out stay, and a run again is `unchanged`. A body's or a response's type that names a type note of
 // the file is bound to it, a pill, never an arrow (decided 24).
@@ -18,7 +18,7 @@ extension PluginRegistrar {
         }, merge: { written, _ in written })
         drawValueWriter(for: "endpoints", describes: APIWords.endpointLines, write: { value, context throws(DrawError) in
             try APIWords.endpoints(written: value, context)
-        }, notes: { APIWords.unread(in: $0, held: $1) }, merge: { written, held in
+        }, notes: { APIWords.unread(in: $0, held: $1) + APIWords.marks(in: $0, held: $1) }, merge: { written, held in
             APIWords.mergedEndpoints(written, onto: held)
         })
     }
@@ -27,7 +27,7 @@ extension PluginRegistrar {
 /// What `canvas draw` says of an API.
 enum APIWords {
     static let serverText = "a line (host[/path] [bearer | basic | apikey NAME | oauth2])"
-    static let endpointLines = "lines (METHOD /whole/path/{param} [(Body)] [→ [status] [Response]]; a path alone a header)"
+    static let endpointLines = "lines ([+ | - | ~] METHOD /whole/path/{param} [(Body)] [→ [status] [Response]]; a path alone a header)"
     static let reason = "invalid_value"
     /// A JSON item's member that says its `responses` are all the endpoint has, so one the held endpoint has that they leave out is
     /// taken away (`true`), where draw's lines and items without it leave the rest as they are.
@@ -38,8 +38,8 @@ enum APIWords {
     static func unread(in value: JSONValue, held: JSONValue?) -> [String] {
         guard case .string(let text) = value else { return [] }
         let held = held.flatMap { try? $0.decode([APIRow].self) } ?? []
-        return text.split(whereSeparator: \.isNewline).compactMap { line in
-            let scan = EndpointGrammar.scan(String(line))
+        return DiffLines.lines(of: text).compactMap { line in
+            let scan = EndpointGrammar.scan(DiffLines.apart(line).words)
             guard case .endpoint(let endpoint)? = scan.row, !endpoint.unread.isEmpty,
                   APIGroups.index(of: endpoint.method, endpoint.path, in: held).flatMap({ held[$0].endpoint })?.unread != endpoint.unread else { return nil }
             let name = APIGroups.fullName(method: endpoint.method, path: endpoint.path)
@@ -47,9 +47,30 @@ enum APIWords {
         }
     }
 
+    /// What its rows' signs say that likely isn't meant (`DiffLines.notes`), each row by its whole path; a line whose sign has no space after
+    /// it isn't read at all (`unread`).
+    static func marks(in value: JSONValue, held: JSONValue?) -> [String] {
+        let had = held.flatMap { try? $0.decode([APIRow].self) }.map(APIGroups.names(of:))
+        switch value {
+        case .string(let text):
+            let rows = EndpointGrammar.read(lines: text).map { WrittenRow(APIGroups.fullName(method: $0.endpoint?.method ?? "", path: $0.endpoint?.path ?? $0.header?.prefix ?? ""), $0) }
+            return DiffLines.notes([], rows, had: had)
+        case .array(let items):
+            func name(_ item: JSONValue) -> String {
+                let members = item.objectValue ?? [:]
+                return APIGroups.fullName(method: members["method"]?.stringValue?.uppercased() ?? "", path: (members["path"] ?? members["header"])?.stringValue ?? "")
+            }
+            let unsigned = items.map { DiffLines.unsigned(DiffLines.unsigned($0, "method"), "header") }
+            return DiffLines.notes(items.map(name), unsigned.map { WrittenRow(name($0), item: $0) }, had: had)
+        default: return []
+        }
+    }
+
     /// What to write for an endpoint's unread words, where a line or an item has a place for them. A response is one word, and a line
     /// has one.
     private static func hint(for endpoint: Endpoint) -> String {
+        // `+GET /orders`, as a diff is written.
+        if endpoint.method.isEmpty, endpoint.path.isEmpty, let spaced = DiffLines.spaced(endpoint.unread) { return " (put a space after its sign: \(spaced))" }
         if endpoint.method.isEmpty || endpoint.path.isEmpty { return " (an endpoint is METHOD /path)" }
         if endpoint.unread.hasPrefix("(") { return "" }
         guard let response = endpoint.responses.first else { return " (a response follows \(EndpointGrammar.arrow))" }
@@ -68,7 +89,7 @@ enum APIWords {
     }
 
     /// The rows a script wrote, each as the object a row is coded as, its path whole: its lines read (an endpoint's members its line
-    /// says, a body it doesn't give written null, so a restated endpoint loses it; a header `{"id", "header"}`), or its JSON items as
+    /// says, a body it doesn't give written null, and a mark with no sign, so a restated endpoint loses it; a header `{"id", "header"}`), or its JSON items as
     /// given (an id given to each with none, a type given as words `{"words": …}`, a method in capitals), each type that names a type
     /// note bound to it. A name two type notes answer to is refused, as any ambiguous name is.
     @MainActor
@@ -77,7 +98,7 @@ enum APIWords {
         switch value {
         case .string(let text):
             items = EndpointGrammar.read(lines: text).map { row in
-                var members = (try? JSONValue(encoding: row))?.objectValue ?? [:]
+                var members = ((try? JSONValue(encoding: row))?.objectValue ?? [:]).merging(DiffLines.members(of: row)) { $1 }
                 guard row.endpoint != nil else { return members }
                 // What only the card says stays the endpoint's: the line says none of it.
                 for card in ["name", "summary", "authScope", "parameters", "deprecated"] { members[card] = nil }
@@ -106,7 +127,7 @@ enum APIWords {
     /// A row written as JSON: an id given where it has none, a type written as words made a type's, a method in capitals. It must
     /// read as a row.
     private static func normalized(_ item: JSONValue) throws(DrawError) -> [String: JSONValue] {
-        guard case .object(var members) = item else { throw DrawError("\(item.compactText) isn't a row it takes", reason: reason) }
+        guard case .object(var members) = DiffLines.unsigned(DiffLines.unsigned(item, "method"), "header") else { throw DrawError("\(item.compactText) isn't a row it takes", reason: reason) }
         if members["id"] == nil { members["id"] = .string(UUID().uuidString) }
         if let method = members["method"]?.stringValue { members["method"] = .string(method.uppercased()) }
         // A path (a header's prefix too) is written from its leading slash, as a line reads one (`orders` is `/orders`), so it reads
@@ -154,8 +175,17 @@ enum APIWords {
         for case .object(let given) in items {
             if let prefix = given["header"]?.stringValue {
                 defer { previousHeader = prefix }
-                guard !rows.contains(where: { $0.header?.prefix == prefix }) else { continue }
                 var header = PathHeader(prefix: prefix)
+                header.diff = given["diff"].flatMap { try? $0.decode(Diff.self) }
+                header.was = given["was"]?.stringValue
+                if let at = rows.firstIndex(where: { $0.header?.prefix == prefix }), let held = rows[at].header {
+                    if given["diff"] != nil {
+                        header.id = held.id
+                        header.was = given["was"] == nil ? held.was : header.was
+                        rows[at] = .header(DiffLines.marked(header, over: held, by: given))
+                    }
+                    continue
+                }
                 if let id = given["id"].flatMap({ try? $0.decode(PartID.self) }), !rows.contains(where: { $0.id == id }) { header.id = id }
                 rows = APIGroups.adding(header, to: rows, after: previousHeader, before: Array(headers.drop { $0 != prefix }.dropFirst()))
                 continue
@@ -172,14 +202,19 @@ enum APIWords {
                     // of them (a paste of a document, which says every response there is).
                     endpoint.responses = responses + (given[wholeResponses] == .bool(true) ? [] : old.responses.dropFirst(responses.count))
                 }
-                rows[at] = .endpoint(endpoint)
+                // What it was, written with its whole path, as its row writes it: under its header.
+                if given["was"]?.stringValue != nil {
+                    endpoint.path = path
+                    endpoint.write(path: old.path)
+                }
+                rows[at] = .endpoint(DiffLines.marked(endpoint, over: old, by: given))
                 continue
             }
             var members = given
             for (key, member) in given where member == .null { members[key] = nil }
             guard var endpoint = try? JSONValue.object(members).decode(Endpoint.self) else { continue }
             let (index, relative) = APIGroups.place(path, in: rows, after: previous, before: later)
-            endpoint.path = relative
+            endpoint.write(path: relative)
             if rows.contains(where: { $0.id == endpoint.id }) { endpoint.id = PartID() }
             rows.insert(.endpoint(endpoint), at: index)
         }

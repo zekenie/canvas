@@ -37,6 +37,8 @@ public struct ClassMethod: SchemaDefined, Hashable, Sendable {
         Property("returns", \.returns).description("What it gives back, as written; the type note it names, once one is called so.")
         Property("summary", \.summary).description("What it does, in a line.")
         Property("unread", \.unread).description("Words between its brackets and its arrow, kept as written: throws, async.")
+        Property("diff", \.diff).description("What is to become of it: added, removed or modified; none for one that stays as it is.")
+        Property("was", \.was).description("What its line said before it was modified, as written.")
     }
     public var id: PartID
     public var name: String
@@ -45,14 +47,20 @@ public struct ClassMethod: SchemaDefined, Hashable, Sendable {
     public var returns: TypeRef?
     public var summary: String
     public var unread: String
+    /// What is to become of it, and what its line said before.
+    public var diff: Diff?
+    public var was: String?
 
-    public init(id: PartID = PartID(), name: String, arguments: [MethodArgument]? = nil, returns: TypeRef? = nil, summary: String = "", unread: String = "") {
+    public init(id: PartID = PartID(), name: String, arguments: [MethodArgument]? = nil, returns: TypeRef? = nil, summary: String = "", unread: String = "",
+                diff: Diff? = nil, was: String? = nil) {
         self.id = id
         self.name = name
         self.arguments = arguments
         self.returns = returns
         self.summary = summary
         self.unread = unread
+        self.diff = diff
+        self.was = was
     }
 
     public init() { self.init(name: "") }

@@ -416,6 +416,15 @@ public struct AdornmentLabel: Hashable, Sendable {
         return label
     }
 
+    /// The same label with `sign` before its text, and before its narrower faces' (`+ writes`): what is to become of the thing it names. A
+    /// label with no text is as it was.
+    public func after(_ sign: String) -> AdornmentLabel {
+        var label = self
+        label.text = text.map { "\(sign) \($0)" }
+        label.narrower = narrower.map { $0.after(sign) }
+        return label
+    }
+
     /// The same label, its part named `name` to VoiceOver where the chip is clickable (by default its text, else its
     /// adornment's `partTitle`): for a chip whose figure or symbol says more than it shows. Blank is none.
     public func spoken(_ name: String) -> AdornmentLabel {

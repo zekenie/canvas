@@ -19,7 +19,7 @@ struct TableDefinition {}
 extension TableDefinition: ShapeDefinition {
     func render(_ shape: ShapeRecord<DatabaseTable>, in context: RenderContext) {
         let frame = context.shapes.frame(of: shape)
-        KitPaper.draw(frame, in: context)
+        KitPaper.draw(frame, shape[DiffProperty.self], in: context)
         let columns = shape.props.columns, placed = TableRows(shape, in: context.shapes), rows = placed.rows
         let lines = placed.inView(in: frame, context)
         // The table's keys, read once a frame and only for a table with rows in view.
@@ -31,24 +31,32 @@ extension TableDefinition: ShapeDefinition {
                 MoreLine.draw(more.count, in: rect, context)
                 continue
             }
-            guard let index = rows.row(atLine: line) else { continue }
+            guard let index = rows.row(atLine: line) else { rows.drawWaiting(in: rect, context.cg); continue }
+            let own = placed.own(ofLine: line, in: frame), start = rect.minX + KitStyle.nameInset
             if let rule = placed.rule(index).map({ shape.props.rules[$0] }) {
-                guard rule.id != rows.focused else { continue }
                 rows.drawing(rule.id, in: context.cg) {
-                    for text in TableRows.lines(of: rule, in: rect) { RowText.draw(text.line, at: text.x, middle: text.middle, in: context.cg) }
+                    rows.draw(rule, rule.id, in: rect, own: own, from: start, context.cg) { isTyped in
+                        guard !isTyped else { return [] }
+                        let texts = TableRows.lines(of: rule, in: own)
+                        for text in texts { RowText.draw(text.line, at: text.x, middle: text.middle, in: context.cg) }
+                        return texts.map { RowStrike(x: $0.x, width: $0.line.width, middle: $0.middle) }
+                    }
                 }
                 continue
             }
-            guard columns[index].id != rows.focused else { continue }
-            rows.drawing(columns[index].id, in: context.cg) {
-                drawColumn(columns[index], isKey: keys[columns[index].id] != nil, in: rect, context)
+            let column = columns[index]
+            rows.drawing(column.id, in: context.cg) {
+                rows.draw(column, column.id, in: rect, own: own, from: start, context.cg) { isTyped in
+                    isTyped ? [] : [drawColumn(column, isKey: keys[column.id] != nil, in: own, context)]
+                }
             }
         }
         placed.drawHairline(in: frame, context)
     }
 
-    /// One column's row: its mark, its name, and its type at the right (the type wins the room: a name too long is cut).
-    private func drawColumn(_ column: Column, isKey: Bool, in row: CGRect, _ context: RenderContext) {
+    /// One column's row: its mark, its name, and its type at the right (the type wins the room: a name too long is cut). Where its name
+    /// is, for a line through it.
+    private func drawColumn(_ column: Column, isKey: Bool, in row: CGRect, _ context: RenderContext) -> RowStrike {
         let cg = context.cg, middle = row.midY
         if column.primaryKey {
             RowMarks.draw(TableStyle.keySymbol, color: TableStyle.keyColor, centeredAt: CGPoint(x: row.minX + KitStyle.gutterMiddle, y: middle))
@@ -61,13 +69,18 @@ extension TableDefinition: ShapeDefinition {
         if let null = laid.null { RowText.draw(null.line, at: null.x, middle: middle, in: cg) }
         if let type = laid.type { RowText.draw(type.line, at: type.x, middle: middle, room: type.width, in: cg) }
         RowText.draw(laid.name.line, at: laid.name.x, middle: middle, room: laid.name.width, in: cg)
+        return RowStrike(x: laid.name.x, width: max(0, min(laid.name.line.width, laid.name.width)), middle: middle)
     }
 
     /// How wide a table is drawn for every row to read whole at rest: a column as `ColumnRow` lays it out (its name, a row's gap,
     /// `KitStyle.wholeGap`, its type, a nullable's `?`), at most `TableStyle.mostWholeWidth`, and a rule's text, at most
     /// `TableStyle.mostRuleWidth`, past which it goes over onto more lines; never narrower than a new table (`TableStyle.width`). What a commit widens a table to
     /// (`ReadsWhole`) and what a pasted table is made at.
-    static func wholeWidth(of table: DatabaseTable) -> CGFloat { wholeWidth(of: table.columns, rules: table.rules.map(\.text)) }
+    static func wholeWidth(of table: DatabaseTable) -> CGFloat {
+        let was = (table.columns.map(DiffStyle.wasWidth) + table.rules.map(DiffStyle.wasWidth)).max() ?? 0
+        return max(wholeWidth(of: table.columns, rules: table.rules.map(\.text)),
+                   was == 0 ? 0 : min((KitStyle.nameInset + was + KitStyle.trailingInset).rounded(.up), TableStyle.mostWholeWidth))
+    }
 
     /// The same, of columns and rules by their texts: what the SQL paste makes a table at.
     static func wholeWidth(of columns: [Column], rules: [String]) -> CGFloat {
@@ -82,11 +95,11 @@ extension TableDefinition: ShapeDefinition {
         return max(min(widest.rounded(.up), TableStyle.mostWholeWidth), min(ruled.rounded(.up), TableStyle.mostRuleWidth))
     }
 
-    /// Its laid-out frame, and a part a row; nothing is bound to a rule, so it shows no port's dots.
+    /// Its laid-out frame, and a part a row.
     func geometry(of shape: ShapeRecord<DatabaseTable>, in context: ShapeContext) -> ShapeGeometry {
         let frame = context.frame(of: shape), rows = TableRows(shape, in: context)
         let ids = shape.props.columns.map(\.id) + shape.props.rules.map(\.id)
-        let parts = ids.enumerated().map { PartFrame(id: $1, rect: rows.rect(ofRow: $0, in: frame), isShown: rows.rows.isShown($0), isConnectable: rows.rule($0) == nil) }
+        let parts = ids.enumerated().map { rows.part($0, id: $1, in: frame) }
         // A line to the table as a whole meets its first column, at the side facing it (E8 panel 2, T6 panel 1).
         let entries = parts.first(where: { $0.isShown && $0.isConnectable }).map { ShapeEntry.sides(of: $0.rect) } ?? []
         return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts), entries: entries)
@@ -143,16 +156,23 @@ extension TableDefinition: PartedShape {
     }
 }
 
-/// Zoomed out: its paper, a bar a name, a bar a type and a bar a rule in one fill.
+/// Zoomed out: its paper, a bar a name, a bar a type and a bar a rule in one fill, a marked row's on its mark's paper.
 extension TableDefinition: CustomSkeleton {
     func renderSkeleton(_ shape: ShapeRecord<DatabaseTable>, in context: RenderContext) {
         let frame = context.shapes.frame(of: shape)
-        KitPaper.drawSkeleton(frame, in: context)
+        KitPaper.drawSkeleton(frame, shape[DiffProperty.self], in: context)
+        let drawsRows = KitPaper.skeletonDrawsRows(context)
+        guard drawsRows || MarkedShapes.has(shape.id, context.shapes) else { return }
         let columns = shape.props.columns, placed = TableRows(shape, in: context.shapes), rows = placed.rows
-        var text: [CGRect] = [], fadedText: [CGRect] = []
+        guard drawsRows else {
+            var papers = DiffPapers(columns, rows, context) { placed.rect(ofLine: $0, in: frame) }
+            papers.add(shape.props.rules, from: columns.count, rows, context) { placed.rect(ofLine: $0, in: frame) }
+            return papers.fill(in: context.cg)
+        }
+        var text: [CGRect] = [], fadedText: [CGRect] = [], papers = DiffPapers()
         let more = rows.more
         for line in placed.skeletonInView(in: frame, context) {
-            let row = placed.rect(ofLine: line, in: frame)
+            let row = placed.own(ofLine: line, in: frame)
             if line == more?.line, let more {
                 if let bar = MoreLine.bar(more.count, in: row) { text.append(bar) }
                 continue
@@ -160,6 +180,7 @@ extension TableDefinition: CustomSkeleton {
             guard let index = rows.row(atLine: line) else { continue }
             let start = row.minX + KitStyle.nameInset, end = row.maxX - KitStyle.trailingInset
             if let rule = placed.rule(index).map({ shape.props.rules[$0] }) {
+                papers.add(rule.diff, placed.rect(ofLine: line, in: frame))
                 for said in TableRows.lines(of: rule, in: row) {
                     guard let bar = KitPaper.bar(columns: SkeletonText.columns(of: said.text, upTo: TableStyle.skeletonMostColumns), column: TableStyle.skeletonTypeColumn,
                                                  at: said.x, in: said.row, room: end - said.x) else { continue }
@@ -168,6 +189,7 @@ extension TableDefinition: CustomSkeleton {
                 continue
             }
             let column = columns[index]
+            papers.add(column.diff, placed.rect(ofLine: line, in: frame))
             // The rows a drag takes, as bars faded where they are.
             let taken = rows.faded?.contains(column.id) == true
             let type = KitPaper.bar(columns: SkeletonText.columns(of: column.type, upTo: TableStyle.skeletonMostColumns),
@@ -180,6 +202,7 @@ extension TableDefinition: CustomSkeleton {
                 if taken { fadedText.append(name) } else { text.append(name) }
             }
         }
+        papers.fill(in: context.cg)
         context.fillSkeletonText(text)
         rows.fillFaded(text: fadedText, in: context) {}
     }

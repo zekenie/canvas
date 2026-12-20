@@ -546,7 +546,8 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [jump to
   And a table with 150 of those 450 arrows moved a unit and drawn, the three ways again, nearly every column nullable (a bar and a circle,
   the line cut inside it): the keys within `Budget.keyedTableMove` (60 ms; 36 to 40 quiet and 46 to 50 under load,
   against 20 to 22 for plain arrows and 27 for level ones), and the move with the 450 arrows' geometries worked out again, no frame,
-  within `Budget.keyedTableRelay` (15 ms; 2.5 for keys, 1.9 level, 1.3 plain when set; the fix landings' level stubs, partings,
+  within `Budget.keyedTableRelay` (17 ms, moved from 15 on 2026-12-20 for asking whether each arrow's ends are marked to go,
+  14.4 to 15.0 against 12.6 to 13.0 without; 2.5 for keys, 1.9 level, 1.3 plain when set; the fix landings' level stubs, partings,
   run columns and marks said once a run, U9, U12 and U13, made keys 8.5 to 11.7 on 2026-11-09, some 70 µs a key,
   inside a move and its frame of 33 to 37.8 against 28.2 level (the plain arrows, free, stay as the table moves), so the budget moved from 10):
   the cost of laying keys out again is a few milliseconds, the rest of a drag's frame the rasterizing of the marks and link marks, as a pan's is.

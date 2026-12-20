@@ -159,10 +159,10 @@ enum KeyLooks {
 /// as it is makes no key.
 @MainActor
 enum KeyArrows {
-    /// Writes `key` for `column` of `table`, as the board has it now (`keys`); false where the arrow can't be made (the connector
+    /// Writes `key` for `column` of `table`, as the board has it now (`keys`), an arrow made for it marked `diff`; false where the arrow can't be made (the connector
     /// refuses the pair, or no pill can reach a table on another board), so the row's commit writes nothing and the table shakes. A
     /// column as stored writes nothing.
-    static func write(_ key: ColumnKey, from column: PartID, of table: ShapeID, keys: KeyIndex?, in transaction: inout Transaction) -> Bool {
+    static func write(_ key: ColumnKey, from column: PartID, of table: ShapeID, marked diff: Diff? = nil, keys: KeyIndex?, in transaction: inout Transaction) -> Bool {
         let held = keys?.arrows(of: column, in: table).filter { transaction.document[$0] != nil } ?? []
         let current = keys?.target(of: column, in: table)
         switch key {
@@ -187,8 +187,9 @@ enum KeyArrows {
                 transaction.update(arrow) { $0 = moved }
                 return transaction.document[arrow]?.boundParts(in: registry).contains(end.address) == true
             }
-            guard let made = registry.drawConnection(from: table, to: end.address.shape, in: transaction.shapes, standingFor: ([], end.standingFor),
+            guard var made = registry.drawConnection(from: table, to: end.address.shape, in: transaction.shapes, standingFor: ([], end.standingFor),
                                                      parts: (column, end.address.part)) else { return false }
+            if let diff, registry.takesMark(made.kind) { made.diff = diff }
             transaction.insert(made)
             return transaction.document[made.id] != nil
         }

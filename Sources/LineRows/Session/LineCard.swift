@@ -40,6 +40,16 @@ public struct LineCardLine<Row> {
     /// What it's called: "type", "on delete".
     public let label: String
     let kind: Kind
+    /// Whether the card has it for a row (`shown(when:)`): by default for every one.
+    private(set) var isShown: @MainActor (Row) -> Bool = { _ in true }
+
+    /// The same, there only while the row asks for it (what a row was, while it's marked modified): the card gains and loses it as the
+    /// row is written.
+    public func shown(when isShown: @escaping @MainActor (Row) -> Bool) -> LineCardLine {
+        var line = self
+        line.isShown = isShown
+        return line
+    }
 
     enum Kind {
         case text(LineCardText<Row>)

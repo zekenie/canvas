@@ -66,6 +66,9 @@ enum QueryPrompt {
         ":edge-from(:selected, arrow)", #"arrow:between("Auth", "API gateway")"#, ":start-of(arrow[channel=note-link])",
         ":end-of(arrow[channel=note-link])",
         // Tables and APIs (the story has none: each answers nothing).
+        #"class[methods.diff="added"]"#, #"api[endpoints.diff="removed"]"#, #"table[columns.diff="modified"]"#, #"table[rules.diff="added"]"#, #"[diff="removed"]"#,
+        "table:is([diff], [columns.diff], [rules.diff])",
+        #":is([diff="removed"], [columns.diff="removed"], [rules.diff="removed"], [endpoints.diff="removed"], [methods.diff="removed"])"#,
         #"table[columns.name="email"]"#, #"[columns.type="uuid"]"#, "[columns.unique=true]", #"class[methods.name="create"]"#, #"table[rules^="check"]"#, #"[rules*="total"]"#,
         #"table[rules*="paid"]"#,
         #":route("POST /orders/{id}/refunds")"#, "arrow[channel=writes]", "arrow[channel=writes]:starts-at(api)", ":starts-at(class)",

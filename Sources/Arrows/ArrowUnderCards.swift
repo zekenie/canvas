@@ -45,8 +45,8 @@ struct ArrowUnderCardsOverlay: CanvasOverlay {
                 covers.addLines(between: shape.outline, transform: move)
                 covers.closeSubpath()
                 // Where its rows' words are written: each row's two ends, drawn quieter.
-                for part in shape.parts.shownFrames where part.rect.intersects(bounds) {
-                    let rect = part.rect, left = rect.width * ArrowStyle.underCardWordsLeft, right = rect.width * ArrowStyle.underCardWordsRight
+                for part in shape.parts.shownFrames where part.whole.intersects(bounds) {
+                    let rect = part.whole, left = rect.width * ArrowStyle.underCardWordsLeft, right = rect.width * ArrowStyle.underCardWordsRight
                     words.addRect(CGRect(x: rect.minX, y: rect.minY, width: left, height: rect.height).applying(move))
                     words.addRect(CGRect(x: rect.maxX - right, y: rect.minY, width: right, height: rect.height).applying(move))
                 }

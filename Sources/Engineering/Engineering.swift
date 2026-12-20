@@ -67,9 +67,14 @@ public struct EngineeringPlugin: ListedPlugin {
         registrar.service { KeyIndex(editor: $0) }
         registrar.service { RowArrows(editor: $0) }
         // A key's marks and width, from its column: a crow's foot (bars when unique), bars (a bar and a circle when nullable), 2.5.
-        registrar.connectionLook(KeyLooks.look)
+        // Any connection's line is faint where it goes with a row or a card that does.
+        registrar.connectionLook { ArrowMarks.look(KeyLooks.look($0), $0) }
+        // What is to become of a card or an arrow (`diff`), and Mark as ▸, of them and of rows.
+        registrar.marks()
+        registrar.applyingChanges()
         registrar.shape(TableDefinition()) { table in
             table.label(TableStyle.label, systemImage: TableStyle.symbol)
+            table.optIn(to: DiffProperty.self)
             let size = CGSize(width: TableStyle.width, height: KitStyle.height(rows: 1))
             table.tool(label: TableStyle.label, systemImage: TableStyle.symbol, shortcut: "t", placing: table.editingPlacement(size: size) { DatabaseTable.starter() })
             table.tint(NSColor(KitStyle.secondaryInk))
@@ -98,6 +103,7 @@ public struct EngineeringPlugin: ListedPlugin {
         }
         registrar.shape(APIDefinition()) { api in
             api.label(APIStyle.label, systemImage: APIStyle.symbol)
+            api.optIn(to: DiffProperty.self)
             let size = CGSize(width: APIStyle.width, height: APIRows.height(lines: 1))
             api.tool(label: APIStyle.label, systemImage: APIStyle.symbol, shortcut: "a", placing: api.editingPlacement(size: size) { API() })
             api.tint(NSColor(KitStyle.secondaryInk))
@@ -126,6 +132,8 @@ public struct EngineeringPlugin: ListedPlugin {
         // One endpoint taken out of an API, standing alone (E3 panel 4): no tool (a row taken out makes one), titled by its name.
         registrar.shape(EndpointDefinition()) { endpoint in
             endpoint.label(EndpointStyle.label, systemImage: APIStyle.symbol)
+            endpoint.optIn(to: DiffProperty.self)
+            endpoint.keepsInStep(DiffProperty.keepRow)
             endpoint.tint(NSColor(KitStyle.secondaryInk))
             endpoint.title(symbolInPill: true, placeholderInPill: EndpointStyle.label, bars: true) { EndpointStyle.title(of: $0.props.endpoint) }
             endpoint.mentionable()
@@ -148,6 +156,7 @@ public struct EngineeringPlugin: ListedPlugin {
         // A class (a controller, a service, a model, a job): its methods, each a row that arrows leave and come to as an endpoint's do.
         registrar.shape(ClassDefinition()) { code in
             code.label(ClassStyle.label, systemImage: ClassStyle.symbol)
+            code.optIn(to: DiffProperty.self)
             let size = CGSize(width: ClassStyle.width, height: ClassRows.height(lines: 0))
             code.tool(label: ClassStyle.label, systemImage: ClassStyle.symbol, shortcut: "c", placing: code.editingPlacement(size: size) { CodeClass() })
             code.tint(NSColor(KitStyle.secondaryInk))

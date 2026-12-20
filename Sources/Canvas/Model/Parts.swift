@@ -139,15 +139,22 @@ public struct PartFrame: Hashable, Sendable {
     public var id: PartID
     /// As wide as the shape at the row, so its left and right edges are the shape's.
     public var rect: CGRect
+    /// How much further down than `rect` it is drawn (what a row says under its own line): pointing there is pointing at the part,
+    /// and a line to it still comes in at `rect`'s middle.
+    public var under: CGFloat
     /// False for a part the shape shows none of (a row folded away): `rect` is then what it shows in its place.
     public var isShown: Bool
     /// False for a part nothing is bound to, which heads rows and is no end of a connection (a path prefix's header): it shows
     /// no port's dots, and an end let go on it binds the nearest part that is one.
     public var isConnectable: Bool
 
-    public init(id: PartID, rect: CGRect, isShown: Bool = true, isConnectable: Bool = true) {
+    /// All of it: `rect`, and what is drawn under it.
+    public var whole: CGRect { under == 0 ? rect : CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + under) }
+
+    public init(id: PartID, rect: CGRect, under: CGFloat = 0, isShown: Bool = true, isConnectable: Bool = true) {
         self.id = id
         self.rect = rect
+        self.under = under
         self.isShown = isShown
         self.isConnectable = isConnectable
     }
@@ -184,17 +191,17 @@ public struct PartFrames: Sendable, Equatable, RandomAccessCollection {
         var low = 0, high = shownFrames.count
         while low < high {
             let middle = (low + high) / 2
-            if shownFrames[middle].rect.maxY <= y { low = middle + 1 } else { high = middle }
+            if shownFrames[middle].whole.maxY <= y { low = middle + 1 } else { high = middle }
         }
         return low < shownFrames.count && shownFrames[low].rect.minY <= y ? shownFrames[low] : nil
     }
 
-    /// The part shown, of those an end may be bound to (`isConnectable`), whose rect is nearest `y` across (inside it, or the
+    /// The part shown, of those an end may be bound to (`isConnectable`), that is nearest `y` across (inside all of it, or the
     /// nearest edge's): what a point dropped on the shape meets. Nil with none shown.
     public func frame(nearestY y: CGFloat) -> PartFrame? {
         var best: PartFrame?, nearest = CGFloat.infinity
         for frame in frames where frame.isShown && frame.isConnectable {
-            let distance = y < frame.rect.minY ? frame.rect.minY - y : y > frame.rect.maxY ? y - frame.rect.maxY : 0
+            let distance = y < frame.rect.minY ? frame.rect.minY - y : y > frame.whole.maxY ? y - frame.whole.maxY : 0
             if distance < nearest { (best, nearest) = (frame, distance) }
         }
         return best

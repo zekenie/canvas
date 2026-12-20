@@ -119,6 +119,7 @@ final class LineCardSession<Model: LineModel>: LineCardView {
         guard let session, let stored = session.storedRow(row) else { return false }
         let countBefore = stops.count
         held = stored
+        defer { hideLines() }
         let context = context
         if let fresh = session.model.card(of: stored, in: context)?.header, fresh != header {
             header = fresh
@@ -239,9 +240,19 @@ final class LineCardSession<Model: LineModel>: LineCardView {
 
     // MARK: Stops
 
+    /// The lines the card has for the row as it is now (`LineCardLine.shown(when:)`).
+    private var shownLines: [Int] { card.lines.indices.filter { card.lines[$0].isShown(held) } }
+
+    /// Takes the lines the row has no use for now out of the card, and puts back those it has.
+    private func hideLines() {
+        let shown = Set(shownLines)
+        for (index, line) in texts { for clip in line.clips { clip.isHidden = !shown.contains(index) } }
+        for (index, control) in controls { control.isHidden = !shown.contains(index) }
+    }
+
     /// Every stop, in order: each line's, a list's an item each.
     var stops: [CardStop] {
-        card.lines.indices.flatMap { index -> [CardStop] in
+        shownLines.flatMap { index -> [CardStop] in
             let count = texts[index]?.fields.count ?? 1
             return (0..<max(count, 1)).map { CardStop(line: index, item: $0) }
         }
@@ -569,7 +580,7 @@ final class LineCardSession<Model: LineModel>: LineCardView {
     /// How large it wants to be in `room`, view points: the kind's width, and never narrower than the row it hangs from as the
     /// shape is laid out now (a table laid out wider while a long line is typed), so no words of the row peek out beside it.
     func size(in room: CGSize) -> CGSize {
-        let count = card.lines.indices.reduce(0) { $0 + max(texts[$1]?.fields.count ?? 1, 1) }
+        let count = shownLines.reduce(0) { $0 + max(texts[$1]?.fields.count ?? 1, 1) }
         let height = LineCardStyle.padding * 2 + LineCardStyle.headerHeight + LineCardStyle.headerGap + CGFloat(count) * LineCardStyle.lineHeight
         // The editing view is the shape's world laid over the canvas: its frame over its bounds is the zoom.
         let zoom = session.map { $0.bounds.width > 0 ? $0.frame.width / $0.bounds.width : 1 } ?? 1
@@ -591,7 +602,7 @@ final class LineCardSession<Model: LineModel>: LineCardView {
     /// The rect of a stop's line, view points.
     private func rect(of stop: CardStop) -> CGRect {
         var y = LineCardStyle.padding + LineCardStyle.headerHeight + LineCardStyle.headerGap
-        for index in 0..<stop.line { y += CGFloat(max(texts[index]?.fields.count ?? 1, 1)) * LineCardStyle.lineHeight }
+        for index in shownLines where index < stop.line { y += CGFloat(max(texts[index]?.fields.count ?? 1, 1)) * LineCardStyle.lineHeight }
         y += CGFloat(stop.item) * LineCardStyle.lineHeight
         return CGRect(x: 0, y: y, width: bounds.width, height: LineCardStyle.lineHeight)
     }
@@ -702,9 +713,9 @@ final class LineCardSession<Model: LineModel>: LineCardView {
         let ellipsisSize = ellipsis.size()
         for point in cuts.values { ellipsis.draw(at: CGPoint(x: point.x, y: point.y - ellipsisSize.height / 2)) }
         let labels: [NSAttributedString.Key: Any] = [.font: LineCardStyle.labelFont, .foregroundColor: NSColor.secondaryLabelColor]
-        for (index, line) in card.lines.enumerated() {
+        for index in shownLines {
             let rect = rect(of: CardStop(line: index, item: 0))
-            let text = NSAttributedString(string: line.label, attributes: labels)
+            let text = NSAttributedString(string: card.lines[index].label, attributes: labels)
             let size = text.size()
             text.draw(at: CGPoint(x: LineCardStyle.padding, y: rect.midY - size.height / 2))
         }

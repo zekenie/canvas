@@ -8,6 +8,7 @@
           "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1813"
         },
         "deprecated": true,
+        "diff": "modified",
         "id": "58309DF6-6566-46EB-868A-2B27F1B7ABD3",
         "method": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2667",
         "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4213",
@@ -28,9 +29,78 @@
           }
         ],
         "summary": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8066",
-        "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2357"
+        "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2357",
+        "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 399"
       },
       "frame": [[89.5, 90.5], [46.5, 45.5]]
+    },
+    {
+      "endpoint": {
+        "authScope": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5774",
+        "body": {
+          "shape": "8DBDB6FE-0F5D-475B-8C2D-4180F69A9C83",
+          "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3979"
+        },
+        "deprecated": true,
+        "diff": "removed",
+        "id": "529D472D-90EC-4959-8DEE-71A311342541",
+        "method": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6281",
+        "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3271",
+        "parameters": [
+          {
+            "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4157",
+            "type": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8254"
+          }
+        ],
+        "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6143",
+        "responses": [
+          {
+            "status": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 104",
+            "type": {
+              "shape": "5581679D-E7EE-459D-839D-54F6908DD955",
+              "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3281"
+            }
+          }
+        ],
+        "summary": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5740",
+        "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9239",
+        "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4061"
+      },
+      "frame": [[43.5, 44.5], [88.5, 87.5]]
+    },
+    {
+      "endpoint": {
+        "authScope": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3985",
+        "body": {
+          "shape": "57E14165-0519-4A44-8603-9B07F55D8810",
+          "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3212"
+        },
+        "deprecated": true,
+        "diff": "added",
+        "id": "529D462D-90EC-47A6-8A8E-238EF8A48652",
+        "method": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8070",
+        "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5060",
+        "parameters": [
+          {
+            "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1368",
+            "type": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 939"
+          }
+        ],
+        "path": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7932",
+        "responses": [
+          {
+            "status": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4141",
+            "type": {
+              "shape": "69849BC9-719C-4980-8A3C-33B3BF7FF4CC",
+              "words": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6600"
+            }
+          }
+        ],
+        "summary": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3951",
+        "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1028",
+        "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5850"
+      },
+      "frame": [[46.5, 45.5], [63.5, 64.5]]
     }
   ],
   "schema": {
@@ -93,6 +163,20 @@
             "default": false,
             "type": "boolean"
           },
+          "diff": {
+            "oneOf": [
+              {
+                "const": "added"
+              },
+              {
+                "const": "removed"
+              },
+              {
+                "const": "modified"
+              }
+            ],
+            "type": "string"
+          },
           "id": {
             "$ref": "#/$defs/core.part-id"
           },
@@ -128,6 +212,9 @@
           },
           "unread": {
             "default": "",
+            "type": "string"
+          },
+          "was": {
             "type": "string"
           }
         },

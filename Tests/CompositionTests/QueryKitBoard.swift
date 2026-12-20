@@ -167,6 +167,34 @@ enum QueryKitBoard {
         ]))
     }
 
+    /// The file with a change proposed on it and not made yet (the cases' file `proposal`): refunds gains a currency and a rule, and orders'
+    /// status is another type; the orders API's refund endpoint is new and GET /customers/{customer_id}/orders goes; ReportsService's
+    /// archive goes, and Exporter whole; audit_log is new whole; and the arrow that calls billing is a modified one.
+    static func proposal(in registry: Registry) -> CanvasFile {
+        var file = file(in: registry)
+        var shapes = Array(file.root.shapes)
+        func change(_ id: ShapeID, _ body: (inout AnyShapeRecord) -> Void) { if let at = shapes.firstIndex(where: { $0.id == id }) { body(&shapes[at]) } }
+        change(refunds) {
+            $0.modify(as: DatabaseTable.self) {
+                $0.props.columns.append(Column(id: row(0x35), name: "currency", type: "char(3)", diff: .added))
+                $0.props.rules.append(TableRule(id: row(0x36), text: "check (currency <> '')", diff: .added))
+            }
+        }
+        change(orders) { $0.modify(as: DatabaseTable.self) { $0.props.columns[2].diff = .modified; $0.props.columns[2].was = "status text" } }
+        change(ordersAPI) {
+            $0.modify(as: API.self) {
+                $0.props.endpoints[2].diff = .added
+                $0.props.endpoints[4].diff = .removed
+            }
+        }
+        change(reports) { $0.modify(as: CodeClass.self) { $0.props.methods[1].diff = .removed } }
+        change(exporter) { $0[DiffProperty.self] = .removed }
+        change(auditLog) { $0[DiffProperty.self] = .added }
+        change(callsBilling) { $0[DiffProperty.self] = .modified }
+        file = CanvasFile(root: CanvasDocument(shapes: shapes))
+        return file
+    }
+
     /// The file in an editor of the shipped plugins, their clipboard on `pasteboard` (a test's own) and their model `model`: the
     /// board shown, in the story's viewport, nothing selected.
     static func harness(pasteboard: NSPasteboard, model: any LanguageModel = ScriptedLanguageModel()) throws -> EditorHarness {
@@ -178,10 +206,10 @@ enum QueryKitBoard {
 
     /// The file as the app opens it: a board document read from the file as written, with the boards' configuration
     /// (`configureQueryBoards`, first), in no window, nothing selected.
-    static func document() throws -> BoardDocument {
+    static func document(proposed: Bool = false) throws -> BoardDocument {
         let registry = try require(BoardDocument.configuration, "boards are configured").registry
         let board = BoardDocument()
-        try board.read(from: try BoardCodec(registry: registry).encode(file(in: registry)), ofType: boardType)
+        try board.read(from: try BoardCodec(registry: registry).encode(proposed ? proposal(in: registry) : file(in: registry)), ofType: boardType)
         board.editor.viewportDidResize(to: QueryStory.viewport)
         return board
     }
@@ -266,6 +294,45 @@ enum QueryKitBoard {
         expectEqual(try ids(#"table:edge-from("ReportsService", reads)"#), kitIDs([K.auditLog]))
         expectEqual(try ids(#"table:downstream-of("orders API", writes|calls)"#), kitIDs([K.refunds, K.auditLog]))
         expect(!board.isDocumentEdited)
+    },
+    test("a change proposed on it: what's marked is found by what it is, a row's by its list, a card's and an arrow's by its own, and --ask's blocks say it in brackets") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let model = ScriptedLanguageModel(answers: ["table"])
+        try configureQueryBoards(pasteboard: pasteboard, model: model)
+        let board = try QueryKitBoard.document(proposed: true)
+        defer { board.close() }
+        let server = try startQueryServer(for: board)
+        defer { server.stop() }
+        typealias K = QueryKitBoard
+        @MainActor func ids(_ text: String) throws -> [String] {
+            let answered = try query(text, on: board, server, ["--brief"])
+            expectEqual(answered.status, 0, "\(text): \(answered.error)")
+            return try rowIDs(answered.output)
+        }
+        expectEqual(try ids(#"class[methods.diff="removed"]"#), kitIDs([K.reports]))
+        expectEqual(try ids(#"api[endpoints.diff="added"]"#), kitIDs([K.ordersAPI]))
+        expectEqual(try ids(#"table[columns.diff="modified"]"#), kitIDs([K.orders]))
+        expectEqual(try ids(#"table[columns.diff]"#), kitIDs([K.orders, K.refunds]), "whatever it is")
+        expectEqual(try ids(#"table[rules.diff="added"]"#), kitIDs([K.refunds]))
+        expectEqual(try ids(#"table[rules^="check"]"#), kitIDs([K.orders, K.refunds]), "a marked rule still reads as what it says")
+        expectEqual(try ids(#"[diff="removed"]"#), kitIDs([K.exporter]))
+        expectEqual(try ids(#"table[diff="added"]"#), kitIDs([K.auditLog]))
+        expectEqual(try ids(#"arrow[diff]"#), kitIDs([K.callsBilling]), "an arrow at a new row says nothing itself")
+        expectEqual(try ids(#"table:is([diff], [columns.diff], [rules.diff])"#), kitIDs([K.orders, K.refunds, K.auditLog]))
+        expectEqual(try ids(#":is([diff="removed"], [columns.diff="removed"], [rules.diff="removed"], [endpoints.diff="removed"], [methods.diff="removed"])"#),
+                    kitIDs([K.ordersAPI, K.reports, K.exporter]))
+        expectEqual(try ids("[diff], [columns.diff], [endpoints.diff], [methods.diff]").count, 7)
+
+        let answered = try canvas(server, ["query", "--ask", "Which tables change?", "--board", "\(board.number)"])
+        expectEqual(answered.status, 0, answered.error)
+        let asked = try require(model.lastRequest?.messages.first?.text)
+        for line in ["orders (in \"shop\"): id uuid pk; customer_id uuid → customers.id; status order_status (modified); ", "currency char(3) (added); check (amount_cents); check (currency) (added)",
+                     "audit_log (added): id uuid pk;", "- POST /orders/{id}/refunds (NewRefund) → 201 Refund (added); writes \"refunds\"",
+                     "- GET /customers/{customer_id}/orders → 200 Order (removed); reads \"orders\"", "- archive(report) (removed)", "Exporter (removed)"] {
+            expect(asked.contains(line), "\(line)\nin\n\(asked)")
+        }
+        expect(!asked.contains("status text"), "never what it was")
     },
     test("across boards: a key and a call drawn through pills name the rows at the original's ends (the pill itself no row), and --ask's blocks say them") {
         let pasteboard = NSPasteboard.withUniqueName()

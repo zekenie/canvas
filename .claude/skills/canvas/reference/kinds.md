@@ -16,7 +16,8 @@ Called API, placed by the API tool
 | attribute | takes |
 |---|---|
 | `deprecated` | true\|false |
-| `endpoints` | lines (METHOD /whole/path/{param} [(Body)] [→ [status] [Response]]; a path alone a header) or JSON [JSON] |
+| `diff` | added\|removed\|modified |
+| `endpoints` | lines ([+ \| - \| ~] METHOD /whole/path/{param} [(Body)] [→ [status] [Response]]; a path alone a header) or JSON [JSON] |
 | `locked` | true\|false |
 | `private` | true\|false |
 | `server` | a line (host[/path] [bearer \| basic \| apikey NAME \| oauth2]) or JSON {auth, host} |
@@ -35,8 +36,9 @@ Called Class, placed by the Class tool
 
 | attribute | takes |
 |---|---|
+| `diff` | added\|removed\|modified |
 | `locked` | true\|false |
-| `methods` | lines (name[(argument[: Type], …)] [→ Type]) or JSON [{arguments, id, name, returns, summary, unread}] |
+| `methods` | lines ([+ \| - \| ~] name[(argument[: Type], …)] [→ Type]) or JSON [{arguments, diff, id, name, returns, summary, unread, was}] |
 | `private` | true\|false |
 
 | edges leave by | channels |
@@ -128,7 +130,7 @@ Called Sticky note, placed by the Note tool
 | `locked` | true\|false |
 | `private` | true\|false |
 | `relationship` | true\|false |
-| `rules` | lines (unique (a, b), check (…), exclude …) or JSON {…} |
+| `rules` | lines ([+ \| - \| ~] unique (a, b), check (…), exclude …) or JSON {…} |
 | `schema` | text |
 | `text` | text (@[Title] mentions) |
 
@@ -178,10 +180,11 @@ Called Table, placed by the Table tool
 
 | attribute | takes |
 |---|---|
-| `columns` | lines (name type [null] [unique] [default …] [pk] [→ table.column]) or JSON [{default, id, name, nullable, onDelete, onUpdate, primaryKey, type, unique, unread}] |
+| `columns` | lines ([+ \| - \| ~] name type [null] [unique] [default …] [pk] [→ table.column]) or JSON [{default, diff, id, name, nullable, onDelete, onUpdate, primaryKey, type, unique, unread, was}] |
+| `diff` | added\|removed\|modified |
 | `locked` | true\|false |
 | `private` | true\|false |
-| `rules` | lines (unique (a, b), check (…), exclude …) or JSON [{id, text}] |
+| `rules` | lines ([+ \| - \| ~] unique (a, b), check (…), exclude …) or JSON [{diff, id, text, was}] |
 
 **edges**: at its rows only (`"T".row`), on `foreign-key`, `none`
 
@@ -201,6 +204,7 @@ Not drawn on its own: it joins two shapes: write edge "A" -> "B".
 | `bend` | number |
 | `channel` | text |
 | `color` | text (a color's name or #RRGGBB) |
+| `diff` | added\|removed\|modified |
 | `endArrowhead` | true\|false |
 | `endRule` | JSON {needed, onlyOne} |
 | `fieldValues` | JSON {…} |

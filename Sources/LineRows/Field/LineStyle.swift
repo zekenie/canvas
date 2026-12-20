@@ -33,6 +33,10 @@ public struct LineStyle {
     /// How far a chip reaches past its word at each end as the kind draws it at rest (an endpoint's method: 6), so the line's chip
     /// starts and ends where the chip at rest does; the line's field leaves that room before its text (`fieldLead`). Nil: a pill's.
     public var chipPadding: CGFloat?
+    /// The font a sign in a line's margin is in (`LineMargin`), and how far from the row's left edge it starts, as the kind draws it at
+    /// rest; the line's own font and the edge where a kind gives none.
+    public var signFont: NSFont?
+    public var signInset: CGFloat = 0
 
     public init(font: NSFont, codeFont: NSFont, ink: NSColor, secondaryInk: NSColor, textInset: CGFloat, trailingInset: CGFloat,
                 gutterMiddle: CGFloat, markSize: CGFloat, band: NSColor = LineStyle.defaultBand, bandInset: CGFloat = 8) {
@@ -67,6 +71,19 @@ public struct LineStyle {
         return (line, max(line, ceil(chipHeight ?? 0)))
     }
 
+    /// What a sign in a line's margin is drawn in, `text` the sign and the space after it: its font and ink, and the kern in it that
+    /// makes them as wide as `room`, so the words after them start where they do with no sign.
+    func sign(_ text: String, ink: NSColor, filling room: CGFloat) -> (all: [NSAttributedString.Key: Any], kern: CGFloat) {
+        let font = signFont ?? font
+        return ([.font: font, .foregroundColor: ink], room - (text as NSString).size(withAttributes: [.font: font]).width)
+    }
+
+    /// Where the caret's band starts, from the row's left edge: past the sign of a line that has one, which stays clear of it.
+    func bandStart(withSign: Bool) -> CGFloat {
+        guard withSign else { return bandInset }
+        return max(bandInset, signInset + ("+" as NSString).size(withAttributes: [.font: signFont ?? font]).width + LineFieldStyle.signGap)
+    }
+
     /// What a line's characters are drawn in, before any span says otherwise.
     public var plain: [NSAttributedString.Key: Any] { [.font: font, .foregroundColor: ink] }
 
@@ -82,6 +99,7 @@ public struct LineStyle {
             [.font: chipFont ?? codeFont, .foregroundColor: ink, .baselineOffset: chipBaselineOffset]
         case .spacing(let kern): [.kern: kern]
         case .tinted(let color): [.font: font, .foregroundColor: color]
+        case .struck(let color): [.strikethroughStyle: NSUnderlineStyle.single.rawValue, .strikethroughColor: color]
         }
     }
 

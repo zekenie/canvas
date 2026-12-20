@@ -213,6 +213,7 @@ the room before the part and what VoiceOver calls it).
 `AdornmentLabel.saying(_:)` is a label of them alone (an arrow's pill of no relationship: its first value, and `+2 ›` always for the `unseen` others),
 `noted(_:part:spoken:)` makes the note of a pill (a relationship's first value) a part of its own,
 and `standing(for:spoken:)` a label with no text (the dot a pill narrows to) a part that stands for its values.
+`label.after("+")` puts a sign before a label's text and its narrower faces' (a connection's, `ConnectionSigns`).
 Adornments knows no value: a part is words, inks and an id (Types makes them from a shape's values; Titles passes a plugin's through a point,
 `titleTabFollowers`, [titles](titles.md)).
 They are made with the label, so they are kept with it and made again when a commit names the shape or `adornmentsDidChange(for:)` says so;

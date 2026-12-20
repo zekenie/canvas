@@ -154,7 +154,7 @@ private func refunds(_ frame: CGRect = CGRect(x: 100, y: 100, width: 320, height
         b.view?.go(to: .row(b.methods(code)[0].id))
         b.press(Chord(Key.down, .command))
         let card = try require(b.card)
-        expectEqual(card.stopNames, ["summary", "relations 1"])
+        expectEqual(card.stopNames, ["summary", "diff", "relations 1"])
         expectEqual(card.header.name, "create")
         b.type("Gives money back.")
         b.press(.escape)
@@ -164,7 +164,7 @@ private func refunds(_ frame: CGRect = CGRect(x: 100, y: 100, width: 320, height
         b.press(.escape)
         expectEqual(b.methods(code)[0].summary, "Gives money back.", "a line's commit keeps it")
         let shown = try require(b.editor.lineRowCard(of: PartAddress(code, part: b.methods(code)[0].id)))
-        expectEqual(shown.lines.map(\.label), ["summary", "relations"])
+        expectEqual(shown.lines.map(\.label), ["summary", "diff", "relations"])
     },
     test("a commit widens a class to show its methods whole, never narrower; one resized narrower cuts what a method takes, then what it gives back, and its name last") {
         let b = try KitBench()

@@ -43,6 +43,20 @@ public struct LineText: Equatable, Sendable {
     public func reference(at range: NSRange) -> PartAddress? {
         references.first { NSEqualRanges($0.range, range) }?.target
     }
+
+    /// The line from `length` in (UTF-16), the runs past it where they are then: its words without the sign it starts with.
+    public func dropping(_ length: Int) -> LineText {
+        LineText((string as NSString).substring(from: length), references: references.filter { $0.range.location >= length }.map { $0.moved(by: -length) })
+    }
+
+    /// The line with `lead` before it: a sign, and its space.
+    public func after(_ lead: String) -> LineText {
+        LineText(lead + string, references: references.map { $0.moved(by: (lead as NSString).length) })
+    }
+}
+
+extension LineReference {
+    func moved(by offset: Int) -> LineReference { LineReference(range: NSRange(location: range.location + offset, length: range.length), target: target) }
 }
 
 /// How a span of a line looks while it's typed: the kind says what each is drawn in (`LineStyle`). Recognized words stay
@@ -64,6 +78,8 @@ public enum LineLook: Equatable {
     case chip(NSColor, ink: NSColor)
     /// Text in a color of its own.
     case tinted(NSColor)
+    /// Text with a line through it, over the look it has: a row that's going.
+    case struck(NSColor)
     /// Room after its characters, over the text's own: a kern (view points) that lays what follows out as the kind draws it at
     /// rest (a method's chip, wider than its glyphs, and the path after it). Draws nothing.
     case spacing(CGFloat)
@@ -78,6 +94,9 @@ public struct LineSpan: Equatable {
         self.range = range
         self.look = look
     }
+
+    /// The same span of the line with `offset` more characters before it.
+    public func moved(by offset: Int) -> LineSpan { LineSpan(NSRange(location: range.location + offset, length: range.length), look) }
 }
 
 /// What the gutter shows for a line: an SF Symbol in a color (a primary key's key, a unique column's "1").
@@ -91,16 +110,34 @@ public struct LineMark: Equatable {
     }
 }
 
-/// What a line says: its row (nil for a line with nothing on it), the spans of its words, its gutter's mark.
+/// A sign a line starts with (`+ create(order)`), and the space after it: characters of the line as the rest are, laid out in the
+/// row's margin, so the words after it start where they do with none. The kind draws the row's paper as the sign says while it's typed
+/// (`LineRowsLayout.sign`).
+public struct LineMargin: Equatable {
+    /// How much of the line it is, from its start (UTF-16).
+    public var length: Int
+    /// What the sign is drawn in.
+    public var ink: NSColor
+
+    public init(length: Int, ink: NSColor) {
+        self.length = length
+        self.ink = ink
+    }
+}
+
+/// What a line says: its row (nil for a line with nothing on it), the spans of its words, its gutter's mark, and the sign in its
+/// margin, if it starts with one.
 public struct LineReading<Row> {
     public var row: Row?
     public var spans: [LineSpan]
     public var mark: LineMark?
+    public var margin: LineMargin?
 
-    public init(row: Row?, spans: [LineSpan] = [], mark: LineMark? = nil) {
+    public init(row: Row?, spans: [LineSpan] = [], mark: LineMark? = nil, margin: LineMargin? = nil) {
         self.row = row
         self.spans = spans
         self.mark = mark
+        self.margin = margin
     }
 }
 
@@ -162,6 +199,11 @@ public struct LineOffers: Equatable {
         self.anchor = anchor
     }
 
+    /// The same for the line with `offset` more characters before it.
+    public func moved(by offset: Int) -> LineOffers {
+        LineOffers(range: NSRange(location: range.location + offset, length: range.length), query: query, items: items, anchor: anchor.map { $0 + offset })
+    }
+
     /// As the caret list takes them.
     public var completions: CaretCompletions { CaretCompletions(range: range, query: query, items: items.map(\.completion)) }
 }
@@ -170,10 +212,13 @@ public struct LineOffers: Equatable {
 public struct LineSubstitution: Equatable, Sendable {
     public var typed: String
     public var becomes: String
+    /// Only where the line starts: a second sign typed after the first takes its place.
+    public var isAtStart: Bool
 
-    public init(_ typed: String, becomes: String) {
+    public init(_ typed: String, becomes: String, atStart isAtStart: Bool = false) {
         self.typed = typed
         self.becomes = becomes
+        self.isAtStart = isAtStart
     }
 }
 

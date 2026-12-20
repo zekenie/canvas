@@ -26,6 +26,10 @@ whatever its form.
   relation, and a change (k12, unanswerable); k13 and k14 ask for the endpoint of its own by its route and by what it reads
   (U10: no answer of k01 to k12 changed with it); k15 and k16 ask for the tables with a rule of a kind (`[rules^="check"]`); k17 to k21 ask
   about classes (by a method's name, what calls one, what one reads and calls, every class).
+  The same board with a change proposed on it (`QueryKitBoard.proposal`, file `proposal`) has p01 to p10: which tables a change
+  touches, what is being removed, which class loses a method, which table gains a column, what is new or goes whole, a question the
+  marks say nothing of (p08), and a request to mark something (p10, unanswerable). 2026-12-20, when marks were added to the prompt:
+  k01 to k21 21 of 21 (1 run), p01 to p09 27 of 27 (3 runs), p10 2 of 3; with "Asking to mark something is asking for a change" p10 8 of 8.
   The fields board's ten
   relationship cases are r01 to r10 (who is Ann Lee friends with, which orders she placed, who placed an
   order, which friendships began before 2020, which orders have no customer, which relationships don't fit,

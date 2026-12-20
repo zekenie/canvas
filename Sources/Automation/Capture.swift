@@ -180,6 +180,17 @@ private struct CaptureSubject {
     }
 }
 
+extension AutomationContext {
+    /// The shapes `written` names, each as a script names one the file has (a title, a path, `#<id>`), on whichever board: for a command
+    /// another plugin adds. Refused, in the words every command uses, where there's none called so, or several.
+    public func shapes(named written: [String]) throws(AutomationError) -> [ShapeID] {
+        let lookup = CaptureLookup(try board())
+        var shapes: [ShapeID] = []
+        for name in written { shapes.append(try lookup.shape(name, on: nil).0) }
+        return shapes
+    }
+}
+
 /// Finds what `--shape` and `--in` name as a script names a shape the file has: by its title
 /// (folded as the plugin that names shapes folds one), or `#<id>` for a shape with none (any shape:
 /// a picture can be of an arrow). Text that starts with `#` and isn't an id is a title.

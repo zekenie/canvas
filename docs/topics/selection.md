@@ -312,7 +312,7 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   read with `editor.itemsHeaded(by:of:)` while the shape is edited too: what a row's panel lists for a header ([neighbors](neighbors.md)). ⌘C ⌘X ⌘V are
   Clipboard's, which checks `selectedItems` before the shapes ([clipboard](clipboard.md)).
 - Drawn (`ItemsOverlay`, world space): a rounded outline in the selection's color (`selectionOutlineColor`,
-  the accent while the canvas has the keyboard) inside the shape, `SelectionStyle.itemInset` 4 view points in from its sides, `itemOutlineWidth` 2,
+  the accent while the canvas has the keyboard) inside the shape, `SelectionStyle.itemInset` 2 view points in from its sides, `itemOutlineWidth` 2,
   `itemRadius` 5, around each run of items selected one after another, carried with the shape's drawing offset, never while it's edited;
   a ⌘ press on an item is still the brush when it is dragged (the key hint "⌘ Drag: Select Shapes Wholly in the Box") and toggles the item when it is released;
   the shape's own outline gives way to it (`selectionOutlines` leaves it out).

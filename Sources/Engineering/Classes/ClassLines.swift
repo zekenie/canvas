@@ -98,7 +98,7 @@ struct MethodLineGrammar: LineGrammar {
 }
 
 /// A class written as lines: its methods, their grammar, its steps, and a method's card.
-struct ClassLines: LineModel {
+struct ClassLines: DiffedLines {
     typealias Props = CodeClass
     typealias Row = ClassMethod
 
@@ -109,7 +109,8 @@ struct ClassLines: LineModel {
     func id(of row: ClassMethod) -> PartID { row.id }
     func role(of row: ClassMethod) -> LineRole { MethodLooks.method }
     func roleOfNewRow(at index: Int, in props: CodeClass) -> LineRole { MethodLooks.method }
-    func grammar(for role: LineRole) -> any LineGrammar<ClassMethod> { MethodLineGrammar() }
+    func grammar(for role: LineRole) -> any LineGrammar<ClassMethod> { DiffGrammar(MethodLineGrammar()) }
+    func names(of rows: [ClassMethod]) -> [String] { rows.map(\.name) }
     func lineRect(_ line: Int, in frame: CGRect) -> CGRect { ClassRows.rowRect(line, in: frame) }
     /// A connection to the class as a whole comes in at its strip, never at a method.
     var hasOwnLine: Bool { true }
@@ -122,13 +123,16 @@ struct ClassLines: LineModel {
         return row
     }
 
-    /// What its line doesn't say stays: its summary.
+    /// What its line doesn't say stays: its summary, and what it was.
     func merged(_ read: ClassMethod, onto held: ClassMethod) -> ClassMethod {
         var read = read
         read.id = held.id
         read.summary = held.summary
-        return read
+        read.was = read.was ?? held.was
+        return read.marked(read.diff)
     }
+
+    func applying(_ change: LineChange<ClassMethod>, to rows: inout [ClassMethod]) -> Bool { applyingPlainly(keepingWas(change, in: rows), to: &rows) }
 
     /// What a fold keeps (⌃⌘↑): the methods an arrow is at, so a folded class shows the way through it. With none, its first two.
     func marked(_ shape: ShapeRecord<CodeClass>, in reading: LayoutReading) -> Set<PartID> {
@@ -138,11 +142,12 @@ struct ClassLines: LineModel {
     /// Methods taken out are a class of their own, as wide, its name typed at once.
     var takeOutEditsTitle: Bool { true }
 
-    /// Add Method, Paste Methods, Rename Method (its name alone changed), Change Method, Delete Method (Methods), Move Method.
+    /// Add Method, Paste Methods, Mark as Added (its mark alone changed), Rename Method (its name alone), Change Method, Delete Method
+    /// (Methods), Move Method.
     func stepName(of change: LineChange<ClassMethod>) -> String {
         switch change {
         case .add(let rows, _): rows.count == 1 ? ClassStyle.addMethodStep : ClassStyle.pasteMethodsStep
-        case .change(let from, let to): Self.onlyName(from, to) ? ClassStyle.renameMethodStep : ClassStyle.changeMethodStep
+        case .change(let from, let to): markStep(from, to) ?? (Self.onlyName(from, to) ? ClassStyle.renameMethodStep : ClassStyle.changeMethodStep)
         case .delete(let rows): rows.count == 1 ? ClassStyle.deleteMethodStep : ClassStyle.deleteMethodsStep
         case .move: ClassStyle.moveMethodStep
         }
@@ -155,11 +160,12 @@ struct ClassLines: LineModel {
         return was.name != now.name && MethodGrammar.print(changed) == MethodGrammar.print(now)
     }
 
-    /// A method's card (⌘↓, or the "›" on its row): what it does, in a line, and what it writes, reads and calls, a line each, each its
+    /// A method's card (⌘↓, or the "›" on its row): what it does, in a line, what is to become of it, and what it writes, reads and calls, a line each, each its
     /// arrow.
     func card(of row: ClassMethod, in context: LineContext) -> LineCard<ClassMethod>? {
         LineCard(header: LineCardHeader(name: row.name), lines: [
             .field(RowStyle.summaryLine, grammar: WordsGrammar(), get: { row, _ in row.summary.isEmpty ? nil : row.summary }, set: { row, value, _ in row.summary = value ?? "" }),
+        ] + markLines + [
             .list(RowStyle.connectionsLine, grammar: RowLinkGrammar(),
                   get: { row, context in RowLinks.shown(row.id, of: context.shape, in: context.editor) },
                   writing: { links, unread, row, context in RowLinks.write(links, unreadLines: unread, for: row.id, of: context.shape, in: context.editor) }),
@@ -173,10 +179,11 @@ enum MethodLooks {
     static let method: LineRole = "method"
     static let line = LineStyle(font: KitStyle.codeFont, codeFont: KitStyle.codeFont, ink: NSColor(KitStyle.ink), secondaryInk: NSColor(KitStyle.secondaryInk),
                                 textInset: ClassStyle.inset, trailingInset: KitStyle.trailingInset, gutterMiddle: ClassStyle.inset / 2, markSize: KitStyle.markSize)
+        .signed
 }
 
 /// The kit's method grammar, for what reads a line as typing does (a test's corpus).
 @MainActor
 public enum EngineeringClassLines {
-    public static var methods: any LineGrammar<ClassMethod> { MethodLineGrammar() }
+    public static var methods: any LineGrammar<ClassMethod> { DiffGrammar(MethodLineGrammar()) }
 }

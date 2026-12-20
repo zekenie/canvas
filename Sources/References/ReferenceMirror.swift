@@ -152,7 +152,7 @@ extension ReferenceDefinition {
             return CGRect(x: card.minX, y: row.minY, width: card.width, height: row.height)
         }
         let parts = PartFrames(geometry.parts.frames.map {
-            PartFrame(id: $0.id, rect: across($0.rect), isShown: $0.isShown, isConnectable: $0.isConnectable)
+            PartFrame(id: $0.id, rect: across($0.rect), under: across($0.whole).height - across($0.rect).height, isShown: $0.isShown, isConnectable: $0.isConnectable)
         })
         let entries = geometry.entries.map { entry in
             var point = entry.point.applying(transform)

@@ -133,6 +133,16 @@ k18	kit	what calls ReportsService?	-	exportCustomers	engineering	:edge-to("Repor
 k19	kit	which tables does ReportsService read?	-	audit_log	engineering	table:edge-from("ReportsService", reads)
 k20	kit	which classes does ReportsService call?	-	Exporter	engineering	class:edge-from("ReportsService", calls)
 k21	kit	all the services and other classes	-	ReportsService, Exporter	engineering	class
+p01	proposal	which tables does this change?	-	orders, refunds, audit_log	engineering	table:is([diff], [columns.diff], [rules.diff])
+p02	proposal	what is being removed?	-	orders API, ReportsService, Exporter	engineering	:is([diff="removed"], [columns.diff="removed"], [rules.diff="removed"], [endpoints.diff="removed"], [methods.diff="removed"])
+p03	proposal	which classes lose a method?	-	ReportsService	engineering	class[methods.diff="removed"]
+p04	proposal	which tables get a new column?	-	refunds	engineering	table[columns.diff="added"]
+p05	proposal	which tables are new?	-	audit_log	engineering	table[diff="added"]
+p06	proposal	which API gets a new endpoint?	-	orders API	engineering	api[endpoints.diff="added"]
+p07	proposal	what changed in the orders table's columns, is orders one of the tables with a modified column?	-	orders	engineering	"orders"[columns.diff="modified"]
+p08	proposal	which tables reference customers?	-	orders	engineering	table:edge-to("customers", foreign-key)
+p09	proposal	which classes go away entirely?	-	Exporter	engineering	class[diff="removed"]
+p10	proposal	mark the audit_log table as removed	-	UNANSWERABLE	unanswerable	-
 a01	accepts	only tasks	-	Write docs, Fix login, Ship v2	accepts	:is-a("Task")
 a02	accepts	no bugs	-	Task, Bug, Person, Write docs, Fix login, Ship v2, Ann, Bo, Meeting notes, Idea, Sky idea, Archive, Design	accepts	:not(:is-a("Bug"))
 a03	accepts	only tasks and bugs	-	Write docs, Fix login, Ship v2, Crash on save, Slow search	accepts	:is-a("Task"), :is-a("Bug")

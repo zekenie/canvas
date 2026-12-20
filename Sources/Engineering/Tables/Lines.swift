@@ -285,7 +285,7 @@ struct ColumnLineGrammar: LineGrammar {
 /// a line says, and its steps. A line's key is written with its column, in the same step: the arrow made, re-aimed or deleted
 /// (the key index says what the board has, for the table being edited); what a column's change does to the rules that name it is
 /// done with it (`TableRules`).
-struct TableLines: LineModel {
+struct TableLines: DiffedLines {
     typealias Props = DatabaseTable
     typealias Row = TableLine
 
@@ -319,12 +319,16 @@ struct TableLines: LineModel {
         case .column(var line):
             line.column.id = id
             return .column(line)
-        case .rule(let rule): return .rule(TableRule(id: id, text: rule.text))
+        case .rule(var rule):
+            rule.id = id
+            return .rule(rule)
         }
     }
     func role(of row: TableLine) -> LineRole { LineLooks.column }
     func roleOfNewRow(at index: Int, in props: DatabaseTable) -> LineRole { LineLooks.column }
-    func grammar(for role: LineRole) -> any LineGrammar<TableLine> { TableLineGrammar() }
+    func grammar(for role: LineRole) -> any LineGrammar<TableLine> { DiffGrammar(TableLineGrammar()) }
+    /// A column by its name, a rule by what it says.
+    func names(of rows: [TableLine]) -> [String] { rows.map { $0.rule.map { "rule " + RuleGrammar.name(of: $0.text) } ?? $0.column?.column.name ?? "" } }
     func lineRect(_ line: Int, in frame: CGRect) -> CGRect { KitStyle.rowRect(line, in: frame) }
 
     /// Columns taken out are a new table (T5 panel 4: `addresses`): its own `id uuid pk` first, then the columns, as wide as
@@ -373,19 +377,33 @@ struct TableLines: LineModel {
         return CGRect(x: line.minX + KitStyle.gutterMiddle - side / 2, y: line.midY - side / 2, width: side, height: side)
     }
 
-    /// What a line doesn't say stays: on delete, on update.
+    /// What a line doesn't say stays: a column's on delete and on update, and what a row was.
     func merged(_ read: TableLine, onto held: TableLine) -> TableLine {
-        guard case .column(var line) = read, let held = held.column else { return read }
-        line.column.id = held.column.id
-        line.column.onDelete = held.column.onDelete
-        line.column.onUpdate = held.column.onUpdate
-        return .column(line)
+        var row = read
+        if case .column(var line) = read, let held = held.column {
+            line.column.id = held.column.id
+            line.column.onDelete = held.column.onDelete
+            line.column.onUpdate = held.column.onUpdate
+            row = .column(line)
+        } else if case .rule(var rule) = read, let held = held.rule {
+            rule.id = held.id
+            row = .rule(rule)
+        }
+        row.was = read.was ?? held.was
+        return row.marked(read.diff)
+    }
+
+    /// What a column was says nothing of a key it has and had: that is its arrow's, which stays.
+    func asItWas(_ row: TableLine, in context: LineContext) -> TableLine {
+        var row = readAsItWas(row, in: context)
+        if row.column?.key == ColumnKey.none { row.column?.key = .stored }
+        return row
     }
 
     /// A change, and what it does to the rules: a column given another name is called so in them, one taken out takes those that
     /// name it, and a rule that says what its columns say themselves (`unique (email)`) is their mark, no row.
     func applying(_ change: LineChange<TableLine>, to rows: inout [TableLine]) -> Bool {
-        let held = rows.compactMap { $0.column?.column }
+        let held = rows.compactMap { $0.column?.column }, change = keepingWas(change, in: rows)
         guard applyingPlainly(change, to: &rows) else { return false }
         var written: [TableLine] = []
         switch change {
@@ -429,12 +447,14 @@ struct TableLines: LineModel {
             .union(Set(record.props.rules.map(\.id)).subtracting(rows.map(\.id)))
         transaction.removeParts(Set(removed.map { PartAddress(id, part: $0) }))
         for line in keyed {
-            guard KeyArrows.write(line.key, from: line.column.id, of: id, keys: keys, in: &transaction) else { return false }
+            // A key given to a column that stays, as a change to it, is an arrow that's new.
+            let diff: Diff? = line.column.diff == .modified ? .added : nil
+            guard KeyArrows.write(line.key, from: line.column.id, of: id, marked: diff, keys: keys, in: &transaction) else { return false }
         }
         return true
     }
 
-    /// Add Column, Paste Columns, Rename Column (only its name changed), Add Key, Change Key and Delete Key (only its key changed),
+    /// Add Column, Paste Columns, Mark as Added (a row's mark alone changed), Rename Column (only its name changed), Add Key, Change Key and Delete Key (only its key changed),
     /// Change Key Action (only its on delete or on update, from its card), Change Column, Delete Column, Move Column; a rule's Add,
     /// Paste, Change, Delete and Move Rule, a column written over as one adding it; and Paste Rows and Delete Rows for both.
     func stepName(of change: LineChange<TableLine>) -> String {
@@ -445,6 +465,7 @@ struct TableLines: LineModel {
             case .rules: rows.count == 1 ? TableStyle.addRuleStep : TableStyle.pasteRulesStep
             case .both: TableStyle.pasteRowsStep
             }
+        case .change(let from, let to) where markStep(from, to) != nil: markStep(from, to) ?? ""
         case .change(.column(let from), .column(let to)): stepName(from, to)
         case .change(.rule, .column): TableStyle.addColumnStep
         case .change(.column, .rule): TableStyle.addRuleStep
@@ -513,10 +534,10 @@ struct TableLines: LineModel {
         return acted == to && (from.onDelete != to.onDelete || from.onUpdate != to.onUpdate)
     }
 
-    /// Whether `to` is `from` with only its name changed.
+    /// Whether `to` is `from` with only its name changed, however it's marked for it.
     static func onlyRenamed(_ from: Column, _ to: Column) -> Bool {
         var renamed = from
-        renamed.name = to.name
+        (renamed.name, renamed.diff, renamed.was) = (to.name, to.diff, to.was)
         return renamed == to && from.name != to.name
     }
 }
@@ -527,7 +548,7 @@ public enum EngineeringLines {
     /// A column's line.
     public static var columns: any LineGrammar<ColumnLine> { ColumnLineGrammar() }
     /// A table's line: a column's, or a rule's.
-    public static var table: any LineGrammar<TableLine> { TableLineGrammar() }
+    public static var table: any LineGrammar<TableLine> { DiffGrammar(TableLineGrammar()) }
     /// A column as its card writes it where it gives its type, its default (`ColumnCard`): the columns the card can make.
     public static func cardRetyped(_ column: Column, _ type: String?) -> Column { ColumnCard.retyped(column, type) }
     public static func cardDefaulted(_ column: Column, _ value: String?) -> Column { ColumnCard.defaulted(column, value) }
@@ -546,6 +567,7 @@ enum LineLooks {
     static let table = LineStyle(font: KitStyle.nameFont, codeFont: KitStyle.typeFont, ink: NSColor(KitStyle.ink),
                                  secondaryInk: NSColor(KitStyle.secondaryInk), textInset: KitStyle.nameInset,
                                  trailingInset: KitStyle.trailingInset, gutterMiddle: KitStyle.gutterMiddle, markSize: TableStyle.markSize)
+        .signed
     /// A key's target in a line: the link's blue, faint behind it, its text in the blue.
     static let keyFill = NSColor(TableStyle.linkColor).withAlphaComponent(TableStyle.keyPillFill)
     static let keyInk = NSColor(TableStyle.linkColor)

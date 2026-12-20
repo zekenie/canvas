@@ -71,6 +71,8 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
     public var onChange: (() -> Void)?
     /// A block of several lines pasted (true: taken, as rows).
     public var onPasteLines: ((String) -> Bool)?
+    /// One line pasted, where it's about a row there is already (true: taken, that row changed); any other is typed.
+    public var onPasteLine: ((String) -> Bool)?
     /// Rows cut, copied or pasted as wholes (true: taken): ⌘X ⌘C with whole rows selected, ⌘V with rows on the pasteboard.
     public var onRows: ((LineRowsAction) -> Bool)?
     /// Whether rows this shape takes are on the pasteboard: Edit › Paste is lit while rows are selected whole (the line takes no
@@ -203,7 +205,9 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
 
     /// Breaks its words over lines in `room`, each line as `paragraph` says, as the kind draws the row at rest (a table's rule); how many
     /// lines they take. What's typed is still one line of text: no line break is ever in it.
-    func wrap(in room: CGFloat, as paragraph: NSParagraphStyle) -> Int {
+    /// A sign in the line's margin, `marginRoom` wide, is on the first, whose words start and end where they do without one.
+    func wrap(in room: CGFloat, as paragraph: NSParagraphStyle, marginRoom: CGFloat = 0) -> Int {
+        let room = room + marginRoom, paragraph = paragraph.indented(by: marginRoom)
         textContainer?.maximumNumberOfLines = 0
         textContainer?.containerSize = CGSize(width: room, height: CGFloat.greatestFiniteMagnitude)
         self.paragraph = paragraph
@@ -300,6 +304,7 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
         defer { isShowing = false }
         closeOffers()
         closedAt = nil
+        marginLength = 0
         let text = NSMutableAttributedString(string: line.string, attributes: plain)
         for reference in line.references where NSMaxRange(reference.range) <= text.length {
             text.addAttribute(Self.referenceKey, value: Reference(reference.target), range: reference.range)
@@ -323,8 +328,18 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
         return LineText(storage.string, references: references)
     }
 
-    /// Draws the line as `reading` says it reads: each span's look, on the plain look, and its pills under it.
-    public func show<Row>(_ reading: LineReading<Row>, style: LineStyle) {
+    /// How much of the line is a sign in its margin (`LineMargin`), UTF-16: where its words start. 0 for a line with none.
+    public private(set) var marginLength = 0
+
+    /// What the line says after the sign in its margin: all of it where it has none.
+    public var words: String { marginLength == 0 ? string : (string as NSString).substring(from: min(marginLength, (string as NSString).length)) }
+
+    /// Whether the line says nothing: a sign alone is nothing said.
+    public var isBlank: Bool { words.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// Draws the line as `reading` says it reads: each span's look, on the plain look, and its pills under it; a sign in its margin as
+    /// wide as `marginRoom`.
+    public func show<Row>(_ reading: LineReading<Row>, style: LineStyle, marginRoom: CGFloat = 0) {
         guard let storage = textStorage else { return }
         let whole = NSRange(location: 0, length: storage.length)
         let references = line.references
@@ -336,6 +351,15 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
         for span in reading.spans where NSMaxRange(span.range) <= storage.length && span.range.length > 0 {
             storage.addAttributes(style.attributes(for: span.look), range: span.range)
             if let highlight = style.highlight(of: span) { highlights.append(highlight) }
+        }
+        marginLength = min(reading.margin?.length ?? 0, storage.length)
+        if let margin = reading.margin, marginLength > 0 {
+            let run = NSRange(location: 0, length: marginLength)
+            let sign = style.sign((storage.string as NSString).substring(with: run), ink: margin.ink, filling: marginRoom)
+            storage.addAttributes(sign.all, range: run)
+            // On the sign, never on the space after it: a caret between a kerned character and the next is drawn in the middle of the
+            // kern, and this one is where the words start.
+            storage.addAttribute(.kern, value: sign.kern, range: NSRange(location: max(0, marginLength - 2), length: 1))
         }
         storage.endEditing()
         self.highlights = highlights
@@ -423,17 +447,42 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
     private func substitute() {
         guard !isShowing, !isSubstituting, !substitutions.isEmpty else { return }
         let caret = selectedRange()
-        guard caret.length == 0, substitutes?(string) != false else { return }
-        let text = string as NSString
-        for substitution in substitutions {
+        guard caret.length == 0 else { return }
+        let text = string as NSString, isAsked = substitutes?(string) != false
+        for substitution in substitutions where isAsked || substitution.isAtStart {
             let typed = (substitution.typed as NSString).length
-            guard caret.location >= typed, text.substring(with: NSRange(location: caret.location - typed, length: typed)) == substitution.typed else { continue }
+            guard substitution.isAtStart ? caret.location == typed : caret.location >= typed, text.substring(with: NSRange(location: caret.location - typed, length: typed)) == substitution.typed else { continue }
             isSubstituting = true
             insertText(substitution.becomes, replacementRange: NSRange(location: caret.location - typed, length: typed))
             isSubstituting = false
             return
         }
     }
+
+    // MARK: The sign in the margin
+
+    /// ⌫ where the words start takes the sign out, and the space after it, in one press, as a list's bullet goes.
+    public override func deleteBackward(_ sender: Any?) {
+        let caret = selectedRange()
+        guard marginLength > 0, caret.length == 0, caret.location == marginLength else { return super.deleteBackward(sender) }
+        insertText("", replacementRange: NSRange(location: 0, length: marginLength))
+    }
+
+    /// To the start of the line (`move`) is to where its words start; pressed again there, to the sign's left.
+    private func toWords(_ move: () -> Void) {
+        let was = selectedRange().location
+        move()
+        let now = selectedRange()
+        guard was > marginLength, now.location < marginLength else { return }
+        setSelectedRange(NSRange(location: marginLength, length: max(0, NSMaxRange(now) - marginLength)))
+    }
+
+    public override func moveToBeginningOfLine(_ sender: Any?) { toWords { super.moveToBeginningOfLine(sender) } }
+    public override func moveToLeftEndOfLine(_ sender: Any?) { toWords { super.moveToLeftEndOfLine(sender) } }
+    public override func moveToBeginningOfParagraph(_ sender: Any?) { toWords { super.moveToBeginningOfParagraph(sender) } }
+    public override func moveToBeginningOfLineAndModifySelection(_ sender: Any?) { toWords { super.moveToBeginningOfLineAndModifySelection(sender) } }
+    public override func moveToLeftEndOfLineAndModifySelection(_ sender: Any?) { toWords { super.moveToLeftEndOfLineAndModifySelection(sender) } }
+    public override func moveToBeginningOfParagraphAndModifySelection(_ sender: Any?) { toWords { super.moveToBeginningOfParagraphAndModifySelection(sender) } }
 
     // MARK: Keys
 
@@ -572,17 +621,21 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
         key(.end, closing: false)
     }
 
-    /// Several lines pasted are the session's, a row a line; one is text.
+    /// Several lines pasted are the session's, a row a line; one is text, unless it's about a row there is.
     public override func paste(_ sender: Any?) {
         if onRows?(.paste) == true { return }
-        if let text = NSPasteboard.general.string(forType: .string), text.contains(where: \.isNewline), onPasteLines?(text) == true { return }
+        if let text = NSPasteboard.general.string(forType: .string), isTaken(pasted: text) { return }
         super.paste(sender)
     }
 
     /// The text of a paste, as a test or a host hands it: several lines go to the session as rows; one is typed.
     public func paste(text: String) {
-        if text.contains(where: \.isNewline), onPasteLines?(text) == true { return }
+        if isTaken(pasted: text) { return }
         insertText(text, replacementRange: selectedRange())
+    }
+
+    private func isTaken(pasted text: String) -> Bool {
+        (text.contains(where: \.isNewline) ? onPasteLines : onPasteLine)?(text) == true
     }
 
     // MARK: The keyboard
@@ -783,6 +836,15 @@ private struct OpenOffers {
     var listed: [CaretCompletions.Listed]
 }
 
+private extension NSParagraphStyle {
+    /// The same with every line after the first `room` further in: the first starts with a sign as wide as that.
+    func indented(by room: CGFloat) -> NSParagraphStyle {
+        guard room > 0, let style = mutableCopy() as? NSMutableParagraphStyle else { return self }
+        style.headIndent += room
+        return style
+    }
+}
+
 /// The line's list, view points: as every caret list looks, a row a word.
 @MainActor
 public enum LineFieldStyle {
@@ -793,6 +855,8 @@ public enum LineFieldStyle {
     static let bandRadius: CGFloat = 3
     /// Room after the text in its field, so the caret at the end isn't cut.
     static let textSlack: CGFloat = 4
+    /// Between a sign in the line's margin and the caret's band.
+    static let signGap: CGFloat = 2
     /// How far short of the clip's edge the caret is kept.
     static let caretMargin: CGFloat = 1
     /// What VoiceOver hears as whole rows are selected: "3 columns selected".

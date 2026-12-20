@@ -367,6 +367,7 @@ final class RowBundles {
             for channel in channelOrder {
                 guard let bundle = channels[channel], bundle.count > 1, let lead = bundle.first else { continue }
                 answers[lead.arrow]?.role = .lead(count: bundle.count, standing: lead.foldLine)
+                answers[lead.arrow]?.bundled = bundle.map(\.arrow)
                 bundles[lead.arrow] = bundle.map(\.arrow)
                 for member in bundle.dropFirst() {
                     answers[member.arrow]?.role = .member(lead: lead.arrow)
@@ -735,6 +736,9 @@ private struct StandingReader {
         self.registry = registry
     }
 
+    /// Where the lines of each shape asked about are, laid out in the box it was asked in.
+    private var placed: [ShapeID: (box: CGRect, places: LinePlaces)] = [:]
+
     private mutating func lines(of id: ShapeID) -> (index: [PartID: Int], rows: [FoldRow], shown: RowsShown?)? {
         if let known = read[id] { return known }
         var found: (index: [PartID: Int], rows: [FoldRow], shown: RowsShown?)?
@@ -759,10 +763,12 @@ private struct StandingReader {
 
     /// The middle of `line` of a shape in `box`, as its kind places its lines; nil for a kind not written as lines.
     mutating func middle(ofLine line: Int, of record: AnyShapeRecord, in box: CGRect) -> CGFloat? {
+        if let known = placed[record.id], known.box == box { return known.places.own(line).midY }
         guard let kind = registry.lineRows(of: record.kind) else { return nil }
-        // Its rows are read only for where a second block starts.
-        let held = kind.second == nil ? nil : lines(of: record.id)
-        return kind.places(of: held?.rows ?? [], shown: held?.shown, in: box).rect(line).midY
+        // Its rows are read for where a second block starts, and for those taller than a line.
+        let held = lines(of: record.id), places = kind.places(of: held?.rows ?? [], shown: held?.shown, in: box)
+        placed[record.id] = (box, places)
+        return places.own(line).midY
     }
 
     /// The lines of a shape a connection to it as a whole may come in at, each with the row drawn there: its rows shown, by line, a

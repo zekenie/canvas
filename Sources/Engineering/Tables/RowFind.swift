@@ -57,6 +57,6 @@ enum RowFind {
         guard let index = (shape.props.columns.map(\.id) + shape.props.rules.map(\.id)).firstIndex(where: { $0.description == field }),
               let bounds = editor.shapeContext.geometry(of: shape.id)?.bounds, !bounds.isNull else { return nil }
         let shapes = editor.shapeContext
-        return (index, TableRows(shape, in: shapes).rect(ofRow: index, in: shapes.frame(of: shape)), bounds)
+        return (index, TableRows(shape, in: shapes).own(ofRow: index, in: shapes.frame(of: shape)), bounds)
     }
 }

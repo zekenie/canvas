@@ -128,12 +128,15 @@ private enum WrappedLines {
     }
 }
 
-/// The lines of a shape that are taller than one: their row's words gone over (`LineWrapping`). Where the lines under them are, and
-/// how tall they are, which a kind lays itself out by and the line editor, a fold and a drag find its lines by.
+/// The lines of a shape that are taller than one: their row's words gone over (`LineWrapping`), or something the kind draws under
+/// the row's own line (`LineModel.roomUnder`). Where the lines under them are, and how tall they are, which a kind lays itself out by
+/// and the line editor, a fold and a drag find its lines by.
 public struct TallLines: Equatable, Sendable {
     private struct Tall: Equatable {
         let line: Int
         let extra: CGFloat
+        /// How much of it is under the row's own line.
+        let under: CGFloat
         /// What those above it add.
         let above: CGFloat
     }
@@ -142,12 +145,16 @@ public struct TallLines: Equatable, Sendable {
     /// What they add to the shape's height.
     public let total: CGFloat
 
-    /// How much taller than one some lines are, in any order; those that aren't may be left out.
-    public init(_ extras: [(line: Int, extra: CGFloat)] = []) {
+    /// How much taller than one some lines are, in any order, by their words (`extras`) and by what is drawn under them (`under`); a
+    /// line may be in both, and those that aren't may be left out.
+    public init(_ extras: [(line: Int, extra: CGFloat)] = [], under: [(line: Int, room: CGFloat)] = []) {
+        var rooms: [Int: (extra: CGFloat, under: CGFloat)] = [:]
+        for (line, extra) in extras where extra > 0 { rooms[line, default: (0, 0)].extra += extra }
+        for (line, room) in under where room > 0 { rooms[line, default: (0, 0)].under += room }
         var above: CGFloat = 0, tall: [Tall] = []
-        for (line, extra) in extras.sorted(by: { $0.line < $1.line }) where extra > 0 {
-            tall.append(Tall(line: line, extra: extra, above: above))
-            above += extra
+        for (line, room) in rooms.sorted(by: { $0.key < $1.key }) {
+            tall.append(Tall(line: line, extra: room.extra + room.under, under: room.under, above: above))
+            above += room.extra + room.under
         }
         self.tall = tall
         total = above
@@ -158,5 +165,14 @@ public struct TallLines: Equatable, Sendable {
         guard let last = tall.last(where: { $0.line <= line }) else { return rect }
         guard last.line == line else { return rect.offsetBy(dx: 0, dy: last.above + last.extra) }
         return CGRect(x: rect.minX, y: rect.minY + last.above, width: rect.width, height: rect.height + last.extra)
+    }
+
+    /// How much of line `line` is under its row's own line: 0 for most.
+    public func under(_ line: Int) -> CGFloat { tall.first { $0.line == line }?.under ?? 0 }
+
+    /// The same, without what is drawn under the row's own line: where its words are, and where a connection to it comes in.
+    public func own(_ rect: CGRect, ofLine line: Int) -> CGRect {
+        let whole = self.rect(rect, ofLine: line)
+        return CGRect(x: whole.minX, y: whole.minY, width: whole.width, height: whole.height - under(line))
     }
 }

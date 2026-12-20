@@ -128,14 +128,21 @@ public struct PathHeader: SchemaDefined, Hashable, Sendable {
     public static let properties = Properties<PathHeader>(definition: "path-header") {
         Property("id", \.id).required()
         Property("header", \.header).required().description("The path its endpoints' paths are under: /orders.")
+        Property("diff", \.diff).description("What is to become of it: added, removed or modified; none for one that stays as it is.")
+        Property("was", \.was).description("What its line said before it was modified, as written.")
     }
     public var id: PartID
     /// The prefix: the path its endpoints' paths are under.
     public var header: String
+    /// What is to become of it, and what its line said before.
+    public var diff: Diff?
+    public var was: String?
 
-    public init(id: PartID = PartID(), prefix: String) {
+    public init(id: PartID = PartID(), prefix: String, diff: Diff? = nil, was: String? = nil) {
         self.id = id
         header = prefix
+        self.diff = diff
+        self.was = was
     }
 
     public init() { self.init(prefix: "") }
@@ -163,6 +170,8 @@ public struct Endpoint: SchemaDefined, Hashable, Sendable {
         Property("responses", \.responses).description("What it answers, by status, each with the type note its body is.")
         Property("deprecated", \.deprecated).description("Retired: still served, about to go.")
         Property("unread", \.unread).description("Words its line held that no part of an endpoint reads, kept as written.")
+        Property("diff", \.diff).description("What is to become of it: added, removed or modified; none for one that stays as it is.")
+        Property("was", \.was).description("What its line said before it was modified, as written.")
     }
     public var id: PartID
     public var method: String
@@ -175,10 +184,13 @@ public struct Endpoint: SchemaDefined, Hashable, Sendable {
     public var responses: [EndpointResponse]
     public var deprecated: Bool
     public var unread: String
+    /// What is to become of it, and what its line said before.
+    public var diff: Diff?
+    public var was: String?
 
     public init(id: PartID = PartID(), method: String, path: String, name: String = "", summary: String = "", authScope: String = "",
                 parameters: [PathParameter] = [], body: TypeRef? = nil, responses: [EndpointResponse] = [], deprecated: Bool = false,
-                unread: String = "") {
+                unread: String = "", diff: Diff? = nil, was: String? = nil) {
         self.id = id
         self.method = method
         self.path = path
@@ -190,6 +202,8 @@ public struct Endpoint: SchemaDefined, Hashable, Sendable {
         self.responses = responses
         self.deprecated = deprecated
         self.unread = unread
+        self.diff = diff
+        self.was = was
     }
 
     public init() { self.init(method: "", path: "") }

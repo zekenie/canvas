@@ -329,7 +329,7 @@ private let models = #"""
         w.window.settle()
         walk.press(Chord(Key.down, .command))
         let card = try require(w.canvas.cardView as? LineCardView)
-        expectEqual(card.stopNames, ["name", "summary", "auth", "{id}", "body", "responses 1", "method", "deprecated", "relations 1"])
+        expectEqual(card.stopNames, ["name", "summary", "auth", "{id}", "body", "responses 1", "method", "deprecated", "diff", "relations 1"])
         card.go(to: "responses 1")
         w.window.settle()
         walk.press(.return)

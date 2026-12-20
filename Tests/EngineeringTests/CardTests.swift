@@ -59,7 +59,7 @@ extension KitBench {
         let card = try b.openCard(orders, column: "customer_id")
         expectEqual(card.header.name, "customer_id")
         expectEqual(card.header.mark?.symbol, "1.square", "a unique column's mark")
-        expectEqual(card.stopNames, ["type", "references", "null", "unique", "primary key", "default", "on delete", "on update"])
+        expectEqual(card.stopNames, ["type", "references", "null", "unique", "primary key", "default", "on delete", "on update", "diff"])
         expectEqual(["type", "references", "null", "unique", "primary key", "default", "on delete", "on update"].map { card.value(of: $0) ?? "-" },
                     ["uuid", "", "no", "yes", "no", "", "no action", "no action"])
         expectEqual(card.focusedStop, "type")

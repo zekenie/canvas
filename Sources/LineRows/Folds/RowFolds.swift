@@ -86,8 +86,11 @@ public final class RowFolds {
         let committed = reading.isCommitted
         if committed, let known = kept[record.id], known.revision == editor.revision, known.generation == generation { return known.shown }
         guard let rows = kind.rows(record) else { return nil }
-        let peeked = (peeks[record.id] ?? []).union(findPeeks[record.id] ?? [])
-        let shown = RowsShown.make(rows: rows, fold: fold, marked: fold.toMarked ? kind.marked(record, reading) : [], peeked: peeked)
+        // What shows through every fold does as a peek does, in its place under the header that hides the rest, and is as good as marked: a
+        // fold that shows some keeps no first rows for want of a mark.
+        let staying = Set(rows.lazy.filter(\.staysShown).map(\.id))
+        let peeked = (peeks[record.id] ?? []).union(findPeeks[record.id] ?? []).union(staying)
+        let shown = RowsShown.make(rows: rows, fold: fold, marked: fold.toMarked ? kind.marked(record, reading).union(staying) : [], peeked: peeked)
         if committed { kept[record.id] = (editor.revision, generation, shown) }
         return shown
     }

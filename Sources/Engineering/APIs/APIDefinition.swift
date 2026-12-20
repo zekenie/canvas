@@ -27,7 +27,7 @@ extension APIDefinition: ReadsWhole {
 extension APIDefinition: ShapeDefinition {
     func render(_ shape: ShapeRecord<API>, in context: RenderContext) {
         let frame = context.shapes.frame(of: shape)
-        KitPaper.draw(frame, in: context)
+        KitPaper.draw(frame, shape[DiffProperty.self], in: context)
         // An old version (deprecated, E5 panel 4): everything on its paper faint, the paper as ever.
         APIDrawing.fading(shape.props.deprecated, in: context.cg, over: frame) { drawContent(shape, in: frame, context) }
     }
@@ -40,31 +40,34 @@ extension APIDefinition: ShapeDefinition {
         let hairline = server.maxY + APIStyle.hairlineDrop
         cg.setFillColor(KitStyle.hairline.cgColor)
         cg.fill(CGRect(x: frame.minX + APIStyle.inset, y: hairline, width: max(0, frame.width - APIStyle.inset - KitStyle.trailingInset), height: 1 / max(context.zoom, 1)))
-        let rowsFrame = APIRows.rowsFrame(frame)
-        let lines = KitPaper.rowsInView(rows.lines(api.endpoints.count), in: rowsFrame, context)
+        let rowsFrame = APIRows.rowsFrame(frame), placed = KitLines(api.endpoints, rows)
+        let lines = placed.inView(in: rowsFrame, context)
         guard !lines.isEmpty else { return }
         let types = context.shapes.service(TypeIndex.self)
         let more = rows.more
         // A row after the first header is a member (headers aside): found once, not a row at a time.
         let firstHeader = api.endpoints.firstIndex { $0.header != nil } ?? api.endpoints.count
         for line in lines {
-            let rect = KitStyle.rowRect(line, in: rowsFrame)
+            let rect = placed.rect(ofLine: line, in: rowsFrame)
             if line == more?.line, let more {
                 MoreLine.draw(more.count, in: rect, context)
                 continue
             }
-            guard let index = rows.row(atLine: line) else { continue }
-            let focused = api.endpoints[index].id == rows.focused
-            rows.drawing(api.endpoints[index].id, in: cg) {
-                switch api.endpoints[index] {
-                case .header(let header):
-                    // Its chevron and count stay while the field has its prefix (E5 panel 1).
-                    let closed: Bool = if case .header? = rows.shown?.lines[line] { true } else { false }
-                    APIDrawing.drawHeader(focused ? nil : header.prefix, count: APIGroups.members(of: index, in: api.endpoints), closed: closed, in: rect, cg)
-                case .endpoint where focused:
-                    break
-                case .endpoint(let endpoint):
-                    APIDrawing.drawEndpoint(endpoint, member: index > firstHeader, types: types, in: rect, cg)
+            guard let index = rows.row(atLine: line) else { rows.drawWaiting(in: rect, cg); continue }
+            let row = api.endpoints[index], own = placed.own(ofLine: line, in: rowsFrame)
+            let start = frame.minX + APIStyle.inset + (index >= firstHeader ? APIStyle.memberIndent : 0)
+            rows.drawing(row.id, in: cg) {
+                rows.draw(row, row.id, in: rect, own: own, from: start, cg) { isTyped in
+                    switch row {
+                    case .header(let header):
+                        // Its chevron and count stay while the field has its prefix (E5 panel 1).
+                        let closed: Bool = if case .header? = rows.shown?.lines[line] { true } else { false }
+                        return [APIDrawing.drawHeader(isTyped ? nil : header.prefix, count: APIGroups.members(of: index, in: api.endpoints), closed: closed, in: own, cg)].compactMap(\.self)
+                    case .endpoint where isTyped:
+                        return []
+                    case .endpoint(let endpoint):
+                        return [APIDrawing.drawEndpoint(endpoint, member: index > firstHeader, types: types, in: own, cg)]
+                    }
                 }
             }
         }
@@ -73,11 +76,9 @@ extension APIDefinition: ShapeDefinition {
     /// Its laid-out frame, a part a row, and its server's line, which is the API as a whole: a line to it comes in there (or above or
     /// below), never beside an endpoint it says nothing of.
     func geometry(of shape: ShapeRecord<API>, in context: ShapeContext) -> ShapeGeometry {
-        let frame = context.frame(of: shape), rows = KitRows(shape, in: context)
+        let frame = context.frame(of: shape), placed = KitLines(shape.props.endpoints, KitRows(shape, in: context)), rowsFrame = APIRows.rowsFrame(frame)
         // A header heads its endpoints and is no end of a connection: no dots, no arrow bound to it.
-        let parts = shape.props.endpoints.enumerated().map {
-            PartFrame(id: $1.id, rect: APIRows.rowRect(rows.line(of: $0), in: frame), isShown: rows.isShown($0), isConnectable: $1.header == nil)
-        }
+        let parts = shape.props.endpoints.enumerated().map { placed.part($0, id: $1.id, in: rowsFrame, isConnectable: $1.header == nil) }
         let server = APIRows.serverRect(in: frame)
         return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: PartFrames(parts), entries: ShapeEntry.around(frame, line: server), line: server)
     }
@@ -90,15 +91,15 @@ extension APIDefinition: KitRowsCard {}
 /// As wide as it stores, as tall as its server's band and its rows.
 extension APIDefinition: LaidOutBox {
     func laidOutSize(of shape: ShapeRecord<API>, in context: ShapeContext) -> CGSize {
-        let rows = KitRows(shape, in: context)
-        return CGSize(width: rows.width(stored: shape.frame.width), height: APIRows.height(lines: rows.lines(shape.props.endpoints.count)))
+        let rows = KitRows(shape, in: context), placed = KitLines(shape.props.endpoints, rows)
+        return CGSize(width: rows.width(stored: shape.frame.width), height: APIRows.height(lines: placed.count) + placed.tall.total)
     }
 }
 
 /// Its stored height is kept in step with its rows wherever it's made from properties (`canvas draw`).
 extension APIDefinition: DerivedProps {
     func derive(_ api: inout API) {
-        api.frame.size.height = APIRows.height(lines: api.endpoints.count)
+        api.frame.size.height = APIRows.height(lines: api.endpoints.count) + api.endpoints.reduce(0) { $0 + DiffStyle.roomUnder($1) }
     }
 }
 
@@ -131,13 +132,19 @@ extension APIDefinition: PartedShape {
 }
 
 /// Zoomed out: its paper, a bar for its server, and a bar a row (a header's prefix, an endpoint's path) in one fill, each
-/// endpoint's method a bar in its chip's color, one fill a color (E8 panel 4); a row under three view points, the paper alone.
+/// endpoint's method a bar in its chip's color, one fill a color (E8 panel 4), a marked row's on its mark's paper; a row under three view
+/// points, the paper alone.
 extension APIDefinition: CustomSkeleton {
     func renderSkeleton(_ shape: ShapeRecord<API>, in context: RenderContext) {
         let frame = context.shapes.frame(of: shape)
-        KitPaper.drawSkeleton(frame, in: context)
+        KitPaper.drawSkeleton(frame, shape[DiffProperty.self], in: context)
+        let drawsRows = KitPaper.skeletonDrawsRows(context)
+        guard drawsRows || MarkedShapes.has(shape.id, context.shapes) else { return }
         let api = shape.props, rows = KitRows(shape, in: context.shapes)
-        guard KitStyle.rowHeight * context.zoom >= KitStyle.skeletonLeastRow else { return }
+        guard drawsRows else {
+            let rowsFrame = APIRows.rowsFrame(frame), placed = KitLines(api.endpoints, rows)
+            return DiffPapers(api.endpoints, rows, context) { placed.rect(ofLine: $0, in: rowsFrame) }.fill(in: context.cg)
+        }
         var bars: [CGRect] = [], faded: [CGRect] = [], retired: [CGRect] = []
         // The methods' bars by their chips' colors, in the order first met: at most one fill a method.
         var methods: [String: [CGRect]] = [:], methodOrder: [String] = []
@@ -147,15 +154,17 @@ extension APIDefinition: CustomSkeleton {
                                   at: start, in: server, room: end - start) {
             bars.append(bar)
         }
-        let rowsFrame = APIRows.rowsFrame(frame), more = rows.more
+        let rowsFrame = APIRows.rowsFrame(frame), more = rows.more, placed = KitLines(api.endpoints, rows)
         let firstHeader = api.endpoints.firstIndex { $0.header != nil } ?? api.endpoints.count
-        for line in KitPaper.skeletonRowsInView(rows.lines(api.endpoints.count), in: rowsFrame, context) {
-            let rect = KitStyle.rowRect(line, in: rowsFrame)
+        var papers = DiffPapers()
+        for line in placed.skeletonInView(in: rowsFrame, context) {
+            let rect = placed.own(ofLine: line, in: rowsFrame)
             if line == more?.line, let more {
                 if let bar = MoreLine.bar(more.count, in: rect) { bars.append(bar) }
                 continue
             }
             guard let index = rows.row(atLine: line) else { continue }
+            papers.add(api.endpoints[index].diff, placed.rect(ofLine: line, in: rowsFrame))
             let x = start + (index >= firstHeader ? APIStyle.memberIndent : 0)
             // The rows a drag takes, as bars faded where they are; a deprecated endpoint's, faint.
             let taken = rows.faded?.contains(api.endpoints[index].id) == true, kept = bars.count
@@ -186,6 +195,7 @@ extension APIDefinition: CustomSkeleton {
             }
         }
         APIDrawing.fading(api.deprecated, in: context.cg, over: frame) {
+            papers.fill(in: context.cg)
             context.fillSkeletonText(bars)
             let cg = context.cg
             for method in methodOrder {
@@ -238,16 +248,19 @@ public enum APIDrawing {
     }
 
     /// A path-prefix header: its chevron (down while open, right while closed), its prefix (none while the field has it), its
-    /// endpoints' count at the right.
-    static func drawHeader(_ prefix: String?, count: Int, closed: Bool, in rect: CGRect, _ cg: CGContext) {
+    /// endpoints' count at the right. Where its prefix is, for a line through it.
+    @discardableResult
+    static func drawHeader(_ prefix: String?, count: Int, closed: Bool, in rect: CGRect, _ cg: CGContext) -> RowStrike? {
         let start = rect.minX + APIStyle.inset, end = rect.maxX - KitStyle.trailingInset, middle = rect.midY
         RowMarks.draw(closed ? APIStyle.closedChevron : APIStyle.openChevron, color: KitStyle.secondaryInk, size: APIStyle.chevronSize,
                       centeredAt: CGPoint(x: start + APIStyle.memberIndent / 2 - 2, y: middle))
         let counted = RowText.line(count.formatted(), .faintCode)
         RowText.draw(counted, at: end - counted.width, middle: middle, in: cg)
         let x = start + APIStyle.memberIndent
-        guard let prefix else { return }
-        RowText.draw(RowText.line(prefix, .code), at: x, middle: middle, room: end - counted.width - APIStyle.gap - x, in: cg)
+        guard let prefix else { return nil }
+        let line = RowText.line(prefix, .code), room = end - counted.width - APIStyle.gap - x
+        RowText.draw(line, at: x, middle: middle, room: room, in: cg)
+        return RowStrike(x: x, width: max(0, min(line.width, room)), middle: middle)
     }
 
     /// Where an endpoint's method chip is drawn on its row at `rect` (a member's indented): its lead, a press there dragging the
@@ -293,6 +306,8 @@ public enum APIDrawing {
                 }
                 width += right.reduce(0, +) + CGFloat(right.count) * APIStyle.pillGap
             }
+            let was = DiffStyle.wasWidth(row)
+            if was > 0 { width = max(width, APIStyle.inset + KitStyle.trailingInset + (row.header != nil || APIGroups.isMember(index, in: rows) ? APIStyle.memberIndent : 0) + was) }
             widest = max(widest, width)
         }
         return min(widest.rounded(.up), APIStyle.mostWholeWidth)
@@ -309,8 +324,10 @@ public enum APIDrawing {
     }
 
     /// An endpoint: its chip, its path (its parameters in the chip's color, its unread words after it), and at the right its body,
-    /// an arrow, its first response's status and type; the pills give way before the path's least room (`shown`), the body first.
-    static func drawEndpoint(_ endpoint: Endpoint, member: Bool, types: TypeIndex?, in rect: CGRect, _ cg: CGContext) {
+    /// an arrow, its first response's status and type; the pills give way before the path's least room (`shown`), the body first. Where
+    /// its path is, for a line through it.
+    @discardableResult
+    static func drawEndpoint(_ endpoint: Endpoint, member: Bool, types: TypeIndex?, in rect: CGRect, _ cg: CGContext) -> RowStrike {
         let start = rect.minX + APIStyle.inset + (member ? APIStyle.memberIndent : 0), end = rect.maxX - KitStyle.trailingInset
         let middle = rect.midY
         var x = start
@@ -349,10 +366,12 @@ public enum APIDrawing {
             drawn.append { piece.draw(at) }
             right -= APIStyle.pillGap
         }
+        let room = right + APIStyle.pillGap - APIStyle.gap - x
         fading(endpoint.deprecated, in: cg, over: rect) {
             for draw in drawn { draw() }
-            drawPath(endpoint, from: x, room: right + APIStyle.pillGap - APIStyle.gap - x, middle: middle, cg)
+            drawPath(endpoint, from: x, room: room, middle: middle, cg)
         }
+        return RowStrike(x: x, width: max(0, min(pathWidth, room)), middle: middle)
     }
 
     /// A method's chip at `chip`: white bold caps on its color; deprecated, hollow, its edge and its caps in its color, faint

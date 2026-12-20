@@ -38,7 +38,8 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   One module, not a product for tables, one for APIs and one for classes: an API's grammar will offer tables and its writes reach tables,
   and no product sees another.
   The module's own source (`Engineering.swift`) is the kit (`EngineeringKit`, id `engineering`, "Engineering") and its plugin (`EngineeringPlugin`,
-  `engineering`, the first of the kit's three lines at the table's end, before `EngineeringFindPlugin` and `EngineeringAgentsPlugin`), which joins the kit,
+  `engineering`, the first of the kit's four lines at the table's end, before `EngineeringFindPlugin`, `EngineeringAgentsPlugin`
+  and `EngineeringCommandsPlugin`), which joins the kit,
   so all it gives a point a kit switches is the kit's and gone from a file with it off (this is the one list): its tools, their letters (T, A, C, D)
   and Insert items (Insert ▸ Engineering: Table, API, Class, Database), `/table`, `/api`, `/class`, `/database` and Create Database;
   what ⌘L and a drag let go on empty board offer to make (`KitMakings`); Paste SQL and Paste OpenAPI; an API's changes,
@@ -908,6 +909,67 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
     **One call says nothing on its line** (`Calls.isSaidOnLine` false): an arrow from code to code means a call unless it says otherwise,
     and on a request six cards deep the word was on every line; several drawn as one say "calls · 9", and a person's label ("later") stands alone.
     Decided from renders of a Rails, a NestJS and a microservices board; the owner has the choice still.
+- **Changes marked** (the owner, 2026-12: "indicate that a member of a class or an api is being added removed or modified"; the doc
+  "Diffs in the engineering kit", https://claude.ai/artifact/5s9nkrQZBZWgXS3UkGQz5R): a board says a change before it's made.
+  `Diff` (`Model/Diff.swift`) is `added`, `removed` or `modified`, or nil for what stays.
+  A mark is set by hand, by a paste or by an agent; nothing works it out from two versions (rejected: a diff of two boards, which would need both).
+  - **What takes one.**
+    Every row: `ClassMethod`, `Endpoint`, `PathHeader`, `Column` and `TableRule` each hold `diff` and `was`, what its line said before (`Diffed`).
+    A card as a whole (a table, an API, a class, an endpoint standing alone) and an arrow hold the property `diff` (`DiffProperty`), which
+    every kind that holds a channel opts into.
+    Never a database, and never a type note's fields, which are Types'.
+    An endpoint standing alone is its row, so its property and its row's mark are kept in step (`keepsInStep(DiffProperty.keepRow)`), and one taken
+    out of an API, or put back in one, keeps it.
+  - **The sign** (`Grammar/DiffLines.swift`, pure): `+`, `-` or `~` and a space at a line's start, read off it before any grammar reads the rest,
+    so typing, a paste and `canvas draw` can't disagree.
+    With no space it is the name's (`+create()`, as UML writes a public method).
+    `DiffGrammar` wraps each of the kit's line grammars in it: the sign in the row's margin, a line through a removed row's words.
+    A removed and an added line of one name are one modified row (`paired`), what it was the removed line; a block with `@@` is read as git writes one,
+    the names over each file's hunks left out, `diff --git` before them or not.
+    A JSON item's name with a sign before it says its mark too (`DiffLines.unsigned`).
+    A draw warns of signs its script likely didn't mean (`DiffLines.notes`, `Grammar/DiffNotes.swift`, each writer's `notes:`): one with no space
+    after it, and a row to take out or change that the card hasn't, with the name most like it; nothing is refused, and it's said once.
+    What tells a row from the others is its name (`DiffedLines.names(of:)`): a method's, an endpoint's whole path and method, a column's, a rule's
+    (`RuleGrammar.name(of:)`).
+  - **What it was.**
+    `Diffed.written(over:given:)` keeps the first thing a modified row's line said, through every edit, and drops it once the line says that again.
+    A change the line can't show leaves `~` with nothing under it.
+    A key is its arrow's, so a column's `said` leaves it out: a key given to a modified column is an arrow marked added (`KeyArrows.write`), and one
+    moved elsewhere is in `was` (`customer_id uuid → customers.id`).
+    A rule that is a column's own mark (`+ unique (email)`) marks the column modified (`TableRules.settle`).
+  - **How it looks** (`Model/DiffDrawing.swift`, `DiffStyle`): a row on its mark's paper, its sign in the margin so nothing on it moves, a removed
+    one struck through and faint, what a modified one was on a line of its own under it, 20 tall (`roomUnder`, LineRows').
+    `KitRows.draw` is the one drawing of it, for a table, an API and a class.
+    A card marked whole is on the mark's paper, its title's pill in the mark's ink with the sign in its symbol's place; its rows need nothing.
+    Zoomed out the papers stay, a little stronger, and farther than any row has a bar the marked rows alone are drawn (`DiffPapers`,
+    `MarkedShapes`: only the cards known to have some are looked at).
+  - **An arrow's mark is worked out, never stored** (`ArrowMarks.swift`): one at a row or a card that goes goes with it; else it says what it says
+    itself; else it's new with a row or a card that is.
+    Read through a pill for a card on another board.
+    The sign starts its pill (`+ writes`, Connections' `ConnectionSigns`), alone where its channel goes unsaid, and one that goes is faint
+    (`ConnectionLook.isFaint`); lines stay ink.
+    Arrows drawn as one say a mark only where they all have it (`ConnectionBundle.bundled`).
+    The service keeps nothing of an arrow: what a commit marks, on whichever board, has the arrows at it and at its pills laid out and their pills
+    made again.
+  - **By hand** (`Marks.swift`): Mark as ▸ Added, Modified, Removed, and No Change, for the rows selected, for cards and for arrows, one step for
+    all of them (`editor.markRows(_:of:as:)`, `editor.mark(_:as:)`); it's in the Shape menu too.
+    An arrow whose mark is its end's isn't offered one.
+    A row's card has a `diff` line, and a `was` line while it's modified.
+  - **Folded** a card shows its marked rows whatever else it hides (LineRows' `staysShown`), under their closed headers.
+  - **Apply Changes and Discard Changes** (`ApplyChanges.swift`; `.applyChanges`, `.discardChanges`, in Edit and in the menus): applied, what's
+    removed goes, the arrows at it with it, and the marks come off what stays; discarded, what's added goes and a modified row's line is read back
+    as what it was (`asItWas`), joined onto it as a typed line is, so what only its card says stays.
+    Of what's selected (rows; cards with what's inside a frame or a database; an arrow with both ends among them), or of the whole board
+    shown with nothing selected (`MarkedScope`), in one step; a locked card stays and shakes, and an arrow that starts at a row of it (its key) stays with it.
+  - **`canvas changes apply|discard`** (`ChangesCommand.swift`, `EngineeringCommandsPlugin`, on Automation): the same two for an agent, of every
+    board of the file, or of the shapes `--shape` names (`AutomationContext.shapes(named:)`) and what's inside them, a subboard's board too.
+    `MarkedScope(_:in:)` is the one scope, and `editor.settle` the one that does it: run on a copy (`editor.rehearsal()`), a board at a time,
+    and taken in with `editor.adopt`, so it's one step across boards, the window stays, and `--dry-run` is the same run not taken in.
+    A card being typed in is finished first, as a draw does.
+    The answer names each shape from the file as it was, a card's with its marked rows as a script writes them.
+  - **What agents read**: `class[methods.diff="added"]`, `table[columns.diff]`, `[diff="removed"]`; `--ask`'s blocks say it in brackets.
+    An arrow at a marked row says nothing itself in a query: its row's end does.
+
 - **The next thing along** (`KitMakings.swift`, what the kit says for Connections' `ConnectMakings`, [connections](connections.md)):
   a request is drawn by naming what comes next before it's there.
   From a method, an endpoint or any of the kit's shapes, ⌘L and what it's called: `RefundsService.create` is "New class RefundsService with create",
@@ -966,6 +1028,11 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
 
 ## Testing
 
+- Changes marked: EngineeringTests' `diffTests` (the sign, blocks and git's diffs, what a row was, its rects, folds, pastes, the card, bitmaps, VoiceOver)
+  and `markTests` (Mark as ▸, whole cards, connections by straps, Apply and Discard), both on `KitBench`; CompositionTests' `diffsShippedTests`
+  (arrows' pills and faint lines, through a pill for another board, in a closed group, a typed key, far zoom, `canvas draw` and its warnings,
+  `canvas changes`).
+  GalleryTests' states `Diff1` to `Diff6` (`GalleryDiffs.swift`) render it.
 - EngineeringTests (over `kitPlugins()`: the platform plugins the kinds fill, the kit's plugin and CanvasTesting's freezing; the kit on unless a test says):
   `grammarTests` (each part of a line, unread words, a read printed back keeping every word, a block, the join by name and by text),
   `modelTests` (the report's lines, a round trip of every member, the laid-out height and stored width, sizing, parts and their rects, VoiceOver),

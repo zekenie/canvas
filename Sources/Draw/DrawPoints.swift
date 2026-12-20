@@ -517,7 +517,7 @@ public struct DrawValueWriting {
     /// What JSON a script writes is read as before the property's schema checks it, for a writer that takes a shorthand the
     /// stored form doesn't (a column's `"type": "uuid"` for `{"words": "uuid"}`); nil: as written.
     var reading: (@MainActor (JSONValue) -> JSONValue)? = nil
-    /// What a value as the script wrote it leaves unplaced or unread, a sentence each, said as warnings on the statement's line when
+    /// What a value as the script wrote it leaves unplaced or unread, or says that its writer likely didn't mean, a sentence each, said as warnings on the statement's line when
     /// the statement changes what the shape holds (`held`) of it; nil: none.
     var notes: (@MainActor (_ written: JSONValue, _ held: JSONValue?) -> [String])? = nil
     /// What of a text is other properties' to write, for a writer whose words are written among another's (a table's `columns:`, whose

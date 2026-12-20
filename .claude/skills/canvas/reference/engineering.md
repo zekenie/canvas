@@ -127,11 +127,10 @@ table "products" in "shop" columns: "id uuid pk\nsku text unique\ntitle text\npr
 table "line_items" in "shop" right of "products" columns: "id uuid pk\nproduct_id uuid\nqty int"
 ```
 
-A table takes no color and no mark of its own. To show what's new and what changes in a schema that's partly there already, draw a frame for each, in the database or on the board, and put its tables `in` it (`table "products" in "Changes"` moves one there); what stays as it is needs none:
+A table takes no color. What a schema that's partly there already gains, changes and loses is marked, row by row or a table whole ([Proposing a change](#proposing-a-change)); what stays as it is needs nothing:
 
 ```draw
-frame "New" in "shop" inside "shop" top-right color: green size: 360x240
-table "gift_cards" in "New" columns: "id uuid pk\ncode text\nbalance_cents int"
+table "gift_cards" in "shop" below "products" diff: added columns: "id uuid pk\ncode text\nbalance_cents int"
 ```
 
 ## An API
@@ -230,6 +229,29 @@ delete "orders API"."GET /health"
 
 What a person does in the app reads back the same way: New Version marks an API `deprecated` and puts a copy beside it (on the side facing what its copied arrows reach, or below, never on its far side) titled with its version bumped (`orders API v2`), its server's `/v1` now `/v2`, the same rows, and the arrows its rows start; Group by Prefix puts the endpoints under a header for each first path segment two or more share; and one endpoint taken out of an API is an `endpoint` of its own, its card drawn open, its arrows still bound to its row, which is named as an API's row is (`"createRefund"."POST /orders/{id}/refunds"`). It is read as the row it was: `:route` finds it (the `endpoint` itself, not an API), and an arrow's `row` at it names it. No statement draws or puts one back: writing its row into an API's `endpoints:` makes a second endpoint of that route, the arrows staying on the one of its own.
 
+## Proposing a change
+
+A board can say a change before it's made: what is added, modified and removed, each marked where it is, beside what stays. Draw what is there, then the change as a diff of it. A line of `columns:`, `rules:`, `endpoints:` or `methods:` that starts with `+`, `-` or `~` and a space is a row added, removed or modified:
+
+```draw
+class "RefundsService" methods: "+ list(order) → Refund\n- create(order, amount: Int) → Refund\n+ create(order, amount: Int, reason) → Refund\n- find"
+api "orders API" endpoints: "+ GET /orders/{id}/refunds → 200 Refund"
+table "refunds" columns: "+ reason text null\n~ amount_cents bigint\n+ check (amount_cents > 0)"
+```
+
+A `-` and a `+` of one name (a column's, a method's, an endpoint's method and whole path) are one row, modified, and the card shows what it was under it; so does a `~` over a row that is there. A name is enough to say what goes (`- find`). A row the statement leaves out stays as it is, and one written again with no sign has no mark. With no space after it a sign is part of the name: `+create()`, as a diff is written, makes a row called that. The run warns of it, and of a `-` or a `~` for a row the card hasn't. JSON items take `"diff": "added"`, `"modified"`, `"removed"` or null, and `"was"`, what the line said before.
+
+A table, an API, a class and an arrow take `diff:` as a whole:
+
+```draw
+class "RefundPolicy" above "PaymentsGateway" (gap: wide) diff: added methods: "check(order, amount) → Decision"
+edge "RefundsService".create -> "RefundPolicy".check
+edge "RefundsService".list -> "refunds" channel: reads
+edge "RefundsService".create -> "refunds" channel: writes diff: modified
+```
+
+Draw the arrows of the change as if it were made, and leave those it takes out where they are: one at a row or a card that's added is drawn as new, and one at a row or a card that's removed as going, with nothing written. Only one whose two ends stay needs a `diff:` of its own: a new call from a method that's there already, or a key given to a column that is (`edge "orders".customer_id -> "customers".id diff: added`). Never `delete` what a change takes out, and put no frame or color round what's new: the marks say it. Once the change is made, `canvas changes apply` makes the board say so: what's removed goes, with the arrows at it, and every mark comes off the rest. `canvas changes discard` takes it back instead: what's added goes, and a modified row says what it did. Each is of every board of the file, or with `--shape "RefundsService"` (once for each) of those shapes, what's inside them and the arrows between them; it's one step of undo, and `--dry-run` says what it would do. They're a person's Apply Changes and Discard Changes in the app: a proposal is theirs to decide on, so run one when they ask or when the change is made.
+
 ## A note that mentions a row
 
 A note's text mentions a row as a script names one, after its shape's title and a dot: `@["orders".customer_id]`, `@["orders API"."POST /orders/{id}/refunds"]` (in a script's string, each quote inside it `\"`). The note keeps the row: its pill shows `orders.customer_id`, live, and it follows the row through a rename of either. A query reads it back as `@orders.customer_id`; restating the text, write each row mention this way again, or it becomes words. A row the shape hasn't is `unknown_row`, with the ones it's like. An endpoint taken out of its API is all its one row: `@[stripeHook]`, by its name, mentions its row (its pill the method's chip and the path), and the mention follows it if it is put back into an API.
@@ -297,7 +319,7 @@ table:edge-from("orders API", writes)
 ```
 
 ```query
-/* count: 4 */
+/* count: 5 */
 arrow[channel=calls]
 ```
 
@@ -333,7 +355,7 @@ table:edge-from(#7C1E2A04-4B9E-4E0C-9D8C-5B0E7F3A2C11::part(E1C4A7B2-3D5F-4A8E-9
 ```
 
 ```query
-/* matches: "orders", "RefundsService", "PaymentsGateway", "refunds", "Stripe API" */
+/* matches: "orders", "RefundsService", "PaymentsGateway", "refunds", "Stripe API", "RefundPolicy" */
 :downstream-of("orders API", reads|writes|calls)
 ```
 
@@ -402,6 +424,23 @@ class[methods.name="create"]
 ```query
 /* matches: "RefundsService" */
 class[methods.returns="Refund"]
+```
+
+What a proposed change touches is found by its marks: a row's in its list, a card's or an arrow's its own. An arrow drawn as new because its end is has none:
+
+```query
+/* matches: "RefundsService" */
+class[methods.diff="removed"]
+```
+
+```query
+/* matches: "gift_cards", "refunds" */
+table:is([diff], [columns.diff], [rules.diff])
+```
+
+```query
+/* matches: "gift_cards", "RefundPolicy" */
+[diff="added"]
 ```
 
 ```draw-error

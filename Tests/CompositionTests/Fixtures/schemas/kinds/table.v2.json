@@ -4,6 +4,7 @@
       "columns": [
         {
           "default": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4543",
+          "diff": "modified",
           "id": "0EB38287-22BD-4FFF-82E5-66AE3E8FC387",
           "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6825",
           "nullable": true,
@@ -12,14 +13,57 @@
           "primaryKey": true,
           "type": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5474",
           "unique": true,
-          "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5809"
+          "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5809",
+          "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6219"
+        },
+        {
+          "default": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 381",
+          "diff": "removed",
+          "id": "7D3BCCEC-B17D-4FED-8969-6970CBF10325",
+          "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9307",
+          "nullable": true,
+          "onDelete": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2526",
+          "onUpdate": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1748",
+          "primaryKey": true,
+          "type": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3660",
+          "unique": true,
+          "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2323",
+          "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 665"
+        },
+        {
+          "default": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2170",
+          "diff": "added",
+          "id": "7D3BCBEC-B17D-4E3A-8E0B-DABD1FD43196",
+          "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1096",
+          "nullable": true,
+          "onDelete": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 737",
+          "onUpdate": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9959",
+          "primaryKey": true,
+          "type": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1871",
+          "unique": true,
+          "unread": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4112",
+          "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2454"
         }
       ],
       "frame": [[89.5, 90.5], [46.5, 45.5]],
       "rules": [
         {
+          "diff": "modified",
           "id": "986D30E3-C968-4533-8D24-51CFB08D635B",
-          "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 429"
+          "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 429",
+          "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8967"
+        },
+        {
+          "diff": "removed",
+          "id": "2EBD26E3-6F4B-4E01-8C67-6E0234112709",
+          "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3071",
+          "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1237"
+        },
+        {
+          "diff": "added",
+          "id": "2EBD25E3-6F4B-4C4E-8D4F-B34248498C1A",
+          "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 4860",
+          "was": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 3026"
         }
       ]
     }
@@ -72,6 +116,20 @@
           "default": {
             "type": "string"
           },
+          "diff": {
+            "oneOf": [
+              {
+                "const": "added"
+              },
+              {
+                "const": "removed"
+              },
+              {
+                "const": "modified"
+              }
+            ],
+            "type": "string"
+          },
           "id": {
             "$ref": "#/$defs/core.part-id"
           },
@@ -104,6 +162,9 @@
           "unread": {
             "default": "",
             "type": "string"
+          },
+          "was": {
+            "type": "string"
           }
         },
         "required": ["id"],
@@ -112,11 +173,28 @@
       "engineering.table-rule": {
         "additionalProperties": false,
         "properties": {
+          "diff": {
+            "oneOf": [
+              {
+                "const": "added"
+              },
+              {
+                "const": "removed"
+              },
+              {
+                "const": "modified"
+              }
+            ],
+            "type": "string"
+          },
           "id": {
             "$ref": "#/$defs/core.part-id"
           },
           "text": {
             "default": "",
+            "type": "string"
+          },
+          "was": {
             "type": "string"
           }
         },

@@ -20,6 +20,8 @@ public final class LineRowsService {
     private var widths: [ShapeID: CGFloat] = [:]
     /// How much taller than one line its typed line is (`LineRowsLayout.extra`).
     private var extras: [ShapeID: CGFloat] = [:]
+    /// What its typed line starts with in its margin (`LineRowsLayout.sign`).
+    private var signs: [ShapeID: String] = [:]
     /// What shows a row's card (the Card part's), given by the plugin.
     var cards: (any LineCardShowing)?
     /// The session of the shape being edited, as it started.
@@ -45,16 +47,23 @@ public final class LineRowsService {
     /// How much taller than one line the line typed in `id` is: nil for one, and at rest (`LineRowsLayout.extra`'s provider).
     func extra(of id: ShapeID) -> CGFloat? { extras[id] }
 
-    /// Lays `id` out `width` wide while it's edited (nil: as stored), its line with the caret `extra` taller than one (nil: one), the
-    /// arrows bound to it, its frame and the card of its row following (a card is at least as wide as its row laid out:
+    /// What the line typed in `id` starts with in its margin: nil for nothing, and at rest (`LineRowsLayout.sign`'s provider).
+    func sign(of id: ShapeID) -> String? { signs[id] }
+
+    /// Lays `id` out `width` wide while it's edited (nil: as stored), its line with the caret `extra` taller than one (nil: one) and
+    /// starting with `sign` in its margin (nil: nothing), the arrows bound to it, its frame and the card of its row following (a card is at least as wide as its row laid out:
     /// `LineCardView.size(in:)`, asked again as the card follows, so a line a card's toggle printed wider widens the card at once).
     /// True where either changed.
     @discardableResult
-    func setLine(width: CGFloat?, extra: CGFloat?, of id: ShapeID) -> Bool {
-        guard widths[id] != width || extras[id] != extra else { return false }
+    func setLine(width: CGFloat?, extra: CGFloat?, sign: String? = nil, of id: ShapeID) -> Bool {
+        let moved = widths[id] != width || extras[id] != extra
+        guard moved || signs[id] != sign else { return false }
         widths[id] = width
         extras[id] = extra
+        signs[id] = sign
         editor.shapesDidChangeLayout([id])
+        // A sign is a look alone: nothing is anywhere else for it.
+        guard moved else { return false }
         cards?.follow(nil)
         return true
     }
@@ -71,7 +80,7 @@ public final class LineRowsService {
         guard let light, let record = editor.document[light.shape] else { return Outlines() }
         guard let part = light.part else { return Outlines(shapes: [record.id]) }
         guard let frame = editor.shapeContext.geometry(of: record.id)?.parts.frame(part) else { return Outlines(shapes: [record.id]) }
-        return Outlines(rects: [frame.rect])
+        return Outlines(rects: [frame.whole])
     }
 
     /// Tab (`.next`) or ⇧Tab (`.previous`) past `id`'s last or first stop: the next or previous shape of its kind in

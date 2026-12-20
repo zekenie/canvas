@@ -9,7 +9,7 @@ import LineRows
 // typed, and it opens no waiting line.
 
 /// The `endpoint` kind's one row, as LineRows moves it.
-struct EndpointLines: LineModel {
+struct EndpointLines: DiffedLines {
     typealias Props = StandaloneEndpoint
     typealias Row = APIRow
 
@@ -23,7 +23,9 @@ struct EndpointLines: LineModel {
     func id(of row: APIRow) -> PartID { row.id }
     func role(of row: APIRow) -> LineRole { APILooks.endpoint }
     func roleOfNewRow(at index: Int, in props: StandaloneEndpoint) -> LineRole { APILooks.endpoint }
-    func grammar(for role: LineRole) -> any LineGrammar<APIRow> { APILineGrammar() }
+    func grammar(for role: LineRole) -> any LineGrammar<APIRow> { DiffGrammar(APILineGrammar()) }
+    func names(of rows: [APIRow]) -> [String] { APIGroups.names(of: rows) }
+    func applying(_ change: LineChange<APIRow>, to rows: inout [APIRow]) -> Bool { applyingPlainly(keepingWas(change, in: rows), to: &rows) }
     func lineRect(_ line: Int, in frame: CGRect) -> CGRect { EndpointCard.headerRect(in: frame) }
     func renaming(_ row: APIRow, to id: PartID) -> APIRow { APILines().renaming(row, to: id) }
     func stepName(of change: LineChange<APIRow>) -> String { APILines().stepName(of: change) }

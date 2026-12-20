@@ -50,9 +50,9 @@ public enum MethodGrammar {
     /// The method a line says, its id `id`; nil for a line with nothing on it.
     public static func read(_ line: String, id: PartID = PartID()) -> ClassMethod? { scan(line, id: id).method }
 
-    /// The methods of a block, one a line, blank lines left out, each a new id.
+    /// The methods of a block, one a line, blank lines left out, each a new id, marked as their signs say.
     public static func read(lines text: String) -> [ClassMethod] {
-        text.split(whereSeparator: \.isNewline).compactMap { read(String($0)) }
+        DiffLines.rows(of: text, names: { $0.map(\.name) }) { read($0) }
     }
 
     /// Reads a line as `read` does, saying too what each run is and where.
@@ -189,14 +189,14 @@ public enum MethodGrammar {
         return "\(argument.name): \(type.words)"
     }
 
-    /// A method as its line would read it back, its id and summary kept: what one written by anything but a line (an agent's JSON)
+    /// A method as its line would read it back, its id, its summary and its mark kept: what one written by anything but a line (an agent's JSON)
     /// is kept as, so its first edit by hand changes nothing it didn't mean to.
     public static func normalized(_ method: ClassMethod) -> ClassMethod {
         var method = method
         // Words nothing reads come after brackets: without any they would be read as its name.
         if method.arguments == nil, !method.unread.isEmpty { method.arguments = [] }
         guard var read = read(print(method), id: method.id) else { return method }
-        read.summary = method.summary
+        (read.summary, read.diff, read.was) = (method.summary, method.diff, method.was)
         // What its types name stays theirs while their words do.
         if let given = method.returns, read.returns?.words == given.words { read.returns = given }
         if let held = method.arguments, let now = read.arguments, held.count == now.count {

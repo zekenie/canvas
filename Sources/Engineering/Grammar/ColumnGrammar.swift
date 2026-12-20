@@ -247,9 +247,9 @@ public enum ColumnGrammar {
         return run.count == words.count && run.text == value
     }
 
-    /// The columns a block of lines says, one a line, blank lines passed over, each a new id.
+    /// The columns a block of lines says, one a line, blank lines passed over, each a new id, marked as their signs say.
     public static func read(lines text: String) -> [Column] {
-        text.split(whereSeparator: \.isNewline).compactMap { read(String($0)) }
+        DiffLines.rows(of: text, names: { $0.map(\.name) }) { read($0) }
     }
 
     /// The words of a rule of the table SQL writes among its columns, in lower case and without a constraint's name (`unique (a, b)`,
