@@ -13,13 +13,13 @@ paths:
 
 # Building, the module graph and the audit
 
-The repository's commands as tasks (`mise.toml`); how `build.sh` builds and runs, and which app a build is to macOS (a worktree's is a copy of the app, an app of its own); what `Package.swift` declares, the layers and what each may import; what ships and how the product is made of it; the parts a large module is split into and how the build holds them apart; and what the audit refuses.
+The repository's commands as tasks (`mise.toml`); how `build.sh` builds and runs, and which app a build is to macOS; what `Package.swift` declares, the layers and what each may import; what ships and how the product is made of it; the parts a large module is split into and how the build holds them apart; and what the audit refuses.
 
 Related: [benchmarks](benchmarks.md), [testing](testing.md), [plugins and kinds](plugins-and-kinds.md), [host slots](host-slots.md), [Quick Look](quick-look.md), [types](types.md) ([every topic](../../CLAUDE.md#map)).
 
 In the guide, `docs/plugin-system.md`: [The module graph](../../docs/plugin-system.md#the-module-graph), [Horizontal and vertical](../../docs/plugin-system.md#horizontal-and-vertical).
 
-Details: [docs/topics/build.md](../../docs/topics/build.md), 55k characters. Search it for the names you're changing (`grep -n build.sh docs/topics/build.md`); don't read it whole.
+Details: [docs/topics/build.md](../../docs/topics/build.md), 57k characters. Search it for the names you're changing (`grep -n build.sh docs/topics/build.md`); don't read it whole.
 
 ## Don't break
 
@@ -27,7 +27,8 @@ Details: [docs/topics/build.md](../../docs/topics/build.md), 55k characters. Sea
 - Every `build.sh` mode audits first; `./build.sh audit` does only that.
 - Each product declares a `ShapeKind`, and nothing imports one (a test and `+ shipped` aside), so no product knows another.
 - A checkout's build is the app `com.example.InfiniteCanvas`, which owns board files (`LSHandlerRank` `Owner`); a worktree's is a copy, an app of its own.
-- `./build.sh tests TARGET...` builds only those test executables and what they're made of, as `./test.sh TARGET...` does.
+- Sign the app as its identifier: by the linker's hash each build is another app, and macOS empties its Open Recent.
+- `./build.sh tests TARGET...` builds only those tests, as `./test.sh TARGET...` does.
 - Every source of a module compiles each time, in debug too: the Swift driver's records (`-incremental`) leave things out, and linked stale objects.
 - The product's text files (`Shipped/*.txt`) hold what the product says in a file, not in a module.
 

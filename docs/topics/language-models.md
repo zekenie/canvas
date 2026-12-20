@@ -34,7 +34,7 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   streaming or retries), which waits for an answer a minute and a second more for every 100 tokens it may write (it comes whole, nothing streams:
   `timeout(for:)`, `.timedOut` past it), and reads the key at every call from `AnthropicKeyStore.standard`:
   `~/Library/Application Support/InfiniteCanvas/anthropic-api-key`, the key alone, mode 0600, written whole and renamed into place,
-  a missing file no key (not the Keychain: the app isn't signed).
+  a missing file no key (not the Keychain: the app is signed ad hoc, so each build would be a new app to it).
   **Through Claude Code**, `ClaudeCodeModel`, on the person's Claude plan, the app never touching a token:
   each call is
   `claude -p --output-format json --model <the request's, else Haiku 4.5> --tools "" --strict-mcp-config --disable-slash-commands --no-session-persistence`,

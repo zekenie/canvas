@@ -15887,7 +15887,7 @@ do throws(LanguageModelError) {
   once. The key is `AnthropicKeyStore.standard`,
   `~/Library/Application Support/InfiniteCanvas/anthropic-api-key`: the key and nothing else, mode
   0600, written whole and renamed into place; a missing file is no key. Not the Keychain: the app
-  isn't signed, so each build would be a new app to it. What's done with the file is `KeyFile`'s, a
+  is signed ad hoc, so each build would be a new app to it. What's done with the file is `KeyFile`'s, a
   protocol every service's key store adopts (DecisionModels' `TypeSafeKeyStore` and EmbeddingModels' `OpenAIKeyStore` too), and a key's
   rows are `KeyRows` over `KeySettings` (its logic, made for a `KeyService`: the name, the prompt,
   where keys are made and what's posted when the key changes, with the service's own test): the

@@ -154,7 +154,7 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
     which every copy reads), and the command line's socket ([command line](command-line.md)): `canvas` reaches whichever app took the socket first,
     the app's or a copy's, as it did (a second app gives up; `CANVAS_SOCKET`, a path of at most 103 bytes, gives one its own).
   - A copy's own, by its identifier: its preferences (`UserDefaults.standard`: the view memory, the spelling settings, and AppKit's,
-    window frames and Open Recent among them), so a worktree's build starts with none of the app's;
+    window frames among them) and its Open Recent (below), so a worktree's build starts with none of the app's;
     its Quick Look extensions' identifiers and their containers ([Quick Look](quick-look.md)).
     `~/Library/Preferences/<identifier>.plist` and the containers stay when the worktree is removed.
     The app's menu says the bundle's name (`CFBundleName`, which `canvas status` says too); the Finder calls every copy InfiniteCanvas, its file's name.
@@ -162,6 +162,22 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
     A build that finds its own bundle registered under another identifier unregisters it (`forget_copies_gone`;
     until a rebuilt bundle is opened macOS keeps what it registered), and opening it registers what it is.
     By hand: `lsregister -u <worktree>/build/InfiniteCanvas.app`.
+- **The same app from build to build.**
+  macOS takes code for an app by what the app's signature asks of it, its designated requirement.
+  `build.sh` signs the app's executable ad hoc and has it ask for the app's identifier alone (`designated => identifier "com.example.InfiniteCanvas"`,
+  a copy's its own; `codesign -d -r- build/InfiniteCanvas.app` prints it), in a copy, so what didn't change isn't replaced.
+  - Why: the linker signs what it links too, and has it ask for that one build, by its hash, so every build was another app.
+    `sharedfilelistd`, which keeps Open Recent, holds an app's list for the app it was made for, and empties it when another asks for it:
+    each new build, once opened, had nothing in Open Recent.
+    It logs each list it empties ("verification of … as owner failed, remove all items"):
+    `/usr/bin/log show --last 5m --predicate 'process == "sharedfilelistd"'` (`log` alone is a command of zsh's own).
+  - It checks an app that's running against its file too, when the app notes a document it opened, and empties the list when they differ,
+    as they do once a build has replaced the file.
+    It looks for the file where the one that's running is now, so a build doesn't write over that one:
+    it moves it aside, to `build/.running`, and each build of the app deletes the ones there that nothing runs (`lsof`).
+    `open` still finds the app that's running.
+  - An identifier is a name: any program on this Mac can sign itself with it and be taken for the app.
+    A certificate would ask for more, and every Mac that builds the app would need one in its keychain.
 
 ## The module graph and the audit
 

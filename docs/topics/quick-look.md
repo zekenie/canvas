@@ -51,7 +51,7 @@ In the guide, `docs/plugin-system.md`: [Boards on disk](../plugin-system.md#boar
   which starts with its app's as an extension's must, so `com.example.InfiniteCanvas.QuickLookPreview` in the app and
   `com.example.InfiniteCanvas.worktree.<name>.QuickLookPreview` in a worktree's copy, [build](build.md); the point, the principal class,
   `QLSupportedContentTypes`: the app's exported type, `com.example.InfiniteCanvas.board`, in every copy) and signed ad hoc with the sandbox entitlement,
-  which Quick Look requires of an extension; the app isn't signed, and needn't be.
+  which Quick Look requires of an extension; the app is signed ad hoc too, with no entitlement.
   Each is signed as a copy, then what changed is installed: the same files sign ad hoc to the same bytes,
   so a build that changed nothing changes no file in the bundle.
   The entry point is only in `build.sh`'s link (the one-line manifest can't carry a linker flag), so SwiftPM can't link the extension.

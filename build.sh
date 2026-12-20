@@ -1261,12 +1261,32 @@ app)
     # runs, which costs a launch a quarter of a second, and an app that didn't change skips that.
     typeset -a bundled=()
     integer replaced=0      # how many of the bundle's files this build replaced
-    install_changed() {  # copies the file $1 to $2, in the bundle, if they differ
+    install_changed() {  # copies the file $1 to $2, in the bundle, if they differ; what was there is moved to $3, when that's given
         bundled+=$2
-        cmp -s -- $1 $2 || { cp -- $1 $2.new && mv -f -- $2.new $2 && replaced+=1 }
+        cmp -s -- $1 $2 && return
+        cp -- $1 $2.new
+        if [[ -n ${3:-} && -e $2 ]]; then mv -- $2 $3; fi
+        mv -f -- $2.new $2
+        replaced+=1
     }
-    mkdir -p $APP/Contents/MacOS $APP/Contents/Helpers
-    install_changed $OUT/InfiniteCanvas/InfiniteCanvas $APP/Contents/MacOS/InfiniteCanvas
+    mkdir -p $APP/Contents/MacOS $APP/Contents/Helpers build/.running
+    # The app is signed as its identifier: ad hoc, to run on this Mac, and with the identifier as all
+    # that makes code the app (its designated requirement). The linker signs what it links as that one
+    # build, by its hash, so to macOS every build was another app; and macOS keeps an app's Open Recent
+    # for the app it was made for, so each new build, once opened, had the list emptied (sharedfilelistd
+    # logs "verification of … as owner failed, remove all items"). It's signed as a copy, on its own:
+    # the same files sign to the same bytes, so an app that didn't change isn't replaced.
+    cp -- $OUT/InfiniteCanvas/InfiniteCanvas $AUDIT/InfiniteCanvas.signed
+    codesign --force --sign - --identifier $APP_ID --requirements "=designated => identifier \"$APP_ID\"" \
+        $AUDIT/InfiniteCanvas.signed 2> $AUDIT/codesign.log || die "signing the app failed:\n$(<$AUDIT/codesign.log)"
+    # An app that's running while a build replaces it has the list emptied too, the next time it opens
+    # a document: macOS checks it against its file, which is another build by then. It looks for the
+    # file where the one that's running is now, so that one is moved aside, and stays there for as
+    # long as anything runs it.
+    install_changed $AUDIT/InfiniteCanvas.signed $APP/Contents/MacOS/InfiniteCanvas build/.running/InfiniteCanvas.$(date +%s).$$
+    for file in build/.running/*(N.); do
+        [[ -n "$(/usr/sbin/lsof -t -- $file 2> /dev/null)" ]] || rm -f -- $file
+    done
     # The command line goes with the app, so the two always speak the same protocol.
     install_changed $OUT/$CLI_MODULE/$CLI_MODULE $APP/Contents/Helpers/$CLI_NAME
     ln -sf InfiniteCanvas.app/Contents/Helpers/$CLI_NAME build/$CLI_NAME
@@ -1371,9 +1391,9 @@ PLIST
     # Quick Look's preview of a board file (space in the Finder) and its thumbnail (its icon), an
     # extension each (Contents/PlugIns), each the one executable the app carries with its extension
     # point, its principal class and what it says to that point. Quick Look runs an extension only
-    # in the sandbox, so each is signed with that entitlement: ad hoc, to run on this Mac (the app
-    # isn't signed, and needn't be). Each is signed as a copy, then what changed is installed: ad hoc,
-    # the same files sign to the same bytes. Opening the app registers them.
+    # in the sandbox, so each is signed with that entitlement: ad hoc, to run on this Mac, as the app
+    # is. Each is signed as a copy, then what changed is installed: ad hoc, the same files sign to the
+    # same bytes. Opening the app registers them.
     typeset -a appexes=()
     for name in $NAMES; do
         if carried $name; then appexes+=$name; fi
