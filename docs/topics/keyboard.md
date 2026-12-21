@@ -149,7 +149,8 @@ In the guide, `docs/plugin-system.md`: [Keyboard shortcuts](../plugin-system.md#
   Edit's Undo, Redo, Cut, Copy, Paste, Delete and Select All are AppKit's own items, with AppKit's actions and keys, which text answers first,
   so every field has them whatever is installed; each carries the command that answers it (`registry.command(answering:)`),
   which the window (`undo:` and `redo:`, `BoardWindow`), the controller (`cut:`, `copy:`, `paste:`) and the canvas (`delete:`,
-  `selectAll:`) run on the board where nothing nearer took them (`editor.perform(answering:)`), as the canvas runs a trackpad's smart zoom.
+  `selectAll:`) run on the board where nothing nearer took them (`editor.perform(answering:)`), as the canvas runs a trackpad's smart zoom
+  and the window a mouse's Back and Forward buttons ([selection](selection.md)).
   The window and the app name no plugin's command.
   CanvasUITests' `menuBarTests` hold the making over fixtures; CompositionTests' BoardDocumentTests the shipped bar, item by item.
 - Find and Jump To's commands and menu items (Find's `.find`, `.findNext` and `.findPrevious`, [find](find.md); JumpTo's `.jumpTo`, [jump to](jump-to.md),

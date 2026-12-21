@@ -82,6 +82,38 @@ extension NSWindow {
     }
 }
 
+extension NSEvent {
+    /// This mouse event (`window.mouse(.otherMouseDown, …)`) as button `number`'s, where it was: 2 is the middle
+    /// button, 3 and 4 a mouse's Back and Forward. (Made through a Quartz event, which has no window: its
+    /// location is put where the window's would be. Hand it to the window or a view, never to `NSApp`.)
+    @MainActor public func asButton(_ number: Int) throws -> NSEvent {
+        let cg = try require(cgEvent)
+        cg.setIntegerValueField(.mouseEventButtonNumber, value: Int64(number))
+        // Quartz's y is down, so the Cocoa y it reads as goes up as it goes down.
+        let off = try require(NSEvent(cgEvent: cg)).locationInWindow.y - locationInWindow.y
+        cg.location.y += off
+        let made = try require(NSEvent(cgEvent: cg))
+        expectEqual(made.buttonNumber, number)
+        expectEqual(made.locationInWindow, locationInWindow)
+        return made
+    }
+
+    /// Which way a swipe between pages goes, as the HID system numbers them.
+    public enum SwipeDirection: Int64 { case up = 1, down = 2, left = 4, right = 8 }
+
+    /// A swipe between pages, as a trackpad or a mouse's own software sends it: a gesture (29) whose
+    /// kind is a navigation swipe (16), in fields Quartz has no names for. To the left is Back's.
+    @MainActor public static func swipe(_ direction: SwipeDirection) throws -> NSEvent {
+        let cg = try require(CGEvent(source: nil))
+        for (field, value) in [(55, 29), (110, 16), (115, direction.rawValue)] as [(UInt32, Int64)] {
+            cg.setIntegerValueField(try require(CGEventField(rawValue: field)), value: value)
+        }
+        let made = try require(NSEvent(cgEvent: cg))
+        expectEqual(made.type, .swipe)
+        return made
+    }
+}
+
 extension NSView {
     /// Every view under this one, depth first, in subview order.
     public var descendants: [NSView] { subviews.flatMap { [$0] + $0.descendants } }

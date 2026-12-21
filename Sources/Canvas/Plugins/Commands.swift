@@ -57,10 +57,13 @@ public enum CommandMoment: Sendable, Hashable {
 /// answers one (`registrar.command(… answering: .cut …)`) is what it does on the board, when nothing
 /// nearer took it (the canvas, a control in the panel). The window keeps the items, their titles and
 /// their keys, so every text field has them whatever is installed; at most one command answers each.
+/// A mouse's Back and Forward buttons are the window's before anything in it, as a browser's are.
 public enum StandardAction: Sendable, Hashable, CaseIterable {
     case undo, redo, cut, copy, paste, delete, selectAll
     /// A two-finger double-tap on a trackpad, on the canvas.
     case smartMagnify
+    /// A mouse's Back and Forward buttons, or a swipe between pages, anywhere in the window.
+    case goBack, goForward
 }
 
 /// Where a menu is in the menu bar, written as a path through menus is: `"Arrange"`, `"Edit › Find"`
@@ -132,7 +135,8 @@ extension PluginRegistrar {
     ///   go beside them (`EditMenu.Undo`, `.CutCopyPaste` and `.FindAndSpelling`; `ViewMenu.Zoom`), and the
     ///   window's alone (File's, View's panels and, last, Enter Full Screen, Window's, Help's).
     /// - `answering`: the item of AppKit's Edit menu it is on the board (`.cut`), for a command that
-    ///   has no item of its own: the window's item runs it when nothing with the keyboard takes it.
+    ///   has no item of its own: the window's item runs it when nothing with the keyboard takes it. Or
+    ///   what a trackpad or a mouse's button asks for (`.smartMagnify`, `.goBack`), whether it has an item or not.
     /// - `runs`: when a key or the menu bar may run it, besides `isEnabled` (`CommandMoment`).
     /// - `menuTitle`: what its menu bar item is called now, for a command named for the step it would
     ///   take (Go › Enclosing Group, Enclosing Frame, Enclosing Board); `title` stays its name wherever

@@ -3,6 +3,7 @@ import AppKit
 import CanvasTesting
 import CanvasUI
 import CoreGraphics
+import Geometry
 import References
 import Selection
 import TestKit
@@ -25,6 +26,14 @@ extension NestedWindow {
     func goKeys() throws -> KeyDriver {
         let (menus, _, _) = try goItems()
         return KeyDriver(window, menu: menus.main)
+    }
+
+    /// A click of one of a mouse's side buttons (3 is Back, 4 Forward) with the pointer at `point`, from the
+    /// window's top left, as the app hands the window one.
+    func clickSideButton(_ button: Int, at point: CGPoint) throws {
+        window.sendEvent(try window.mouse(.otherMouseDown, at: point, time: 1).asButton(button))
+        window.sendEvent(try window.mouse(.otherMouseUp, at: point, time: 1.1).asButton(button))
+        window.settle()
     }
 }
 
@@ -81,5 +90,46 @@ extension NestedWindow {
         expectEqual(w.editor.board, .root)
         keys.send(Chord("]", .command))
         expectEqual(w.editor.board, w.nest.sBoard)
+    },
+    test("a mouse's Back and Forward buttons go where ⌃- and ⌃⇧- do: its board, selection and view, from a note being typed in and with the pointer anywhere in the window; with nowhere to go, or in the middle of a drag, they do nothing") {
+        let w = try NestedWindow(sidebar: true)
+        defer { w.board.close() }
+        let (here, _) = w.nest.notes(on: 1), (inside, _) = w.nest.notes(on: 2)
+        let canvas = CGPoint(x: 600, y: 700), sidebar = CGPoint(x: 60, y: 300), titleBar = CGPoint(x: 500, y: 10)
+        w.window.makeFirstResponder(w.canvas)
+        try w.clickSideButton(3, at: canvas)
+        expectEqual(w.editor.board, .root, "nowhere to go back to")
+        w.editor.selection = here
+        w.editor.camera.pan(by: CGSize(width: -40, height: -30))
+        let view = w.editor.cameraTarget
+        w.editor.selection = w.nest.s
+        expect(w.editor.perform(.openSelection))
+        expectEqual(w.editor.board, w.nest.sBoard)
+        w.editor.selection = inside
+        expect(w.editor.beginEditing(inside))
+        w.window.spin { w.window.firstResponder is EditingTextView }
+
+        try w.clickSideButton(3, at: canvas)
+        expectEqual(w.editor.board, .root, "one click, from the note being typed in")
+        expectEqual(w.editor.selectedShapeIDs, [w.nest.s])
+        expectEqual(w.editor.cameraTarget, view)
+        expectEqual(w.editor.editingShapeID, nil)
+        try w.clickSideButton(4, at: sidebar)
+        expectEqual(w.editor.board, w.nest.sBoard, "forward, with the pointer over the sidebar")
+        expectEqual(w.editor.selectedShapeIDs, [inside])
+        try w.clickSideButton(4, at: sidebar)
+        expectEqual(w.editor.board, w.nest.sBoard, "nowhere forward")
+
+        let note = try require(w.editor.frame(inFile: inside))
+        let grab = w.editor.camera.toView(CGPoint(x: note.midX, y: note.midY))
+        w.canvas.mouseDown(with: w.window.mouse(.leftMouseDown, at: grab, time: 2))
+        w.canvas.mouseDragged(with: w.window.mouse(.leftMouseDragged, at: CGPoint(x: grab.x + 40, y: grab.y), time: 2.1))
+        expect(w.editor.session != nil, "a drag is under way")
+        try w.clickSideButton(3, at: grab)
+        expectEqual(w.editor.board, w.nest.sBoard, "not in the middle of a drag")
+        expect(w.editor.session != nil, "which goes on")
+        w.canvas.mouseUp(with: w.window.mouse(.leftMouseUp, at: CGPoint(x: grab.x + 40, y: grab.y), time: 2.2))
+        try w.clickSideButton(3, at: titleBar)
+        expectEqual(w.editor.board, .root, "and back once it's let go")
     },
 ])

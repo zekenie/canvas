@@ -789,19 +789,8 @@ struct NotePill: Hashable, Sendable {
     },
 ])
 
-/// `event` (a mouse event made for a window) as the middle button's: button 2, where it was. (Made
-/// through a Quartz event, which has no window: its location is put where the window's would be.)
-@MainActor func middleButton(_ event: NSEvent) throws -> NSEvent {
-    let cg = try require(event.cgEvent)
-    cg.setIntegerValueField(.mouseEventButtonNumber, value: 2)
-    // Quartz's y is down, so the Cocoa y it reads as goes up as it goes down.
-    let off = try require(NSEvent(cgEvent: cg)).locationInWindow.y - event.locationInWindow.y
-    cg.location.y += off
-    let middle = try require(NSEvent(cgEvent: cg))
-    expectEqual(middle.buttonNumber, 2)
-    expectEqual(middle.locationInWindow, event.locationInWindow)
-    return middle
-}
+/// `event` (a mouse event made for a window) as the middle button's: button 2, where it was.
+@MainActor func middleButton(_ event: NSEvent) throws -> NSEvent { try event.asButton(2) }
 
 /// The canvas's next responder, in place of the window: what the canvas passes on.
 final class ResponderSpy: NSResponder {

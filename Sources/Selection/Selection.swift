@@ -266,7 +266,8 @@ public struct SelectionPlugin: ListedPlugin {
         // (⌥Tab: a chip focused is no shape to delete; a context menu's Delete deletes its shapes); ⌘A and Edit › Select All select everything, while the
         // board has shapes; ⌘[ (and VS Code's ⌃-) and Go › Back go back to the last place gone from, when
         // there's somewhere to go, and ⌘] (and ⌃⇧-, which types ⌃_) and Go › Forward undo it, the menu bar
-        // answering each key wherever ⌘[ works; ⌘↓ opens the only selected shape, when it can be opened and isn't being
+        // answering each key wherever ⌘[ works, and the window a mouse's Back and Forward buttons; ⌘↓ opens
+        // the only selected shape, when it can be opened and isn't being
         // edited (⌘↓ is then the text's), and Return (and Enter) does too, but always takes the
         // key, as it did when it only edited; a group selected whole, or a container that is neither
         // opened nor edited (a frame), is gone into instead, selecting its first part, or the first
@@ -287,9 +288,10 @@ public struct SelectionPlugin: ListedPlugin {
             if subject.editor.selectAllItems() { return }
             subject.editor.selectAll()
         }
-        registrar.command(.goBack, title: "Back", in: NavigationSection.self, shortcuts: [KeyChord("[", .command), KeyChord("-", .control)],
-                          runs: .betweenPresses, isEnabled: { $0.editor.canGoBack }) { $0.editor.goBack() }
-        registrar.command(.goForward, title: "Forward", in: NavigationSection.self, placed: .after(.goBack),
+        registrar.command(.goBack, title: "Back", in: NavigationSection.self, answering: .goBack,
+                          shortcuts: [KeyChord("[", .command), KeyChord("-", .control)], runs: .betweenPresses,
+                          isEnabled: { $0.editor.canGoBack }) { $0.editor.goBack() }
+        registrar.command(.goForward, title: "Forward", in: NavigationSection.self, placed: .after(.goBack), answering: .goForward,
                           shortcuts: [KeyChord("]", .command), KeyChord("_", .control)], runs: .betweenPresses,
                           isEnabled: { $0.editor.canGoForward }) { $0.editor.goForward() }
         // Return and Enter are keys of their own that always take the key, called as the command is, so

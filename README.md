@@ -109,7 +109,7 @@ is this repository's lens, `.canvas/lens.py`.
 | Show or hide the detail panel | ⌃⌘I (View › Show Inspector), or the Inspector button in the toolbar |
 | See what's on the board | With nothing selected, the detail panel lists every shape, each arrow under the shape it starts from; with several selected, just those (Show All lists every shape again) |
 | Find a shape from the list | Click its row: it's selected and the canvas zooms to it. Pointing at a row outlines its shape faintly, and pointing at a shape tints its row |
-| Go back to the previous selection | The back button in the detail panel's header, or ⌘[ (Go › Back): what was selected before, and the view as it was then (from a row's details, the list) |
+| Go back to the previous selection | The back button in the detail panel's header, ⌘[ or ⌃- (Go › Back), or a mouse's back button: what was selected before, and the view as it was then (from a row's details, the list). ⌘] or ⌃⇧- (Go › Forward), or its forward button, goes forward again |
 | Name a shape | Select it and click its title in the detail panel's header; Return or Escape goes back to the canvas |
 | Make a note a type | Type /type on a line of its text and press Return: it holds a JSON Schema (its Schema tab), which Claude keeps saying what its words say, and its words say what the schema holds once you edit the JSON |
 | Turn a frame into a subboard | Right-click it and choose Turn into Subboard: the same shape, a subboard at its corner, with everything the frame held on its board; Undo brings the frame back |

@@ -28,8 +28,8 @@ final class ChildPanel: NSPanel {
     let text = NSTextView(frame: CGRect(x: 0, y: 0, width: 400, height: 100))
     let button = NSButton(checkboxWithTitle: "Done", target: nil, action: nil)
 
-    init() throws {
-        h = try EditorHarness(plugins: [FixturesPlugin()])
+    init(plugins: [any CanvasPlugin] = []) throws {
+        h = try EditorHarness(plugins: [FixturesPlugin()] + plugins)
         canvas = CanvasView(editor: h.editor)
         canvas.frame = CGRect(x: 0, y: 200, width: 800, height: 400)
         text.allowsUndo = true
@@ -220,6 +220,34 @@ final class ChildPanel: NSPanel {
         write(8)
         expectEqual(steps(), 7, "typing in text doesn't end it")
     },
+    test("a mouse's Back and Forward buttons run the commands that answer them, wherever the pointer is and whatever has the keyboard, once, as the button goes down; no other button does") {
+        let log = PointerLog()
+        let f = try BoardWindowFixture(plugins: [travelling(log)])
+        @MainActor func press(_ button: Int, at point: CGPoint) throws -> [String] {
+            log.events = []
+            f.window.sendEvent(try f.window.mouse(.otherMouseDown, at: point, time: 1).asButton(button))
+            let ran = log.events
+            f.window.sendEvent(try f.window.mouse(.otherMouseUp, at: point, time: 1.1).asButton(button))
+            expectEqual(log.events, ran, "button \(button)'s release runs nothing")
+            return ran
+        }
+        // The canvas, the text and the checkbox, each with the pointer on it.
+        let places = [CGPoint(x: 400, y: 200), CGPoint(x: 200, y: 550), CGPoint(x: 550, y: 585)]
+        for responder in [f.canvas, f.text, f.button] as [NSView] {
+            f.window.makeFirstResponder(responder)
+            for place in places {
+                expectEqual(try press(3, at: place), ["back"])
+                expectEqual(try press(4, at: place), ["forward"])
+            }
+        }
+        for other in [2, 5] { expectEqual(try press(other, at: places[0]), [], "button \(other)") }
+    },
+    test("a swipe between pages runs them too, to the left Back and to the right Forward, as a mouse's own software sends its buttons; one up or down runs neither") {
+        let log = PointerLog()
+        let f = try BoardWindowFixture(plugins: [travelling(log)])
+        for direction in [.left, .right, .up, .down, .left] as [NSEvent.SwipeDirection] { f.window.sendEvent(try .swipe(direction)) }
+        expectEqual(log.events, ["back", "forward", "back"])
+    },
     test("a card's step stays open through a click in the window and the keyboard moving between the views of the card") {
         let f = try BoardWindowFixture()
         let box = f.addBox()
@@ -261,6 +289,14 @@ final class ChildPanel: NSPanel {
         expectEqual(log.closings, [.undo])
     },
 ])
+
+/// Commands that answer a mouse's Back and Forward buttons, logged as they run.
+private func travelling(_ log: PointerLog) -> Contributor {
+    Contributor(id: "travelling") { r in
+        r.command("back", title: "Back", answering: .goBack) { _ in log.events.append("back") }
+        r.command("forward", title: "Forward", answering: .goForward) { _ in log.events.append("forward") }
+    }
+}
 
 /// A view of a card that takes the keyboard: one of its fields.
 private final class Stop: NSView {

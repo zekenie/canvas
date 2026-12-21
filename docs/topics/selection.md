@@ -152,11 +152,19 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   [keyboard](keyboard.md)) works whatever has the keyboard, text being typed included.
   Go › Forward (⌘] and ⌃⇧-, which types ⌃_ and is registered so, `.goForward`, `editor.goForward()`, `canGoForward`) undoes Back as a browser's does:
   going back puts where it was on the way forward (`SelectionHistory.ahead`), going forward puts it back on the stack,
-  a selection in view after Back keeps the way forward and a new place lets it go; SelectionTests' `historyTests` (in view and away, a pan's and a zoom's place,
+  a selection in view after Back keeps the way forward and a new place lets it go.
+  A mouse's Back and Forward buttons (its fourth and fifth, `buttonNumber` 3 and 4) run the same two commands, which answer them
+  (`StandardAction.goBack`, `.goForward`), and so does a swipe between pages, left for Back and right for Forward:
+  a trackpad's with three fingers, where System Settings has it so, and what a mouse's own software may send for its buttons.
+  `BoardWindow.sendEvent` takes them before anything under the pointer does (the minimap and a card keep other buttons from the canvas),
+  so they work anywhere in the window and whatever has the keyboard, as ⌃- does: once, as the button goes down, VS Code's way,
+  the release taken with it, and not while a sheet is up, under which AppKit would still deliver them.
+  SelectionTests' `historyTests` (in view and away, a pan's and a zoom's place,
   a reveal settling, a jump mid-glide, a press, no view, 50 places, gone shapes, Forward kept and dropped,
   a way around that moved only the camera gone back from by it, a way around's start that looks just like a place left earlier still pushed, the keys),
   `boardHistoryTests` and `steppingTests`, and CompositionTests' `steppingShippedTests` and `goingBackShippedTests` (a pill followed to another board,
-  a click and typing there, one ⌃- back from the note being typed in and ⌃⇧- forward through the app's menus; the keys on the canvas) hold it.
+  a click and typing there, one ⌃- back from the note being typed in and ⌃⇧- forward through the app's menus; the keys on the canvas;
+  a mouse's buttons from a note being typed in, over the sidebar and in the middle of a drag) hold it, and CanvasUITests' `boardWindowTests` the window's part.
   A drag of the selection with ⌥ held carries copies where a plugin claims `registrar.copiesOnDrag` (the `DragCopies` point; Clipboard's):
   `editor.translationSession(from:pointer:)` (the select tool's drag, from a shape or from empty space in the selection's bounds, `editor.isInSelectionBounds`,
   tldraw's: the box around several shapes, or the one selected shape's if it has a box, so a selected frame's empty inside or a disc's box's corner,

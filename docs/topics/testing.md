@@ -138,6 +138,8 @@ In the guide, `docs/plugin-system.md`: [Testing plugins](../plugin-system.md#tes
   What animates there runs on the display's clock, which stops while the screen is locked or asleep, so a test that waits on an animation hangs then:
   DetailPanelTests turn scroll animation off (`NSScrollAnimationEnabled` in the argument domain, in its `main.swift`),
   so a table's own Page Down scrolls at once.
+  `window.mouse(…)` makes a mouse event, `event.asButton(3)` makes it another button's (2 is the middle one, 3 and 4 a mouse's Back and Forward),
+  and `NSEvent.swipe(.left)` is a swipe between pages; Back, Forward and swipes are a `BoardWindow`'s own, so hand them to `window.sendEvent`.
 - `NSApplication` exists before the first test of every executable (`runTests` makes `NSApplication.shared`), as it does in the app,
   so a test that fires an action or an event through `NSApp` (a menu item's, `NSApp.sendEvent`) works alone and in any shard,
   not only when an earlier test of the process happened to make it.

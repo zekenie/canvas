@@ -19,6 +19,9 @@ import AppKit
 /// shows beside itself, a pick being part of the typing). A card's step (`editor.showCard`) is not a
 /// run: `seal()` leaves it, so a click or the keyboard moving between the card's fields doesn't end
 /// it; it ends with the card, or with a commit from elsewhere.
+///
+/// A mouse's Back and Forward buttons are the window's too, wherever in it the pointer is: they run the
+/// commands that answer them (Go › Back and Forward), as those commands' keys do whatever has the keyboard.
 @MainActor
 public final class BoardWindow: NSWindow {
     /// The editor whose board this window shows.
@@ -165,6 +168,30 @@ public final class BoardWindow: NSWindow {
         default:
             break
         }
+        if let action = Self.travel(askedBy: event) {
+            // Once, as the button goes down, VS Code's way. Its release stops here with it: on the canvas it would
+            // end a pan the middle button is making. Nothing goes back under a sheet, though AppKit still hands the
+            // window these presses there.
+            if event.type != .otherMouseUp, attachedSheet == nil { editor?.perform(answering: action) }
+            return
+        }
         super.sendEvent(event)
+    }
+
+    /// Back or Forward, for an event that asks to go there: a mouse's fourth button (3, the left being 0) or
+    /// fifth, or a swipe between pages, left or right as Safari reads it, which is a trackpad's or what a mouse's
+    /// own software may send for those buttons. Taken before anything under the pointer hears it, since the
+    /// minimap and a card take every press on them. Nil for any other event.
+    private static func travel(askedBy event: NSEvent) -> StandardAction? {
+        switch event.type {
+        case .otherMouseDown, .otherMouseUp:
+            switch event.buttonNumber {
+            case 3: .goBack
+            case 4: .goForward
+            default: nil
+            }
+        case .swipe where event.deltaX != 0: event.deltaX > 0 ? .goBack : .goForward
+        default: nil
+        }
     }
 }
