@@ -225,6 +225,18 @@ run = "python3 scripts/query-prompts/copy_prompt.py"
 # its own, CANVAS_SOCKET), their rules asked of Jev and Claude, and scored; scripts/language-rules/README.md
 # says the order. A task that has Jev asked, by its script or by the test app checking a board it draws, asks
 # first, as one that calls Claude does.
+# Context evals: real changes from this repository's history asked of Claude Code headless, as they were and
+# with a change (an arm), and what each whole thread costs; docs/topics/context-evals.md.
+[tasks."eval:context"]
+description = "Calls Claude, for an hour or more: every task three times on each arm, and what each whole thread costs"
+usage = 'arg "<arms>" help="Comma-separated arms of scripts/context-evals/arms.json (main,short-map); a+b is both"'
+confirm = "This runs Claude Code sessions on your subscription, which uses tokens. Run it?"
+run = 'python3 scripts/context-evals/evals.py run "${usage_arms}" --runs=3'
+
+[tasks."eval:context:report"]
+description = "What context evals have measured: per task and arm, the tokens over the thread, and each arm against main"
+run = "python3 scripts/context-evals/evals.py report"
+
 [tasks."eval:rooms"]
 description = "Calls Claude, for hours: agents talk a product through and draw it with canvas, and judges list what got in the way"
 usage = 'arg "[args]..." help="Passed to rooms.py run: pr-25 --app APP, the build of a worktree (scripts/rooms/README.md)"'

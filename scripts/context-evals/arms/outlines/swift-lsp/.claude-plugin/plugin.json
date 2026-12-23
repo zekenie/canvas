@@ -1,0 +1,11 @@
+{
+  "name": "swift-lsp",
+  "description": "Swift's language server, for a Swift file's outline: what it declares and on which lines",
+  "lspServers": {
+    "swift": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/sourcekit-lsp",
+      "extensionToLanguage": { ".swift": "swift" },
+      "diagnostics": false
+    }
+  }
+}

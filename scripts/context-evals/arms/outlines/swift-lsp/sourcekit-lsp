@@ -1,0 +1,13 @@
+#!/bin/sh
+# Apple's Swift language server for Claude Code's LSP tool, there for outlines (documentSymbol): no index and no build settings
+# (config/), so it reads only the file it's asked about. Where the Command Line Tools carry a SourceKit of another version than the
+# compiler, which crashes, it's the matching one in ~/Library/Developer/SourceKit-<the compiler's version>, if that's there.
+here=$(cd "$(dirname "$0")" && pwd)
+export XDG_CONFIG_HOME="$here/config"
+version=$(swiftc --version 2>/dev/null | sed -n 's/.*swiftlang-\([0-9.]*\).*/\1/p')
+kit="$HOME/Library/Developer/SourceKit-$version"
+if [ -n "$version" ] && [ -x "$kit/usr/bin/sourcekit-lsp" ]; then
+    export SOURCEKIT_TOOLCHAIN_PATH="$kit"
+    exec "$kit/usr/bin/sourcekit-lsp" "$@"
+fi
+exec xcrun sourcekit-lsp "$@"

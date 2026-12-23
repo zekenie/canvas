@@ -1,0 +1,11 @@
+{
+ "main": "",
+ "short-map": "python3 \"$EVALS/arms/short_map.py\"",
+ "outlines": {
+  "setup": "python3 \"$EVALS/arms/outlines.py\"",
+  "args": [
+   "--plugin-dir",
+   "{clone}/.claude/skills/swift-lsp"
+  ]
+ }
+}
