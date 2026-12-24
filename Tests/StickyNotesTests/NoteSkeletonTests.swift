@@ -25,7 +25,8 @@ private let scale: CGFloat = 4
     let notes = texts.enumerated().map { i, text in
         ShapeRecord(StickyNote(frame: noteFrame.offsetBy(dx: CGFloat(i) * 300, dy: 0), text: text))
     }
-    editor.transact { for note in notes { $0.insert(note) } }
+    // Cards, whose bars are one size: a plain note's go by its letters (the last test here).
+    editor.transact { for note in cards(notes) { $0.insert(note) } }
     return (editor, notes.map(\.id))
 }
 
@@ -272,17 +273,35 @@ private func isBridged(_ text: String) -> Bool { text.utf8.withContiguousStorage
         let box = CGRect(x: textBox.minX * far, y: textBox.minY * far, width: textBox.width * far, height: textBox.height * far)
         // A billion billion points: more lines than an Int holds.
         let (tall, _) = try farEditor([])
-        tall.transact { $0.insert(ShapeRecord(StickyNote(frame: CGRect(origin: noteFrame.origin, size: CGSize(width: 200, height: 1e21)),
-                                                         text: MentionText(plain: multiLineText)))) }
+        tall.transact { for note in cards([ShapeRecord(StickyNote(frame: CGRect(origin: noteFrame.origin, size: CGSize(width: 200, height: 1e21)),
+                                                                  text: MentionText(plain: multiLineText)))]) { $0.insert(note) } }
         expectEqual(differing(renderBitmap(tall, size: canvas, scale: scale), normal, in: box, scale: scale), 0, "its lines, from its top")
         // A bar a paragraph, as long as its columns.
         let frame = CGRect(origin: noteFrame.origin, size: CGSize(width: 1e21, height: 200))
         let (wide, _) = try farEditor([]), (wideBlank, _) = try farEditor([])
-        wide.transact { $0.insert(ShapeRecord(StickyNote(frame: frame, text: MentionText(plain: multiLineText)))) }
-        wideBlank.transact { $0.insert(ShapeRecord(StickyNote(frame: frame, text: ""))) }
+        wide.transact { for note in cards([ShapeRecord(StickyNote(frame: frame, text: MentionText(plain: multiLineText)))]) { $0.insert(note) } }
+        wideBlank.transact { for note in cards([ShapeRecord(StickyNote(frame: frame, text: ""))]) { $0.insert(note) } }
         let tops = runs(renderBitmap(wide, size: canvas, scale: scale), over: renderBitmap(wideBlank, size: canvas, scale: scale), threshold: 16)
             .map { (($0.top - 6.5) / 19).rounded() }
         expectEqual(tops, [0, 1, 3], "the blank line left blank")
+    },
+    test("a plain note's bars are as big as its letters: about a line each, as far apart as its lines are") {
+        for text in ["Refunds?", "Ask Sam about lunch", "Ask Sam about lunch and the cake for Tuesday, then call them back"] {
+            let made = try [text, ""].map { text in
+                let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
+                editor.camera = Camera(origin: .zero, zoom: far)
+                editor.transact { $0.insert(ShapeRecord(StickyNote(frame: noteFrame, text: MentionText(plain: text)))) }
+                let skeleton = renderBitmap(editor, size: canvas, scale: scale)
+                editor.skeletonZoom = 0
+                return (skeleton: skeleton, full: renderBitmap(editor, size: canvas, scale: scale))
+            }
+            let bars = runs(made[0].skeleton, over: made[1].skeleton, threshold: 16), lines = runs(made[0].full, over: made[1].full, threshold: 64)
+            expectEqual(bars.count, lines.count, "\(text): a bar a line, \(bars), \(lines)")
+            for (bar, line) in zip(bars, lines) {
+                expect(abs((bar.top + bar.bottom) / 2 - (line.top + line.bottom) / 2) < 8, "\(text): on its line, \(bar), \(line)")
+                expect(bar.bottom - bar.top > 9, "\(text): bigger than a card's, \(bar)")
+            }
+        }
     },
     test("at 35% and above a note draws in full, as it did") {
         for zoom: CGFloat in [0.35, 0.5] {

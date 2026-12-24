@@ -84,6 +84,8 @@ public struct Registry {
     /// Every plugin's fit of a placed shape to its place (`registrar.placementFit`), found once, in
     /// plugin order: each placement asks them.
     let placementFits: [CorePoints.PlacementFits.Contribution]
+    /// Each kind's own fit (`ShapeRegistrar.placementFit`), asked of its placed shapes after those.
+    let kindPlacementFits: [ShapeKind: [CorePoints.PlacementFits.Contribution]]
     /// Every plugin's tint for a shape of its own (`registrar.shapeTints`), found once, in plugin
     /// order: `editor.tint(of:)` asks them.
     let shapeTintRules: [@MainActor (AnyShapeRecord, CanvasEditor) -> NSColor?]
@@ -167,7 +169,12 @@ public struct Registry {
         readOnlyRules = (byPoint[ObjectIdentifier(CorePoints.ReadOnlyRules.self)] ?? []).map { $0.value as! CorePoints.ReadOnlyRules.Contribution }
         shapeTintRules = (byPoint[ObjectIdentifier(CorePoints.ShapeTints.self)] ?? []).map { $0.value as! CorePoints.ShapeTints.Contribution }
         admissionRules = (byPoint[ObjectIdentifier(CorePoints.Admissions.self)] ?? []).map { $0.value as! CorePoints.Admissions.Contribution }
-        placementFits = (byPoint[ObjectIdentifier(CorePoints.PlacementFits.self)] ?? []).map { $0.value as! CorePoints.PlacementFits.Contribution }
+        var fits: [CorePoints.PlacementFits.Contribution] = [], kindFits: [ShapeKind: [CorePoints.PlacementFits.Contribution]] = [:]
+        for contribution in byPoint[ObjectIdentifier(CorePoints.PlacementFits.self)] ?? [] {
+            let fit = contribution.value as! CorePoints.PlacementFits.Contribution
+            if case .kind(let kind) = contribution.target { kindFits[kind, default: []].append(fit) } else { fits.append(fit) }
+        }
+        (placementFits, kindPlacementFits) = (fits, kindFits)
         placingTools = Set((byPoint[ObjectIdentifier(CorePoints.Tools.self)] ?? []).compactMap {
             let tool = $0.value as! ToolRegistration
             return tool.placement == nil ? nil : tool.descriptor.id
@@ -609,10 +616,18 @@ public struct Registry {
         contributions(to: CorePoints.Tools.self).lazy.first { $0.value.placement?.kind == kind }?.value.descriptor.id
     }
 
-    /// What the kind's tool places (the first tool's, if several place it): its size and its
-    /// props. Nil for a kind no tool places (an arrow), or one a tool draws instead (a line).
+    /// What makes a shape of a kind for whatever makes one without a person placing it (`canvas draw`, a new type):
+    /// its size and its props, the kind's tool's (the first's, if several place it) unless the tool says another
+    /// (`ShapeRegistrar.tool(placing:making:)`). Nil for a kind no tool places (an arrow), or one a tool draws
+    /// instead (a line).
     public func placement(for kind: ShapeKind) -> Placement? {
-        contributions(to: CorePoints.Tools.self).lazy.compactMap(\.value.placement).first { $0.kind == kind }
+        contributions(to: CorePoints.Tools.self).lazy.map(\.value).first { $0.placement?.kind == kind }.flatMap { $0.making ?? $0.placement }
+    }
+
+    /// What a person puts down of a kind: what its placing tool places. For a plugin that puts one down for a person
+    /// some other way than with the tool (a mention of a name nothing has, `/bulk-create`).
+    public func placementByHand(for kind: ShapeKind) -> Placement? {
+        placingTool(for: kind).flatMap { placement(forTool: $0) }
     }
 
     /// What a tool places, for a placing tool (`ShapeRegistrar.tool(placing:)`); nil for any other.
@@ -783,7 +798,7 @@ struct RawContribution {
             case is CorePoints.KeepsInStep.Type: "keeps in step → \(target)"
             case is CorePoints.ReadOnlyRules.Type: "read-only shapes"
             case is CorePoints.Admissions.Type: "admission"
-            case is CorePoints.PlacementFits.Type: "placement fit"
+            case is CorePoints.PlacementFits.Type: "placement fit" + (target == .any ? "" : " → \(target)")
             case is CorePoints.ShapeTints.Type: "shape tints"
             case is CorePoints.OutlineSources.Type: "outlines"
             case is CorePoints.DefaultTool.Type: "default tool \(value)"

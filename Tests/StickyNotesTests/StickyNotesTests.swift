@@ -93,13 +93,15 @@ import Types
         expectEqual(layout.header(as: TitleHeader.self)?.title, "", "an untitled note's header, where it's named")
         expectEqual(layout.tabs, [])
     },
-    test("N then a click places a note centered there, editing, and back in select") {
+    test("N then a click places a square note there, editing, and back in select") {
         let h = try EditorHarness(plugins: notePlugins)
         h.key("n")
-        h.press(at: CGPoint(x: 300, y: 300)); h.release()
+        h.press(at: CGPoint(x: 300, y: 300))
+        expectEqual(h.editor.document.shapes.first?.box, CGRect(x: 190, y: 190, width: 220, height: 220), "a square while it's pressed too")
+        h.release()
         let note = try require(h.editor.document.shapes.first)
-        let size = StickyNote.defaultSize
-        expectEqual(note.box, CGRect(x: 300 - size.width / 2, y: 300 - size.height / 2, width: size.width, height: size.height))
+        expectEqual(note.box, CGRect(x: 190, y: 190, width: 220, height: 220), "centered on the pointer")
+        expectEqual(note.typed(as: StickyNote.self)?.props.givenHeight, 220, "a height it was given, so it comes back to it")
         expectEqual(h.editor.editingShapeID, note.id)
         expectEqual(h.editor.currentToolID, .select)
     },

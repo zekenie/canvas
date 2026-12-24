@@ -102,15 +102,15 @@ extension CanvasEditor {
         endEditing()
         placingBeside = shapes
         defer { placingBeside = [] }
-        return putInserted(placement, in: frame, named: step)
+        return putInserted(placement, in: frame, named: step) { [unowned self] in insertionFrame(of: $0, beside: shapes) }
     }
 
     /// What every insert ends in: the shape put down in `frame`. In a group, as a press is for a placing
     /// tool: the step stays open while the new shape is edited, so what is typed into it is the one step.
-    private func putInserted(_ placement: Placement, in frame: CGRect, named step: String) -> ShapeID? {
+    private func putInserted(_ placement: Placement, in frame: CGRect, named step: String, spot: PlacementSpot? = nil) -> ShapeID? {
         var placed: ShapeID?
         undoHistory.group(step) {
-            placed = place(placement, in: frame)
+            placed = place(placement, in: frame, spot: spot)
         }
         return placed
     }

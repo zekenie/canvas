@@ -89,7 +89,7 @@ struct NotePill: Hashable, Sendable {
         let id = try require(editor.editingShapeID)
         let textView = try require(window.firstResponder as? NSTextView)
         let host = try require(canvas.subviews.first)
-        let size = StickyNote.defaultSize
+        let size = StickyNote.placedSize
         let placed = CGRect(x: 300 - size.width / 2, y: 300 - size.height / 2, width: size.width, height: size.height)
         expectEqual(host.frame, placed)
         editor.camera.setZoom(2, around: .zero)
@@ -166,8 +166,8 @@ struct NotePill: Hashable, Sendable {
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), model: ScriptedLanguageModel())
         let (window, canvas) = windowed(editor)
         let note = editor.add(StickyNote(frame: CGRect(x: 100, y: 100, width: 200, height: 200), text: "Buy milk and bread"))
-        // The first line's middle, 16 points in and 9 down past the padding: on "Buy", then on "milk".
-        let onBuy = CGPoint(x: 100 + 16 + 12, y: 100 + 16 + 9), onMilk = CGPoint(x: 100 + 16 + 52, y: 100 + 16 + 9)
+        // The first line's middle, past the padding, in the 30-point letters so few words have: on "Buy", then on "milk".
+        let onBuy = CGPoint(x: 100 + 16 + 24, y: 100 + 16 + 18), onMilk = CGPoint(x: 100 + 16 + 92, y: 100 + 16 + 18)
         canvas.mouseDown(with: window.mouse(.leftMouseDown, at: onBuy, clicks: 1, time: 1))
         canvas.mouseUp(with: window.mouse(.leftMouseUp, at: onBuy, clicks: 1, time: 1.05))
         canvas.mouseDown(with: window.mouse(.leftMouseDown, at: onBuy, clicks: 2, time: 1.1))

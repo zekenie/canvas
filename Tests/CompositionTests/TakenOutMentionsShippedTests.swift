@@ -133,7 +133,7 @@ private let scene = #"""
         }
         looksAsTheRow("taken out")
         // On the canvas a mention of the shape as a whole draws what one of its row does, pixel for pixel.
-        let scratch = editor.add(StickyNote(frame: CGRect(x: 700, y: 700, width: 300, height: 80), text: MentionText([.mention(PartAddress(alone), label: "createRefund")])))
+        let scratch = editor.add(StickyNote(frame: CGRect(x: 700, y: 700, width: 300, height: 200), text: MentionText([.mention(PartAddress(alone), label: "createRefund")])))
         editor.selectedShapeIDs = []
         let size = CGSize(width: 1600, height: 1100)
         let frame = try require(editor.shapeContext.frame(of: scratch))

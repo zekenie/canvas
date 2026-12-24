@@ -171,8 +171,13 @@ enum Budget {
     /// A frame zoomed out to fit the board (as far as the zoom goes: 10% for 10,000 shapes, some
     /// 1,700 of them in view, 11% for 1,000, all of them), where shapes are drawn as their
     /// skeletons, which show no adornments (a title is said on a shape big enough on screen, its
-    /// cover, which each frame decides by the shape's kept bounds): the first frame, and each after.
+    /// cover, which each frame decides by the shape's kept bounds): each frame after the first.
     static let zoomedOut = frame
+    /// The first of them, with nothing kept yet. 20, from a frame's when plain notes became paper, whose bars are as big as their
+    /// letters, counted from their words (`NoteLetters.greeked`). At 10,000 shapes 12.4 and 13.9 ms before it and 17.5 and 18.5
+    /// with it, each frame after 13.0 and 13.5 against 14.2 and 14.9 (release, 2026-12-24, runs of the two in turn, at a load
+    /// of some 80): a few milliseconds, once, as a board is zoomed out, for which the owner let the budget move.
+    static let firstZoomedOut = 20.0
     /// What a board of 10,000 shapes, all out of view, adds to a frame over an empty board's, at
     /// 100% and at 10%, with nothing selected and with every shape (⌘A): nothing off screen is
     /// drawn, finding what's in view costs next to nothing, and a shape outlined out of view a look
@@ -655,7 +660,7 @@ func camera(centering bounds: CGRect, at zoom: CGFloat, in size: CGSize) -> Came
             }
         }
     },
-    test("zoomed out to fit the board, where shapes are skeletons, the first frame and each after fit in a frame; zoomed in to 35%, the first frame in full is reported") {
+    test("zoomed out to fit the board, where shapes are skeletons, each frame fits in a frame and the first in its own budget; zoomed in to 35%, the first frame in full is reported") {
         let viewport = CGSize(width: 1200, height: 800)
         let context = try bitmapContext(viewport)
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
@@ -695,10 +700,10 @@ func camera(centering bounds: CGRect, at zoom: CGFloat, in size: CGSize) -> Came
                 }
             }
             let first = firsts.sorted()[firsts.count / 2], zoomIn = zoomedIn.sorted()[zoomedIn.count / 2]
-            report(String(format: "%6d shapes zoomed out to fit the board (%.0f%%, %d in view): the first frame %5.1f ms, the next %5.1f (budget %.0f); zoomed in to 35%% (%d in view), the first frame in full %5.1f, and just under it, with covers, each frame %5.1f (reported)",
-                          size, fitted.zoom * 100, inView, first, next, Budget.zoomedOut, inViewNear, zoomIn, covers))
+            report(String(format: "%6d shapes zoomed out to fit the board (%.0f%%, %d in view): the first frame %5.1f ms (budget %.0f), the next %5.1f (budget %.0f); zoomed in to 35%% (%d in view), the first frame in full %5.1f, and just under it, with covers, each frame %5.1f (reported)",
+                          size, fitted.zoom * 100, inView, first, Budget.firstZoomedOut, next, Budget.zoomedOut, inViewNear, zoomIn, covers))
             if holdsToBudgets {
-                expect(first < Budget.zoomedOut, "the first frame zoomed out over \(size) shapes took \(first) ms")
+                expect(first < Budget.firstZoomedOut, "the first frame zoomed out over \(size) shapes took \(first) ms")
                 expect(next < Budget.zoomedOut, "a frame zoomed out over \(size) shapes took \(next) ms")
             }
         }

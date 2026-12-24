@@ -17,8 +17,8 @@ import Types
 
 private let paperFrame = CGRect(x: 50, y: 50, width: 200, height: 200)
 private let paperCanvas = CGSize(width: 300, height: 300)
-/// A point in the note away from its text and its edge: its lower right.
-private let paperSpot = CGPoint(x: 220, y: 220)
+/// A point in the note away from its text and its edge, where a plain note's paper has neither light nor shade on it (`PaperStyle.strips`).
+private let paperSpot = CGPoint(x: 220, y: 134)
 
 /// The canvas drawn in either appearance.
 @MainActor private func render(_ editor: CanvasEditor, dark: Bool, size: CGSize = paperCanvas, scale: CGFloat = 1) -> NSBitmapImageRep {
@@ -75,7 +75,7 @@ private let yellow = [255, 222, 115]
         expectPaper(pixel(render(plain, dark: false), at: paperSpot), yellow, "plain, light")
         expectPaper(pixel(render(plain, dark: true), at: paperSpot), yellow, "plain, dark")
     },
-    test("its text is the note's ink on the paper, as on the yellow; its shadow and shape are a plain note's") {
+    test("its text is the note's ink on the paper, as on the yellow; its shadow beside it is a plain note's, whose foot lifts off the board") {
         // A type with words has `No fields` under them, so it reads at 320 wide: both are stored that wide, and
         // the paper is the same frame as the yellow.
         let words = "Where the words are", wide = CGRect(x: 50, y: 50, width: 320, height: 200), canvas = CGSize(width: 420, height: 300)
@@ -93,10 +93,13 @@ private let yellow = [255, 222, 115]
                 }
             }
             expect(abs(inkPaper - inkYellow) <= 6, "the same ink: \(inkPaper), \(inkYellow), dark \(dark)")
-            // Outside the note, its shadow and corners: as a plain note's.
-            for point in [CGPoint(x: 49, y: 150), CGPoint(x: 150, y: 253), CGPoint(x: 372, y: 150), CGPoint(x: 150, y: 46), CGPoint(x: 46, y: 46)] {
+            // Outside the note, its shadow: as a plain note's beside it and over it.
+            for point in [CGPoint(x: 49, y: 150), CGPoint(x: 372, y: 150), CGPoint(x: 150, y: 46)] {
                 expectEqual(pixel(onPaper, at: point), pixel(onYellow, at: point), "outside the note at \(point), dark \(dark)")
             }
+            // Under it, a plain note's foot is off the board, so its shadow is deeper there.
+            let under = CGPoint(x: 150, y: 254)
+            expect(pixel(onYellow, at: under)[0] < pixel(onPaper, at: under)[0], "deeper under a plain note, dark \(dark)")
         }
     },
     test("zoomed out, 30%, a type's note is the paper in each appearance, and a plain note the yellow") {

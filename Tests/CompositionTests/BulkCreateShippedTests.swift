@@ -68,7 +68,7 @@ import Titles
 private func column(_ count: Int, from point: CGPoint, inRow: Bool = false) -> [CGRect] {
     (0..<count).map { index in
         let step = CGFloat(index)
-        return CGRect(x: point.x - 130 + (inRow ? step * 340 : 0), y: point.y - 100 + (inRow ? 0 : step * 280), width: 260, height: 200)
+        return CGRect(x: point.x - 110 + (inRow ? step * 300 : 0), y: point.y - 110 + (inRow ? 0 : step * 300), width: 220, height: 220)
     }
 }
 

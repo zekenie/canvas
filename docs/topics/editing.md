@@ -107,13 +107,13 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   where its words are drawn (`words`) and where a type's rows go (`block`, nil with none),
   from one read of `context.layoutInput(TypeRows.extent, of:)` ([types](types.md): Types provides it for a note that is a type or is one,
   and the note says where its rows go with `typeRows(drawnIn:)`, drawing them in its render, under the editor too).
-  With no rows it is the stored frame and its words that inset by `NoteStyle.padding`, nothing measured: the note as it was drawn before it had any;
+  With no rows it is the stored frame and its words that inset by `NoteStyle.padding`, its box measured by nothing (its letters are fitted to it, below);
   except a relationship type, which Types says is a pill (`context.layoutInput(TypeRows.pill, of:)`, asked only where there are no rows):
   a capsule of the size the input says, centered on the middle of the stored frame (the note answers the anchor (0.5, 0.5), `laidOutAnchor`:
   [editor](editor.md)), its words `.zero` (nothing is drawn in them), no rows, the skeleton a capsule in the type's color with no letters,
   the outline a capsule, the ports, an arrow's end and the extent all the capsule, and nothing written when it grows or shrinks; edited,
   its view is a line for its title over the capsule (`TypePillEditor`, [types](types.md#a-relationship-type-is-a-pill)), never the words.
-  With rows it is as wide as it stores (rows never widen a note: one width for every note, `StickyNote.defaultSize`, 260 by 200,
+  With rows it is as wide as it stores (rows never widen a note: one width for every card made as one, `StickyNote.defaultSize`, 260 by 200,
   so giving a note a type moves nothing beside it, the owner's ask of 2026-10-22, where a typed note's jump to 320 wide covered its neighbors in a frame),
   its words wrapping where they do with none, and `max(stored height, needed)` tall, `needed` being the padding, the words' height (`NoteWords`),
   `NoteStyle.blockGap` when there are words, the rows' height and the padding, and never under its least height (`StickyNote.leastHeight`:
@@ -127,8 +127,29 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   so a renamed pill can still wrap past it until the note is edited.
   `NoteStyle.linesHeight` is the one rounding `fittedHeight` and `NoteWords` share.
   Debug builds: `NoteWordsCounts.measured` and `block(of:in:)`, for tests.
-  `NoteLayout.bare` says, for a note with no rows, its paper and where its rows would start under its words (a line of them kept while it is edited):
+  `NoteLayout.bare` says, for a note with no rows, its paper and where its rows would start under its words (a line of them kept while it is edited),
+  in the letters and by the mentions' names it is drawn with, its words' height kept by `NoteWords` too, since every frame of a selected note asks:
   the place of its first value ([types](types.md#rows-on-a-note-that-is-one)).
+- A plain note is a sticky's paper (`NotePaper.swift`; `isPaper`: no schema, no types, no values and no formulas of its own, `mayShowRows` false);
+  any other is a card, drawn as `NoteStyle` says, so giving a note a type makes it one, and Remove Type paper again.
+  Its corners are crisp (`PaperStyle.cornerRadius`, 1.5, the outline's too), its foot lifts off the board, and a faint light falls on it from the top.
+  Its words are in the biggest of six set sizes that fits the box, none broken across lines (`NoteLetters.fitting`: 30, 26, 22, 19 and 17 points, medium,
+  the three biggest only while they fill at most 0.8 of the height, then a card's 16): a few steps and not any size, so a board of notes stays calm.
+  What is held whole is what a line can't break in, so a word's own comma or exclamation mark never goes to the next line alone.
+  How big they are is only drawn: a note's height is worked out at 16 points (`fittedHeight`), so no stored value says it and no note grows for it.
+  The fit reads the names its mentions show now, so the note says `mentionLayout { $0.props.text }` and a rename fits it again;
+  it is kept by the words, the names and the box (`NoteStyle.wordsCacheCapacity`).
+  Its editor steps with it as it's typed in (`NoteEditor.fitLetters`, Mentions' `MentionTextView.restyle(_:)`: attributes only, nothing undone),
+  and draws a card's letters once the note is given a type while it's edited.
+  Zoomed out, `NoteLetters.greeked` counts about which size it is, laying out nothing, and the bars are that size's.
+  The light is painted as strips of the paper's color already lit, opaque (`PaperStyle.strips(of:)`, kept by color; 24 of light over the top 0.4, 10 of shade):
+  a gradient over the paper blends every pixel under it, 47 ms for 40 notes on a 2× screen where the strips take 1, so never go back to one.
+  The strips meet on whole pixels, and the first and last have the paper's corners; the shadow under the foot is a picture made once (`PaperStyle.lift`).
+- A note a person puts down (the tool, a double-click, Insert, ⇧↩, `/bulk-create`, a mention's New note) is a square, `StickyNote.placedSize`, 220 by 220,
+  a height it was given, so it comes back to it as its words go; what a program makes (`canvas draw`, a new type, Paste as Note) is `defaultSize`.
+  The Note tool says both (`tool(…, placing:, making:)`, [plugins and kinds](plugins-and-kinds.md)).
+  One that lands as a card, made a Task by the frame it's put in, takes `defaultSize` where the placement would have put one that size
+  (`note.placementFit`, `asCardIfNoSticky(placedBy:)`, the core's `PlacementFit.frame(of:)`, [editor](editor.md)), so cards stand as far apart as they did.
 - A note resizes with Selection's handles on its paper ([selection](selection.md)): the note's definition is `CustomSizing` (the core's,
   [plugins and kinds](plugins-and-kinds.md)), so a resize, and `canvas draw`'s whole `size:`, give it a frame through `registry.sized`:
   it takes the origin and the width (a side's handle that gives no width leaves it), keeps a height it's given as the least it is (`StickyNote.givenHeight`,
@@ -147,9 +168,10 @@ In the guide, `docs/plugin-system.md`: [Capabilities](../plugin-system.md#capabi
   `editor.makeEditingView()` over the canvas as `CanvasView` lays it out (frame in view points, bounds in world units);
   `lineTops(_:over:in:scale:)` is where each line starts, against the same drawing without the text,
   and `largestDifference(_:_:in:scale:)` holds every pixel to anti-aliasing (StickyNotesTests' `noteEditorTests`, at 1× and 2×, zoomed in and out).
-  The note's render (string drawing) and its editor (TextKit 2) share `NoteStyle.text` (a `MentionTextStyle`), whose paragraph fixes each line at 19 points,
-  string drawing's own pitch, and the editor's text starts a point higher (`NoteStyle.editorInset`), since TextKit 2 sets a line's glyphs a point lower in it;
-  so nothing moves when editing starts.
+  The note's render (string drawing) and its editor (TextKit 2) share a `MentionTextStyle` (a card's `NoteStyle.text`, a plain note's `NoteLetters.text`),
+  whose paragraph fixes each line at string drawing's own pitch (19 points at 16), and the editor's text starts a point higher at 16 and 19 points
+  (`NoteLetters.editorInset`), the two sizes whose glyphs TextKit 2 sets a point lower in a line; so nothing moves when editing starts.
+  `noteEditorTests` hold a card's and each of the six sizes'.
   A note is as tall as its text, never shorter than its least height (`NoteStyle.fittedHeight`, string drawing's measure, pills and all;
   `StickyNote.leastHeight`, the height it was given, `givenHeight`, by a resize or `canvas draw`'s `size:`, else a new note's 200):
   its editor writes the height with the text, one step, growing past the least and coming back to it as the words go,

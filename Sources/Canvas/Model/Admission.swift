@@ -83,7 +83,27 @@ public struct PlacementFit {
     public let kindIsOpen: Bool
     /// Its board, and the file, as the placement's transaction leaves them (with its `reading`).
     public let context: ShapeContext
+    /// Where one of another size goes, where the placement says (`editor.place(_:in:spot:)`).
+    var spot: PlacementSpot?
+
+    /// The frame this placement would have given the shape at another size, for a fit that makes it one that's
+    /// bigger or smaller: beside the shapes it was put beside, as far from them, where the placement says
+    /// (Insert's, a mention's); else about the middle it has. That too where the placement would put one that size
+    /// out of the container this one is in, which has no room for it there: it's fitted to that container.
+    public func frame(of size: CGSize) -> CGRect {
+        if let there = spot?(size), isInPlace(there) { return there }
+        let box = record.box ?? .zero
+        return CGRect(center: CGPoint(x: box.midX, y: box.midY), size: size)
+    }
+
+    private func isInPlace(_ frame: CGRect) -> Bool {
+        guard case .container(let id) = place, let holder = context.frame(of: id) else { return true }
+        return holder.contains(frame)
+    }
 }
+
+/// Where a placement puts a shape of a size (world units); nil for nowhere of its own to say.
+public typealias PlacementSpot = @MainActor (CGSize) -> CGRect?
 
 extension Admission {
     /// Where a shape asked about comes from: made here, or moved from a place (nil where nothing says).
@@ -124,7 +144,7 @@ extension Registry {
     var judgesAdmission: Bool { !admissionRules.isEmpty }
 
     /// Whether any installed plugin writes a placed shape to suit its place (`registrar.placementFit`).
-    var fitsPlacements: Bool { !placementFits.isEmpty }
+    var fitsPlacements: Bool { !placementFits.isEmpty || !kindPlacementFits.isEmpty }
 
     /// Every judge's verdict on `arrivals`, in plugin order: the first refusal, its shapes the arrivals'
     /// where it names none; else `admits`. Nothing asked for no arrivals.
@@ -254,8 +274,10 @@ extension Transaction {
     /// before wrote it: what comes back is written in place, under its id (its stacking key and
     /// container kept), another kind only when the placement's kind is open (`kindIsOpen`), turned
     /// (`turn(_:into:)`) with exactly the values the answer holds; an answer of another kind for a closed
-    /// one is passed over. Whether any shape changed. Nothing asked with no such plugin.
-    mutating func fit(_ ids: [ShapeID], kindIsOpen: Bool) -> Bool {
+    /// one is passed over. The kind's own (`ShapeRegistrar.placementFit`) is asked last, of the kind it is by
+    /// then. `spot` is where the placement puts one of another size (`PlacementFit.frame(of:)`). Whether any
+    /// shape changed. Nothing asked with no such plugin.
+    mutating func fit(_ ids: [ShapeID], kindIsOpen: Bool, spot: PlacementSpot? = nil) -> Bool {
         guard registry.fitsPlacements else { return false }
         var changed = false
         for id in ids {
@@ -264,12 +286,14 @@ extension Transaction {
             // Asked over one context, let go before anything is written.
             do {
                 let context = shapes, place = place(of: record)
-                for fit in registry.placementFits {
-                    guard let answer = fit(PlacementFit(record: fitted, place: place, kindIsOpen: kindIsOpen, context: context)) else { continue }
+                func ask(_ fit: CorePoints.PlacementFits.Contribution) {
+                    guard let answer = fit(PlacementFit(record: fitted, place: place, kindIsOpen: kindIsOpen, context: context, spot: spot)) else { return }
                     precondition(answer.id == id, "a placement's fit keeps the shape's id")
-                    guard answer.kind == record.kind || kindIsOpen else { continue }
+                    guard answer.kind == record.kind || kindIsOpen else { return }
                     fitted = answer
                 }
+                for fit in registry.placementFits { ask(fit) }
+                for fit in registry.kindPlacementFits[fitted.kind] ?? [] { ask(fit) }
             }
             guard fitted != record else { continue }
             if fitted.kind != record.kind {
@@ -289,11 +313,11 @@ extension Transaction {
     /// it as it will be (as `enclose` fits one before it holds anything); with nothing fitted and no
     /// container among it, there's no second. A refusal of either is the answer, the first changing
     /// nothing. With no plugin that fits, it's `settle(_:)`.
-    mutating func settlePlaced(_ ids: [ShapeID], kindIsOpen: Bool) -> Settlement {
+    mutating func settlePlaced(_ ids: [ShapeID], kindIsOpen: Bool, spot: PlacementSpot? = nil) -> Settlement {
         guard registry.fitsPlacements else { return settle(ids) }
         let first = settle(ids, takingIn: false)
         guard case .settled(var nudges) = first else { return first }
-        let fitted = fit(ids, kindIsOpen: kindIsOpen)
+        let fitted = fit(ids, kindIsOpen: kindIsOpen, spot: spot)
         guard fitted || ids.contains(where: { id in document[id].map { registry.isContainer($0) } ?? false }) else { return first }
         let again = settle(ids)
         guard case .settled(let more) = again else { return again }

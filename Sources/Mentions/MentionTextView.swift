@@ -322,6 +322,38 @@ public final class MentionTextView<Scope: MentionScope>: EditingTextView {
         toolTipsAreStale = true
     }
 
+    /// Shows the text in another style, for a host whose letters change size as it is written (a plain note's): every
+    /// character's attributes, its pills made again in it, and what is typed next. Only attributes change: nothing is
+    /// heard, nothing undone, and the caret stays where it is. Text an undo put back in the style it had is brought
+    /// into this one too. Nothing while a character is being composed, whose marks it would take off.
+    public func restyle(_ style: MentionTextStyle) {
+        guard self.style != nil, let storage = textStorage, !hasMarkedText() else { return }
+        let all = NSRange(location: 0, length: storage.length)
+        // By its lines' height: a character of another font (an emoji) keeps the font it was given.
+        let paragraph = style.attributes[.paragraphStyle] as? NSParagraphStyle
+        var isStyled = self.style == style
+        if isStyled {
+            storage.enumerateAttribute(.paragraphStyle, in: all) { value, _, stop in
+                guard (value as? NSParagraphStyle)?.minimumLineHeight != paragraph?.minimumLineHeight else { return }
+                isStyled = false
+                stop.pointee = true
+            }
+        }
+        guard !isStyled else { return }
+        self.style = style
+        let width = pillWidth
+        storage.beginEditing()
+        storage.addAttributes(style.attributes, range: all)
+        for (location, old) in pills() {
+            let pill = MentionAttachment(target: old.target, storedLabel: old.storedLabel, resolution: old.resolution, style: style, width: width)
+            pill.isSelected = old.isSelected
+            storage.addAttribute(.attachment, value: pill, range: NSRange(location: location, length: 1))
+        }
+        storage.endEditing()
+        typingAttributes = style.attributes
+        toolTipsAreStale = true
+    }
+
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         fitPills()

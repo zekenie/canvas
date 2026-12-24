@@ -5,6 +5,7 @@ import Geometry
 import Mentions
 import StickyNotes
 import TestKit
+import Types
 import Titles
 
 // The note's editing view (a TextKit 2 text view) against the canvas's render (string drawing): the
@@ -62,11 +63,24 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
         && abs(a.minY - b.minY) <= tolerance && abs(a.maxY - b.maxY) <= tolerance
 }
 
+/// Notes that hold more than words, so they are cards with one size of letters: each made one of a type with no fields,
+/// which gives it no rows. The type goes in with them, far from what the tests draw.
+@MainActor func cards(_ notes: [ShapeRecord<StickyNote>]) -> [ShapeRecord<StickyNote>] {
+    var type = ShapeRecord(StickyNote(frame: CGRect(x: 40_000, y: 40_000, width: 260, height: 200)))
+    type[TypeSchemaProperty.self] = SchemaText(#"{"type": "object"}"#)
+    type[TitleProperty.self] = "Card"
+    return [type] + notes.map { note in
+        var card = note
+        card[IsAProperty.self] = [TypeLink(type.id)]
+        return card
+    }
+}
+
 @MainActor let noteEditorTests = Suite("Note editor", [
-    test("the render draws a note's text as it did before its lines had a fixed height, to the pixel, at 1× and 2×") {
+    test("the render draws a card's text as it did before its lines had a fixed height, to the pixel, at 1× and 2×") {
         let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
         let note = ShapeRecord(StickyNote(frame: CGRect(x: 20, y: 15, width: 200, height: 200), text: MentionText(plain: multiLineText)))
-        editor.transact { $0.insert(note) }
+        editor.transact { for note in cards([note]) { $0.insert(note) } }
         let size = CGSize(width: 240, height: 240)
         for scale in [CGFloat(1), 2] {
             let drawn = renderBitmap(editor, size: size, scale: scale)
@@ -77,12 +91,12 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
             expectEqual(largestDifference(drawn, before, in: note.frame, scale: scale), 0, "at \(scale)×")
         }
     },
-    test("its lines fall on the render's, pixel for pixel but anti-aliasing, at 1× and 2×, zoomed in and out: a note doesn't move when editing starts") {
+    test("a card's lines fall on the render's, pixel for pixel but anti-aliasing, at 1× and 2×, zoomed in and out: a note doesn't move when editing starts") {
         for (scale, zoom) in [(1, 1), (2, 1), (1, 2), (2, 0.6)] as [(CGFloat, CGFloat)] {
             let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
             editor.camera.setZoom(zoom, around: .zero)
             let note = ShapeRecord(StickyNote(frame: CGRect(x: 20, y: 15, width: 200, height: 200), text: MentionText(plain: multiLineText)))
-            editor.transact { $0.insert(note) }
+            editor.transact { for note in cards([note]) { $0.insert(note) } }
             let size = CGSize(width: 240 * zoom, height: 240 * zoom), inView = editor.camera.toView(note.frame)
             let drawn = renderBitmap(editor, size: size, scale: scale)
             expect(editor.beginEditing(note.id))
@@ -95,8 +109,82 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
             expect(difference <= antiAliasing, "at \(scale)×, zoom \(zoom): a pixel differs by \(difference)")
         }
     },
-    test("with pills, its lines and its pills fall on the render's, at 1× and 2×, zoomed in and out: nothing moves when editing starts") {
-        for (scale, zoom) in [(1, 1), (2, 1), (1, 2), (2, 2), (1, 0.6), (2, 0.6)] as [(CGFloat, CGFloat)] {
+    test("in each size of a plain note's letters, its lines and its pills fall on the render's, at 1× and 2×, zoomed in and out") {
+        // Words for a 220-point square, more at a time: the first few that come out in each size.
+        let words = "Ask Sam about lunch and the cake for Tuesday, then call them back about the plates, the cups, the lamp and the hall, as we said we would last week when we met at the park to talk about the party for Ann and her team, who all want to come".split(separator: " ")
+        var seen: [CGFloat] = []
+        for count in 3...words.count {
+            let text = words.prefix(count).joined(separator: " "), frame = CGRect(x: 20, y: 15, width: 220, height: 220)
+            let trial = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
+            let tried = ShapeRecord(StickyNote(frame: frame, text: MentionText(plain: text)))
+            trial.transact { $0.insert(tried) }
+            // What a square of these holds; past it the note grows, in the smallest letters.
+            guard trial.document[tried.id]?.typed(as: StickyNote.self)?.props.frame.height == 220, trial.beginEditing(tried.id),
+                  let size = (trial.makeEditingView()?.firstResponder as? NSTextView)?.font?.pointSize, !seen.contains(size) else { continue }
+            seen.append(size)
+            for (scale, zoom) in [(1, 1), (2, 1), (1, 2)] as [(CGFloat, CGFloat)] {
+                let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
+                editor.camera.setZoom(zoom, around: .zero)
+                let note = ShapeRecord(StickyNote(frame: frame, text: MentionText(plain: text)))
+                editor.transact { $0.insert(note) }
+                let canvas = CGSize(width: 260 * zoom, height: 260 * zoom), inView = editor.camera.toView(note.frame)
+                let drawn = renderBitmap(editor, size: canvas, scale: scale)
+                expect(editor.beginEditing(note.id))
+                let fill = renderBitmap(editor, size: canvas, scale: scale)
+                let editing = try require(editor.makeEditingView())
+                let edited = renderBitmap(editor, size: canvas, scale: scale, editing: editing)
+                let letters = try require((editing.firstResponder as? NSTextView)?.font).pointSize
+                expectEqual(letters, size, "one size for these words, however they are looked at")
+                let tops = lineTops(drawn, over: fill, in: inView, scale: scale)
+                expectEqual(lineTops(edited, over: fill, in: inView, scale: scale), tops, "\(letters) points at \(scale)×, zoom \(zoom): the editor's lines")
+                let difference = largestDifference(drawn, edited, in: inView, scale: scale)
+                expect(difference <= antiAliasing, "\(letters) points at \(scale)×, zoom \(zoom): a pixel differs by \(difference)")
+                editor.endEditing()
+            }
+        }
+        expectEqual(seen, [30, 26, 22, 19, 17, 16], "every size, stepping down as there is more to say")
+    },
+    test("a plain note's letters are as big as what it shows allows: a pill by its name and not its stored id, and a word with the mark after it") {
+        let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
+        let people = ["Sam", "Ann", "Bob", "Kim"].enumerated().map { index, name in
+            ShapeRecord(StickyNote(frame: CGRect(x: 1_000 + 300 * CGFloat(index), y: 1_000, width: 200, height: 200), text: MentionText(plain: name)))
+        }
+        let pills = people.flatMap { person -> [MentionRun] in [.mention(person.id, label: person.props.text.plainText()), .text(" ")] }
+        editor.transact { for person in people { $0.insert(person) } }
+        for (text, size) in [(MentionText(pills), 30), (MentionText(plain: "Congratulations"), 26), (MentionText(plain: "Congratulations!"), 22),
+                             (MentionText(plain: "👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦"), 30)] as [(MentionText, CGFloat)] {
+            let note = ShapeRecord(StickyNote(frame: CGRect(x: 20, y: 20, width: 220, height: 220), text: text))
+            editor.transact { $0.insert(note) }
+            expect(editor.beginEditing(note.id))
+            let view = try require(editor.makeEditingView()?.firstResponder as? MentionTextView<AnyMentionable>)
+            expectEqual(view.style?.font.pointSize, size, text.plainText())
+            editor.endEditing()
+        }
+    },
+    test("where a plain note's first value would go is under its words as they're drawn: by a renamed mention's name now, and measured once") {
+        let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
+        var sam = ShapeRecord(StickyNote(frame: CGRect(x: 1_000, y: 1_000, width: 200, height: 200)))
+        sam[TitleProperty.self] = "Sam"
+        let note = ShapeRecord(StickyNote(frame: CGRect(x: 20, y: 20, width: 220, height: 220), text: MentionText([.text("Ask "), .mention(sam.id, label: "Sam")])))
+        editor.transact { $0.insert(sam); $0.insert(note) }
+        @MainActor func top() throws -> CGFloat {
+            let record = try require(editor.document[note.id])
+            let rows = try require(editor.registry.typeRows(of: StickyNote.kind))
+            guard let bare = rows.bare(record, editor.shapeContext, false) else { return -1 }
+            return bare.block.minY
+        }
+        let before = try top()
+        expectEqual(before, 20 + 16 + 37 + 12, "one line at 30 points")
+        let measured = NoteWordsCounts.measured
+        expectEqual(try top(), before)
+        expectEqual(NoteWordsCounts.measured, measured, "kept")
+        editor.transact { $0.update(sam.id) { $0[TitleProperty.self] = "Samantha from the plates" } }
+        let after = try top()
+        expect(after > before + 20, "on two lines now: \(after)")
+    },
+    test("with pills, a card's and a plain note's lines and pills fall on the render's, at 1× and 2×, zoomed in and out: nothing moves when editing starts") {
+        for (scale, zoom, isCard) in [(1, 1, true), (2, 1, true), (1, 2, true), (2, 2, true), (1, 0.6, true), (2, 0.6, true),
+                                      (1, 1, false), (2, 1, false), (1, 2, false), (2, 2, false)] as [(CGFloat, CGFloat, Bool)] {
             let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
             editor.camera.setZoom(zoom, around: .zero)
             var groceries = ShapeRecord(StickyNote(frame: CGRect(x: 600, y: 15, width: 200, height: 200), text: "Milk"))
@@ -108,7 +196,7 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
                                     .mention(sam.id, label: "Sam"), .text(" tomorrow\nat noon. "), .mention(ShapeID(), label: "Gone"),
                                     .text("\n\nAnd tell the others.")])
             let note = ShapeRecord(StickyNote(frame: CGRect(x: 20, y: 15, width: 200, height: 200), text: text))
-            editor.transact { $0.insert(groceries); $0.insert(sam); $0.insert(note) }
+            editor.transact { $0.insert(groceries); $0.insert(sam); for note in isCard ? cards([note]) : [note] { $0.insert(note) } }
             let size = CGSize(width: 240 * zoom, height: 240 * zoom), inView = editor.camera.toView(note.frame)
             let drawn = renderBitmap(editor, size: size, scale: scale)
             let pills = editor.mentionPills(of: note.id)
@@ -140,6 +228,39 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
             editor.endEditing()
         }
     },
+    test("a plain note's letters step down as it's written and back up on undo, and are a card's once it's given a type, while it's edited") {
+        let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
+        let few = "Ask Sam", more = " about lunch and the cake for Tuesday, then call them back about the plates and the cups"
+        let note = ShapeRecord(StickyNote(frame: CGRect(x: 20, y: 20, width: 220, height: 220), text: MentionText(plain: few)))
+        editor.transact { for shape in cards([]) + [note] { $0.insert(shape) } }
+        let type = try require(editor.document.shapes.first { $0[TypeSchemaProperty.self] != nil }).id
+        let (window, _) = windowedCanvas(editor)
+        expect(editor.beginEditing(note.id))
+        let view = try require(window.firstResponder as? NSTextView)
+        // The size of every character, and where the text starts.
+        @MainActor func letters() -> [CGFloat] {
+            var sizes: [CGFloat] = []
+            view.textStorage?.enumerateAttribute(.font, in: NSRange(location: 0, length: view.textStorage?.length ?? 0)) { font, _, _ in
+                sizes.append((font as? NSFont)?.pointSize ?? 0)
+            }
+            return sizes
+        }
+        expectEqual(letters(), [30])
+        view.setSelectedRange(NSRange(location: (few as NSString).length, length: 0))
+        view.insertText(more, replacementRange: view.selectedRange())
+        expectEqual(letters(), [19], "all of it, what was there before too")
+        expectEqual(view.selectedRange().location, ((few + more) as NSString).length, "the caret stays at the end")
+        try require(view.undoManager).undo()
+        expectEqual(view.string, few)
+        expectEqual(letters(), [30], "undone, big again")
+        try require(view.undoManager).redo()
+        expectEqual(letters(), [19])
+        editor.transact { $0.update(note.id) { $0[IsAProperty.self] = [TypeLink(type)] } }
+        spinRunLoop(until: { letters() == [16] })
+        expectEqual(letters(), [16], "a card's, with nothing typed since")
+        expectEqual(view.textContainerInset, NSSize(width: 16, height: 15))
+        editor.endEditing()
+    },
     test("text typed into a new note, even once all it had was deleted, is on the lines the render will draw it on") {
         let editor = CanvasEditor(registry: try Registry(plugins: notePlugins), scheduler: ManualScheduler())
         let note = ShapeRecord(StickyNote(frame: CGRect(x: 20, y: 15, width: 200, height: 200)))
@@ -160,7 +281,7 @@ func isClose(_ a: CGRect, _ b: CGRect, within tolerance: CGFloat) -> Bool {
         let drawn = scales.map { renderBitmap(editor, size: size, scale: $0) }
         for (i, scale) in scales.enumerated() {
             let tops = lineTops(drawn[i], over: fill[i], in: note.frame, scale: scale)
-            expectEqual(tops.count, 6, "at \(scale)×: the render's lines")
+            expect(tops.count >= 6, "at \(scale)×: the render's lines, \(tops)")
             expectEqual(lineTops(edited[i], over: fill[i], in: note.frame, scale: scale), tops, "at \(scale)×: the editor's lines")
             let difference = largestDifference(drawn[i], edited[i], in: note.frame, scale: scale)
             expect(difference <= antiAliasing, "at \(scale)×: a pixel differs by \(difference)")

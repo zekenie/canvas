@@ -1546,12 +1546,16 @@ public final class CanvasEditor {
     /// (unless the tool is locked), services hear `didPlace`, and an editing placement's shape is edited.
     /// It never follows the pointer.
     ///
+    /// `spot` says where one of another size would have gone, for a fit that makes it one (`PlacementFit.frame(of:)`):
+    /// a caller that worked `frame` out for the placement's size says the same for any. Without it, about the
+    /// frame's middle.
+    ///
     /// Returns the new shape's id; nil when nothing was put down (a read-only board, or a read-only container
     /// that wouldn't take it).
     @discardableResult
-    public func place(_ placement: Placement, in frame: CGRect) -> ShapeID? {
+    public func place(_ placement: Placement, in frame: CGRect, spot: PlacementSpot? = nil) -> ShapeID? {
         let record = placement.make(frame)
-        put(record, placing: placement, from: nil)
+        put(record, placing: placement, from: nil, spot: spot)
         return document[record.id] != nil ? record.id : nil
     }
 
@@ -1721,7 +1725,7 @@ public final class CanvasEditor {
 
     /// `record`, `placement`'s, put down; following the pointer from `point` (world units, the press)
     /// while the press lasts, or with no point, settled at once.
-    private func put(_ record: AnyShapeRecord, placing placement: Placement, from point: CGPoint?) {
+    private func put(_ record: AnyShapeRecord, placing placement: Placement, from point: CGPoint?, spot: PlacementSpot? = nil) {
         // A read-only board takes nothing, as its transaction would refuse the insert: said so, and
         // nothing more done.
         guard !isBoardReadOnly else {
@@ -1741,7 +1745,7 @@ public final class CanvasEditor {
             // fitted to where it lands (`registrar.placementFit`) and settled again, in the same step.
             guard let landed = transactWhole("Add \(label ?? "Shape")", { transaction in
                 transaction.insert(record)
-                let settled = transaction.settlePlaced([record.id], kindIsOpen: placement.kindIsOpen)
+                let settled = transaction.settlePlaced([record.id], kindIsOpen: placement.kindIsOpen, spot: spot)
                 if placement.kindIsOpen { transaction.nameStepForLanding(of: record.id, putDownAs: record.kind, tools: registry.tools) }
                 return settled
             }) else { return }

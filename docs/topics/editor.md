@@ -567,6 +567,11 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   of another kind only while the kind is open, then turned (`turn(_:into:)`) and given exactly the answer's added values;
   an answer of another kind for a closed one is passed over, the next fit handed the shape as it was.
   Shipped user: Constraints, which writes what each constraint reaching the place says a shape is ([constraints](constraints.md)).
+  A kind may have a fit of its own (`x.placementFit { shape, fit in … }`, `Registry.kindPlacementFits`, the report's `placement fit → kind`),
+  asked after every plugin's whatever the plugins' order, so it sees what they made of the shape: a note's makes one that landed as a card a card's size.
+  A fit that makes a shape another size asks where one that size goes, `fit.frame(of:)`: what the placement's caller says
+  (`place(_:in:spot:)`, a `PlacementSpot`, frame by size: Insert's is the insertion spot asked again, a mention's its landing), else about its middle,
+  as where that spot is out of the container the shape is in, which it is fitted to.
   A shape any answer changed is settled again, since it may be laid out another size, the nudges of both glided (`Transaction.settlePlaced`, internal: settle,
   `fit`, settle; a refusal of either is the answer); a container placed takes in what it lands on only in the second settle (`settle(_:takingIn:)`),
   once fitted, so what it takes in is judged against it as fitted (the Frame tool's drag, Insert and a double-click agree with Create Frame).
@@ -582,7 +587,8 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   Selection hands its double-click claim's placement to `place(_:at:)` as it is, so a claim made with `openingKind()` arrives open (StickyNotes' does:
   `note.createOnDoubleClick(place.openingKind())`, so a double-click inside a place whose constraint names another kind, a frame that accepts subboards,
   makes that kind there, while the Note tool still makes a note).
-  PlacementFitTests hold it with a fit that marks what's placed in the corrals it names and widens a disc there to 60, or answers a box for one:
+  PlacementFitTests hold a kind's own fit with a coaster, square as a person puts it down and wide once it's marked: pressed, clicked, and beside another;
+  and the rest with a fit that marks what's placed in the corrals it names and widens a disc there to 60, or answers a box for one:
   placed with no press (fitted, hanging over and nudged in, gliding, one step undone and redone whole), with a press (at the release,
   nothing asked while it follows), outside (nothing written, asked on the board's top level), in a rect, at the keyboard and by Insert,
   placed later by a press and by Return, an editing placement edited as fitted, an open kind turned and a closed one kept, the flag kept through `mapping`,

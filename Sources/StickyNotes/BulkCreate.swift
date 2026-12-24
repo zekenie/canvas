@@ -40,7 +40,7 @@ enum BulkCreate {
     /// A note a title, the size a new note is, waiting to be placed: in a column from the pointer, the
     /// first note's middle on it, or in a row while ⌥ is held. VoiceOver hears how many wait.
     static func start(_ arguments: SlashArguments, in editor: CanvasEditor) {
-        guard let titles = titles(in: arguments), let placement = editor.registry.placement(for: StickyNote.kind) else { return }
+        guard let titles = titles(in: arguments), let placement = editor.registry.placementByHand(for: StickyNote.kind) else { return }
         let records = titles.map { placement.setting(TitleProperty.self, to: $0).shape(at: .zero) }
         let size = placement.size, count = records.count
         let pending = PendingPlacement(records, stepName: BulkCreateStyle.step(count)) { modifiers in

@@ -104,7 +104,7 @@ extension ShapeRegistrar {
     /// `starting` says where the rows of a shape that has none would start, for the line that adds a value there.
     ///
     ///     note.typeRows(drawnIn: { shape, context in NoteLayout(shape, in: context).block },
-    ///                   starting: { shape, _, isEdited in NoteLayout.bare(shape, isEdited: isEdited) })
+    ///                   starting: { shape, context, isEdited in NoteLayout.bare(shape, in: context, isEdited: isEdited) })
     public mutating func typeRows(drawnIn: @escaping @MainActor (ShapeRecord<Definition.Props>, ShapeContext) -> CGRect?,
                                   starting: @escaping @MainActor (ShapeRecord<Definition.Props>, ShapeContext, Bool) -> BareRows? = { _, _, _ in nil }) {
         contribute(TypeRowsContribution(Definition.Props.self, drawnIn: drawnIn, starting: starting), to: TypeRowsPlaces.self)

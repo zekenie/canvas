@@ -137,6 +137,7 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   `drawPart` in CanvasEditor+Drawing.swift); drawn only while the geometry lists the part, and nothing when there is no hint.
   A host or plugin that lights a row sets the shape first, then the part ([connections](connections.md) lights the row under a key being drawn).
 - A frame costs what's in view and what changed, never the whole board (`./build.sh bench` holds 10,000 shapes to 16 ms, zoomed out as far as 10% goes too,
+  but for the first frame zoomed out, 20 (`Budget.firstZoomedOut`),
   and 10,000 all out of view, selected or not, to 1 ms over an empty board; an outline standing off a closed shape adds to each outlined shape in view two reads
   of its path's end points and a rounded rect in place of the path, grown directly, and zoomed out, where ⌘A outlines thousands, none:
   the rings are on the frames as before).
@@ -337,6 +338,7 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   then the new color, no frame asked after); and two kept at a capacity of two, both drawn, both built again.
   SubboardsTests: a nested subboard in its indigo, a green one in green's `solid`, a box gray; a file's color given another value (`setColorValue`,
   no commit to the card's board) drawn as it was the frame after, never its count, then in the new value.
+- A plain note's skeleton is its paper and its words' bars, at about the size its letters are drawn in, counted (`NoteLetters.greeked`, [editing](editing.md)).
 - A typed note's skeleton (StickyNotes' `NoteSkeleton`): its paper (a type's white, edged in the light) and its words' bars, and,
   from `TypesStyle.skeletonRowsZoom` (14%, where a row is three pixels tall) up, its rows' bars (`context.showsTypeRowBars` is asked first,
   so below it a skeleton is what it was and no lookup is added): one bar a row (8 points, as wide as the name's columns, never laid out;

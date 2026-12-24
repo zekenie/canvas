@@ -115,7 +115,75 @@ extension FoldDefinition: ShapeContaining {}
     }
 }
 
+/// A coaster a person puts down square, 60 × 60; one made by a program, and one a fit has marked, is 100 × 40.
+private struct Coaster: BoxShapeProps {
+    static let kind: ShapeKind = "coaster"
+    static let properties = Properties<Coaster> { Property("frame", \.frame).required() }
+    static let wide = CGSize(width: 100, height: 40)
+    var frame: CGRect
+    init(_ frame: CGRect) { self.frame = frame }
+    init() { self.init(.zero) }
+}
+
+private struct CoasterDefinition {}
+
+extension CoasterDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Coaster>, in context: RenderContext) {}
+}
+
+/// Coasters, whose own fit widens the marked ones, listed before the plugin that marks them; and an insertion spot 20 right of
+/// what it's beside, top-aligned.
+@MainActor private func coasters() -> Contributor {
+    Contributor(id: "coasters") { r in
+        r.shape(CoasterDefinition()) { coaster in
+            coaster.tool(label: "Coaster", systemImage: "square", placing: coaster.placement(size: CGSize(width: 60, height: 60)) { Coaster() },
+                      making: coaster.placement(size: Coaster.wide) { Coaster() })
+            coaster.placementFit { coaster, fit in
+                guard coaster[Fitted.self] != nil else { return nil }
+                var wide = coaster
+                wide.props.frame = fit.frame(of: Coaster.wide)
+                return wide
+            }
+        }
+        r.insertionSpot { editor, size, shapes in
+            shapes.first.flatMap { editor.document[$0]?.box }.map { CGRect(origin: CGPoint(x: $0.maxX + 20, y: $0.minY), size: size) }
+        }
+    }
+}
+
 @MainActor let placementFitTests = Suite("Placement fit", [
+    test("a kind's own fit is asked last, of what the others wrote, and its new size goes where the placement puts one that size") {
+        let pens = Pens()
+        let h = try EditorHarness(plugins: [coasters(), CorralsPlugin(), discTools(), CardsPlugin(), fitting(pens)])
+        h.editor.viewportDidResize(to: CGSize(width: 800, height: 600))
+        let pen = h.add(Corral(penRect))
+        pens.pens = [pen]
+        h.editor.setTool(ToolID(placing: Coaster.kind))
+        h.press(at: CGPoint(x: 650, y: 200))
+        let pressed = try require(h.newest)
+        expectEqual(h.box(of: pressed), CGRect(x: 620, y: 170, width: 60, height: 60), "as big while it follows the pointer as it stays")
+        h.release()
+        expectEqual(h.box(of: pressed), CGRect(x: 620, y: 170, width: 60, height: 60), "outside the pen nothing marked it")
+        h.editor.setTool(ToolID(placing: Coaster.kind))
+        h.press(at: CGPoint(x: 200, y: 200)); h.release()
+        let first = try require(h.newest)
+        expectEqual(h.fitted(first), "pen")
+        expectEqual(h.box(of: first), CGRect(x: 150, y: 180, width: 100, height: 40), "marked, it's wide, about where it was clicked")
+        expect(h.editor.insert(ToolID(placing: Coaster.kind), beside: [first]))
+        let second = try require(h.newest)
+        expectEqual(h.box(of: second), CGRect(x: 270, y: 180, width: 100, height: 40), "beside the first as a wide one goes, not about a square's middle")
+        h.editor.undo()
+        expectEqual(h.editor.document[second], nil, "one step")
+        // Where one that size would go is out of the pen: about the middle it has, in the pen that marked it.
+        let out = try require(h.editor.place(try require(h.editor.registry.placementByHand(for: Coaster.kind)), in: CGRect(x: 150, y: 250, width: 60, height: 60),
+                                             spot: { CGRect(origin: CGPoint(x: 600, y: 400), size: $0) }))
+        expectEqual(h.box(of: out), CGRect(x: 130, y: 260, width: 100, height: 40))
+        expectEqual(h.fitted(out), "pen")
+        h.editor.undo()
+        expectEqual(h.editor.registry.placement(for: Coaster.kind)?.size, Coaster.wide, "what a program makes")
+        expectEqual(h.editor.registry.placementByHand(for: Coaster.kind)?.size, CGSize(width: 60, height: 60))
+        expectEqual(h.editor.registry.placementByHand(for: Disc.kind)?.size, h.discPlacement.size, "one size unless its tool says another")
+    },
     test("a shape placed with no press is fitted where it lands and settled again, nudged in as it's laid out now, one step undone whole") {
         let pens = Pens()
         let h = try fitHarness(pens)

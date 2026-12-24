@@ -141,7 +141,7 @@ private func kindRect(_ row: ShownRow) -> CGRect { CGRect(x: row.valueRect.maxX 
 
 /// A canvas view over `editor` in an unshown window, as the app puts one: enough for an editing view, first
 /// responders and the views a press lands in.
-@MainActor private func windowedCanvas(_ editor: CanvasEditor) -> (NSWindow, CanvasView) {
+@MainActor func windowedCanvas(_ editor: CanvasEditor) -> (NSWindow, CanvasView) {
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
     let canvas = CanvasView(editor: editor)
     window.contentView = canvas

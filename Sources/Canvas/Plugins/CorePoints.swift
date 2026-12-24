@@ -93,7 +93,7 @@ enum CorePoints {
     }
 
     /// What a placed shape is written as where it lands (`registrar.placementFit`): each in turn, in
-    /// plugin order, given the last one's record.
+    /// plugin order, given the last one's record, then the kind's own (`ShapeRegistrar.placementFit`).
     enum PlacementFits: ExtensionPoint {
         typealias Contribution = @MainActor (PlacementFit) -> AnyShapeRecord?
         static var owner: PluginID { .core }
@@ -311,11 +311,14 @@ struct ToolRegistration {
     let descriptor: ToolDescriptor
     /// What it places, for a tool that places a shape (`ShapeRegistrar.tool(placing:)`).
     var placement: Placement?
+    /// What makes a shape of the kind with no person placing it, where that's another (`registry.placement(for:)`).
+    var making: Placement?
     let make: @MainActor (CanvasEditor) -> any Tool
 
-    init(descriptor: ToolDescriptor, placement: Placement? = nil, make: @escaping @MainActor (CanvasEditor) -> any Tool) {
+    init(descriptor: ToolDescriptor, placement: Placement? = nil, making: Placement? = nil, make: @escaping @MainActor (CanvasEditor) -> any Tool) {
         self.descriptor = descriptor
         self.placement = placement
+        self.making = making
         self.make = make
     }
 }

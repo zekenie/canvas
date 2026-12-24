@@ -11,7 +11,8 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [jump to
   checked against its kind's schema too) and its read after a drag event, after one of a subboard 100 notes mention (their mention rule looked it up,
   and ignores moves) and after moving every shape, a hover and a drag frame (titles' pills and locks in view), an empty board's frame on Retina at 100%, 70%,
   35% and 10% (the background and the dot grid, the camera still, panning and pinching), the first frame and each after zoomed out to fit the board (at 10,000
-  shapes, as far as the 10% zoom goes), where shapes are skeletons, which show no adornments (a title is said on a shape big enough on screen: Titles' cover),
+  shapes, as far as the 10% zoom goes; the first has a budget of its own, `Budget.firstZoomedOut`, 20 ms since plain notes are paper),
+  where shapes are skeletons, which show no adornments (a title is said on a shape big enough on screen: Titles' cover),
   a pan's frame with every shape selected (⌘A) at 100% (the camera a point from the last frame's, so the selection's box is worked out again, as in a pan),
   a board all out of view (what it adds to an empty board's frame, at 100% and 10%, with nothing selected and with every shape),
   a drag that snaps with every shape of the board in view (at 10%: its first event, which reads them, in a frame;

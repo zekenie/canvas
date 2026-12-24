@@ -48,9 +48,11 @@ public struct StickyNote: BoxShapeProps {
         self.givenHeight = givenHeight
     }
     public init() { self.init(frame: .zero) }
-    /// A new note, typed or not: one width, wide enough for a type's rows to read (a field's name and a
-    /// short value), since rows never widen a note.
+    /// A note's that a program makes, and a card's (one of a type) however it's made: one width, wide enough for a
+    /// type's rows to read (a field's name and a short value), since rows never widen a note.
     public static let defaultSize = CGSize(width: 260, height: 200)
+    /// A plain note's that a person puts down: a sticky's square.
+    public static let placedSize = CGSize(width: 220, height: 220)
     /// The smallest a note is resized to by hand: a few letters a line, and the padding round one line
     /// (`NoteStyle.padding`, `lineHeight`). Not its placement's, so `canvas draw` still draws one smaller (a badge).
     public static let minimumSize = CGSize(width: 80, height: 52)
@@ -63,11 +65,11 @@ extension ShapeRecord where Props == StickyNote {
     /// padding, while it has no rows). The render draws exactly this, and Mentions finds the note's
     /// pills through it.
     @MainActor func mentionTexts(in context: ShapeContext) -> [MentionTextPlacement] {
-        mentionTexts(placedIn: NoteLayout(self, in: context).words)
+        mentionTexts(placedIn: NoteLayout(self, in: context).words, context)
     }
 
-    @MainActor func mentionTexts(placedIn words: CGRect) -> [MentionTextPlacement] {
-        [MentionTextPlacement(props.text, in: words, style: NoteStyle.text)]
+    @MainActor func mentionTexts(placedIn words: CGRect, _ context: ShapeContext) -> [MentionTextPlacement] {
+        [MentionTextPlacement(props.text, in: words, style: letters(in: words.size, names: context.mentionNames(of: id)).text)]
     }
 }
 
@@ -90,8 +92,12 @@ public struct StickyNotesPlugin: ListedPlugin {
         // the view, edited, as ⇧↩ in a note's words puts one beside that note.
         registrar.insertsBesideByDefault(ToolID(placing: StickyNote.kind))
         registrar.shape(StickyNoteDefinition()) { note in
-            let place = note.editingPlacement(size: NoteStyle.size) { StickyNote() }
-            note.tool(label: "Note", systemImage: "note.text", shortcut: "n", placing: place)
+            // Put down by a person it's a sticky, a square (a height it was given, so it comes back to it as words go); one a
+            // program makes, and one that lands as a card, where what's placed is made a Task, is the size a card is.
+            let place = note.editingPlacement(size: StickyNote.placedSize) { StickyNote(givenHeight: StickyNote.placedSize.height) }
+            note.tool(label: "Note", systemImage: "note.text", shortcut: "n", placing: place,
+                      making: note.editingPlacement(size: NoteStyle.size) { StickyNote() })
+            note.placementFit { note, fit in note.asCardIfNoSticky(placedBy: fit) }
             note.madeBeside { made, neighbor in                // a note put beside a shape takes its color, as tldraw's adjacent notes do
                 var made = made
                 if let color = neighbor[ColorProperty.self] { made[ColorProperty.self] = color }
@@ -113,6 +119,7 @@ public struct StickyNotesPlugin: ListedPlugin {
             note.noteRow()                                     // and the table of contents
             note.noteLinks()                                   // and ports: arrows from a note to a note
             note.mentionText { $0.mentionTexts(in: $1) }          // and mentions: its text shows pills,
+            note.mentionLayout { $0.props.text }               // whose letters are as big as fits the names they show now,
             note.mentionable(untitled: { $0.props.text.firstLine ?? FieldValues.name(of: $0) })   // called by its title, else its first line, else its values
             note.madeByMention()                               // and one that isn't there yet is made by mentioning it
             note.typeWords(\.text, drawnIn: { $0.mentionTexts(in: $1).first }, fitting: { StickyNoteDefinition().derive(&$0) })   // and types: its text says what one holds,
@@ -123,7 +130,7 @@ public struct StickyNotesPlugin: ListedPlugin {
             }
             note.typeable()                                    // and `/is-a` makes it an instance of one
             note.typeRows(drawnIn: { NoteLayout($0, in: $1).block },   // and a type's rows go under its words,
-                          starting: { shape, _, isEdited in NoteLayout.bare(shape, isEdited: isEdited) })   // and where they would start with none
+                          starting: { shape, context, isEdited in NoteLayout.bare(shape, in: context, isEdited: isEdited) })   // and where they would start with none
             note.noteAccessibility()                           // VoiceOver reads its words as its value
         }
         registrar.channel(NoteLink.self)                       // which this plugin declares
@@ -162,8 +169,9 @@ extension StickyNoteDefinition: ShapeDefinition {
         // lays out as this does (a note that isn't a type costs one lookup). Any other note is its color's paper.
         let isType = shape[TypeSchemaProperty.self] != nil
         let paper = isType ? NoteStyle.typePaper : context.colors(of: shape).flatMap { NSColor(cgColor: $0.paper) } ?? NoteStyle.color
-        context.fillWithShadow(NoteStyle.path(layout.frame), paper)
-        let placements = shape.mentionTexts(placedIn: layout.words)
+        // A plain note is a sticky's paper; one that holds more than words, a card.
+        if shape.isPaper { context.fillPaper(layout.frame, paper) } else { context.fillWithShadow(NoteStyle.path(layout.frame), paper) }
+        let placements = shape.mentionTexts(placedIn: layout.words, context.shapes)
         if isType, let words = placements.first { context.fillTypeHighlights(of: shape, in: words) }
         // Its rows, if it has any (a plain note has no block), under the editor too.
         if let block = layout.block { context.drawTypeRows(of: shape, in: block) }
@@ -174,7 +182,8 @@ extension StickyNoteDefinition: ShapeDefinition {
 
     func indicatorPath(of shape: ShapeRecord<StickyNote>, in context: ShapeContext) -> CGPath {
         let frame = context.frame(of: shape)
-        return NoteLayout.pill(shape, in: context) == nil ? NoteStyle.path(frame) : NoteStyle.capsule(frame)
+        if NoteLayout.pill(shape, in: context) != nil { return NoteStyle.capsule(frame) }
+        return shape.isPaper ? PaperStyle.path(frame) : NoteStyle.path(frame)
     }
 }
 
@@ -405,11 +414,12 @@ final class NoteEditor: NSView, NSTextViewDelegate {
         // grows to it as editing begins, as typing would grow it, so what was cut off can be read and
         // edited; the write joins the editing session's step. Never shorter than it is: a note drawn
         // taller keeps its height until it's typed into.
-        let fitted = NoteStyle.fittedHeight(of: textView.attributedString(), width: stored.width, least: least, keeping: stored.height)
+        let fitted = NoteStyle.fittedHeight(of: measured(text, width: stored.width), width: stored.width, least: least, keeping: stored.height)
         if fitted > stored.height {
             context.update { $0.frame.size.height = max($0.frame.size.height, fitted) }
             textView.setFrameSize(CGSize(width: frame.width, height: max(fitted, frame.height)))
         }
+        fitLetters()
         // Begun from a press, the selection goes where it was, as a click in the text puts it: on a
         // pill, the pill; elsewhere the caret, or for a double-click the word. The view's bounds,
         // and so the text view's, are world units with the note's frame at their origin. Begun
@@ -454,13 +464,16 @@ final class NoteEditor: NSView, NSTextViewDelegate {
     /// part of the typing's step ("Typing", "Add Note").
     func textDidChange(_ notification: Notification) {
         let text = textView.mentionText
-        let shown = textView.attributedString()
         known = text
+        let isPaper = context.shape?.isPaper == true
+        let shown = textView.attributedString()
         context.update { note in
             guard note.text != text else { return }
             note.text = text
-            note.frame.size.height = NoteStyle.fittedHeight(of: shown, width: note.frame.width, least: note.leastHeight, keeping: note.frame.height)
+            let words = isPaper ? Self.atLeastSize(text, width: note.frame.width) : shown
+            note.frame.size.height = NoteStyle.fittedHeight(of: words, width: note.frame.width, least: note.leastHeight, keeping: note.frame.height)
         }
+        fitLetters()
         rows?.reposition()
         context.hoverPopover(nil)
         keepCaretInView()
@@ -487,7 +500,33 @@ final class NoteEditor: NSView, NSTextViewDelegate {
     override func setBoundsSize(_ newSize: NSSize) {
         super.setBoundsSize(newSize)
         if textView.frame.size != newSize { textView.setFrameSize(newSize) }
+        fitLetters()
         rows?.reposition()
+    }
+
+    /// The box a note this size draws its words in, with no rows.
+    private static func words(in size: CGSize) -> CGSize {
+        CGSize(width: size.width - NoteStyle.padding * 2, height: size.height - NoteStyle.padding * 2)
+    }
+
+    /// The words as a plain note's height is worked out: in the smallest letters, whatever size they show in.
+    private static func atLeastSize(_ text: MentionText, width: CGFloat) -> NSAttributedString {
+        NoteStyle.text.measuredString(text, width: width - NoteStyle.padding * 2)
+    }
+
+    private func measured(_ text: MentionText, width: CGFloat) -> NSAttributedString {
+        context.shape?.isPaper == true ? Self.atLeastSize(text, width: width) : textView.attributedString()
+    }
+
+    /// The words in the letters the canvas draws them in as they are now (`letters(in:)`): a plain note's step down as
+    /// they fill it, and up as they go, and one given a type while it's edited goes to a card's.
+    private func fitLetters() {
+        guard var shape = context.shape else { return }
+        // The words as they show, each pill named as it is now, which the note may not hold yet.
+        if shape.isPaper { shape.props.text = textView.mentionText }
+        let letters = shape.letters(in: Self.words(in: shape.frame.size))
+        textView.restyle(letters.text)
+        if textView.style == letters.text, textView.textContainerInset != letters.editorInset { textView.textContainerInset = letters.editorInset }
     }
 
     /// The caret back in the words, at their end.
@@ -589,6 +628,7 @@ final class NoteEditor: NSView, NSTextViewDelegate {
         defer { isShowing = false }
         known = text
         textView.show(text)
+        fitLetters()
         if let undoManager = textView.undoManager {
             if let storage = textView.textStorage { undoManager.removeAllActions(withTarget: storage) }
             undoManager.removeAllActions(withTarget: textView)

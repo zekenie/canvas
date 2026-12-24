@@ -852,7 +852,8 @@ in parts today ([Types](#types-shapes-that-hold-a-schema)).
   kind whose tool puts it down its own way (the Frame tool draws a frame's rect with a drag) still
   says what it places, `x.tool(label:systemImage:shortcut:placing:_:)`, its tool made per editor by
   the closure, so what makes shapes without the pointer places it as a click would
-  (`registry.placement(for:)`: `canvas draw`); the tool puts it down with `editor.place(_:at:)`, or
+  (`registry.placement(for:)`: `canvas draw`), or as `making:` says where a program's is another size than a
+  person's (a note's; `registry.placementByHand(for:)` is the person's); the tool puts it down with `editor.place(_:at:)`, or
   `editor.place(_:in:)` with the rect it drew, which is `place` with no press under way: settled at
   once, the default tool back, `didPlace` heard. A placement may say the smallest its shapes are
   drawn, `placement(size:minimumSize:props:)` and `editingPlacement(size:minimumSize:props:)` (`Placement.minimumSize`, zero for none), the one place
@@ -882,16 +883,22 @@ What a real vertical adds on top ([StickyNotes](../Sources/StickyNotes/StickyNot
 
 ```swift
 registrar.shape(StickyNoteDefinition()) { note in
-    let place = note.editingPlacement(size: NoteStyle.size) { StickyNote() }
-    note.tool(label: "Note", systemImage: "note.text", shortcut: "n", placing: place)   // and N, with Keyboard
+    let place = note.editingPlacement(size: StickyNote.placedSize) { StickyNote(givenHeight: StickyNote.placedSize.height) }   // a person's: a square
+    note.tool(label: "Note", systemImage: "note.text", shortcut: "n", placing: place,   // and N, with Keyboard
+              making: note.editingPlacement(size: NoteStyle.size) { StickyNote() })     // a program's (`canvas draw`)
     note.createOnDoubleClick(place)          // opts into Selection: double-clicking empty canvas places a note
     note.title()                             // opts into Titles: a title Titles keeps, its pill, and its row's name
     note.details(header: { $note in TitleHeader($note) }) {}      // renamed in the panel's header
 }
 ```
 
+A plain note is a sticky's paper ([NotePaper.swift](../Sources/StickyNotes/NotePaper.swift)): crisp corners, a foot lifted off
+the board, and its few words in the biggest of six set sizes that fits its box (`NoteLetters.fitting`: 30 points down to a
+card's 16), stepping down as more is written, in its editor too. One that holds more than words (a type, or values) is a card,
+drawn as `NoteStyle` says. How big the letters are is only drawn: the height below is worked out at 16 points for both.
+
 A note is as tall as its text, and never shorter than its least height: the height it was given
-(`givenHeight`, by a resize or `canvas draw`'s `size:`), else a new one's 200 points (tldraw's note
+(`givenHeight`, by a resize, by a person's placing it, or by `canvas draw`'s `size:`), else a card's 200 points (tldraw's note
 grows the same way): `NoteStyle.fittedHeight(of:width:least:keeping:)` measures the text as the
 render draws it, pills and all, with string drawing, and the note's editor writes the height in
 the same update as the text (`textDidChange`), so growing, and shrinking back to the least, are
@@ -928,16 +935,17 @@ extension StickyNoteDefinition: CustomSizing {
 
 The note's render draws its text with string drawing (`NSAttributedString.draw`), and its editing
 view is a TextKit 2 `NSTextView` laid over it, which the canvas scales by the zoom; the two must
-put the text on the same lines, or it moves when editing starts. Both take
+put the text on the same lines, or it moves when editing starts. A card's both take
 `NoteStyle.textAttributes`, whose paragraph fixes every line at 19 points (`NoteStyle.lineHeight`):
 string drawing's own pitch for the font, so the render is as it was, where TextKit 2 would set the
 lines 18 points apart. At the same height TextKit 2 sets a line's glyphs a point lower in it, so the
-editor's text starts a point higher, 15 points down (`NoteStyle.editorInset`), and its lines fall
+editor's text starts a point higher, 15 points down (`NoteStyle.editorInset`); a plain note's sizes each say
+their own line and start (`NoteLetters.steps`: of them only 19 points needs the point too). So the lines fall
 on the render's, pixel for pixel but anti-aliasing, as typed text does too (StickyNotesTests).
 
 Zoomed out, a note is its [skeleton](#skeletons) ([NoteSkeleton.swift](../Sources/StickyNotes/NoteSkeleton.swift)):
-its frame in its yellow, square (its 4-point corners are under a point and a half on screen there)
-and without the shadow, and its text greeked, a bar where each line would be (the core's
+its frame in its yellow, square (a card's 4-point corners are under a point and a half on screen there)
+and without the shadow, and its text greeked at about the size it is drawn in (`NoteLetters.greeked`), a bar where each line would be (the core's
 `SkeletonTextBars`, over its text's runs, handed to `fillSkeletonText` as they're worked out): two fills, whatever it says. The lines are
 counted, never laid out: a line holds the box's width at 0.52 em a column, as
 `SkeletonText.columns(of:)` counts them (a CJK character or an emoji two, a mark none, a scalar a
@@ -8653,7 +8661,7 @@ func render(_ shape: ShapeRecord<StickyNote>, in context: RenderContext) {
 
 - **The style** (`MentionTextStyle`: a font, a color, a fixed line height, its
   `MentionSurface` and the lines' alignment, natural unless a kind says: an arrow's label is
-  centered) is shared by the render and the editor, as `NoteStyle.text`; its `attributes`
+  centered) is shared by the render and the editor, as `NoteStyle.text` (a plain note's is the size that fits); its `attributes`
   are what the editor types with. On a shape's surface a pill is monochrome, the text's own color
   at a few strengths (a yellow tint on a yellow note would vanish); on a neutral one (the picker),
   its symbol takes the kind's tint.
@@ -8875,7 +8883,7 @@ with the note's style, its shape as `owner` (the picker may offer it: a shape ca
 the canvas nothing of the panel's is set, so it's the text view it always was:
 
 ```swift
-textView = MentionTextView(frame: CGRect(origin: .zero, size: frame.size), text: text, style: NoteStyle.text,
+textView = MentionTextView(frame: CGRect(origin: .zero, size: frame.size), text: text, style: letters.text,   // `restyle(_:)` as they step
                            owner: context.shapeID, mentions: context.service(MentionState.self))
 if let start = context.startPoint {                             // begun from a press: world units, the note at 0, 0
     textView.placeSelection(at: CGPoint(x: start.x - frame.minX, y: start.y - frame.minY), selectingWord: context.startClickCount >= 2)
@@ -15494,7 +15502,7 @@ as it says where its words are, and Types knows no kind:
 
 ```swift
 note.typeRows(drawnIn: { shape, context in NoteLayout(shape, in: context).block },   // where the rows are drawn
-              starting: { shape, _, isEdited in NoteLayout.bare(shape, isEdited: isEdited) })   // and where they would start with none
+              starting: { shape, context, isEdited in NoteLayout.bare(shape, in: context, isEdited: isEdited) })   // and where they would start with none
 // and in its render, under the highlights and before the editing guard:
 if let block = layout.block { context.drawTypeRows(of: shape, in: block) }
 ```
@@ -17812,7 +17820,20 @@ a paste, a duplicate and a draw never do: they make exactly what they say. Anoth
 from a placement whose kind is open (`Placement.kindIsOpen`, `placement.openingKind()`: a
 double-click's, which makes whatever suits the spot, `note.createOnDoubleClick(place.openingKind())`);
 a tool keeps its kind, and an answer of another kind is passed over. Each plugin's fit is handed the
-record as the last one answered it.
+record as the last one answered it, and then a kind's own is asked, whatever the plugins' order, of what
+they made of it. One that makes the shape another size asks where the placement puts one that size:
+
+```swift
+note.placementFit { note, fit in             // a square put down in Tasks is a Task by now: a card
+    guard !note.isPaper else { return nil }
+    var card = note
+    card.props.frame = fit.frame(of: StickyNote.defaultSize)   // beside what it was put beside, else about its middle
+    return card
+}
+```
+
+`fit.frame(of:)` asks what the placement's caller said, `editor.place(placement, in: rect, spot: { size in … })`: a caller that
+worked the rect out for one size (Insert, a mention's New note) says it for any.
 
 ### Cards
 
@@ -18405,7 +18426,7 @@ keyboard               service KeyboardState · tool tips · menu keys · keyboa
 selection              service SelectionState · service RefusalShake · tool select · shortcut V → tool select · default tool select · outlines · overlay GroupFocusOverlay · overlay HandlesOverlay · overlay PartFocusOverlay · overlay ItemsOverlay · key hint ⇧ or ⌘ Click Add or Remove From Selection · key hint ⌘ Drag Select Shapes Wholly in the Box · key hint ⌥ Drag Drag a Copy · key hint ⇧ Resize Keep Proportions · key hint ⌥ Resize Resize From the Center · command shapes · accessible order · accessible parts · command delete · shortcut ⌫ → command delete · shortcut ⌦ → command delete · acts on items: delete · command selectAll · shortcut ⌘A → command selectAll · command goBack in NavigationSection · shortcut ⌘[ → command goBack · shortcut ⌃- → command goBack · command goForward after goBack in NavigationSection · shortcut ⌘] → command goForward · shortcut ⌃_ → command goForward · command openSelection in NavigationSection · shortcut ⌘↓ → command openSelection · shortcut ↩ → Open Selection · shortcut ⌤ → Open Selection · shortcut ⌥↩ → Open Selection · press focused · command zoomToSelection in ViewMenu.Zoom · shortcut ⇧2 → command zoomToSelection · command smartMagnify · shortcut ← → Nudge, Pan or Step Rows · shortcut ⇧← → Nudge, Pan or Step Rows · shortcut → → Nudge, Pan or Step Rows · shortcut ⇧→ → Nudge, Pan or Step Rows · shortcut ↑ → Nudge, Pan or Step Rows · shortcut ⇧↑ → Nudge, Pan or Step Rows · shortcut ↓ → Nudge, Pan or Step Rows · shortcut ⇧↓ → Nudge, Pan or Step Rows · shortcut ⌥← → Resize or Move Rows · shortcut ⌥⇧← → Resize or Move Rows · shortcut ⌥→ → Resize or Move Rows · shortcut ⌥⇧→ → Resize or Move Rows · shortcut ⌥↑ → Resize or Move Rows · shortcut ⌥⇧↑ → Resize or Move Rows · shortcut ⌥↓ → Resize or Move Rows · shortcut ⌥⇧↓ → Resize or Move Rows · shortcut ⌥⇥ → Next Part · shortcut ⌥⇧⇥ → Previous Part · shortcut ⇥ → Next Shape · shortcut ⇧⇥ → Previous Shape · shortcut ⌥⌘← → Select Nearest Shape · shortcut ⌥⇧⌘← → Add Nearest Shape to Selection · shortcut ⌥⌘→ → Select Nearest Shape · shortcut ⌥⇧⌘→ → Add Nearest Shape to Selection · shortcut ⌥⌘↑ → Select Nearest Shape · shortcut ⌥⇧⌘↑ → Add Nearest Shape to Selection · shortcut ⌥⌘↓ → Select Nearest Shape · shortcut ⌥⇧⌘↓ → Add Nearest Shape to Selection
 topology               service TopologyIndex · edge type stands-for · stand-in lookup
 arrows                 key hint ⌥ Drag an Arrow's End Bind It Exactly · key hint ⌘ or ⌃ Drag an Arrow's End Leave It Unbound · key hint ⇧ Drag an Arrow's End Snap Its Angle · shape arrow v3 · label Arrow → arrow · ContentsRows → arrow · mention layout → arrow · mention text → arrow · property color → arrow · colorable → arrow · property ignoredRules → arrow · type words → arrow · property is → arrow · property fieldValues → arrow · property fieldOrder → arrow · property autofill → arrow · property endRule → arrow · ShapeOpening → arrow · parts ArrowHandles → arrow · accessibility → arrow · ShapeContextMenus in ShapeMenuGroup first → arrow · service ArrowTargeting · service ArrowRowNesting · overlay BindingHintsOverlay · overlay ArrowUnderCardsOverlay
-sticky-notes           key hint ⌘↩ or ⎋ Finish Editing · key hint ⇧↩ in a Note New Note Beside It · key hint ⇥ or ⇧⇥ in a Note Next or Previous Note · service NoteHops · insert beside by default sticky-note · shape sticky-note v4 · tool sticky-note · command insert:sticky-note in InsertMenu.Shapes · shortcut N → tool sticky-note · made beside → sticky-note · property color → sticky-note · colorable (yellow) → sticky-note · property ignoredRules → sticky-note · tint → sticky-note · DoubleClickPlacement → sticky-note · ShapeResizing → sticky-note · parts resize handles → sticky-note · property title → sticky-note · ShapeTitles → sticky-note · ContentsTitles → sticky-note · title pill look → sticky-note · title cover surface → sticky-note · ShapeDetails in Schema after Connections → sticky-note · ContentsRows → sticky-note · ports note-link → sticky-note · mention text → sticky-note · mentionable → sticky-note · made by a mention → sticky-note · type words → sticky-note · property schema → sticky-note · keeps in step → sticky-note · keeps in step → sticky-note · property relationship → sticky-note · definition walk → sticky-note · property is → sticky-note · property fieldValues → sticky-note · property fieldOrder → sticky-note · property autofill → sticky-note · type rows → sticky-note · accessibility → sticky-note · channel note-link · edge type note-link · paste reader Note · /bulk-create → the command bar's target · key hint ⌥ Click or ⌥↩ Place Notes in a Row
+sticky-notes           key hint ⌘↩ or ⎋ Finish Editing · key hint ⇧↩ in a Note New Note Beside It · key hint ⇥ or ⇧⇥ in a Note Next or Previous Note · service NoteHops · insert beside by default sticky-note · shape sticky-note v4 · tool sticky-note · command insert:sticky-note in InsertMenu.Shapes · shortcut N → tool sticky-note · placement fit → sticky-note · made beside → sticky-note · property color → sticky-note · colorable (yellow) → sticky-note · property ignoredRules → sticky-note · tint → sticky-note · DoubleClickPlacement → sticky-note · ShapeResizing → sticky-note · parts resize handles → sticky-note · property title → sticky-note · ShapeTitles → sticky-note · ContentsTitles → sticky-note · title pill look → sticky-note · title cover surface → sticky-note · ShapeDetails in Schema after Connections → sticky-note · ContentsRows → sticky-note · ports note-link → sticky-note · mention text → sticky-note · mention layout → sticky-note · mentionable → sticky-note · made by a mention → sticky-note · type words → sticky-note · property schema → sticky-note · keeps in step → sticky-note · keeps in step → sticky-note · property relationship → sticky-note · definition walk → sticky-note · property is → sticky-note · property fieldValues → sticky-note · property fieldOrder → sticky-note · property autofill → sticky-note · type rows → sticky-note · accessibility → sticky-note · channel note-link · edge type note-link · paste reader Note · /bulk-create → the command bar's target · key hint ⌥ Click or ⌥↩ Place Notes in a Row
 subboards              shape subboard v1 · tool subboard · command insert:subboard in InsertMenu.Shapes · shortcut B → tool subboard · tint → subboard · property title → subboard · ShapeTitles → subboard · ContentsTitles → subboard · title cover surface → subboard · board → subboard "Untitled Subboard" · ShapeOpening → subboard · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → subboard · property color → subboard · colorable (indigo) → subboard · mentionable → subboard · ContentsRows → subboard · ShapeDetails in Description first → subboard · ports subboard-link → subboard · ports on every channel → subboard · type words → subboard · property is → subboard · property fieldValues → subboard · property fieldOrder → subboard · property autofill → subboard · ValuesFeet → subboard · property ignoredRules → subboard · property constraints → subboard · constrainable → subboard · accessibility → subboard · channel subboard-link · edge type subboard-link · takes channel container → subboard · CanvasContextMenu in TransformMenuGroup after ActionsMenuGroup · /turn-into-subboard → every shape that can turn into subboard
 framing                key hint ⇧ Drag a Frame Draw It Square · key hint ⌥ Drag a Frame Draw It From the Center · shape frame · tool frame · command insert:frame in InsertMenu.Shapes · shortcut F → tool frame · property color → frame · colorable → frame · tint → frame · property title → frame · ShapeTitles → frame · ContentsTitles → frame · title tab → frame · mentionable → frame · ShapeResizing → frame · parts resize handles → frame · ContentsRows → frame · ShapeDetails → frame · offers channel container → frame · property is → frame · property fieldValues → frame · property fieldOrder → frame · property ignoredRules → frame · property constraints → frame · constrainable → frame · accessibility → frame · ports frame-link → frame · channel frame-link · edge type frame-link · enclose by default frame · command createFrame · shortcut ⇧⌘F → command createFrame · CanvasContextMenu in FramesMenuGroup after TransformMenuGroup
 references             service ReferenceState · overlay ReferenceButtonOverlay · CanvasButtons · command goToOriginal · command interpretReference · command expandReference · command collapseReference · layout input reference-mirror · ShapeFaces · DetailStatuses → reference · ShapePopovers · CanvasContextMenu in ReferencesMenuGroup before ShapeMenuGroup · parts moved · shape reference v3 · tool reference · command insert:reference in InsertMenu.Shapes · shortcut R → tool reference · ports on every channel → reference · ShapeResizing → reference · parts resize handles → reference · ShapeOpening → reference · /expand /collapse → reference · stands in → reference · parts go → reference · accessibility → reference · ContentsRows → reference · ContentsSections → reference · ShapeDetails in Reference first → reference · ShapeContextMenus in ReferencesMenuGroup before ShapeMenuGroup → reference · ValidationRules → reference

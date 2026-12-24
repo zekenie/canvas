@@ -229,7 +229,8 @@ public struct PluginRegistrar {
     /// the placement's own step, and writes back what it answers (nil: nothing), under the shape's id, of
     /// another kind only when the placement's kind is open (`Placement.kindIsOpen`); the shape is settled
     /// again, since it may be laid out another size. Each plugin's in plugin order, each handed the
-    /// record as the last wrote it. Never asked of a paste, a duplicate, a draw or any other insert.
+    /// record as the last wrote it, then the kind's own (`ShapeRegistrar.placementFit`). Never asked of a paste, a
+    /// duplicate, a draw or any other insert.
     public mutating func placementFit(_ fit: @escaping @MainActor (PlacementFit) -> AnyShapeRecord?) {
         contribute(fit, to: CorePoints.PlacementFits.self)
     }
@@ -264,21 +265,31 @@ public struct ShapeRegistrar<Definition: ShapeDefinition> {
     /// A toolbar tool that places this shape where the canvas is pressed, and its item in the Insert
     /// menu, which puts one down without the pointer (`CanvasCommand.insert`; a right-click on empty
     /// board offers the same, where it was clicked). Its id is the kind's, unless you give one (a kind
-    /// with two place tools needs to).
-    public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, placing placement: Placement) {
-        tool(id, label: label, systemImage: systemImage, placing: placement) { _ in PlaceShapeTool(placement) }
+    /// with two place tools needs to). `making`: what makes one where no person places it
+    /// (`registry.placement(for:)`), when that's another size than a person's.
+    public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, placing placement: Placement, making: Placement? = nil) {
+        tool(id, label: label, systemImage: systemImage, placing: placement, making: making) { _ in PlaceShapeTool(placement) }
+    }
+
+    /// The kind's own fit of a placed shape to where it landed (`registrar.placementFit`), asked after every plugin's:
+    /// what a shape of this kind is once the others have written it. One that makes it another size gives it the frame
+    /// the placement would have given one that size (`PlacementFit.frame(of:)`). Asked of a shape of another kind that
+    /// lands as this one, too.
+    public mutating func placementFit(_ fit: @escaping @MainActor (ShapeRecord<Definition.Props>, PlacementFit) -> ShapeRecord<Definition.Props>?) {
+        contribute({ asked in asked.record.typed(as: Definition.Props.self).flatMap { fit($0, asked) }.map { AnyShapeRecord($0) } },
+                   to: CorePoints.PlacementFits.self)
     }
 
     /// A toolbar tool that puts this shape down its own way (a drag that draws its rect, as the Frame
     /// tool's does), made per editor by `make`. `placement` is what it places, for the tool to put
     /// down (`editor.place`, a click's) and for what makes shapes without the pointer, which reads
-    /// it as the kind's tool's (`registry.placement(for:)`: `canvas draw`). Its id is the kind's,
-    /// unless you give one.
-    public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, placing placement: Placement,
+    /// it as the kind's tool's (`registry.placement(for:)`: `canvas draw`), or `making` if it's given.
+    /// Its id is the kind's, unless you give one.
+    public mutating func tool(_ id: ToolID? = nil, label: String, systemImage: String, placing placement: Placement, making: Placement? = nil,
                               _ make: @escaping @MainActor (CanvasEditor) -> any Tool) {
-        precondition(placement.kind == kind, "\(kind)'s tool must place \(kind), not \(placement.kind)")
+        precondition(placement.kind == kind && making.map { $0.kind == kind } ?? true, "\(kind)'s tool must place \(kind), not \(placement.kind)")
         let descriptor = ToolDescriptor(id: id ?? ToolID(placing: kind), label: label, systemImage: systemImage)
-        contributions.append(RawContribution(ToolRegistration(descriptor: descriptor, placement: placement, make: make),
+        contributions.append(RawContribution(ToolRegistration(descriptor: descriptor, placement: placement, making: making, make: make),
                                              to: CorePoints.Tools.self, for: .any, from: pluginID))
         // Every tool that places a shape has its item in Insert, so a new kind is put down from the menu bar with no code of its own.
         let tool = descriptor.id

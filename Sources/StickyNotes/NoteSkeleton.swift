@@ -10,7 +10,7 @@ import Types
 
 extension StickyNoteDefinition: CustomSkeleton {
     /// Its laid-out frame in its color's paper (yellow without one; a type's, in its white paper, which follows the appearance: resolved
-    /// here, in the frame's), square (its 4-point corners are under a point and a half on screen
+    /// here, in the frame's), square (a card's 4-point corners are under a point and a half on screen
     /// here) and with no shadow, and its text greeked (`SkeletonTextBars`, each mention as wide as
     /// its pill): two fills, whatever it says; a note with rows adds a third, their bars (`fillTypeRowBars`), and its
     /// words' stop above them. A type's adds its edge in the light appearance (`typeSkeletonEdge`), a
@@ -53,7 +53,8 @@ extension StickyNoteDefinition: CustomSkeleton {
                 context.fillTypeRowBars(of: shape, in: block)
             }
         }
-        context.fillSkeletonText(SkeletonTextBars(shape.props.text.runs, in: box, metrics: NoteStyle.skeletonText))
+        let letters = shape.isPaper ? NoteLetters.greeked(shape.props.text, in: box.size) : .card
+        context.fillSkeletonText(SkeletonTextBars(shape.props.text.runs, in: box, metrics: letters.skeleton))
     }
 }
 

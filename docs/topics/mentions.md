@@ -403,7 +403,7 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
   While the row is first (nothing is called that) the list closes once what's typed reads as a sentence (`Closing.writing`, `readsAsWriting`):
   past `nameWords` (6) words, or a space after `, ; ! ?`, or after a period that ends a word of more than `abbreviationLength` (3) letters.
   Picking it: `MentionState.make(_:called:for:mentioning:)`, one step named "New Note":
-  the kind's placement, settled, titled, made as its kind says one beside another is (the registry's `madeBeside`),
+  the kind's placement by hand (`placementByHand(for:)`), settled, titled, made as its kind says one beside another is (the registry's `madeBeside`),
   at `Surroundings.nearest(to:put:)` of the shape typed in (or `editingStandIn`, what stands for it on the board shown), else `anywhere(put:)`,
   then the pill where `@query` was, through the same `replace` as any pick.
   Where nothing could be put down the text stays as typed, and where the text refuses the pill the shape goes again.
@@ -446,7 +446,8 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
 
 ## Layout by names
 
-- A geometry measured from mention text (an arrow's label) can't read what a mentioned shape is called now (it may be on another board),
+- A geometry measured from mention text (an arrow's label), or letters fitted to it (a plain note's), can't read what a mentioned shape is called now
+  (it may be on another board),
   and a rename writes nothing to the text that mentions it, so a kind opts in with `x.mentionLayout { $0.props.text }` (`MentionLayouts`,
   `MentionLayout.swift`) and Mentions hands its geometry the names as a layout input, `MentionLayout.names` (`context.mentionNames(of:)`:
   one name per mention in text order, nil when each is the name the text holds; `MentionTextStyle.measuredString(_:width:names:)` measures with them).

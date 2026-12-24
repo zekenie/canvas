@@ -193,7 +193,7 @@ private final class ContentsList {
         expectEqual(caret, NSRange(location: 10, length: 0), "from nowhere: at the end")
         let beforePill = try textView(at: CGPoint(x: origin.x + pill.minX - 12, y: origin.y + pill.midY)).selectedRange()
         expect(beforePill.length == 0 && (1...3).contains(beforePill.location), "on the text before it, between its characters there: \(beforePill)")
-        expectEqual(try textView(at: CGPoint(x: origin.x + pill.minX - 12, y: origin.y + pill.midY), clickCount: 2).selectedRange(),
+        expectEqual(try textView(at: CGPoint(x: origin.x + pill.minX - 24, y: origin.y + pill.midY), clickCount: 2).selectedRange(),
                     NSRange(location: 0, length: 3), "a double-click there: the word, See")
         expectEqual(try textView(at: CGPoint(x: origin.x + pill.maxX + 20, y: origin.y + pill.midY), clickCount: 2).selectedRange(),
                     NSRange(location: 6, length: 4), "and after the pill, soon")

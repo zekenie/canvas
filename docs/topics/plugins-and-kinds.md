@@ -71,10 +71,14 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
   A kind's placing tool (`x.tool(label:systemImage:placing:)`) also gives it an item in the Insert menu (`CanvasCommand.insert`, the core's,
   [editor](editor.md)) and one in a right-click's menu on empty space, put down at the click ([context menus](context-menus.md), New),
   and the kind may say how its shape is made beside one shape by Insert (`x.madeBeside { made, neighbor in … }`, one a kind).
+  What a person puts down may be another size than what a program makes (a note's square): the tool says both, `tool(…, placing:, making:)`.
+  `registry.placement(for:)` is then the program's (`canvas draw`, a new type), and `registry.placementByHand(for:)` the person's,
+  for a plugin that puts one down for a person with no tool (a mention's New note, `/bulk-create`); the same one where the tool gives no `making`.
   A plugin that puts down a record it built makes its placement from the kind's: `placement.mapping { record in … }` (the record each shape is made as,
   the kind staying) and `placement.sized(_:)`, beside `setting(_:to:)`, since `Placement.init` is the core's;
   and reads one added value by its key as JSON with `record.addedJSON(for:)` (PlacementHelperTests).
   Where a placed shape lands, a plugin may write it to suit the place (`registrar.placementFit`, in the placement's step, settled again after),
+  then the kind itself (`x.placementFit`),
   and a placement says whether that may make it another kind (`Placement.kindIsOpen`, opened by `openingKind()`, kept by `mapping`, `sized` and `setting`:
   a double-click's, never a tool's); a place may refuse what comes into it (`registrar.admission`): [editor](editor.md), [containers](containers.md).
   Conform to `ShapeDefinition` (and capabilities), `Tool`, `Session`, `EditorService`, `MentionScope`,

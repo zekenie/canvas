@@ -100,18 +100,20 @@ extension MentionState {
     /// where nothing could be put down (a locked frame with no room round it).
     func make(_ making: MentionMaking, called name: String, for owner: ShapeID?, mentioning mention: (ShapeID) -> Bool) -> MentionMade? {
         let editor = editor
-        guard var placement = editor.registry.placement(for: making.kind)?.settled().setting(TitleProperty.self, to: name),
+        guard var placement = editor.registry.placementByHand(for: making.kind)?.settled().setting(TitleProperty.self, to: name),
               let surroundings = Surroundings(on: editor.board, moving: placement.size, in: editor) else { return nil }
         let typedIn = [editor.editingStandIn, owner].lazy.compactMap { $0 }.first { editor.document[$0] != nil }
         if let neighbor = typedIn.flatMap({ editor.document[$0] }), let beside = editor.registry.madeBeside(making.kind) {
             placement = placement.mapping { beside($0, neighbor) }
         }
         let put = PutBeside.inView(of: editor), box = typedIn.flatMap(surroundings.box)
-        let landing = typedIn.flatMap { surroundings.nearest(to: $0, put: put) } ?? surroundings.anywhere(put: put)
+        func land(_ surroundings: Surroundings) -> Landing { typedIn.flatMap { surroundings.nearest(to: $0, put: put) } ?? surroundings.anywhere(put: put) }
+        let landing = land(surroundings)
         let key = MentionMade.Key()
         var made: AnyShapeRecord?
         editor.undoHistory.group(making.step, goingOnWith: key) {
-            guard let id = editor.place(placement, in: landing.rect) else { return }
+            guard let id = editor.place(placement, in: landing.rect, spot: { Surroundings(on: editor.board, moving: $0, in: editor).map { land($0).rect } })
+            else { return }
             if mention(id) { made = editor.document[id] } else { editor.transact(making.step) { $0.delete([id]) } }
         }
         guard let made else { return nil }

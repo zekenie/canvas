@@ -644,6 +644,8 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   the goldens stay as recorded) and outlines on the edge (`editor.outlineStandoff = 0`: the POC outlined a shape on its own edge,
   B as the arrow's target in "re-aiming-into-b" hugging it, where the app stands every closed shape's outline off its edge 4 view points on purpose;
   both set in ParityTests beside each other, never in `Replay.swift`, which the POC compiles).
+  The POC's notes look as a card does now, a plain note being paper ([editing](editing.md)), so the pixel boards' notes are made cards
+  (`drawnAsCards`, ParityTests' own: a type no board holds), their chips left out; the goldens stay as recorded.
   `Tests/CompositionTests/Replay.swift` drives both the POC recording and the test.
   The fixtures come only from the POC, via `scripts/record-poc-fixtures.sh` (re-running it must change nothing, on the macOS they were recorded on:
   one that draws text its own way, as 27.3.1 does, changes the POC's pictures of words with the app's, and they're recorded again from the POC).

@@ -163,7 +163,23 @@ private let onlySubboards = Constraint(says: "only subboards", query: "subboard"
         expectEqual([task, bug, person].map { p.issues(of: $0) }, [[], [], []], "made to fit: nothing flagged")
         let free = try require(p.make(at: CGPoint(x: 1200, y: 800)))
         expectEqual(p.types(of: free), [], "outside every frame a note is a note")
+        // A plain one is a square; one that is a type's by the time it's down is a card, the size a card has always been.
+        expectEqual(p.editor.document[free]?.typed(as: StickyNote.self)?.props.frame.size, StickyNote.placedSize)
+        expectEqual([task, bug, person].map { p.editor.document[$0]?.typed(as: StickyNote.self)?.props.frame.size }, Array(repeating: StickyNote.defaultSize, count: 3))
         expectEqual(p.editor.holder(of: free), nil)
+    },
+    test("⇧↩'s note beside a Task is a Task's card, in its row and as far off as cards go, though what's put down is a square") {
+        let p = Places()
+        let wide = p.frame("Backlog", CGRect(x: 40, y: 1000, width: 1000, height: 420), [onlyTasks])
+        p.settle()
+        let task = try require(p.make(at: CGPoint(x: 240, y: 1200)))
+        expect(p.editor.insert(ToolID(placing: StickyNote.kind), beside: [task]))
+        let more = try require(p.editor.selection)
+        p.editor.endEditing()
+        let first = try require(p.editor.document[task]?.box), second = try require(p.editor.document[more]?.box)
+        expectEqual(p.types(of: more), [p.task])
+        expectEqual(p.editor.holder(of: more), wide)
+        expectEqual(second, CGRect(origin: CGPoint(x: first.maxX + 80, y: first.minY), size: StickyNote.defaultSize))
     },
     test("a double-click in a frame that accepts subboards makes a subboard there; in Tasks a note that is a Task; the Note tool in the same frame still makes a note, flagged") {
         let p = Places()
@@ -175,6 +191,7 @@ private let onlySubboards = Constraint(says: "only subboards", query: "subboard"
         expectEqual(p.editor.document.shapes.count, before + 1)
         expectEqual(made.kind, Subboard.kind, "the frame's list names subboards, and a double-click's kind is open")
         expectEqual(p.editor.holder(of: made.id), p.archive)
+        expectEqual(made.box?.size, Subboard.defaultSize, "a subboard's size, not the note's")
         expectEqual(p.editor.undoHistory.undoName, "Add Subboard", "the step is named for what landed, not for the note the double-click asked for")
         expectEqual(p.editor.announcements.filter { $0.hasPrefix("Add ") }, ["Add Subboard"], "and heard once, as the step is")
         p.editor.endEditing()

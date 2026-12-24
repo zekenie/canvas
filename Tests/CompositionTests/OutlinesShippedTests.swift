@@ -31,10 +31,10 @@ import Types
         defer { pasteboard.releaseGlobally() }
         let editor = ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: ManualScheduler(), pasteboard: pasteboard, model: ScriptedLanguageModel())
         expectEqual(editor.outlineGap, 4, "what ships")
-        // Each kind, with the radius its corners are rounded by (NoteStyle's, FrameStyle's,
+        // Each kind, with the radius its corners are rounded by (PaperStyle's, FrameStyle's,
         // SubboardStyle's and a pill's, half its height).
         let kinds: [(name: String, id: ShapeID, radius: CGFloat)] = [
-            ("note", editor.add(StickyNote(frame: CGRect(x: 100, y: 100, width: 200, height: 200), text: "Milk")), 4),
+            ("note", editor.add(StickyNote(frame: CGRect(x: 100, y: 100, width: 200, height: 200), text: "Milk")), 1.5),
             ("frame", editor.add(Frame(frame: CGRect(x: 400, y: 100, width: 300, height: 200))), 12),
             ("subboard", editor.add(Subboard(frame: CGRect(x: 400, y: 400, width: 240, height: 160))), 10),
             ("reference", editor.add(Reference(frame: CGRect(x: 700, y: 400, width: 160, height: 32))), 16),

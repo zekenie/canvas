@@ -46,10 +46,13 @@ struct NoteLayout {
 
     /// A note with no rows: its paper, and where its rows would start, as wide as they would be, which is where the line that adds a
     /// value goes (Types'). Its words keep a line while they are edited.
-    static func bare(_ shape: ShapeRecord<StickyNote>, isEdited: Bool) -> BareRows {
+    static func bare(_ shape: ShapeRecord<StickyNote>, in context: ShapeContext, isEdited: Bool) -> BareRows {
         let inner = shape.frame.width - NoteStyle.padding * 2
-        let measured = NoteWords.height(of: shape.props.text, width: inner)
-        let height = isEdited ? max(measured, NoteStyle.oneLineHeight) : measured
+        // In the letters they are drawn in, which a plain note's few words are big, by the names its mentions show now.
+        let names = context.mentionNames(of: shape.id)
+        let letters = shape.letters(in: CGSize(width: inner, height: shape.frame.height - NoteStyle.padding * 2), names: names)
+        let measured = NoteWords.height(of: shape.props.text, width: inner, in: letters, names: names)
+        let height = isEdited ? max(measured, letters.oneLineHeight) : measured
         let top = NoteStyle.padding + height + (height > 0 ? NoteStyle.blockGap : 0)
         return BareRows(paper: shape.frame, block: CGRect(x: shape.frame.minX + NoteStyle.padding, y: shape.frame.minY + top, width: inner, height: 0))
     }
@@ -105,27 +108,30 @@ public enum NoteWordsCounts {
 }
 #endif
 
-/// How tall a note's words are at a width, kept by what they say and how wide: asked for typed
-/// notes only, again whenever a type's rows change, so the same words are never measured twice.
+/// How tall a note's words are at a width, kept by what they say, how wide and how big: asked for typed
+/// notes, again whenever a type's rows change, and for a plain one the line that adds a value shows on, each
+/// frame, so the same words are never measured twice.
 @MainActor
 enum NoteWords {
     private struct Key: Hashable {
         let text: String
         let width: CGFloat
+        let size: CGFloat
+        let names: [String]?
     }
 
     private static var heights: [Key: CGFloat] = [:]
     /// 0 for no text, else the height of its lines at `width` as `NoteStyle.fittedHeight` takes it,
-    /// each mention measured as a live pill by the name it holds.
-    static func height(of text: MentionText, width: CGFloat) -> CGFloat {
+    /// each mention measured as a live pill by the name it holds, or by `names`.
+    static func height(of text: MentionText, width: CGFloat, in letters: NoteLetters = .card, names: [String]? = nil) -> CGFloat {
         guard !text.stored.isEmpty, width > 0 else { return 0 }
-        let key = Key(text: text.stored, width: width)
+        let key = Key(text: text.stored, width: width, size: letters.text.font.pointSize, names: names)
         if let kept = heights[key] { return kept }
         if heights.count >= NoteStyle.wordsCacheCapacity { heights.removeAll() }
         #if DEBUG
         NoteWordsCounts.measured += 1
         #endif
-        let height = NoteStyle.linesHeight(of: NoteStyle.text.measuredString(text, width: width), inner: width)
+        let height = NoteStyle.linesHeight(of: letters.text.measuredString(text, width: width, names: names), inner: width)
         heights[key] = height
         return height
     }

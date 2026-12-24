@@ -152,6 +152,8 @@ extension ConstraintIndex {
                 if isOpen, Self.kinds(namedBy: text).contains(where: { (editor.registry.formerKinds[$0] ?? $0) == record.kind }) { isOpen = false }
             }
         }
+        // Another kind: as big as one a person puts down is, not as what was placed was.
+        if record.kind != fit.record.kind, let size = editor.registry.placementByHand(for: record.kind)?.size { record.box = fit.frame(of: size) }
         return wrote && record != fit.record ? record : nil
     }
 

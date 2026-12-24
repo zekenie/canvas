@@ -259,7 +259,8 @@ private func lines(_ count: Int) -> String { (1...count).map { "x\($0)" }.joined
         let plain = ShapeRecord(StickyNote(frame: CGRect(x: 20, y: 15, width: 200, height: 200), text: text))
         var typed = ShapeRecord(StickyNote(frame: CGRect(x: 20, y: 515, width: 200, height: 200), text: text))
         typed[IsAProperty.self] = [TypeLink(type)]
-        editor.transact { $0.insert(groceries); $0.insert(plain); $0.insert(typed) }
+        // The one with no rows is a card too: a plain note's letters are bigger.
+        editor.transact { $0.insert(groceries); for note in cards([plain]) { $0.insert(note) }; $0.insert(typed) }
         let before = try require(editor.mentionPills(of: plain.id).first)
         let pill = try require(editor.mentionPills(of: typed.id).first)
         let words = try require(editor.words(of: typed.id))

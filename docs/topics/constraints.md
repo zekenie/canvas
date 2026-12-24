@@ -255,6 +255,7 @@ In the guide, `docs/plugin-system.md`: [Constraints](../plugin-system.md#constra
   so a later constraint never turns it out of a kind an earlier one asked for (a tile placed open into "only tiles", "only cards" stays a tile);
   one that names only kinds it can't be made into leaves it open.
   Words not interpreted and queries the index doesn't hold standing (refused) are passed over.
+  Made another kind, it is the size a person's is of that kind (`registry.placementByHand(for:)`), where the placement puts one that size.
   Nil when nothing was written.
   The core asks only for person-made placements (never paste, duplicate or draw), and a shape that still doesn't fit goes in and is flagged.
 - **The rule** (`ConstraintValidationPlugin`, `ConstraintValidation.swift`): on every kind with a box (`forShapes(adopting: .box)`:

@@ -18,7 +18,7 @@ Related: [editor](editor.md), [text editing](text-editing.md), [mentions](mentio
 
 In the guide, `docs/plugin-system.md`: [Capabilities](../../docs/plugin-system.md#capabilities), [A vertical plugin](../../docs/plugin-system.md#a-vertical-plugin).
 
-Details: [docs/topics/editing.md](../../docs/topics/editing.md), 20k characters. Search it for the names you're changing (`grep -n editingFrame docs/topics/editing.md`); don't read it whole.
+Details: [docs/topics/editing.md](../../docs/topics/editing.md), 23k characters. Search it for the names you're changing (`grep -n editingFrame docs/topics/editing.md`); don't read it whole.
 
 ## Don't break
 
@@ -26,6 +26,7 @@ Details: [docs/topics/editing.md](../../docs/topics/editing.md), 20k characters.
 - A kind whose content is its rows written as lines makes its editing view with LineRows' `LineRowsView.make(_:context:model:title:)`.
 - `editor.beginEditing(_:through:at:clickCount:)` edits a shape where a stand-in on the board shown shows it.
 - A note is laid out by its words and what goes under them (`NoteLayout`, a `LaidOutBox`); its resize is `CustomSizing`.
+- A plain note is paper, its letters fitted to it (`NotePaper.swift`); one that may hold rows is a card. Its height is worked out at 16 points for both.
 - `NoteHops` (a service) goes on from a note's editor to another note with ⇧↩.
 
 ## Sections

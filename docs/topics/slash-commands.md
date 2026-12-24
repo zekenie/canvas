@@ -331,7 +331,7 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
   (`BulkCreate.swift`:
   `.atOnce`, offered for `.everything` on a board that can change, `editor.isBoardReadOnly`, and about that board, which the bar names; its `argument` hint "A,
   B, C"; it accepts text with at least one title between its commas, each trimmed, the empty ones left out, and no pill;
-  its run makes a note of the usual size a title (`registry.placement(for:)`, `setting(TitleProperty.self, to:)`, its words empty)
+  its run makes a note a title, the size one put down by hand is (`registry.placementByHand(for:)`, `setting(TitleProperty.self, to:)`, its words empty)
   and hands them to the core to place later (`editor.placeLater`, [editor](editor.md)), each its top-left corner from where they go down:
   the first's middle there and the rest below it, 80 apart (`BulkCreateStyle.gap`, draw's normal gap,
   room for each title's pill above its note once zoomed out), or to its right in a row while ⌥ is held; one step, "Add Notes" ("Add Note" for one),
