@@ -1,6 +1,6 @@
 # Context window filling up
 
-Claude Code session `1b175e3f-dfd1-4ad0-ad31-3ff8e24a72d2`, 2026-12-22 15:49 to 2026-12-23 04:32 UTC, on `claude/unruffled-goldwasser-6556d3`.
+Claude Code session `1b175e3f-dfd1-4ad0-ad31-3ff8e24a72d2`, 2026-12-22 15:49 to 2026-12-24 03:12 UTC, on `claude/unruffled-goldwasser-6556d3`, `main`, `evals-in-viewer`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -421,3 +421,204 @@ Reviewing the change a second time before landing.
 
 [2026-12-23 04:32] ASSISTANT:
 The review found one real bug, and I'm fixing it now.
+
+[2026-12-23 04:33] ASSISTANT:
+No run ended in an error, so the results stand. Now writing this session's record and landing.
+
+[2026-12-23 04:33] GIT:
+git reset -q --soft main && git add -A && git commit -q -F - <<'EOF'
+CLAUDE.md's map says each topic in a few words, and context evals measure what such a change does to whole threads
+
+Every request carries CLAUDE.md, and 70% of it was the map, each topic's description repeating its card's. Cut to each topic's name and a few words, CLAUDE.md goes from 42,700 characters to 20,100, about 7,500 tokens off every request, and a rule keeps map lines that short.
+
+Whether that made whole threads cheaper, or made Claude search more and find less, was measured rather than assumed. scripts/context-evals asks Claude Code, headless and at the model and effort the owner works at, where five recent changes would go, from the commit before each, three runs on each version, and counts every request's context over the thread. With the short map, threads took 22% fewer tokens (shuffling which runs count as which version gives a gap that big 3% of the time) and found the same files in the same time. About 7% of that is the map itself; the rest was those runs reading less code. A thread's tokens are mostly its own context sent again with every request, so a little saved on each is saved many times.
+
+The same runs tried outlines: Swift's language server as a plugin, and a line asking for a file's outline before reading it. Claude used them in 14 of 15 runs, but its 7% fewer tokens is within the noise, so it isn't landed; its arm stays in arms.json for another try. The language server built earlier in this session (a script holding every lookup until the index was current, and changes to ingest's index builder) is dropped: outlines need no index, and the rest wasn't asked for.
+
+The evals have a card, a topic and two mise tasks; a run cut short or ended by an error counts for nothing and is run again.
+
+Session: history/sessions/2026-12-22-context-window-filling-up-1b175e3f/
+Session: history/sessions/2026-12-22-context-window-filling-up-d832d09f/
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git log --oneline main..HEAD; git -C /Users/zekenie/code/native-canvas status --short | head -5; git -C /Users/zekenie/code/native-canvas rev-parse --abbrev-ref HEAD
+
+[2026-12-23 04:33] ASSISTANT:
+Landing now. The main checkout has someone else's uncommitted changes, in `.canvas/ingest.json` and `dogfood/`. My commit doesn't touch those files, so the merge leaves them as they are.
+
+[2026-12-23 04:33] ASSISTANT:
+Cleaning up this session's worktree and branch, as you've asked me to after every landing.
+
+[2026-12-23 04:34] ASSISTANT:
+It's on main as `269eb20d`.
+
+That commit holds the short map and the eval runner (`mise run eval:context` and `mise run eval:context:report`). This session's worktree and branch are removed.
+
+**The short map** used 22% fewer tokens over each thread and found the same files. With random labels, a gap that big shows up only 3% of the time, so it's very likely real.
+
+**Outlines are not landed.** Claude used them in 14 of 15 runs, with the same answers and slightly faster. But they saved only 7%, and random labels give a gap that big 36% of the time, so that's indistinguishable from noise. Everything needed to retry them is in the eval runner, and the matching SourceKit stays in `~/Library/Developer`.
+
+**Next on the plan:** turning off the browser tools, about 10,000 tokens a session. Turning them off changes your app settings, so it's your call.
+
+Should I turn off the browser tools in your Claude Code settings?
+
+[2026-12-23 10:00] USER:
+results?
+
+[2026-12-23 10:01] ASSISTANT:
+Here's how it came out, each version run 3 times per task:
+
+| Task | Main | Short map | Outlines |
+|---|---|---|---|
+| Mouse back/forward | 1.55M | 1.14M | 1.68M |
+| Add-value line | 4.45M | 3.61M | 4.03M |
+| Arrow onto a reference row | 6.74M | 3.75M | 4.93M |
+| New on empty space | 2.90M | 2.17M | 3.55M |
+| Hover on an arrow with words | 3.22M | 3.43M | 2.46M |
+| **Change per task, typically** | | **−22%** | **−7%** |
+| **Chance the gap is just noise** | | **3%** | **36%** |
+
+(Each number is the median tokens across the whole thread.)
+
+- **Short map:** a real saving. It found the same files in the same time, and each request averaged 94k tokens instead of 110k. It's on main as `269eb20d`, and new sessions already load it.
+- **Outlines:** Claude used them in 14 of 15 runs. Answers were the same and runs were about 7% faster, but the token saving is indistinguishable from noise, so I didn't land them.
+- **Answers:** all three versions found the same files on every task.
+
+The runner is on main too, so any future change to CLAUDE.md or Claude's tools can be measured the same way with `mise run eval:context`.
+
+[2026-12-23 10:01] USER:
+can you respond in a way i can understand please
+
+[2026-12-23 10:02] ASSISTANT:
+Short version:
+
+- **Shortening the map in CLAUDE.md worked.** Claude did the same tasks with about a fifth fewer tokens and got the same answers. It's on main now, so your sessions already use it.
+- **The outlines, the LSP idea, didn't clearly help.** Claude used them, but the saving was small. The same task can use twice as many tokens from one run to the next, so a saving that small can't be told apart from luck. I left it out.
+- **You can now test changes like these.** `mise run eval:context` runs Claude on the same real tasks with and without a change, then compares the tokens used and whether it still got the right answer.
+
+[2026-12-23 10:02] USER:
+yes disable browser tools
+
+[2026-12-23 10:03] ASSISTANT:
+I can't switch this one off myself, because the app keeps it for you to change. It takes one click:
+
+**Settings → Code** (named "Claude Code" in some versions), then turn off **Browser tools**.
+
+That stops loading the built-in browser's tools into every session, which was costing about 10,000 tokens each time. If you ever need Claude to use a browser again, switch it back on there.
+
+[2026-12-24 02:43] USER:
+/compact
+
+[2026-12-24 02:43] COMPACTED:
+(the context was summarized here)
+
+[2026-12-24 02:43] USER:
+[image attached]
+
+[2026-12-24 02:43] USER:
+i want the experiement we previously did to be able to shove evals in here
+
+[2026-12-24 02:46] ASSISTANT:
+I'm still working out the exact layout the viewer wants for eval results. Its app is a black box, so I'm checking whether it serves its own docs.
+
+[2026-12-24 02:46] ASSISTANT:
+I found the viewer's format in its public source code. Now I'm checking how it tells runs apart, so pushing again replaces old results instead of adding duplicates.
+
+[2026-12-24 02:47] ASSISTANT:
+I have what I need. Now I'm making the change in a separate copy of the repo, so the main checkout stays as it is.
+
+[2026-12-24 02:49] ASSISTANT:
+The per-request output counts in the logs are placeholders (362 against a real 36,774), so steps will carry only each request's context size, as the earlier import did. Writing the command now.
+
+[2026-12-24 02:49] ASSISTANT:
+Now the code: a `viewer` command that turns each run into a row the viewer imports, with its requests and tool calls as steps. `run` will call it at the end too.
+
+[2026-12-24 02:49] ASSISTANT:
+Before sending anything, I'm checking that my rows get the same run IDs as the earlier import, so they replace it instead of sitting beside it.
+
+[2026-12-24 02:50] ASSISTANT:
+With the source named `jsonl` the IDs match the earlier import exactly, so I'm setting that explicitly. Then I'll send everything.
+
+[2026-12-24 02:51] ASSISTANT:
+No notes or tags, and the steps are all there: 1,524 requests and 1,819 tool calls across the 45 runs. Next I'm adding a mise task and a line in the docs, then committing on the branch.
+
+[2026-12-24 02:51] EDIT .claude/worktrees/evals-in-viewer/docs/topics/context-evals.md:
+- `mise run eval:context:viewer` sends every run so far to OTel Desktop Viewer's evals (`otel-desktop-viewer import`), and a pass sends them when it ends, where the viewer is installed:
+  a run there for each arm, a case for each task with its prompt and its key, and a result for each run, graded `key_files_found`, its tokens over the thread its input tokens,
+  with each request (the context it sent) and each tool call a step.
+  Ids are stable, so sending again replaces what was sent; a task's prompt or key that changes makes it a new case there, and the old one stays, empty, until its run is deleted (`otel-desktop-viewer eval --delete <run-id>`).
+- It's `scripts/context-evals/evals.py` (`run ARMS --runs=N --jobs=N --only=ID,ID --model=M --effort=E`, `report`, `viewer`).
+  What it keeps is in `~/Library/Caches/InfiniteCanvas/context-evals`:
+  `results/<task>.<arm>.<run>.json`, `logs/` the stream of each run, `viewer.jsonl` what was last sent to the viewer, and `clones/` while they run.
+
+[2026-12-24 02:51] EDIT .claude/worktrees/evals-in-viewer/docs/topics/context-evals.md:
+- `mise run eval:context:viewer` sends every run so far to OTel Desktop Viewer's evals (`otel-desktop-viewer import`).
+  A pass sends them too when it ends, where the viewer is installed.
+  There, each arm is a run, each task a case with its prompt and its key, and each run of ours a result, graded `key_files_found`.
+  A result's input tokens are its tokens over the thread, and its steps are each request (the context it sent) and each tool call.
+  Ids are stable, so sending again replaces what was sent.
+  A task whose prompt or key changes becomes a new case there, and the old one stays, empty, until its run is deleted (`otel-desktop-viewer eval --delete <id>`).
+
+[2026-12-24 02:51] GIT:
+awk 'length > 160 {print FILENAME": "FNR": "length}' docs/topics/context-evals.md; git status --short; git add -A && git commit -q -m "Context evals send their runs to OTel Desktop Viewer's evals, each request and tool call a step
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && git log -1 --format='%h %s'
+
+[2026-12-24 02:51] EDIT .claude/worktrees/evals-in-viewer/docs/topics/context-evals.md:
+A task whose prompt or key changes becomes a new case there, and the old one stays, empty, till its run is deleted (`otel-desktop-viewer eval --delete <id>`).
+
+[2026-12-24 02:51] ASSISTANT:
+It's committed on the branch. Now I'm fixing one docs line that runs a character too long, then running the code review.
+
+[2026-12-24 02:51] GIT:
+awk 'length > 160 {print FILENAME": "FNR": "length}' docs/topics/context-evals.md; git commit -q -am "Keep the topic's lines within 160 characters
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && git log --oneline main..HEAD && git diff main...HEAD --stat
+
+[2026-12-24 02:52] ASSISTANT:
+The review turned up one thing worth fixing, and I'm fixing it now: the viewer command shouldn't crash if it reads a result file that a running pass is halfway through writing.
+
+[2026-12-24 02:52] GIT:
+python3 scripts/context-evals/evals.py viewer && git commit -qam "A send skips a result a running pass is still writing
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && git log -1 --format=%h
+
+[2026-12-24 02:52] ASSISTANT:
+Your eval results are in OTel Desktop Viewer now, under **Evals → context-evals**. There's one run for each version (main, short map, outlines), and all 45 runs are there, with your scores, tokens and costs. Each run also lists every request and tool call as a step, so you can watch the context grow over a thread and compare the versions side by side.
+
+From now on it updates itself. Each batch of eval runs sends its results to the viewer when it finishes. To send them by hand:
+
+```bash
+mise run eval:context:viewer
+```
+
+Sending again updates what's there instead of adding copies. I ran it twice to check.
+
+The review found one problem and I fixed it: sending while a batch is running could crash on a half-written file. The change is on the branch `evals-in-viewer` and isn't on main yet.
+
+**Leftovers in the viewer:** each run lists 10 tasks instead of 5. The extra 5 are empty copies left by an earlier hand import, which didn't include each task's prompt. The viewer can only delete whole runs, so the fix is to delete the three context-evals runs and send them again. All 45 results come back from the files, and there are no notes or tags of yours on them. The deletion itself can't be undone.
+
+Should I delete the three context-evals runs in the viewer and send them again?
+
+[2026-12-24 03:05] USER:
+Tldr
+
+[2026-12-24 03:05] ASSISTANT:
+Your evals now show up in the viewer under **Evals → context-evals**, and every batch sends its results there when it finishes. The change isn't on main yet.
+
+One cleanup is left: each run shows 5 empty leftover tasks from an earlier hand import. Deleting the three runs and sending them again fixes that, and nothing is lost.
+
+Should I delete the three context-evals runs in the viewer and send them again?
+
+[2026-12-24 03:06] USER:
+Yes
+
+[2026-12-24 03:07] ASSISTANT:
+The viewer is cleaned up: each version has its 5 tasks and 15 runs, and the empty leftovers are gone.
+
+The change is still only on the `evals-in-viewer` branch, and the review is done.
+
+Should I land it on main?
+
+[2026-12-24 03:12] USER:
+Yes

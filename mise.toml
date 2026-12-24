@@ -237,6 +237,10 @@ run = 'python3 scripts/context-evals/evals.py run "${usage_arms}" --runs=3'
 description = "What context evals have measured: per task and arm, the tokens over the thread, and each arm against main"
 run = "python3 scripts/context-evals/evals.py report"
 
+[tasks."eval:context:viewer"]
+description = "Sends every context eval run so far to OTel Desktop Viewer's evals, each request and tool call a step"
+run = "python3 scripts/context-evals/evals.py viewer"
+
 [tasks."eval:rooms"]
 description = "Calls Claude, for hours: agents talk a product through and draw it with canvas, and judges list what got in the way"
 usage = 'arg "[args]..." help="Passed to rooms.py run: pr-25 --app APP, the build of a worktree (scripts/rooms/README.md)"'

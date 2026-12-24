@@ -10,9 +10,15 @@ Related: [testing](testing.md), [rooms](rooms.md) ([every topic](../../CLAUDE.md
   A run cut short (a timeout, an error such as a usage limit) counts for nothing: the report leaves it out, and the next pass runs it again.
 - `mise run eval:context:report` prints, per task and arm, the runs, the median of the tokens over the thread and their range, the requests and the score,
   then each arm against `main`: the change per task in the middle, and how often shuffled labels make a difference as big.
-- It's `scripts/context-evals/evals.py` (`run ARMS --runs=N --jobs=N --only=ID,ID --model=M --effort=E`, `report`).
+- `mise run eval:context:viewer` sends every run so far to OTel Desktop Viewer's evals (`otel-desktop-viewer import`).
+  A pass sends them too when it ends, where the viewer is installed.
+  There, each arm is a run, each task a case with its prompt and its key, and each run of ours a result, graded `key_files_found`.
+  A result's input tokens are its tokens over the thread, and its steps are each request (the context it sent) and each tool call.
+  Ids are stable, so sending again replaces what was sent.
+  A task whose prompt or key changes becomes a new case there, and the old one stays, empty, till its run is deleted (`otel-desktop-viewer eval --delete <id>`).
+- It's `scripts/context-evals/evals.py` (`run ARMS --runs=N --jobs=N --only=ID,ID --model=M --effort=E`, `report`, `viewer`).
   What it keeps is in `~/Library/Caches/InfiniteCanvas/context-evals`:
-  `results/<task>.<arm>.<run>.json`, `logs/` the stream of each run, and `clones/` while they run.
+  `results/<task>.<arm>.<run>.json`, `logs/` the stream of each run, `viewer.jsonl` what was last sent to the viewer, and `clones/` while they run.
 - Runs sign in with the token in `~/.claude-eval-token`, which the person makes with `claude setup-token` and saves themselves; it's never printed.
   A program a Claude app session starts can't use the app's sign-in.
 - Every run is a real session at the model and effort the person works at (Opus 5.5 at max), on their subscription:

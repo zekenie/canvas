@@ -3,6 +3,7 @@
 
     evals.py run ARM [--runs N] [--jobs N] [--only ID,ID] [--model M] [--effort E]
     evals.py report
+    evals.py viewer
 
 A task (tasks.json) is a landed commit. Each run starts from the commit before it, in a clone of its own outside any checkout
 (so no other CLAUDE.md is read), with ARM's change applied (arms.json: a shell command run in the clone, or {setup, args}: the command and words added to claude's; a+b is both).
@@ -39,6 +40,11 @@ def facts(task):
     return prompt, key
 
 
+def context(usage):
+    """What a request sent: its input, cache read and cache write."""
+    return usage.get('input_tokens', 0) + usage.get('cache_read_input_tokens', 0) + usage.get('cache_creation_input_tokens', 0)
+
+
 def measure(log):
     usage, tools, returned, names, compactions, final = {}, {}, {}, {}, 0, {}
     for line in open(log, encoding='utf-8', errors='replace'):
@@ -63,7 +69,6 @@ def measure(log):
             compactions += 1
         elif kind in ('result', 'timeout'):
             final = event
-    context = lambda u: u.get('input_tokens', 0) + u.get('cache_read_input_tokens', 0) + u.get('cache_creation_input_tokens', 0)
     main = [context(u) for u, parent in usage.values() if not parent]
     return {'requests': len(main), 'tokens': sum(main), 'peak': max(main, default=0), 'first': main[0] if main else 0,
             'subagent_tokens': sum(context(u) for u, parent in usage.values() if parent),
@@ -142,6 +147,8 @@ def run(arms, runs=1, jobs=3, only=None, model='claude-opus-5-5', effort='max'):
                 done.result()
             except Exception as error:
                 print(f"{task['id']}.{arm}.{n} failed: {error}", flush=True)
+    if shutil.which('otel-desktop-viewer'):
+        viewer()
 
 
 def finished(path):
@@ -200,8 +207,63 @@ def shuffled(both, times=20000):
     return seen, more / times
 
 
+def steps(log):
+    """A run's log as steps: each request, with the context it sent, and each tool call; and when the run began and ended."""
+    found, calls, times = {}, {}, []
+    for line in open(log, encoding='utf-8', errors='replace'):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        times += [event['written_at']] if 'written_at' in event else []
+        if event.get('type') == 'assistant':
+            message, parent = event['message'], event.get('parent_tool_use_id')
+            found.setdefault(message['id'], {'kind': 'model', 'name': message.get('model'), 'source_step_id': message['id'], 'parent_step_id': parent,
+                                             'start_time': event.get('timestamp'), 'input_tokens': context(message.get('usage') or {})})
+            for block in message.get('content') or []:
+                if block.get('type') == 'tool_use':
+                    found[block['id']] = calls[block['id']] = {'kind': 'tool', 'name': block['name'], 'source_step_id': block['id'],
+                                                               'turn_step_id': message['id'], 'parent_step_id': parent, 'start_time': event.get('timestamp')}
+        elif event.get('type') == 'user':
+            for block in (event.get('message') or {}).get('content') or []:
+                if isinstance(block, dict) and block.get('tool_use_id') in calls:
+                    calls[block['tool_use_id']].update(end_time=event.get('timestamp'), status='error' if block.get('is_error') else 'ok')
+    return [{k: v for k, v in step.items() if v is not None} for step in found.values()], times[:1] + times[-1:]
+
+
+def viewer():
+    """Every run so far, in OTel Desktop Viewer's evals: a run there for each arm, a case for each task, and each run a result of it,
+    graded by how many of the key's files it found, with its requests and tool calls as steps. Sent again, a run replaces what was sent of it."""
+    tasks, prompts = {t['id']: t for t in json.load(open(os.path.join(HERE, 'tasks.json')))}, {}
+    folder, path = os.path.join(HOME, 'results'), os.path.join(HOME, 'viewer.jsonl')
+    with open(path, 'w') as out:
+        for p in sorted(os.listdir(folder)):
+            if not p.endswith('.json'):
+                continue
+            try:
+                r, name = json.load(open(os.path.join(folder, p))), p[:-len('.json')]
+            except ValueError:
+                continue  # a run writing it now; the next send has it
+            if r['task'] not in prompts:
+                prompts[r['task']] = facts(tasks[r['task']])[0] if r['task'] in tasks else None
+            done, (start, end) = steps(os.path.join(HOME, 'logs', name + '.jsonl'))
+            ok = r['ended'] == 'success'
+            out.write(json.dumps({
+                'evaluation': 'context-evals', 'experiment': r['arm'], 'source': 'jsonl', 'source_eval_id': f"context-evals {r['arm']}",
+                'model': r['model'], 'agent': 'claude-code', 'prompt_variant': r['arm'],
+                'case_id': r['task'], 'input': prompts[r['task']], 'target': r['key'], 'source_result_id': name, 'repeat_index': r['run'] - 1,
+                'status': 'ok' if ok else 'error', 'error_message': None if ok else r['ended'], 'output': r['answer'],
+                'start_time': start, 'end_time': end, 'duration_s': r['seconds'],
+                'input_tokens': r['tokens'], 'output_tokens': r['output'], 'cost': r['cost_usd'], 'cost_currency': 'USD',
+                'grades': [{'name': 'key_files_found', 'score': r['score']}],
+                'extras': {k: r[k] for k in ('effort', 'peak', 'first', 'requests', 'subagent_tokens', 'compactions', 'tools', 'returned_chars')},
+                'steps': done}) + '\n')
+    if subprocess.run(['otel-desktop-viewer', 'import', path]).returncode:
+        print('not sent: is OTel Desktop Viewer open?')
+
+
 if __name__ == '__main__':
     command, *rest = sys.argv[1:]
     positional = [w for w in rest if not w.startswith('--')]
     options = dict(re.match(r'--([^=]+)=(.*)', w).groups() for w in rest if w.startswith('--'))
-    {'run': run, 'report': report}[command](*positional, **options)
+    {'run': run, 'report': report, 'viewer': viewer}[command](*positional, **options)
