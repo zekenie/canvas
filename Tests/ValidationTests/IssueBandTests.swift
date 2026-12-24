@@ -491,8 +491,14 @@ final class BandScene {
         s.window.spin { s.editor.issueLights?.isLit == false }
         expectEqual(s.editor.outlines.tinted, [], "the content has the keyboard: no light, the list state or not")
         s.walk.isListOpen = true
-        s.window.settle()
-        expectEqual(s.editor.outlines.tinted, [], "an open list state alone lights nothing: the light goes with a takeover holding the keyboard")
+        // The list takes the keyboard once its table is up, and the light comes on with it, not before.
+        var litTooSoon = false
+        s.window.spin {
+            let isLit = s.editor.issueLights?.isLit == true, inList = s.editor.detailPanel?.keyboardPlace == .takeover
+            if isLit, !inList { litTooSoon = true }
+            return isLit && inList
+        }
+        expect(!litTooSoon, "an open list state alone lights nothing: the light goes with a takeover holding the keyboard")
     },
     test("an ignored row is never lit, and an undo lights it again; a stop whose shape goes leaves the light") {
         let s = try BandScene()

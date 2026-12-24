@@ -1642,8 +1642,8 @@ The owner, of the box when it sat open under the Fields: "this is not burried en
 - `AutofillBox` shows what holds (`TypeIndex.autofills`) and a click says the other (`FieldFill.setAutofill`);
   it draws again when a type says otherwise with no commit to the shape (`observeAutofills`).
   A read-only shape's box is off (the section is not `enabledWhileReadOnly`).
-  AutofillTests' `autofillPanelTests` hold the sections, the fold (collapsed for every note and for a type until opened) and the box (a checkbox's click is not
-  driven in an unshown window; the writer is held by `autofillStepTests`), and the fill's line at the foot of the Fields while Advanced stays folded.
+  AutofillTests' `autofillPanelTests` hold the sections, the fold (collapsed for every note and for a type until opened) and the box (a press on it
+  is its own say; the writer is held by `autofillStepTests`), and the fill's line at the foot of the Fields while Advanced stays folded.
 
 ## The one writer
 

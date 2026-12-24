@@ -30,7 +30,9 @@ final class ContentsListView: NSView {
         outline.headerView = nil
         outline.style = .sourceList
         outline.rowSizeStyle = .default
-        outline.backgroundColor = .clear
+        // As good as clear, and not clear: over a clear background macOS 27.3 puts a highlight of its own behind a
+        // source list's selected row, and never asks the row to draw its own (`ContentsTableRow.drawSelection`).
+        outline.backgroundColor = NSColor(white: 0, alpha: 0.001)
         outline.allowsMultipleSelection = true
         outline.allowsEmptySelection = true
         outline.floatsGroupRows = false

@@ -67,6 +67,9 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   TypesTests 25 to 29 (23), and every test after one inside a function of `Canvas` 29 (23), after a public method added to `TypeIndex` 65 (43),
   and after one added to `CanvasEditor` 122 (102 to 112); a build from nothing takes 126 s (145).
   A checkout can be copied with its `build` folder, dates kept (`cp -cRp`), and builds on from there.
+  Each link has `SDKROOT` set to the SDK it's compiled against: the linker marks what it makes with an SDK's version, SDKROOT's, else the newest installed
+  whatever `-sdk` says, and macOS gives an app what's new in the SDK it's marked with (`otool -l <binary> | grep -A4 BUILD_VERSION` reads it).
+  Marked 27.0 by a leftover beta SDK and run on macOS 27.3, every selectable text in the panel became a Tab stop that ⇧Tab couldn't leave.
   In debug an executable's object job emits its module too, which its link hands the debugger (`-add_ast_path`), as a one-step `swiftc -g` does.
   A build fails, saying so, if a module's sources change while it builds (an interface and an object from different edits would link).
   Builds of one configuration wait for each other (`build/.debug.lock`), and however build.sh or test.sh ends (^C, a TERM), what it started stops with it.

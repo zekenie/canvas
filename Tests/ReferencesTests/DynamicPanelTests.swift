@@ -129,12 +129,11 @@ import Titles
         window.contentView = hosting
         h.editor.selectedShapeIDs = [id]
         // The checkbox: in the control column, after the 72 point label column and its spacing (16 + 72 + 8).
-        let checkboxes = { hosting.descendants(NSButton.self).filter { !($0 is NSPopUpButton) && abs($0.convert($0.bounds, to: hosting).minX - 96) < 2 } }
+        let checkboxes = { hosting.controls(.checkBox).filter { abs($0.frame.minX - 96) < 2 } }
         window.spin { checkboxes().count == 1 }
         let checkbox = try require(checkboxes().first)
-        expect(checkbox.convert(checkbox.bounds, to: hosting).minY > 44, "under the header")
-        // (A synthesized click on a SwiftUI toggle in an unshown window doesn't reach its binding: what it writes is `setAll`.)
-        try require(h.editor.references).setAll(true, of: id)
+        expect(checkbox.frame.minY > 44, "under the header")
+        checkbox.press()
         expectEqual(h.reference(id)?.all, true)
         expectEqual(h.editor.undoHistory.undoName, "Match All")
         h.answer()

@@ -19304,10 +19304,11 @@ test("Reordering: every kind but those painted by anchor gets Arrange; to front 
   The same replay code (`Tests/CompositionTests/Replay.swift`) drives the POC when recording and
   the app when testing. The recordings come only from the POC:
   `scripts/record-poc-fixtures.sh` rebuilds them from commit 804db97, and re-running it should
-  change nothing. Never regenerate them from the app to make a change pass. Scenarios are only
-  ever appended, and recorded from the POC, with one exception: retiring the arrow tool took the
-  scenarios and renders that drew with it, and in their place came re-aims of an arrow's end the
-  same ways (the drag a port's connection is drawn with), appended and recorded. The POC's timers
+  change nothing, until a macOS draws text its own way (27.3.1 did): the POC's pictures of words then
+  change with the app's, and are recorded again. Never regenerate them from the app to make a change
+  pass. Scenarios are only ever appended, and recorded from the POC, with one exception: retiring the
+  arrow tool took the scenarios and renders that drew with it, and in their place came re-aims of an
+  arrow's end the same ways (the drag a port's connection is drawn with), appended and recorded. The POC's timers
   run on real time, so keep an event well clear of the moment one fires (50 ms or more): a
   scenario that releases 44 ms after the 320 ms timer is due records either way. Where the app
   differs on purpose, the replay says so: the "pan, then re-aim" scenario presses H and holds still

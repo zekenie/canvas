@@ -191,14 +191,14 @@ private let onlyOne = EndRule(needed: false, onlyOne: true)
         expect(!ofPlain.contains("end-rule") && !ofType.contains("end-rule"))
         editor.selection = end
         panel.window.spin { panel.checkboxes.count >= 2 }
-        let boxes = panel.checkboxes
-        expectEqual(boxes.map(\.state), [.off, .off])
-        // The boxes follow the rule, whoever sets it (a checkbox's click is `setEndRule`, which the writer's tests hold).
+        expectEqual(panel.checkboxes.map(\.state), [.off, .off])
+        // The boxes follow the rule, whoever sets it, and a press sets it.
         editor.setEndRule([end], needed: true)
         panel.window.spin { panel.checkboxes.first?.state == .on }
         expectEqual(panel.checkboxes.map(\.state), [.on, .off])
-        editor.setEndRule([end], onlyOne: true)
+        try require(panel.checkboxes.last).press()
         panel.window.spin { panel.checkboxes.last?.state == .on }
+        expectEqual(panel.checkboxes.map(\.state), [.on, .on])
         editor.undo()
         panel.window.spin { panel.checkboxes.last?.state == .off }
         expectEqual(panel.checkboxes.first?.state, .on)

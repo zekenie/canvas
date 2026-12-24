@@ -27,7 +27,7 @@ Details: [docs/topics/arrows.md](../../docs/topics/arrows.md), 81k characters. S
 - Arrows see other shapes only as `ConnectableShape`; the arrow code knows no channel (`ArrowPortsPlugin`'s rule does) and no relationship.
 - Read a bound shape's container through `shapes.shape`, never `shapes.document`: reading the document ties every row-bound arrow to every commit (`bundleTests` holds it).
 - Layout reads other connections' records and answers (`labelWidth`, `laidOut`), never their geometry, so no arrow's layout waits on another's label.
-- The fixtures come only from the POC, via `scripts/record-poc-fixtures.sh` (re-running it must change nothing).
+- The fixtures come only from the POC, via `scripts/record-poc-fixtures.sh` (re-running it must change nothing, on the macOS that recorded them).
 - A request by name (`ConnectionRequest.fromPart`) binds the rows it names; a row to itself is refused.
 - Cut a line with Geometry's `cuttingOut(_:)`, never Core Graphics' `lineSubtracting`, which runs an open path's last straight stretch back to its start.
 - ArrowsTests hold nothing of relationships: TypesTests' `relationshipDeleteTests` and CompositionTests' `relationshipSelfDrawTests` do.

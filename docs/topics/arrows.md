@@ -624,7 +624,8 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   B as the arrow's target in "re-aiming-into-b" hugging it, where the app stands every closed shape's outline off its edge 4 view points on purpose;
   both set in ParityTests beside each other, never in `Replay.swift`, which the POC compiles).
   `Tests/CompositionTests/Replay.swift` drives both the POC recording and the test.
-  The fixtures come only from the POC, via `scripts/record-poc-fixtures.sh` (re-running it must change nothing).
+  The fixtures come only from the POC, via `scripts/record-poc-fixtures.sh` (re-running it must change nothing, on the macOS they were recorded on:
+  one that draws text its own way, as 27.3.1 does, changes the POC's pictures of words with the app's, and they're recorded again from the POC).
   Never regenerate them from the app to make a change pass; an intended change to arrow behavior needs an explicit note.
   A scenario that ends differently on purpose gets an entry in `intendedDeviations` (TranscriptTests): the golden line, the app's, and why.
   The one so far: a press doesn't bring a shape to the front (the POC's did; tldraw's doesn't).

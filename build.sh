@@ -1102,7 +1102,9 @@ build_job() {
                 INPUTS+=($shipped)
             done
         fi
-        local link=($SWIFTC $objects $libs $debugger $entry $texts -o $dir/$name)
+        # The linker marks a product with the SDK it was built against, which macOS goes by for what an app of that age
+        # gets of the new; it takes SDKROOT's, else the newest installed, whatever -sdk says.
+        local link=(env SDKROOT=$SDK $SWIFTC $objects $libs $debugger $entry $texts -o $dir/$name)
         STAMP=$dir/.linked
         [[ -e $dir/$name ]] || rm -f -- $STAMP
         up_to_date $link && return 0

@@ -409,8 +409,7 @@ extension EditorHarness {
         expectEqual(h.writer.constraints(of: .root)?.first?.query, "tile[finish=\"glossy\"]")
         expectEqual(h.editor.undoHistory.undoName, "Change Constraint")
         // The reach, by the pop-up, of the row whose query was just written.
-        let popup = try require(topmost(w.hosting.descendants(NSPopUpButton.self)))
-        popup.menu?.performActionForItem(at: 1)
+        try require(w.hosting.controls(.popUpButton).first).menu().choose("Anywhere inside")
         w.land()
         expectEqual(h.editor.undoHistory.undoName, "Change Constraint")
         expectEqual(h.writer.constraints(of: .root)?.first?.reach, .descendants)

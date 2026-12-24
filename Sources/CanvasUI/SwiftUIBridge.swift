@@ -230,9 +230,10 @@ enum ToolLockStyle {
     /// A locked tool's tooltip: the tool's, and that it's locked.
     static func tip(_ tooltip: String) -> String { tooltip + ", locked" }
 
-    /// The widest of these symbols, in points: the room every segment has.
+    /// The widest of these symbols, in points: the room every segment has. By their alignment rects, which a
+    /// segment is laid out by: a symbol's size is that rounded up to a whole point (since macOS 27.3).
     static func widestSymbol(of symbols: [String]) -> CGFloat? {
-        symbols.compactMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil)?.size.width }.max()
+        symbols.compactMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil)?.alignmentRect.width }.max()
     }
 
     /// The symbol, a template image the control tints as it does any segment's. Locked, a small lock
@@ -253,6 +254,10 @@ enum ToolLockStyle {
             lock.draw(in: box)
             return true
         }
+        // Laid out as the symbol is, in the width it's given.
+        let drawn = symbol.alignmentRect, room = max(drawn.width, width ?? 0)
+        let x = (size.width - symbol.size.width) / 2 + drawn.minX - (room - drawn.width) / 2
+        image.alignmentRect = CGRect(x: min(max(x, 0), size.width - room), y: drawn.minY, width: room, height: drawn.height)
         image.isTemplate = true
         image.accessibilityDescription = description
         return image

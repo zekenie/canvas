@@ -60,8 +60,9 @@ final class PanelWindow {
     var tables: [NSTableView] { hosting.descendants(NSTableView.self) }
     var textViews: [NSTextView] { hosting.descendants(NSTextView.self) }
     var steppers: [NSStepper] { hosting.descendants(NSStepper.self) }
-    /// SwiftUI's toggles are untitled buttons, under the header (which has the back button).
-    var checkboxes: [NSButton] { hosting.descendants(NSButton.self).filter { !($0 is NSPopUpButton) && !isInHeader($0) } }
+    /// The buttons under the header (which has the back button), untitled: SwiftUI draws their labels.
+    var buttons: [NSButton] { hosting.descendants(NSButton.self).filter { !($0 is NSPopUpButton) && !isInHeader($0) } }
+    var checkboxes: [DrawnControl] { hosting.controls(.checkBox) }
     /// The header's back button, while there's a selection to go back to.
     var backButton: NSButton? { hosting.descendants(NSButton.self).first(where: isInHeader) }
     /// A header field (`DetailHeaderField`), in a header that renames its shape.
@@ -276,7 +277,9 @@ extension ListTab: DetailTab { static var title: String { "List" } }
         expectEqual(editor.revision, revision + 1)
         expectEqual(width.stringValue, "\(Int(stepped)) pt", "the field shows the step, not the draft")
         expect((panel.window.firstResponder as? NSTextView)?.delegate === width, "and keeps the keyboard")
-        panel.window.focus(try panel.field("80 pt"))
+        let next = try panel.field("80 pt")
+        panel.window.focus(next)
+        expect((panel.window.firstResponder as? NSTextView)?.delegate === next, "and lets go of it when it's left")
         expectEqual(editor.document[id]?.box?.width, stepped, "the draft is gone")
         expectEqual(editor.revision, revision + 1)
     },
@@ -599,7 +602,7 @@ extension ListTab: DetailTab { static var title: String { "List" } }
         editor.selection = editor.add(Gadget(gadgetFrame))
         try require(editor.detailPanel).choose(.of(ListTab.self), for: Gadget.kind)
         panel.window.spin { panel.checkboxes.count == 3 }
-        let boxes = panel.checkboxes.map { $0.convert($0.bounds, to: panel.hosting) }
+        let boxes = panel.checkboxes.map(\.box)
         // At the inset, in the control column, at the inset.
         expectEqual(boxes.map(\.minX), [16, 96, 16])
         // Ink just after the box: the standalone toggle's label, and nothing else.

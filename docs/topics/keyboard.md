@@ -283,7 +283,8 @@ In the guide, `docs/plugin-system.md`: [Keyboard shortcuts](../plugin-system.md#
   Q (a shortcut titled "Tool Lock", filed under Canvas) toggles `editor.isToolLocked` ([editor](editor.md)); the toolbar's picker shows it:
   `ToolPicker` reads `editor.isToolLocked` (observed), `ToolSegments` draws the selected segment's symbol with a small lock at its bottom right on a gap cut out
   of the symbol (`ToolLockStyle.image`, a template image the control tints, as tall as the symbol and as wide as the widest tool's symbol,
-  `ToolLockStyle.widestSymbol`, the narrower one centered in it: the segments are equally wide (`fillEqually`),
+  `ToolLockStyle.widestSymbol`, the narrower one centered in it, both by their alignment rects, which a segment is laid out by, so the drawn image
+  is given the symbol's: the segments are equally wide (`fillEqually`),
   so the control keeps its width and the lock sits beside a narrow symbol, Select's arrow, rather than over its tail; its accessibility description adds ",
   locked") and adds ", locked" to the tooltip, each segment's image made again only when it changes (the coordinator's `shown`);
   CanvasUITests' `toolPickerTests` hold it (the lock on the selected segment and following a switch, the others the same objects, off again),

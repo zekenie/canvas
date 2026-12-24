@@ -376,11 +376,12 @@ extension EditorHarness {
         let panel = ConstraintsPanelWindow(h)
         defer { panel.window.close() }
         try panel.show(pen)
-        panel.window.spin { !panel.hosting.descendants(NSPopUpButton.self).isEmpty }
-        let pop = try require(panel.hosting.descendants(NSPopUpButton.self).first)
-        expectEqual(pop.itemTitles, ["Directly inside", "Anywhere inside"])
-        expectEqual(pop.titleOfSelectedItem, "Directly inside")
-        pop.menu?.performActionForItem(at: 1)
+        panel.window.spin { !panel.hosting.controls(.popUpButton).isEmpty }
+        let pop = try require(panel.hosting.controls(.popUpButton).first)
+        expectEqual(pop.title, "Directly inside")
+        let menu = try pop.menu()
+        expectEqual(menu.outline, ["✓ Directly inside", "Anywhere inside"])
+        try menu.choose("Anywhere inside")
         panel.land()
         expectEqual(h.list(of: pen).first?.reach, .descendants)
         expectEqual(h.editor.undoHistory.undoName, "Change Constraint")

@@ -152,6 +152,25 @@ public func runAsTest(_ body: @MainActor () throws -> Void, afterEach: @MainActo
     return failures
 }
 
+/// The tests' application, which can say an unshown window is the key one. macOS makes only a window on screen key,
+/// and since macOS 27.3 the window's own keys (Tab and Shift-Tab to the next and the previous stop, Escape and ⌘. to
+/// `cancelOperation:`) are sent as actions through the application, to its key window: with none they do nothing.
+@MainActor
+public final class TestApplication: NSApplication {
+    private weak var drivenWindow: NSWindow?
+
+    public override var keyWindow: NSWindow? { drivenWindow ?? super.keyWindow }
+
+    /// Runs `body` with `window` the key one, as it is while a person types in it.
+    public static func withKeyWindow<Result>(_ window: NSWindow, _ body: () throws -> Result) rethrows -> Result {
+        guard let app = NSApp as? TestApplication else { preconditionFailure("runTests makes the application") }
+        let before = app.drivenWindow
+        app.drivenWindow = window
+        defer { app.drivenWindow = before }
+        return try body()
+    }
+}
+
 /// Runs every test (TEST_FILTER=substring runs the matching ones; empty means all), prints failures
 /// with file:line, ends with "N passed, M failed" (test.sh reads it), and exits 1 if any failed.
 /// TEST_TIMES=1 writes each test's seconds to standard error ("0.123 Suite: test"). `afterEach` runs
@@ -172,7 +191,9 @@ public func runAsTest(_ body: @MainActor () throws -> Void, afterEach: @MainActo
 public func runTests(_ suites: [Suite], closing: [Suite] = [], holdsBudgets: Bool = true, afterEach: @MainActor () -> Void = {}) -> Never {
     // The application exists before the first test, as it does in the app: what a test fires through `NSApp` (a menu item's action, an event)
     // otherwise works only if an earlier test in the process happened to make it, so it failed alone, and when another suite's order changed.
-    _ = NSApplication.shared
+    // It's `TestApplication`, so whatever makes the application first must be this.
+    _ = TestApplication.shared
+    precondition(NSApp is TestApplication, "something made the application before runTests did")
     // Line-buffered even into a file (test.sh sends this to one), so a crash doesn't swallow what came before.
     setvbuf(stdout, nil, _IOLBF, 0)
     budgetsHeld = holdsBudgets

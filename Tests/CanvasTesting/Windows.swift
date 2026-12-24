@@ -84,14 +84,15 @@ extension NSWindow {
 
 extension NSEvent {
     /// This mouse event (`window.mouse(.otherMouseDown, …)`) as button `number`'s, where it was: 2 is the middle
-    /// button, 3 and 4 a mouse's Back and Forward. (Made through a Quartz event, which has no window: its
-    /// location is put where the window's would be. Hand it to the window or a view, never to `NSApp`.)
+    /// button, 3 and 4 a mouse's Back and Forward. (Made through a Quartz event. Where that has no window, its
+    /// location is put where the window's would be; where it keeps the window (macOS 27.3), it is right as it is,
+    /// and writing it, even the same, takes the window from it. Hand it to the window or a view, never to `NSApp`.)
     @MainActor public func asButton(_ number: Int) throws -> NSEvent {
         let cg = try require(cgEvent)
         cg.setIntegerValueField(.mouseEventButtonNumber, value: Int64(number))
         // Quartz's y is down, so the Cocoa y it reads as goes up as it goes down.
         let off = try require(NSEvent(cgEvent: cg)).locationInWindow.y - locationInWindow.y
-        cg.location.y += off
+        if off != 0 { cg.location.y += off }
         let made = try require(NSEvent(cgEvent: cg))
         expectEqual(made.buttonNumber, number)
         expectEqual(made.locationInWindow, locationInWindow)

@@ -1,5 +1,6 @@
 import AppKit
 @_spi(Host) import Canvas
+import TestKit
 
 // Keys sent as a user's keyboard sends them: each key with its real key code and the flags the
 // hardware adds (an arrow carries the keypad and function flags, ⇧Tab types the back-tab character),
@@ -240,7 +241,8 @@ public enum Delivery: CustomStringConvertible {
 /// window's key equivalents (`performKeyEquivalent`, which walks its views: a button's Return, the
 /// canvas's ⌘ keys), then the menu bar's when one is given, then the window (`sendEvent`), which
 /// hands the key to its first responder. An unshown window is never key, so `NSApp.sendEvent` would
-/// route nothing to it: this does what it would.
+/// route nothing to it: this does what it would, with the window the application's key one meanwhile
+/// (`TestApplication`), as the window sends Tab, Escape and ⌘. through the application.
 @MainActor
 public struct KeyDriver {
     public let window: NSWindow
@@ -268,13 +270,16 @@ public struct KeyDriver {
 
     /// The key let go (a key-up, to the window).
     public func release(_ chord: Chord) {
-        window.sendEvent(chord.event(.keyUp, in: window))
+        TestApplication.withKeyWindow(window) { window.sendEvent(chord.event(.keyUp, in: window)) }
     }
 
     /// A key event routed as NSApplication routes one.
     @discardableResult
     public func deliver(_ event: NSEvent) -> Delivery {
-        _ = NSApplication.shared                 // menu items send their actions through NSApp
+        TestApplication.withKeyWindow(window) { route(event) }
+    }
+
+    private func route(_ event: NSEvent) -> Delivery {
         if window.performKeyEquivalent(with: event) { return .keyEquivalent }
         if let menu {
             let sent = SentItem()

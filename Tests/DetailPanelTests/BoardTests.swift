@@ -35,8 +35,8 @@ struct RunButtonPlugin: CanvasPlugin {
         let panel = PanelWindow(editor)
         let id = editor.add(Box(gadgetFrame))
         editor.selection = id
-        panel.window.spin { !panel.checkboxes.isEmpty }
-        let button = try require(panel.checkboxes.last)
+        panel.window.spin { !panel.buttons.isEmpty }
+        let button = try require(panel.buttons.last)
         expect(!button.isEnabled, "one shape on the board")
         editor.add(Box(gadgetFrame.offsetBy(dx: 400, dy: 0)))
         panel.window.spin { button.isEnabled }

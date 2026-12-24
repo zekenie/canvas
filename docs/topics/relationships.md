@@ -541,7 +541,7 @@ In the guide, `docs/plugin-system.md`: [Types](../plugin-system.md#types-shapes-
   gone with the mark), `endRulePanelTests` (the End section for an end only, the boxes following the rule) and `selfRelatedRuleTests` (a type related to itself:
   Needed and Only one on the `from` end are not the `to` end's, through a rename of either, an undo and a `canvas draw` restatement).
   TypesTests' arrow is a bond with no box, so its menu is opened on a selection of two ends;
-  a checkbox's click is not driven there (the writer is held by `endRuleTests`).
+  a press on one sets the rule (the writer is held by `endRuleTests`).
 - The gallery's `ruleStates` (`GalleryRules.swift`, appended to `relationStates`): `Rel2-p6-needed-type-row` (the amber dot on the type's row),
   `Rel2-p6-needed-empty-row` (a note's empty Needed row, amber), `Rel2-p6-only-one-broken` (the red pills with the wave and the ring),
   `Rel2-p6-only-one-issues` (the Issues sentence) and `Rel2-p6-end-menu` (the end arrow's menu as an outline, Needed unchecked and checked).

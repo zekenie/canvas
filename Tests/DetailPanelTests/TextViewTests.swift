@@ -372,8 +372,8 @@ extension PanelWindow {
         let box = editor.add(Box(gadgetFrame))
         editor.detailPanel?.choose(.of(AlertsTab.self), for: Box.kind)
         editor.selection = box
-        panel.window.spin { !panel.checkboxes.isEmpty }
-        try require(panel.checkboxes.first).performClick(nil)
+        panel.window.spin { !panel.buttons.isEmpty }
+        try require(panel.buttons.first).performClick(nil)
         expectEqual(pressed.count, 1)
     },
     test("a status line's text can be selected, to copy, and isn't a field to type in; with buttons too") {

@@ -279,6 +279,8 @@ public struct DetailNumberField<V: BinaryFloatingPoint>: View where V.Stride: Bi
     let step: V.Stride
     @State private var draft: String?
     @FocusState private var focused: Bool
+    /// Whether the field is to have the keyboard back as soon as it has let go of it.
+    @State private var focusesAfresh = false
     @Environment(\.detailDrafts) private var drafts
     @Environment(\.locale) private var locale
 
@@ -300,7 +302,14 @@ public struct DetailNumberField<V: BinaryFloatingPoint>: View where V.Stride: Bi
                     .frame(width: DetailStyle.numberWidth)
                     .focused($focused)
                     .onSubmit(commit)
-                    .onChange(of: focused) { if !focused { commit() } }
+                    .onChange(of: focused) {
+                        guard !focused else { return }
+                        commit()
+                        if focusesAfresh {
+                            focusesAfresh = false
+                            focused = true
+                        }
+                    }
                     .onDisappear(perform: commit)
                 Stepper(caption ?? "", onIncrement: { stepBy(step) }, onDecrement: { stepBy(-step) })
             }
@@ -322,13 +331,14 @@ public struct DetailNumberField<V: BinaryFloatingPoint>: View where V.Stride: Bi
     }
 
     /// Steps from what the field shows, a draft included, in one write. A field being typed in
-    /// doesn't take a new value, so after a draft it's focused afresh, to show the result.
+    /// doesn't take a new value, so after a draft it's focused afresh, to show the result: once it has
+    /// lost the keyboard, as SwiftUI (macOS 27.3) may do the two in the other order when asked for both.
     private func stepBy(_ delta: V.Stride) {
         let typing = draft != nil
         value = clamped((takeDraft() ?? value).advanced(by: delta))
-        if typing {
+        if typing, focused {
+            focusesAfresh = true
             focused = false
-            Task { focused = true }
         }
     }
 

@@ -140,7 +140,12 @@ In the guide, `docs/plugin-system.md`: [Testing plugins](../plugin-system.md#tes
   so a table's own Page Down scrolls at once.
   `window.mouse(…)` makes a mouse event, `event.asButton(3)` makes it another button's (2 is the middle one, 3 and 4 a mouse's Back and Forward),
   and `NSEvent.swipe(.left)` is a swipe between pages; Back, Forward and swipes are a `BoardWindow`'s own, so hand them to `window.sendEvent`.
-- `NSApplication` exists before the first test of every executable (`runTests` makes `NSApplication.shared`), as it does in the app,
+- A control SwiftUI draws (a checkbox, a pop-up, a bordered button) has no `NSButton` behind it since macOS 27.3, only a view for its focus ring,
+  so a test finds it by what VoiceOver hears: `view.controls(.checkBox)`, `.popUpButton` or `.button` (CanvasTesting's `DrawnControl`), top to bottom,
+  each with its label, title, state, frame and whether it's enabled; `press()` presses it, and `menu()` is the real menu a press on a pop-up opens,
+  caught before it shows, to read and to choose from (`NSMenu.choose`).
+  The controls that are still AppKit's (a borderless button, a stepper, a text field) are found by class, `descendants(NSStepper.self)`.
+- `NSApplication` exists before the first test of every executable (`runTests` makes TestKit's `TestApplication`), as it does in the app,
   so a test that fires an action or an event through `NSApp` (a menu item's, `NSApp.sendEvent`) works alone and in any shard,
   not only when an earlier test of the process happened to make it.
 - Each test runs in an autorelease pool of its own (TestKit's `runAsTest`, which `runTests` runs each test with), as the app handles each event in one,
@@ -267,6 +272,9 @@ CanvasTesting imports no plugin and not CanvasUI: a rig hands the walk its canva
   With the window as first responder, Tab goes nowhere unless the window has an `initialFirstResponder`.
   So walks follow the real loop, not `nextValidKeyView`.
   `window.accessibilityFocusedUIElement` answers (a focused field's cell, `AXTextField`); `NSApp`'s answers nil, there being no key window.
+  Since macOS 27.3 SwiftUI asks for the application's key window as a key arrives and does nothing with it unless that is its own,
+  so `KeyDriver` (and so `window.press`) says its window is the key one while it delivers a key (`TestApplication.withKeyWindow`), and only then:
+  send a key through it, never with `window.sendEvent`.
   `isFullKeyboardAccessEnabled` reads (off on this machine), but a test can't turn it on: neither the argument domain nor the registration domain changes it,
   and with it off a button is no key view (`canBecomeKeyView` false), which is why walks record the setting rather than set it.
 

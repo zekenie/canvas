@@ -69,8 +69,8 @@ struct GoButtonPlugin: CanvasPlugin {
         let id = editor.add(Box(gadgetFrame))
         editor.selection = id
         try require(editor.detailPanel).choose(.of(FrameTab.self), for: Box.kind)
-        panel.window.spin { panel.checkboxes.count >= 2 }
-        let buttons = panel.checkboxes.suffix(2)
+        panel.window.spin { panel.buttons.count >= 2 }
+        let buttons = panel.buttons.suffix(2)
         let run = try require(buttons.first), go = try require(buttons.last)
         expect(run.isEnabled && go.isEnabled)
         editor.freeze([id])

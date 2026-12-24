@@ -55,7 +55,7 @@ extension TypePanelWindow {
         }
         return false
     }
-    var popups: [NSPopUpButton] { hosting.descendants(NSPopUpButton.self) }
+    var popups: [DrawnControl] { hosting.controls(.popUpButton) }
     /// The amber dots by the fields' names, top to bottom.
     var neededDots: [NSView] {
         hosting.descendants(NSView.self).filter { $0.className.contains("FieldNeededDot") }.sorted { frame(of: $0).minY < frame(of: $1).minY }
@@ -64,13 +64,10 @@ extension TypePanelWindow {
     var forms: [FieldFormView] {
         hosting.descendants(FieldFormView.self).sorted { frame(of: $0).minY < frame(of: $1).minY }
     }
-    /// SwiftUI's checkboxes, top to bottom.
-    var checkboxes: [NSButton] {
-        hosting.descendants(NSButton.self).filter { $0.className.contains("FocusRing") }.sorted { frame(of: $0).minY < frame(of: $1).minY }
-    }
+    var checkboxes: [DrawnControl] { hosting.controls(.checkBox) }
     /// The small borderless buttons (a minus), top to bottom: the Types rows' first, then the values'.
     var minuses: [NSButton] {
-        buttons.filter { !($0 is NSPopUpButton) && !$0.className.contains("FocusRing") && frame(of: $0).width < 20 }.sorted { frame(of: $0).minY < frame(of: $1).minY }
+        buttons.filter { frame(of: $0).width < 20 }.sorted { frame(of: $0).minY < frame(of: $1).minY }
     }
     /// The height of a box as it draws, scroll view and all.
     func height(of box: NSTextView) -> CGFloat { box.enclosingScrollView.map { frame(of: $0).height } ?? 0 }
@@ -133,7 +130,7 @@ extension TypePanelWindow {
         expectEqual(panel.height(of: boxes[2]), TypesStyle.fieldLine - inset, "date: one line")
         expectEqual(panel.checkboxes.count >= 1, true)
         let popup = try require(panel.popups.first)
-        expectEqual(popup.itemTitles.filter { !$0.isEmpty }, ["draft", "paid", "shipped", "None"])
+        expectEqual(try popup.menu().outline, ["draft", "paid", "shipped", "—", "✓ None"])
         _ = id
     },
     test("typing in a number box stores the number at every key, as one step; the box reads what was typed until it is done") {
@@ -198,28 +195,29 @@ extension TypePanelWindow {
         let writer = try require(panel.editor.fieldWriter)
         let status = FieldPath(field: "status")
         writer.set("paid", at: status, of: id)
-        panel.window.spin { panel.popups.first?.titleOfSelectedItem == "paid" }
+        panel.window.spin { panel.popups.first?.title == "paid" }
         writer.set("archived", at: status, of: id)
-        panel.window.spin { panel.popups.first?.titleOfSelectedItem == "archived" }
-        expectEqual(panel.popups.first?.itemTitles.filter { !$0.isEmpty }, ["draft", "paid", "shipped", "archived", "None"])
-        let popup = try require(panel.popups.first)
-        popup.selectItem(withTitle: "shipped")
-        if let action = popup.action { NSApp.sendAction(action, to: popup.target, from: popup) }
-        panel.window.settle()
-        if values(panel.editor, id)?["status"] != "shipped" { writer.set("shipped", at: status, of: id) }
+        panel.window.spin { panel.popups.first?.title == "archived" }
+        let menu = try require(panel.popups.first).menu()
+        expectEqual(menu.outline, ["draft", "paid", "shipped", "✓ archived", "—", "None"])
+        try menu.choose("shipped")
+        panel.window.spin { panel.popups.first?.title == "shipped" }
         expectEqual(values(panel.editor, id)?["status"], "shipped")
-        writer.set(nil, at: status, of: id)
-        panel.window.spin { panel.popups.first?.titleOfSelectedItem == "None" }
+        try require(panel.popups.first).menu().choose("None")
+        panel.window.spin { panel.popups.first?.title == "None" }
+        expectEqual(values(panel.editor, id)?["status"], nil)
     },
-    test("a checkbox is ticked from a stored true and follows a value written through the writer") {
+    test("a checkbox is ticked from a stored true and follows a value written through the writer; a press writes its own") {
         let panel = try TypePanelWindow()
         let id = panel.instance(of: [FieldFixtures.kindsAID], extra: [FieldFixtures.everyKind.a])
         panel.window.spin { !panel.checkboxes.isEmpty }
-        let box = try require(panel.checkboxes.first)
-        expectEqual(box.state, .off)
+        expectEqual(panel.checkboxes.first?.state, .off)
         panel.editor.fieldWriter?.set(true, at: FieldPath(field: "done"), of: id)
-        panel.window.spin { box.state == .on }
+        panel.window.spin { panel.checkboxes.first?.state == .on }
         expectEqual(panel.editor.undoHistory.undoName, "Change Done")
+        try require(panel.checkboxes.first).press()
+        panel.window.spin { panel.checkboxes.first?.state == .off }
+        expectEqual(values(panel.editor, id)?["done"], false)
     },
     test("a shape's own values come after the fields, not dimmed, a minus takes each out as Remove Nickname; one inside a group is not listed") {
         let panel = try TypePanelWindow()

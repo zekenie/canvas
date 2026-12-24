@@ -57,10 +57,9 @@ final class TypePanelWindow {
     var code: NSTextView? { hosting.descendants(NSTextView.self).first { !$0.isFieldEditor && $0.font?.isFixedPitch == true } }
 
     /// The buttons under the header, in order: the status line's (SwiftUI draws their titles, so
-    /// they're told apart by where they are). Not the checkboxes (`checkboxes`): a type's box at the foot of
-    /// its Schema tab, whether its notes fill.
+    /// they're told apart by where they are).
     var buttons: [NSButton] {
-        hosting.descendants(NSButton.self).filter { $0.convert($0.bounds, to: hosting).maxY > 44 && !$0.className.contains("FocusRing") }
+        hosting.descendants(NSButton.self).filter { $0.convert($0.bounds, to: hosting).maxY > 44 }
     }
 
     /// Gives a text view the keyboard, the caret at `caret` (the end by default).

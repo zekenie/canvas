@@ -123,7 +123,7 @@ struct FlagPlugin: CanvasPlugin {
         let panel = PanelWindow(editor)
         editor.selection = editor.add(Gadget(gadgetFrame))
         panel.window.spin { panel.checkboxes.count == 1 }
-        let box = try require(panel.checkboxes.first).convert(try require(panel.checkboxes.first).bounds, to: panel.hosting)
+        let box = try require(panel.checkboxes.first).box
         expectEqual(box.minX, 96, "after the 72 point label column and its spacing")
         let image = try require(panel.hosting.bitmapImageRepForCachingDisplay(in: panel.hosting.bounds))
         panel.hosting.cacheDisplay(in: panel.hosting.bounds, to: image)

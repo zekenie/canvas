@@ -166,7 +166,6 @@ extension TypePanelWindow {
         expect(!state.isCollapsed(try advanced(bo, .of(TypesTab.self))), "opened, for every note")
         expect(state.isCollapsed(try advanced(feature, .of(TypeSchemaTab.self))), "a type's is a section of its own")
     },
-    // A checkbox's click is not driven in an unshown window: what it calls, `setAutofill`, is held by the tests above.
     test("the box shows what holds, follows its type's say with no commit to the shape, and its own say over it; a read-only shape's is off") {
         let panel = try TypePanelWindow(more: [FreezingPlugin()])
         let feature = panel.editor.addType(#"{"type": "object", "properties": {"purpose": {"type": "string"}}}"#, title: "Feature", at: CGPoint(x: 700, y: 40))
@@ -179,9 +178,9 @@ extension TypePanelWindow {
         let fill = try require(panel.editor.fieldFill)
         fill.setAutofill(false, of: feature)
         panel.window.spin { panel.checkboxes.first?.state == .off }
-        fill.setAutofill(true, of: note)
+        try require(panel.checkboxes.first).press()
         panel.window.spin { panel.checkboxes.first?.state == .on }
-        expectEqual(panel.editor.document[note]?[AutofillProperty.self], true)
+        expectEqual(panel.editor.document[note]?[AutofillProperty.self], true, "a press is its own say")
         panel.editor.freeze([note])
         panel.window.spin { panel.checkboxes.first?.isEnabled == false }
     },

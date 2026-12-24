@@ -54,8 +54,8 @@ private struct SecondTabLine: CanvasPlugin {
         window.spin { first.descendants(NSTextView.self).count >= 2 && !first.descendants(NSTableView.self).isEmpty }
         expectEqual(first.descendants(NSTextView.self).compactMap { $0.accessibilityLabel() }.sorted(), ["Code", "Notes"])
         let table = try require(first.descendants(NSTableView.self).first)
-        let checkboxes = first.descendants(NSButton.self).filter { !$0.isDescendant(of: table) }
-        expectEqual(checkboxes.count, 1, "the one checkbox, Allowed, beside the list's row buttons")
+        expect(table.numberOfRows > 0, "the list")
+        expectEqual(first.controls(.checkBox).map(\.label), ["Allowed"], "the one checkbox")
     },
     test("a tab the shape has nothing in, and a shape that is gone, draw nothing") {
         let editor = try gadgetEditor([WalkersPlugin()], scheduler: TaskScheduler())

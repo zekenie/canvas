@@ -190,7 +190,8 @@ private let petAnswer = """
         let boxes = host.descendants(NSTextView.self).filter { !$0.isFieldEditor && $0.accessibilityLabel() != FieldWords.addValue }
         expectEqual(boxes.count, 1, "since")
         expectEqual(host.descendants(NSTextView.self).filter { $0.accessibilityLabel() == FieldWords.addValue }.count, 1, "and the line that adds a value")
-        expect(host.descendants(NSButton.self).contains { $0.className.contains("FocusRing") }, "close")
+        window.spin { !host.controls(.checkBox).isEmpty }
+        expectEqual(host.controls(.checkBox).map(\.state), [.off], "close")
     },
     test("@ typed on /is-a's line is a letter: no picker, and the choice list stays") {
         let pasteboard = NSPasteboard.withUniqueName()

@@ -128,6 +128,8 @@ In the guide, `docs/plugin-system.md`: [The table of contents](../plugin-system.
   the cell's `backgroundStyle` as `backgroundProminence`; the row view draws a selected row's highlight itself, `ContentsTableRow.drawSelection`,
   rounded as the window's chrome rounds an item, 6 points, 8 in from the sheet's sides: the accent while the list has the keyboard,
   else the chrome's selected fill, which the inspector's chosen tab is on too), reused as rows scroll in.
+  The list's background is all but clear and not clear: over a clear one macOS 27.3 puts a highlight of its own behind a source list's selected row
+  and never calls `drawSelection`.
   So a board of 100,000 shapes shows, and its rows are replaced, at the cost of a pass over its top-level rows and the rows in view.
   `TableOfContentsView`'s body reads `entries` and hands the list what it shows (`ContentsShown`: the board, which listing, `ContentsListing.serial`,
   how often it changed, `version`, the editor's revision and the selection), so SwiftUI updates the list on each change:

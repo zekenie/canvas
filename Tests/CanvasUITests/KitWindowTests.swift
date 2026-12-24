@@ -109,12 +109,12 @@ extension Optional where Wrapped == [NSSegmentedControl] {
         let boards = try require(controls.first), kits = try require(controls.last)
         expectEqual(controls.count, 2)
         w.window.makeFirstResponder(boards)
-        w.window.sendEvent(w.window.keyEvent("\t", code: 48))
+        w.window.press(.tab)
         expect(w.window.firstResponder === kits, "Tab: \(String(describing: w.window.firstResponder))")
-        w.window.sendEvent(w.window.keyEvent("\u{f703}", code: 124))
-        w.window.sendEvent(w.window.keyEvent(" ", code: 49))
+        w.window.press(.right)
+        w.window.press(Chord(Key.space))
         expect(editor.registry.kit(ofTool: editor.currentToolID) == Workshop.id, "taken by keys: \(editor.currentToolID)")
-        w.window.sendEvent(w.window.keyEvent("\u{19}", code: 48, modifiers: .shift))
+        w.window.press(.backTab)
         expect(w.window.firstResponder === boards, "⇧Tab: \(String(describing: w.window.firstResponder))")
     },
     test("File ▸ Kits has an item for each kit, the core's command; the menu bar shows an off kit's items hidden, lines and submenus with them, and an on kit's back") {
