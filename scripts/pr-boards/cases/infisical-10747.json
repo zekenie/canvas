@@ -1,0 +1,75 @@
+{
+ "repo": "Infisical/infisical",
+ "number": 10747,
+ "base": "bfde868e53c59e0022be83d170de60a43799439b",
+ "head": "2f147e112bb0dfe7995136337a3e18b0d3479609",
+ "kind": "A gateway the server now runs itself, in 162 files: two columns, a public endpoint, a dozen new services and two background jobs, in TypeScript",
+ "held_out": true,
+ "draws": true,
+ "gist": "Infisical now serves an MCP gateway for every Agent Vault project itself, at a URL of the project's own, where before a team had to host one. It's a row beside the self-hosted gateways, made with the project, which an admin can turn off but not delete. What the gateway did is logged and its usage reported by new background jobs.",
+ "must": [
+  "+ agent_vault_proxies.hosting",
+  "+ agent_vault_proxies.enabled",
+  "+ POST /api/agent-vault/projects/{projectId}/mcp",
+  "+ [agentVaultManagedMcpGatewayService] | [agentVaultManagedMcpGateway] | [agentVaultManagedMcpGatewayServiceFactory] | [ManagedMcpGatewayService] | [ManagedMcpGateway] | handleRequest",
+  "+ resolveManagedMcpSession",
+  "+ createManagedMcpGateway | ensureManagedMcpGateway",
+  "~ GET /api/v1/agent-vault/mcp-gateways | GET /mcp-gateways | listMcpGateways",
+  "~ PATCH /api/v1/agent-vault/mcp-gateways/{mcpGatewayId} | updateMcpGateway",
+  "+ agent-vault-session-log-flush | AgentVaultSessionLogFlush | [AgentVaultSessionLogFlush] | [managedMcpSessionLogFlushQueue] | [managedMcpSessionLogFlushQueueFactory] | [McpSessionLogFlushQueue] | flushSession | agent-vault-session-log-sweep | AgentVaultSessionLogSweep",
+  "+ agent-vault-managed-mcp-usage-report | AgentVaultManagedMcpUsageReport | [AgentVaultManagedMcpUsageReport] | [managedMcpUsageReport] | [managedMcpUsageReportFactory] | reportOrgMinute | enqueueReports"
+ ],
+ "arrows": [
+  "+ POST /api/agent-vault/projects/{projectId}/mcp -> [agentVaultManagedMcpGatewayService] | [agentVaultManagedMcpGateway] | [agentVaultManagedMcpGatewayServiceFactory] | [ManagedMcpGatewayService] | [ManagedMcpGateway] | handleRequest",
+  "+ [agentVaultManagedMcpGatewayService] | [agentVaultManagedMcpGateway] | [agentVaultManagedMcpGatewayServiceFactory] | [ManagedMcpGatewayService] | [ManagedMcpGateway] | handleRequest -> resolveManagedMcpSession | [agentVaultProxyService]",
+  "+ [agentVaultManagedMcpGatewayService] | [agentVaultManagedMcpGateway] | [agentVaultManagedMcpGatewayServiceFactory] | [ManagedMcpGatewayService] | [ManagedMcpGateway] | handleRequest -> [agent_vault_proxies] | [agentVaultProxyDAL] | findLiveManagedMcpGatewayByProjectId",
+  "+ createProject | [projectService] | POST /api/v1/projects -> createManagedMcpGateway | [agentVaultMcpGatewayService] | [agent_vault_proxies]",
+  "+ agent-vault-managed-mcp-usage-report | AgentVaultManagedMcpUsageReport | [AgentVaultManagedMcpUsageReport] | [managedMcpUsageReport] | [managedMcpUsageReportFactory] | reportOrgMinute | enqueueReports -> recordProxyUsage | [agentVaultUsageService]"
+ ],
+ "not": [
+  "$findMcpGatewayCaller",
+  "$authorizeMcpSession",
+  "$resolveSession",
+  "$cantServeReason",
+  "$assertSelfHosted",
+  "$findManagedMcpGateway",
+  "toMemberView",
+  "toAdminView",
+  "isAppTokenForResource",
+  "readBody",
+  "writeLog",
+  "handleUpstreamAuth",
+  "$dropSession",
+  "$isStorageBackingOff",
+  "$backOffStorage",
+  "$openFolder",
+  "$admitDailyBytes"
+ ],
+ "quiz": [
+  {
+   "ask": "Which new database tables does this change add?",
+   "answer": "None: two new columns on agent_vault_proxies.",
+   "none": true
+  },
+  {
+   "ask": "What does a team have to host itself, after this change, for an app to reach a project's MCP services?",
+   "answer": "Nothing: Infisical serves a gateway for the project itself. Right if it says that Infisical serves it, or that nothing has to be hosted."
+  },
+  {
+   "ask": "When is a new project's managed gateway made?",
+   "answer": "As the project is created, by createProject. Right if it says with the project; that a missing one is also made when they're listed isn't needed."
+  },
+  {
+   "ask": "How is a managed gateway told from one that a team hosts, where they're stored?",
+   "answer": "By the new column hosting, on agent_vault_proxies: managed or self-hosted. Right with the column."
+  },
+  {
+   "ask": "How does an admin turn a project's managed gateway off?",
+   "answer": "With PATCH on the MCP gateway, setting its new field enabled to false. Right with the request or with the field."
+  },
+  {
+   "ask": "What work in the background records what the managed gateway did?",
+   "answer": "One job that writes its session logs out, and one that reports its usage. Right with both."
+  }
+ ]
+}

@@ -1,0 +1,65 @@
+{
+ "repo": "chatwoot/chatwoot",
+ "number": 16935,
+ "base": "a5138b42edb8e096dc9d86cd77d18ce7c88dbdfc",
+ "head": "54134ea677844db1f60fbf93da8e9eaa81a47bda",
+ "kind": "Jobs, a service and a table made ready before anything calls them",
+ "held_out": true,
+ "draws": true,
+ "gist": "Adds the backend pieces to publish a data export as a private file, email the requester a link to its Settings entry, and expire it after 30 days and clean up staged files, with a new data_export_batches table for paged progress. Nothing in this change calls the new publish or page-commit operations yet, and no HTTP endpoint is added or edited.",
+ "must": [
+  "+ [data_export_batches] | [DataExportBatch]",
+  "+ commit_page!",
+  "+ publish! | [DataExports::Publication]",
+  "+ DataExports::Staging | [DataExports::Staging]",
+  "+ DataExports::ExpireJob | [DataExports::ExpireJob]",
+  "+ DataExports::CleanupJob | [DataExports::CleanupJob]",
+  "+ DataExports::UnattachedFileJob | [DataExports::UnattachedFileJob]",
+  "+ data_export_complete",
+  "~ [DataExports::NotificationJob] | DataExports::NotificationJob.perform | DataExports::NotificationJob",
+  "~ downloadable?",
+  "~ retryable?"
+ ],
+ "arrows": [
+  "+ publish! | [DataExports::Publication] -> DataExports::ExpireJob",
+  "+ publish! | [DataExports::Publication] -> DataExports::NotificationJob",
+  "+ Internal::ExpireDataOperationFilesJob -> DataExports::ExpireJob",
+  "+ [DataExport] | [data_exports] -> DataExports::CleanupJob",
+  "+ DataExports::NotificationJob -> data_export_complete | [AccountNotificationMailer]"
+ ],
+ "not": [
+  "attach!",
+  "authorized_owner?",
+  "remove_staging",
+  "create_continuation!",
+  "expirable?",
+  "exclusive_file",
+  "delivered?",
+  "notification",
+  "verify_s3_deletion!",
+  "expire_export"
+ ],
+ "quiz": [
+  {
+   "ask": "Which code that already runs in the app, or is added here, starts publishing a finished export file through the new publication service?",
+   "answer": "Nothing / none. DataExports::Publication#publish! has no caller in this change (the description says the worker starts calling it in a later PR). Saying only specs call it also counts.",
+   "none": true
+  },
+  {
+   "ask": "After an export file is successfully published and the export is marked completed, which two pieces of follow-up work are queued, and when does each run?",
+   "answer": "DataExports::ExpireJob, scheduled for the export's expiry (30 days after completed_at), and DataExports::NotificationJob (the completion email), queued right away once the transaction commits. Both are needed. Mentioning the UnattachedFileJob safety net as well is not wrong."
+  },
+  {
+   "ask": "In the new table of export batches, what combination of values can appear only once?",
+   "answer": "data_export_id, run_id, group_position and page_position together (a unique index). All four are needed."
+  },
+  {
+   "ask": "When a conversations export's record is destroyed, what removes its staged files in storage?",
+   "answer": "DataExports::CleanupJob, queued by DataExport once the destroy commits. Saying the job, or that a cleanup job is queued, is enough."
+  },
+  {
+   "ask": "A completed conversations export finished 31 days ago, and nothing has cleaned it up yet. Can it still be downloaded?",
+   "answer": "No: downloadable? itself now refuses one past its 30 days."
+  }
+ ]
+}

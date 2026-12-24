@@ -1,0 +1,14 @@
+{
+ "repo": "documenso/documenso",
+ "number": 3381,
+ "base": "b75a66d5c0d69ddcd770ce0f5a0ef24f944427fa",
+ "head": "e6cacb9829088cf67f9364d9e10379967f0daa50",
+ "kind": "A form that shows its errors: nothing to draw",
+ "held_out": true,
+ "draws": false,
+ "gist": "The branding preferences form now shows validation errors under its logo, website URL, brand details, border radius and custom CSS fields. Its own error messages are marked for translation, with new ones written for the URL and length limits, and what the form accepts and submits is unchanged. No endpoint, table, prop or exported type changes.",
+ "must": [],
+ "arrows": [],
+ "not": [],
+ "quiz": []
+}

@@ -1,0 +1,79 @@
+{
+ "repo": "spree/spree",
+ "number": 15673,
+ "base": "9f526f3a5b9816dc8b9178e1d99ece8ff95d36ed",
+ "head": "d0818d515a701d0f61d1b1330686dc76d3286f1d",
+ "kind": "Who may do what: a new model of roles, checked by one of two APIs and changed through both, in 194 files of Ruby and TypeScript",
+ "held_out": false,
+ "draws": true,
+ "gist": "A member of a company now has a role in it, Admin or Buyer, and the Store API checks what that role allows, where every member could do everything before. Roles are a table of their own, which memberships and invitations point at. A member's role can be changed from the Store API and the Admin API, and the last one who can manage members can't be lost.",
+ "must": [
+  "+ [spree_company_roles] | [company_roles] | [CompanyRole]",
+  "+ spree_company_memberships.role_id | company_memberships.role_id | [CompanyMembership].role_id",
+  "+ spree_company_invitations.role_id | company_invitations.role_id | [CompanyInvitation].role_id",
+  "+ GET /api/v3/store/companies | GET /companies",
+  "+ PATCH /api/v3/store/companies/{company_id}/members/{id}",
+  "+ GET /api/v3/store/companies/{company_id}/roles",
+  "+ PATCH /api/v3/admin/companies/{company_id}/memberships/{id}",
+  "+ GET /api/v3/admin/companies/{company_id}/roles",
+  "~ DELETE /api/v3/store/companies/{company_id}/members/{id} | POST /api/v3/store/companies/{company_id}/members | GET /api/v3/store/companies/{company_id}/orders | GET /api/v3/store/companies/{id} | PATCH /api/v3/store/companies/{id}",
+  "+ [ChangeMemberRole] | company_change_member_role_workflow",
+  "+ [RemoveMember] | company_remove_member_workflow",
+  "+ permitted? | permission_keys | can_change_member? | can_remove_member? | grantable_role? | grantable_roles | company_orders_scope",
+  "+ company_membership.created | company_membership.updated | company_membership.deleted | company_membership.*"
+ ],
+ "arrows": [
+  "+ [spree_company_memberships] | [company_memberships] | [CompanyMembership] | role_id -> [spree_company_roles] | [company_roles] | [CompanyRole]",
+  "+ [spree_company_invitations] | [company_invitations] | [CompanyInvitation] -> [spree_company_roles] | [company_roles] | [CompanyRole]",
+  "+ PATCH /api/v3/store/companies/{company_id}/members/{id} -> [ChangeMemberRole] | company_change_member_role_workflow",
+  "+ PATCH /api/v3/admin/companies/{company_id}/memberships/{id} -> [ChangeMemberRole] | company_change_member_role_workflow",
+  "+ DELETE /api/v3/store/companies/{company_id}/members/{id} -> [RemoveMember] | company_remove_member_workflow"
+ ],
+ "not": [
+  "seeded_role",
+  "locked_memberships",
+  "lock_moved_trees",
+  "moved_tree_parents",
+  "standing_parent_ids",
+  "manageable_member?",
+  "holds_all?",
+  "company_key",
+  "ensure_actor_holds_keys_of",
+  "ensure_member_manager_remains",
+  "lock_company_tree",
+  "find_tree_root",
+  "email_not_already_a_member",
+  "role_must_belong_to_company",
+  "ensure_can_be_deleted",
+  "unheld_under_lock?",
+  "inviter_may_grant?",
+  "customer_has_standing_over_company"
+ ],
+ "quiz": [
+  {
+   "ask": "Which new endpoints let a client create, edit or delete a role?",
+   "answer": "None: roles can only be listed.",
+   "none": true
+  },
+  {
+   "ask": "Where is it stored what a member of a company may do?",
+   "answer": "In the new table of a company's roles, which each membership points at by role_id. Right with the roles' table or model."
+  },
+  {
+   "ask": "How does a storefront's client change what another member of its company may do?",
+   "answer": "With PATCH on that member, giving another role. Right with the request."
+  },
+  {
+   "ask": "What do changing a member's role from the Store API and from the Admin API have in common?",
+   "answer": "Both go through ChangeMemberRole. Right if it names it."
+  },
+  {
+   "ask": "Besides a membership, what else points at a role now?",
+   "answer": "An invitation to a company. Right with it."
+  },
+  {
+   "ask": "What can an integration now be told of when a company's members change?",
+   "answer": "The events company_membership.created, .updated and .deleted. Right if it says that there are events for a membership made, changed or deleted."
+  }
+ ]
+}

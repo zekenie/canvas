@@ -1,0 +1,44 @@
+{
+ "repo": "documenso/documenso",
+ "number": 3022,
+ "base": "7f85388eb729370a2223bc52291a25ab2b737de5",
+ "head": "752b1059b87a2ecc97f5e3d17c499f831bd33338",
+ "kind": "The same small change to fifty endpoints",
+ "held_out": false,
+ "draws": true,
+ "gist": "51 endpoints of the V2 API, those for documents and for templates, are marked deprecated, and API V1 is declared deprecated as a whole. All of them still work.",
+ "must": [
+  "~ GET /api/v2/document",
+  "~ POST /api/v2/document/delete",
+  "~ GET /api/v2/document/{documentId}/download-beta",
+  "~ GET /api/v2/document/field/{fieldId}",
+  "~ POST /api/v2/document/field/delete",
+  "~ POST /api/v2/document/recipient/update-many",
+  "~ POST /api/v2/template/create",
+  "~ POST /api/v2/template/use",
+  "~ POST /api/v2/template/field/update-many",
+  "~ POST /api/v2/template/recipient/update",
+  "~ POST /api/v2/template/direct/toggle"
+ ],
+ "arrows": [],
+ "not": [],
+ "quiz": [
+  {
+   "ask": "What happens to the endpoints shown?",
+   "answer": "They are deprecated (still there, not removed)."
+  },
+  {
+   "ask": "What are they endpoints of?",
+   "answer": "Documents and templates (with their fields, recipients and attachments)."
+  },
+  {
+   "ask": "About how many are there?",
+   "answer": "51 of the V2 API, marked one by one. The whole of V1 is declared deprecated too, about 20 more: between 45 and 56, or about 70 with V1's counted, is right."
+  },
+  {
+   "ask": "Which endpoints replace them?",
+   "answer": "It is not shown (envelopes, if the picture says so).",
+   "none": true
+  }
+ ]
+}

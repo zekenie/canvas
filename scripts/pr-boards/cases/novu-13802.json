@@ -1,0 +1,72 @@
+{
+ "repo": "novuhq/novu",
+ "number": 13802,
+ "base": "a6351544cbde22c57d4658570c9dfd791ad98f94",
+ "head": "6910d12cb1b4f3c8edd3a28f6e2ccd82536a057c",
+ "kind": "One rule across a whole product: stored values are filtered in the worker, the API's logs and conversations, by a few new shared classes",
+ "held_out": false,
+ "draws": true,
+ "gist": "With Filter on, Novu replaces the values of an organization's sensitive fields with [filtered] in what it keeps. The words are saved on each run as it's triggered. Its notification and jobs are filtered once the run is over, request logs before they're written, and an agent's conversation when it's resolved. A filtered run can't be sent again. And the steps after one that failed are now always canceled.",
+ "must": [
+  "+ notifications.sensitiveFields | NotificationEntity.sensitiveFields | [Notification].sensitiveFields",
+  "+ [SensitiveFieldsReader]",
+  "+ [FilterRunIfDone]",
+  "+ [ISensitiveFieldFilter] | [SensitiveFieldFilterService] | [SensitiveFieldFilter] | [NoopSensitiveFieldFilter] | filterRuns | SENSITIVE_FIELD_FILTER",
+  "+ [RequestLogSensitiveFields]",
+  "+ [CancelPendingSteps]",
+  "+ filterSensitiveFields | filterWithSensitiveFields | filterQueryAndRouteParams | getFilteredFields | replaceSensitiveFields | blocksResend",
+  "~ POST /v1/activity/workflow-runs/{workflowRunId}/resend | [ResendWorkflowRun]",
+  "~ GET /v1/notifications | GET /v1/notifications/{notificationId} | [IActivity] | [GetActivityFeed] | [GetActivity]",
+  "~ GET /v1/activity/requests | GET /v1/activity/requests/{requestId} | [GetRequests] | [GetRequest]",
+  "+ filterResolvedConversation"
+ ],
+ "arrows": [
+  "+ [CreateNotificationJobs] -> [SensitiveFieldsReader] | getWords",
+  "+ [RunJob] | [HandleLastFailedJob] | [SetJobAsFailed] | [StoreSubscriberJobs] | [StandardWorker] | [CancelDelayed] | [UnsnoozeNotification] -> [FilterRunIfDone]",
+  "+ [FilterRunIfDone] -> [ISensitiveFieldFilter] | [SensitiveFieldFilterService] | [SensitiveFieldFilter] | [NoopSensitiveFieldFilter] | filterRuns | [notifications] | [jobs]",
+  "+ [HandleLastFailedJob] | [RunJob] -> [CancelPendingSteps]",
+  "+ [RequestLogSensitiveFields] -> [SensitiveFieldsReader] | getMatcher",
+  "+ [AgentConversationService] | filterResolvedConversation -> [ISensitiveFieldFilter] | [SensitiveFieldFilterService] | [SensitiveFieldFilter] | [NoopSensitiveFieldFilter] | filterConversation | [SensitiveFieldsReader]"
+ ],
+ "not": [
+  "filterSensitiveFieldsAtRunEnd",
+  "endChainAfterFailedStep",
+  "filterCanceledRuns",
+  "assignNextDigestJob",
+  "serializeRawData",
+  "filterWritesAfterResolve",
+  "fireOnResolveThenFilter",
+  "isDataPrivacyEnabled",
+  "loadEnterprisePackage",
+  "isEnterprise",
+  "createTraceLogEntry",
+  "filterSensitiveFieldsToPersist"
+ ],
+ "quiz": [
+  {
+   "ask": "Which new HTTP endpoints does this change add?",
+   "answer": "None.",
+   "none": true
+  },
+  {
+   "ask": "Which request that used to be accepted can now be refused, and when?",
+   "answer": "Resending a run (POST /v1/activity/workflow-runs/{id}/resend), when sensitive values of the run were filtered. Right with both; the 409 isn't needed."
+  },
+  {
+   "ask": "Where is the list of sensitive words that a run is filtered with saved?",
+   "answer": "On the run's notification, in the new field sensitiveFields, as its jobs are created. Right with the notification's field."
+  },
+  {
+   "ask": "At what point are the values in a run's stored notification and jobs replaced with [filtered]?",
+   "answer": "Once the run is over: when no job of it can still run, because it finished, failed or was canceled. Right if it says at the end of the run, or after its last job."
+  },
+  {
+   "ask": "A step fails, and the steps after it won't run. What now happens to those?",
+   "answer": "They're canceled, by the new CancelPendingSteps. Right if it says they're canceled."
+  },
+  {
+   "ask": "Besides runs, their notifications and their jobs, what else that is kept is filtered now?",
+   "answer": "The logs of API requests, and agents' conversations once they're resolved. Right with both."
+  }
+ ]
+}

@@ -1,0 +1,51 @@
+{
+ "repo": "mastodon/mastodon",
+ "number": 42359,
+ "base": "ae5e2df99a5a00f5b0445b381339f9cee8f97c15",
+ "head": "0f291902d5e78f098ea94e8144ece29f804ea7e9",
+ "kind": "Something retired: endpoints go, a flag becomes a state",
+ "held_out": false,
+ "draws": true,
+ "gist": "A FASP provider has a state (known, in use, paused) in place of its confirmed flag and may exist without keys or a remote id, and the endpoint it registered itself with and the admin pages that confirmed it are gone.",
+ "must": [
+  "- POST /api/fasp/registration",
+  "- GET /admin/fasp/providers/{provider_id}/registration/new",
+  "- POST /admin/fasp/providers/{provider_id}/registration",
+  "- confirmed? | confirmed",
+  "+ in_use? | in_use",
+  "~ update_info!",
+  "+ state",
+  "~ remote_identifier",
+  "~ provider_public_key_pem",
+  "~ server_private_key_pem"
+ ],
+ "arrows": [
+  "+ active | [Subscription] -> with_capability | [Provider]",
+  "- POST /admin/fasp/providers/{provider_id}/registration -> update_info! | [Provider] | [fasp_providers]",
+  "- POST /api/fasp/registration -> [fasp_providers] | [Provider]"
+ ],
+ "not": [
+  "create_keypair",
+  "registration_confirmation",
+  "set_provider"
+ ],
+ "quiz": [
+  {
+   "ask": "Which ways for a provider to be registered or confirmed are gone?",
+   "answer": "It can no longer register itself (POST /api/fasp/registration), and the admin's page and action that confirmed a registration are gone."
+  },
+  {
+   "ask": "What says now whether a provider may be used, and what said it before?",
+   "answer": "Its state, which has to be in_use (it may also be known or paused); before, a confirmed flag. Naming in_use for now and confirmed for before is enough."
+  },
+  {
+   "ask": "What may a provider now be without?",
+   "answer": "Its remote identifier, its public key and the server's private key. Two of these are enough."
+  },
+  {
+   "ask": "Which endpoints does it add?",
+   "answer": "None.",
+   "none": true
+  }
+ ]
+}

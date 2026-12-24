@@ -1,0 +1,50 @@
+{
+ "repo": "discourse/discourse",
+ "number": 48434,
+ "base": "fba41a8e91150a8811da9d91fff8372d90a1ff7c",
+ "head": "472f52450b392dc565576585dd04896db2768d11",
+ "kind": "A history kept of a record: a table, a method, and who now calls it",
+ "held_out": true,
+ "draws": true,
+ "gist": "Data Explorer now keeps numbered versions of a query's name, description and SQL in a new table, written by CreateQuery, and by UpdateQuery and QueryUpdater.update when a save changes one of those three, keeping the latest 30 per query. The change is server side only: it adds no endpoint or screen for reading or restoring them.",
+ "must": [
+  "+ [data_explorer_query_versions] | [QueryVersion]",
+  "+ data_explorer_query_versions.version_number | QueryVersion.version_number",
+  "+ data_explorer_query_versions.sql | QueryVersion.sql",
+  "+ data_explorer_query_versions.user_id | QueryVersion.user_id",
+  "+ record_version!",
+  "~ update | [QueryUpdater]"
+ ],
+ "arrows": [
+  "+ [CreateQuery] | call -> record_version! | [data_explorer_query_versions] | [QueryVersion]",
+  "+ [UpdateQuery] | call -> record_version! | [data_explorer_query_versions] | [QueryVersion]",
+  "+ update | [QueryUpdater] -> record_version! | [data_explorer_query_versions] | [QueryVersion]",
+  "+ record_version! -> [data_explorer_query_versions] | [QueryVersion] | versions"
+ ],
+ "not": [
+  "definition_changed?",
+  "has_tags?",
+  "replace_groups",
+  "sql_changed?",
+  "restore_default_query_definition"
+ ],
+ "quiz": [
+  {
+   "ask": "What does this pull request start to store?",
+   "answer": "Versions of a saved query (its name, description and SQL, numbered), in a new table, data_explorer_query_versions."
+  },
+  {
+   "ask": "Which server code now writes them?",
+   "answer": "The services that create and update a query (CreateQuery, UpdateQuery) and QueryUpdater.update, through record_version!. Two of the three are enough."
+  },
+  {
+   "ask": "What does QueryUpdater.update take that it didn't before?",
+   "answer": "The user who makes the change."
+  },
+  {
+   "ask": "With which endpoint can someone read or restore an old version?",
+   "answer": "With none: the pull request adds no endpoint. Saying the board shows none is right.",
+   "none": true
+  }
+ ]
+}

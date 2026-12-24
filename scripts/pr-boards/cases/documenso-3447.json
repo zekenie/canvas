@@ -1,0 +1,79 @@
+{
+ "repo": "documenso/documenso",
+ "number": 3447,
+ "base": "80550e78b3e4852f87e9968e24b1984c427e4430",
+ "head": "e745c9ec339f1b16d2f8d181b6457323fb33ebe5",
+ "kind": "A new feature: admin rules that gate and act on events",
+ "held_out": false,
+ "draws": true,
+ "gist": "Site admins can define if/then rules that are run on document sends; signing, reminder, completion and rejection emails; sign-ups; and user, team and organisation name changes. A matching enforced rule can block the event (not a sign-up), flag or disable the user, or turn off the organisation's emails, and matches are logged. It also stops marking a later signer as sent when their signing email is only queued, leaving that to the email job.",
+ "must": [
+  "+ [AdminRule] | AdminRule",
+  "+ [AdminRuleMatch] | AdminRuleMatch",
+  "+ [AdminTag] | AdminTag",
+  "+ [AdminRuleEngine] | AdminRuleEngine | AdminRuleEngine.run | runAndAssert",
+  "+ admin.rule.create | admin.rule.update | admin.rule.getMany | admin.rule.get | admin.rule.delete | admin.rule.reorder | createAdminRule",
+  "+ admin.rule.matches.find | findAdminRuleMatches",
+  "+ admin.tag.create | admin.tag.getMany | admin.tag.delete | createAdminTag",
+  "+ [cleanup-admin-rule-matches] | cleanup-admin-rule-matches | [CleanupAdminRuleMatches]",
+  "~ sendDocument | envelope.distribute",
+  "~ resendDocument | envelope.redistribute",
+  "~ createDocumentFromDirectTemplate",
+  "~ updateProfile | profile.updateProfile",
+  "~ createTeam | updateTeam | team.create | team.update | createTeamRoute | updateTeamRoute",
+  "~ organisation.create | organisation.update | createOrganisation | updateOrganisation"
+ ],
+ "arrows": [
+  "+ AdminRuleEngine | AdminRuleEngine.run -> AdminRule | [AdminRule]",
+  "+ AdminRuleEngine | AdminRuleEngine.run -> AdminRuleMatch | [AdminRuleMatch]",
+  "+ AdminRuleEngine -> AdminTag | [AdminTag]",
+  "+ AdminRuleEngine -> disableUser | User",
+  "+ AdminRuleEngine -> OrganisationClaim | OrganisationClaim.flags | Organisation",
+  "+ sendDocument | envelope.distribute | assertAdminRulesAllowSend -> AdminRuleEngine | runAndAssert",
+  "+ POST /api/auth/email-password/signup | handleOAuthCallbackUrl | handleOAuthOrganisationCallbackUrl -> AdminRuleEngine | AdminRuleEngine.run",
+  "+ send.signing.requested.email -> AdminRuleEngine | AdminRuleEngine.run",
+  "- completeDocumentWithToken | executeTspSign | adminDeleteRecipient | admin.recipient.delete -> Recipient.sendStatus | Recipient.sentAt | Recipient"
+ ],
+ "not": [
+  "findActiveAdminRules",
+  "getSubjectUserId",
+  "getSubjectOrganisationId",
+  "evaluate",
+  "apply",
+  "executeAction",
+  "assertAdminRulesAllowRename",
+  "buildEnvelopeForRules",
+  "getDictatableNextRecipient",
+  "getPeriodStart",
+  "buildUserContext",
+  "buildSenderContext",
+  "buildEnvelopeContext",
+  "buildTeamContext",
+  "buildRequestContext",
+  "countDocumentsSentByUser",
+  "mapEnvelopeSource"
+ ],
+ "quiz": [
+  {
+   "ask": "What new kinds of record does the database keep after this change?",
+   "answer": "Admin rules (AdminRule), a record of each event that matched a rule (AdminRuleMatch), and tags on users or organisations (AdminTag). Right if all three are given."
+  },
+  {
+   "ask": "Which user actions or outgoing messages can a matching rule now refuse or stop?",
+   "answer": "Sending and resending documents, direct-template submissions, emails (signing request, reminder, completion, rejection), changing a profile name, and creating or renaming a team or organisation. Right if it names document sending, emails and name changes. Counting sign-up as blockable is wrong: rules run after the account exists."
+  },
+  {
+   "ask": "When an enforced rule matches, what can it change about the user or organisation involved?",
+   "answer": "It can flag the user for review (writes an AdminTag), disable the user, and turn off the organisation's emails (disableEmails in OrganisationClaim.flags). Right if all three are given. Blocking the event and logging change neither."
+  },
+  {
+   "ask": "What now runs on a schedule because of this change, and what does it take away?",
+   "answer": "A daily job (internal.cleanup-admin-rule-matches) that deletes rule match records (AdminRuleMatch) older than 90 days. Right if it says old matches are deleted on a schedule; rules and tags are not removed."
+  },
+  {
+   "ask": "Which endpoints does this change add to the public REST API (v1 or v2) for managing rules?",
+   "answer": "None. Rules and tags are managed only through the admin tRPC router (admin.rule.*, admin.tag.*).",
+   "none": true
+  }
+ ]
+}

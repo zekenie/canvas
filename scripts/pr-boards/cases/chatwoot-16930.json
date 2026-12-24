@@ -1,0 +1,91 @@
+{
+ "repo": "chatwoot/chatwoot",
+ "number": 16930,
+ "base": "76bf062e3950bfa4475769a491223a2929935cc6",
+ "head": "020d6f7cfca51f0c903a830796e880eed95415a7",
+ "kind": "A new export type: admin-only conversation exports, async, with limits",
+ "held_out": false,
+ "draws": true,
+ "gist": "Adds admin-only conversation exports (filters, chosen columns, optional message history) beside contact exports, with preview and retry endpoints, a paged background job backed by a new batches table, a limit of two unfinished exports per account, and recovery and expiry jobs. Export files now require private storage, and the export rerun endpoint and the conversations summary CSV endpoint are deprecated but still work.",
+ "must": [
+  "+ [data_export_batches] | [DataExportBatch]",
+  "+ POST /api/v1/accounts/{account_id}/data_exports/preview",
+  "+ POST /api/v1/accounts/{account_id}/data_exports/{id}/retry",
+  "~ POST /api/v1/accounts/{account_id}/data_exports",
+  "~ POST /api/v1/accounts/{account_id}/data_exports/{id}/rerun",
+  "~ POST /api/v1/accounts/{account_id}/contacts/export",
+  "~ GET /api/v2/accounts/{account_id}/reports/conversations_summary",
+  "+ [DataExports::ConversationsJob] | [ConversationsJob]",
+  "+ [DataExports::Admission] | [Admission]",
+  "+ [Internal::RecoverDataExportsJob] | [RecoverDataExportsJob]",
+  "+ [DataExports::ExpireJob] | [ExpireJob]",
+  "~ DataExports::CreationService | CreationService | DataExports::CreationService.perform | CreationService.perform | perform"
+ ],
+ "arrows": [
+  "+ DataExports::CreationService | CreationService | perform -> [DataExports::Admission] | [Admission]",
+  "+ DataExports::CreationService | CreationService | enqueue | POST /api/v1/accounts/{account_id}/data_exports -> [DataExports::ConversationsJob] | [ConversationsJob]",
+  "+ [DataExports::ConversationsJob] | [ConversationsJob] -> [data_export_batches] | [DataExportBatch]",
+  "+ DataExports::ContactsJob | ContactsJob -> [DataExports::Publication] | [Publication]",
+  "+ POST /api/v1/accounts/{account_id}/data_exports/preview -> [DataExports::Conversations::Options] | [Conversations::Options]",
+  "+ POST /api/v1/accounts/{account_id}/data_exports/{id}/retry -> [DataExports::Admission] | [Admission]",
+  "+ Internal::TriggerHourlyScheduledItemsJob | TriggerHourlyScheduledItemsJob -> [Internal::RecoverDataExportsJob] | [RecoverDataExportsJob]",
+  "+ [Internal::RecoverDataExportsJob] | [RecoverDataExportsJob] -> [DataExports::ConversationsJob] | [ConversationsJob]"
+ ],
+ "not": [
+  "contact_options",
+  "export_history",
+  "set_data_export",
+  "check_authorization",
+  "invalid_export",
+  "handle_export_capacity",
+  "remove_staging",
+  "create_continuation!",
+  "replace_stalled!",
+  "check_capacity!",
+  "attach!",
+  "authorized_owner?",
+  "stage_groups",
+  "write_batch",
+  "dispatch_or_publish",
+  "failure_message",
+  "current_conversation_run?",
+  "claim_export",
+  "fail_export",
+  "expirable?",
+  "exclusive_file",
+  "enqueue_recovery",
+  "matching_conversations",
+  "heartbeat",
+  "each_fragment_chunk",
+  "verify_s3_deletion!",
+  "normalize_filters",
+  "valid_columns?"
+ ],
+ "quiz": [
+  {
+   "ask": "Besides what could already be exported, what can be exported now?",
+   "answer": "Conversations."
+  },
+  {
+   "ask": "Which existing endpoints does this change deprecate, and does it remove either of them?",
+   "answer": "POST /api/v1/accounts/{account_id}/data_exports/{id}/rerun and GET /api/v2/accounts/{account_id}/reports/conversations_summary. Neither is removed: both still work. Both names and 'not removed' are needed."
+  },
+  {
+   "ask": "What new table does this add, and what does one of its rows stand for?",
+   "answer": "data_export_batches: one page of work within a group of selected conversations for one run of an export (holding the group's conversation IDs or a resume cursor, the staged file prefix and when it finished). Right if it says a batch, chunk or page of an export's conversations, belonging to data_exports."
+  },
+  {
+   "ask": "A client can see sample rows before asking for a file. What records does that request create or change?",
+   "answer": "None. The preview endpoint only validates the options and reads up to five matching conversations; it creates no export and enqueues no job.",
+   "none": true
+  },
+  {
+   "ask": "What can now keep an export from being started?",
+   "answer": "Too many of the account's exports in flight already: there is a limit (two, of either type, answered with a 409). Right if it says there is a limit on unfinished exports."
+  },
+  {
+   "ask": "An export stops making progress and nobody asks about it. What picks it up, and what does it do?",
+   "answer": "Internal::RecoverDataExportsJob, enqueued by the hourly scheduled job. It re-enqueues the export's job (ConversationsJob, or ContactsJob if still pending), or marks it failed after a day without progress. Right if it names the recovery job run hourly and says it re-runs or fails the export."
+  }
+ ]
+}

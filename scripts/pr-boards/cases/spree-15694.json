@@ -1,0 +1,84 @@
+{
+ "repo": "spree/spree",
+ "number": 15694,
+ "base": "3903ba270f61fedb7e79993e41644579a37168d2",
+ "head": "b8fc1817549bd766ad68bc8a1a344c8815c469ff",
+ "kind": "Work moves out of the request: files made by background jobs, a keyed endpoint, the old one deprecated",
+ "held_out": true,
+ "draws": true,
+ "gist": "Product feeds are no longer built on each request: background jobs write each feed's files (for Google, one per market and language) to private storage, regenerated after catalog or store changes and every four hours. A new server-side-key endpoint streams those files, and the old keyless .xml URL is deprecated and serves the default market's stored file.",
+ "must": [
+  "+ [spree_data_feed_files] | [Spree::DataFeedFile]",
+  "+ spree_data_feeds.stale_at | Spree::DataFeed.stale_at",
+  "+ spree_data_feeds.market_id | Spree::DataFeed.market_id",
+  "+ GET /api/v3/store/data_feeds/{slug}",
+  "~ GET /api/v3/store/feeds/{slug}.xml | GET /api/v3/store/feeds/{slug}",
+  "+ [Spree::DataFeeds::GenerateJob]",
+  "+ [Spree::DataFeeds::RegenerateAllJob]",
+  "+ [Spree::DataFeedSubscriber]",
+  "+ Spree::DataFeed.mark_stale | mark_stale",
+  "~ Spree::DataFeeds::BasePresenter.initialize | initialize | Spree::DataFeeds::BasePresenter.new | [Spree::DataFeeds::BasePresenter]",
+  "+ spree:data_feeds:generate | data_feeds:generate"
+ ],
+ "arrows": [
+  "+ GET /api/v3/store/data_feeds/{slug} -> [spree_data_feed_files] | [Spree::DataFeedFile]",
+  "+ GET /api/v3/store/feeds/{slug}.xml | GET /api/v3/store/feeds/{slug} -> [spree_data_feed_files] | [Spree::DataFeedFile]",
+  "- GET /api/v3/store/feeds/{slug}.xml | GET /api/v3/store/feeds/{slug} -> [Spree::DataFeeds::GooglePresenter] | [Spree::DataFeeds::BasePresenter]",
+  "+ [Spree::DataFeeds::GenerateJob] -> [spree_data_feed_files] | [Spree::DataFeedFile]",
+  "+ [Spree::DataFeedFile] | [spree_data_feed_files] | [Spree::DataFeeds::GenerateJob] -> [Spree::DataFeeds::GooglePresenter] | [Spree::DataFeeds::BasePresenter]",
+  "+ [Spree::DataFeedSubscriber] -> mark_stale | [Spree::DataFeed]",
+  "+ mark_stale | [Spree::DataFeed] -> [Spree::DataFeeds::GenerateJob]",
+  "+ [Spree::DataFeeds::RegenerateAllJob] -> [Spree::DataFeeds::GenerateJob] | generate_later"
+ ],
+ "not": [
+  "takes_file_context?",
+  "just_activated?",
+  "just_deactivated?",
+  "remove_files",
+  "market_belongs_to_store",
+  "superseded_at?",
+  "fail_with",
+  "clear_stale",
+  "still_active?",
+  "require_server_side_key",
+  "requested_market_and_locale",
+  "stream_data_feed_file",
+  "render_feed_not_ready",
+  "set_deprecation_headers",
+  "shipping_location_ids",
+  "default_delivery_profile_id",
+  "quantifier_for",
+  "sold_in_market?",
+  "launched?",
+  "product_url",
+  "build_item",
+  "touch_variants"
+ ],
+ "quiz": [
+  {
+   "ask": "When a request for a product feed arrives now, what is done to answer it, compared with before?",
+   "answer": "Before, a presenter built the XML on each request. Now the request only streams a file that a background job has already made and stored. Right if both the before and the after are clear."
+  },
+  {
+   "ask": "What sets off the work of building a feed after this change?",
+   "answer": "Two things: changes to the catalog or the store, which the new subscriber (or a direct call of mark_stale) hears and queues a job for, and a job that runs on a schedule and queues every active feed. Right only with both."
+  },
+  {
+   "ask": "What is one row of the new table for, and which columns does the existing data feeds table gain?",
+   "answer": "One generated file of one feed, for one market in one language. spree_data_feeds gains stale_at and market_id."
+  },
+  {
+   "ask": "Who may read a feed at its new address?",
+   "answer": "Only a caller with a server-side key; any other is refused with a 403. Right if it says a server-side key is needed."
+  },
+  {
+   "ask": "What is a feed's presenter given now when it's built, besides the feed itself?",
+   "answer": "What the file is for: the channel, market, locale and origin. Right if it names the market and the locale."
+  },
+  {
+   "ask": "Which existing tables, columns or endpoints does this change remove?",
+   "answer": "None. The old address of a feed stays, deprecated, and the migration only adds a table and columns.",
+   "none": true
+  }
+ ]
+}

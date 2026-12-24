@@ -1,0 +1,46 @@
+{
+ "repo": null,
+ "base": "582d67f47b7604190b7c7a8ade209851ca89a739",
+ "head": "08f3194896f247c26fbec6567353c3dd194c566f",
+ "kind": "A command line and a library: no table, no endpoint",
+ "held_out": false,
+ "draws": true,
+ "gist": "An agent can undo and redo a board file's history from the command line, and keep a checkpoint of the whole file and later go back to it in one step, refused when that would take back what the person changed since.",
+ "must": [
+  "+ undo",
+  "+ redo",
+  "+ checkpoint",
+  "+ checkpoints",
+  "+ rewind",
+  "+ [CheckpointBook]",
+  "+ fileState",
+  "+ restore",
+  "~ CanvasEditor.undo",
+  "~ CanvasEditor.redo"
+ ],
+ "arrows": [
+  "+ rewind -> restore | [CanvasEditor]",
+  "+ rewind -> [CheckpointBook]",
+  "+ checkpoint -> [CheckpointBook]",
+  "+ undo -> [CanvasEditor]"
+ ],
+ "not": [],
+ "quiz": [
+  {
+   "ask": "Which commands does the command line gain?",
+   "answer": "undo, redo, checkpoint, checkpoints and rewind."
+  },
+  {
+   "ask": "What does rewind do?",
+   "answer": "It puts the file back as it was at a checkpoint (through the editor's restore)."
+  },
+  {
+   "ask": "What keeps the checkpoints?",
+   "answer": "CheckpointBook, a new class."
+  },
+  {
+   "ask": "What changed about the editor's own undo and redo?",
+   "answer": "They take whether an agent asked, or give back the step they took. One of these is enough."
+  }
+ ]
+}

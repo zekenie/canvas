@@ -1,0 +1,64 @@
+{
+ "repo": "medusajs/medusa",
+ "number": 18383,
+ "base": "4b13a9a84234a5995aa40be01ff5a32838d98f43",
+ "head": "8a5a0e8dc4c79db547ce0b7744f772e7625c6227",
+ "kind": "Something new: a package with a service and a table of its own",
+ "held_out": true,
+ "draws": true,
+ "gist": "Adds a Postgres event bus provider (@medusajs/medusa/event-bus-postgres) that stores one event_bus_message row per event that has a queued subscriber, and runs those subscribers at least once from worker or shared instances, deleting the row on success. Events that run out of attempts are kept as dead letters (30 days by default) that new service methods list and retry; grouped events are rejected.",
+ "must": [
+  "+ [event_bus_message]",
+  "+ [PostgresEventBusService] | [IPostgresEventBusService] | [event-bus-postgres]",
+  "+ emit",
+  "+ listDeadLetters",
+  "+ retryDeadLetters",
+  "+ event_bus_message.status",
+  "+ event_bus_message.available_at",
+  "+ event_bus_message.completed_subscriber_ids",
+  "+ event_bus_message.attempts"
+ ],
+ "arrows": [
+  "+ emit | [PostgresEventBusService] -> [event_bus_message]",
+  "+ listDeadLetters | [PostgresEventBusService] -> [event_bus_message]",
+  "+ retryDeadLetters | [PostgresEventBusService] -> [event_bus_message]"
+ ],
+ "not": [
+  "warnUnsupportedOptions",
+  "startDispatcher",
+  "stopDispatcher",
+  "acquireTimeoutMs",
+  "retentionDays",
+  "resolveDeliveryOptions",
+  "unsupportedOptions",
+  "backoffDelayMs",
+  "isBackoff",
+  "nextDueAt",
+  "canTakeNext",
+  "deleteAndClaimNext",
+  "leaseLost",
+  "capacity",
+  "holdSlotUntilSettled",
+  "runWithTimeout",
+  "errorMessage"
+ ],
+ "quiz": [
+  {
+   "ask": "What does this pull request start to store, and what writes it?",
+   "answer": "Event messages, in a new table, event_bus_message, written by the new Postgres event bus service (its emit)."
+  },
+  {
+   "ask": "What can someone do about events that have failed for good?",
+   "answer": "List them and have them tried again (listDeadLetters, retryDeadLetters)."
+  },
+  {
+   "ask": "What does a stored event say about how far its delivery has got?",
+   "answer": "Its status (pending or dead), when it is next due, how many attempts were made, and which subscribers are done. Two of these are enough."
+  },
+  {
+   "ask": "What does it change or remove of what was there before?",
+   "answer": "Nothing: it is all new.",
+   "none": true
+  }
+ ]
+}

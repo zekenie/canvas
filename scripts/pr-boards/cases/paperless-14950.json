@@ -1,0 +1,44 @@
+{
+ "repo": "paperless-ngx/paperless-ngx",
+ "number": 14950,
+ "base": "3c295be9b4a648ed37bf12bb99821c9d38af8a8b",
+ "head": "3e603051d88a9f401765d21396e5c5054a2320ac",
+ "kind": "A new class put between two caches and their store",
+ "held_out": true,
+ "draws": true,
+ "gist": "On the Redis backend, both configured caches (default and read-cache) now use a new SignedRedisSerializer, which signs pickled values on write and checks them before unpickling. An entry that fails the check, such as a pickle stored before this change or planted in Redis, is not unpickled and reads as None, which is meant to act as a cache miss; plain integers are still stored raw.",
+ "must": [
+  "+ [SignedRedisSerializer]",
+  "+ dumps",
+  "+ loads"
+ ],
+ "arrows": [
+  "+ [CACHES] | [settings] | default | read-cache -> [SignedRedisSerializer] | dumps | loads",
+  "+ dumps | [SignedRedisSerializer] -> signed_pickle_dumps | [signed_pickle]",
+  "+ loads | [SignedRedisSerializer] -> signed_pickle_loads | [signed_pickle]"
+ ],
+ "not": [
+  "_CACHE_OPTIONS",
+  "_parse_caches",
+  "_Evil"
+ ],
+ "quiz": [
+  {
+   "ask": "What now happens to a value on its way into the cache and out of it?",
+   "answer": "It's signed when it's written, and checked when it's read (before it's unpickled)."
+  },
+  {
+   "ask": "Which of the app's caches does it apply to?",
+   "answer": "Both of them: default and read-cache."
+  },
+  {
+   "ask": "Does it sign with code of its own, or with something that was there already?",
+   "answer": "With what was there: the signed_pickle helpers (signed_pickle_dumps, signed_pickle_loads)."
+  },
+  {
+   "ask": "Which tables or endpoints does it change?",
+   "answer": "None.",
+   "none": true
+  }
+ ]
+}

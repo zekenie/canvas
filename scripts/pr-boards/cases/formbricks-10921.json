@@ -1,0 +1,14 @@
+{
+ "repo": "formbricks/formbricks",
+ "number": 10921,
+ "base": "a9cf4881f805f019cf8ef2f6e748e0da96d5ae8a",
+ "head": "cba1ce7da2bf0143cd5eba9212bb9737f2323e11",
+ "kind": "Nothing to draw: log lines across thirty files",
+ "held_out": false,
+ "draws": false,
+ "gist": "Errors caught across the server packages are logged through a helper that was already there, loggableError, so that a log keeps an error's name and stack and no message. No contract changes.",
+ "must": [],
+ "arrows": [],
+ "not": [],
+ "quiz": []
+}

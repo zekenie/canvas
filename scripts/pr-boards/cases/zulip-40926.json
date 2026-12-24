@@ -1,0 +1,48 @@
+{
+ "repo": "zulip/zulip",
+ "number": 40926,
+ "base": "af6ded1a9f1ac209f60cd853dc84bda13fffb7de",
+ "head": "511c2517ca21e20168cdf053f147f1de7fcd9df8",
+ "kind": "Parameters taken away from endpoints and functions that stay",
+ "held_out": true,
+ "draws": true,
+ "gist": "Deprecates the bots' three default_* stream settings: POST /bots and do_create_user/create_user no longer take them, so new bots get the defaults, and PATCH /bots/{bot_id} accepts only values that reset them. The stored fields stay, existing bots keep their values, and they are still returned to clients.",
+ "must": [
+  "~ POST /bots | add_bot_backend",
+  "~ PATCH /bots/{bot_id} | patch_bot_backend",
+  "~ do_create_user",
+  "~ create_user"
+ ],
+ "arrows": [
+  "+ POST /bots | add_bot_backend -> do_create_user",
+  "+ do_create_user -> create_user",
+  "- POST /bots | add_bot_backend | do_create_user | create_user -> default_sending_stream | default_events_register_stream | default_all_public_streams | [UserProfile] | [zerver_userprofile] | [Bot]"
+ ],
+ "not": [
+  "get_stream_name",
+  "stream_name",
+  "bot_info",
+  "bot_creation_info",
+  "get_bot_user",
+  "check_realm_bot_add"
+ ],
+ "quiz": [
+  {
+   "ask": "What can a client no longer set when it makes a bot?",
+   "answer": "The three default channel settings (default_sending_stream, default_events_register_stream, default_all_public_streams)."
+  },
+  {
+   "ask": "What may still be done to those settings of a bot that is there already?",
+   "answer": "Only resetting them to their default (clearing them)."
+  },
+  {
+   "ask": "Which of the server's functions change with it, and how?",
+   "answer": "do_create_user and create_user: they no longer take the three settings."
+  },
+  {
+   "ask": "Which columns does it drop?",
+   "answer": "None: they stay. (That none is shown to go is right too.)",
+   "none": true
+  }
+ ]
+}

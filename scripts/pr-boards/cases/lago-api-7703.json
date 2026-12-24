@@ -1,0 +1,81 @@
+{
+ "repo": "getlago/lago-api",
+ "number": 7703,
+ "base": "2aa187f450566c7290c5738bcec9d27f5f1ebc34",
+ "head": "47fbdbcb087d0683ea1a13359259d87bb4ed3627",
+ "kind": "A payment provider learns to charge: services, jobs and webhook events along a seam that was there",
+ "held_out": false,
+ "draws": true,
+ "gist": "Whop becomes a payment provider a customer can be paid through: a customer linked to a Whop member is charged off session, and payments of invoices and payment requests are kept in step from the charge's answer, from Whop's webhooks (read again from its API) and by an hourly job. No table or column is added.",
+ "must": [
+  "+ [PaymentProviderCustomers::WhopCustomer]",
+  "~ customers.payment_provider | [Customer] | Customer | ProviderTypeEnum | [ProviderTypeEnum] | POST /api/v1/customers | POST /api/v2/customers",
+  "+ [PaymentProviderCustomers::WhopService] | PaymentProviderCustomers::WhopService | attach_payment_method",
+  "+ [PaymentProviders::Whop::Customers::CreateService] | PaymentProviders::Whop::Customers::CreateService",
+  "+ [PaymentProviderCustomers::WhopCreateJob] | WhopCreateJob",
+  "+ [PaymentProviders::Whop::Payments::CreateService] | PaymentProviders::Whop::Payments::CreateService",
+  "+ [PaymentProviders::Whop::Payments::ApplyStatusService] | ApplyStatusService",
+  "+ [PaymentProviders::Whop::Payments::SyncService] | PaymentProviders::Whop::Payments::SyncService",
+  "+ [Invoices::Payments::WhopService] | Invoices::Payments::WhopService",
+  "+ [PaymentRequests::Payments::WhopService] | PaymentRequests::Payments::WhopService",
+  "~ [PaymentProviders::Whop::HandleEventService] | HandleEventService | HandleEventService.call | POST /webhooks/whop/{organization_id}",
+  "~ [PaymentProviders::CancelPaymentService] | CancelPaymentService | CancelPaymentService.call",
+  "+ [PaymentProviders::Whop::Payments::CancelService] | PaymentProviders::Whop::Payments::CancelService",
+  "+ [Clock::RefreshWhopPaymentsJob] | RefreshWhopPaymentsJob",
+  "+ [PaymentProviders::Whop::RefreshPaymentJob] | RefreshPaymentJob | [PaymentProviders::Whop::Payments::RefreshService] | RefreshService"
+ ],
+ "arrows": [
+  "+ HandleEventService | POST /webhooks/whop/{organization_id} | PaymentEventService -> SyncService",
+  "+ SyncService -> Invoices::Payments::WhopService | PaymentRequests::Payments::WhopService",
+  "+ Invoices::Payments::WhopService | PaymentRequests::Payments::WhopService -> ApplyStatusService",
+  "+ PaymentProviders::Whop::Payments::CreateService -> create_payment | POST /payments | PaymentProviders::Whop::Client",
+  "+ PaymentProviders::Whop::Payments::CreateService -> ApplyStatusService",
+  "+ ApplyStatusService -> void_payment | POST /payments/{id}/void | PaymentProviders::Whop::Client",
+  "+ RefreshPaymentJob | RefreshService | RefreshWhopPaymentsJob -> SyncService",
+  "+ CancelPaymentService -> PaymentProviders::Whop::Payments::CancelService | void_payment"
+ ],
+ "not": [
+  "discard_payment_methods",
+  "card_details",
+  "deliver_error_webhook",
+  "deliver_success",
+  "update_invoice_payment_status",
+  "deliver_mismatch",
+  "update_payable",
+  "void_uncollected",
+  "payment_params",
+  "prepare_failed_result",
+  "find_payment",
+  "pending_event_type",
+  "collected_amount_cents",
+  "connect_on_provider",
+  "should_connect_on_provider?"
+ ],
+ "quiz": [
+  {
+   "ask": "Which database tables or columns does this change add or remove?",
+   "answer": "None. The Whop customer is a new kind of record in a table that was there.",
+   "none": true
+  },
+  {
+   "ask": "What writes the status Whop gives for a payment onto Lago's payment, and what leads to it?",
+   "answer": "ApplyStatusService, from the charge itself and from what Whop's webhooks or the hourly refresh bring in. Right if it names ApplyStatusService, the charge, and the webhooks or the refresh."
+  },
+  {
+   "ask": "What new kind of record links a Lago customer to a member of Whop?",
+   "answer": "A WhopCustomer (PaymentProviderCustomers::WhopCustomer)."
+  },
+  {
+   "ask": "What two kinds of thing can now be paid through Whop?",
+   "answer": "Invoices and payment requests, each with a WhopService of its own."
+  },
+  {
+   "ask": "A Whop payment stays processing because Lago never hears how it ended. What settles it, if anything does?",
+   "answer": "An hourly job (Clock::RefreshWhopPaymentsJob), which has each such payment read again from Whop. Right if it names a scheduled job that reads it again."
+  },
+  {
+   "ask": "A Whop payment is still pending when what it was for is settled another way. What happens to it now?",
+   "answer": "It's cancelled at Whop: CancelPaymentService now goes to Whop's CancelService, which voids it. Right if it says it's voided or cancelled at Whop."
+  }
+ ]
+}

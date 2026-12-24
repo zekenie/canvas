@@ -1,0 +1,43 @@
+{
+ "repo": "twentyhq/twenty",
+ "number": 34177,
+ "base": "881b49f60ba0cea6a618b431ac98c67d47eeec57",
+ "head": "0a7bcffc615f225a3743846bfa0e360b5e6fba17",
+ "kind": "A new command, and the service method it runs",
+ "held_out": true,
+ "draws": true,
+ "gist": "Adds the command billing:grant-entitlement, which sets one entitlement to true for active or suspended workspaces whose active, trialing or past-due subscription is on one of the given plans. It writes through a new BillingEntitlementSyncService.grantEntitlement, which upserts the row and refreshes the billingEntitlements workspace cache under the same per-workspace lock as the Stripe sync.",
+ "must": [
+  "+ billing:grant-entitlement | [BillingGrantEntitlementCommand] | [billing:grant-entitlement]",
+  "+ grantEntitlement"
+ ],
+ "arrows": [
+  "+ billing:grant-entitlement | [BillingGrantEntitlementCommand] | [billing:grant-entitlement] -> grantEntitlement | [BillingEntitlementSyncService]",
+  "+ grantEntitlement | [BillingEntitlementSyncService] -> [billingEntitlement] | [BillingEntitlementEntity]",
+  "+ billing:grant-entitlement | [BillingGrantEntitlementCommand] | [billing:grant-entitlement] -> getCachedCurrentBillingSubscription | [BillingUsageService] | [billingSubscription] | [BillingSubscriptionEntity]",
+  "+ grantEntitlement | [BillingEntitlementSyncService] -> invalidateAndRecompute | [WorkspaceCacheService]"
+ ],
+ "not": [
+  "logGrantCounts",
+  "applyEntitlementTransition"
+ ],
+ "quiz": [
+  {
+   "ask": "What can an operator run that they couldn't before, and what is it for?",
+   "answer": "A command, billing:grant-entitlement, that grants a billing entitlement to workspaces on the plans it's given."
+  },
+  {
+   "ask": "Which method does the writing, and what does it write?",
+   "answer": "grantEntitlement, a new method of the entitlement sync service: a workspace's billing entitlement (billingEntitlement)."
+  },
+  {
+   "ask": "Where does the command learn which workspaces qualify?",
+   "answer": "From their current subscriptions (plan and status), through BillingUsageService."
+  },
+  {
+   "ask": "Which tables or columns does it add?",
+   "answer": "None.",
+   "none": true
+  }
+ ]
+}

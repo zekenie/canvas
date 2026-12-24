@@ -1,0 +1,73 @@
+{
+ "repo": "Infisical/infisical",
+ "number": 10790,
+ "base": "d267b28c59d3aa02454f36507c21d113db9ee80c",
+ "head": "c82d3b2dec06825beb230e684f7b3e027abf5e9d",
+ "kind": "Background work that fails now says so: an event, a new kind of alert, and alerts cleaned up as what they watch is deleted, in TypeScript made of functions and factories rather than classes",
+ "held_out": true,
+ "draws": true,
+ "gist": "A certificate sync, import or removal that fails, and a scheduled health check that fails, now raises an event that people can be alerted about: by an alert on an application, or by a new alert for the whole of Certificate Manager, which hears the same event. Either may be narrowed to some syncs. Deleting a sync or an application also deletes the alerts left with nothing to watch. No table or column changes.",
+ "must": [
+  "+ cert-manager.application.certificate-sync.failed | CertificateApplicationAlertEvent.SyncFailed",
+  "+ [certManagerPkiSyncAlertProvider] | cert-manager.certificate-sync.failed | PkiSyncAlertEvent.Failed | [cert-manager.certificate-sync]",
+  "+ [certManagerPkiSyncAlertDAL]",
+  "+ emitPkiSyncFailed",
+  "+ reapOrphanedPkiSyncAlerts",
+  "+ deletePkiSyncWithAlertCleanup"
+ ],
+ "arrows": [
+  "+ pkiSyncQueue | PkiSyncSyncCertificates | PkiSyncImportCertificates | PkiSyncRemoveCertificates -> emitPkiSyncFailed",
+  "+ pkiSyncHealthCheckQueue | PkiSyncHealthCheck | PkiSyncRunHealthCheck -> emitPkiSyncFailed",
+  "+ deletePkiSync | pkiSyncService -> deletePkiSyncWithAlertCleanup",
+  "+ pkiSyncQueue | PkiSyncSyncCertificates | PkiSyncImportCertificates | PkiSyncRemoveCertificates -> deletePkiSyncWithAlertCleanup",
+  "+ deleteApplication | pkiApplicationService -> reapOrphanedPkiSyncAlerts",
+  "+ [certManagerPkiSyncAlertProvider] | cert-manager.certificate-sync.failed | PkiSyncAlertEvent.Failed | [cert-manager.certificate-sync] -> [certManagerPkiSyncAlertDAL] | findSyncsByIds",
+  "+ emitPkiSyncFailed -> cert-manager.application.certificate-sync.failed | CertificateApplicationAlertEvent.SyncFailed | [certManagerApplicationAlertProvider] | [certManagerPkiSyncAlertProvider] | cert-manager.certificate-sync.failed | PkiSyncAlertEvent.Failed | [cert-manager.certificate-sync] | [CertificateApplicationAlertEvent]"
+ ],
+ "not": [
+  "$recordFailure",
+  "$recordScheduledFailure",
+  "$recordCheckResult",
+  "$processHealthCheck",
+  "$handleAcquireLockFailure",
+  "$handleSyncCertificatesJob",
+  "$handleImportCertificatesJob",
+  "$handleRemoveCertificatesJob",
+  "$withConnectionHostAccess",
+  "truncateHealthCheckMessage",
+  "stableFailureEventId",
+  "formatFailureSummary",
+  "destinationName",
+  "isPkiSyncAlertTarget",
+  "parseSyncFilters",
+  "parseFilters",
+  "assertNoResource"
+ ],
+ "quiz": [
+  {
+   "ask": "Which database tables or columns does this change add, remove or alter?",
+   "answer": "None: there's no migration.",
+   "none": true
+  },
+  {
+   "ask": "Which background work now reports its failures to alerting?",
+   "answer": "The jobs of the certificate sync queue (sync, import, remove) and the scheduled health checks. Right with both."
+  },
+  {
+   "ask": "By which two kinds of alert can someone hear of a failed certificate sync, and which of them is new?",
+   "answer": "An alert on an application, a kind there was, with a new event (cert-manager.application.certificate-sync.failed); and a new kind for the whole of Certificate Manager (cert-manager.certificate-sync, by certManagerPkiSyncAlertProvider). Right if it names both and says the second is new."
+  },
+  {
+   "ask": "What now happens to alerts when a certificate sync is deleted, and when an application is?",
+   "answer": "The alerts left with nothing to watch are deleted too, in both cases (reapOrphanedPkiSyncAlerts). Right if it says so of both."
+  },
+  {
+   "ask": "Follow a scheduled health check that fails: what does it call, and what does that raise?",
+   "answer": "emitPkiSyncFailed, which raises the event that a sync failed (cert-manager.application.certificate-sync.failed), and alerts are sent from that. Right with the function and that it raises the event or the alert."
+  },
+  {
+   "ask": "What can someone who sets up the new alert for the whole of Certificate Manager narrow it to?",
+   "answer": "To some certificate syncs (syncIds), to some applications (applicationIds), or both. Right if it names syncs."
+  }
+ ]
+}

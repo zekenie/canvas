@@ -30,7 +30,7 @@ die() { print -u2 "build.sh: $*"; exit 1 }
 # agents read skills from, and Claude Code gets them as a plugin of the marketplace that folder is
 # (it may keep a versioned copy: the build id is the plugin's version). Adding a skill to this list is shipping it. A skill
 # listed that isn't there stops the build.
-AGENT_SKILLS=(canvas canvas-digest canvas-ingest)
+AGENT_SKILLS=(canvas canvas-digest canvas-ingest canvas-pr)
 # What stays out of the copy, as paths in .claude/skills: tests. (Dotfiles and Python's caches always do, but for
 # canvas-ingest/examples/*/.canvas: an example repository keeps its settings and lens there, as every repository does.)
 AGENT_SKILL_LEFT_OUT=(canvas-digest/tool/test)

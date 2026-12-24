@@ -1,0 +1,49 @@
+{
+ "repo": "PostHog/posthog",
+ "number": 149931,
+ "base": "0a07de22da91f0f0a7d4c8db1de5e8b5de8787b9",
+ "head": "24324ee07b0a5946a1258d12c6e70b6f2a5b7845",
+ "kind": "A capability taken away: a module and a function removed, and what one that stays no longer calls",
+ "held_out": false,
+ "draws": true,
+ "gist": "The automated review of a provisioning partner can no longer accept or decline anyone: the model's judgment and the shortcut for a host already accepted are removed, and the review gathers evidence and hands every partner to staff.",
+ "must": [
+  "- host_already_accepted",
+  "- judge | [judgment]",
+  "- outcome_for | [judgment]"
+ ],
+ "arrows": [
+  "- settle_review | [provisioning_review] -> update_provisioning | [OAuthApplication] | [oauth]",
+  "- settle_review | [provisioning_review] -> revoke_application_sessions | [OAuthApplication] | [oauth]",
+  "- research_partner | [activities] -> judge | [judgment]"
+ ],
+ "not": [
+  "_client_id_host",
+  "_registration",
+  "_reuses_accepted_host",
+  "_document_text",
+  "_contact_domains",
+  "_format",
+  "_probability",
+  "_evidence_text"
+ ],
+ "quiz": [
+  {
+   "ask": "What did the review use to do by itself that it no longer does?",
+   "answer": "Judge the partner (with a model) and accept or decline it."
+  },
+  {
+   "ask": "What can settling a review no longer do to the partner's app?",
+   "answer": "Change its provisioning (turn it on or off), and revoke its sessions. One of these is enough."
+  },
+  {
+   "ask": "What does the review still do?",
+   "answer": "Research the partner: gather evidence and save it on the review."
+  },
+  {
+   "ask": "What does it add to the database's tables?",
+   "answer": "Nothing.",
+   "none": true
+  }
+ ]
+}

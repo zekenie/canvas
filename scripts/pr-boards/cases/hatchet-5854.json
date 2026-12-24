@@ -1,0 +1,74 @@
+{
+ "repo": "hatchet-dev/hatchet",
+ "number": 5854,
+ "base": "9b87a6e7b049efe62932e6d96ae051157877df7c",
+ "head": "d6d799222364018578a2e392638b507e2bdb8a9c",
+ "kind": "Two products joined: a server that can hand its users over to a hosted one and take its sign-ins from there, in Go",
+ "held_out": true,
+ "draws": true,
+ "gist": "A self-hosted Hatchet can be enrolled with Hatchet Cloud. It locks changes to its own users and tenants, sends them to Cloud, and from then on people sign in there. Three new tables hold the lock and which user and member in Cloud is which here. After that Cloud reaches it over the stream it opens, for memberships only.",
+ "must": [
+  "+ [shard_identity_write_lock]",
+  "+ [shard_cloud_user]",
+  "+ [shard_cloud_member]",
+  "+ GET /api/v1/tenants/{tenant}/cloud-enrollment",
+  "~ GET /api/v1/meta",
+  "+ Bind | [shardenrollment]",
+  "+ Enrolled | RunEnrolled | [handlers.Enrolled]",
+  "+ LockShardIdentity | UnlockShardIdentity | ShardIdentityWritesLocked | GetShardEnrollmentProof",
+  "+ LinkShardCloudUser | GrantShardCloudMember | AuthenticateShardCloudUser"
+ ],
+ "arrows": [
+  "+ Bind | [shardenrollment] -> [shard_identity_write_lock] | LockShardIdentity | [SyncRepository]",
+  "+ Bind | [shardenrollment] -> POST /api/v1/control-plane/shard-enrollment/import | POST /api/v1/control-plane/shard-enrollment/challenge | [Hatchet Cloud] | [Cloud] | [Hatchet Cloud API] | [Cloud API] | [Cloud enrollment API] | [Control plane] | [Cloud control plane]",
+  "+ GET /api/v1/tenants/{tenant}/cloud-enrollment -> [shardenrollment] | Info | [shard_identity_write_lock]",
+  "+ CreateUser | UpdateUserFromOAuth | CreateTenant | UpdateTenant | CreateTenantMember | UpdateTenantMember | DeleteTenantMember | CreateTenantInvite | UpdateTenantInvite | DeleteTenantInvite | [TenantRepository] | [TenantInviteRepository] | [UserRepository] | POST /api/v1/tenants | PATCH /api/v1/tenants/{tenant} | POST /api/v1/tenants/{tenant}/invites | POST /api/v1/users/register -> [shard_identity_write_lock] | ShardIdentityWritesLocked",
+  "+ [shard_cloud_member] -> [shard_cloud_user]",
+  "+ RunEnrolled | [dialer] | Bind | [shardenrollment] | [Hatchet Cloud] | [Cloud] | [Hatchet Cloud API] | [Cloud API] | [Control plane] -> Enrolled | RunEnrolled | [handlers] | [handlers.Enrolled]"
+ ],
+ "not": [
+  "rejectShardIdentityWrite",
+  "installationKey",
+  "enrollmentFailure",
+  "managedExchange",
+  "enrollmentHost",
+  "enrollmentPort",
+  "newAttempt",
+  "preflight",
+  "readSnapshot",
+  "addMember",
+  "localMemberID",
+  "deleteMember",
+  "writeMember",
+  "membershipHandlers",
+  "liteProxy",
+  "dashboardOrigin"
+ ],
+ "quiz": [
+  {
+   "ask": "Which tables that were there before get a new or a changed column?",
+   "answer": "None: it's all in new tables.",
+   "none": true
+  },
+  {
+   "ask": "Where is it kept whether users and tenants may still be changed on the installation itself?",
+   "answer": "In the new table shard_identity_write_lock, by its state. Right with the table."
+  },
+  {
+   "ask": "Which new request shows an owner what they need to enroll their installation?",
+   "answer": "GET /api/v1/tenants/{tenant}/cloud-enrollment. Right with the request."
+  },
+  {
+   "ask": "To hand over users, tenants and memberships, does Cloud call the installation, or the installation Cloud?",
+   "answer": "The installation calls Cloud (its import). Right if it says that the installation calls."
+  },
+  {
+   "ask": "How does the installation know which of its users someone in Cloud is?",
+   "answer": "By the new table shard_cloud_user, which links the two. Right with the table, or with LinkShardCloudUser."
+  },
+  {
+   "ask": "What can Cloud ask of an enrolled installation over the stream between them?",
+   "answer": "Only what concerns memberships: sync them, accept an invite, update or delete a member. Right if it says memberships or members."
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "repo": "immich-app/immich",
+ "number": 34434,
+ "base": "f89da99fde6452bc94a897c63e172be03ed852a4",
+ "head": "e9b8b585055c52cb455e8c9b3e8d51bec55d01b8",
+ "kind": "A fix inside three screen components: nothing to draw",
+ "held_out": true,
+ "draws": false,
+ "gist": "After tagging a face, creating a person and tagging them, or deleting a face, the web app's face editor, create-face modal and people side panel no longer call assetViewerManager.setAssetId for the current asset; per the author, this stops the next and previous buttons vanishing on a stacked photo. It also adds tests for those three cases, and no props, endpoints or shared methods change.",
+ "must": [],
+ "arrows": [],
+ "not": [],
+ "quiz": []
+}

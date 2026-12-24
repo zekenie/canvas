@@ -1,0 +1,82 @@
+{
+ "repo": "medusajs/medusa",
+ "number": 18476,
+ "base": "992afec0180cb15b5135a6ff84c0fbb2512736e9",
+ "head": "baccea037eb009edc7ab4b311342e64579263995",
+ "kind": "New feature: admin API to inspect, retry and discard failed events",
+ "held_out": false,
+ "draws": true,
+ "gist": "Adds /admin/events routes (with an admin Events page, sdk.admin.event and two workflows) to view, retry and discard events the Postgres event bus failed to deliver, and to see its queue and the registered subscribers. Each failed subscriber's error is now stored in a new event_bus_message.subscriber_errors column.",
+ "must": [
+  "+ event_bus_message.subscriber_errors | subscriber_errors",
+  "+ GET /admin/events/summary",
+  "+ GET /admin/events/failed",
+  "+ GET /admin/events/failed/{id}",
+  "+ GET /admin/events/failed/{id}/payload",
+  "+ POST /admin/events/failed/retry/preview",
+  "+ POST /admin/events/failed/retry",
+  "+ POST /admin/events/failed/discard",
+  "+ GET /admin/events/queue",
+  "+ GET /admin/events/subscribers",
+  "+ [IEventBusStoredEvents] | IEventBusStoredEvents | retryFailedEvents",
+  "+ listSubscribers",
+  "+ retryFailedEventsWorkflow | [retryFailedEventsWorkflow]",
+  "+ discardFailedEventsWorkflow | [discardFailedEventsWorkflow]",
+  "+ sdk.admin.event | [sdk.admin.event] | admin.event | [Event]"
+ ],
+ "arrows": [
+  "+ POST /admin/events/failed/retry -> retryFailedEventsWorkflow | [retryFailedEventsWorkflow]",
+  "+ POST /admin/events/failed/discard -> discardFailedEventsWorkflow | [discardFailedEventsWorkflow]",
+  "+ retryFailedEventsWorkflow | [retryFailedEventsWorkflow] -> retryFailedEvents | [IEventBusStoredEvents] | IEventBusStoredEvents | IEventBusModuleService | PostgresEventBusService",
+  "+ discardFailedEventsWorkflow | [discardFailedEventsWorkflow] -> discardFailedEvents | [IEventBusStoredEvents] | IEventBusStoredEvents | IEventBusModuleService | PostgresEventBusService",
+  "+ retryFailedEvents | [IEventBusStoredEvents] | IEventBusStoredEvents | PostgresEventBusService -> retryDeadLetters",
+  "+ GET /admin/events/subscribers -> listSubscribers | IEventBusModuleService | AbstractEventBusModuleService",
+  "+ GET /admin/events/failed/{id}/payload -> retrieveFailedEvent | [IEventBusStoredEvents] | IEventBusStoredEvents | IEventBusModuleService | PostgresEventBusService",
+  "+ sdk.admin.event | [sdk.admin.event] | admin.event | [Event] -> POST /admin/events/failed/retry"
+ ],
+ "not": [
+  "maskEventData",
+  "hideStacks",
+  "getFailedEventSubscribers",
+  "getEventSubscribers",
+  "resolveStoredEvents",
+  "resolveEventBus",
+  "storesEvents",
+  "toRetryFilters",
+  "isGeneratedId",
+  "compareIds",
+  "getSubscriberSource",
+  "failedParams",
+  "describeFailure",
+  "storableText",
+  "invalidateEventLists",
+  "#assess",
+  "#legacyErrors",
+  "#retryCandidates",
+  "#toFailedEvent",
+  "#queuedSubscribersOf"
+ ],
+ "quiz": [
+  {
+   "ask": "Which existing HTTP endpoints, columns or public methods does this change remove or deprecate?",
+   "answer": "None. Everything is added, apart from small behavior changes such as a retry no longer clearing last_error. Right if it says none or nothing.",
+   "none": true
+  },
+  {
+   "ask": "Before this change, failed events could only be handled from code. Through what can a client outside the server now reach them?",
+   "answer": "A new admin HTTP API under /admin/events, also wrapped by the JS SDK as sdk.admin.event (and used by a new Events page in the admin). Right if it names the new admin endpoints; naming the SDK or page alone without an HTTP API is not enough."
+  },
+  {
+   "ask": "What does the database now record about a failed event that it did not before, and where?",
+   "answer": "A new column event_bus_message.subscriber_errors (jsonb, not null, default empty list) holding, for each failed subscriber, its ID (null if registered without one), error message and stack. Right if it names the column or table and says it is per-subscriber errors. No new table."
+  },
+  {
+   "ask": "When an admin retries failed events, what does the request pass through before it reaches the event bus, and what is called on the bus?",
+   "answer": "POST /admin/events/failed/retry runs retryFailedEventsWorkflow, which calls the event bus's retryFailedEvents (which in turn requeues through the existing retryDeadLetters). Right if it names the workflow and then the event bus retry method; the endpoint and retryDeadLetters are optional."
+  },
+  {
+   "ask": "Which of the new endpoints do something to an event, rather than show it, and what?",
+   "answer": "POST /admin/events/failed/retry delivers failed events again, and POST /admin/events/failed/discard gives them up. The retry's preview changes nothing. Right if it names retrying and discarding."
+  }
+ ]
+}

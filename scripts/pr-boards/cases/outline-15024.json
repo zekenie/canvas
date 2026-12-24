@@ -1,0 +1,14 @@
+{
+ "repo": "outline/outline",
+ "number": 15024,
+ "base": "832c90ee0cf695d2d46ff49509eb002229df0d7a",
+ "head": "74df808be8e84950cf23ca825f8b0d1c4a939797",
+ "kind": "Nothing to draw: the same work in another order",
+ "held_out": false,
+ "draws": false,
+ "gist": "comments.create, comments.update and documents.create now turn remote images in the markdown into attachments before opening their database transaction, instead of running inside a request-wide one. Paths, request bodies and responses are unchanged; per the author, a write that fails afterwards can now leave an unused attachment.",
+ "must": [],
+ "arrows": [],
+ "not": [],
+ "quiz": []
+}

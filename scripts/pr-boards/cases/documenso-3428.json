@@ -1,0 +1,73 @@
+{
+ "repo": "documenso/documenso",
+ "number": 3428,
+ "base": "b5d70eefb197e074aff219e0d101736918dfbf66",
+ "head": "88f781e130218cd9d0e756849b554ae8878ca4d3",
+ "kind": "A new signing check, its code sent out by a signed webhook of a new version",
+ "held_out": false,
+ "draws": true,
+ "gist": "A recipient can be asked for a code that the sender's own system delivers. Documenso works the code out without storing it, POSTs it in a signed request to the team's one external 2FA endpoint (a webhook of a new version 2) when the recipient asks for it, and checks it as they complete the document. A document that needs it can't be sent without such an endpoint.",
+ "must": [
+  "+ EXTERNAL_TWO_FACTOR_AUTH | DocumentAuth.EXTERNAL_TWO_FACTOR_AUTH",
+  "+ [External2FA] | External2FA",
+  "+ document.accessAuth.requestExternal2FACode | requestExternal2FACode",
+  "+ recipient.external_2fa_requested | RECIPIENT_EXTERNAL_2FA_REQUESTED",
+  "+ Webhook.sendSync | sendSync",
+  "+ webhook.external2FAEndpoint.create | external2FAEndpoint.create | [external2FAEndpoint] | external2FAEndpoint",
+  "+ Webhook.version",
+  "+ Webhook.events",
+  "~ WebhookCall.event",
+  "+ WebhookCall.eventType",
+  "+ WebhookCall.eventId",
+  "~ completeDocumentWithToken | recipient.completeDocumentWithToken",
+  "+ assertRecipientAccess2FA | [assertRecipientAccess2FA]",
+  "~ sendDocument | POST /api/v2/envelope/distribute",
+  "~ createDocumentFromDirectTemplate"
+ ],
+ "arrows": [
+  "+ requestExternal2FACode -> [External2FA] | External2FA",
+  "+ [External2FA] | External2FA -> [Webhook] | sendSync",
+  "+ [Webhook] | sendSync -> [WebhookCall]",
+  "+ completeDocumentWithToken -> assertRecipientAccess2FA",
+  "+ assertRecipientAccess2FA | isRecipientAuthorized | completeDocumentWithToken -> [External2FA] | External2FA",
+  "+ sendDocument | POST /api/v2/envelope/distribute -> [External2FA] | External2FA",
+  "+ [external2FAEndpoint] | external2FAEndpoint | external2FAEndpoint.create -> [Webhook]"
+ ],
+ "not": [
+  "getCodeSecret",
+  "storeWebhookCall",
+  "assertSecureWebhookUrl",
+  "assertNoOtherSubscriber",
+  "getAccessAuth2FAMethod",
+  "parseBody",
+  "requestExternalCode",
+  "ZAccessAuth2FADataSchema"
+ ],
+ "quiz": [
+  {
+   "ask": "Who makes the external 2FA code, and how does it reach the recipient?",
+   "answer": "Documenso makes it, and POSTs it to the team's external 2FA endpoint (a webhook), whose owner delivers it. Right if it says Documenso makes it and sends it out by a webhook. Wrong if the sender makes it, or Documenso texts or emails it."
+  },
+  {
+   "ask": "Which call gives a recipient's current external 2FA code back to whoever makes it?",
+   "answer": "None: the code only goes out in the webhook's request, and asking for one gives back just when it expires.",
+   "none": true
+  },
+  {
+   "ask": "Which columns of the database change, and how?",
+   "answer": "Webhook gains version and events. WebhookCall gains eventType and eventId, and its event may now be null. Right with both tables and most of the columns."
+  },
+  {
+   "ask": "When a recipient completes a document, what new check do they go through?",
+   "answer": "assertRecipientAccess2FA, which checks their external code (through External2FA). Right if it names either."
+  },
+  {
+   "ask": "How is a team's external 2FA endpoint set up and changed?",
+   "answer": "By new procedures of its own, webhook.external2FAEndpoint: get, create, update, delete and test."
+  },
+  {
+   "ask": "When is sending a document refused that wasn't before?",
+   "answer": "When a recipient needs external 2FA and the team has no endpoint for it. Right if it says sending now asks for a working endpoint."
+  }
+ ]
+}

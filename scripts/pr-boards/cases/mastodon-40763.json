@@ -1,0 +1,43 @@
+{
+ "repo": "mastodon/mastodon",
+ "number": 40763,
+ "base": "6750ff5369fb4001d78a0188a31aba5d1c0603aa",
+ "head": "8688a0da525b70c6a23347342067c4b299e38c13",
+ "kind": "A JSON column that becomes a table",
+ "held_out": false,
+ "draws": true,
+ "gist": "What a FASP provider can do, its capabilities, moves out of a JSON column on fasp_providers into a table of its own, fasp_capabilities, a row for each, and the methods that read the column go.",
+ "must": [
+  "+ [fasp_capabilities]",
+  "- fasp_providers.capabilities",
+  "- capability?",
+  "- capabilities_attributes="
+ ],
+ "arrows": [
+  "+ [fasp_capabilities] | [Capability] -> [fasp_providers] | [Provider]",
+  "+ [Provider] -> [fasp_capabilities] | [Capability]"
+ ],
+ "not": [
+  "retry_worthwile?",
+  "create_keypair",
+  "provider_params"
+ ],
+ "quiz": [
+  {
+   "ask": "Where was what a provider can do kept before, and where is it kept after?",
+   "answer": "In one (JSON) column of the fasp_providers table, capabilities; after, in a table of its own, fasp_capabilities, a row for each capability."
+  },
+  {
+   "ask": "What does each capability say about itself?",
+   "answer": "Its name, its version, whether it is enabled, and the provider it belongs to."
+  },
+  {
+   "ask": "Which of the provider's methods are gone?",
+   "answer": "capability?, capabilities, capabilities_attributes= (and the update of remote capabilities). Two of these are enough."
+  },
+  {
+   "ask": "How is a capability tied to its provider now?",
+   "answer": "By a key: fasp_provider_id, on the new table, points at fasp_providers."
+  }
+ ]
+}

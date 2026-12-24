@@ -1,0 +1,48 @@
+{
+ "repo": "discourse/discourse",
+ "number": 48360,
+ "base": "ba12bbda2fb19bfd322813eb004101b09450723c",
+ "head": "d277155af76b44f524a1e4d189a81db8a8fc98dc",
+ "kind": "A screen's extension points: what a theme or a plugin can plug into",
+ "held_out": true,
+ "draws": true,
+ "gist": "Core's SidebarFooter wraps its whole footer in a new `sidebar-footer` plugin outlet. The Concord theme moves its user panel from `after-sidebar-sections` into that outlet, replacing core's footer instead of hiding it with CSS, and the panel renders `sidebar-footer-actions` so other theme components' footer buttons show there, signed in or out.",
+ "must": [
+  "+ sidebar-footer | [sidebar-footer]",
+  "+ UserPanel.sidebar-footer-actions"
+ ],
+ "arrows": [
+  "+ [UserPanel] | [concord-sidebar] -> sidebar-footer | [sidebar-footer]",
+  "- [UserPanel] | [concord-sidebar] -> after-sidebar-sections | [after-sidebar-sections]"
+ ],
+ "not": [
+  "showManageSectionsButton",
+  "manageSections",
+  "showKeyboardShortcuts",
+  "notificationCount",
+  "subtitle",
+  "openProfileMenu",
+  "openUserMenu",
+  "showLogin",
+  "showSignup"
+ ],
+ "quiz": [
+  {
+   "ask": "Core's sidebar footer gains a new extension point. What is it called, and what happens to the default footer when something connects to it?",
+   "answer": "The `sidebar-footer` plugin outlet. It wraps the whole default footer, so a connector replaces it and the default footer is not rendered. Both the name and 'replaces' (not 'adds beside') are needed."
+  },
+  {
+   "ask": "A theme component adds a button to the footer actions outlet. With Concord active, which component renders that outlet now, so that the button shows?",
+   "answer": "Concord's UserPanel (the user panel), which renders `sidebar-footer-actions` itself. Saying core's default SidebarFooter renders it under Concord is wrong."
+  },
+  {
+   "ask": "Which existing core outlet does the Concord theme stop plugging into?",
+   "answer": "`after-sidebar-sections`. Concord no longer renders its user panel there; the outlet itself is not removed from core."
+  },
+  {
+   "ask": "On a site without Concord, with no other theme changes, what disappears from core's sidebar footer?",
+   "answer": "Nothing: the default footer still renders. Saying the board shows nothing of core's removed is right.",
+   "none": true
+  }
+ ]
+}

@@ -261,6 +261,24 @@ confirm = "This runs Claude Code sessions over the network, which costs tokens. 
 depends = ["guard"]
 run = 'eval "set -- ${usage_args:-}"; python3 scripts/rooms/rooms.py judge "$@"'
 
+[tasks."eval:pr-boards"]
+description = "Calls Claude: agents draw real pull requests with and without the canvas-pr skill, and the boards are marked, into OTel Desktop Viewer"
+usage = 'arg "[args]..." help="Passed to prs.py run: --app APP, the build of a worktree, --cases, --repeats (scripts/pr-boards/README.md)"'
+confirm = "This runs Claude Code sessions over the network, which costs tokens. Run it?"
+depends = ["guard"]
+run = 'eval "set -- ${usage_args:-}"; python3 scripts/pr-boards/prs.py run "$@"'
+
+[tasks."eval:pr-boards:judge"]
+description = "Calls Claude: the boards of a run of eval:pr-boards read and judged again, by the judges as they are now"
+usage = 'arg "[args]..." help="Passed to prs.py judge: RUN (scripts/pr-boards/README.md)"'
+confirm = "This runs Claude Code sessions over the network, which costs tokens. Run it?"
+depends = ["guard"]
+run = 'eval "set -- ${usage_args:-}"; python3 scripts/pr-boards/prs.py judge "$@"'
+
+[tasks."eval:pr-boards:test"]
+description = "The graders of eval:pr-boards on an invented pull request (no model)"
+run = "python3 scripts/pr-boards/test_grading.py"
+
 [tasks."eval:rules"]
 description = "Calls Jev and Claude: a prototype board's rules asked each way, a row each in results.tsv (scripts/language-rules)"
 usage = 'arg "[args]..." help="Passed to evals.py (scripts/language-rules/README.md)"'

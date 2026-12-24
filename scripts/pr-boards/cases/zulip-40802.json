@@ -1,0 +1,14 @@
+{
+ "repo": "zulip/zulip",
+ "number": 40802,
+ "base": "21d4362f351a51796865c9a0cffa7a76fe5821a0",
+ "head": "ab1bcca337f5b471e11c0c14ccc7d8f1cebc5274",
+ "kind": "Clearer words on one screen: nothing to draw",
+ "held_out": true,
+ "draws": false,
+ "gist": "The message edit countdown now reads in days and hours, or hours and minutes, when that much time is left (for example \"6 days and 23 hr to edit\"), instead of only minutes. The tooltip on it gives the organization's limit in days or hours when it is a whole number of them (seconds if under a minute, otherwise minutes), with that text now built in message_edit.ts rather than in the template.",
+ "must": [],
+ "arrows": [],
+ "not": [],
+ "quiz": []
+}

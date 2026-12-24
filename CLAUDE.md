@@ -131,6 +131,7 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [drawings](.claude/rules/drawings.md): what a program drew, kept by name in the file
 - [digest](.claude/rules/digest.md): the canvas-digest skill, the render layer
 - [ingest](.claude/rules/ingest.md): the canvas-ingest skill
+- [pull requests](.claude/rules/pull-requests.md): the canvas-pr skill, a pull request drawn as a diff of its contracts, and its eval
 
 **Product** (the verticals, the kinds)
 - [arrows](.claude/rules/arrows.md): tldraw's arc arrows, their labels and binding rules

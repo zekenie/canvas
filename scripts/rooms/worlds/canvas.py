@@ -81,7 +81,9 @@ class World:
                      for key in ("also", "was", "channel", "via", "pushedPast", "replaced", "dropped") if row.get(key)]
             did.setdefault(row["did"], []).append(name + (f" ({', '.join(extra)})" if extra else ""))
         if answer.get("moved"):
-            did["pushed down to make room"] = [f"{row.get('title') or 'a ' + row['kind']} ({row['down']:g})" for row in answer["moved"]]
+            for way in ("down", "right"):
+                if any(way in row for row in answer["moved"]):
+                    did[f"pushed {way} to make room"] = [f"{row.get('title') or 'a ' + row['kind']} ({row[way]:g})" for row in answer["moved"] if way in row]
         if answer.get("outOfView"):
             did["out of view"] = [str(answer["outOfView"])]
         lines = [f"{what}: {', '.join(names)}" for what, names in did.items()] or ["nothing changed"]

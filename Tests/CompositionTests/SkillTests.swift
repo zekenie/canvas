@@ -407,7 +407,7 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         expectEqual(made.status, 0, made.output + made.error)
         let skills = folder.appendingPathComponent("canvas/skills")
         let names = try FileManager.default.contentsOfDirectory(atPath: skills.path).sorted()
-        expect(names.contains("canvas") && names.contains("canvas-digest") && names.contains("canvas-ingest"), "\(names)")
+        expect(names.contains("canvas") && names.contains("canvas-digest") && names.contains("canvas-ingest") && names.contains("canvas-pr"), "\(names)")
         for name in names {
             let page = try String(contentsOf: skills.appendingPathComponent("\(name)/SKILL.md"), encoding: .utf8)
             let lines = page.components(separatedBy: "\n")
@@ -565,6 +565,36 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
             }
         }
     },
+    test("every pull request canvas-pr draws as an example, a section of a page on a board of its own, draws with nothing pushed, nothing warned of and only the change marked") {
+        let pages = ["\(prSkillFolder)/SKILL.md", "\(prSkillFolder)/reference/examples.md"]
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        try configureBoards(pasteboard: pasteboard)
+        var drawn = 0
+        for page in pages {
+            for (section, scripts) in try drawScriptsBySection(in: page) {
+                expect(scripts.count % 2 == 0, "\(page), \(section): what was there, then the change over it, a script for each board it takes: \(scripts.count)")
+                let board = windowedBoard()
+                defer { board.close() }
+                let server = try startCommandServer(boards: [board], frontmost: board)
+                defer { server.stop() }
+                var marked = 0
+                for (step, script) in scripts.enumerated() {
+                    let result = try draw(script, on: board, server)
+                    expectEqual(result.status, 0, "\(page), \(section): \(result.error)")
+                    guard result.status == 0 else { continue }
+                    let answer = try JSON(text: result.output)
+                    expectEqual(answer["warnings"]?.arrayValue ?? [], [], "\(page), \(section), script \(step + 1)")
+                    expectEqual((answer["changes"]?.arrayValue ?? []).filter { $0["pushedPast"] != nil }, [], "\(page), \(section), script \(step + 1)")
+                    let marks = try diffMarks(on: board, server)
+                    expect(step < scripts.count / 2 ? marks.isEmpty : marks.count > marked, "\(page), \(section), script \(step + 1): only the change is marked, and it is: \(marks)")
+                    marked = marks.count
+                }
+                drawn += 1
+            }
+        }
+        expect(drawn >= 7, "SKILL.md's example and the reference's: \(drawn)")
+    },
     test("canvas-ingest's pages name only options `ingest --help` lists, wherever they run ingest, and name every option it lists") {
         let listed = try ingestHelpOptions()
         expect(listed.isSuperset(of: ["--commit", "--board", "--on", "--drawing", "--scan", "--where"]), "ingest --help lists its options: \(listed.sorted())")
@@ -581,6 +611,31 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         for option in listed.sorted() { expect(named.contains(option), "SKILL.md or a reference names \(option), which ingest --help lists") }
     },
 ])
+
+/// Where canvas-pr is, from the repository's root.
+let prSkillFolder = ".claude/skills/canvas-pr"
+
+/// A page's `draw` blocks, by the `## ` heading they're under; a section with none is left out.
+func drawScriptsBySection(in page: String) throws -> [(section: String, scripts: [String])] {
+    let headings = try String(contentsOfFile: page, encoding: .utf8).components(separatedBy: "\n").enumerated().filter { $0.element.hasPrefix("## ") }
+    var sections: [(section: String, scripts: [String])] = []
+    for example in try skillExamples(in: page) where example.command == .draw {
+        let heading = headings.last { $0.offset < example.line }?.element ?? page
+        if sections.last?.section != heading { sections.append((heading, [])) }
+        sections[sections.count - 1].scripts.append(example.script)
+    }
+    return sections
+}
+
+/// Every mark of a change on the board, as a query reads it: a card's own and each of its rows', by what it's on.
+@MainActor func diffMarks(on board: BoardDocument, _ server: CommandServer) throws -> [String] {
+    let answer = try JSON(text: try canvas(server, ["query", "table, api, class, arrow", "--limit", "500", "--board", "\(board.number)"]).output)
+    return (answer["rows"]?.arrayValue ?? []).flatMap { row -> [String] in
+        let title = row["title"]?.stringValue ?? row["kind"]?.stringValue ?? "?", held = row["properties"]
+        let rows = ["columns", "rules", "endpoints", "methods"].flatMap { held?[$0]?.arrayValue ?? [] }.compactMap { $0["diff"]?.stringValue }
+        return (rows + [held?["diff"]?.stringValue].compactMap { $0 }).map { "\(title): \($0)" }
+    }
+}
 
 /// Where canvas-ingest is, from the repository's root.
 let ingestSkillFolder = ".claude/skills/canvas-ingest"

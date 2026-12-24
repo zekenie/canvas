@@ -1,0 +1,78 @@
+{
+ "repo": "spree/spree",
+ "number": 15657,
+ "base": "a023e6e8ee7a09be80c455251bafb355e650f3b0",
+ "head": "c615ea5c5ffbcb795b8c959a1965dc1675efca09",
+ "kind": "An API made ready for a new kind of client: facts kept on two tables, an endpoint that replaces a token, wider updates, an SDK and a package",
+ "held_out": true,
+ "draws": true,
+ "gist": "A shopping agent can build a cart and hand it to the buyer. A cart and the order it becomes record which agent started them and when the buyer took over, a new endpoint replaces a cart's token, updating a cart can set its whole list of items and of discount codes, the Admin API shows the agent, and @spree/mcp builds the checkout link. Nothing is removed.",
+ "must": [
+  "+ PATCH /api/v3/store/carts/{cart_id}/token",
+  "+ rotate_token! | Spree::Cart.rotate_token!",
+  "+ carts.rotateToken | rotateToken",
+  "~ PATCH /api/v3/store/carts/{id}",
+  "~ POST /api/v3/store/carts",
+  "+ spree_carts.agent_user_agent",
+  "+ spree_carts.agent_handed_off_at",
+  "+ spree_orders.agent_user_agent",
+  "+ spree_orders.agent_handed_off_at",
+  "~ GET /api/v3/admin/orders | GET /api/v3/admin/orders/{id}",
+  "~ GET /api/v3/admin/carts | GET /api/v3/admin/carts/{id}",
+  "~ createStoreMcpHandler | [StoreMcpHandlerOptions]",
+  "+ checkoutUrl | StoreToolContext.checkoutUrl"
+ ],
+ "arrows": [
+  "+ carts.rotateToken | rotateToken -> PATCH /api/v3/store/carts/{cart_id}/token",
+  "+ PATCH /api/v3/store/carts/{cart_id}/token -> rotate_token! | Spree::Cart.rotate_token!",
+  "+ rotate_token! | Spree::Cart.rotate_token! | PATCH /api/v3/store/carts/{cart_id}/token -> [spree_carts]",
+  "+ rotate_token! | Spree::Cart.rotate_token! | PATCH /api/v3/store/carts/{cart_id}/token -> [spree_orders] | [Spree::Order]",
+  "+ POST /api/v3/store/carts | [Spree::Carts::Create] -> [spree_carts] | [Spree::Cart]",
+  "+ [Spree::Carts::Complete] | POST /api/v3/store/carts/{id}/complete -> [spree_orders] | [Spree::Order]"
+ ],
+ "not": [
+  "process_discount_codes",
+  "waiting_discount_code",
+  "remove_unlisted_lines",
+  "agent_profile_host",
+  "agent_product_name",
+  "agent_attributes",
+  "charge_discount_code_guesses",
+  "charge_rate_limit",
+  "idempotency_partition",
+  "guard_replaced_token",
+  "token_replaced!",
+  "remember_cart_holder",
+  "cart_holder_changed?",
+  "require_cart_token!",
+  "checkoutLink",
+  "secureOrigin"
+ ],
+ "quiz": [
+  {
+   "ask": "Which endpoints, database columns or SDK methods that were there before does this change remove or rename?",
+   "answer": "None. It only adds, and extends what was there.",
+   "none": true
+  },
+  {
+   "ask": "Follow the facts about a shopping agent: who may give them, where are they kept first, and where do they end up after checkout?",
+   "answer": "They come as X-Spree-Agent-* headers when a cart is made (POST carts), read only from a server-side key; they're kept on the cart (spree_carts) and copied to the order (spree_orders) when it's completed. Right if it has that only a server-side key may give them, and the way from the cart to the order."
+  },
+  {
+   "ask": "A buyer takes over a cart that an agent built. What does the storefront call, and what changes in what's stored?",
+   "answer": "PATCH /api/v3/store/carts/{cart_id}/token (carts.rotateToken). The cart gets a new token, so the old one stops working, and agent_handed_off_at is set. Right with the endpoint or the method, the new token, and that the handoff is recorded."
+  },
+  {
+   "ask": "How can a client now make a cart hold exactly a given list of items and of discount codes, and what happens to a code the store refuses?",
+   "answer": "PATCH carts/{id} with replace_items: true and items, and discount_codes as the whole list. A refused code comes back as a warning on the cart, and the others still apply. Right with the update, the two whole lists, and the warning."
+  },
+  {
+   "ask": "Which part of the system builds the checkout link that an agent hands to the buyer?",
+   "answer": "The @spree/mcp package (checkoutUrl, from the path its host gives as checkoutPath), not the Store API. Right if it names the MCP package, its handler or its tools' context."
+  },
+  {
+   "ask": "By which of the new facts about an agent can the Admin API filter and sort orders and carts?",
+   "answer": "agent_user_agent alone."
+  }
+ ]
+}

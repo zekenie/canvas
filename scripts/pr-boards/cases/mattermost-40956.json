@@ -1,0 +1,75 @@
+{
+ "repo": "mattermost/mattermost",
+ "number": 40956,
+ "base": "1e3b3ede12697e25721acef431960df65d951803",
+ "head": "cfda92cf7355606985d37a59f087d704116ff262",
+ "kind": "A second way to sign in, across a server's layers in Go: endpoints, app and store methods, and a command to end its sessions",
+ "held_out": false,
+ "draws": true,
+ "gist": "Someone can sign in on the web with a passkey, without typing a username, through two endpoints that need no session, and an admin can end every session that was started so, by an endpoint or by mmctl. Such a session is marked as started by a passkey and counts as having passed MFA. No table or column is added.",
+ "must": [
+  "+ POST /api/v4/users/login/passkey/begin",
+  "+ POST /api/v4/users/login/passkey/finish",
+  "+ POST /api/v4/users/sessions/revoke/passkey",
+  "+ BeginPasskeyLogin | App.BeginPasskeyLogin",
+  "+ FinishPasskeyLogin | App.FinishPasskeyLogin",
+  "+ RevokePasskeySessions | App.RevokePasskeySessions",
+  "+ GetByCredentialId | PasskeyStore.GetByCredentialId",
+  "+ UpdateUsage | PasskeyStore.UpdateUsage",
+  "+ GetSessionsByLoginMethod | SessionStore.GetSessionsByLoginMethod",
+  "~ MFARequired | App.MFARequired",
+  "+ mmctl user revoke-passkey-sessions | user revoke-passkey-sessions | revoke-passkey-sessions"
+ ],
+ "arrows": [
+  "+ POST /api/v4/users/login/passkey/begin -> BeginPasskeyLogin | App.BeginPasskeyLogin",
+  "+ POST /api/v4/users/login/passkey/finish -> FinishPasskeyLogin | App.FinishPasskeyLogin",
+  "+ POST /api/v4/users/login/passkey/finish -> DoLogin | App.DoLogin",
+  "+ FinishPasskeyLogin | App.FinishPasskeyLogin -> GetByCredentialId | PasskeyStore.GetByCredentialId",
+  "+ FinishPasskeyLogin | App.FinishPasskeyLogin -> UpdateUsage | PasskeyStore.UpdateUsage",
+  "+ POST /api/v4/users/sessions/revoke/passkey -> RevokePasskeySessions | App.RevokePasskeySessions",
+  "+ RevokePasskeySessions | App.RevokePasskeySessions -> GetSessionsByLoginMethod | SessionStore.GetSessionsByLoginMethod",
+  "+ mmctl user revoke-passkey-sessions | user revoke-passkey-sessions | revoke-passkey-sessions -> POST /api/v4/users/sessions/revoke/passkey | RevokePasskeySessions"
+ ],
+ "not": [
+  "requirePasskeyLogin",
+  "requirePasskeyFlagAndLicense",
+  "checkUserMaySignIn",
+  "loginRateLimit",
+  "passkeyRelyingParty",
+  "passkeyUser",
+  "passkeyCeremony",
+  "revokePasskeySessionsCmdF",
+  "finishPasskeySignIn",
+  "armPasskeyAutofill",
+  "signInWithPasskey",
+  "showPasskeyError",
+  "isPasskeySession"
+ ],
+ "quiz": [
+  {
+   "ask": "Which HTTP endpoints that existed before does this change remove?",
+   "answer": "None. The endpoints that register a passkey are still there, whatever the description's release note says.",
+   "none": true
+  },
+  {
+   "ask": "Where is a passkey sign-in that has begun but isn't finished kept?",
+   "answer": "In the Tokens table that was there, as a token of a new type (passkey_login). Right if it says Tokens, or a token."
+  },
+  {
+   "ask": "When a passkey sign-in is finished, how is the stored passkey found, and what is written back to it?",
+   "answer": "By the credential id the browser presents (GetByCredentialId); its sign count and last-used time are written back (UpdateUsage). Right if it has the lookup by credential id, and the counter or the last use."
+  },
+  {
+   "ask": "What does the server ask for as a second factor from someone who signed in with a passkey?",
+   "answer": "Nothing: a session started with a passkey counts as having passed MFA, so MFARequired lets it through."
+  },
+  {
+   "ask": "An admin wants to end every session that was started with a passkey. What can they use?",
+   "answer": "POST /api/v4/users/sessions/revoke/passkey, or the command mmctl user revoke-passkey-sessions. Right if it names either."
+  },
+  {
+   "ask": "Once a passkey sign-in is verified, what makes the session?",
+   "answer": "The ordinary login: the finish endpoint goes on to DoLogin, as password sign-in does. Right if it names DoLogin or says it's the ordinary login."
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "repo": "chatwoot/chatwoot",
+ "number": 17064,
+ "base": "f2f360b04947dfc5005644cadec5d7f674633f52",
+ "head": "4e132a108cc2e0533d743d5dfd7a2fce91dfd59e",
+ "kind": "A fix inside one window: nothing to draw",
+ "held_out": false,
+ "draws": false,
+ "gist": "Picking a canned response with the mouse no longer closes the Forward email window, and the response's files are now added to the forward and sent with it. Escape now closes that window, after first closing an open recipient list or emoji picker. No endpoint, table, prop or event changes.",
+ "must": [],
+ "arrows": [],
+ "not": [],
+ "quiz": []
+}

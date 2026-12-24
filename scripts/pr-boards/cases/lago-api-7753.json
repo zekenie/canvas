@@ -1,0 +1,55 @@
+{
+ "repo": "getlago/lago-api",
+ "number": 7753,
+ "base": "5cd04acb548a523220b4e962687286047d44ca4f",
+ "head": "53fe3c0c644a3dc2e5ed2a3473ad9d233b8b2d0d",
+ "kind": "A flow through many layers: a mutation, a service, jobs, a table, and a check many callers gain",
+ "held_out": false,
+ "draws": true,
+ "gist": "An admin can ask, by a GraphQL mutation, for an organization's deletion: it is recorded with a date to purge it on, the organization is closed to access and new billing, and what it is still billed for is ended by a job, with an hourly sweep for what was missed.",
+ "must": [
+  "+ adminRequestOrganizationDeletion",
+  "+ [organization_deletion_requests]",
+  "+ deletion_requested_at",
+  "+ [RequestOrganizationDeletionService] | RequestOrganizationDeletionService",
+  "+ [TerminateBillingJob] | TerminateBillingJob",
+  "+ [TerminateBillingService] | TerminateBillingService",
+  "+ [TerminateOrganizationsBillingJob] | TerminateOrganizationsBillingJob",
+  "+ pending_deletion?"
+ ],
+ "arrows": [
+  "+ adminRequestOrganizationDeletion -> [RequestOrganizationDeletionService] | RequestOrganizationDeletionService",
+  "+ [RequestOrganizationDeletionService] -> [organization_deletion_requests]",
+  "+ [RequestOrganizationDeletionService] -> [TerminateBillingJob] | [TerminateBillingService]",
+  "+ [TerminateBillingJob] | [RequestOrganizationDeletionService] | [TerminateOrganizationsBillingJob] -> [TerminateBillingService]",
+  "+ [TerminateOrganizationsBillingJob] -> [TerminateBillingJob] | [TerminateBillingService]"
+ ],
+ "not": [
+  "organizations_with_live_billing",
+  "owned_by_organization",
+  "create_audit_logs!"
+ ],
+ "quiz": [
+  {
+   "ask": "How is an organization's deletion asked for?",
+   "answer": "By an admin, with a new GraphQL mutation, adminRequestOrganizationDeletion."
+  },
+  {
+   "ask": "What is written down when it is, and where?",
+   "answer": "A deletion request (its status, when to purge, who asked, why) in a new table, organization_deletion_requests, and a time, deletion_requested_at, on the organization."
+  },
+  {
+   "ask": "What happens to the organization's billing, and what picks up what was missed?",
+   "answer": "A job (TerminateBillingJob, through a service) ends it, and a clock job that runs every hour picks up what was missed."
+  },
+  {
+   "ask": "How does the rest of the app know that an organization is closing?",
+   "answer": "It asks pending_deletion? of the organization."
+  },
+  {
+   "ask": "What does it remove?",
+   "answer": "Nothing.",
+   "none": true
+  }
+ ]
+}

@@ -1,0 +1,73 @@
+{
+ "repo": "hatchet-dev/hatchet",
+ "number": 5852,
+ "base": "44e8d4854162ac5d9c86e5b1dcdde1a21e2aff4b",
+ "head": "f9686dde7496c8d6ba938cfedebac7da8e8dbd05",
+ "kind": "A server that takes commands over a connection it opens itself: twenty-five functions behind one new setting, in Go",
+ "held_out": true,
+ "draws": true,
+ "gist": "When it's turned on, Hatchet's API server opens a connection to a trusted control plane as it starts, and answers the functions called over it: to create, change and delete tenants, their members and their API tokens, to set what they're entitled to, and to read their usage. Creating a tenant twice changes nothing the second time.",
+ "must": [
+  "+ SERVER_SHARD_STREAM_ENABLED | shardStream.enabled | shardStream | ShardStream | [ConfigFileShardStream] | [ShardStreamConfig]",
+  "+ Start | dialer.Start | [dialer] | [shardstream/dialer]",
+  "+ [MetersRepository]",
+  "+ create-shard-tenant | createShardTenant",
+  "+ confirm-create-shard-tenant | confirmCreateTenant",
+  "+ update-shard-tenant | updateShardTenant",
+  "+ delete-shard-tenant | deleteShardTenant",
+  "+ sync-shard-membership | syncShardMembership",
+  "+ accept-shard-tenant-invite | acceptShardTenantInvite",
+  "+ create-shard-tenant-api-token | createShardTenantApiToken",
+  "+ create-shard-tenant-slack-webhook | createShardTenantSlackWebhook",
+  "+ update-tenant-entitlements | updateTenantEntitlements",
+  "+ get-shard-tenants-usage | getShardTenantsUsage",
+  "+ get-shard-tenant-feature-usage | getShardTenantFeatureUsage"
+ ],
+ "arrows": [
+  "+ RunWithServer | [APIServer] -> Start | dialer.Start | [dialer] | [shardstream/dialer]",
+  "+ create-shard-tenant | createShardTenant -> SyncCreateTenant | [Tenant] | [SyncRepository]",
+  "+ sync-shard-membership | syncShardMembership -> [TenantMember] | [SyncRepository] | SyncUpdateTenantMember | SyncUpsertTenantMember | SyncDeleteTenantMember",
+  "+ delete-shard-tenant | deleteShardTenant -> [Tenant] | [SyncRepository] | SyncSoftDeleteTenant",
+  "+ create-shard-tenant-api-token | createShardTenantApiToken | delete-shard-tenant-api-token | deleteShardTenantApiToken | list-shard-tenant-api-tokens | listShardTenantApiTokens -> [APIToken] | [APITokenRepository] | RevokeAPIToken | ListAPITokensByTenant",
+  "+ get-shard-tenants-usage | getShardTenantsUsage -> [MetersRepository] | GetUsageByTenant"
+ ],
+ "not": [
+  "dialLeader",
+  "lockStreamDialer",
+  "watchDialerLock",
+  "matchesInvite",
+  "tenantWorkerState",
+  "shardTenantResourceLimitFromSQLC",
+  "applyTenantEntitlements",
+  "applyTenantDataRetention",
+  "toRepositoryLimits",
+  "checkUptimeMonitorURL"
+ ],
+ "quiz": [
+  {
+   "ask": "Which new HTTP REST endpoints does the API server serve after this change?",
+   "answer": "None: what's new is called over a stream.",
+   "none": true
+  },
+  {
+   "ask": "Who opens the connection between the API server and the control plane, and when?",
+   "answer": "The API server: it dials out as it starts, when the stream is turned on. Right if it says that the API server opens it."
+  },
+  {
+   "ask": "An operator upgrades, has a stream's URL and token already, and changes no other setting. What happens?",
+   "answer": "Nothing: the stream has to be turned on (SERVER_SHARD_STREAM_ENABLED, off by default). Right if it says it has to be turned on."
+  },
+  {
+   "ask": "The control plane sends the creation of a tenant a second time, after the tenant was changed. What is written?",
+   "answer": "Nothing: a tenant is inserted only when it isn't there yet. Right if it says so."
+  },
+  {
+   "ask": "What can the control plane do with a tenant's API tokens?",
+   "answer": "List them, create one and delete (revoke) one. Right with creating and deleting."
+  },
+  {
+   "ask": "Where do the usage counts that the control plane asks for come from?",
+   "answer": "MetersRepository, a new interface to where usage is metered. Right if it names it."
+  }
+ ]
+}

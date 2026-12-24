@@ -101,7 +101,7 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   The folder is a Claude Code plugin marketplace: `.claude-plugin/marketplace.json` (name `infinite-canvas`, an owner, one plugin, `canvas`, at `./canvas`),
   `canvas/.claude-plugin/plugin.json` (it and the marketplace's entry say the build id as `version`: Claude Code may keep a versioned cache of a plugin,
   so each build must be another version), and `canvas/skills/<skill>/` for each skill in `AGENT_SKILLS` (build.sh, near its top: `canvas`,
-  `canvas-digest` and `canvas-ingest`; a listed skill whose `.claude/skills/<name>/SKILL.md` is missing stops the build, saying which).
+  `canvas-digest`, `canvas-ingest` and `canvas-pr`; a listed skill whose `.claude/skills/<name>/SKILL.md` is missing stops the build, saying which).
   Each is a copy of its folder in `.claude/skills` without the paths in `AGENT_SKILL_LEFT_OUT` (canvas-digest's `tool/test`),
   without dotfiles and Python's caches (`tool/vendor` stays, and so does `canvas-ingest/examples/*/.canvas`, one folder under an example and no deeper:
   an example repository keeps its settings and lens there as every repository does, [ingest](ingest.md);

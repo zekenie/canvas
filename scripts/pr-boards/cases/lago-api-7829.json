@@ -1,0 +1,66 @@
+{
+ "repo": "getlago/lago-api",
+ "number": 7829,
+ "base": "1d6bd51c885d4c270216b020b0b704e69f0a8c76",
+ "head": "d92c624a099e599840ba2d60a2429269cd2fd4c0",
+ "kind": "A new GraphQL API over contract wallets that REST already serves",
+ "held_out": false,
+ "draws": true,
+ "gist": "Adds GraphQL queries and mutations for contract wallets, their credit allocations, alerts, entries and consumptions (top up and void included; no wallet delete), reusing the existing services, with no database or REST change. It also adds Fee.contractWalletTransaction, lets activity logs resolve plan and contract wallet records, and moves some serializer values into public model methods.",
+ "must": [
+  "+ [ContractWallet] | ContractWallet | Types::ContractWallets::Object",
+  "+ contractWallets | ContractWalletsResolver",
+  "+ createContractWallet | Mutations::ContractWallets::Create",
+  "+ updateContractWallet | Mutations::ContractWallets::Update",
+  "+ createContractWalletCreditAllocation | Mutations::ContractWallets::CreditAllocations::Create",
+  "+ destroyContractWalletCreditAllocation | Mutations::ContractWallets::CreditAllocations::Destroy",
+  "+ createContractWalletAlert | Mutations::ContractWallets::Alerts::Create",
+  "+ destroyContractWalletAlert | Mutations::ContractWallets::Alerts::Destroy",
+  "+ [ContractWalletTransaction] | ContractWalletTransaction | Types::ContractWalletTransactions::Object",
+  "+ contractWalletTransactions | ContractWalletTransactionsResolver",
+  "+ topUpContractWallet | Mutations::ContractWalletTransactions::TopUp",
+  "+ voidContractWalletTransaction | Mutations::ContractWalletTransactions::Void",
+  "+ contractWalletConsumptions | ContractWalletConsumptionsResolver",
+  "+ Fee.contractWalletTransaction",
+  "~ ActivityLog.resource | ActivityLogResourceObject | ActivityLog | Types::ActivityLogs::ResourceObject"
+ ],
+ "arrows": [
+  "+ topUpContractWallet | Mutations::ContractWalletTransactions::TopUp -> ContractWallets::TopUpService | TopUpService",
+  "+ voidContractWalletTransaction | Mutations::ContractWalletTransactions::Void -> ContractWallets::VoidEntryService | VoidEntryService",
+  "+ createContractWallet | Mutations::ContractWallets::Create -> ContractWallets::CreateService",
+  "+ createContractWalletCreditAllocation | Mutations::ContractWallets::CreditAllocations::Create -> CatalogWalletCreditAllocations::CreateService",
+  "+ createContractWalletAlert | Mutations::ContractWallets::Alerts::Create -> UsageMonitoring::CatalogWalletAlerts::CreateService | CatalogWalletAlerts::CreateService",
+  "+ contractWalletTransactions | ContractWalletTransactionsResolver -> ContractWalletTransactionsQuery",
+  "+ Fee.contractWalletTransaction -> [ContractWalletTransaction] | ContractWalletTransaction | CatalogWalletTransaction",
+  "+ V2::ContractWalletTransactionSerializer | ContractWalletTransactionSerializer -> CatalogWalletTransaction#spending_priority | spending_priority"
+ ],
+ "not": [
+  "catalog_wallets_enabled?",
+  "plan_credit_allocation?",
+  "grant_counts",
+  "owner_attributes"
+ ],
+ "quiz": [
+  {
+   "ask": "What database tables or columns does this change add or alter to support the new operations?",
+   "answer": "None. It exposes existing catalog wallet records; there is no migration. An answer naming any new or changed table or column is wrong.",
+   "none": true
+  },
+  {
+   "ask": "Through the new GraphQL mutations, which of these can be deleted: a contract wallet, its credit allocations, its alerts?",
+   "answer": "Its credit allocations and its alerts (destroyContractWalletCreditAllocation, destroyContractWalletAlert). The wallet itself cannot: there is only create and update for it."
+  },
+  {
+   "ask": "When a GraphQL client tops up a contract wallet or voids one of its entries, what does the work?",
+   "answer": "The existing services that REST uses: topUpContractWallet calls ContractWallets::TopUpService and voidContractWalletTransaction calls ContractWallets::VoidEntryService. Counts if both go to those shared services, not to new logic in the mutations."
+  },
+  {
+   "ask": "What can a client now read from a fee about contract wallets?",
+   "answer": "The contract wallet entry (ContractWalletTransaction) it paid for, through Fee.contractWalletTransaction."
+  },
+  {
+   "ask": "Which kinds of record can an activity log entry now link to as its resource that it could not before?",
+   "answer": "Contract wallets (and plan wallets, and the credit allocations of both). Right if it names contract wallets, or wallets of any kind."
+  }
+ ]
+}

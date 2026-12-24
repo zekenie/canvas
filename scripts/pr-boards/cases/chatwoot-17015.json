@@ -1,0 +1,59 @@
+{
+ "repo": "chatwoot/chatwoot",
+ "number": 17015,
+ "base": "c0f82f30413af1e0f8bcb34034a81457fbd0b2a0",
+ "head": "759cd60dd85066e96b37a24498806587ea3f824f",
+ "kind": "A table, endpoints and a method added beside a model that stays",
+ "held_out": false,
+ "draws": true,
+ "gist": "A help center article keeps up to 20 versions of its published title and content in a new table, article_versions, and three new endpoints list them, read one and restore one.",
+ "must": [
+  "+ [article_versions]",
+  "+ GET /articles/{article_id}/versions",
+  "+ GET /articles/{article_id}/versions/{id}",
+  "+ POST /articles/{article_id}/versions/{id}/restore",
+  "+ restore_version!"
+ ],
+ "arrows": [
+  "+ POST /articles/{article_id}/versions/{id}/restore -> restore_version! | [Article] | [ArticleVersionable]",
+  "+ [article_versions] -> [articles] | [Article]",
+  "+ [Article] | [ArticleVersionable] | [Articles] -> [article_versions] | [ArticleVersion]",
+  "+ GET /articles/{article_id}/versions -> [article_versions] | [ArticleVersion]"
+ ],
+ "not": [
+  "restore_unpublished_version!",
+  "record_version?",
+  "left_published?",
+  "published_text_changed?",
+  "record_published_version",
+  "record_previous_live_version",
+  "matches_latest_version?",
+  "prune_old_versions",
+  "ensure_version_history_enabled!",
+  "fetch_article",
+  "fetch_version"
+ ],
+ "quiz": [
+  {
+   "ask": "What does this pull request start to store, and which record that was already there does each one belong to?",
+   "answer": "Versions (the title and content as they were) of a help center article, in a new table, article_versions; each belongs to an article."
+  },
+  {
+   "ask": "Which endpoints does it add, and what is each for?",
+   "answer": "Three under an article: list its versions, read one version, restore one version."
+  },
+  {
+   "ask": "What does restoring a version write to?",
+   "answer": "The article itself: its title and content, or its draft of them."
+  },
+  {
+   "ask": "What makes a new version get written?",
+   "answer": "Saving or publishing an article."
+  },
+  {
+   "ask": "What does it remove?",
+   "answer": "Nothing.",
+   "none": true
+  }
+ ]
+}

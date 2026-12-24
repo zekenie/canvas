@@ -1,0 +1,41 @@
+{
+ "repo": "immich-app/immich",
+ "number": 30893,
+ "base": "0bdedb2afa47aa7babed7e7b91b46050ed157d20",
+ "head": "07a680bceb8d93dcedde4c2cbf58f99efb446310",
+ "kind": "A small contract change under a large diff, most of it an app's screens",
+ "held_out": false,
+ "draws": true,
+ "gist": "An album can be pinned: a column on the album table, set through PATCH /albums/{id} and given back with every album, and sent to the phone apps by a third version of the album's sync, with older apps still sent the second.",
+ "must": [
+  "+ album.isPinned",
+  "~ PATCH /albums/{id}",
+  "+ SyncAlbumV3 | AlbumV3 | AlbumsV3 | syncAlbumV3ToV2 | [SyncAlbumV3]"
+ ],
+ "arrows": [
+  "+ stream | [SyncService] | POST /sync/stream -> syncAlbumV3ToV2 | [sync.dto] | [SyncAlbumV3]",
+  "+ PATCH /albums/{id} | update | [AlbumService] -> [album] | update | [AlbumService]"
+ ],
+ "not": [
+  "_handleSyncData"
+ ],
+ "quiz": [
+  {
+   "ask": "What can a client now set on an album, and with which endpoint?",
+   "answer": "Whether it is pinned (isPinned), with PATCH /albums/{id}."
+  },
+  {
+   "ask": "Where is that kept?",
+   "answer": "In a new column, isPinned, on the album table."
+  },
+  {
+   "ask": "How does a pinned album reach the phone apps?",
+   "answer": "Through the sync: a third version of an album in it (AlbumsV3, SyncAlbumV3) carries isPinned."
+  },
+  {
+   "ask": "Which endpoint or column does it take away?",
+   "answer": "None. (That none is shown to go is right too.)",
+   "none": true
+  }
+ ]
+}

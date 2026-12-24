@@ -1,0 +1,84 @@
+{
+ "repo": "chatwoot/chatwoot",
+ "number": 17126,
+ "base": "6af96185fb3f675d0995ec57c83ceabcd9588f91",
+ "head": "19d74accc02a90c6007f8fc89a017e1066d99e48",
+ "kind": "A new capability in a dozen small new classes: tools an assistant may call, the session and settings behind them, and an API to turn them on",
+ "held_out": true,
+ "draws": true,
+ "gist": "Captain, the assistant, can answer billing questions: four new tools read a customer's Stripe profile, payments, invoices and subscriptions, for the email the customer proved is theirs. An admin turns it on through a new settings API, kept on the account's Stripe connection, all behind a feature that's off. Nothing in Stripe is written.",
+ "must": [
+  "+ GET /api/v1/accounts/{account_id}/captain/stripe_settings",
+  "+ PATCH /api/v1/accounts/{account_id}/captain/stripe_settings",
+  "+ [Captain::Stripe::Settings]",
+  "+ [Captain::Stripe::Session]",
+  "+ [Captain::Stripe::CustomerResolver]",
+  "+ [Captain::Stripe::Billing]",
+  "+ [Captain::Tools::StripeFindCustomerTool] | stripe_find_customer",
+  "+ [Captain::Tools::StripePaymentListTool] | stripe_payment_list",
+  "+ [Captain::Tools::StripeInvoiceListTool] | stripe_invoice_list",
+  "+ [Captain::Tools::StripeSubscriptionListTool] | stripe_subscription_list",
+  "+ integration_tools_enabled? | integration_agent_tools",
+  "+ usable? | Integrations::Stripe::Connection.usable?"
+ ],
+ "arrows": [
+  "+ PATCH /api/v1/accounts/{account_id}/captain/stripe_settings -> [Captain::Stripe::Settings] | [integrations_hooks] | [Integrations::Hook]",
+  "+ [Captain::Tools::StripeFindCustomerTool] | stripe_find_customer | [Captain::Tools::StripePaymentListTool] | stripe_payment_list | [Captain::Tools::StripeInvoiceListTool] | stripe_invoice_list | [Captain::Tools::StripeSubscriptionListTool] | stripe_subscription_list | [Captain::Tools::StripeBaseTool] -> [Captain::Stripe::Session]",
+  "+ [Captain::Stripe::Session] -> [Captain::Stripe::CustomerResolver]",
+  "+ [Captain::Tools::StripeFindCustomerTool] | stripe_find_customer | [Captain::Tools::StripePaymentListTool] | stripe_payment_list | [Captain::Tools::StripeInvoiceListTool] | stripe_invoice_list | [Captain::Tools::StripeSubscriptionListTool] | stripe_subscription_list | [Captain::Tools::StripeBaseTool] | [Captain::Stripe::Session] -> [Captain::Stripe::Billing]",
+  "+ integration_tools_enabled? | integration_agent_tools | available_agent_tools | [Captain::Assistant] | [Concerns::AssistantToolCatalog] | [Captain::Stripe::Session] -> [Captain::Stripe::Settings]",
+  "+ [Captain::Stripe::Settings] | [Captain::Stripe::Session] | [Captain::Tools::StripeBaseTool] -> [Integrations::Stripe::Connection] | usable?"
+ ],
+ "not": [
+  "can_verify_email?",
+  "integration_tool_enabled?",
+  "stripe_captain_settings",
+  "clear_captain_stripe_settings_on_account_change",
+  "validate_captain_stripe_settings",
+  "audit_captain_stripe_settings",
+  "log_agent_result",
+  "set_hook",
+  "ensure_captain_stripe_available",
+  "validate_request_payload",
+  "conflict_message",
+  "merged_settings",
+  "submitted_settings",
+  "verify_connection!",
+  "connection_identity",
+  "customer_subscriptions",
+  "payment_details",
+  "invoice_details",
+  "subscription_details",
+  "tool_id",
+  "disabled_message",
+  "log_stripe_failure",
+  "stripe_result"
+ ],
+ "quiz": [
+  {
+   "ask": "What can the assistant now create, change or cancel in Stripe?",
+   "answer": "Nothing: it only reads (customers, payments, invoices, subscriptions).",
+   "none": true
+  },
+  {
+   "ask": "Which new tools does the assistant get, and what do they read?",
+   "answer": "Four: find the customer, list payments, list invoices, list subscriptions, each reading that from Stripe. Right with the four."
+  },
+  {
+   "ask": "How does a tool know whose Stripe records to read?",
+   "answer": "By the email the customer verified in the conversation: the session finds the Stripe customers with that email, and the model gives no id. Right if it says it's by the verified email, or that the session looks the customer up by email."
+  },
+  {
+   "ask": "Which HTTP endpoints does this change add, and what are they for?",
+   "answer": "GET and PATCH /api/v1/accounts/{account_id}/captain/stripe_settings, to read and change what the assistant may do with Stripe. Right with both, or with the path and that it reads and updates the settings."
+  },
+  {
+   "ask": "Where are the choices that an admin makes about it kept, and does that take a new table or column?",
+   "answer": "On the account's Stripe connection that was there: the settings of its integration hook (integrations_hooks.settings, Integrations::Hook). No new table or column. Right if it has the hook, or its settings."
+  },
+  {
+   "ask": "What was there before that now says whether the account's connection to Stripe can be used?",
+   "answer": "Integrations::Stripe::Connection, by its new method usable?. Right if it names either."
+  }
+ ]
+}

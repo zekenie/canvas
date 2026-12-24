@@ -133,7 +133,7 @@ private func files(under folder: URL) -> [String] {
         let repository = folder.appendingPathComponent("repository")
         try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: root.appendingPathComponent("build.sh"), to: repository.appendingPathComponent("build.sh"))
-        for skill in ["canvas", "canvas-digest", "canvas-ingest"] {
+        for skill in ["canvas", "canvas-digest", "canvas-ingest", "canvas-pr"] {
             try write("---\nname: \(skill)\ndescription: x\n---\n", to: repository.appendingPathComponent(".claude/skills/\(skill)/SKILL.md"))
         }
         @MainActor func git(_ arguments: String...) throws {
@@ -168,7 +168,7 @@ private func files(under folder: URL) -> [String] {
         let repository = folder.appendingPathComponent("repository")
         try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: root.appendingPathComponent("build.sh"), to: repository.appendingPathComponent("build.sh"))
-        for skill in ["canvas", "canvas-digest", "canvas-ingest"] {
+        for skill in ["canvas", "canvas-digest", "canvas-ingest", "canvas-pr"] {
             try write("---\nname: \(skill)\ndescription: x\n---\n", to: repository.appendingPathComponent(".claude/skills/\(skill)/SKILL.md"))
         }
         let skills = repository.appendingPathComponent(".claude/skills")

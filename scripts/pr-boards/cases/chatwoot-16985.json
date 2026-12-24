@@ -1,0 +1,51 @@
+{
+ "repo": "chatwoot/chatwoot",
+ "number": 16985,
+ "base": "a6e799e45b9227ea3f16327d72fe73bff20e7610",
+ "head": "39d764c9e214e5b6c59ade4f43165201b29a9488",
+ "kind": "A rule of who may see a record, on endpoints that were there",
+ "held_out": true,
+ "draws": true,
+ "gist": "Canned responses can now be personal or shared: the table gains a visibility column (existing rows are shared) and a created_by_id column, and the API and Copilot's table reader show only shared ones plus the current user's own personal ones. Removing an agent from an account deletes that agent's personal responses in that account.",
+ "must": [
+  "+ canned_responses.visibility",
+  "+ canned_responses.created_by_id",
+  "~ GET /api/v1/accounts/{account_id}/canned_responses",
+  "~ POST /api/v1/accounts/{account_id}/canned_responses",
+  "~ PATCH /api/v1/accounts/{account_id}/canned_responses/{id} | PUT /api/v1/accounts/{account_id}/canned_responses/{id}",
+  "+ visible_to"
+ ],
+ "arrows": [
+  "+ [AccountUser] | DELETE /api/v1/accounts/{account_id}/agents/{id} -> [canned_responses] | [CannedResponse]",
+  "+ [Table] | scope -> visible_to | [CannedResponse] | [canned_responses]",
+  "+ GET /api/v1/accounts/{account_id}/canned_responses -> visible_to | [CannedResponse] | [canned_responses]",
+  "+ POST /api/v1/accounts/{account_id}/canned_responses | PATCH /api/v1/accounts/{account_id}/canned_responses/{id} -> [canned_responses] | [CannedResponse]"
+ ],
+ "not": [
+  "visible_canned_responses",
+  "fetch_canned_response",
+  "canned_response_params",
+  "remove_personal_canned_responses",
+  "groupedRecords",
+  "exactMatchIndex"
+ ],
+ "quiz": [
+  {
+   "ask": "What does the database now hold for each canned response that it did not before?",
+   "answer": "Who may see it (visibility: shared or personal) and who made it (created_by_id)."
+  },
+  {
+   "ask": "What, other than the canned response endpoints, now deletes canned responses?",
+   "answer": "Removing an agent (an AccountUser) from the account."
+  },
+  {
+   "ask": "Which readers of canned responses now go by one rule of who may see them?",
+   "answer": "The endpoint that lists them and Copilot's table resource (both through visible_to). One of these is enough."
+  },
+  {
+   "ask": "How many endpoints does it add or remove?",
+   "answer": "None.",
+   "none": true
+  }
+ ]
+}
