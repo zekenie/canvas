@@ -500,7 +500,11 @@ public struct Transaction {
         record.stackingKey = old.stackingKey
         record.containerBits = old.containerBits
         // Values only for what its kind opts into, and what its kind keeps in step with them.
-        if record.added != old.added { record = keptInStep(registry.propertyTable.normalized(record), before: old) }
+        if record.added != old.added {
+            record = keptInStep(registry.propertyTable.normalized(record), before: old)
+        } else if registry.stepRules(for: record.kind).contains(where: \.readsProps), record != old {
+            record = keptInStep(record, before: old)
+        }
         guard record != old, record.box?.isFinite ?? true, !refuses(old, becoming: record) else { return }
         document.replace(at: index, with: record)
         noteChanged(id)
@@ -518,12 +522,15 @@ public struct Transaction {
         let rules = registry.stepRules(for: record.kind)
         guard !rules.isEmpty else { return record }
         var kept = record
-        for rule in rules { rule(before, &kept) }
+        for rule in rules { rule.rule(before, &kept) { recordInFile($0) } }
         precondition(kept.id == record.id, "a shape's id can't change")
         kept.stackingKey = record.stackingKey
         kept.containerBits = record.containerBits
         return kept.added == record.added ? kept : registry.propertyTable.normalized(kept)
     }
+
+    /// A shape of the file as this transaction leaves it, on whichever board it is: what a kind's rule looks a name up by.
+    private func recordInFile(_ id: ShapeID) -> AnyShapeRecord? { document[id] ?? location(of: id).flatMap { contents(of: $0)[id] } }
 
     /// Whether no read-only rule holds a shape here: this transaction added it, its step did (`continuing`),
     /// or a container that moves carries it.

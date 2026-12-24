@@ -18,7 +18,7 @@ struct IsAMenu {
     /// Every shape can be something now: there, and no arrow that is an end of a relationship type (the
     /// item's scope has every one of a kind that holds `is`).
     let applies: Bool
-    /// Every shape can be a type: `Type` is in the menu.
+    /// Every shape can be a type, and none is of a kind that always is: `Type` is in the menu.
     let canBeTypes: Bool
     /// Every shape is one: `Type` is checked.
     let allAreTypes: Bool
@@ -39,7 +39,7 @@ struct IsAMenu {
         let records = shapes.compactMap { editor.document[$0] }
         // An arrow that is an end of a relationship type is of nothing.
         applies = !shapes.isEmpty && records.count == shapes.count && records.allSatisfy { editor.relationships?.end($0.id) == nil }
-        canBeTypes = applies && records.allSatisfy { editor.registry.canBeType($0.kind) }
+        canBeTypes = applies && records.allSatisfy { editor.registry.canBeType($0.kind) && !editor.registry.isAlwaysType($0.kind) }
         allAreTypes = canBeTypes && records.allSatisfy { $0[TypeSchemaProperty.self] != nil }
         canBeRelationshipTypes = applies && records.allSatisfy { editor.registry.canBeRelationshipType($0.kind) }
         allAreRelationshipTypes = canBeRelationshipTypes && records.allSatisfy { $0[TypeSchemaProperty.self] != nil && $0[RelationshipProperty.self] == true }

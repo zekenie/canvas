@@ -1,8 +1,9 @@
 import Canvas
+import Foundation
 
 // Two things about the kit's shapes that each reader of them used to try the kinds one by one for, named on their props: a shape
-// that holds endpoints (an API its rows, an endpoint standing alone its one), and a shape whose rows name type notes (those two, and a
-// class's methods). A reader asks the props, so a kind that holds either is read by every reader that wants it.
+// that holds endpoints (an API its rows, an endpoint standing alone its one), and a shape whose rows name types (those two, a class's
+// methods and a type's fields). A reader asks the props, so a kind that holds either is read by every reader that wants it.
 
 /// Props that hold endpoints: an API's rows, an endpoint standing alone's one.
 protocol HoldsEndpoints: ShapeProps {
@@ -53,5 +54,16 @@ extension StandaloneEndpoint: NamesRowTypes {
 extension CodeClass: NamesRowTypes {
     var rowTypes: [(row: PartID, ref: TypeRef)] {
         methods.flatMap { method in ((method.arguments ?? []).map(\.type) + [method.returns]).compactMap { $0.map { (method.id, $0) } } }
+    }
+}
+
+extension TypeCard: NamesRowTypes {
+    var rowTypes: [(row: PartID, ref: TypeRef)] {
+        fields.flatMap { field in
+            TypeExpression.names(in: field.type, known: field.names.map(\.words)).map { range in
+                let words = (field.type as NSString).substring(with: range)
+                return (field.id, field.names.first { $0.words == words } ?? TypeRef(words))
+            }
+        }
     }
 }

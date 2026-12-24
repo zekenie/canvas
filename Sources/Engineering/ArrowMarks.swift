@@ -117,7 +117,7 @@ extension ArrowMarks: EditorService {
         for id in changes.added.union(changes.removed).union(changes.elsewhere).union(changes.changed.subtracting(changes.moved)) {
             let now = editor.shape(inFile: id), before = changes.before(id)
             guard let kind = (now ?? before)?.kind else { continue }
-            if [CodeClass.kind, API.kind, DatabaseTable.kind, StandaloneEndpoint.kind].contains(kind) {
+            if [CodeClass.kind, TypeCard.kind, API.kind, DatabaseTable.kind, StandaloneEndpoint.kind].contains(kind) {
                 if now?.marks ?? [:] != before?.marks ?? [:] { marked.insert(id) }
             } else if editor.topology?.directTarget(of: id) != nil {
                 marked.insert(id)

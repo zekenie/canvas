@@ -37,11 +37,20 @@ extension MethodTab: DetailTab {
     public static var order: Order<Self> { .first }
 }
 
+/// A type's field's own tab, when its row is the panel's subject: its card's fields.
+public enum FieldTab {}
+
+extension FieldTab: DetailTab {
+    public static var title: String { KitStyle.fieldTab }
+    public static var order: Order<Self> { .first }
+}
+
 extension KitStyle {
     /// The rows' own tabs' titles: what each row is.
     nonisolated public static let endpointTab = "Endpoint"
     nonisolated public static let columnTab = "Column"
     nonisolated public static let methodTab = "Method"
+    nonisolated public static let fieldTab = "Field"
 }
 
 /// What a row's card holds, a line each: its label and what it says, as the card prints it (`lineRowCard(of:)`), read-only (the card,

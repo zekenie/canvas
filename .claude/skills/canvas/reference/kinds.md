@@ -52,6 +52,29 @@ Called Class, placed by the Class tool
 
 **via**: `reference` (needs `public`) can stand for it
 
+## `data-type`
+
+Called Type, placed by the Type tool
+
+- **size**: `260x32`
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `color` | text (a color's name or #RRGGBB) |
+| `diff` | added\|removed\|modified |
+| `fields` | lines ([+ \| - \| ~] name[?] [Type] [≥ n] [≤ n] [= default] [// summary] \| "value" \| = Type \| // words) or JSON [{default, diff, id, limits, modifiers, name, names, note, optional, summary, type, was}] |
+| `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
+| `is` | JSON [text] (<Title> of a type or shape) |
+| `locked` | true\|false |
+| `private` | true\|false |
+| `rules` | lines ([+ \| - \| ~] unique (a, b), check (…), exclude …) or JSON {…} |
+| `schema` | text |
+
+**edges**: none
+
+**via**: `reference` (needs `public`) can stand for it
+
 ## `database`
 
 Called Database, placed by the Database tool

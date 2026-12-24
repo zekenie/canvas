@@ -166,7 +166,7 @@ public struct PluginRegistrar {
 
     /// `ShapeRegistrar.keepsInStep` for another plugin's kind.
     public mutating func keepsInStep<P: ShapeProps>(_: P.Type, _ rule: @escaping StepRule) {
-        contribute(rule, to: CorePoints.KeepsInStep.self, for: .kind(P.kind))
+        contribute(KeptInStep(readsProps: false) { before, record, _ in rule(before, &record) }, to: CorePoints.KeepsInStep.self, for: .kind(P.kind))
     }
 
     /// Provides a layout input: what `context.layoutInput(key, of:)` reads for a shape nothing set
@@ -320,13 +320,30 @@ public struct ShapeRegistrar<Definition: ShapeDefinition> {
     /// taken as its kind has them after (`normalized`). Keep it cheap: it's asked of every write of
     /// the kind's added values (a title typed, a value set).
     public mutating func keepsInStep(_ rule: @escaping StepRule) {
-        contribute(rule, to: CorePoints.KeepsInStep.self)
+        contribute(KeptInStep(readsProps: false) { before, record, _ in rule(before, &record) }, to: CorePoints.KeepsInStep.self)
+    }
+
+    /// `keepsInStep` where one of the two things that say the same is in the kind's props (a type card's fields, and the schema it
+    /// holds): asked of every write of the shape, a drag's too, so compare the props the rule reads first and leave the rest alone.
+    /// `shape` finds a shape of the file by its id as the transaction leaves it (what a value names: a type, by its title).
+    public mutating func keepsPropsInStep(_ rule: @escaping PropsStepRule) {
+        contribute(KeptInStep(readsProps: true, rule: rule), to: CorePoints.KeepsInStep.self)
     }
 }
 
 /// A kind's rule for what its shapes hold, kept in step as they're written (`keepsInStep`): handed
 /// the shape as it was (nil for one going in) and as it's being written, which it may change.
 public typealias StepRule = @MainActor (_ before: AnyShapeRecord?, _ record: inout AnyShapeRecord) -> Void
+
+/// The same for a kind whose props say one of the values (`keepsPropsInStep`), with what finds a shape of the file by its id.
+public typealias PropsStepRule = @MainActor (_ before: AnyShapeRecord?, _ record: inout AnyShapeRecord, _ shape: (ShapeID) -> AnyShapeRecord?) -> Void
+
+/// A kind's rule as the registry holds it, and whether a change of the props alone asks it.
+@MainActor
+struct KeptInStep {
+    let readsProps: Bool
+    let rule: PropsStepRule
+}
 
 // Placements, gated by the type system: only box shapes can be placed, and only editable ones can
 // be placed straight into editing.

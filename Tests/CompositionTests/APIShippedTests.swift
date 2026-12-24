@@ -92,7 +92,7 @@ private let models = #"""
         try w.turnKitOn()
         let walk = w.walk()
         let tool = ToolID(placing: API.kind)
-        expectEqual(editor.registry.tools.filter { editor.registry.kit(ofTool: $0.id) == EngineeringKit.id }.map(\.label), ["Table", "API", "Class", "Database"])
+        expectEqual(editor.registry.tools.filter { editor.registry.kit(ofTool: $0.id) == EngineeringKit.id }.map(\.label), ["Table", "API", "Class", "Database", "Type"])
         expect(editor.perform(.insert(tool)), "Insert ▸ Engineering ▸ API")
         w.window.settle()
         let api = try require(apis(editor).first)
@@ -562,13 +562,13 @@ private let models = #"""
         let apiFrame = try require(editor.shapeContext.frame(of: api.id))
         editor.camera = Camera(origin: CGPoint(x: apiFrame.minX - 200, y: apiFrame.minY - 120), zoom: 1)
         w.window.settle()
-        // Notes ten apart over the whole view, but on the API and its pill's row: no clear spot in view is left.
+        // Notes ten apart over the whole view, but on the API and its pill's row: no clear spot in view is left, for a card a row tall either.
         let view = editor.camera.toWorld(editor.unobscuredViewport)
-        let kept = apiFrame.insetBy(dx: -30, dy: -60)
+        let kept = CGRect(x: apiFrame.minX - 10, y: apiFrame.minY - 40, width: apiFrame.width + 20, height: apiFrame.height + 50)
         var notes: [AnyShapeRecord] = []
-        for x in stride(from: view.minX - 10, to: view.maxX + 10, by: 210) {
-            for y in stride(from: view.minY - 10, to: view.maxY + 10, by: 210) {
-                let frame = CGRect(x: x, y: y, width: 200, height: 200)
+        for x in stride(from: view.minX - 10, to: view.maxX + 10, by: 50) {
+            for y in stride(from: view.minY - 10, to: view.maxY + 10, by: 50) {
+                let frame = CGRect(x: x, y: y, width: 40, height: 40)
                 if !frame.intersects(kept) { notes.append(AnyShapeRecord(ShapeRecord(StickyNote(frame: frame, text: "full")))) }
             }
         }

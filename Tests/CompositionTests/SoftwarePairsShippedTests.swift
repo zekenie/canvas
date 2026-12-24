@@ -25,8 +25,8 @@ import Topology
 // from; calls to an endpoint, a method or a class; a key between two tables), else a plain arrow. Held for every pair of the kinds, as a table a person
 // can read; then what an offer does, and an API met at its own line.
 
-private let kinds = ["note", "subboard", "frame", "table", "database", "api", "endpoint", "class"]
-private let software: Set<String> = ["table", "database", "api", "endpoint", "class"]
+private let kinds = ["note", "subboard", "frame", "table", "database", "api", "endpoint", "class", "type"]
+private let software: Set<String> = ["table", "database", "api", "endpoint", "class", "type"]
 
 @MainActor private func titled(_ record: some ShapeProps, _ title: String) -> AnyShapeRecord {
     var made = ShapeRecord(record)
@@ -48,6 +48,8 @@ private let software: Set<String> = ["table", "database", "api", "endpoint", "cl
                           endpoints: [.endpoint(Endpoint(method: "GET", path: "/orders")), .endpoint(Endpoint(method: "POST", path: "/orders"))]), title)
     case "class":
         return titled(CodeClass(frame: CGRect(x: x, y: y, width: 260, height: 78), methods: [ClassMethod(name: "call", arguments: [MethodArgument("order")]), ClassMethod(name: "call_later")]), title)
+    case "type":
+        return titled(TypeCard(frame: CGRect(x: x, y: y, width: 260, height: 78), fields: [TypeField(name: "id"), TypeField(name: "call")]), title)
     default:
         return AnyShapeRecord(ShapeRecord(StandaloneEndpoint(frame: CGRect(x: x, y: y, width: 340, height: 24), endpoint: Endpoint(method: "POST", path: "/refunds", name: title))))
     }
@@ -207,16 +209,19 @@ extension Array {
         note -> api: A -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         note -> endpoint: A -> B.row calls; lists B.row
         note -> class: A -> B.row calls; top line: A -> B calls; ⌘L: A -> B calls; lists B B.row
+        note -> type: A -> B plain; lists B
         subboard -> table: A -> B plain; lists B
         subboard -> database: A -> B plain; lists B
         subboard -> api: A -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         subboard -> endpoint: A -> B.row calls; lists B.row
         subboard -> class: A -> B.row calls; top line: A -> B calls; ⌘L: A -> B calls; lists B B.row
+        subboard -> type: A -> B plain; lists B
         frame -> table: A -> B plain; lists B
         frame -> database: A -> B plain; lists B
         frame -> api: A -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         frame -> endpoint: A -> B.row calls; lists B.row
         frame -> class: A -> B.row calls; top line: A -> B calls; ⌘L: A -> B calls; lists B B.row
+        frame -> type: A -> B plain; lists B
         table -> note: A -> B plain; row: A.row -> B plain; lists B
         table -> subboard: A -> B plain; row: A.row -> B plain; lists B
         table -> frame: A -> B plain; row: A.row -> B plain; lists B
@@ -225,6 +230,7 @@ extension Array {
         table -> api: A -> B.row plain or writes, reads; row: A.row -> B.row plain or writes, reads; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         table -> endpoint: A -> B.row plain or writes, reads; row: A.row -> B.row plain or writes, reads; lists B.row
         table -> class: A -> B.row plain or writes, reads; row: A.row -> B.row plain or writes, reads; top line: A -> B plain or writes, reads; ⌘L: A -> B plain or writes, reads; lists B B.row
+        table -> type: A -> B plain; row: A.row -> B plain; lists B
         database -> note: A -> B plain; lists B
         database -> subboard: A -> B plain; lists B
         database -> frame: A -> B plain; lists B
@@ -233,6 +239,7 @@ extension Array {
         database -> api: A -> B.row plain; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         database -> endpoint: A -> B.row plain; lists B.row
         database -> class: A -> B.row plain; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
+        database -> type: A -> B plain; lists B
         api -> note: A -> B plain; row: A.row -> B plain; lists B
         api -> subboard: A -> B plain; row: A.row -> B plain; lists B
         api -> frame: A -> B plain; row: A.row -> B plain; lists B
@@ -241,6 +248,7 @@ extension Array {
         api -> api: A -> B.row plain; row: A.row -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         api -> endpoint: A -> B.row plain; row: A.row -> B.row calls; lists B.row
         api -> class: A -> B.row plain; row: A.row -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
+        api -> type: A -> B plain; row: A.row -> B plain; lists B
         endpoint -> note: A.row -> B plain; lists B
         endpoint -> subboard: A.row -> B plain; lists B
         endpoint -> frame: A.row -> B plain; lists B
@@ -249,6 +257,7 @@ extension Array {
         endpoint -> api: A.row -> B.row calls; top line: A.row -> B plain; ⌘L: A.row -> B plain; lists B B.row
         endpoint -> endpoint: A.row -> B.row calls; lists B.row
         endpoint -> class: A.row -> B.row calls; top line: A.row -> B calls; ⌘L: A.row -> B calls; lists B B.row
+        endpoint -> type: A.row -> B plain; lists B
         class -> note: A -> B plain; row: A.row -> B plain; lists B
         class -> subboard: A -> B plain; row: A.row -> B plain; lists B
         class -> frame: A -> B plain; row: A.row -> B plain; lists B
@@ -257,6 +266,16 @@ extension Array {
         class -> api: A -> B.row calls; row: A.row -> B.row calls; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
         class -> endpoint: A -> B.row calls; row: A.row -> B.row calls; lists B.row
         class -> class: A -> B.row calls; row: A.row -> B.row calls; top line: A -> B calls; ⌘L: A -> B calls; lists B B.row
+        class -> type: A -> B plain; row: A.row -> B plain; lists B
+        type -> note: A -> B plain; lists B
+        type -> subboard: A -> B plain; lists B
+        type -> frame: A -> B plain; lists B
+        type -> table: A -> B plain; lists B
+        type -> database: A -> B plain; lists B
+        type -> api: A -> B.row plain; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
+        type -> endpoint: A -> B.row plain; lists B.row
+        type -> class: A -> B.row plain; top line: A -> B plain; ⌘L: A -> B plain; lists B B.row
+        type -> type: A -> B plain; lists B
         """)
     },
     test("notes, frames and subboards keep their own rules with each other: a note and a frame share no channel, so no drag joins them, and ⌘L refuses") {

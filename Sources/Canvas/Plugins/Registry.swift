@@ -662,7 +662,7 @@ public struct Registry {
     }
     /// A kind's rules for what its shapes hold (`keepsInStep`), found once a kind: every write of an
     /// added value asks.
-    func stepRules(for kind: ShapeKind) -> [StepRule] {
+    func stepRules(for kind: ShapeKind) -> [KeptInStep] {
         memo(StepRulesMemo(kind: kind)) { contributions(to: CorePoints.KeepsInStep.self, for: kind) }
     }
     var outlineSources: [@MainActor (CanvasEditor) -> Outlines] { contributions(to: CorePoints.OutlineSources.self).map(\.value) }

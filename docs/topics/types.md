@@ -56,6 +56,11 @@ This section is the type itself; what a shape is of a type, and what it holds fo
   StickyNotes calls both, so a note is the shipped type and can be of one; Subboards calls `typeWords(\.description, drawnIn: { _ in nil })` and `typeable()`
   (its description is its words, drawn nowhere), Frames `typeable(fillsFromWords: false)`, so a subboard or a frame is of types and never one;
   TypesTests' `Memo`, a box of words of the tests' own, shows Types needs no note.
+  A kind whose shapes are types from when they are made, their own props saying the schema, calls `isAlwaysType(color:)` in place of both
+  (`AlwaysTypes`, a point keyed by kind; `registry.isAlwaysType(kind)`): it needs no `typeWords`, Remove Type and `/is-a type` pass it by,
+  VoiceOver is not told "Type" beside its own name, and until it is given a color it is in the kind's (`TypeIndex.hasOwnColor`, false),
+  its title's pill its kind's own. It keeps its schema by a `keepsPropsInStep` rule declared before the call, as `$color` is read from what that writes.
+  `buildsOnTypes()` lets such a kind hold `is` with no `fieldValues`. The engineering kit's type card is the shipped one ([engineering](engineering.md)).
   A shape is a type exactly while it holds `schema` (`record[TypeSchemaProperty.self] != nil`); nothing else marks it,
   and Type is in no list of a shape's types.
   Its name is its title (Titles' `TitleProperty`, `registry.title(of:)`): a type's schema keeps no root `"title"` of its own,
@@ -399,7 +404,8 @@ A shape is of the types its `is` list names; the chips above it, the menus and `
   though `giveType` gives a relationship type to arrows alone: a count can include a type's note that its pick does not reach (as the one-shape list's pick does
   nothing there).
   TypesTests' `isACommandTests` hold it.
-- New type for another plugin's words (K12: an endpoint's body, "New type Problem"): `newType(named:besides:givingType:editing:)`,
+- New type for another plugin's words (K12: an endpoint's body, "New type Problem"): `newType(named:of:besides:givingType:editing:)`
+  (`of:` the kind to make, where the caller has one of its own; nil for `newTypeKind(for:)`'s),
   the same placing beside the owners (one or several), with `givingType` false making none of them an instance (what names the type is the caller's,
   an endpoint's `TypeRef`) and `editing` false putting it down settled (the core's `Placement.settled()`: settled into its container at once, nothing selected,
   nothing edited, the tool kept), so the keyboard stays where it was; still one group, "New Type",
@@ -413,8 +419,7 @@ A shape is of the types its `is` list names; the chips above it, the menus and `
   by a table made when first asked after a type came, went or was renamed: a class's method is read against the names on every keystroke).
   TypesTests' `newTypeTests` hold both.
   The kind a new type is made of is `newTypeKind(for:)` (public; with no owners, the first kind that can be a type and has a tool to place it: a note,
-  as shipped), what a plugin that makes types without New Type names the kind by, never a literal (the kit's Paste OpenAPI,
-  whose type notes Draw's put makes with `schema:` and `is:`).
+  as shipped), what a plugin that makes types without New Type names the kind by, never a literal.
 - New type beside several shapes: the row is offered while the shapes share a role, all arrows of a kind that relates or none (so it is one kind of type:
   a relationship type for arrows, a note otherwise), and not with an arrow that is an end among them; its kind is the first shape's that can be a type,
   else as for one (`newTypeKind(for:)`).

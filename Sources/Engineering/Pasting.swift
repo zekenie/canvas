@@ -15,10 +15,10 @@ extension PluginRegistrar {
     }
 
     /// ⌘V of OpenAPI ("Paste OpenAPI"): a text, or a `.yaml`, `.yml` or `.json` file, that says `openapi`, read when it is OpenAPI 3
-    /// with `paths`. Its types are notes of the kind a new type is (`newTypeKind`); with none, the API alone.
+    /// with `paths`. Its types are the kit's cards (`OpenAPITypes`); with none, the API alone.
     mutating func openAPIPaste() {
         pasteReader(OpenAPIPaste.name, sniff: { OpenAPIPaste.sniffs($0) }, read: { content, editor in
-            OpenAPIPaste.read(content, typeKind: editor.newTypeKind())
+            OpenAPIPaste.read(content, types: OpenAPITypes(in: editor))
         })
     }
 }

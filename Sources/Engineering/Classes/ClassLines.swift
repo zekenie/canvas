@@ -38,7 +38,7 @@ struct MethodLineGrammar: LineGrammar {
                 let range = NSRange(location: word.range.location + name.location, length: name.length)
                 // What wraps the name stays grey round it.
                 if range.location > word.range.location { spans.append(LineSpan(NSRange(location: word.range.location, length: name.location), .keyword)) }
-                spans.append(LineSpan(range, word.role == .returns ? RowTypes.look(of: note, editor, onPaper: true) : .tinted(NSColor(types.look(of: note).swatch.ink.light))))
+                spans.append(LineSpan(range, word.role == .returns ? RowTypes.look(of: note, editor, onPaper: true) : .tinted(NSColor(RowTypes.typeLook(of: note, in: types).swatch.ink.light))))
                 if NSMaxRange(range) < NSMaxRange(word.range) {
                     spans.append(LineSpan(NSRange(location: NSMaxRange(range), length: NSMaxRange(word.range) - NSMaxRange(range)), .keyword))
                 }

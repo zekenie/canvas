@@ -285,6 +285,8 @@ let ships = [
     // `canvas changes`, what's marked on the kit's cards and on arrows made so or taken back. After Automation, whose point it fills,
     // and the kit; in no kit, as the rest of what agents use.
     "Engineering.EngineeringCommandsPlugin",
+    // The kit's type, of the kit too: after Types, whose types it is always one of, and Find and Queries, which read its fields.
+    "Engineering.EngineeringTypesPlugin",
 ]
 // The modules those plugins are in, once each, in the list's order: what `+ shipped` links.
 let shipped = ships.reduce(into: [String]()) { modules, plugin in
@@ -341,13 +343,15 @@ let parts: KeyValuePairs<String, [String]> = [
     "Engineering/Rows": ["Model", "Grammar"],
     "Engineering/APIs": ["Model", "Grammar", "Rows"],
     "Engineering/Classes": ["Model", "Grammar", "Rows"],
+    // The type: its fields, drawn, typed, found and written.
+    "Engineering/TypeCards": ["Model", "Grammar", "Rows"],
     // The readers of what's pasted, each put down by Draw as a draw program: SQL's tables; YAML (a subset, into Types'
     // ordered values) and OpenAPI's API and types, grouped by the Grammar part's one rule, the API as wide as its rows (APIs'),
     // a table as wide as its columns (Tables').
-    "Engineering/Readers": ["Model", "Grammar", "Rows", "APIs", "Tables"],
+    "Engineering/Readers": ["Model", "Grammar", "Rows", "APIs", "Tables", "TypeCards"],
     // What agents read of the kit's shapes beside its kinds: the routes `:route` asks for (pure), and what `--ask` is told of the
     // file's tables, with their keys, and its APIs and classes, with what each endpoint and method writes, reads and calls.
-    "Engineering/Agents": ["Model", "Grammar", "Rows", "Tables", "APIs", "Classes"],
+    "Engineering/Agents": ["Model", "Grammar", "Rows", "Tables", "APIs", "Classes", "TypeCards"],
 ]
 
 let package = Package(
@@ -466,7 +470,7 @@ let package = Package(
         .target(name: "StickyNotes", dependencies: ["Canvas", "Clipboard", "Colors", "Connections", "DetailPanel", "Draw", "Keyboard", "LanguageRules", "Mentions", "Palette", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Types"]), // layer: product
         .target(name: "Subboards", dependencies: ["Boards", "Canvas", "Colors", "Connections", "Constraints", "DetailPanel", "Keyboard", "LanguageRules", "Mentions", "Palette", "SlashCommands", "TableOfContents", "Titles", "Transform", "Types"]), // layer: product
         .target(name: "Frames", dependencies: ["Canvas", "Colors", "Connections", "Constraints", "ContextMenus", "DetailPanel", "Geometry", "Keyboard", "LanguageRules", "Mentions", "Palette", "Selection", "SlashCommands", "TableOfContents", "Titles", "Transform", "Types"]), // layer: product
-        .target(name: "Engineering", dependencies: ["Adornments", "Automation", "Canvas", "CanvasRPC", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "FuzzyMatching", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Transform", "Types"]), // layer: product
+        .target(name: "Engineering", dependencies: ["Adornments", "Automation", "Canvas", "CanvasRPC", "Clipboard", "Colors", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "FuzzyMatching", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Transform", "Types"]), // layer: product
 
         .target(name: "TestKit", dependencies: [], path: "Tests/TestKit"),                                        // layer: testsupport
         .target(name: "CanvasTesting", dependencies: ["Canvas", "CanvasRPC", "Geometry", "TestKit"], path: "Tests/CanvasTesting"), // layer: testsupport

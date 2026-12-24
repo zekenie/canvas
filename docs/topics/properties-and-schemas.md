@@ -118,6 +118,9 @@ In the guide, `docs/plugin-system.md`: [Properties](../plugin-system.md#properti
   and a refused write refuses it too (`keptInStep`: its id, stacking key and container put back, its values `normalized` again if it changed them).
   A move, a change of props alone and undo or redo ask nothing.
   A rule reads the record alone, and cheaply: every write of the kind's added values asks it.
+  Where one of the two is the kind's own props (a type card's fields and its schema), `x.keepsPropsInStep { before, record, shape in … }`
+  (a `PropsStepRule`) is asked of a change of props too, and is lent `shape`, any shape of the file as the transaction has it now, for the names it writes.
+  A kind's rules are asked in the order they are declared, each reading what the one before wrote.
   Types' is the one shipped (a type's color and its schema's `$color`: [types](types.md)).
   CanvasTests' `keepsInStepTests` hold it (`Stars` and `Sticker` on boxes, with pockets and `FreezingPlugin`).
 

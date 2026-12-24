@@ -1,7 +1,7 @@
 import Canvas
 import Titles
 
-/// Which classes name which type notes in their methods, and which words their types say (what one made later is found by at rest), so
+/// Which classes and types name which types in their rows, and which words their types say (what one made later is found by at rest), so
 /// a commit that reaches a note reads again the classes whose rows say its name, by its id or its name, wherever they are, at the cost
 /// of what the commit touched. Built from the file when Find first asks, and followed on every commit after; a file put in place is
 /// read afresh.
@@ -51,9 +51,10 @@ final class RowTypeUsers {
         }
     }
 
-    /// The types a class's rows say; nil for any other shape.
+    /// The types a class's or a type's rows say; nil for any other shape. A field's by all its words: each name in them is found.
     private static func types(of record: AnyShapeRecord) -> [TypeRef]? {
-        record.typed(as: CodeClass.self)?.props.methods.flatMap { ($0.arguments ?? []).compactMap(\.type) + [$0.returns].compactMap { $0 } }
+        if let card = record.typed(as: TypeCard.self) { return card.props.fields.flatMap { [TypeRef($0.type)] + $0.names } }
+        return record.typed(as: CodeClass.self)?.props.methods.flatMap { ($0.arguments ?? []).compactMap(\.type) + [$0.returns].compactMap { $0 } }
     }
 
     /// Takes `record` into the index, or, with no rows that say types, out of it.

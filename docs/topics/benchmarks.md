@@ -171,6 +171,10 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [jump to
   No new budget: each is an existing one at a new load.
   The first keystroke after a commit that renamed a column (the one table's rows read again, the verdicts judged anew) is reported and held to none,
   as the picker's own is (7.3 quiet, 14 to 18 loaded).
+- Types (`TypeCardBenchmarks.swift`, the thread's CPU, `./build.sh bench` holding them and `./test.sh` only reporting; [engineering](engineering.md)):
+  a frame of a screenful of type cards of 12 fields each (`Budget.frame`, 16 ms), and a field's line committed in a type that 250 of the board's
+  500 types name (`Budget.fieldCommit`, 4 ms, two keystrokes: its schema is written from its fields and the file's types hear it), over 1,000 and 10,000 shapes.
+  Measured on 2026-12-23 (release, a busy machine): 6.3 and 6.0 ms the frame, 0.84 and 0.76 the commit, so neither grows with the board.
 - Rows (`RowBenchmarks.swift`, suite 37, the thread's CPU, `./build.sh bench` holding them and `./test.sh` only reporting; [line rows](line-rows.md),
   [engineering](engineering.md)): `rowsFrame` (a frame, 16 ms) of a board of 4,000 shapes where one in ten is a 12-row table and one in a hundred a 60-row one
   (and, since K17, one in a hundred a 60-endpoint API in six groups), the rest notes, at 100% and 70%; `rowsSkeleton` (`zoomedOut`,

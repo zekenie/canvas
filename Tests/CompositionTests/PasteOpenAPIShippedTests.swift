@@ -13,9 +13,9 @@ import Types
 import Validation
 
 // ⌘V of OpenAPI as shipped, on a pasteboard of the test's own (ShippedPlugins'), by real ⌘V presses in a new board's window: E1
-// panel 4 as a file, billing.openapi.yaml, the API and its two type notes landing at once, selected, the API above, its bodies
-// bound to the notes, with no issue on any, and one Undo, "Undo Paste OpenAPI"; a 3.0 file whose schemas refer to each other
-// (`$ref` pointing at the note's id) and build on one another (`allOf` as `is`); the same file pasted again updating the API and
+// panel 4 as a file, billing.openapi.yaml, the API and its two types (the kit's cards) landing at once, selected, the API above, its bodies
+// bound to the types, with no issue on any, and one Undo, "Undo Paste OpenAPI"; a 3.0 file whose schemas refer to each other
+// (`$ref` pointing at the type's id) and build on one another (`allOf` as `is`); the same file pasted again updating the API and
 // the types in place (endpoints by method and full path, their ids kept; properties joined by name; what the person added kept);
 // a plain note of a type's name left alone; and the kit off, where ⌘V does nothing.
 
@@ -146,7 +146,7 @@ private let refunds = """
     editor.document.shapes.first { $0[TitleProperty.self] == title && $0.kind == API.kind }?.typed(as: API.self)
 }
 
-/// The note that is the type called `title`.
+/// The shape that is the type called `title`.
 @MainActor private func type(_ editor: CanvasEditor, _ title: String) -> AnyShapeRecord? {
     editor.document.shapes.first { $0[TitleProperty.self] == title && $0[TypeSchemaProperty.self] != nil }
 }
@@ -173,7 +173,7 @@ private let refunds = """
 }
 
 @MainActor let pasteOpenAPIShippedTests = Suite("Paste OpenAPI, shipped", [
-    test("E1 panel 4: ⌘V of billing.openapi.yaml, a file, lands the API and its two types at once, selected, the API above them, its bodies bound to the notes, nothing to warn of; Undo Paste OpenAPI takes it whole") {
+    test("E1 panel 4: ⌘V of billing.openapi.yaml, a file, lands the API and its two types at once, selected, the API above them, its bodies bound to them, nothing to warn of; Undo Paste OpenAPI takes it whole") {
         let w = try kitWindow()
         defer { w.board.close() }
         let editor = w.editor
@@ -193,7 +193,7 @@ private let refunds = """
         let event = try require(type(editor, "StripeEvent")), statement = try require(type(editor, "Statement"))
         expectEqual(editor.selectedShapeIDs, [landed.id, event.id, statement.id], "all three selected")
         expectEqual(editor.document.shapes.count, 3, "nothing else")
-        expectEqual(event.kind, editor.newTypeKind(), "a note, the kind New Type makes")
+        expectEqual([event.kind, statement.kind], [TypeCard.kind, TypeCard.kind], "the kit's own type, a card of fields")
         expectEqual(landed.props.server, APIServer(host: "billing.shop.dev", auth: "bearer"))
         expect(landed.props.frame.width >= 420, "at least a new API's width, the 200 left to its type: \(landed.props.frame.width)")
         expectEqual(landed.props.version, "1.0.0")
@@ -201,11 +201,12 @@ private let refunds = """
             "POST /webhooks/stripe (StripeEvent) → 200", "GET /statements/{id} → 200 Statement", "GET /customers/{id}/statements → 200 Statement",
         ])
         let endpoints = landed.props.endpoints.compactMap(\.endpoint)
-        expectEqual(endpoints[0].body?.shape, event.id, "the body bound to its note: a pill, no arrow")
+        expectEqual(endpoints[0].body?.shape, event.id, "the body bound to its type: a pill, no arrow")
         expectEqual(endpoints[1].responses.first?.type?.shape, statement.id)
         expectEqual(endpoints[2].responses.first?.type?.shape, statement.id, "an array of Statement: Statement")
         expectEqual(endpoints[1].parameters, [PathParameter(name: "id", type: "uuid")])
         expectEqual(try schema(editor, "StripeEvent")["properties"]?.members?.map(\.key), ["id", "type", "data"], "the file's order")
+        expectEqual(statement.typed(as: TypeCard.self)?.props.fields.map(FieldGrammar.print) ?? [], ["id? string", "period? string", "total_cents? integer"], "each as the file keys it")
         let apiBox = try require(editor.document[landed.id]?.box), eventBox = try require(event.box), statementBox = try require(statement.box)
         expect(eventBox.minY > apiBox.maxY && statementBox.minY > apiBox.maxY, "the types below the API")
         expect(eventBox.maxX <= statementBox.minX, "side by side, in the file's order")
@@ -228,12 +229,9 @@ private let refunds = """
         let row = [money, refund, base, response].sorted { ($0.box?.minX ?? 0) < ($1.box?.minX ?? 0) }.compactMap { $0[TitleProperty.self] }
         expectEqual(row, ["Money", "Refund", "Base", "CreateRefundResponse"], "laid out by their references")
         expectEqual(Set([money, refund, base, response].compactMap { $0.box?.minY }).count, 1, "one row of four")
-        expectEqual(try schema(editor, "Refund")["properties"]?["amount"], .object([SchemaMember(key: "title", value: .string("amount")),
-                                                                                     SchemaMember(key: "$ref", value: .string(SchemaReferences.uri(of: money.id)))]))
-        // paste 06 and 07: each field titled as the file keys it, so it reads as written (E1 panel 4's `total_cents`).
-        for property in try schema(editor, "Refund")["properties"]?.members ?? [] {
-            expectEqual(FieldName.words(of: ChainField(name: property.key, schema: property.value)), property.key, "\(property.key) reads as written")
-        }
+        expectEqual(try schema(editor, "Refund")["properties"]?["amount"], .object([SchemaMember(key: "$ref", value: .string(SchemaReferences.uri(of: money.id)))]))
+        expectEqual(refund.typed(as: TypeCard.self)?.props.fields.map(FieldGrammar.print) ?? [], ["amount Money", #"reason? "fraud" | "duplicate" | null"#])
+        expectEqual(money.typed(as: TypeCard.self)?.props.fields.map(FieldGrammar.print) ?? [], ["= integer > 0"], "a type that is another's name")
         expectEqual(refund[IsAProperty.self]?.map(\.shape), [base.id], "Refund builds on Base")
         expectEqual(try schema(editor, "Refund")["required"], .array([.string("amount")]), "id is Base's to require")
         expectEqual(try schema(editor, "Money"), SchemaValue(try JSONReader.read(#"{"type": "integer", "exclusiveMinimum": 0, "examples": [1250]}"#)))
@@ -283,14 +281,32 @@ private let refunds = """
         let joined = try schema(editor, "Statement")
         expectEqual(joined["properties"]?.members?.map(\.key), ["id", "period", "total_cents", "memo", "currency"], "held in place, the new after")
         expectEqual(joined["$color"], .string("green"), "the type's color kept")
-        let cents = try require(joined["properties"]?["total_cents"])
-        expectEqual(FieldName.words(of: ChainField(name: "total_cents", schema: cents)), "total_cents", "paste 06: as the wire says it, never \"total cents\"")
-        let memo = try require(joined["properties"]?["memo"])
-        expectEqual(memo["title"], nil, "a field the person added is left as they wrote it")
+        expectEqual(type(editor, "Statement")?.typed(as: TypeCard.self)?.props.fields.map(FieldGrammar.print) ?? [],
+                    ["id? string", "period? string", "total_cents? integer", "memo? string", "currency? string"], "and its rows with it")
         // StripeEvent pasted as it was: neither said nor selected (paste 04).
         expectEqual(editor.selectedShapeIDs, [again.id, statement.id], "what the paste changed")
         expectEqual(editor.announcements.last, "Updated API and Type")
         expectEqual(undoTitle(w.window), "Undo Paste OpenAPI")
+    },
+    test("a type note the file has already stays one, pasted onto, each field read as the file keys it; the types it doesn't have are cards, and a card names the note") {
+        let w = try kitWindow()
+        defer { w.board.close() }
+        let editor = w.editor
+        _ = try drawnInProcess(#"sticky-note "Money" schema: "{\"type\": \"object\", \"properties\": {\"note\": {\"type\": \"string\"}}}""#, on: editor)
+        let money = try require(type(editor, "Money"))
+        pasteboardHolds(refunds.replacingOccurrences(of: "      type: integer\n      minimum: 0\n      exclusiveMinimum: true\n      example: 1250\n",
+                                                     with: "      type: object\n      properties: {total_cents: {type: integer}}\n"))
+        expect(commandV(w))
+        expectEqual(editor.document.shapes.filter { $0[TitleProperty.self] == "Money" }.map(\.id), [money.id], "no second Money")
+        expectEqual(type(editor, "Money")?.kind, money.kind)
+        let properties = try require(schema(editor, "Money")["properties"]?.members)
+        _ = try require(properties.count == 2 ? properties : nil, "\(properties)")
+        expectEqual(properties.map(\.key), ["note", "total_cents"])
+        // paste 06: as the wire says it, never "total cents".
+        expectEqual(FieldName.words(of: ChainField(name: "total_cents", schema: properties[1].value)), "total_cents")
+        expectEqual(properties[0].value["title"], nil, "a field the person wrote is left as they wrote it")
+        let refund = try require(type(editor, "Refund")?.typed(as: TypeCard.self))
+        expectEqual(refund.props.fields.first?.names, [TypeRef("Money", shape: money.id)])
     },
     test("a plain note called as a type is left alone: the type is made beside it, and the body binds to the type") {
         let w = try kitWindow()
@@ -391,7 +407,7 @@ private let refunds = """
         let again = try require(api(editor, "billing API"))
         expectEqual(again.props.endpoints.first?.endpoint?.responses.map(\.status), ["200"], "the 404 the file dropped is dropped")
     },
-    test("two files at once are two APIs, a type the files share one note, the first file's schema; they land together, selected, announced as APIs and Types") {
+    test("two files at once are two APIs, a type the files share one card, the first file's schema; they land together, selected, announced as APIs and Types") {
         let w = try kitWindow()
         defer { w.board.close() }
         let editor = w.editor
@@ -428,7 +444,7 @@ private let refunds = """
         expect(commandV(w))
         let apis = editor.document.shapes.filter { $0.kind == API.kind }
         expectEqual(apis.compactMap { $0[TitleProperty.self] }.sorted(), ["one", "two"])
-        expectEqual(editor.document.shapes.filter { $0[TitleProperty.self] == "Error" }.count, 1, "one note for the shared name")
+        expectEqual(editor.document.shapes.filter { $0[TitleProperty.self] == "Error" }.count, 1, "one type for the shared name")
         expectEqual(try schema(editor, "Error")["properties"]?.members?.map(\.key), ["alpha"], "the first file's schema")
         let error = try require(type(editor, "Error")), base = try require(type(editor, "Base"))
         expectEqual(error[IsAProperty.self]?.map(\.shape), [base.id])
@@ -520,7 +536,7 @@ private let refunds = """
         expect(commandV(w))
         expectEqual(editor.document.shapes.count, shapes, "the API is found again by its title")
     },
-    test("the type notes a paste makes are as tall as their rows, not the note's default; one the file has keeps its own size") {
+    test("the types a paste makes are as tall as their fields; one the file has keeps the width a person gave it") {
         let w = try kitWindow()
         defer { w.board.close() }
         let editor = w.editor
@@ -533,6 +549,41 @@ private let refunds = """
         editor.transact("Resize") { $0.update(event.id) { $0.box = CGRect(x: box.minX, y: box.minY, width: 400, height: 300) } }
         pasteboardHolds(billing)
         expect(commandV(w))
-        expectEqual(editor.document[event.id]?.box?.size, CGSize(width: 400, height: 300), "the size the person gave it")
+        expectEqual(editor.document[event.id]?.box?.width, 400, "the width the person gave it")
+    },
+    test("a type that names types put down after it says each by its name, and pasted again changes nothing") {
+        let w = try kitWindow()
+        defer { w.board.close() }
+        let editor = w.editor
+        let text = """
+            openapi: 3.1.0
+            info: {title: Shapes, version: 1.0.0}
+            paths: {}
+            components:
+              schemas:
+                Drawing:
+                  type: object
+                  properties:
+                    shape:
+                      anyOf:
+                        - $ref: '#/components/schemas/Circle'
+                        - $ref: '#/components/schemas/Square'
+                    only: {type: string, enum: [one]}
+                Kind: {type: string, enum: [one]}
+                Maybe: {type: [string, 'null'], enum: [a, null]}
+                Circle: {type: object, properties: {radius: {type: number}}}
+                Square: {type: object, properties: {side: {type: number}}}
+            """
+        pasteboardHolds(text)
+        expect(commandV(w))
+        let drawing = try require(type(editor, "Drawing")?.typed(as: TypeCard.self)), names = drawing.props.fields[0].names
+        expectEqual(drawing.props.fields.map(FieldGrammar.print), ["shape? Circle | Square", #"only? "one""#])
+        expectEqual(names.map(\.shape), [type(editor, "Circle")?.id, type(editor, "Square")?.id])
+        expectEqual(try schema(editor, "Kind"), SchemaValue(try JSONReader.read(#"{"type": "string", "enum": ["one"]}"#)), "as the file says it")
+        expectEqual(try schema(editor, "Maybe")["type"]?.elements?.count, 2)
+        let document = editor.document
+        pasteboardHolds(text)
+        expect(commandV(w))
+        expectEqual(editor.document, document, "the same file says nothing new")
     },
 ])

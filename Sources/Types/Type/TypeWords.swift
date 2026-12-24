@@ -1,4 +1,5 @@
 import Canvas
+import Colors
 import Mentions
 
 // The words a kind's shapes say what a type holds in, as Types reads and writes them without knowing
@@ -23,7 +24,8 @@ extension TypeWords: KeyedExtensionPoint {
     public static func uniqueKeys(of _: TypeWordsContribution, for target: ShapeTarget) -> [AnyHashable] { [target] }
     public static func summary(of _: TypeWordsContribution, for target: ShapeTarget) -> String { "type words → \(target)" }
 
-    /// A kind that can be a type says what it holds in words: `canBeType()` needs `typeWords`. An
+    /// A kind that can be a type says what it holds in words: `canBeType()` needs `typeWords`, but for one whose shapes are
+    /// always types, which writes its schema itself (`isAlwaysType(color:)`) and has none. An
     /// instance of types needs none (a frame has no words), but one that fills its fields from its words
     /// (`autofill`, which `typeable()` opts a kind into unless it says it has none) does. The mark of a
     /// relationship type needs `schema`, and a kind that relates (`relating()`, `endRule`) is an
@@ -32,7 +34,7 @@ extension TypeWords: KeyedExtensionPoint {
         for kind in registry.kinds {
             let properties = registry.properties(for: kind)
             if registry.contributions(to: TypeWords.self, for: kind).isEmpty {
-                if properties.contains(TypeSchemaProperty.key) { throw .invalid(point: "TypeWords", reason: "\(kind) holds schema but has no typeWords") }
+                if properties.contains(TypeSchemaProperty.key), !registry.isAlwaysType(kind) { throw .invalid(point: "TypeWords", reason: "\(kind) holds schema but has no typeWords") }
                 if properties.contains(AutofillProperty.key) { throw .invalid(point: "TypeWords", reason: "\(kind) holds autofill but has no typeWords") }
             }
             if properties.contains(RelationshipProperty.key), !properties.contains(TypeSchemaProperty.key) {
@@ -43,6 +45,23 @@ extension TypeWords: KeyedExtensionPoint {
             }
         }
     }
+}
+
+/// The kinds whose shapes are always types (`isAlwaysType(color:)`): each says what it holds in its props, and keeps its schema
+/// saying the same by a rule of its own (`keepsPropsInStep`), with no words and no model. Owner Types.
+public enum AlwaysTypes {}
+
+extension AlwaysTypes: KeyedExtensionPoint {
+    public typealias Contribution = AlwaysTypeContribution
+    public static var owner: PluginID { .types }
+    public static func uniqueKeys(of _: AlwaysTypeContribution, for target: ShapeTarget) -> [AnyHashable] { [target] }
+    public static func summary(of _: AlwaysTypeContribution, for target: ShapeTarget) -> String { "always a type → \(target)" }
+}
+
+/// A kind that is always a type: only the sugar makes one.
+public struct AlwaysTypeContribution: Sendable {
+    /// What its types' names are in where a type holds no color of its own.
+    let color: ShapeColor
 }
 
 /// One kind's words, read and written as any shape's: only the sugar makes one.
@@ -104,6 +123,19 @@ extension ShapeRegistrar {
         keepsInStep(TypeColorDirective.keep)
         keepsInStep(TypeAutofillDirective.keep)
     }
+
+    /// This kind's shapes are types, always: each holds a JSON Schema that says what its props do, kept so by a rule of the
+    /// kind's own (`keepsPropsInStep`, declared before this, so a type's `$color` is written in the schema it wrote). So it has no
+    /// `typeWords`, no model keeps it in step, and nothing makes it a type or takes that back (`/is-a type`, Remove Type). Its types'
+    /// names are all in `color`, never one an id says, but for a type with a color of its own.
+    public mutating func isAlwaysType(color: ShapeColor) {
+        contribute(AlwaysTypeContribution(color: color), to: AlwaysTypes.self)
+        canBeType()
+    }
+
+    /// This kind's shapes may be built on types (`is`: what `/is-a` gives one, `extends` in code), and hold no values for them,
+    /// which `typeable()`'s do: a kind that is always a type.
+    public mutating func buildsOnTypes() { optIn(to: IsAProperty.self) }
 }
 
 extension Registry {
@@ -116,4 +148,10 @@ extension Registry {
     public func canBeType(_ kind: ShapeKind) -> Bool {
         properties(for: kind).contains(TypeSchemaProperty.key)
     }
+
+    /// Whether the kind's shapes are always types (`isAlwaysType(color:)`): what makes a shape a type, and takes that back, leaves them be.
+    public func isAlwaysType(_ kind: ShapeKind) -> Bool { alwaysTypeColor(of: kind) != nil }
+
+    /// What the names of a kind's types are in, for one that is always a type; nil for any other, whose types' ids say.
+    func alwaysTypeColor(of kind: ShapeKind) -> ShapeColor? { contributions(to: AlwaysTypes.self, for: kind).first?.color }
 }

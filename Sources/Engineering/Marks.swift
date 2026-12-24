@@ -60,6 +60,7 @@ enum DiffCards {
     static func lines(of record: AnyShapeRecord, in editor: CanvasEditor) -> (any DiffedLines)? {
         switch record.kind {
         case CodeClass.kind: ClassLines()
+        case TypeCard.kind: TypeCardLines()
         case API.kind: APILines()
         case DatabaseTable.kind: TableLines(table: record.id, keys: editor.service(KeyIndex.self))
         case StandaloneEndpoint.kind: EndpointLines()

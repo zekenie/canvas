@@ -54,7 +54,7 @@ public struct EngineeringPlugin: ListedPlugin {
         registrar.keyHint("⌘↓ in a Column", "Show the Column's Details", while: .text)
         registrar.keyHint("⌘↓ in an Endpoint", "Show the Endpoint's Details", while: .text)
         registrar.keyHint("⌘↓ in a Method", "Show the Method's Details", while: .text)
-        registrar.keyHint("⌥⇥ on a Table, API or Class", "Select Its Rows", while: .canvas)
+        registrar.keyHint("⌥⇥ on a Table, API, Class or Type", "Select Its Rows", while: .canvas)
         registrar.keyHint("Space on an Endpoint", "Change the Endpoint's Method", while: .canvas)
         // Keys: arrows on the `foreign-key` channel, column to column, and the index of each table's that its rows read.
         registrar.channel(ForeignKey.self)

@@ -95,6 +95,8 @@ final class CensusBoard {
         var service = ShapeRecord(CodeClass(frame: CGRect(x: 2000, y: 1240, width: 320, height: 78),
                                             methods: ["create(order, amount) → Refund", "cancel"].compactMap { MethodGrammar.read($0) }))
         service[TitleProperty.self] = "RefundsService"
+        var money = ShapeRecord(TypeCard(frame: CGRect(x: 2400, y: 1240, width: 260, height: 78), fields: FieldGrammar.read(lines: "cents int ≥ 0\ncurrency \"eur\" | \"usd\"")))
+        money[TitleProperty.self] = "Money"
         editor.turn(EngineeringKit.self, on: true)
         // A note of more types than its chips have room for: a "+N" chip.
         let account = editor.addTypeNote(#"{"type": "object", "properties": {}}"#, title: "Customer Account",
@@ -118,6 +120,7 @@ final class CensusBoard {
             t.insert(api)
             t.insert(endpoint)
             t.insert(service)
+            t.insert(money)
             t.insert(arrow)
             t.insert(gig)
         }

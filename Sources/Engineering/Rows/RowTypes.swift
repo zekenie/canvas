@@ -1,6 +1,7 @@
 import Adornments
 import AppKit
 import Canvas
+import Colors
 import Draw
 import LineRows
 import Mentions
@@ -65,7 +66,7 @@ enum RowTypes {
         guard let shape, let types = editor.types, types.isType(shape) else {
             return .dashedPill(onPaper ? NSColor(KitStyle.secondaryInk) : .secondaryLabelColor, ink: onPaper ? NSColor(KitStyle.secondaryInk) : .secondaryLabelColor)
         }
-        let tint = TypeChips.tint(of: shape, in: types, onPaper: onPaper)
+        let tint = tint(of: shape, in: types, onPaper: onPaper)
         return .pill(tint.color.withAlphaComponent(RowStyle.pillFill), ink: tint.ink)
     }
 
@@ -83,15 +84,28 @@ enum RowTypes {
     static func pill(_ ref: TypeRef, types: TypeIndex?) -> AdornmentLabel {
         let shape = resolved(ref, types: types)
         guard let shape, let types, types.isType(shape), name(in: ref.words).length != (ref.words as NSString).length else {
-            return TypeChips.label(forType: shape, named: ref.words, in: types, onPaper: true)
+            let label = TypeChips.label(forType: shape, named: ref.words, in: types, onPaper: true)
+            return shape.flatMap { shape in types.flatMap { $0.name(of: shape) == nil ? nil : label.tinted(tint(of: shape, in: $0, onPaper: true)) } } ?? label
         }
-        return AdornmentLabel(printed(ref, types: types)).tinted(TypeChips.tint(of: shape, in: types, onPaper: true))
+        return AdornmentLabel(printed(ref, types: types)).tinted(tint(of: shape, in: types, onPaper: true))
+    }
+
+    /// The one look a type's name is written in on the kit's cards, as an editor colors every type's name alike: what tells two types apart is
+    /// what they're called. One that was given a color of its own is in that.
+    static func typeLook(of type: ShapeID, in types: TypeIndex) -> TypeLook { types.hasOwnColor(type) ? types.look(of: type) : one ?? types.look(of: type) }
+    private static let one = TypeColors.look(in: typeColor)
+    /// What that look is, and what a type of the kit's own kind is in wherever it is named.
+    static let typeColor: ShapeColor = BuiltInColors.blue.color
+
+    private static func tint(of type: ShapeID, in types: TypeIndex, onPaper: Bool = false) -> AdornmentTint {
+        let look = typeLook(of: type, in: types)
+        return onPaper ? AdornmentTint(NSColor(look.swatch.solid.light), ink: NSColor(look.swatch.ink.light), style: .light) : look.light
     }
 
     /// A type's ink on the paper, as the kit's row text keys a color: its RGB as a hex number. What a name among grey words is in (an
     /// argument's type). Kept per look, as a frame asks it of every row in view.
     static func inkHex(of type: ShapeID, in types: TypeIndex) -> UInt32 {
-        let ink = types.look(of: type).swatch.ink.light
+        let ink = typeLook(of: type, in: types).swatch.ink.light
         if let kept = inks[ink] { return kept }
         if inks.count >= RowText.capacity { inks.removeAll(keepingCapacity: true) }
         let hex = UInt32(ink.hexString.dropFirst(), radix: 16) ?? 0
@@ -106,10 +120,11 @@ enum RowTypes {
         let name = name(of: words)
         for called in name == words ? [words] : [words, name] where !called.isEmpty {
             do throws(DrawError) {
-                // A type is a note that holds a schema: one the same script draws with `schema:` is one, though its record has none
-                // yet and the file's index hasn't heard of it.
+                // A type is a shape that holds a schema: one the same script draws with `schema:`, or a type card, is one, though its
+                // record has none yet and the file's index hasn't heard of it.
                 return try context.shape(called: called, admitting: { record, writing in
-                    record[TypeSchemaProperty.self] != nil || writing.contains(TypeSchemaProperty.key.rawValue) ? nil : "which isn't a type"
+                    record[TypeSchemaProperty.self] != nil || writing.contains(TypeSchemaProperty.key.rawValue)
+                        || context.registry.isAlwaysType(record.kind) ? nil : "which isn't a type"
                 }).id
             } catch {
                 if error.reason == RowStyle.ambiguousReason { throw error }
@@ -148,7 +163,7 @@ enum RowTypes {
             let lowered = type.name.lowercased()
             let likely = named.contains(type.id) || stems.contains { lowered.contains($0) }
             items.append(LineOffer(CaretCompletion(label: type.name, detail: detail, insert: quoting ? EndpointGrammar.written(type.name) : type.name,
-                                                   isRelevant: likely, chip: TypeChips.tint(of: type.id, in: types).color),
+                                                   isRelevant: likely, chip: tint(of: type.id, in: types).color),
                                    light: PartAddress(type.id)))
         }
         let name = typed.trimmingCharacters(in: .whitespaces)
@@ -184,7 +199,7 @@ enum RowTypes {
         Set(refs(of: editor.document[shape]).compactMap { resolved($0.ref, types: types) })
     }
 
-    /// A type note called `name`, made for `shape`: beside the types it names already that are on the board shown (else beside
+    /// A type called `name`, a card of the kit's, made for `shape`: beside the types it names already that are on the board shown (else beside
     /// it), made an instance of nothing and edited by no one (put down settled), in Types' step, "New Type", which the
     /// words that name it then join; where the view has no clear spot left, at the spot whose pan into view keeps what the person
     /// works with in view and revealed by the least pan with the shape and the types the line of `row` names kept in view where
@@ -200,6 +215,6 @@ enum RowTypes {
                 if entry.row == row, !line.contains(type) { line.append(type) }
             }
         }
-        return editor.newType(named: name, besides: named.isEmpty ? [shape] : named, givingType: false, editing: false, keeping: [shape] + line)
+        return editor.newType(named: name, of: editor.registry.placement(for: TypeCard.kind) == nil ? nil : TypeCard.kind, besides: named.isEmpty ? [shape] : named, givingType: false, editing: false, keeping: [shape] + line)
     }
 }

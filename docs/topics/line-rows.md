@@ -1,7 +1,7 @@
 # Rows written as lines
 
 LineRows (`Sources/LineRows`, platform, a horizontal a kind opts into): a shape's rows written a line each (a table's columns, a class's methods,
-an API's endpoints and headers), and a fixed first line where a kind has one (an API's server):
+a type's fields, an API's endpoints and headers), and a fixed first line where a kind has one (an API's server):
 the line field and the grammar a role's lines are read and printed in, what fits at the caret, the session's stops, keys and commits, the waiting line,
 hops to the next shape of the kind, the light an offer puts on the board, what VoiceOver hears; a row's card (⌘↓: what more a row holds than its line says,
 a line each, in a core card hung from the row); folds, the lines a shape shows (⌃⌘↑ to its marked rows, a header closed, Find's hits peeking),

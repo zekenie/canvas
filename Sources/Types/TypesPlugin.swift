@@ -125,6 +125,8 @@ public struct TypesPlugin: ListedPlugin {
                 guard record[TypeSchemaProperty.self] != nil else { return nil }
                 // A relationship type is a pill itself (`TypeRows.pill`): its name is on it, and no pill shows above it.
                 if record[RelationshipProperty.self] == true { return TitlePillLook(hidesPill: true) }
+                // A type of a kind that always is one is in its kind's own pill, but for a color of its own.
+                if context.service(TypeIndex.self)?.isInKindsColor(record.id) == true { return nil }
                 let symbol = TypesStyle.typeSymbol
                 let tint = title == nil ? nil : context.service(TypeIndex.self).map { $0.look(of: record.id).solid }
                 return TitlePillLook(symbol: symbol, tint: tint, placeholder: TypesStyle.untitledType)

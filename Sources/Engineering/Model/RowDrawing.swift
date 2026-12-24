@@ -26,6 +26,9 @@ enum RowText {
         case rule
         /// A marked row's sign in its margin, and what a modified one was on the line under it, after the word that says so.
         case sign(Diff), wasWord, was
+        /// A type's field's type, smaller than its name: grey, in a color by its RGB's hex (a type's name, a value), and in ink (what it is
+        /// where it's left out); and the words that say what the type is, slanted.
+        case fieldType, coloredType(UInt32), fieldValue, comment
 
         @MainActor var font: NSFont {
             switch self {
@@ -37,23 +40,32 @@ enum RowText {
             case .sign: DiffStyle.signFont
             case .wasWord: DiffStyle.wasWordFont
             case .was: DiffStyle.wasFont
+            case .fieldType, .coloredType, .fieldValue: KitStyle.typeFont
+            case .comment: KitStyle.commentFont
             }
         }
 
         @MainActor var ink: CGColor {
             switch self {
-            case .name, .null, .code: KitStyle.ink.cgColor
-            case .type, .rule, .more, .faintCode, .placeholder, .was: KitStyle.secondaryInk.cgColor
+            case .name, .null, .code, .fieldValue: KitStyle.ink.cgColor
+            case .type, .rule, .more, .faintCode, .placeholder, .was, .fieldType, .comment: KitStyle.secondaryInk.cgColor
             case .sign(let diff): DiffStyle.ink(diff).cgColor
             case .wasWord: DiffStyle.ink(.modified).cgColor
             case .chip: CGColor(gray: 1, alpha: 1)
-            case .coloredCode(let hex), .hollowChip(let hex): RGB(hex: hex).cgColor
+            case .coloredCode(let hex), .hollowChip(let hex), .coloredType(let hex): RGB(hex: hex).cgColor
             }
         }
 
         /// The font whose middle is on the row's, which its baseline is worked out from: its own, but a rule's the names', whose
-        /// baseline every line of a table is typed on, so nothing moves as the caret comes onto it.
-        @MainActor var lineFont: NSFont { self == .rule ? KitStyle.nameFont : font }
+        /// baseline every line of a table is typed on, so nothing moves as the caret comes onto it; and a field's type's its name's, the two
+        /// on one baseline.
+        @MainActor var lineFont: NSFont {
+            switch self {
+            case .rule: KitStyle.nameFont
+            case .fieldType, .coloredType, .fieldValue: KitStyle.codeFont
+            default: font
+            }
+        }
     }
 
     /// A line set: the line, how wide it is and how far its baseline is from its middle (world units).

@@ -31,6 +31,7 @@ private let cards = [
     Card(kind: "class", draw: #"class "Ledger" methods: "one\ntwo\nthree\nfour""#, noun: "Method", title: "Ledger", rename: "Books"),
     Card(kind: "table", draw: #"table "ledger" columns: "one int\ntwo int\nthree int\nfour int""#, noun: "Column", title: "ledger", rename: "books"),
     Card(kind: "api", draw: #"api "ledger" endpoints: "GET /one\nGET /two\nGET /three\nGET /four""#, noun: "Endpoint", title: "ledger", rename: "books"),
+    Card(kind: "data-type", draw: #"data-type "Ledger" fields: "one int\ntwo int\nthree int\nfour int""#, noun: "Field", title: "Ledger", rename: "Books"),
 ]
 
 extension EmptyBoardWindow {

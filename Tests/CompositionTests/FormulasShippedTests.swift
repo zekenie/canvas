@@ -4,6 +4,7 @@ import CanvasRPC
 import CanvasTesting
 import CanvasUI
 import Constraints
+import Engineering
 import Foundation
 import Formulas
 import LanguageModels
@@ -434,7 +435,7 @@ private func forAcme(_ answer: JSON) -> JSON { ["shapes": 2, "blank": 1, "first"
         defer { desk.close() }
         let kinds = try desk.kinds()
         func holding(_ name: String) -> [String] { kinds.filter { $0["attributes"]?[name] != nil }.compactMap { $0["kind"]?.stringValue } }
-        expectEqual(holding("formulas"), holding("fieldValues"))
+        expectEqual(Set(holding("formulas")), Set(holding("fieldValues")).union([TypeCard.kind.rawValue]), "and a type's, which its shapes go by")
         expect(Set(holding("formulas")).isSuperset(of: ["sticky-note", "frame", "subboard", "arrow"]))
         expect(kinds.first { $0["kind"] == "sticky-note" }?["attributes"]?["formulas"]?.compactText.contains("a formula for each value; on a type, for every shape of it") == true)
     },

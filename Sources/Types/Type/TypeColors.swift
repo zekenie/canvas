@@ -59,10 +59,15 @@ public enum TypeColors {
 
     /// A type's color as it is drawn: `own`, the color its shape holds, where `book` has it, else the
     /// one its id says.
-    static func look(of id: ShapeID, own: ShapeColor?, book: ColorBook?) -> TypeLook {
+    /// `kinds`, for a type of a kind that says one color for all of its (`isAlwaysType(color:)`), stands for the id's.
+    static func look(of id: ShapeID, own: ShapeColor?, kinds: ShapeColor? = nil, book: ColorBook?) -> TypeLook {
         if let own, let swatch = book?.swatch(for: own) { return look(of: swatch) }
+        if let kinds, let at = names.firstIndex(of: kinds) { return builtInLooks[at] }
         return builtInLooks[index(of: id)]
     }
+
+    /// The look of one of the eight, whatever type it is for: what a plugin that writes every type's name in one color draws it in.
+    public static func look(in color: ShapeColor) -> TypeLook? { names.firstIndex(of: color).map { builtInLooks[$0] } }
 
     private static let builtInLooks: [TypeLook] = builtIns.map { look(of: $0.swatch) }
 

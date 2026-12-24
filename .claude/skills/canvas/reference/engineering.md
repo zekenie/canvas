@@ -1,8 +1,8 @@
 <!-- ids: 7C1E2A04-4B9E-4E0C-9D8C-5B0E7F3A2C11 -->
 <!-- setup: take-out-endpoint -->
-# Tables, databases, APIs and classes
+# Tables, databases, APIs, classes and types
 
-The engineering kit draws a database's tables, a REST API and the code between them the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`), with its rules under them (`unique (room, number)`); a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server if it has one; a **class** is a card of methods, a line each (`create(order, amount) → Refund`), for whatever code stands between an API and a table: a controller, a service, a model, a job, a module. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
+The engineering kit draws a database's tables, a REST API and the code between them the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`), with its rules under them (`unique (room, number)`); a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server if it has one; a **class** is a card of methods, a line each (`create(order, amount) → Refund`), for whatever code stands between an API and a table: a controller, a service, a model, a job, a module; a **data-type** is a card of fields, a line each (`total number ≥ 0`), for what they pass around: an interface, a struct, a DTO, a payload, an enum. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
 
 ## A table and its columns
 
@@ -138,12 +138,12 @@ table "gift_cards" in "shop" below "products" diff: added columns: "id uuid pk\n
 `server:`, when it's known, is an API's first line: where it's served and how a client signs in, `host[/path] [bearer | basic | apikey NAME | oauth2]`. `endpoints:` takes its rows as lines, one a row: an endpoint `METHOD /path/{param} [(Body)] [→ [status] [Response]]`, each bracketed part left out as you like (a response is one word: a type of several words is quoted, `→ "Order Item"`, and words nothing reads come back as a warning), or a path alone, a header that groups the endpoints under it (the app draws them indented, their paths written after the header's, so renaming `/orders` is one edit there). Write every endpoint's path whole: each goes under the longest header it starts with, else at the top, in its group as a column goes in its table. A statement joins its endpoints onto the API's by method and whole path, so it names only what it changes, the rows it leaves out stay, and run again it changes nothing; what only an endpoint's card says (its name, summary, more responses) stays when a line restates it.
 
 ```draw
-sticky-note "NewRefund" below "shop" (gap: wide) schema: "{\"type\": \"object\", \"properties\": {\"amount_cents\": {\"type\": \"number\"}}}"
-sticky-note "Refund" right of "NewRefund" schema: "{\"type\": \"object\", \"properties\": {\"id\": {\"type\": \"string\"}}}"
+data-type "NewRefund" below "shop" (gap: wide) fields: "amount_cents int > 0\nreason? string"
+data-type "Refund" right of "NewRefund" fields: "id uuid\namount_cents int"
 api "orders API" below "NewRefund" (gap: wide) server: "api.shop.dev/v1 bearer" endpoints: "/orders\nGET /orders/{id} → Refund\nPOST /orders/{id}/refunds (NewRefund) → 201 Refund\nPOST /orders (customer_id, total) → 201 order\nGET /health"
 ```
 
-A body is a type (a note with a `schema:`) by its title, or the fields themselves; a response, a type's title or a word. A type is drawn as its pill, never an arrow; fields, and a name no type has yet, are words in a dashed pill. JSON items take the card's fields too, a header as `{"header": "/orders"}`, and a new row's `id` if you give it one (else it gets its own; a query's `endpoints` say each row's):
+A body is a type ([a `data-type`](#a-type), or a note with a `schema:`) by its title, or the fields themselves; a response, a type's title or a word. A type is drawn as its pill, never an arrow; fields, and a name no type has yet, are words in a dashed pill. JSON items take the card's fields too, a header as `{"header": "/orders"}`, and a new row's `id` if you give it one (else it gets its own; a query's `endpoints` say each row's):
 
 ```draw
 api "orders API" endpoints: [{"header": "/customers"}, {"method": "GET", "path": "/customers/{id}/orders", "name": "listCustomerOrders", "id": "E1C4A7B2-3D5F-4A8E-9B6C-0F2D4E6A8C1B", "responses": [{"status": "200", "type": "Refund"}]}]
@@ -151,20 +151,37 @@ api "orders API" endpoints: [{"header": "/customers"}, {"method": "GET", "path":
 
 ## A class
 
-`methods:` takes the methods as lines, one a line: `name[(argument[: Type], …)] [→ Type]`, whatever the language calls them (`create`, `Refunds::Create.call`, `cancel!`, `async run(id: string): Promise<Job>`, a gRPC `rpc Create(NewRefund) returns (Refund)`). A class says what it is by its name: one kind of card draws a Rails model, a NestJS provider, a Go package or a Kafka consumer, and no mark says which. It holds no fields: its data is a table's or a type's.
+`methods:` takes the methods as lines, one a line: `name[(argument[: Type], …)] [→ Type]`, whatever the language calls them (`create`, `Refunds::Create.call`, `cancel!`, `async run(id: string): Promise<Job>`, a gRPC `rpc Create(NewRefund) returns (Refund)`). A class says what it is by its name: one kind of card draws a Rails model, a NestJS provider, a Go package or a Kafka consumer, and no mark says which. It holds no fields: its data is a table's or [a type's](#a-type).
 
 ```draw
 class "RefundsService" right of "orders API" (gap: 320) methods: "create(order, amount: Int) → Refund\nfind(id) → Refund"
 class "PaymentsGateway" right of "RefundsService" (gap: 320) methods: "refund(charge, cents)"
 ```
 
-A statement joins its methods onto the class's by name, so it names only what it changes, the methods it leaves out stay, and run again it changes nothing; a line says all that a method takes and gives back, so one written again without them loses them. A type that is a type note's title is drawn as its pill, an argument's or what a method gives back, inside another too (`Promise<Refund>`); any other is words. JSON items take the one thing a line can't say, what a method does:
+A statement joins its methods onto the class's by name, so it names only what it changes, the methods it leaves out stay, and run again it changes nothing; a line says all that a method takes and gives back, so one written again without them loses them. A type that is a type's title is drawn as that type, an argument's or what a method gives back, inside another too (`Promise<Refund>`); any other is words. JSON items take the one thing a line can't say, what a method does:
 
 ```draw
 class "RefundsService" methods: [{"name": "create", "summary": "Gives money back, once for each key"}]
 ```
 
 `delete "RefundsService".find` takes a method out, and the arrows at it.
+
+## A type
+
+`fields:` takes the fields of a `data-type` as lines, one a line: `name[?] [Type] [≥ n] [≤ n] [= default] [// what it's for]`. Say what a field is where the field is: what may be left out has a `?`, its default and its limits are after its type, and one of a few values lists them. None of it goes in a note beside the card.
+
+```draw
+data-type "RefundRule" right of "Refund" fields: "// Who may be refunded, and how much\nwithin_days int ≤ 90 = 30\nmost? Money\nkind \"full\" | \"part\" = \"full\"\nasks string[]\nextra? Record<string, unknown>\napprover object\n.name string\n.email? string // told of each one"
+data-type "Money" right of "RefundRule" fields: "cents int\ncurrency string"
+```
+
+- **A type's words** are taken as any language writes them: `string`, `int`, `uuid`, `Date`, `string[]`, `List<Order>`, `Map<string, int>`, `"a" | "b"`, `Order | null`. A name that is a type's title is that type, inside another too, and follows its renames; one no type has yet is words. Name what the code names; a type the board doesn't show needs no card.
+- **A field of a field** is a line starting with a dot under it (`.email string`), or its whole name (`approver.email string`); the parent is an `object`, or `object[]` for a list of them. What two types share, or has a name in the code, is a type of its own.
+- **An enum** is its values, one a line (`"\"open\"\n\"paid\""`); **another name for a type** is one line, `= Card | Transfer`.
+- **`// words` as the first line** say what the type is, and after a field what it is for (only its card shows it).
+- **It is a type as a note with a `schema:` is** ([types](../SKILL.md)): notes can be `is:` it, a method, an endpoint or a query names it by its title, and its JSON Schema is `schema:`, which its fields are read from and written to. Write `fields:`; write `schema:` when JSON Schema is what you have. What it extends is `is: "Base"`.
+
+A statement joins its fields onto the type's by name, so it names only what it changes and the fields it leaves out stay; a line says all of its field but what it's for. `delete "RefundRule".most` takes a field out, and the fields of it. It has no arrows at its fields: what it's made of is named in them, and a method or an endpoint that takes it names it too.
 
 ## What an API does, and a class
 
@@ -231,7 +248,7 @@ What a person does in the app reads back the same way: New Version marks an API 
 
 ## Proposing a change
 
-A board can say a change before it's made: what is added, modified and removed, each marked where it is, beside what stays. Draw what is there, then the change as a diff of it. A line of `columns:`, `rules:`, `endpoints:` or `methods:` that starts with `+`, `-` or `~` and a space is a row added, removed or modified:
+A board can say a change before it's made: what is added, modified and removed, each marked where it is, beside what stays. Draw what is there, then the change as a diff of it. A line of `columns:`, `rules:`, `endpoints:`, `methods:` or `fields:` that starts with `+`, `-` or `~` and a space is a row added, removed or modified:
 
 ```draw
 class "RefundsService" methods: "+ list(order) → Refund\n- create(order, amount: Int) → Refund\n+ create(order, amount: Int, reason) → Refund\n- find"
@@ -241,7 +258,7 @@ table "refunds" columns: "+ reason text null\n~ amount_cents bigint\n+ check (am
 
 A `-` and a `+` of one name (a column's, a method's, an endpoint's method and whole path) are one row, modified, and the card shows what it was under it; so does a `~` over a row that is there. A name is enough to say what goes (`- find`). A row the statement leaves out stays as it is, and one written again with no sign has no mark. With no space after it a sign is part of the name: `+create()`, as a diff is written, makes a row called that. The run warns of it, and of a `-` or a `~` for a row the card hasn't. JSON items take `"diff": "added"`, `"modified"`, `"removed"` or null, and `"was"`, what the line said before.
 
-A table, an API, a class and an arrow take `diff:` as a whole:
+A table, an API, a class, a type and an arrow take `diff:` as a whole:
 
 ```draw
 class "RefundPolicy" above "PaymentsGateway" (gap: wide) diff: added methods: "check(order, amount) → Decision"
@@ -424,6 +441,13 @@ class[methods.name="create"]
 ```query
 /* matches: "RefundsService" */
 class[methods.returns="Refund"]
+```
+
+A type's fields are its `fields`, each its `name`, its `type` in words, and `optional`:
+
+```query
+/* matches: "RefundRule" */
+data-type[fields.type*="Money"]
 ```
 
 What a proposed change touches is found by its marks: a row's in its list, a card's or an arrow's its own. An arrow drawn as new because its end is has none:

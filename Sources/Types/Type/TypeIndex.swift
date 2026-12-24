@@ -94,6 +94,8 @@ public final class TypeIndex {
         /// nil for no say. Not part of its revision either.
         var autofill: Bool?
         var isRelationship: Bool
+        /// The color of every type of its kind, where the kind says one (`isAlwaysType(color:)`).
+        var kindColor: ShapeColor?
     }
 
     /// What a pass over some records found changed: the sets of a `TypeChange`, and the shapes whose name,
@@ -220,7 +222,15 @@ public final class TypeIndex {
     /// eight by its id (`TypeColors`). Asked of any id, a type that is gone included; it keeps nothing
     /// per type, so it is the color of the commit last heard.
     public func look(of id: ShapeID) -> TypeLook {
-        TypeColors.look(of: id, own: entries[id]?.color, book: editor?.colors)
+        TypeColors.look(of: id, own: entries[id]?.color, kinds: entries[id]?.kindColor, book: editor?.colors)
+    }
+
+    /// Whether the type is in the one color its kind says for all of its (`isAlwaysType(color:)`), with none of its own.
+    func isInKindsColor(_ id: ShapeID) -> Bool { entries[id]?.kindColor != nil && !hasOwnColor(id) }
+
+    /// Whether the type's shape holds a color of its own, the file's color book having it: one it is drawn in wherever it is named.
+    public func hasOwnColor(_ id: ShapeID) -> Bool {
+        entries[id]?.color.map { color in editor?.colors?.has(color) ?? true } ?? false
     }
 
     /// The color a shape takes from its types where it holds none of its own (`TypeColorsPlugin`): the
@@ -233,7 +243,7 @@ public final class TypeIndex {
     /// of no type. Asked as each such shape is drawn, so what a list's chain gives is worked out once and kept
     /// until a chain or a type's color changes.
     public func color(inheritedBy id: ShapeID) -> ShapeColor? {
-        if entries[id] != nil { return TypeColors.name(of: id) }
+        if let entry = entries[id] { return entry.kindColor ?? TypeColors.name(of: id) }
         guard let links = kept.links[id] else { return nil }
         let chain = chainColors(of: links, shape: id)
         if let book = editor?.colors, let held = chain.held.first(where: book.has) { return held }
@@ -274,7 +284,7 @@ public final class TypeIndex {
         #endif
         let types = TypeOrder.linearized(kept.parents(of: id), excluding: id) { entries[$0] == nil ? [] : kept.parents(of: $0) }
             .filter { entries[$0] != nil }
-        let found = ChainColors(held: types.compactMap { entries[$0]?.color }, fallback: types.first.map(TypeColors.name(of:)))
+        let found = ChainColors(held: types.compactMap { entries[$0]?.color }, fallback: types.first.map { entries[$0]?.kindColor ?? TypeColors.name(of: $0) })
         heldByList[links] = found
         return found
     }
@@ -504,7 +514,7 @@ public final class TypeIndex {
     /// a type and its instances can be drawn together: a shape the script gives a schema is a type.
     public static func canBeNamed(_ record: AnyShapeRecord, registry: Registry, writing: Set<String> = []) -> Bool {
         guard !record.isOpaque, !registry.standIns.kinds.contains(record.kind) else { return false }
-        return record[TypeSchemaProperty.self] != nil || (writing.contains(TypeSchemaProperty.key.rawValue) && registry.canBeType(record.kind))
+        return record[TypeSchemaProperty.self] != nil || registry.isAlwaysType(record.kind) || (writing.contains(TypeSchemaProperty.key.rawValue) && registry.canBeType(record.kind))
     }
 
     // MARK: Keeping it
@@ -558,7 +568,8 @@ public final class TypeIndex {
         if (kept?.isRelationship ?? false) != mark { heard.marks.insert(record.id) }
         if !same { heard.types.insert(record.id) }
         revisions += 1
-        put(record.id, Entry(schema: schema.text, name: name, revision: revisions, color: color, autofill: autofill, isRelationship: mark))
+        put(record.id, Entry(schema: schema.text, name: name, revision: revisions, color: color, autofill: autofill, isRelationship: mark,
+                              kindColor: registry.alwaysTypeColor(of: record.kind)))
     }
 
     /// A record's list as the index reads a committed shape's: each type its `is` names once, the first, in

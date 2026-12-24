@@ -86,7 +86,7 @@ public final class FieldWriter {
     @discardableResult
     public func fill(_ values: [(key: String, value: JSONValue?)], of shape: ShapeID, step name: String) -> Bool {
         guard let editor, let board = editor.file.board(containing: shape), let record = editor.shape(inFile: shape),
-              editor.registry.isTypeable(record.kind), !editor.isReadOnly(inFile: shape) else { return false }
+              editor.registry.holdsFieldValues(record.kind), !editor.isReadOnly(inFile: shape) else { return false }
         let written: Bool? = editor.transact(on: board, name) { transaction in
             transaction.update(shape) { record in
                 let old = record[FieldValuesProperty.self] ?? FieldValues()
@@ -123,7 +123,7 @@ public final class FieldWriter {
     /// update, so one step holds it all.
     func write(_ shapes: [ShapeID], name: String?, key: AnyHashable?, _ change: (ShapeID, inout AnyShapeRecord) -> Void) -> Bool {
         guard let editor else { return false }
-        let shapes = shapes.filter { id in editor.shape(inFile: id).map { editor.registry.isTypeable($0.kind) } ?? false }
+        let shapes = shapes.filter { id in editor.shape(inFile: id).map { editor.registry.holdsFieldValues($0.kind) } ?? false }
         guard !shapes.isEmpty else { return false }
         if shapes.allSatisfy({ editor.isReadOnly(inFile: $0) }) {
             editor.refuseChanges(to: Set(shapes))
@@ -172,4 +172,10 @@ extension TypesStyle {
     static func removeValue(_ key: String) -> String {
         FieldName.stepName("Remove", FieldName.words(ofKey: key))
     }
+}
+
+extension Registry {
+    /// Whether the kind's shapes hold values for their types' fields: every typeable one's do, but for a kind that is only built on
+    /// types (`buildsOnTypes()`).
+    fileprivate func holdsFieldValues(_ kind: ShapeKind) -> Bool { properties(for: kind).contains(FieldValuesProperty.key) }
 }

@@ -42,6 +42,8 @@ public enum KitStyle {
     /// A method's chip's text: bold caps, 10 points.
     public static let chipFont = NSFont.systemFont(ofSize: 10, weight: .bold)
     /// A line's placeholder (an API's faint "server"): the code's font, slanted.
+    /// The words that say what a type is, as code's comments are often set.
+    public static let commentFont = NSFontManager.shared.convert(typeFont, toHaveTrait: .italicFontMask)
     public static let placeholderFont = NSFontManager.shared.convert(codeFont, toHaveTrait: .italicFontMask)
 
     /// The ink names are drawn in: #111113.

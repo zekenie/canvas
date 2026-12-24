@@ -35,6 +35,45 @@ private let unit = CGRect(x: 0, y: 0, width: 100, height: 100)
 
 @MainActor private func box(_ h: EditorHarness, _ id: ShapeID) -> AnyShapeRecord? { h.editor.document[id] }
 
+/// A box whose own words its sticker says after the stars of the box it names, if there is one: a rule of a kind's own props.
+private struct Placard: BoxShapeProps {
+    static let kind: ShapeKind = "placard"
+    static let properties = Properties<Placard> {
+        Property("frame", \.frame).required()
+        Property("words", \.words)
+        Property("box", \.box)
+    }
+    var frame: CGRect = .zero
+    var words = ""
+    var box: ShapeID?
+}
+
+@MainActor private struct PlacardDefinition {}
+
+extension PlacardDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Placard>, in context: RenderContext) {}
+}
+
+@MainActor private func placards(_ asks: Asks) -> Contributor {
+    ratings { r in
+        r.shape(PlacardDefinition()) { placard in
+            placard.optIn(to: Stars.self)
+            placard.optIn(to: Sticker.self)
+            placard.keepsPropsInStep { before, record, shape in
+                asks.calls.append((before != nil, before?[Stars.self]))
+                guard let now = record.typed(as: Placard.self)?.props else { return }
+                if let sticker = record[Sticker.self], sticker != before?[Sticker.self] {
+                    record.modify(as: Placard.self) { $0.props.words = sticker }
+                } else {
+                    record[Sticker.self] = now.words + (now.box.flatMap(shape)?[Stars.self].map { " \($0)" } ?? "")
+                }
+            }
+            // A rule after it reads what it wrote.
+            placard.keepsInStep { _, record in record[Stars.self] = record[Sticker.self]?.count ?? 0 }
+        }
+    }
+}
+
 @MainActor let keepsInStepTests = Suite("Keeping in step", [
     test("a shape put in is asked with no shape before, and kept in step in its own commit") {
         let asks = Asks()
@@ -109,6 +148,31 @@ private let unit = CGRect(x: 0, y: 0, width: 100, height: 100)
         expectEqual(asks.calls.count, 1)
         expectEqual(asks.calls.first?.hadBefore, true)
         expectEqual(box(h, id)?[Sticker.self], "0 stars")
+    },
+    test("a rule that reads a kind's own props is asked of a change of them alone, writes them too, and looks another shape up as the transaction has it; a rule after it reads what it wrote") {
+        let asks = Asks()
+        let h = try EditorHarness(plugins: [FixturesPlugin(), placards(asks)])
+        let rated = h.add(Box(unit)), id = h.add(Placard(frame: unit, words: "ab"))
+        expectEqual(box(h, id)?[Sticker.self], "ab")
+        expectEqual(box(h, id)?[Stars.self], 2)
+        let revision = h.editor.revision
+        h.editor.transact("Name") {
+            $0.update(rated) { $0[Stars.self] = 4 }
+            $0.update(id, as: Placard.self) { $0.props.words = "abc"; $0.props.box = rated }
+        }
+        expectEqual(h.editor.revision, revision + 1, "one commit")
+        expectEqual(box(h, id)?[Sticker.self], "abc 4", "a change of props alone, reading the box as this transaction has it")
+        expectEqual(box(h, id)?[Stars.self], 5, "the next rule after it, though only props were written")
+        h.editor.transact("Sticker") { $0.update(id) { $0[Sticker.self] = "words" } }
+        expectEqual(box(h, id)?.typed(as: Placard.self)?.props.words, "words", "what it writes may be the props")
+        let asked = asks.calls.count
+        h.editor.transact { $0.update(rated) { $0[Stars.self] = 1 } }
+        h.editor.transact { $0.update(id, as: Placard.self) { $0.props.words = "words" } }
+        expectEqual(asks.calls.count, asked, "neither another shape's change nor a write of what it has")
+        h.editor.undo()
+        h.editor.undo()
+        expectEqual(box(h, id)?[Sticker.self], "abc 4")
+        expectEqual(asks.calls.count, asked, "undo asks nothing")
     },
     test("the report says which kind keeps what in step") {
         let registry = try Registry(plugins: [FixturesPlugin(), stepping(Asks())])

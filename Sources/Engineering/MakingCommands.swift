@@ -2,7 +2,7 @@ import Canvas
 import SlashCommands
 import Titles
 
-// The kit's shapes made from the command bar, one way for all four: `/table`, `/api`, `/class` and `/database`, each with a
+// The kit's shapes made from the command bar, one way for all: `/table`, `/api`, `/class`, `/database` and `/type`, each with a
 // name after it or none, as its tool makes it. With nothing selected they head what `/` lists (`makingNew()`), in the toolbar's
 // order. All of them are the kit's, gone from a file with it off.
 
@@ -23,6 +23,11 @@ extension PluginRegistrar {
                                       accepts: { _ in true }) { target, arguments, editor in
             editor.createDatabase(named: TitleProperty.folded(arguments.text), around: KitCommands.around(target, in: editor))
         }.makingNew())
+    }
+
+    /// `/type`, found by whatever a language calls the shape of data.
+    mutating func makingType() {
+        making("type", TypeCard.kind, step: TypeCardStyle.addStep, otherWords: ["interface", "struct", "schema", "dto", "enum", "record", "object", "payload"])
     }
 
     /// `/<name> NAME`: one of `kind`, what its tool places, called NAME and put down beside the selection, or in view, edited at its

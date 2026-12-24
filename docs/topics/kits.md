@@ -101,11 +101,13 @@ The design and what the owner decided are the doc "Kits" (https://claude.ai/arti
 - **Pasting what only an off kit reads**: off means off (the owner's call): an off kit's reader is never asked, so text only it reads pastes nothing,
   and the kit is turned on in File ▸ Kits.
   Pasting this app's own shapes, a kit's included, is never switched.
-- **The kits that ship**: Engineering (`EngineeringKit`, `engineering`), joined by `EngineeringPlugin` ([engineering](engineering.md)): its Table, API,
-  Class and Database tools, their letters (T, A, C, D) and items in Insert ▸ Engineering, `/table`, `/api`, `/class`, `/database`,
+- **The kits that ship**: Engineering (`EngineeringKit`, `engineering`), joined by `EngineeringPlugin` and `EngineeringTypesPlugin`
+  ([engineering](engineering.md)): its Table, API,
+  Class, Database and Type tools, their letters (T, A, C, D, Y) and items in Insert ▸ Engineering, `/table`, `/api`, `/class`, `/database`, `/type`,
   Create Database and what ⌘L's list and a drag let go on empty board offer to make are its ways in,
   gone from a file with it off with the rest its plugin gives the points a kit switches (Paste SQL and Paste OpenAPI, New Version and Group by Prefix,
-  a row's keys in the Keyboard Shortcuts window: [engineering](engineering.md) has the one list); its kinds (`table`, `database`, `api`, `endpoint`),
+  a row's keys in the Keyboard Shortcuts window: [engineering](engineering.md) has the one list); its kinds (`table`, `database`, `api`, `endpoint`,
+  `class`, `data-type`),
   their looks, the title typed in a pill and its draw words never switch.
   It took the place of the example kit, Stickers (`emoji-sticker`), which Kits planned to delete once the first real kit landed, with its tests and its fixture;
   `kits.v0.json` still names `stickers`, an id no plugin joins now, kept and written back as any unknown kit is.

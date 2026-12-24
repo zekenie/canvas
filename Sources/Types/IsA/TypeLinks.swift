@@ -187,7 +187,8 @@ extension CanvasEditor {
 
     /// The same for several shapes, in one step.
     public func removeTypes(_ ids: [ShapeID]) {
-        let taking = ids.filter { document[$0]?[TypeSchemaProperty.self] != nil }
+        // A shape of a kind that is always a type stays one.
+        let taking = ids.filter { document[$0].map { $0[TypeSchemaProperty.self] != nil && !registry.isAlwaysType($0.kind) } ?? false }
         guard !taking.isEmpty else { return }
         transact(TypesStyle.removeType) { transaction in
             for id in taking {
@@ -229,16 +230,19 @@ extension CanvasEditor {
     /// keyboard stays where it is (the core's `Placement.settled()`). Either way one step, "New Type", into which the caller
     /// may write what names it, in a group of its own of that name.
     ///
+    /// `of`: the kind it is, where the caller has one of its own (a class's new type is a type card); nil for `newTypeKind(for:)`'s.
+    ///
     /// Put down settled where no clear spot in view is left (the view full), it lands at the clear spot (beside what it is kept
     /// with, beside each owner, anywhere) whose least pan into view takes none of what the person works with out of view (`keeping`,
     /// else the owners, the owners, and what is joined to `keeping`), the nearest of those, and the view pans the least to show it,
     /// all of `keeping` (else the owners) in view as well where it all fits, else its first, else the anchor of a card shown (the
     /// row it was made from), so the card stays up (Selection's `revealIfOffscreen(_:keepingFirstOf:)`).
     @discardableResult
-    public func newType(named name: String, besides owners: [ShapeID], givingType: Bool, editing: Bool, keeping: [ShapeID] = []) -> ShapeID? {
+    public func newType(named name: String, of wanted: ShapeKind? = nil, besides owners: [ShapeID], givingType: Bool, editing: Bool,
+                        keeping: [ShapeID] = []) -> ShapeID? {
         var seen = Set<ShapeID>()
         let owners = owners.filter { seen.insert($0).inserted && file.board(containing: $0) == board }
-        guard !owners.isEmpty, let kind = newTypeKind(for: owners), let base = registry.placement(for: kind) else { return nil }
+        guard !owners.isEmpty, let kind = wanted ?? newTypeKind(for: owners), let base = registry.placement(for: kind) else { return nil }
         // Told which shape it made by the transform each record goes through.
         final class Made { var id: ShapeID? }
         let made = Made()

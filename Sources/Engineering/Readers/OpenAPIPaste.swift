@@ -7,12 +7,12 @@ import Types
 
 // ⌘V of OpenAPI: what the reader read (`OpenAPIReader`), as the draw program Draw puts down (`DrawPut`, decided 16). The API an
 // `api` statement by its title, its server and version, its rows as JSON with every member the file says (a header, or an
-// endpoint with its full path, name, summary, scope, parameters, body, responses and deprecated); then its types, each a type
-// note's statement (of the kind New Type makes, `newTypeKind`, never a literal) by its name, `is:` the types it builds on, and its
-// schema written once the put has found or made every note (`DrawPut.LateValue`): a `$ref` to a component's schema points at that
-// component's note (`urn:uuid:` and its id, a fragment kept), each property titled as the file keys it (`titled`: a field reads
-// `payment_id`, as written), and a type the file had is joined with what it holds, its
-// properties by name. The API alone on the first row, its types below it, four to a row, each after the type that refers to it
+// endpoint with its full path, name, summary, scope, parameters, body, responses and deprecated); then its types, each a type's
+// statement (the kit's card, `TypeCard`, its fields read from the schema; or of the kind its caller gives) by its name, `is:` the types it
+// builds on, and its schema written once the put has found or made every type (`DrawPut.LateValue`): a `$ref` to a component's schema
+// points at that component's shape (`urn:uuid:` and its id, a fragment kept), on a note each property titled as the file keys it (`titled`:
+// a field reads `payment_id`, as written, which a card's does anyway), and a type the file had is joined with what it holds, its
+// properties by name: one that is a type note stays one (`OpenAPITypes`). The API alone on the first row, its types below it, four to a row, each after the type that refers to it
 // most (`laidOut`). A type finds only a note that is a type,
 // so a plain note of the same name is left alone and a type made beside it.
 // So the put finds the API by its title, nearest first and file-wide, and the endpoints' writer joins its rows by method and full
@@ -35,10 +35,10 @@ public enum OpenAPIPaste {
         return content.text.map(OpenAPIReader.sniffs) ?? false
     }
 
-    /// What ⌘V puts down of the pasteboard's OpenAPI (its files', each an API, else its text's), its types notes of `typeKind`
-    /// (none without one); nil when nothing reads.
+    /// What ⌘V puts down of the pasteboard's OpenAPI (its files', each an API, else its text's), its types of `types`' kinds
+    /// (none without them); nil when nothing reads.
     @MainActor
-    static func read(_ content: PasteContent, typeKind: ShapeKind?) -> DrawPut? {
+    static func read(_ content: PasteContent, types: OpenAPITypes?) -> DrawPut? {
         let files = content.files.filter { fileExtensions.contains($0.fileExtension) }
         let documents: [OpenAPIDocument]
         if !files.isEmpty {
@@ -46,30 +46,30 @@ public enum OpenAPIPaste {
         } else {
             documents = content.text.flatMap { OpenAPIReader.read($0) }.map { [$0] } ?? []
         }
-        return documents.isEmpty ? nil : program(documents, typeKind: typeKind)
+        return documents.isEmpty ? nil : program(documents, types: types)
     }
 
-    /// What a paste of `text` (from a file named `fileName`) puts down, its types notes of `typeKind`; nil when it isn't OpenAPI 3.
+    /// What a paste of `text` (from a file named `fileName`) puts down, its types of `typeKind`; nil when it isn't OpenAPI 3.
     @MainActor
     public static func program(of text: String, named fileName: String? = nil, typeKind: ShapeKind?) -> DrawPut? {
-        OpenAPIReader.read(text, fileName: fileName).map { program([$0], typeKind: typeKind) }
+        OpenAPIReader.read(text, fileName: fileName).map { program([$0], types: typeKind.map { OpenAPITypes(kind: $0) }) }
     }
 
     /// The program that puts `documents` down: each API alone on a row, its types below it, four to a row.
     @MainActor
-    static func program(_ documents: [OpenAPIDocument], typeKind: ShapeKind?) -> DrawPut {
+    static func program(_ documents: [OpenAPIDocument], types: OpenAPITypes?) -> DrawPut {
         var rows: [[DrawPut.Shape]] = []
         for (document, title) in zip(documents, titles(of: documents)) {
             var document = document
             document.title = title
-            rows.append([api(document, typeKind: typeKind)])
-            guard let typeKind else { continue }
-            let types = laidOut(document.types).map { type(document.types[$0], kind: typeKind) }
-            rows += stride(from: 0, to: types.count, by: typesARow).map { Array(types[$0..<min($0 + typesARow, types.count)]) }
+            rows.append([api(document, types: types)])
+            guard let types else { continue }
+            let laid = laidOut(document.types).map { type(document.types[$0], types) }
+            rows += stride(from: 0, to: laid.count, by: typesARow).map { Array(laid[$0..<min($0 + typesARow, laid.count)]) }
         }
         var put = DrawPut(rows: rows)
-        // What it puts down of that kind is types, not notes: so VoiceOver hears it.
-        if let typeKind { put.labels[typeKind.rawValue] = APIStyle.pastedTypeLabel }
+        // What it puts down of those kinds is types, not notes: so VoiceOver hears it.
+        for kind in types?.kinds ?? [] { put.labels[kind.rawValue] = APIStyle.pastedTypeLabel }
         return put
     }
 
@@ -132,16 +132,16 @@ public enum OpenAPIPaste {
 
     /// The API's statement: its title, server, version and rows, each endpoint by its full path.
     @MainActor
-    static func api(_ document: OpenAPIDocument, typeKind: ShapeKind? = nil) -> DrawPut.Shape {
+    static func api(_ document: OpenAPIDocument, types: OpenAPITypes? = nil) -> DrawPut.Shape {
         var shape = DrawPut.Shape(kind: API.kind.rawValue, title: document.title.isEmpty ? APIStyle.pastedTitle : document.title)
         shape.json = [(key: "server", text: json(["host": document.server.host, "auth": document.server.auth])),
                       (key: "endpoints", text: json(items(of: document, bind: { _ in nil })))]
         if !document.version.isEmpty { shape.values = [(key: "version", text: document.version)] }
-        // Each body's and response's type bound to the type note of the put by its id, once every note is known: by its title it
+        // Each body's and response's type bound to the type of the put by its id, once every one is known: by its title it
         // could be another shape's (an API titled as one of its types).
-        if let typeKind {
+        if let types {
             shape.late = [DrawPut.LateValue(key: "endpoints", isJSON: true) { names in
-                json(items(of: document, bind: { words in names.shape(typeKind, called: words)?.description }))
+                json(items(of: document, bind: { types.shape(called: $0, in: names)?.description }))
             }]
         }
         // Made wide enough for its paths to show whole; one the file has keeps the width it has.
@@ -186,31 +186,63 @@ public enum OpenAPIPaste {
         return items
     }
 
-    /// A type's statement: a note of `kind` by its name, the types it builds on, its schema once every note of the put is known.
+    /// A type's statement, by its name: the types it builds on, its schema once every type of the put is known.
     @MainActor
-    static func type(_ type: OpenAPIType, kind: ShapeKind) -> DrawPut.Shape {
+    static func type(_ type: OpenAPIType, _ types: OpenAPITypes) -> DrawPut.Shape {
+        let kind = types.kind(called: type.name), isCard = kind == TypeCard.kind
         var shape = DrawPut.Shape(kind: kind.rawValue, title: type.name)
         if !type.isA.isEmpty {
             shape.json = [(key: IsAProperty.key.rawValue, text: json(type.isA))]
             // The types it builds on by their ids, which no other shape of the put's title can be.
             shape.late = [DrawPut.LateValue(key: IsAProperty.key.rawValue, isJSON: true) { names in
-                json(type.isA.map { names.shape(kind, called: $0)?.description ?? $0 })
+                json(type.isA.map { types.shape(called: $0, in: names)?.description ?? $0 })
             }]
         }
-        let schema = titled(type.schema)
-        // As tall as its rows, as wide as a note holding a type is drawn; one the file has keeps its own size.
-        let rows = max(1, schema["properties"]?.members?.count ?? 0)
-        shape.size = DrawPut.Dimensions(width: APIStyle.pastedTypeWidth, height: CGFloat(rows) * APIStyle.pastedTypeRowHeight + 2 * APIStyle.pastedTypePad)
-        shape.late.append(DrawPut.LateValue(key: TypeSchemaProperty.key.rawValue) { names in
-            var written = pointed(schema) { names.shape(kind, called: $0) }
-            if names.found, let held = names.editor.shape(inFile: names.shape)?[TypeSchemaProperty.self],
-               let node = try? JSONReader.read(held.text) {
-                written = joined(written, onto: SchemaValue(node))
-            }
-            return written.pretty
-        })
+        let schema = isCard ? type.schema : titled(type.schema)
+        // As tall as its rows, and as wide as a card's read whole or a note holding a type is drawn; one the file has keeps its own size.
+        if isCard {
+            let size = cardSize(of: schema)
+            shape.size = DrawPut.Dimensions(width: size.width, height: size.height)
+        } else {
+            let rows = max(1, schema["properties"]?.members?.count ?? 0)
+            shape.size = DrawPut.Dimensions(width: APIStyle.pastedTypeWidth, height: CGFloat(rows) * APIStyle.pastedTypeRowHeight + 2 * APIStyle.pastedTypePad)
+        }
+        func said(_ names: PutNames, _ pointing: (String) -> ShapeID?) -> SchemaValue {
+            let written = pointed(schema, pointing)
+            guard names.found, let held = names.editor.shape(inFile: names.shape)?[TypeSchemaProperty.self], let node = try? JSONReader.read(held.text) else { return written }
+            return joined(written, onto: SchemaValue(node))
+        }
+        shape.late.append(DrawPut.LateValue(key: TypeSchemaProperty.key.rawValue) { names in said(names) { types.shape(called: $0, in: names) }.pretty })
+        // A card's fields beside it, each type they name by its component's name: one put down after this has none in the file yet.
+        if isCard {
+            shape.late.append(DrawPut.LateValue(key: "fields", isJSON: true) { names in
+                var called: [ShapeID: String] = [:]
+                let written = said(names) { name in
+                    let shape = types.shape(called: name, in: names)
+                    if let shape { called[shape] = name }
+                    return shape
+                }
+                let held = names.found ? names.editor.shape(inFile: names.shape)?.typed(as: TypeCard.self)?.props.fields ?? [] : []
+                return FieldWords.whole(TypeCardSchema.rows(of: written, held: held) { id in
+                    called[id] ?? names.editor.shape(inFile: id).flatMap { names.editor.registry.title(of: $0) }
+                })
+            })
+        }
         shape.admits = { $0[TypeSchemaProperty.self] != nil }
         return shape
+    }
+
+    /// The size of a card whose fields `schema` says, each `$ref` read as its component's name.
+    @MainActor
+    private static func cardSize(of schema: SchemaValue) -> CGSize {
+        var called: [ShapeID: String] = [:]
+        let read = pointed(schema) { name in
+            let id = ShapeID()
+            called[id] = name
+            return id
+        }
+        let fields = TypeCardSchema.rows(of: read) { called[$0] }
+        return CGSize(width: max(TypeCardStyle.width, min(FieldRow.wholeWidth(of: fields, types: nil), TypeCardStyle.mostWholeWidth)), height: TypeCardRows.height(lines: fields.count))
     }
 
     /// `schema` with each property, at any depth, titled as the file keys it where it has no title of its own: Types shows a field by
@@ -301,5 +333,31 @@ public enum OpenAPIPaste {
     /// A value as JSON text.
     private static func json(_ value: Any) -> String {
         (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+    }
+}
+
+/// What a pasted document's types are made as: the kind a new one is, and the kind of each the file has already (a type note stays a note,
+/// pasted onto, and no card of its name is made beside it).
+@MainActor
+struct OpenAPITypes {
+    var kind: ShapeKind
+    var held: [String: ShapeKind] = [:]
+
+    var kinds: Set<ShapeKind> { Set(held.values).union([kind]) }
+    func kind(called name: String) -> ShapeKind { held[name] ?? kind }
+    func shape(called name: String, in names: PutNames) -> ShapeID? { names.shape(kind(called: name), called: name) }
+}
+
+extension OpenAPITypes {
+    /// The kit's card where the file's plugins have it, else the kind a new type is; nil where a list has no types.
+    init?(in editor: CanvasEditor) {
+        guard let made = editor.newTypeKind() else { return nil }
+        kind = editor.registry.placement(for: TypeCard.kind) == nil ? made : TypeCard.kind
+        guard kind != made else { return }
+        for board in editor.file.everyBoard {
+            for shape in editor.file[board].shapes where shape.kind == made {
+                if shape[TypeSchemaProperty.self] != nil, let name = editor.registry.title(of: shape) { held[name] = made }
+            }
+        }
     }
 }

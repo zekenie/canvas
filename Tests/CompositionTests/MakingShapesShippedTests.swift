@@ -74,16 +74,16 @@ import Titles
         expectEqual(bar.said, [["Select", "Hand", "Note", "Subboard", "Frame", "Reference"]])
         try w.turnKitOn()
         bar.window.settle()
-        expectEqual(bar.said, [["Select", "Hand", "Note", "Subboard", "Frame", "Reference"], ["Table", "API", "Class", "Database"]])
+        expectEqual(bar.said, [["Select", "Hand", "Note", "Subboard", "Frame", "Reference"], ["Table", "API", "Class", "Database", "Type"]])
         let walk = w.walk()
         for (key, name) in [("n", "Note"), ("b", "Subboard"), ("f", "Frame"), ("r", "Reference"),
-                            ("t", "Table"), ("a", "API"), ("c", "Class"), ("d", "Database")] {
+                            ("t", "Table"), ("a", "API"), ("c", "Class"), ("d", "Database"), ("y", "Type")] {
             walk.press(Chord(Character(key)))
             let tool = try require(w.editor.registry.tools.first { $0.id == w.editor.currentToolID })
             expectEqual(tool.label, name, "\(key)")
             walk.press(.escape)
         }
-        expectEqual(Set(placing(w.editor).map(\.label)), ["Note", "Subboard", "Frame", "Reference", "Table", "API", "Class", "Database"])
+        expectEqual(Set(placing(w.editor).map(\.label)), ["Note", "Subboard", "Frame", "Reference", "Table", "API", "Class", "Database", "Type"])
     },
     test("whatever a tool places lands with the keyboard in its own words, by its button and a click, its letter and Return, a right-click's New, its Insert item, and beside another of its kind; what's typed is in the one step that made it") {
         let tools = try { let w = try EmptyBoardWindow(); defer { w.board.close() }; try w.turnKitOn(); return placing(w.editor) }()
@@ -226,7 +226,7 @@ import Titles
         try w.turnKitOn()
         bar.window.settle()
         let menu = try w.rightClick(at: spot)
-        expectEqual(menu.outline, ["New Note", "New Subboard", "New Frame", "New Reference", "—", "New Table", "New API", "New Class", "New Database"])
+        expectEqual(menu.outline, ["New Note", "New Subboard", "New Frame", "New Reference", "—", "New Table", "New API", "New Class", "New Database", "New Type"])
         expectEqual(menu.items.filter { !$0.isSeparatorItem }.map(\.title), bar.said.joined().filter { $0 != "Select" && $0 != "Hand" }.map { "New \($0)" },
                     "every button that makes a shape, and no other")
         for item in menu.items where !item.isSeparatorItem {
@@ -235,7 +235,7 @@ import Titles
         }
         // With shapes on the board, over what the menu had.
         w.editor.add(StickyNote(frame: CGRect(x: 100, y: 100, width: 200, height: 200), text: "a"))
-        expectEqual(try w.rightClick(at: spot).outline.suffix(3), ["New Database", "—", "Select All"])
+        expectEqual(try w.rightClick(at: spot).outline.suffix(3), ["New Type", "—", "Select All"])
     },
     test("a database made by a right-click, then a table made by one inside it: New is first in the database's own menu, and the table is in the database; once it holds one, its inside is the board's") {
         let w = try EmptyBoardWindow()
@@ -251,7 +251,7 @@ import Titles
         expectEqual(database[TitleProperty.self], "shop")
         // Right there, with the database selected and nothing in it.
         let menu = try w.rightClick(at: middle)
-        expectEqual(Array(menu.outline.prefix(12)), ["New ▸", "  Note", "  Subboard", "  Frame", "  Reference", "  —", "  Table", "  API", "  Class", "  Database", "—", "Connect To…"])
+        expectEqual(Array(menu.outline.prefix(13)), ["New ▸", "  Note", "  Subboard", "  Frame", "  Reference", "  —", "  Table", "  API", "  Class", "  Database", "  Type", "—", "Connect To…"])
         try menu.choose("New", "Table")
         w.window.settle()
         w.type("orders", with: walk)

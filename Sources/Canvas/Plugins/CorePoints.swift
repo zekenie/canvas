@@ -69,7 +69,7 @@ enum CorePoints {
 
     /// What a kind keeps in step as its shapes are written (`ShapeRegistrar.keepsInStep`).
     enum KeepsInStep: ExtensionPoint {
-        typealias Contribution = StepRule
+        typealias Contribution = KeptInStep
         static var owner: PluginID { .core }
     }
 

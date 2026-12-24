@@ -13,8 +13,9 @@ func registerTypeAccessibility(into registrar: inout PluginRegistrar) {
         }
     }
     registrar.forShapes(holding: TypeSchemaProperty.self) { typeKinds in
-        typeKinds.accessibility { record, _ in
-            guard record[TypeSchemaProperty.self] != nil else { return nil }
+        typeKinds.accessibility { record, editor in
+            // One of a kind that is always a type says so by its kind.
+            guard record[TypeSchemaProperty.self] != nil, !editor.registry.isAlwaysType(record.kind) else { return nil }
             return AccessibleTraits(labelParts: [record[RelationshipProperty.self] == true ? TypesStyle.relationshipTypeChoice : TypesStyle.typeChoice])
         }
     }

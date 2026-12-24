@@ -1,13 +1,15 @@
 # The engineering kit
 
-The engineering kit (`Sources/Engineering`, product): database tables and the databases that hold them, REST APIs, and classes, the code between the two;
+The engineering kit (`Sources/Engineering`, product): database tables and the databases that hold them, REST APIs, classes, the code between the two,
+and the types they pass around;
 the module and its parts, the kinds and what they keep, the column, endpoint, header and server grammars,
-a table's columns and an API's server and endpoints written a line each (what a line offers, its steps), an endpoint's body and responses as type notes,
-the looks at rest and zoomed out, the ways in (the tools and their letters, `/table`, `/api`, `/class`, `/database`, Create Database, ⇧↩),
+a table's columns and an API's server and endpoints written a line each (what a line offers, its steps), an endpoint's body and responses as types,
+the looks at rest and zoomed out, the ways in (the tools and their letters, `/table`, `/api`, `/class`, `/type`, `/database`, Create Database, ⇧↩),
 what an API does (writes, reads and calls: channels with pills, its endpoints' ports, its card's relations, ⌘L from an endpoint),
 how an API changes and retires (Change Method from its chip, Deprecate Endpoint, New Version, Group by Prefix) and an endpoint of its own (the `endpoint` kind,
-one row taken out), a class and its methods, what calls what (a request drawn row to row), the next thing along named before it's there (⌘L's "New class",
-a drag let go on empty board), `canvas draw`'s `columns:`, `rules:`, `server:`, `endpoints:` and `methods:`,
+one row taken out), a class and its methods, a type and its fields (`data-type`, always a type of the file, its fields its JSON Schema),
+what calls what (a request drawn row to row), the next thing along named before it's there (⌘L's "New class",
+a drag let go on empty board), `canvas draw`'s `columns:`, `rules:`, `server:`, `endpoints:`, `methods:` and `fields:`,
 ⌘V of SQL and of OpenAPI (and the YAML subset it reads), what agents read of it (`:route`, the rows at an arrow's ends, tests inside its lists,
 `--ask`'s `<tables>`, `<apis>` and `<classes>`), and what VoiceOver says.
 
@@ -28,20 +30,22 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   APIs and Classes parts share, so none uses another), `Grammar` (the line grammars, pure; uses Model), `Tables` (a table and a database drawn, laid out,
   placed and written, and their rows written as lines through LineRows; uses both), `Rows` (what the rows that do something share,
   an API's endpoints and a class's methods:
-  the type notes they name, `RowTypes`, what they write, read and call, `RowLinks`, and which of them an arrow is at, `RowArrows`; uses both,
-  and imports Types), `APIs` (the API, the same; uses those three), `Classes` (the class, the same; uses those three, never APIs) and `Readers` (what's pasted:
+  the types they name, `RowTypes`, what they write, read and call, `RowLinks`, and which of them an arrow is at, `RowArrows`; uses both,
+  and imports Types), `APIs` (the API, the same; uses those three), `Classes` (the class, the same; uses those three, never APIs), `TypeCards` (the type,
+  the same) and `Readers` (what's pasted:
   the SQL reader, the YAML subset and the OpenAPI reader, and the draw program a paste of each is; uses Model, Grammar, for `APIGroups`, APIs,
-  for the width an API's rows show whole at, and Tables, for a table's, and the module imports Clipboard for the paste readers,
+  for the width an API's rows show whole at, Tables, for a table's, and TypeCards, for a type's, and the module imports Clipboard for the paste readers,
   Draw for the programs they write and Types for the ordered values YAML and JSON read into) and `Agents` (what agents read: `RoutePattern`, pure,
   and `KitAskFacts`, `--ask`'s blocks; uses Model, Grammar, Tables, for the key index and a key's written target, and APIs, for an endpoint's relations' names;
   the module imports Queries for it).
   One module, not a product for tables, one for APIs and one for classes: an API's grammar will offer tables and its writes reach tables,
   and no product sees another.
   The module's own source (`Engineering.swift`) is the kit (`EngineeringKit`, id `engineering`, "Engineering") and its plugin (`EngineeringPlugin`,
-  `engineering`, the first of the kit's four lines at the table's end, before `EngineeringFindPlugin`, `EngineeringAgentsPlugin`
-  and `EngineeringCommandsPlugin`), which joins the kit,
-  so all it gives a point a kit switches is the kit's and gone from a file with it off (this is the one list): its tools, their letters (T, A, C, D)
-  and Insert items (Insert ▸ Engineering: Table, API, Class, Database), `/table`, `/api`, `/class`, `/database` and Create Database;
+  `engineering`, the first of the kit's five lines at the table's end, before `EngineeringFindPlugin`, `EngineeringAgentsPlugin`,
+  `EngineeringCommandsPlugin` and `EngineeringTypesPlugin`, the type's, which needs Types and Find in the list as the rest do not), which joins the kit,
+  so all it gives a point a kit switches is the kit's and gone from a file with it off (this is the one list): its tools, their letters (T, A, C, D,
+  and the type's, Y)
+  and Insert items (Insert ▸ Engineering: Table, API, Class, Database, Type), `/table`, `/api`, `/class`, `/database`, `/type` and Create Database;
   what ⌘L and a drag let go on empty board offer to make (`KitMakings`); Paste SQL and Paste OpenAPI; an API's changes,
   New Version and Group by Prefix (the commands, their Shape menu items and `/new-version`, `/group-by-prefix`);
   and a row's keys in the Keyboard Shortcuts window.
@@ -558,19 +562,24 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   the endpoints are a late value too, each body's and response's type bound to its note by id, never by title,
   so an API titled as one of its types still binds to the type), its types below it four to a row, ordered by what refers to what (`OpenAPIPaste.laidOut`:
   `ReaderLayout.walk` over each type's `$ref`s and `isA`, from the type most named, each after the one that refers to it most,
-  so Refund lands between Money and Base), each a statement of the kind New Type makes (Types' `newTypeKind()`, never a literal; none without one,
-  the API alone) by its name, as tall as its rows (`APIStyle.pastedTypeWidth` wide; the size of one the file has kept),
+  so Refund lands between Money and Base), each a statement of the kit's card (`OpenAPITypes`:
+  a type note the file has by the name stays a note and is pasted onto; in a list without the card,
+  the kind New Type makes, `newTypeKind()`; none without Types, the API alone) by its name, as wide as its fields read whole and as tall as they are
+  (a note `APIStyle.pastedTypeWidth` wide; the size of one the file has kept),
   `is:` the names it builds on (by their ids, a late value), announced as Types (`DrawPut.labels`), its `schema:` a late value (`DrawPut.LateValue`,
-  [command line](command-line.md)): each property, at any depth, titled as the file keys it where the file gives no title (`OpenAPIPaste.titled`; an example,
+  [command line](command-line.md)): on a note each property, at any depth, titled as the file keys it where the file gives no title (`OpenAPIPaste.titled`;
+  an example,
   default, const, enum or `x-` extension is data, left as written: Types shows a field by its title,
   so a body's field reads `payment_id` as the wire and the table beside it say it, E1 panel 4's `total_cents`, never `payment id`, paste 06;
   the reader's schema stays the file's), written once the put has found or made every note,
-  each component `$ref` pointed at that component's note (`OpenAPIPaste.pointed`: `urn:uuid:` and its id, a fragment kept; a component no note stands for `{}`),
+  each component `$ref` pointed at that component's type (`OpenAPIPaste.pointed`: `urn:uuid:` and its id, a fragment kept; a component no note stands for `{}`),
   and for a type the file had joined onto what it holds (`OpenAPIPaste.joined`: the held schema's members each where they are with the paste's value in them,
   its properties by name, each held one in place, the paste's new ones after; `required` the paste's and the held one's for a property only it has;
   what else only the held one says kept, and Types' `schema:` writer keeps its `$color` and other directives;
   so the same file pasted again changes nothing and makes no step), printed as Types prints a schema (`SchemaValue.pretty`).
-  A type statement admits only a note that is a type (`DrawPut.Shape.admits`), so a plain note of the name is left alone and a type made beside it.
+  A card's `fields:` go beside it, read from that schema with each type by its component's name (`FieldWords.whole`): one put down after
+  the card that names it has no title in the file yet.
+  A type statement admits only a shape that is a type (`DrawPut.Shape.admits`), so a plain note of the name is left alone and a type made beside it.
   Draw's JSON items write a path or a header's prefix with no leading slash from one (`orders` is `/orders`), as a line reads one.
   So the put finds the API by its title nearest first and file-wide and joins its endpoints by method and full path (`APIWords.mergedEndpoints`: ids kept,
   a new one under the longest header it starts with, one the paste leaves out kept), and the endpoints writer binds a body's and a response's words to the put's
@@ -666,8 +675,9 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   Add Path Prefix too for an endpoint retyped as a header (the rows after it keep their full paths), Rename Path Prefix (a header retyped:
   its members' full paths follow, nothing else written, E5 panel 1), Change Endpoint, Delete Endpoint, Delete Path Prefix,
   Delete Endpoints (Delete Path Prefixes where every row is a header, as `headerNoun` names a block of headers), Move Endpoint, Move Path Prefix.
-- **Bodies are type notes** (`Rows/RowTypes.swift`, which a class's arguments and returns go by too, decided 24: a pill, never an arrow):
-  a body or a response is a `TypeRef` to a type note; its words bind to the run's reference (printed or picked) where that is a type,
+- **Bodies are types** (`Rows/RowTypes.swift`, which a class's arguments and returns and a type's fields go by too, decided 24: a pill, never an arrow):
+  a body or a response is a `TypeRef` to a type of the file (the kit's card, or a type note);
+  its words bind to the run's reference (printed or picked) where that is a type,
   else to the type of that name nearest the API (`TypeIndex.types(named:)`: on its board, else the file's first); the words are the whole name,
   a body's bracket and the card's lines taking every word and a response's quoted after its status.
   Words written before their type was made, or a type made another way since, are bound at rest (`resolved`: the type called so),
@@ -675,10 +685,13 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   the stored shape is used only while it is a type, U5, R18), so the pill is solid and a printed line carries its note.
   A type's likelier offers come first among those a typed word matches alike: the types the API names already,
   those with a word of the path's last segment in them (`refunds` offers NewRefund before NewOrder).
-  The pill reads Types' name and color now (`TypeChips.label(forType:named:in:onPaper:)`, the light appearance's roles on the paper),
+  The pill reads Types' name now (`TypeChips.label(forType:named:in:onPaper:)`, the light appearance's roles on the paper) in one blue,
+  as every type's name on the kit's cards is (`RowTypes.typeLook`, `typeColor`: an editor colors all type names alike, and what tells two apart
+  is what they're called), but for a type given a color of its own (`TypeIndex.hasOwnColor`), which is named in that;
+  it is
   dashed with the words while they name none (E3 panel 2).
-  "New type Problem" (`LineAction`, done by Return, or Tab, which picks either) makes the note
-  (`editor.newType(named:besides:givingType: false, editing: false)`: no instance of anything, put down settled,
+  "New type Problem" (`LineAction`, done by Return, or Tab, which picks either) makes the type, a card of the kit's
+  (`editor.newType(named:of: TypeCard.kind, besides:givingType: false, editing: false)`: no instance of anything, put down settled,
   nothing selected or edited) beside the types the API names on the board shown, else beside the API,
   and the words stand for it as the line or card line is written, one step, "New Type", the caret kept (E3 panel 3).
   Without Types every type is a dashed pill and none is offered.
@@ -909,13 +922,62 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
     **One call says nothing on its line** (`Calls.isSaidOnLine` false): an arrow from code to code means a call unless it says otherwise,
     and on a request six cards deep the word was on every line; several drawn as one say "calls · 9", and a person's label ("later") stands alone.
     Decided from renders of a Rails, a NestJS and a microservices board; the owner has the choice still.
+- **A type** (the owner, 2026-12, of type notes among the kit's cards on a board of a change: "the object type nodes don't look like they fit in at all …
+  it needs to look developery like the others"; `Model/TypeCard.swift`, `Grammar/FieldGrammar.swift`, `Grammar/TypeExpression.swift`,
+  `Grammar/TypeCardSchema.swift`, `TypeCards/`, `EngineeringTypes.swift`): the `data-type` kind (`type` is JSON Schema's word, in every module),
+  called Type wherever a person reads it, a name and its fields (`TypeCard`: `frame`, its width alone its own; `fields`, a `TypeField` each:
+  `id`, `name`, `optional`, `type`, `names`, the types of the file its words name, `limits`, `default`, `summary`, only its card's, `modifiers`,
+  `note`, `diff` and `was`), complete at version 0.
+  **One kind for all of it**: an interface, a struct, a DTO, a payload and an enum are each a type, and nothing on the card says which.
+  A type note stays what a type is on a board that is not of code: words for people, and rows in words.
+  - **It is always a type of the file** (Types' `isAlwaysType(color:)`, [types](types.md)):
+    it holds `schema` from when it is made and Remove Type is not offered,
+    so what names, checks and asks of a type (a method's words, `is:`, Find, `--ask`'s `<fields>`) reads it as any other.
+  - **Its fields and its schema say one thing** (`TypeCardSchema.keep`, a `keepsPropsInStep` rule: [properties and schemas](properties-and-schemas.md)).
+    A write of its fields writes the schema (`written(_:before:onto:)`: over the one held, so a pattern,
+    an example or a directive that only the schema says stays,
+    a renamed field's by its row's id); a write of the schema (the JSON editor, `schema:`, a paste) reads the fields from it (`rows(of:held:naming:)`:
+    each row's id and mark kept by name, and one name gone and one come is that field renamed). Where one write changes both, the fields win.
+    A schema that is no JSON for a while leaves the fields as they were.
+    What no schema says stays in the fields: a comment among them, a default that is code (`now()`), `readonly` but as `readOnly`.
+    A type's words the schema can't say (`Page<Order>`, `(a) => void`) are its `$comment`, so they come back.
+    An enum of strings and numbers is a row a value; one with `null` or `true` among them is one line (`= "a" | null`), as neither is a value's row.
+    A value or another name among fields is said by no schema, so it stays where it is (`keepingUnsaid`).
+    Two types one field names never have the same words there (`Order`, `Order 2`), or both would be read as the first.
+  - **The grammar** (`FieldGrammar`, pure): `[readonly] name[?] [Type] [≥ n] [≤ n] [= default] [// what it's for]`; a value of an enum alone (`"open"`, `404`);
+    `= Cat | Dog`, another name for a type; `// words`.
+    Taken as any language writes it (`total: number;`, `private final String name`, `note String?`), printed one way, no word lost
+    (`fieldGrammarTests`, a corpus). `TypeExpression` reads a type's words as the schema that says them (`string[]`, `[]string`, `List[str]`,
+    `Map<string, int>`,
+    `"a" | "b"`, `Optional[int]`, `{ city: string }`) and a schema as the words.
+  - **A field of a field** keeps its whole name (`address.city`), its rows after its parent's (`grouped`), and is shown and typed by its last part, in under it
+    (`places(of:)`, 18 a step, a thin line beside them). A line opened between two members, or begun with a dot, is a member;
+    after the last one a new line is the type's own. A parent renamed renames its members, deleted takes them, moved goes with them
+    (`renamed`, `without`, `moved`).
+  - **At rest** (`TypeCardDefinition`, `TypeCardStyle`, `FieldRow`): the kit's paper and a field a row, 24 apart, in code: its name in ink, a grey `?`
+    after one that may be left out, and at the right its type in grey, a type of the file in the one blue, a value in rust (`literalInk`), limits grey,
+    ` = ` and a default in ink. `// words` first are slanted, a line under them.
+    Its pill is ink on the secondary grey with braces (its color is the kit's, not one of the palette's: `isAlwaysType(color:)`), green or red when it's marked.
+    A row longer than the card cuts its type first; its fields make it as wide as they read whole, at most 560, 260 at least.
+  - **Written as lines** (`TypeCardLines`): a field a line, its type after its name as it is typed; after a name the plain types and the file's types, then
+    "New type X" (as a method's are offered); the first row of an empty one says `field type`, faint.
+    **Its card** (⌘↓): what it is for, and what is to become of it.
+    Lines pasted are fields: a declaration whole (`export interface Order { … }`), on one line or many, its doc comments their fields',
+    what's in braces in under.
+    An enum pasted is its members' values (what each is set to, else its name), and `type Status = "open" | "paid"` its values,
+    `type Pet = Cat | Dog` the one line `= Cat | Dog` (`lines(ofBlock:)`); a line `type Kind = "a"` alone is a field called `type`.
+  - **Ways in**: the Type tool (its icon `curlybraces.square`, as the API's beside it has the bare braces), Y and Insert ▸ Engineering ▸ Type
+    (untitled, its name typed first, Return to its first row), `/type NAME`
+    (also found as `/interface`, `/struct`, `/schema`, `/dto`, `/enum`, `/record`, `/object` and `/payload`), "New type X" in any row of the kit, ⌘V of OpenAPI.
+    `canvas draw`'s `fields:` (`TypeCardWays.swift`), lines or JSON items, joined by name; `schema:`, Types' own, says the same as JSON Schema.
+    No row of it has a dot: what it is made of is named in its fields, never an arrow (decided 24), and an arrow drawn at it is at the type.
 - **Changes marked** (the owner, 2026-12: "indicate that a member of a class or an api is being added removed or modified"; the doc
   "Diffs in the engineering kit", https://claude.ai/artifact/5s9nkrQZBZWgXS3UkGQz5R): a board says a change before it's made.
   `Diff` (`Model/Diff.swift`) is `added`, `removed` or `modified`, or nil for what stays.
   A mark is set by hand, by a paste or by an agent; nothing works it out from two versions (rejected: a diff of two boards, which would need both).
   - **What takes one.**
     Every row: `ClassMethod`, `Endpoint`, `PathHeader`, `Column` and `TableRule` each hold `diff` and `was`, what its line said before (`Diffed`).
-    A card as a whole (a table, an API, a class, an endpoint standing alone) and an arrow hold the property `diff` (`DiffProperty`), which
+    A card as a whole (a table, an API, a class, a type, an endpoint standing alone) and an arrow hold the property `diff` (`DiffProperty`), which
     every kind that holds a channel opts into.
     Never a database, and never a type note's fields, which are Types'.
     An endpoint standing alone is its row, so its property and its row's mark are kept in step (`keepsInStep(DiffProperty.keepRow)`), and one taken
@@ -1171,6 +1233,15 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   and a method's panel and mentions), `relationTests` and `softwarePairsShippedTests` with a class among the kinds, the fixture `class.v0.json`,
   and the Gallery's `classStates` (`GalleryClasses.swift`, files `Class1-` to `Class4-`).
   PlacingTests' `nextAlongTests` hold where what's made lands.
+- Types: EngineeringTests' `fieldGrammarTests` and `typeCardSchemaTests` (`FieldGrammarTests.swift`, pure: a corpus of lines as languages write a field,
+  read, printed and read again, fields of fields wherever the lines come, a declaration pasted; a type's words as JSON Schema and back,
+  a schema as rows and the rows writing it as it was, a field renamed keeping what only the schema says, a row's id and mark kept);
+  CanvasTests' `keepsInStepTests` (`keepsPropsInStep`) and TypesTests' `alwaysTypeTests` (`AlwaysTypeTests.swift`, a kind of the test's own);
+  CompositionTests' `typeCardShippedTests` (`TypeCardShippedTests.swift`: written down by the keys, a parent renamed, "New type" from a method,
+  a declaration pasted, drawn again by fields and by JSON Schema, a note that is one, Find, VoiceOver, its other names, a change applied),
+  `pasteOpenAPIShippedTests` (its types are cards, a note the file has stays one), the kit's own sweeps with a type among the kinds,
+  the Gallery's `typeCardStates` (`GalleryTypeCards.swift`, files `TypeCard1-` to `TypeCard6-`) and the fixture `data-type.v0.json`.
+  BenchmarkTests' `typeCardBenchmarks` hold a screenful drawn and a field changed among 500.
 - Paste OpenAPI (K13): EngineeringTests' `yamlTests` (`YAMLTests.swift`, pure: order, a sequence at its key's indent, the core schema's scalars,
   keys as strings and one written twice, quoted strings over lines, block scalars and chomping, flow on one line, comments, `---` and directives,
   plain scalars folded, and every refusal) and `openAPIReaderTests` (`OpenAPIReaderTests.swift`, pure: the widths a paste makes an API,
@@ -1184,7 +1255,7 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   one by hand kept, a type's properties joined and its color kept; a plain note of a type's name left alone; the kit off;
   the same file pasted again changing nothing, Undo and Redo of a paste and of one again, a response the file dropped dropped, two files,
   landing beside a selection with Tab and Shift-Tab over it and the announcement, an API titled as one of its types, a text with no title,
-  type notes as tall as their rows), and a big spec's time (500 endpoints and 300 schemas).
+  types as tall as their fields), and a big spec's time (500 endpoints and 300 schemas).
 - APIs (K12): EngineeringTests' `apiTests` (`APITests.swift`, on `KitBench`, no Types: the endpoint and server grammars' corpora held to the no-loss law,
   a line's parts, `APIGroups`, every member round-tripped and a body renamed by a copy, the parts and VoiceOver, `/api` named by the board,
   E7 panels 1 and 2 by the keys with the dashed pills, E2 panel 1's offers lit and Tab, E2 panel 4's four lines one Paste Endpoints,
