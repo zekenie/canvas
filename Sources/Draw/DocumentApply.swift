@@ -355,6 +355,7 @@ struct DocumentRun {
         let kinds = try pillKinds(on: copy)
         let drawnEdges = try drawEdges(on: copy, standIns: kinds)
         placePills(on: copy)
+        stackContainers(on: copy)
         let settled = settle(attributes, in: copy, makesRoom: false)
         settledAttributes = settled.changed
         try audit(on: copy)
@@ -641,6 +642,8 @@ struct DocumentRun {
                         if let at = pill.at { places[lines.count + 1] = CGPoint(x: origin.x + at.x, y: origin.y + at.y) }
                     }
                 }
+                // Behind the shapes it passes, in the edge maker's own word, unless the edge's own properties say.
+                if let behind = edge.behind, let key = registry.drawEdging?.line?.behind(registry), edge.props[key] == nil { line += " \(key): \(behind)" }
                 let vocabulary = registry.drawEdging.flatMap { $0.kind(registry) }.map { KindVocabulary($0, in: registry) }
                 for (key, value) in edge.props.sorted(by: { $0.key < $1.key }) {
                     line += " \(key): \(DrawDocument.literal(value, takesText: vocabulary.map { Self.takesText(key, $0) } ?? false))"
@@ -699,6 +702,33 @@ struct DocumentRun {
                 }
             }
             for move in moves where copy.file.record(move.pill)?.box?.origin == move.origin { movedPills.insert(move.edge) }
+        }
+    }
+
+    /// The drawing's containers put under its other shapes on each board, each with what it holds, where they aren't already: an
+    /// arrow behind the shapes is over the containers under its ends (their surfaces would hide it) and so over whatever lies lower
+    /// than those. Nodes are drawn in the document's order, and a redraw's new container comes in on top of cards drawn before
+    /// it. Only the drawing's own are moved: a person's shapes stay where they put them in the stack.
+    private func stackContainers(on copy: CanvasEditor) {
+        guard document.edges.contains(where: { $0.behind == true }) else { return }
+        let pills = Set(edgeRows.values.compactMap(\.standIn))
+        for board in boardOrder {
+            let here = document.nodes.filter { boardOf[$0.key] == board }
+            let containers = Set(here.filter { registry.containingKinds.contains($0.kind) }.compactMap { ids[$0.key] })
+            guard !containers.isEmpty else { continue }
+            let cards = Set(here.compactMap { ids[$0.key] }).union(pills).subtracting(containers)
+            copy.transact(on: board, DrawStyle.stepName) { transaction in
+                transaction.byAgent = true
+                guard var lowest = transaction.document.shapes.first(where: { cards.contains($0.id) })?.id else { return }
+                for container in transaction.document.shapes.map(\.id).filter(containers.contains) {
+                    guard let at = transaction.document.index(of: container), let card = transaction.document.index(of: lowest), at > card else { continue }
+                    transaction.move(container, below: lowest)
+                    // The lowest card is one it brought along now, if it holds any (a container that can't move, locked say, brings none).
+                    guard let now = transaction.document.index(of: container), let old = transaction.document.index(of: lowest), now < old else { continue }
+                    let shapes = transaction.document.shapes
+                    if let first = (now + 1..<old).first(where: { cards.contains(shapes[$0].id) }) { lowest = shapes[first].id }
+                }
+            }
         }
     }
 

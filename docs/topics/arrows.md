@@ -161,7 +161,20 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   under those cards (the core's, [drawing](drawing.md)), never striking through their words (structure-4).
   Rejected: routing the middle through the gap between cards, which would make the geometry read every shape between the ends.
   PartBindingTests and KeyLookShippedTests hold it.
-  An arrow bound to shapes as wholes stays above the higher, as tldraw's.
+  An arrow bound to shapes as wholes stays above the higher, as tldraw's, unless it says it goes behind.
+- **An arrow may go behind the shapes** (`Arrow.behind`, off by default; the other deliberate departure from tldraw's paint order):
+  under every card of the board, those it joins and those it passes, and over the containers under the higher of its ends, whose surfaces would hide it
+  (`ArrowDefinition.paintsBehind`, the core's [editor](editor.md)).
+  It is what a program asks for an arrow of a board too dense for every line to miss every card (`place.behind`, [drawings](drawings.md);
+  canvas-digest asks it of every edge, [digest](digest.md)): above the higher of its two ends, it crossed the title of any card lower in the stack.
+  An arrow a person draws is as before, and `canvas draw` leaves it as it is unless the edge writes `behind:`.
+  A card it passes covers it whole: nothing of it is drawn faint over the card, as a key's is, since on such a board those strokes would be the clutter again,
+  so a line can look as if it ends at a card it only passes.
+  Its label is under the cards too, and lit, its light is.
+  One with an end at a row keeps its faint stretch over the cards that cover it.
+  Rejected: stacking the cards (the arrow is above the higher of its ends, so no order of the cards puts every arrow under all of them),
+  and one setting for the board (a person's arrow on the same board would change with it).
+  ArrowShapeTests holds it.
 - **How an arrow looks, kept** (`ArrowLooks.swift`): when it works out an arrow's geometry,
   `ArrowDefinition` asks Connections' `ConnectionLooks` with the arrow, its channel and each end's shape and part ([connections](connections.md)),
   and keeps the answer in the geometry's detail, `ArrowDetail` (the relationship end's `EndLine` below, the `ConnectionLook`, the width,

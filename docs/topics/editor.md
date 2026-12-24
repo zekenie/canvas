@@ -467,6 +467,16 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   A change of a shape's container builds it too, where anchored shapes exist (an anchor may follow containment, as a key's does).
   CanvasTests' `Underlay` fixture (`UnderlaysPlugin`) holds the order and the kept list.
   Arrows bound to rows use it ([arrows](arrows.md)).
+  One may be painted behind the board's shapes instead, its anchor unasked (`paintsBehind`, nil by default; `ShapeIndex.PaintPlaces`):
+  it answers the shapes it joins, and goes just below the first shape in the stack that is no container and isn't anchored,
+  looked for above the highest container lower than the higher of them (any container, joined to none), whose surface would hide it.
+  That container needn't hold an end: a line between two loose cards crosses frames too, and under a person's note at the bottom it was under all of them.
+  With no such shape it is just above that container (or, with none, where its anchor says), and the list is built again when shapes are added
+  (`PaintList.waitsForCard`), as the first card goes over it.
+  A card lower in the stack than one of those containers is still under it:
+  `canvas apply` puts a drawing's containers lowest for that ([drawings](drawings.md)).
+  The first shape over a container is looked for once, however many arrows ask.
+  ShapeIndexTests' `Strand` holds it.
   Several added in one commit (a paste's keys) are each moved from their own place in the list, in document order, never whatever is last (U4,
   UX walk 2 paste new-1: keys landed under the wrong tables); a case of several under shapes of the list and one the commit adds holds it against the full
   build.

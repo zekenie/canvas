@@ -19,7 +19,7 @@ import Geometry
 /// cost, on a board with none), each against the shapes painted above it in its bounds (the index's search).
 ///
 /// A departure of the kit's level curves from tldraw (whose arrows paint on top, checked at v5.0.1); a plain arrow is above its
-/// shapes and is never drawn here, so the parity goldens never see it. Rejected: routing the middle through the gap between
+/// shapes, or, `behind`, under every card with nothing of it over them, and is never drawn here, so the parity goldens never see it. Rejected: routing the middle through the gap between
 /// cards, which would make an arrow's geometry read every shape between its ends, laid out again whenever any of them moved.
 struct ArrowUnderCardsOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }

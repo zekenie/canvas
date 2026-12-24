@@ -333,7 +333,7 @@ public struct SizeAxes: OptionSet, Hashable, Sendable {
 
 /// Painted relative to another shape instead of by document order, so bringing it to front means
 /// nothing. A connector stays just above the shapes it joins (or, bound to their rows, just below the
-/// lower of them: `paintsBelowAnchor`); a label, above its host.
+/// lower of them: `paintsBelowAnchor`; or behind the board's shapes: `paintsBehind`); a label, above its host.
 public protocol PaintOrderAnchored: ShapeDefinition {
     /// Paint just above this shape; nil (or a shape that isn't there) paints above everything.
     /// It must follow from the shape's own props and the document's order (which shapes there
@@ -346,6 +346,12 @@ public protocol PaintOrderAnchored: ShapeDefinition {
     /// from the shape's own props and the document's order.
     func paintsBelowAnchor(_ shape: ShapeRecord<Props>, in document: CanvasDocument) -> Bool
 
+    /// The shapes it joins, for one painted behind the board's shapes, its anchor unasked; nil, by default, for one that isn't:
+    /// a connector whose line gives way to every card it passes. It goes above every container lower in the stack than the
+    /// higher of those shapes (every container, with none), whose surface would hide it, and just below the first shape over
+    /// those that is no container. A card lower in the stack than one of those containers is still under it.
+    func paintsBehind(_ shape: ShapeRecord<Props>) -> [ShapeID]?
+
     /// The shapes whose containment its anchor follows (none, by default): a connector under a card's container (a key, just
     /// above the database of its end) names its ends, so a commit that puts one of them, or a container holding one, into or out
     /// of a container places it again, and a commit that moves any other shape's containment keeps the paint list.
@@ -354,6 +360,7 @@ public protocol PaintOrderAnchored: ShapeDefinition {
 
 extension PaintOrderAnchored {
     public func paintsBelowAnchor(_ shape: ShapeRecord<Props>, in document: CanvasDocument) -> Bool { false }
+    public func paintsBehind(_ shape: ShapeRecord<Props>) -> [ShapeID]? { nil }
     public func paintAnchorFollowsContainment(of shape: ShapeRecord<Props>) -> [ShapeID] { [] }
 }
 

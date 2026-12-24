@@ -45,7 +45,7 @@ public struct ArrowPortsPlugin: ListedPlugin {
                            line: { record, shapes in
                                guard let arrow = record.typed(as: Arrow.self), shapes.geometry(of: record.id)?.isHidden != true else { return [] }
                                return ArrowDefinition().arrowGeometry(of: arrow, in: shapes).bodyPoints()
-                           }, lineKeys: ["bend"], isUnaimed: { record in
+                           }, lineKeys: ["bend"], behindKey: "behind", isUnaimed: { record in
                                guard let arrow = record.typed(as: Arrow.self)?.props else { return false }
                                return arrow.bend == 0 && arrow.end.binding?.isPrecise == false && !arrow.startArrowhead
                            }) { connection, editor in

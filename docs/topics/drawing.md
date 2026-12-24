@@ -240,6 +240,7 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   `Outlines.tinted`) stroked where it is painted, just after it in the draw loop, not with the other outlines over everything,
   so the cards above it cover its light as they cover it and the light never strikes through their words (U9, UX walk 2 structure-4);
   its plugin draws what is covered faint over them (Arrows' `ArrowUnderCardsOverlay`, [arrows](arrows.md)).
+  So has one painted behind the board's shapes (`paintsBehind`, [editor](editor.md)), which the list keeps with them.
   The paint list keeps the shapes painted below their anchor (`PaintList.belowAnchor`), read once a frame,
   never once a lit shape (`ShapeIndex.belowAnchor(in:)`, brought up to date first, so the frame's first answer after a commit that dropped the list is the new
   list's: review U9-C5), nothing walked on a board with none, and `editor.shapesPaintedBelowAnchor(in:)` lists those in a rect at the cost of a look at what is

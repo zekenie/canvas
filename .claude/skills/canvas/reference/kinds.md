@@ -201,6 +201,7 @@ Not drawn on its own: it joins two shapes: write edge "A" -> "B".
 | attribute | takes |
 |---|---|
 | `autofill` | true\|false |
+| `behind` | true\|false |
 | `bend` | number |
 | `channel` | text |
 | `color` | text (a color's name or #RRGGBB) |

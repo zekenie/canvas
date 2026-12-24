@@ -1,6 +1,6 @@
 // The plan: every shape's box and every pill's place from each board's layout (`buildBoards`, the layout's own record), and the apply document
 // (`buildDrawing`: the graph document as given, each node with the place of its room and its size, each edge through a pill with the pill's
-// place). Nothing is shifted: a place is from its frame's top-left, or from its board's origin, and may be negative.
+// place, and every arrow behind the shapes). Nothing is shifted: a place is from its frame's top-left, or from its board's origin, and may be negative.
 import { byTitle } from './util.mjs';
 
 /** The pill an edge's layout entry has: its host's own, one it shares, or a spine's, with whose pill it is. */
@@ -42,8 +42,9 @@ export function buildBoards(model, results, opts) {
 /**
  * The apply document: the graph document as given, each node with `place` ({at: [x, y] from its frame's top-left, or from its board's origin;
  * size: [w, h]}), each edge the layout draws through a pill with `place.pill` ({at, in}: where the pill is, from its frame's top-left or the
- * board's origin; {share: the host node's key}: into the pill that node's own edge goes into). Edges the model left out are not in it. An edge
- * with no place is drawn as an arrow between its ends. What `props` and `layout` hold passes through as parsed.
+ * board's origin; {share: the host node's key}: into the pill that node's own edge goes into). An edge whose place has no pill is drawn as an
+ * arrow between its ends. Every edge has `place.behind`: its arrow is painted behind the shapes, so where a board is too crowded to keep every line
+ * clear, no line crosses a card's face. Edges the model left out are not in it. What `props` and `layout` hold passes through as parsed.
  */
 export function buildDrawing(model, graph, results) {
   const boxOf = new Map();   // key -> {x, y, w, h} in its board's coordinates
@@ -77,7 +78,7 @@ export function buildDrawing(model, graph, results) {
   (graph.edges || []).forEach((raw, index) => {
     if (model.dropped.has(index)) return;
     const pill = roles.get(index);
-    const edge = pill ? Object.assign({}, raw, { place: { pill } }) : Object.assign({}, raw);
+    const edge = Object.assign({}, raw, { place: pill ? { pill, behind: true } : { behind: true } });
     (pill && pill.share != null ? users : hosts).push(edge);
   });
   const out = { drawing: graph.drawing };

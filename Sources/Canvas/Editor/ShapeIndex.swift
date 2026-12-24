@@ -61,6 +61,65 @@ final class ShapeIndex {
         /// whatever is anchored to it comes after it, so a shape added to the document with that anchor goes at the end,
         /// if none go on top. -1 with no plain shape.
         var lastPlain: Int
+        /// Whether a shape painted behind the rest found no card to be below (`PaintPlaces`), so that a card coming in places it.
+        var waitsForCard = false
+    }
+
+    /// Where the anchored shapes of one document go in its paint order: each where its kind says, or behind the board's shapes
+    /// (`PaintOrderAnchored.paintsBehind`). Made for one pass over a document and let go.
+    private struct PaintPlaces {
+        let document: CanvasDocument
+        let registry: Registry
+        /// The first card above each place in the stack asked about: one look up the stack for each, however many shapes ask.
+        private var cards: [Int: Int?] = [:]
+        /// Every container's place in the stack, ascending, once one is asked about.
+        private var containers: [Int]?
+        /// Whether a shape painted behind the rest found no card to be below.
+        private(set) var waitsForCard = false
+
+        init(_ document: CanvasDocument, _ registry: Registry) {
+            self.document = document
+            self.registry = registry
+        }
+
+        @MainActor
+        mutating func anchor(of record: AnyShapeRecord, by anchored: any PaintOrderAnchored) -> PaintAnchor? {
+            guard let ends = anchored.erasedPaintsBehind(record) else { return anchored.erasedPaintAnchor(of: record, in: document) }
+            // Over every surface under the higher of its ends: those its ends are on (a container is lower than what it holds),
+            // and those its line crosses.
+            let floor = lastContainer(below: ends.compactMap { document.index(of: $0) }.max() ?? document.shapes.count)
+            if let card = firstCard(above: floor) { return PaintAnchor(shape: document.shapes[card].id, below: true) }
+            waitsForCard = true
+            return floor >= 0 ? PaintAnchor(shape: document.shapes[floor].id, below: false) : anchored.erasedPaintAnchor(of: record, in: document)
+        }
+
+        /// The highest container lower in the stack than `place`: -1 with none.
+        @MainActor
+        private mutating func lastContainer(below place: Int) -> Int {
+            let all = containers ?? document.shapes.indices.filter { registry.containingKinds.contains(document.shapes[$0].kind) }
+            containers = all
+            var low = 0, high = all.count
+            while low < high {
+                let middle = (low + high) / 2
+                if all[middle] < place { low = middle + 1 } else { high = middle }
+            }
+            return low > 0 ? all[low - 1] : -1
+        }
+
+        /// The lowest shape above `place` in the stack that is no container and is painted where the stack has it.
+        @MainActor
+        private mutating func firstCard(above place: Int) -> Int? {
+            if let known = cards[place] { return known }
+            var index = place + 1
+            while index < document.shapes.count {
+                let kind = document.shapes[index].kind
+                if !registry.containingKinds.contains(kind), !(registry.definition(for: kind) is any PaintOrderAnchored) { break }
+                index += 1
+            }
+            let card = index < document.shapes.count ? index : nil
+            cards[place] = .some(card)
+            return card
+        }
     }
 
     /// Bumped by every commit and camera change; a context made before then goes without the index.
@@ -405,7 +464,7 @@ final class ShapeIndex {
     private static func isBounded(_ extent: CGRect) -> Bool { !extent.isNull && !extent.isInfinite }
 
     /// Document order, with each anchored shape just above its anchor (anchored shapes whose
-    /// anchor is missing, or anchored itself, go on top).
+    /// anchor is missing, or anchored itself, go on top), or behind the shapes (`PaintPlaces`).
     private func buildPaintList(in context: ShapeContext) -> PaintList {
         let document = context.storedDocument, registry = context.registry, shapes = document.shapes
         var anchoredKinds: [ShapeKind: any PaintOrderAnchored] = [:]
@@ -416,10 +475,11 @@ final class ShapeIndex {
         var follows: [ShapeID: [ShapeID]] = [:], followed: [ShapeID: Int] = [:]
         var isAnchored = [Bool](repeating: false, count: shapes.count)
         var anchorIDs = [PaintAnchor?](repeating: nil, count: shapes.count)
+        var places = PaintPlaces(document, registry)
         if !anchoredKinds.isEmpty {
             for (i, record) in shapes.enumerated() {
                 guard let anchored = anchoredKinds[record.kind] else { continue }
-                let anchor = anchored.erasedPaintAnchor(of: record, in: document)
+                let anchor = places.anchor(of: record, by: anchored)
                 anchors[record.id] = .some(anchor)
                 let reads = anchored.erasedPaintAnchorFollowsContainment(of: record)
                 if !reads.isEmpty {
@@ -471,7 +531,8 @@ final class ShapeIndex {
         #endif
         let belowAnchor = Set(anchors.compactMap { $0.value?.below == true ? $0.key : nil })
         return PaintList(order: order, positions: positions, extents: extents, hitMargins: hitMargins, anchors: anchors,
-                         belowAnchor: belowAnchor, follows: follows, followed: followed, topCount: top.count, lastPlain: plain.last ?? -1)
+                         belowAnchor: belowAnchor, follows: follows, followed: followed, topCount: top.count, lastPlain: plain.last ?? -1,
+                         waitsForCard: places.waitsForCard)
     }
 
     // MARK: Keeping up
@@ -518,22 +579,24 @@ final class ShapeIndex {
     /// worked out when next asked for (they are stale), as any shape's the commit touched. False, with the list as it was,
     /// when it has to be built again: shapes came in elsewhere in the stack, shapes went, an undo or a redo or a shape from
     /// another board brought them (anything might refer to a shape it brings back: an arrow bound to it is painted above it
-    /// then), or one is anchored to a shape that is not the last plain one, or something is on top.
+    /// then), or one is anchored to a shape that is not the last plain one, or something is on top, or a shape painted behind
+    /// the rest waits for a card to be below.
     private func appendAdded(_ changes: ChangeSet, in document: CanvasDocument, registry: Registry) -> Bool {
         guard !changes.added.isEmpty, changes.removed.isEmpty, !changes.replacedDocument, !changes.restoredStep,
               changes.priors.holdsRecords, let old = paintList?.order.count, document.shapes.count == old + changes.added.count,
-              paintList?.topCount == 0 else { return false }
+              paintList?.topCount == 0, paintList?.waitsForCard == false else { return false }
         for id in changes.changed {
             guard let now = document[id], let before = changes.before(id), before.stackingKey == now.stackingKey else { return false }
         }
         var lastPlain = paintList!.lastPlain
         var anchors: [ShapeID: PaintAnchor] = [:]
         var beneath: [(index: Int, anchor: PaintAnchor)] = []
+        var places = PaintPlaces(document, registry)
         for index in old..<document.shapes.count {
             let record = document.shapes[index]
             guard changes.added.contains(record.id), changes.before(record.id) == nil else { return false }
             if let anchored = registry.definition(for: record.kind) as? any PaintOrderAnchored {
-                guard let anchor = anchored.erasedPaintAnchor(of: record, in: document) else { return false }
+                guard let anchor = places.anchor(of: record, by: anchored), !places.waitsForCard else { return false }
                 if anchor.below {
                     // One painted below its anchor goes before it (below), once the plain shapes are in: the anchor must be
                     // a plain shape of the list or one of those being added.
@@ -667,11 +730,12 @@ final class ShapeIndex {
                    document.descendants(of: id, containingKinds: kinds).contains(where: { followed[$0] != nil }) { return true }
             }
         }
-        return changes.changed.contains { id in
-            guard let record = document[id], let anchored = registry.definition(for: record.kind) as? any PaintOrderAnchored else { return false }
-            let recorded = paintList!.anchors[id]
-            return recorded != .some(anchored.erasedPaintAnchor(of: record, in: document))
+        var places = PaintPlaces(document, registry)
+        for id in changes.changed {
+            guard let record = document[id], let anchored = registry.definition(for: record.kind) as? any PaintOrderAnchored else { continue }
+            if paintList!.anchors[id] != .some(places.anchor(of: record, by: anchored)) { return true }
         }
+        return false
     }
 
     /// Drops the entries of `ids` and of every shape whose geometry looked one of them up, however

@@ -30,7 +30,8 @@ struct DrawDocument {
         let size: CGSize?
     }
 
-    /// An edge: its place in the list, its ends' keys, its own key if it has one, its properties and its pill.
+    /// An edge: its place in the list, its ends' keys, its own key if it has one, its properties, its pill, and whether its
+    /// arrow goes behind the shapes it passes (nil where the document doesn't say, which leaves it as it is).
     struct Edge {
         let index: Int
         let from: String
@@ -38,6 +39,7 @@ struct DrawDocument {
         let key: String?
         let props: JSONObject
         let pill: Pill?
+        let behind: Bool?
     }
 
     /// The pill an edge goes through: one it makes, standing for `standsFor` (the end at `to` unless it says), at `at` from
@@ -360,7 +362,15 @@ extension DrawDocument {
                 }
                 pill = Pill(standsFor: standsFor, at: Self.point(given["at"]), container: container, share: share)
             }
-            edges.append(Edge(index: index, from: from, to: to, key: object["key"]?.stringValue, props: props, pill: pill))
+            var behind: Bool?
+            if case .object(let place)? = object["place"], let given = place["behind"], given != .null {
+                guard case .bool(let said) = given else {
+                    refuse(edge: index, "invalid_document", "edges[\(index)]: place's behind is true or false, and \(given.compactText) is neither")
+                    continue
+                }
+                behind = said
+            }
+            edges.append(Edge(index: index, from: from, to: to, key: object["key"]?.stringValue, props: props, pill: pill, behind: behind))
         }
         guard refusals.isEmpty else { throw DocumentError(refusals) }
         self.drawing = drawing

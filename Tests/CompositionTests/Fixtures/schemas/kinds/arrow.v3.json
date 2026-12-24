@@ -1,6 +1,7 @@
 {
   "examples": [
     {
+      "behind": true,
       "bend": 85.5,
       "end": {
         "free": [47.5, 48.5]
@@ -14,7 +15,8 @@
       "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9486"
     },
     {
-      "bend": 85.5,
+      "behind": true,
+      "bend": 83.5,
       "end": {
         "bound": {
           "isExact": true,
@@ -36,7 +38,7 @@
         }
       },
       "startArrowhead": true,
-      "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 9486"
+      "text": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1064"
     }
   ],
   "schema": {
@@ -114,6 +116,10 @@
     },
     "additionalProperties": false,
     "properties": {
+      "behind": {
+        "default": false,
+        "type": "boolean"
+      },
       "bend": {
         "default": 0,
         "type": "number"

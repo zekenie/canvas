@@ -71,8 +71,9 @@ public struct AutomationPlugin: ListedPlugin {
                 own, a kind, the key of the node that holds it (in), its attributes (props, as draw writes them; a \
                 value that names a shape may name a node by its key) and where its room goes (place: at, from its \
                 frame's top-left or its board's origin, and size); its edges between keys, each straight or through \
-                a pill (place.pill: at, or share). The drawing it names is updated by key: its shapes whose keys are \
-                in the document change, new keys' shapes are made, and its shapes whose keys are gone are deleted; \
+                a pill (place.pill: at, or share), its arrow behind the shapes it passes with place.behind: true. The \
+                drawing it names is updated by key: its shapes whose keys are in the document change, new keys' shapes are \
+                made, and its shapes whose keys are gone are deleted; \
                 nothing outside it is touched. The app puts it in order (what holds shapes first, types before \
                 their notes, edges last), draws it on a copy of the file, and takes it in as one step of undo. The \
                 result is each key's verdict (created, updated, unchanged) and id, and what a person had changed \

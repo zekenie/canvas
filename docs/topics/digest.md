@@ -202,8 +202,11 @@ which the engineering kit's table spells an attribute as.
   the pill's top-left from its frame's top-left (`in` the frame's key) or the near end's board origin; every other edge of that pair,
   and every user of a pill someone else makes (a pill shared by notes is made by the first of them by title), `{share: <the host's node key>}`.
   A pill stands for the `to` end beside the `from` end (an edge between boards is a pill for its end on the other board, beside the end on this one).
+  Every edge has `place.behind: true`, so its arrow is painted behind the shapes ([drawings](drawings.md)): a clean board looks the same,
+  and on one too dense to come clean no line crosses a card's face.
+  It is the document's word, not the arrow's attribute, which the render layer can't name.
   The makers come before the sharers in the list; every other edge keeps its place in the list.
-  A self edge and an edge with no pill stay unplaced (the app draws an arrow).
+  A self edge and an edge with no pill have no other place (the app draws an arrow).
   Edges the model left out are not in it.
 - **Health** (`health.mjs`).
   Every plan measures every board on its drawing, whatever laid it out, so each later layout is judged by the same measure (the owner's ask:

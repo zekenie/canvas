@@ -22,6 +22,7 @@ public struct PortEdgesPlugin: ListedPlugin {
                             parts: { record, registry in registry.connectionParts(of: record) },
                             line: DrawLinePoints(points: { record, shapes in shapes.registry.connectionLine(of: record, in: shapes) },
                                                  shapedBy: { registry in registry.connectionLineKeys },
+                                                 behind: { registry in registry.connectionBehindKey },
                                                  isUnaimed: { record, registry in registry.isUnaimed(record) }),
                             make: { request, existing, shapes throws(DrawError) in
                                 try EdgeChannels.connection(for: request, existing: existing, in: shapes)

@@ -22,6 +22,7 @@ public struct Arrow: ShapeProps {
         Property("endArrowhead", \.endArrowhead)
         Property("text", \.text).description("What the arrow says, set on its body.")
         Property("labelPosition", \.labelPosition).minimum(0).maximum(1).description("Where its text sits along it: 0 at its start, 1 at its end, 0.5 halfway.")
+        Property("behind", \.behind).description("Whether it is painted behind the cards it passes, over the containers under its ends.")
     }
     public var start: ArrowTerminal
     public var end: ArrowTerminal
@@ -37,9 +38,13 @@ public struct Arrow: ShapeProps {
     /// start, 1 at its end (tldraw's `labelPosition`). The label stays clear of an end that has a
     /// head or is bound, however near that end this is.
     public var labelPosition: CGFloat
+    /// Whether it is painted behind the board's cards, over the containers under its ends, so no line crosses a card's
+    /// face however many pass it. Off, it is painted above the shapes it's bound to, as tldraw's are. What a program that lays
+    /// out a dense board asks for (`place.behind`, `canvas apply`).
+    public var behind: Bool
 
     public init(start: ArrowTerminal, end: ArrowTerminal, bend: CGFloat = 0, startArrowhead: Bool = false, endArrowhead: Bool = true,
-                text: MentionText = "", labelPosition: CGFloat = 0.5) {
+                text: MentionText = "", labelPosition: CGFloat = 0.5, behind: Bool = false) {
         self.start = start
         self.end = end
         self.bend = bend
@@ -47,6 +52,7 @@ public struct Arrow: ShapeProps {
         self.endArrowhead = endArrowhead
         self.text = text
         self.labelPosition = labelPosition
+        self.behind = behind
     }
 
     /// Whether it says anything: a mention, or text that isn't all spaces and line breaks. Only then

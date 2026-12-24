@@ -604,6 +604,7 @@ Both ends are titles: shapes on the board, or shapes the same script draws; one 
 | `text:` | what the arrow says, quoted, set on its line (`text: "calls"`); it may mention shapes by title (`text: "calls @[Cache]"`) |
 | `labelPosition:` | where its text sits along it: `0` at its start, `1` at its end, `0.5` (halfway) by default |
 | `bend:` | how far its middle is pushed off the straight line, in world units; `0` is straight |
+| `behind:` | `true` paints it behind the shapes it passes, over the frames under its ends, for a board too dense to keep every line clear of the cards; `false` (over the shapes it joins) by default |
 | `endRule:` | a JSON object, `{"needed": true, "onlyOne": true}`: what a relationship type asks of the end this arrow is, checked on the notes at that end: a note with none where it is Needed is `:incomplete` (amber on the board, not an error), one with more than one where it is Only one is an error on the note. A statement sets the members it names and keeps the rest; `null` takes the rule off. Inert on an arrow that is not a relationship type's end |
 | `color:` | the arrow's color, its line, heads and label: a named color or a quoted hex, as a shape's `color` is; `null` takes it away (an arrow of a relationship type is then its type's color) |
 | `diff:` | `added`, `removed` or `modified`: what a proposed change does to an arrow between two shapes that stay; one at a row or a card that's added or removed needs none ([Proposing a change](engineering.md#proposing-a-change)). `null` takes it off |

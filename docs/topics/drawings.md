@@ -14,7 +14,10 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
   unique and the same from run to run; `kind`, one `canvas kinds` says is drawable; `in`, the key of the node holding it, whose kind holds shapes or a board;
   `props`, attributes as `canvas draw` takes them, as JSON; `place`, where its room goes: `at` from its frame's top-left, else its board's origin, any number,
   and `size`) and `edges` (each `from` and `to`, keys; `key`; `props`, the arrow's attributes; `place.pill`: `{at, in}` makes the pill an edge goes through,
-  `{share}` draws into the pill that node's own edge goes into, `for` the end it stands for, the `to` end unless it says).
+  `{share}` draws into the pill that node's own edge goes into, `for` the end it stands for, the `to` end unless it says;
+  `place.behind`, true or false: whether its arrow is painted behind the shapes it passes, left as it is where the document doesn't say).
+  `place.behind` is written on the edge as the edge maker's own attribute (`DrawLinePoints.behind`, an arrow's `behind`), so a program that lays boards out
+  names no attribute of an arrow; the edge's `props` giving that attribute win.
   `layout` (anywhere) is the render layer's and read here by nothing.
   Where a value names a shape (a type in `is`, a mention), a node's key names it, before any title.
   A text attribute given an object or a list takes its JSON text (`"schema": {…}`).
@@ -47,7 +50,10 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
   a run a board (the near end's), pill makers before the edges that share their pills (`via:` with the kind that can stand for the end, `in` the pill's frame,
   its place exact; `share:` the host's id, `share: true` for a host that is the edge's own end), straight arrows last;
   then each pill an edge drew before put where the document says now (`placePills`: into the frame `place.pill.in` names, or onto its board, at `place.pill.at`,
-  since a run that finds an edge drawn already places nothing; the edge's `did` then `updated`); then a dry run of every node as it is,
+  since a run that finds an edge drawn already places nothing; the edge's `did` then `updated`); then, where an edge goes behind the shapes, the drawing's
+  containers put under its other shapes on each board (`stackContainers`), each with what it holds, as an arrow behind the shapes is over the containers
+  under its ends and so over a card lower than those (a redraw's new frame came in on top of the cards there);
+  a person's shape stays where it is in the stack, and what is so already isn't touched; then a dry run of every node as it is,
   for what each still needs (`problems`); then every issue of the drawing's own shapes as the copy leaves them (`sayIssues`: each node's,
   then each edge's arrow's and pill's, once); then the drawing's record, written in the rehearsal.
   An edge the drawing drew otherwise than the document draws it now (straight where it goes through a pill now, through one where it is straight now,

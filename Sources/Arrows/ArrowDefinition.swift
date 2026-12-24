@@ -362,13 +362,18 @@ extension ArrowDefinition: PaintOrderAnchored {
     /// covers it and no line strikes through a table's text. Its ends sit at the rows' sides, outside the cards, so its
     /// marks and heads still show, unless a container of one end (a database, a frame) is painted after the lower end: that
     /// container's surface would hide the arrow, its end and its mark, so the arrow is just above the container instead,
-    /// still under the cards in it. A departure from tldraw, whose new arrows go on top.
+    /// still under the cards in it. One that says so (`Arrow.behind`) is behind every card of the board, whatever it's bound
+    /// to (`paintsBehind`). Both depart from tldraw, whose new arrows go on top.
     func paintAnchor(of shape: ShapeRecord<Arrow>, in document: CanvasDocument) -> ShapeID? {
         Self.placing(shape.props, in: document)?.shape
     }
 
     func paintsBelowAnchor(_ shape: ShapeRecord<Arrow>, in document: CanvasDocument) -> Bool {
         Self.placing(shape.props, in: document)?.below ?? false
+    }
+
+    func paintsBehind(_ shape: ShapeRecord<Arrow>) -> [ShapeID]? {
+        shape.props.behind ? [shape.props.start.binding?.shapeID, shape.props.end.binding?.shapeID].compactMap { $0 } : nil
     }
 
     /// An arrow with an end at a row follows its ends' containment (just above the container of its higher end); one bound to

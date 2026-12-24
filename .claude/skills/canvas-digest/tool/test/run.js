@@ -827,7 +827,7 @@ Promise.all([import('../lib/model.mjs'), import('../lib/sizes.mjs'), import('../
     r.plan.boards.forEach(function (b) { b.shapes.forEach(function (s) { var n = r.drawing.nodes.find(function (x) { return x.key === s.key; }); eq(n.place.size, [s.w, s.h], 'size of ' + s.key); if (!s.in) eq(n.place.at, [s.x, s.y], 'a board\'s own shape is from the origin: ' + s.key); }); });
     // edges: as given, in order but for those that share a pill, which follow the pill's maker
     eq(r.drawing.edges.length, d.edges.length - r.model.dropped.size, 'every edge but those left out');
-    r.drawing.edges.forEach(function (e) { if (!pillOf(e)) eq(Object.keys(e).sort(), Object.keys(d.edges.find(function (x) { return x.from === e.from && x.to === e.to; })).sort(), 'an arrow is as given'); });
+    r.drawing.edges.forEach(function (e) { var place = e.place, raw = Object.assign({}, e); delete raw.place; if (!pillOf(e)) eq(Object.keys(raw).sort(), Object.keys(d.edges.find(function (x) { return x.from === e.from && x.to === e.to; })).sort(), 'an arrow is as given'); assert(place && place.behind === true, 'and behind the shapes: ' + e.from + ' > ' + e.to); });
     checkPlan(r.plan);
   });
 
@@ -907,8 +907,8 @@ Promise.all([import('../lib/model.mjs'), import('../lib/sizes.mjs'), import('../
 
   // a hash of each fixture's drawing.json, as the tool wrote it when this was recorded: a change that moves one changes every drawing of such a document.
   // Recorded with the layout of docs/plans/board-layout as built (cut until planar, placed as stars or rows, cut until clean, pills in strips,
-  // links put back where the drawing has a clear line, pills shared where the notes reach a spot by clear lines); jsc and node draw each alike.
-  var HASHES = { acme: 'abf7dca9fb2afcd7', tree: 'cfe3264f23fbc489', flat60: '8e073bcc029ef67a', spine: '3a734d448327b89a', typed: 'f9237a88d58e80a6', frames: '99b1d0e9ce914a2b' };
+  // links put back where the drawing has a clear line, pills shared where the notes reach a spot by clear lines), every edge with `place.behind`; jsc and node draw each alike.
+  var HASHES = { acme: '49a63782ddbb7e00', tree: '685865b17eb4720f', flat60: '8d50fd6361ffcc35', spine: '50e07e984dbc5c02', typed: '9b4a93c3e024d649', frames: '425638853dea7b37' };
   var hashOf = function (text) {
     var a = 0x811c9dc5, b = 0x01000193;
     for (var i = 0; i < text.length; i++) { var c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b ^ c, 0x85ebca6b) >>> 0; }

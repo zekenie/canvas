@@ -87,13 +87,15 @@ The same document with places, for `canvas apply`:
 {"drawing": "native-canvas",
  "nodes": [{"key": "folder:Sources/Canvas", "in": "module:Canvas", "kind": "frame", "props": {...},
             "place": {"at": [40, 40], "size": [640, 400]}}],
- "edges": [{"from": "a", "to": "type:File", "props": {}, "place": {"pill": {"at": [300, 40], "in": "folder:x"}}},
-           {"from": "b", "to": "type:File", "props": {}, "place": {"pill": {"share": "a"}}}]}
+ "edges": [{"from": "a", "to": "type:File", "props": {}, "place": {"pill": {"at": [300, 40], "in": "folder:x"}, "behind": true}},
+           {"from": "b", "to": "type:File", "props": {}, "place": {"pill": {"share": "a"}, "behind": true}},
+           {"from": "a", "to": "b", "props": {}, "place": {"behind": true}}]}
 ```
 
 - `place.at` is the top-left of the shape's room, from its frame's top-left when `in` names a frame, else from its board's origin (the drawing's board, or a subboard's own). Negative numbers are fine; nothing is shifted.
 - `place.size`: a frame's is the layout's; any other node's is the app's measured size.
-- An edge with no `place` is an arrow between its ends. The maker of a shared pill is listed before the edges that share it.
+- `place.behind` is on every edge: its arrow is painted behind the shapes, so where a board didn't come clean no line crosses a card's face. A line that passes a card goes under it and comes out the other side.
+- An edge with no `place.pill` is an arrow between its ends. The maker of a shared pill is listed before the edges that share it.
 - `layout` members pass through and the app ignores them.
 
 `report.json` says each board's cut (`links`, `cut` to make them planar, `precut` between groups before anything was placed, `cutFurther` where a drawing still crossed, `restored` and `restoredCut` put back as arrows, `rounds`, `stop`) and placement, its health, totals, timings and crowded boards. It lists no pill targets and no reason for one: a pill stands for any shape that is not private.

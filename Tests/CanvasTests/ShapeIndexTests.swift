@@ -31,6 +31,29 @@ struct ClingDefinition: ShapeDefinition, PaintOrderAnchored {
     func paintAnchorFollowsContainment(of shape: ShapeRecord<Cling>) -> [ShapeID] { shape.props.target.map { [$0] } ?? [] }
 }
 
+/// A line between two shapes that is painted behind every card, as a program's arrow may be (`paintsBehind`).
+struct Strand: ShapeProps {
+    static let kind: ShapeKind = "strand"
+    static let properties = Properties<Strand> {
+        Property("from", \.from)
+        Property("to", \.to)
+        Property("above", \.above)
+    }
+    var from: ShapeID?
+    var to: ShapeID?
+    /// Painted as any other instead, above `to`.
+    var above = false
+}
+
+struct StrandDefinition: ShapeDefinition, PaintOrderAnchored {
+    func render(_ shape: ShapeRecord<Strand>, in context: RenderContext) {}
+    func geometry(of shape: ShapeRecord<Strand>, in context: ShapeContext) -> ShapeGeometry {
+        ShapeGeometry(outline: [], bounds: .zero, isClosed: false)
+    }
+    func paintAnchor(of shape: ShapeRecord<Strand>, in document: CanvasDocument) -> ShapeID? { shape.props.to }
+    func paintsBehind(_ shape: ShapeRecord<Strand>) -> [ShapeID]? { shape.props.above ? nil : [shape.props.from, shape.props.to].compactMap { $0 } }
+}
+
 /// A 10 × 10 square on its host's top-right corner (at the origin without one): its geometry looks
 /// the host up, as a connector's looks up the shapes it joins.
 struct Marker: ShapeProps {
@@ -394,5 +417,78 @@ struct IndexKinds: CanvasPlugin {
         expectEqual(h.editor.shapesPaintedBelowAnchor(in: view).map(\.id), [cling])
         let order = h.editor.paintOrder().map(\.id)
         expectEqual(order.firstIndex(of: cling), order.firstIndex(of: a).map { $0 - 1 }, "just below its anchor")
+    },
+    test("a shape painted behind the rest is under every card, wherever its ends are in the stack, and above the containers under its ends") {
+        let h = try EditorHarness(plugins: [FixturesPlugin(), CorralsPlugin(), Contributor(id: "strands") { $0.shape(StrandDefinition()) }])
+        @MainActor func box(_ x: CGFloat, in corral: ShapeID? = nil) -> ShapeID {
+            let id = h.add(Box(CGRect(x: x + 10, y: 10, width: 50, height: 50)))
+            if let corral { h.editor.transact { $0.setContainer(id, to: corral) } }
+            return id
+        }
+        @MainActor func order() -> [ShapeID] { h.editor.paintOrder().map(\.id) }
+        let a = box(0), b = box(100), c = box(200)
+        let high = h.add(Strand(from: b, to: c))
+        expectEqual(order(), [high, a, b, c], "under a card it joins nothing to, the lowest")
+        let plain = h.add(Strand(from: a, to: b, above: true))
+        expectEqual(order(), [high, a, b, plain, c], "one that doesn't ask is where its anchor is")
+        h.editor.transact { $0.update(plain, as: Strand.self) { $0.props.above = false } }
+        expectEqual(order(), [high, plain, a, b, c], "until it asks")
+
+        // Over the corral of an end, whose fill would hide it, and under the first card over that.
+        let corral = h.add(Corral(CGRect(x: 1_000, y: 0, width: 200, height: 100)))
+        let held = box(1_000, in: corral), last = box(400)
+        let into = h.add(Strand(from: a, to: held))
+        expectEqual(order(), [high, plain, a, b, c, corral, into, held, last])
+        expectEqual(Set(h.editor.shapesPaintedBelowAnchor(in: .infinite).map(\.id)), [high, plain, into], "listed with those under an anchor of their own")
+        // Between two cards over a corral neither is in, which the line crosses: over the corral too, whatever card is lowest.
+        let over = box(500), across = h.add(Strand(from: last, to: over))
+        expectEqual(order(), [high, plain, a, b, c, corral, into, across, held, last, over])
+        // Joined to nothing: over every corral.
+        h.editor.transact { $0.update(across, as: Strand.self) { $0.props.from = nil; $0.props.to = nil } }
+        expectEqual(order(), [high, plain, a, b, c, corral, into, across, held, last, over])
+        h.editor.transact { $0.delete([across, over]) }
+        // The end goes under every card: so does the line.
+        h.editor.transact { $0.setContainer(held, to: nil); $0.sendToBack(held) }
+        expectEqual(order(), [high, plain, into, held, a, b, c, corral, last])
+        h.editor.transact { $0.bringToFront(held); $0.setContainer(held, to: corral) }
+        // The lowest card goes: under the next one.
+        h.editor.transact { $0.delete([a]) }
+        expectEqual(order().filter { $0 != plain && $0 != into && $0 != held }, [high, b, c, corral, last])
+    },
+    test("shapes painted behind the rest are put into the paint list kept, as a build would put them; one with no card to be under waits above its corral, and the first card is over it") {
+        #if DEBUG
+        let h = try EditorHarness(plugins: [FixturesPlugin(), CorralsPlugin(), Contributor(id: "strands") { $0.shape(StrandDefinition()) }])
+        @MainActor func order() -> [ShapeID] { h.editor.paintOrder().map(\.id) }
+        let corral = h.add(Corral(CGRect(x: 0, y: 0, width: 400, height: 400)))
+        let inner = h.add(Corral(CGRect(x: 10, y: 10, width: 200, height: 200)))
+        h.editor.transact { $0.setContainer(inner, to: corral) }
+        let first = h.add(Strand(from: inner, to: corral))
+        expectEqual(order(), [corral, first, inner], "no card: just above the corral its end is in")
+        let card = h.add(Box(CGRect(x: 20, y: 20, width: 50, height: 50)))
+        h.editor.transact { $0.setContainer(card, to: inner) }
+        expectEqual(order(), [corral, inner, first, card], "a card came: just under it")
+
+        let cards = (0..<20).map { h.add(Box(CGRect(x: CGFloat($0) * 60, y: 500, width: 50, height: 50))) }
+        _ = order()
+        let built = h.editor.paintListsBuilt
+        var added: [ShapeID] = []
+        for index in 1..<cards.count { added.append(h.add(Strand(from: cards[index - 1], to: cards[index]))) }
+        h.editor.transact("Two") { transaction in
+            for end in [cards[3], card] {
+                let strand = ShapeRecord(Strand(from: cards[0], to: end))
+                transaction.insert(strand)
+                added.append(strand.id)
+            }
+        }
+        let kept = order()
+        expectEqual(h.editor.paintListsBuilt, built, "spliced into the list kept")
+        // The lowest card is `card`, over the corrals, so every one is just under it.
+        expectEqual(kept.prefix(2), [corral, inner], "the corrals lowest")
+        expectEqual(Set(kept.prefix(kept.firstIndex(of: card)!)), Set([corral, inner, first] + added), "every one under the lowest card")
+        h.editor.undo()
+        h.editor.redo()
+        expectEqual(order(), kept, "the order a full build gives")
+        expect(h.editor.paintListsBuilt > built, "which the undo did")
+        #endif
     },
 ])

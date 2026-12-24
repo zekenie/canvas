@@ -372,6 +372,10 @@ extension Registry {
     /// The properties of a connection that say how its line runs (the connector's `lineKeys`).
     public var connectionLineKeys: [String] { connector?.lineKeys ?? [] }
 
+    /// The property of a connection that, true, paints it behind the shapes it passes (the connector's `behindKey`): nil for a
+    /// connector that says none.
+    public var connectionBehindKey: String? { connector?.behindKey }
+
     /// Whether a connection runs as one made by name does, its line bent and its end aimed by nobody: false for a connector that says
     /// nothing of it.
     public func isUnaimed(_ record: AnyShapeRecord) -> Bool {

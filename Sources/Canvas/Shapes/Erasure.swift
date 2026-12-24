@@ -140,6 +140,9 @@ extension PaintOrderAnchored {
             paintAnchor(of: shape, in: document).map { PaintAnchor(shape: $0, below: paintsBelowAnchor(shape, in: document)) }
         }
     }
+    func erasedPaintsBehind(_ record: AnyShapeRecord) -> [ShapeID]? {
+        record.typed(as: Props.self).flatMap { paintsBehind($0) }
+    }
     func erasedPaintAnchorFollowsContainment(of record: AnyShapeRecord) -> [ShapeID] {
         record.typed(as: Props.self).map { paintAnchorFollowsContainment(of: $0) } ?? []
     }

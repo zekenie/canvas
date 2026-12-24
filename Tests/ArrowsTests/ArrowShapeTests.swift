@@ -120,6 +120,39 @@ import TestKit
         board.h.editor.transact { $0.bringToFront(board.a) }       // raising A carries nothing; B is still higher
         expectEqual(board.h.editor.paintOrder().map(\.id), [board.b, c, board.a, try require(board.arrow), loose])
     },
+    test("an arrow that says it goes behind paints under every card, those it's bound to and those it passes, and above only the corrals its ends are in") {
+        let h = try EditorHarness(plugins: arrowsPlugins(before: [CorralsPlugin()]))
+        @MainActor func whole(_ id: ShapeID) -> ArrowTerminal {
+            .bound(ArrowBinding(shapeID: id, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false))
+        }
+        let left = h.add(Box(CGRect(x: 100, y: 100, width: 100, height: 100)))
+        let between = h.add(Box(CGRect(x: 300, y: 60, width: 100, height: 200)))
+        let right = h.add(Box(CGRect(x: 500, y: 100, width: 100, height: 100)))
+        let arrow = h.add(Arrow(start: whole(left), end: whole(right)))
+        expectEqual(h.editor.paintOrder().map(\.id), [left, between, right, arrow], "as tldraw's, over the card it passes")
+        h.editor.transact { $0.update(arrow, as: Arrow.self) { $0.props.behind = true } }
+        expectEqual(h.editor.paintOrder().map(\.id), [arrow, left, between, right])
+        // A click on the card is the card's; the line is still picked where it shows.
+        expectEqual(h.editor.shape(at: CGPoint(x: 350, y: 150)), between)
+        expectEqual(h.editor.shape(at: CGPoint(x: 250, y: 150)), arrow)
+        // Nothing of it is drawn over the card, unlike a key's: the card's face is as it is without the arrow.
+        let size = CGSize(width: 700, height: 320)
+        let with = renderBitmap(h.editor, size: size)
+        h.editor.transact { $0.delete([arrow]) }
+        let without = renderBitmap(h.editor, size: size)
+        for x in stride(from: 305, through: 395, by: 10) {
+            let point = CGPoint(x: CGFloat(x), y: 150)
+            expectEqual(pixel(with, at: point), pixel(without, at: point), "the card's face at \(x)")
+        }
+        expect(pixel(with, at: CGPoint(x: 250, y: 150)) != pixel(without, at: CGPoint(x: 250, y: 150)), "and the line beside it")
+
+        // An end in a corral: over the corral, whose fill would hide it, and under the card there.
+        let corral = h.add(Corral(CGRect(x: 700, y: 0, width: 300, height: 300)))
+        let held = h.add(Box(CGRect(x: 800, y: 100, width: 100, height: 100)))
+        h.editor.transact { $0.setContainer(held, to: corral) }
+        let into = h.add(Arrow(start: whole(left), end: whole(held), behind: true))
+        expectEqual(h.editor.paintOrder().map(\.id), [left, between, right, corral, into, held])
+    },
     test("in the table of contents an arrow is listed under the shape it starts from, at the top when it starts at none, whatever is selected") {
         let board = try Board(arrow: 0)
         let contents = try require(board.h.editor.tableOfContents)

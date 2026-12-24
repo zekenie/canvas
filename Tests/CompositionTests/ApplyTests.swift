@@ -710,4 +710,74 @@ private func noteNode(_ key: String, _ title: String, at: [Double], in container
         _ = try apply(document: document(["drawing": "Plan", "nodes": [note("a", 0), note("b", 3000)], "edges": [["from": "a", "to": "b"]]]), dryRun: false, on: nil, program: "canvas", in: editor)
         expectEqual(editor.document.shapes.map(\.kind).sorted { $0.rawValue < $1.rawValue }, ["arrow", "sticky-note", "sticky-note"])
     },
+    test("a document's edge says its arrow goes behind the shapes (place.behind); its own properties win, and one that doesn't say leaves it") {
+        let editor = emptyEditor()
+        func doc(_ ab: JSON, _ bc: JSON) -> JSON {
+            var edges: [JSON] = []
+            for (from, to, more) in [("a", "b", ab), ("b", "c", bc)] {
+                var edge: JSON = ["from": .string(from), "to": .string(to)]
+                for (name, value) in more.objectValue ?? [:] { edge[name] = value }
+                edges.append(edge)
+            }
+            return ["drawing": "Behind", "nodes": [noteNode("a", "A", at: [0, 0]), noteNode("b", "B", at: [400, 0]), noteNode("c", "C", at: [800, 0])],
+                    "edges": .array(edges)]
+        }
+        @MainActor func behind(_ edge: String) -> Bool? {
+            recorded("edge \(edge)", in: "Behind", of: editor).flatMap { editor.file.record($0)?.typed(as: Arrow.self)?.props.behind }
+        }
+        _ = try applied(doc([:], [:]), on: editor)
+        expectEqual([behind("a -> b"), behind("b -> c")], [false, false], "a document that doesn't say: over the shapes it joins")
+        let turned = try applied(doc(["place": ["behind": true]], ["place": ["behind": true], "props": ["behind": false]]), on: editor)
+        expectEqual([behind("a -> b"), behind("b -> c")], [true, false])
+        expectEqual(turned["edges"]?.arrayValue?.map { $0["did"]?.stringValue }, ["updated", "unchanged"], "the arrow it had, changed")
+        _ = try applied(doc([:], [:]), on: editor)
+        expectEqual(behind("a -> b"), true, "nothing said: as it is")
+        _ = try applied(doc(["place": ["behind": false]], [:]), on: editor)
+        expectEqual(behind("a -> b"), false)
+        do throws(DocumentError) {
+            _ = try apply(document: document(doc(["place": ["behind": "yes"]], [:])), dryRun: false, on: nil, program: "canvas", in: editor)
+            expect(false, "a word for a yes or no")
+        } catch {
+            expectEqual(error.first.edge, 0)
+            expectEqual(error.reason, "invalid_document")
+        }
+    },
+    test("where arrows go behind the shapes, a drawing's frames are under its other shapes, whatever order they came in, so no arrow is over a card; drawn again it changes nothing") {
+        let editor = emptyEditor()
+        func doc(frames: Int, behind: Bool = true) -> JSON {
+            var nodes: [JSON] = [noteNode("loose", "Loose", at: [0, 0])], edges: [JSON] = []
+            for index in 0..<frames {
+                let x = Double(400 + index * 700)
+                nodes.append(["key": .string("frame:\(index)"), "kind": "frame", "props": ["title": .string("F\(index)")], "place": ["at": [.number(x), 0], "size": [600, 500]]])
+                nodes.append(noteNode("in:\(index)", "In \(index)", at: [40, 60], in: "frame:\(index)"))
+                edges.append(["from": "loose", "to": .string("in:\(index)"), "place": behind ? ["behind": true] : [:]])
+            }
+            return ["drawing": "Stack", "nodes": .array(nodes), "edges": .array(edges)]
+        }
+        /// The kinds on the board as they are painted, lowest first, each run of one kind once.
+        @MainActor func layers() -> [String] {
+            editor.paintOrder().map(\.kind.rawValue).reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+        }
+        _ = try applied(doc(frames: 2, behind: false), on: editor)
+        expectEqual(editor.document.shapes.first?.kind, "sticky-note", "arrows over the shapes: the stack is as the document's nodes came")
+        let turned = try applied(doc(frames: 2), on: editor)
+        expectEqual(layers(), ["frame", "arrow", "sticky-note"], "\(turned.compactText)")
+        _ = try applied(doc(frames: 3), on: editor)
+        expectEqual(layers(), ["frame", "arrow", "sticky-note"], "a frame a redraw brings goes under the cards there")
+        for index in 0..<3 {
+            guard let frame = recorded("frame:\(index)", in: "Stack", of: editor), let held = recorded("in:\(index)", in: "Stack", of: editor) else { return expect(false, "drawn") }
+            expectEqual(editor.file.record(held)?.container, frame, "each note still in its frame")
+        }
+        let file = editor.file, name = editor.undoHistory.undoName
+        let again = try applied(doc(frames: 3), on: editor)
+        expectEqual(editor.file, file, again.compactText)
+        expectEqual(editor.undoHistory.undoName, name)
+        // A shape that isn't the drawing's stays where it is in the stack.
+        _ = try draw(script: #"sticky-note "Mine" below "Loose""#, dryRun: false, reveal: false, program: "canvas", in: editor)
+        guard let mine = editor.document.shapes.last(where: { $0.kind == "sticky-note" })?.id else { return expect(false, "drawn") }
+        editor.transact { $0.sendToBack([mine]) }
+        _ = try applied(doc(frames: 4), on: editor)
+        expectEqual(editor.document.shapes.first?.id, mine)
+        expectEqual(layers(), ["sticky-note", "frame", "arrow", "sticky-note"])
+    },
 ])
