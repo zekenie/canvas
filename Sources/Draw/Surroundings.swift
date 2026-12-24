@@ -505,13 +505,19 @@ public struct Surroundings {
     /// database) is stayed in while the column there has a place, however far down, as far in from its edges as `near` is, else the
     /// column is wholly past its edge, never across it; one that takes nothing (a locked frame) is past its edge at once. Nil where
     /// nothing is clear, or only out of sight of the row where level with it would be in: the caller lands it as draw does (`near`).
-    public func landing(joinedFrom row: CGRect, of near: ShapeID, meeting meets: CGFloat, keeping: CGFloat = 0) -> Landing? {
+    /// `reach` is how far out a column stands (nil: `PlacingStyle.pillReach`): further for a line with words on it. With `growing`, what
+    /// holds `near` grows to the right and down for it (the caller's `Transaction.grow(_:toHold:inset:)`), so it is never past the edge:
+    /// level on the right, or down that column, where growing reaches nothing beside the holder first.
+    public func landing(joinedFrom row: CGRect, of near: ShapeID, meeting meets: CGFloat, keeping: CGFloat = 0, reach: CGFloat? = nil,
+                        growing: Bool = false) -> Landing? {
         guard row.isFinite, !row.isNull, meets.isFinite, size.width > 0, size.height > 0,
               let bounds = reading.shapes.geometry(of: near)?.bounds, bounds.isFinite, !bounds.isNull else { return nil }
         let own = obstacle(near), shapes = reading.document.shapes, width = size.width, height = size.height
-        let across = LayoutProblem.horizontalClearance, upright = LayoutProblem.verticalClearance
+        let across = LayoutProblem.horizontalClearance, upright = LayoutProblem.verticalClearance, reach = reach ?? PlacingStyle.pillReach
         // The board's shapes from top to bottom, and a box's height past them either way: how tall a column is read.
         let (over, tall) = { (all: CGRect) in (all.minY - height, all.height + 2 * height) }((grid.bounds ?? bounds).union(bounds))
+        // One that grows does with everything it's in, so a locked one anywhere outward holds it to the room there is.
+        let grows = growing && !grid.obstacles(in: bounds).contains { $0.id != own && $0.rect.contains(bounds) && shapes.indices.contains($0.id) && reading.isReadOnly(shapes[$0.id]) }
         // What holds `near`, the innermost first: the room in it, as far in as `near` is itself, none in one that takes nothing.
         let holders = grid.obstacles(in: bounds).filter { $0.id != own && $0.rect.contains(bounds) }
             .sorted { $0.rect.width * $0.rect.height < $1.rect.width * $1.rect.height }
@@ -519,7 +525,8 @@ public struct Surroundings {
                 let rect = holder.rect
                 let margin = min(bounds.minX - rect.minX, bounds.minY - rect.minY, rect.maxX - bounds.maxX, rect.maxY - bounds.maxY)
                 let isOpen = !shapes.indices.contains(holder.id) || !reading.isReadOnly(shapes[holder.id])
-                let room = rect.insetBy(dx: min(across, max(Self.leastInset, margin)), dy: min(across, max(Self.leastInset, margin)))
+                var room = rect.insetBy(dx: min(across, max(Self.leastInset, margin)), dy: min(across, max(Self.leastInset, margin)))
+                if grows, isOpen, !room.isNull { room.size = CGSize(width: Self.grownRoom, height: Self.grownRoom) }
                 return (holder.id, rect, isOpen && !room.isNull ? room : nil)
             }
         let held = Set(holders.map(\.id))
@@ -540,9 +547,8 @@ public struct Surroundings {
             let edge = isRight ? beside.map(\.rect.minX).filter { $0 >= bounds.maxX + across }.min()
                 : beside.map(\.rect.maxX).filter { $0 <= bounds.minX - across }.max()
             if let edge { add(isRight ? edge : edge - width, 0) }
-            let reach = PlacingStyle.pillReach
             add(isRight ? bounds.maxX + reach : bounds.minX - reach - width, edge == nil ? 0 : Self.besideWeight)
-            for holder in holders { add(isRight ? holder.rect.maxX + across * 2 : holder.rect.minX - across * 2 - width, 0) }
+            for holder in holders where !grows { add(isRight ? holder.rect.maxX + across * 2 : holder.rect.minX - across * 2 - width, 0) }
         }
         let lines = lines(through: columns.map { CGRect(x: $0.x, y: over, width: width, height: tall) }.reduce(CGRect.null) { $0.union($1) })
         // Whether a box is in view with the row, the view panned if need be.
@@ -550,6 +556,12 @@ public struct Surroundings {
             guard let view = reading.view else { return true }
             let together = rect.union(row)
             return together.width <= view.width && together.height <= view.height
+        }
+        // Whether a holder grown to hold a box comes over something beside it, which would have to move.
+        func reachesPast(_ holder: CGRect, toHold rect: CGRect) -> Bool {
+            let grown = CGRect(x: holder.minX, y: holder.minY, width: max(holder.maxX, rect.maxX + across) - holder.minX, height: max(holder.maxY, rect.maxY + across) - holder.minY)
+            guard grown != holder else { return false }
+            return grid.obstacles(in: grown).contains { $0.id != own && !held.contains($0.id) && $0.rect.intersects(grown) && !holder.contains($0.rect) }
         }
         let level = row.midY - meets
         var best: (rect: CGRect, weight: CGFloat)?
@@ -584,6 +596,7 @@ public struct Surroundings {
             for y in [nearest] + taken.flatMap({ [$0.from, $0.to] }) where isClear(y) {
                 let rect = CGRect(x: column.x, y: y, width: width, height: height)
                 let weight = column.weight + past + abs(y - level) + (y < nearest ? Self.upWeight : 0) + (shows(rect) ? 0 : Self.unseenWeight)
+                    + (grows && holders.contains { holder in reachesPast(holder.rect, toHold: rect) } ? Self.pushWeight : 0)
                 if let best, best.weight <= weight { continue }
                 let from = CGPoint(x: column.isRight ? row.maxX : row.minX, y: row.midY)
                 let to = CGPoint(x: column.isRight ? rect.minX : rect.maxX, y: y + meets)
@@ -594,8 +607,8 @@ public struct Surroundings {
         }
         guard let best else { return nil }
         // Off out of sight, at the far end of what's beside it, where level with the row would be in view: no place for it at all.
-        if best.weight >= Self.unseenWeight, shows(CGRect(x: bounds.maxX + PlacingStyle.pillReach, y: level, width: width, height: height)) { return nil }
-        let ground = holders.reversed().filter { $0.rect.contains(best.rect) && shapes.indices.contains($0.id) }.map { shapes[$0.id].id }
+        if !grows, best.weight >= Self.unseenWeight, shows(CGRect(x: bounds.maxX + reach, y: level, width: width, height: height)) { return nil }
+        let ground = holders.reversed().filter { (grows || $0.rect.contains(best.rect)) && shapes.indices.contains($0.id) }.map { shapes[$0.id].id }
         return Landing(board: reading.board, rect: best.rect, above: ground)
     }
 
@@ -638,6 +651,10 @@ public struct Surroundings {
     private static let besideWeight: CGFloat = 300
     /// What a place past the edge of something that holds a shape weighs over any in it.
     private static let pastWeight: CGFloat = 10_000
+    /// What a place weighs for which what holds the shape would grow over something beside it.
+    private static let pushWeight: CGFloat = 600
+    /// The room to the right and down in what grows: more than any board is wide.
+    private static let grownRoom: CGFloat = 10_000_000
     private static let unseenWeight: CGFloat = 100_000
     /// How far beside a shape the ones it's joined to are looked for, to stand on one edge with.
     private static let columnReach: CGFloat = 480
@@ -783,23 +800,8 @@ public struct Surroundings {
         return true
     }
 
-    /// Whether the segment from `a` to `b` passes through `rect`'s inside (touching its edge isn't crossing): Liang and Barsky's
-    /// clip against the rect a point in from each edge.
-    static func crosses(_ a: CGPoint, _ b: CGPoint, _ rect: CGRect) -> Bool {
-        let inner = rect.insetBy(dx: 1, dy: 1)
-        guard !inner.isNull, !inner.isEmpty else { return false }
-        let dx = b.x - a.x, dy = b.y - a.y
-        var t0: CGFloat = 0, t1: CGFloat = 1
-        for (p, q) in [(-dx, a.x - inner.minX), (dx, inner.maxX - a.x), (-dy, a.y - inner.minY), (dy, inner.maxY - a.y)] {
-            if p == 0 {
-                if q < 0 { return false }
-                continue
-            }
-            let r = q / p
-            if p < 0 { if r > t1 { return false }; t0 = max(t0, r) } else { if r < t0 { return false }; t1 = min(t1, r) }
-        }
-        return t0 < t1
-    }
+    /// Whether the segment from `a` to `b` passes through `rect`'s inside, a point in from each edge (touching its edge isn't crossing).
+    static func crosses(_ a: CGPoint, _ b: CGPoint, _ rect: CGRect) -> Bool { segment(from: a, to: b, crosses: rect.insetBy(dx: 1, dy: 1)) }
 
     /// The free box placed among the board's obstacles by DrawScript's solver: where it goes, and the
     /// shapes it sits on there (the zones), back to front; nil if the solver can't place it.

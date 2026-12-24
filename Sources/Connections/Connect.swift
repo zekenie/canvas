@@ -258,6 +258,8 @@ public enum ConnectionsStyle {
     /// What VoiceOver calls a bundle's lead in its kind's place: "9 arrows".
     public static func bundleKind(_ count: Int) -> String { "\(count) arrows" }
     static let connect = "Connect"
+    /// How far in from the edges of what holds it a shape made there stands, at least and at most, where that grew for it.
+    static let leastHeldInset: CGFloat = 16, mostHeldInset: CGFloat = 64
     /// The picker's item in the Shape menu, on one shape.
     static let connectTo = "Connect To…"
     /// A shape's arrows as its parts: "Arrow to Payment".

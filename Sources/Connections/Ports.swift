@@ -282,9 +282,13 @@ public struct ConnectionRequest: Hashable, Sendable {
     /// from them (into the first offset none of them holds); nil: read when it is made. A run of `canvas draw` says it: it has arrows of its own the
     /// file doesn't hold yet.
     public var beside: [ShapeID]?
+    /// Whether a new connection's line goes round the shapes between its ends, as one a person makes does. `canvas draw` says no: it
+    /// lays its connections out before the shapes are placed, and sends one that would cross something through a stand-in.
+    public var goesRound: Bool
 
     public init(from: ShapeID, to: ShapeID, fromSide: PortSide? = nil, toSide: PortSide? = nil, fromPart: PartID? = nil, toPart: PartID? = nil,
-                channel: ChannelID? = nil, bothHeads: Bool = false, beside: [ShapeID]? = nil) {
+                channel: ChannelID? = nil, bothHeads: Bool = false, beside: [ShapeID]? = nil, goesRound: Bool = true) {
+        self.goesRound = goesRound
         self.beside = beside
         self.fromPart = fromPart
         self.toPart = toPart

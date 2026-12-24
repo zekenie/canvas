@@ -71,6 +71,8 @@ In the guide, `docs/plugin-system.md`: [Testing plugins](../plugin-system.md#tes
   `GalleryClasses.swift` (`classStates`, the `Class1-` to `Class5-` files) is the engineering kit's class ([engineering](engineering.md)):
   ⌘L's list naming one that isn't there, with nothing typed and with words, what it makes and where that lands,
   a drag let go on empty board with its list under the arrow, a whole request, and one request followed from its endpoint among the others its classes serve.
+  `GalleryMachines.swift` (`machineStates`, the `Machine1-` to `Machine6-` files) is its states: a life with its start, moves and ends,
+  one made from a table's column, ⌘L naming the next, one typed in, changes marked, and zoomed out.
   `GalleryReferencePills.swift` (`referencePillStates`, the `Pill-` files) is References' ([references](references.md)):
   the codebase board's pills drawn by edges (`Pill-1-codebase`), Shop's Checkout board with a pill picked as the list picks and a dynamic one
   (`Pill-2-checkout`), every state of a pill (`Pill-3-states`: place, color, not public, deleted, empty, dynamic), the codebase at 30% (`Pill-4-zoomed-out`),

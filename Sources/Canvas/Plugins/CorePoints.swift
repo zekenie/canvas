@@ -127,6 +127,10 @@ enum CorePoints {
     /// (`registrar.insertsBesideByDefault`). One plugin may claim it; otherwise ⇧↩ does nothing then.
     enum InsertBesideByDefault {}
 
+    /// The tool whose shape is put down around shapes that belong together, by a plugin that makes them and has no
+    /// region of its own for them (`registrar.enclosesByDefault`). One plugin may claim it; otherwise they go down bare.
+    enum EncloseByDefault {}
+
     /// What a secondary click opens. One plugin may claim it; otherwise there's no menu.
     enum SecondaryClickMenu: KeyedExtensionPoint {
         typealias Contribution = @MainActor (CanvasEditor, Pointer) -> NSMenu?
@@ -237,6 +241,19 @@ extension CorePoints.InsertBesideByDefault: KeyedExtensionPoint {
         guard let id = registry.insertsBesideByDefault else { return }
         guard registry.placement(forTool: id) != nil else {
             throw .invalid(point: "InsertBesideByDefault", reason: "no plugin registers a tool \(id) that places a shape")
+        }
+    }
+}
+
+extension CorePoints.EncloseByDefault: KeyedExtensionPoint {
+    typealias Contribution = ToolID
+    static var owner: PluginID { .core }
+    static func uniqueKeys(of _: ToolID, for _: ShapeTarget) -> [AnyHashable] { ["the tool that encloses by default"] }
+    /// The claimed tool must exist and place a kind that holds shapes.
+    static func check(_ registry: Registry) throws(RegistryError) {
+        guard let id = registry.enclosesByDefault else { return }
+        guard let kind = registry.placement(forTool: id)?.kind, registry.containingKinds.contains(kind) else {
+            throw .invalid(point: "EncloseByDefault", reason: "no plugin registers a tool \(id) that places a shape that holds others")
         }
     }
 }

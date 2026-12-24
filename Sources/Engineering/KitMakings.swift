@@ -1,6 +1,7 @@
 import Canvas
 import Connections
 import CoreGraphics
+import Foundation
 import LineRows
 import Selection
 import Titles
@@ -14,16 +15,18 @@ import Types
 // (`orders db`, `Postgres`) and else last. What's there that a call or a name alone calls is said to the list (`ConnectCalled`), which
 // puts it first, and which makings are the whole of what's typed (`ConnectMaking.isWhole`), which come next. Never what is there already
 // by that name: the list has it, however a person's language says the call (`RefundsService::create()`, `self.create`). A class made is
-// gone on in, at its method; a table gives the keyboard back, so the next thing a method does is typed from the method.
+// gone on in, at its method; a table gives the keyboard back, so the next thing a method does is typed from the method. From a state a
+// name alone is the next state, whatever it looks like, and what's made is selected, so ⌘L names the one after it; one called so
+// elsewhere is another machine's (`failed` of an order and of a refund), so only one beside it is what's there.
 
 @MainActor
 enum KitMakings {
     static func makings(_ typed: String, from source: ConnectEnd, in editor: CanvasEditor) -> [ConnectMaking] {
         guard let names = editor.service(KitNames.self) else { return [] }
         let from = editor.document[source.shape]?.kind
-        guard let call = CallGrammar.read(typed) else {
+        guard let call = read(typed, from: from) else {
             // Nothing typed yet: one of each, named as it's put down.
-            return [.code, .table, .api].sorted { rank($0, "", from: from) < rank($1, "", from: from) }.compactMap { shape($0, named: "", with: nil, in: editor) }
+            return Thing.shapes(from: from).sorted { rank($0, "", from: from) < rank($1, "", from: from) }.compactMap { shape($0, named: "", with: nil, in: editor) }
         }
         // Whose it is: the one called so, or, for a call with no name before it, the shape it's made from.
         func holder(_ kind: ShapeKind) -> ShapeID? {
@@ -41,11 +44,26 @@ enum KitMakings {
             if let holder = holder(API.kind), !isItself(holder) || !call.owner.isEmpty { return isItself(holder) ? [] : [row(endpoint, of: holder, in: editor)].compactMap { $0 } }
             return [shape(.api, named: call.owner, with: .endpoint(endpoint), from: from, in: editor)].compactMap { $0 }
         case nil:
+            // A state's own name is the state itself, which the list has.
+            if from == MachineState.kind, names.owner(called: call.owner, MachineState.kind, near: source.shape) == source.shape { return [] }
             // A database is offered for a name alone, never for nothing typed.
-            return (call.owner.isEmpty ? [.code, .table, .api] : [.code, .table, .api, .database])
+            return (Thing.shapes(from: from) + (call.owner.isEmpty ? [] : [.database]))
                 .filter { names.owner(called: call.owner, $0.kind, near: source.shape) == nil }
                 .sorted { rank($0, call.owner, from: from) < rank($1, call.owner, from: from) }.compactMap { shape($0, named: call.owner, with: nil, from: from, in: editor) }
         }
+    }
+
+    /// What `typed` says, from a shape of a kind. From a state, words are its next one's name, not a method's, where they have a space
+    /// before what a method would take or give back (`shipped (partial)`, `on hold.`): no language's call does.
+    private static func read(_ typed: String, from kind: ShapeKind?) -> CallWords? {
+        guard let call = CallGrammar.read(typed), kind == MachineState.kind, case .method? = call.member else { return CallGrammar.read(typed) }
+        let line = typed.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        var name = line[..<(line.firstIndex(of: "(") ?? line.endIndex)]
+        if let gives = ["->", MethodGrammar.arrow].compactMap({ name.range(of: $0)?.lowerBound }).min() {
+            name = name[..<gives]
+            while name.last == " " { name.removeLast() }
+        }
+        return name.contains(" ") ? CallWords(owner: line) : call
     }
 
     /// What `typed` calls that's there: the shapes a name alone is (`Stripe` of `Stripe API`, `orders`); for a method or an endpoint, the
@@ -53,8 +71,8 @@ enum KitMakings {
     /// goes on past it, and the words the row is looked for by as the list says one that's there: `RefundsService.create` for
     /// `RefundsService::create(order)`. Nil for words that call nothing.
     static func called(_ typed: String, from source: ConnectEnd, in editor: CanvasEditor) -> ConnectCalled? {
-        guard let call = CallGrammar.read(typed), let names = editor.service(KitNames.self) else { return nil }
         let from = editor.document[source.shape]
+        guard let call = read(typed, from: from?.kind), let names = editor.service(KitNames.self) else { return nil }
         func owned(_ kind: ShapeKind) -> String? { call.owner.isEmpty ? from?.kind == kind ? from.flatMap(editor.registry.title(of:)) : nil : call.owner }
         func holders(_ kind: ShapeKind) -> [ShapeID] {
             (call.owner.isEmpty ? (from?.kind == kind ? source.shape : nil) : names.owner(called: call.owner, kind, near: source.shape)).map { [$0] } ?? []
@@ -75,13 +93,18 @@ enum KitMakings {
 
     /// What a shape made may be.
     private enum Thing {
-        case code, table, api, database
+        case code, table, api, database, state
+
+        /// What may be next whatever is typed: another state from a state alone.
+        static func shapes(from kind: ShapeKind?) -> [Thing] { (kind == MachineState.kind ? [.state] : []) + [.code, .table, .api] }
+
         var kind: ShapeKind {
             switch self {
             case .code: CodeClass.kind
             case .table: DatabaseTable.kind
             case .api: API.kind
             case .database: Database.kind
+            case .state: MachineState.kind
             }
         }
     }
@@ -103,9 +126,10 @@ enum KitMakings {
     /// Whether a kind is data's: a table or a database.
     private static func isData(_ kind: ShapeKind?) -> Bool { [DatabaseTable.kind, Database.kind].contains(kind) }
 
-    /// What is likeliest for a name: an API for one that says so (`Stripe API`), a table from a table or a database, and else
-    /// by the name's look: a class for a capital, a table for a small letter where it's a table's, a class for the rest.
+    /// What is likeliest for a name: from a state another, whatever it's called; an API for one that says so (`Stripe API`), a table from
+    /// a table or a database, and else by the name's look: a class for a capital, a table for a small letter where it's a table's, a class for the rest.
     private static func likeliest(_ name: String, from: ShapeKind?) -> Thing {
+        if from == MachineState.kind { return .state }
         if name.lowercased().hasSuffix("api") { return .api }
         if isData(from) { return .table }
         return name.first.map(\.isLowercase) == true && isTableName(name) ? .table : .code
@@ -117,7 +141,7 @@ enum KitMakings {
         if thing == .database { return isDatabaseName(name) }
         guard !name.isEmpty, thing == likeliest(name, from: from) else { return false }
         return switch thing {
-        case .api: true
+        case .api, .state: true
         case .table: name.first?.isLowercase == true && isTableName(name)
         case .code: name.first?.isUppercase == true
         case .database: false
@@ -132,7 +156,7 @@ enum KitMakings {
         return switch thing {
         case .code: 1
         case .table: 2
-        case .api, .database: 3
+        case .api, .database, .state: 3
         }
     }
 
@@ -163,6 +187,13 @@ enum KitMakings {
             return making(KitStyle.newClass, methods.first?.name, ClassStyle.symbol, KitStyle.newClassStep, at: methods.first?.id)
         case .table:
             return making(KitStyle.newTable, nil, TableStyle.symbol, KitStyle.newTableStep, at: nil, goingOn: title == nil)
+        case .state:
+            placement = placement.sized(StateWords.cardSize(named: title))
+            var next = making(KitStyle.newState, nil, StateStyle.symbol, KitStyle.newStateStep, at: nil, goingOn: title == nil)
+            if title != nil { next.goesOn = { end, editor in editor.selectedShapeIDs = [end.shape] } }
+            next.reach = StateStyle.besideGap
+            next.staysWithSource = true
+            return next
         case .database:
             return making(KitStyle.newDatabase, nil, DatabaseStyle.symbol, KitStyle.newDatabaseStep, at: nil, goingOn: title == nil)
         case .api:
@@ -236,12 +267,14 @@ extension KitStyle {
     nonisolated static let newTable = "New table"
     nonisolated static let newAPI = "New API"
     nonisolated static let newDatabase = "New database"
+    nonisolated static let newState = "New state"
     nonisolated static let newMethod = "New method"
     nonisolated static let newEndpoint = "New endpoint"
     nonisolated static let newClassStep = "New Class"
     nonisolated static let newTableStep = "New Table"
     nonisolated static let newAPIStep = "New API"
     nonisolated static let newDatabaseStep = "New Database"
+    nonisolated static let newStateStep = "New State"
     nonisolated static let newMethodStep = "New Method"
     nonisolated static let newEndpointStep = "New Endpoint"
 }

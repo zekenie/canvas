@@ -11,7 +11,7 @@ import TestKit
 import TextEditing
 import Titles
 
-// The ways in: the four tools' letters; the four commands in the bar, `/table`, `/api`, `/class` and `/database`, each with a
+// The ways in: the five tools' letters; the five commands in the bar, `/table`, `/api`, `/class`, `/state` and `/database`, each with a
 // name or none (a database around the selection, around every shape with none, an empty one on an empty board, refused round a
 // locked shape); Create Database in a table's menu; and ⇧↩ beside a table. Whichever it was, what lands without a name has the
 // caret where its name goes.
@@ -19,7 +19,7 @@ import Titles
 /// The kit's four, in the toolbar's order: what `/` calls each, its tool's letter, its kind and what its step is called.
 private let makeable: [(name: String, key: String, kind: ShapeKind, step: String)] = [
     ("table", "t", DatabaseTable.kind, "Add Table"), ("api", "a", API.kind, "Add API"),
-    ("class", "c", CodeClass.kind, "Add Class"), ("database", "d", Database.kind, "Create Database"),
+    ("class", "c", CodeClass.kind, "Add Class"), ("state", "s", MachineState.kind, "Add State"), ("database", "d", Database.kind, "Create Database"),
 ]
 
 /// The field the shape being edited has its name typed in, with the keys on it.
@@ -42,9 +42,9 @@ private let makeable: [(name: String, key: String, kind: ShapeKind, step: String
             expectEqual(off.editor.currentToolID, .select)
         }
     },
-    test("with nothing selected the four head what / lists, in the toolbar's order, on an empty board and on one with shapes; with a shape selected what it offers comes first") {
+    test("with nothing selected the five head what / lists, in the toolbar's order, on an empty board and on one with shapes; with a shape selected what it offers comes first") {
         let h = try kitHarness(), names = makeable.map(\.name)
-        expectEqual(Array(h.offered.prefix(4)), names)
+        expectEqual(Array(h.offered.prefix(makeable.count)), names)
         let table = h.add(tableOrders(), titled: "orders")
         h.editor.selectedShapeIDs = []
         expectEqual(h.offered, names + ["title"], "before what the table offers")
@@ -52,7 +52,8 @@ private let makeable: [(name: String, key: String, kind: ShapeKind, step: String
         expectEqual(h.offered, ["title"] + names)
     },
     test("each, with no name after it, puts one down with the caret in its name, which what's typed joins; with a name, one called that with its name behind it") {
-        for (name, _, kind, step) in makeable where name != "api" {
+        // A state's name is typed on it, not in a pill (`stateTests`).
+        for (name, _, kind, step) in makeable where !["api", "state"].contains(name) {
             let h = try kitHarness()
             expect(h.slash(name, ""), name)
             let made = try require(h.shapes(kind).first, name)

@@ -26,7 +26,7 @@ final class KitNames {
     private var callablesRevision = -1
     /// What is written or read as a whole (a table), each with its kind.
     private var keptStores: [(id: ShapeID, name: String, board: BoardID, kind: ShapeKind)] = []
-    /// The kinds a person calls by name: the kit's cards with rows, and a database.
+    /// The kinds a person calls by name: the kit's cards with rows, a database and a state.
     private let named: [ShapeKind]
     /// What a call may end at by the kinds' ports: their rows, a shape as a whole, or both.
     private let takesCalls: [ShapeKind: (rows: Bool, whole: Bool)]
@@ -70,7 +70,7 @@ final class KitNames {
         let registry = editor.registry
         // Not a kind that stands for others (a reference): its ports are theirs.
         let kinds = registry.kinds.filter { !registry.standIns.kinds.contains($0) }
-        named = kinds.filter { registry.definition(for: $0) is any KitRowsCard || $0 == Database.kind }
+        named = kinds.filter { registry.definition(for: $0) is any KitRowsCard || $0 == Database.kind || $0 == MachineState.kind }
         func ending(_ channel: ChannelID, at kind: ShapeKind) -> (rows: Bool, whole: Bool)? {
             let rows = registry.takesOnParts(kind, channel, as: .target), whole = registry.takesAsWhole(kind, channel, as: .target)
             return rows || whole ? (rows, whole) : nil
@@ -189,12 +189,39 @@ final class KitNames {
 
     /// The class, API, table or database a person means by `name` typed at `shape`: the nearest (`nearest`) called exactly so, else
     /// called so but for its capitals, and an API with its "API" or without it (`Stripe` of `Stripe API`, never of `Stripes`), on any
-    /// board, whatever it takes to reach it there (a private one is there too).
+    /// board, whatever it takes to reach it there (a private one is there too). A state is one only where it's in what `shape` is in, its
+    /// frame, or loose on its board, or joined to it by moves, or beside one that is: a `failed` elsewhere is another machine's.
     func owner(called name: String, _ kind: ShapeKind, near shape: ShapeID) -> ShapeID? {
         read()
         let folded = TitleProperty.folded(name) ?? name
-        let alike = keptCalled[Called(kind, folded)] ?? [], exact = alike.filter { $0.name == folded }
+        var alike = keptCalled[Called(kind, folded)] ?? []
+        if kind == MachineState.kind {
+            let beside = alike.filter { isBeside($0.id, shape) }
+            if beside.isEmpty, !alike.isEmpty {
+                let machine = machine(of: shape)
+                alike.removeAll { state in !machine.contains { $0 == state.id || isBeside(state.id, $0) } }
+            } else {
+                alike = beside
+            }
+        }
+        let exact = alike.filter { $0.name == folded }
         return nearest((exact.isEmpty ? alike : exact).map(\.id), to: shape)
+    }
+
+    /// The states of the board joined to `id` by moves, either way and through others, itself among them: one machine, whatever holds each.
+    private func machine(of id: ShapeID) -> Set<ShapeID> {
+        var found: Set<ShapeID> = [id], next = [id]
+        while let state = next.popLast(), let topology = editor.topology {
+            for edge in topology.edges(of: state, .either) where edge.isConnection {
+                let other = edge.source == state ? edge.target : edge.source
+                if editor.document[other]?.kind == MachineState.kind, found.insert(other).inserted { next.append(other) }
+            }
+        }
+        return found
+    }
+
+    private func isBeside(_ id: ShapeID, _ shape: ShapeID) -> Bool {
+        editor.document[id] != nil && editor.shapeContext.container(of: id) == editor.shapeContext.container(of: shape)
     }
 
     /// What `words` typed in the line of a call from `row` of `shape` name, found as a relation's table is (`storeNamed`), of what that call

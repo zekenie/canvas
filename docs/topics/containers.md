@@ -203,6 +203,12 @@ In the guide, `docs/plugin-system.md`: [Containers](../plugin-system.md#containe
   one budget for both, Undo exact and Redo, the index kept and not, a width by hand pushing nothing), a container made read-only in the step not growing,
   `makeRoom` asked twice and `madeRoom`, the cap from the top, and a kind that doesn't opt in.
   BenchmarkTests' `roomPush` ([benchmarks](benchmarks.md)).
+- A container grown to hold a place in it (`transaction.grow(_:toHold:inset:)`): down and to the right only, until the rect is in it with `inset` to spare,
+  for what a person makes from a shape in it (the next state of a machine: [connections](connections.md)).
+  What is beside or below it moves along, and what holds it grows round it, as when making room grows a container
+  (`grownToHold`, which `makeRoom()` starts from).
+  False, and nothing done, for a read-only one and for a rect that starts left of or over it.
+  CanvasTests' `makingRoomTests` hold it.
 - What a place takes in (the core's, generic: it knows no rule; `Admission.swift`): a place is `ShapePlace`,
   `.container(id)` (directly in it) or `.board(id)` (a board's top level, in no container),
   and `registrar.admission { admission in … }` judges shapes coming into one from somewhere else, a list in plugin order (`Registry.admissionRules`),

@@ -107,7 +107,7 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   each reach's shapes and lines read once and what each takes marked in one difference array,
   and gives up (to `near`) past `mostLookedAt` (400) shapes.
   PlacingTests' `nearestTests` hold it, with every spot of a grid tried beside it on boards at random.
-- `landing(joinedFrom:of:meeting:keeping:)` is where a **new shape** an arrow from a row will come into lands (what ⌘L's list makes:
+- `landing(joinedFrom:of:meeting:keeping:reach:growing:)` is where a **new shape** an arrow from a row will come into lands (what ⌘L's list makes:
   Connections' `ConnectMaking`): `meeting` is how far down it the arrow comes in (its method's row, its strip), `keeping` the room its kind keeps below it.
   It stands in a column beside the shape: on one edge with the nearest of those it is joined to there (Topology, within `columnReach`, 480), else,
   `besideWeight` (300) behind such a column, a reach out (`pillReach`); the arrow level with the row where that is clear,
@@ -118,6 +118,10 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
   as far in from the edges as the shape itself is (at most the side clearance, at least `leastInset`, 16), and level is as near level as that room leaves;
   where no such column fits or it is full, it goes on past the edge to the right, wholly past, never across (`pastWeight`, 10,000 for each holder left),
   before it turns back to the left; one that takes nothing (a locked frame) is past its edge at once.
+  With `growing`, the caller grows what holds the shape for what lands (a state's: [connections](connections.md)), so it never goes past an edge to the right
+  or below: level on the right where growing that way comes over nothing outside, else down that column (`pushWeight`, 600, for growing over something);
+  one inside a read-only container goes past the edge as ever.
+  `reach` is how far beside the shape its column stands (`pillReach` unless given).
   **Clear** is draw's clearances and the room kinds keep below them, `lineRoom` (40) off every connection's line and its label where they come through the
   column (`lines(through:)`, `registry.drawEdging`'s points: a box just under an arrow's head seems to be its end),
   and the straight line to it crossing no shape.

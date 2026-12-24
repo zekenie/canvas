@@ -201,7 +201,7 @@ enum EdgeChannels {
         }
         let made = registry.connection(ConnectionRequest(from: request.from, to: request.to, fromSide: request.fromSide?.port,
                                                          toSide: request.toSide?.port, fromPart: request.fromPart, toPart: request.toPart,
-                                                         channel: channel, bothHeads: request.bothHeads, beside: request.beside),
+                                                         channel: channel, bothHeads: request.bothHeads, beside: request.beside, goesRound: request.goesRound),
                                        existing: existing, in: shapes)
         guard let made else {
             throw refuse(.cannotConnect, "\(request.fromName) can't be connected to \(request.toName)\(channel.map { " on \($0)" } ?? "")",

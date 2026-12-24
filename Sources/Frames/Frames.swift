@@ -95,6 +95,7 @@ public struct FramesPlugin: ListedPlugin {
             frame.frameLinks()                                              // and ports: arrows to and from a frame, on its channel
         }
         registrar.channel(FrameLink.self)                                   // which this plugin declares
+        registrar.enclosesByDefault(ToolID(placing: Frame.kind))            // the plain region other plugins put round what they make
         registrar.createFrameItem()                                         // Create Frame, around what the menu's for
     }
 }

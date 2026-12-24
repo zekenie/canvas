@@ -7,6 +7,7 @@
  {"kind":"endpoint","drawable":false,"why":"no tool places one"},
  {"kind":"frame","drawable":true,"holds":"shapes","via":[{"kind":"reference"}]},
  {"kind":"reference","drawable":true},
+ {"kind":"state","drawable":true,"via":[{"kind":"reference"}]},
  {"kind":"sticky-note","drawable":true,"via":[{"kind":"reference"}]},
  {"kind":"subboard","drawable":true,"holds":"board","via":[{"kind":"reference"}]},
  {"kind":"table","drawable":true,"via":[{"kind":"reference"}]}

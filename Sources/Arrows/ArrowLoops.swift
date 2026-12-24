@@ -3,6 +3,7 @@ import Connections
 import CoreGraphics
 import Foundation
 import Geometry
+import Topology
 
 /// An arrow from a shape to itself is a loop on one of its sides: it leaves the side and comes back into it, bowed out past
 /// it, so it reads as a loop and never as a line across the shape. tldraw keeps an arrow bound to one shape at both ends and
@@ -52,6 +53,38 @@ extension ArrowConnections {
         let bend = axis.dot(outward(from: side)) < 0 ? -reach : reach
         return ArrowLoop(start: ArrowBinding(shapeID: shape.id, normalizedAnchor: start, isPrecise: true, isExact: false),
                          end: ArrowBinding(shapeID: shape.id, normalizedAnchor: end, isPrecise: true, isExact: false), bend: bend)
+    }
+
+    /// The side of `shape` a loop made with none named goes on: the first of the right, the top, the bottom and the left that no other
+    /// arrow leaves or comes in by, with room past it for the loop; with none, the first no arrow is at; else the right. A loop already
+    /// there takes no side: the next goes round it. Read as the loop is made: the arrows at one shape, and what's near it.
+    static func freeSide(of shape: ConnectableShape, in shapes: ShapeContext) -> PortSide {
+        guard let topology = shapes.service(TopologyIndex.self) else { return .right }
+        let bounds = shape.bounds
+        var taken: Set<PortSide> = []
+        for edge in topology.edges(of: shape.id, .either, types: .within(ArrowEdge.id), view: .literal) where edge.isConnection && edge.source != edge.target {
+            guard let arrow = shapes.shape(edge.carrier)?.typed(as: Arrow.self), let end = [ArrowEnd.start, .end].first(where: { arrow.props[$0].binding?.shapeID == shape.id }) else { continue }
+            taken.insert(self.side(of: ArrowDefinition().arrowGeometry(of: arrow, in: shapes).visiblePoint(at: end), on: bounds))
+        }
+        let sides = [PortSide.right, .top, .bottom, .left].filter { !taken.contains($0) }
+        let holding = holders(of: shape.id, in: shapes)
+        func hasRoom(_ side: PortSide) -> Bool {
+            let half = min(ArrowStyle.loopHalfSpan, (side == .left || side == .right ? bounds.height : bounds.width) * ArrowStyle.loopHalfSpanShare)
+            let reach = ArrowStyle.loopReach, out = outward(from: side)
+            let area = CGRect(center: CGPoint(x: bounds.midX + out.x * (bounds.width + reach) / 2, y: bounds.midY + out.y * (bounds.height + reach) / 2),
+                              size: out.x == 0 ? CGSize(width: half * 2, height: reach) : CGSize(width: reach, height: half * 2))
+            return !shapes.shapes(touching: area).contains { record in
+                record.id != shape.id && record.kind != Arrow.kind && !holding.contains(record.id) && shapes.solidBounds(of: record.id)?.intersects(area) == true
+                    && !holders(of: record.id, in: shapes).contains(shape.id)
+            }
+        }
+        return sides.first(where: hasRoom) ?? sides.first ?? .right
+    }
+
+    /// The side of `bounds` a point on a shape's outline is at.
+    private static func side(of point: CGPoint, on bounds: CGRect) -> PortSide {
+        let x = bounds.width > 0 ? (point.x - bounds.midX) / bounds.width : 0, y = bounds.height > 0 ? (point.y - bounds.midY) / bounds.height : 0
+        return abs(x) >= abs(y) ? (x < 0 ? .left : .right) : (y < 0 ? .top : .bottom)
     }
 
     /// The side a loop of `shape` is on and its slot there, from what the arrow stores: bound to `shape` at both ends, its start

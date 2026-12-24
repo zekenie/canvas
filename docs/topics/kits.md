@@ -103,11 +103,12 @@ The design and what the owner decided are the doc "Kits" (https://claude.ai/arti
   Pasting this app's own shapes, a kit's included, is never switched.
 - **The kits that ship**: Engineering (`EngineeringKit`, `engineering`), joined by `EngineeringPlugin` and `EngineeringTypesPlugin`
   ([engineering](engineering.md)): its Table, API,
-  Class, Database and Type tools, their letters (T, A, C, D, Y) and items in Insert ▸ Engineering, `/table`, `/api`, `/class`, `/database`, `/type`,
-  Create Database and what ⌘L's list and a drag let go on empty board offer to make are its ways in,
+  Class, State, Database and Type tools, their letters (T, A, C, S, D, Y) and items in Insert ▸ Engineering, `/table`,
+  `/api`, `/class`, `/state`, `/database`,
+  `/type`, Create Database, Create States, Start State and what ⌘L's list and a drag let go on empty board offer to make are its ways in,
   gone from a file with it off with the rest its plugin gives the points a kit switches (Paste SQL and Paste OpenAPI, New Version and Group by Prefix,
   a row's keys in the Keyboard Shortcuts window: [engineering](engineering.md) has the one list); its kinds (`table`, `database`, `api`, `endpoint`,
-  `class`, `data-type`),
+  `class`, `state`, `data-type`),
   their looks, the title typed in a pill and its draw words never switch.
   It took the place of the example kit, Stickers (`emoji-sticker`), which Kits planned to delete once the first real kit landed, with its tests and its fixture;
   `kits.v0.json` still names `stickers`, an id no plugin joins now, kept and written back as any unknown kit is.
@@ -129,11 +130,13 @@ The design and what the owner decided are the doc "Kits" (https://claude.ai/arti
   every kit off with no window) and the toolbar's control for a kit (none off; on, a segment a tool after a gap, none with a menu, a click taking its tool,
   one tool selected in the two; gone off with its tool), and the two items in a window's toolbar, the kit's giving way first as it narrows, and reached by Tab,
   with ⇧Tab back.
-- EngineeringTests' `kitTests` hold the kit over the plugins it fills (off: its tools, `/table`, `/api`, `/class`, `/database` and Create Database gone,
+- EngineeringTests' `kitTests` hold the kit over the plugins it fills (off: its tools, `/table`, `/api`, `/class`, `/state`,
+  `/database` and Create Database gone,
   its table drawn, moved and edited; on in one step, back);
   CompositionTests' `kitsShippedTests` hold it on the shipped list (off in a new file and every way in gone, Insert ▸ Engineering hidden,
-  on in one step and back, its items Table, API, Class and Database, off again with its table still there, locked as any shape and checked against its schema,
+  on in one step and back, its items Table, API, Class, State and Database, off again with its table still there,
+  locked as any shape and checked against its schema,
   a real board saved, opened and reverted with it on and saved as before with it off again, the window's File ▸ Kits ▸ Engineering checked while on),
   and the shipped pins say it (the report's core and engineering lines, the File and Insert menus, the toolbar's tools in no kit and the kit's,
-  a button each (`makingShapesShippedTests`), the census board's table, database, API and class with the kit on,
+  a button each (`makingShapesShippedTests`), the census board's table, database, API, class and state with the kit on,
   the kinds' fixtures `Fixtures/kinds/table.v0.json`, `database.v0.json` and `api.v0.json`).

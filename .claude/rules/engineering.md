@@ -32,6 +32,8 @@ paths:
   - "Tests/CompositionTests/RowPillShippedTests.swift"
   - "Tests/CompositionTests/RowKeysShippedTests.swift"
   - "Tests/CompositionTests/SixtyEndpointsShippedTests.swift"
+  - "Tests/CompositionTests/StateShippedTests.swift"
+  - "Tests/CompositionTests/SoftwarePairsShippedTests.swift"
   - "Tests/CompositionTests/Fixtures/kinds/table.*"
   - "Tests/CompositionTests/Fixtures/kinds/database.*"
   - "Tests/CompositionTests/Fixtures/kinds/api.*"
@@ -42,7 +44,7 @@ paths:
 
 # The engineering kit
 
-The engineering kit (`Sources/Engineering`, product): database tables and the databases that hold them, REST APIs, classes, the code between the two, and types, what they pass around; the module and its parts, the kinds and what they keep, the column, endpoint, header, server, method and field grammars, a table's columns and an API's server and endpoints written a line each, and what is to change, marked.
+The engineering kit (`Sources/Engineering`, product): database tables and the databases that hold them, REST APIs, classes, the code between the two, types, what they pass around, and states, what something goes through; the module and its parts, the kinds and what they keep, the column, endpoint, header, server, method and field grammars, a table's columns and an API's server and endpoints written a line each, and what is to change, marked.
 
 Related: [kits](kits.md), [line rows](line-rows.md), [types](types.md), [plugins and kinds](plugins-and-kinds.md), [titles](titles.md), [containers](containers.md), [frames](frames.md), [slash commands](slash-commands.md), [context menus](context-menus.md), [command line](command-line.md), [boards on disk](boards-on-disk.md), [palette](palette.md) ([every topic](../../CLAUDE.md#map)).
 
@@ -62,3 +64,4 @@ Details: [docs/topics/engineering.md](../../docs/topics/engineering.md), 150k ch
 - A line's sign (`+ `, `- `, `~ `) is read by `DiffLines` alone.
 - Keys are listed in the kit's plugins' `keyHint`s, only while the kit is on (`kitTests`).
 - A render draws only the rows its clip reaches (`RowText`).
+- A state's end is worked out from its arrows (`StateMachine.isEnd`), never stored.

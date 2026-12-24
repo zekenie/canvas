@@ -185,3 +185,9 @@ m20	orders	how many customers are in the West?	-	Acme, Initech	sums	:is-a("Custo
 m21	orders	how many orders does Globex have?	-	#1043, #1044, #1045	sums	:start-of(arrow:is-a("Placed by"):ends-at("Globex"))
 m22	orders	which customers average more than 50 an order?	-	Globex	sums	:is-a("Customer")[fieldValues.averageOrder>50]
 m23	orders	how many orders are over 60?	-	#1042, #1043, #1044	sums	:is-a("Order")[fieldValues.total>60]
+w01	machines	what can happen next to a paid order?	-	shipped, void	engineering	state:edge-from("paid")
+w02	machines	which states can a refund end in?	-	sent, declined	engineering	state:inside("Life of a refund"):edge-from(state):not(:edge-to(state))
+w03	machines	where does an order begin?	-	pending	engineering	state[start=true]:inside("Life of an order")
+w04	machines	what leads to shipped?	-	paid	engineering	state:edge-to("shipped")
+w05	machines	every state of an order	-	pending, paid, shipped, returned, void	engineering	state:inside("Life of an order")
+w06	machines	which tables have an email column?	-	customers	engineering	table[columns.name="email"]

@@ -71,6 +71,7 @@ enum QueryPrompt {
         #":is([diff="removed"], [columns.diff="removed"], [rules.diff="removed"], [endpoints.diff="removed"], [methods.diff="removed"])"#,
         #"table[columns.name="email"]"#, #"[columns.type="uuid"]"#, "[columns.unique=true]", #"class[methods.name="create"]"#, #"table[rules^="check"]"#, #"[rules*="total"]"#,
         #"table[rules*="paid"]"#,
+        "[start=true]", "state:edge-from(state):not(:edge-to(state))",
         #":route("POST /orders/{id}/refunds")"#, "arrow[channel=writes]", "arrow[channel=writes]:starts-at(api)", ":starts-at(class)",
         // Combining.
         #"sticky-note[locked]:mentions("Checkout")"#, "sticky-note, subboard", "sticky-note:not(:mentions(*))",
@@ -121,6 +122,7 @@ enum QueryPrompt {
         (#"table:edge-to("customers", foreign-key)"#, .unknownTitle), (#":edge-from("orders", foreign-key)"#, .unknownTitle),
         (#":edge-to("refunds", writes)"#, .unknownTitle), (#"arrow[channel=writes]:ends-at("refunds")"#, .unknownTitle), (#"table:edge-from("orders API", reads)"#, .unknownTitle),
         (#":edge-to("billing API", calls)"#, .unknownTitle), (#"class:edge-from("orders API", calls)"#, .unknownTitle), (#""shop" table"#, .unknownTitle),
+        (#"state:edge-from("paid")"#, .unknownTitle),
         // Worked-out values: the story has no Customer.
         (#"sticky-note:is-a("Customer")[fieldValues.averageOrder>50]"#, .unknownTitle),
         // Combining.

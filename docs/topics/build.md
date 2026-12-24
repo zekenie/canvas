@@ -216,7 +216,8 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   which Frames' kind is spelled as, and `schema`, a board's own member that once listed its kinds' versions (and `canvas kinds --schema`'s answer),
   which Types' property is spelled as, and `is`, an English word every message uses, which Types' property is spelled as, and `color`,
   a word any test's or message's data may hold (a field called color), which Colors' property is spelled as, and `references`,
-  an English word a label says (a column's card's line), which References' plugin is spelled as, are ordinary words that no module owns, `ORDINARY_IDS`).
+  an English word a label says (a column's card's line), which References' plugin is spelled as, and `state`,
+  a word any message or test's data may hold, which the engineering kit's kind is spelled as, are ordinary words that no module owns, `ORDINARY_IDS`).
   The graph (the `-I` closure plus MemberImportVisibility) keeps the core from referencing plugin types;
   the id check keeps any module from writing another module's kind, tool, plugin, property, channel or edge type id as a literal.
   The editor's host API (input, cursor, drawing, delegate) is `@_spi(Host)`, and only the window (CanvasUI), testsupport and test modules may import it;
@@ -370,7 +371,7 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
     References is platform though it is a kind, the one platform module that declares a `ShapeKind`: any public shape can be stood for,
     a kind written after it too, and a pill holds nothing of its own, only another shape shown in a second place.
   - **Product** (`product`): the verticals, shapes that hold something of their own (a note's text, an arrow's ends and label, a frame's region,
-    a subboard's board): Arrows, StickyNotes, Subboards, Frames and Engineering (the engineering kit's five kinds, a product in parts).
+    a subboard's board): Arrows, StickyNotes, Subboards, Frames and Engineering (the engineering kit's six kinds, a product in parts).
     Each declares a `ShapeKind`, and nothing imports one (a test and `+ shipped` aside), so no product knows another.
   - **Private to the core** (`core private`): the window around the canvas (CanvasUI: the AppKit view, the SwiftUI toolbar, the chrome around the canvas,
     `CanvasFocus`, the Settings window and the command line's server), the command line (CanvasCLI, `canvas`) and the product's executables (InfiniteCanvas,

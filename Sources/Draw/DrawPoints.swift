@@ -109,10 +109,14 @@ public struct EdgeRequest: Hashable, Sendable {
     /// The connections already joining the pair, for a maker that draws a second apart from the first
     /// (`registry.drawConnection(beside:)`); nil: the maker reads them.
     public var beside: [ShapeID]?
+    /// Whether a new connection's line goes round the shapes between its ends, as one a person makes does. A script's edge doesn't: a run
+    /// lays its connections out before the shapes are placed, and sends one that would cross something through a stand-in.
+    public var goesRound: Bool
 
     public init(from: ShapeID, to: ShapeID, fromSide: Side? = nil, toSide: Side? = nil, fromPart: PartID? = nil, toPart: PartID? = nil,
                 bothHeads: Bool = false, attributes: [String: String] = [:], fromName: String = "", toName: String = "", written: String = "",
-                fromStandsFor: [ShapeKind] = [], toStandsFor: [ShapeKind] = [], beside: [ShapeID]? = nil) {
+                fromStandsFor: [ShapeKind] = [], toStandsFor: [ShapeKind] = [], beside: [ShapeID]? = nil, goesRound: Bool = false) {
+        self.goesRound = goesRound
         self.from = from
         self.to = to
         self.fromPart = fromPart
@@ -867,7 +871,7 @@ extension Registry {
                                           attributes: [String: String] = [:]) -> AnyShapeRecord? {
         guard let edging = drawEdging, let kind = edging.kind(self) else { return nil }
         let request = EdgeRequest(from: from, to: to, fromPart: parts.from, toPart: parts.to, attributes: attributes,
-                                  fromStandsFor: standingFor.from, toStandsFor: standingFor.to, beside: beside)
+                                  fromStandsFor: standingFor.from, toStandsFor: standingFor.to, beside: beside, goesRound: true)
         guard let made = try? edging.make(request, nil, shapes), made.kind == kind else { return nil }
         return made
     }

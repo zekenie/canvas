@@ -86,6 +86,14 @@ public struct PluginRegistrar {
         contribute(id, to: CorePoints.InsertBesideByDefault.self)
     }
 
+    /// The tool whose shape is the plain region of the app, holding whatever is put in it: Frames' Frame. A plugin that
+    /// makes shapes that belong together (the states a column goes through) and has no region of its own for them puts one
+    /// down around them (`registry.enclosesByDefault`, `editor.place(_:around:)`), naming no other plugin's kind. It must
+    /// place a kind that holds shapes. At most one plugin may claim it; otherwise there is none, and they go down bare.
+    public mutating func enclosesByDefault(_ id: ToolID) {
+        contribute(id, to: CorePoints.EncloseByDefault.self)
+    }
+
     /// The menu a secondary click (a right-click, or a Control-click) opens at the pointer, made
     /// as the click happens; nil, and the click does nothing. At most one plugin may claim it;
     /// otherwise secondary clicks do nothing. It isn't asked while a press is under way.

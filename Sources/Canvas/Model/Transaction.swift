@@ -141,6 +141,22 @@ public struct Transaction {
         roomBaselines[id] = (origin, frame)
         roomStated.insert(id)
     }
+    /// Grows the container `id` down and to the right, never up or left, until `rect` (world units) is in it with `inset` to spare, as
+    /// it grows for what making room moves in it: what's beside or below it moves along (`makeRoom()`). For what a person has made from
+    /// a shape in it (the next state of a machine), put down in the room made. Whether it holds it: false, and nothing done, for one that's
+    /// read-only, or that `rect` starts left of or over.
+    @discardableResult
+    public mutating func grow(_ id: ShapeID, toHold rect: CGRect, inset: CGFloat) -> Bool {
+        guard let holder = document[id], let edge = holder.box, registry.isContainer(holder), !holds(holder), rect.isFinite, rect.minX >= edge.minX, rect.minY >= edge.minY else { return false }
+        let right = max(edge.maxX, rect.maxX + inset), bottom = max(edge.maxY, rect.maxY + inset)
+        guard right > edge.maxX || bottom > edge.maxY else { return true }
+        update(id) { $0.box?.size = CGSize(width: right - edge.minX, height: bottom - edge.minY) }
+        guard let now = document[id]?.box, now.contains(rect) else { return false }
+        grownToHold[id] = Growth(was: grownToHold[id]?.was ?? edge, now: now, widens: true)
+        return true
+    }
+    /// The containers `grow(_:toHold:inset:)` grew, that `makeRoom()` has yet to make room for.
+    var grownToHold: [ShapeID: Growth] = [:]
     /// The shapes `restedAs` said a frame of, that `makeRoom()` measures whether or not this transaction wrote them.
     var roomStated: Set<ShapeID> = []
     /// Boards going in with the shapes inserted here that own them, and the boards under those: what

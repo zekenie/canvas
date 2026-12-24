@@ -57,17 +57,6 @@ public struct ArrowPortsPlugin: ListedPlugin {
                               complete: { arrow, end in
                                   guard let shape = editor.document[end] else { return }
                                   arrow[ChannelProperty.self] = editor.channel(of: connection, endingAt: shape, part: ArrowConnections.parts(of: arrow).to)
-                                  // A second arrow of a pair, aimed at the centers, is bent apart from the first (a loop is
-                                  // precise at both ends, and kept as the drag made it).
-                                  guard var typed = arrow.typed(as: Arrow.self), let topology = editor.topology,
-                                        let start = typed.props.start.binding, let finish = typed.props.end.binding else { return }
-                                  let beside = ArrowConnections.parallels(of: start.shapeID, finish.shapeID, except: arrow.id, in: topology)
-                                  let bend = ArrowConnections.pairBend(of: typed.props, beside: beside, in: editor.document)
-                                  guard bend != 0 else { return }
-                                  typed.props.bend = bend
-                                  var bent = AnyShapeRecord(typed)
-                                  bent.meta = arrow.meta
-                                  arrow = bent
                               },
                               // Released bound: the release every connection has (Connections' `connectionMade`: what
                               // each plugin says it is, a list where several fit), in the press's own step; then the
@@ -111,7 +100,7 @@ public struct ArrowPortsPlugin: ListedPlugin {
 enum ArrowConnections {
     /// A new arrow (`existing` nil) or `existing` changed: an end the request names a side for, or
     /// whose shape isn't the one it's bound to, is bound anew (from a shape to itself, a loop on the side
-    /// named, else the right, and one already made changed only for a side it isn't on); any other end keeps its binding; its
+    /// named, else a free one, and one already made changed only for a side it isn't on); any other end keeps its binding; its
     /// heads are the request's (one at the end, and at the start too with `bothHeads`); and a
     /// changed arrow keeps its curve, its channel and everything plugins keep about it, one turned around by the request
     /// running where it ran. A new one's
@@ -140,12 +129,12 @@ enum ArrowConnections {
         }
         if request.from == request.to, request.fromPart == nil, request.toPart == nil {
             // A shape joined to itself is a loop on one of its sides (`loop(on:side:beside:in:)`): the side the request
-            // names (its start's, else its end's), else the right. One made already keeps its ends and its bend, unless a
-            // side is named that it isn't on.
+            // names (its start's, else its end's), else a free one (`freeSide(of:in:)`; the right, for a script's). One made
+            // already keeps its ends and its bend, unless a side is named that it isn't on.
             let side = request.fromSide ?? request.toSide
             if existing == nil || side.map({ $0 != loopSlot(of: arrow.props, on: request.from)?.side }) == true {
                 guard let shape = Connectables(shapes: shapes)[request.from] else { return nil }
-                let loop = loop(on: shape, side: side ?? .right, beside: beside(), in: shapes.document)
+                let loop = loop(on: shape, side: side ?? (request.goesRound ? freeSide(of: shape, in: shapes) : .right), beside: beside(), in: shapes.document)
                 arrow.props.start = .bound(loop.start)
                 arrow.props.end = .bound(loop.end)
                 arrow.props.bend = loop.bend
@@ -176,9 +165,9 @@ enum ArrowConnections {
                     arrow.props[end] = .bound(binding(to: shape, side: side))
                 }
             }
-            // A new arrow aimed at the centers beside another of the pair is bent apart from it.
+            // A new arrow aimed at the centers beside another of the pair is bent apart from it, and one with a shape in its way round it.
             if existing == nil {
-                arrow.props.bend = pairBend(of: arrow.props, beside: beside(), in: shapes.document)
+                arrow.props.bend = bend(ofNew: arrow.props, id: id, beside: beside(), goesRound: request.goesRound, in: shapes)
             }
         }
         arrow.props.startArrowhead = request.bothHeads

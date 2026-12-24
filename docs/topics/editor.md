@@ -268,6 +268,10 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   else the tool a plugin claimed (`registrar.insertsBesideByDefault(tool)`, `CorePoints.InsertBesideByDefault`, at most one claim, which must place a shape,
   the report's `insert beside by default tool`: StickyNotes' Note, so nothing selected, an arrow, which no tool places, or mixed kinds still make a note); nil,
   and the command dimmed and its key passing, with neither.
+  A plugin that makes shapes that belong together, and has no region of its own for them, puts one round them with the tool a plugin claimed
+  (`registrar.enclosesByDefault(tool)`, `CorePoints.EncloseByDefault`, at most one claim, which must place a kind that holds shapes,
+  the report's `enclose by default tool`: Frames' Frame; read with `registry.enclosesByDefault` and `placement(forTool:)`,
+  put down by `editor.place(_:around:)`), naming no other plugin's kind: the engineering kit's Create States does.
   Its menu item is titled for what it will make (`editor.insertBesideTitle(_:)`, its `menuTitle`: "New Table Beside", "New Note" with nothing selected,
   "New Shape Beside" with no tool).
   A key for it is Keyboard's (⇧↩, as it binds ⌘Z), so it is on the canvas in every file, and a note's own ⇧↩ in its words is NoteHops';

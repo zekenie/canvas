@@ -1542,7 +1542,7 @@ Promise.all([import('../lib/model.mjs'), import('../lib/sizes.mjs'), import('../
     await clim.run(['applied', '/ap2.json', '/dr.json'], mem.io);
     eq(mem.printed.pop(), 'dry run x: shapes none; edges none; 0 deleted\nwarning: edge from "c" to "d": odd');
     await clim.run(['extract', 'kinds', KINDS_PATH], mem.io);
-    eq(JSON.parse(mem.printed.pop()).map(function (k) { return k.kind; }), ['api', 'arrow', 'class', 'data-type', 'database', 'endpoint', 'frame', 'reference', 'sticky-note', 'subboard', 'table']);
+    eq(JSON.parse(mem.printed.pop()).map(function (k) { return k.kind; }), ['api', 'arrow', 'class', 'data-type', 'database', 'endpoint', 'frame', 'reference', 'state', 'sticky-note', 'subboard', 'table']);
     threw = ''; try { await clim.run(['nonsense'], mem.io); } catch (e) { threw = e.message; }
     assert(/THE CUT/.test(threw), 'the usage');
     threw = ''; try { await clim.run(['plan', '/g.json', '/m.json', '/out', '--kinds', KINDS_PATH, '--mess', '0.5'], mem.io); } catch (e) { threw = e.message; }

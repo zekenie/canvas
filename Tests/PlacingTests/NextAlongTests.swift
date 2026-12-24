@@ -51,12 +51,13 @@ private let level = row.midY - meets
 private let upright = LayoutProblem.verticalClearance
 
 /// Where it lands from `row` of `near` (its id first of `records`), over the records.
-@MainActor private func landed(_ records: [AnyShapeRecord], view: CGSize? = nil, meeting: CGFloat = meets, keeping: CGFloat = 0) throws -> Landing? {
+@MainActor private func landed(_ records: [AnyShapeRecord], view: CGSize? = nil, meeting: CGFloat = meets, keeping: CGFloat = 0, reach: CGFloat? = nil,
+                               growing: Bool = false) throws -> Landing? {
     let h = try EditorHarness(plugins: [FixturesPlugin(), CorralsPlugin(), LinksPlugin(), FreezingPlugin(), TopologyPlugin(), DrawPlugin(), LanesPlugin()],
                               file: CanvasFile(root: CanvasDocument(shapes: records)))
     if let view { h.editor.viewportDidResize(to: view) }
     let shape = try require(records.first { $0.box == near }?.id)
-    return Surroundings(on: .root, moving: size, in: h.editor)?.landing(joinedFrom: row, of: shape, meeting: meeting, keeping: keeping)
+    return Surroundings(on: .root, moving: size, in: h.editor)?.landing(joinedFrom: row, of: shape, meeting: meeting, keeping: keeping, reach: reach, growing: growing)
 }
 
 @MainActor let nextAlongTests = Suite("The next thing along, landed", [
@@ -149,6 +150,24 @@ private let upright = LayoutProblem.verticalClearance
         var locked = AnyShapeRecord(ShapeRecord(id: k, Corral(frame)))
         locked[Frozen.self] = true
         expectEqual(try landed([locked, box(near, in: k)])?.rect.origin, CGPoint(x: frame.maxX + 2 * LayoutProblem.horizontalClearance, y: level))
+    },
+    test("in what grows for it: never past the edge, level on the right, or down that column where growing right would come over something; with a reach of its own") {
+        let k = ShapeID(), outer = ShapeID()
+        func corral(_ rect: CGRect, _ id: ShapeID, in container: ShapeID? = nil) -> AnyShapeRecord { AnyShapeRecord(ShapeRecord(id: id, Corral(rect))).copy(as: id, container: container) }
+        let tight = corral(CGRect(x: -40, y: -40, width: 480, height: 280), k), a = box(near, in: k)
+        let grown = try require(try landed([tight, a], growing: true))
+        expectEqual(grown.rect.origin, CGPoint(x: right, y: level))
+        expectEqual(grown.above, [k], "in it, once it has grown")
+        expectEqual(try landed([tight, a], reach: 170, growing: true)?.rect.minX, near.maxX + 170)
+        // The column is taken in it: down it, out of the bottom it has now.
+        let first = CGRect(x: right, y: level, width: 200, height: 60), row = corral(CGRect(x: -40, y: -40, width: 800, height: 280), k)
+        expectEqual(try landed([row, a, box(first, in: k)], growing: true)?.rect.origin, CGPoint(x: right, y: first.maxY + upright))
+        // One in another that's open grows with it; in one that takes nothing, neither does, and it goes past the edge as ever.
+        let around = corral(CGRect(x: -80, y: -80, width: 560, height: 360), outer)
+        expectEqual(try landed([around, corral(CGRect(x: -40, y: -40, width: 480, height: 280), k, in: outer), a], growing: true)?.rect.origin, CGPoint(x: right, y: level))
+        var locked = around
+        locked[Frozen.self] = true
+        expect(try require(try landed([locked, corral(CGRect(x: -40, y: -40, width: 480, height: 280), k, in: outer), a], growing: true)).rect.minX >= 480)
     },
     test("nowhere, for the caller to say, where what's beside it fills the view: never at its far end, out of sight") {
         let k = ShapeID(), next = ShapeID()

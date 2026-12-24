@@ -380,7 +380,8 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   so two arrows of a pair bow apart whichever way each runs.
   The bend is tldraw's own property, so geometry stays a pure function of the arrow: a person who straightens one puts the pair back on one line,
   and nothing re-separates it.
-  It is applied where an arrow is made and nowhere it is changed: a port's drag at `complete` (the list excludes the arrow itself, bound already),
+  It is applied where an arrow is made and nowhere it is changed: a port's drag as it binds its end (`ArrowHandleDragSession.loopBack`, kept by that end,
+  so the drag shows the bend a release keeps; the list excludes the arrow itself),
   and `ArrowConnections.arrow(for:existing:in:)` for a new arrow, whose `ConnectionRequest.beside` (`[ShapeID]`; nil: read from Topology, which a context lends:
   `ShapeContext.service`) a `canvas draw` run sets to its own and the board's arrows of the pair (`EdgeRequest.beside`, Draw's `Drawing.pairArrows(of:)`:
   the arrows `apply` commits and the arrows `provisionalConnections()` lays out are made beside the same list,
@@ -391,6 +392,25 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   PortEdgesTests and AutomationTests' `drawPairTests` hold the arrows a run passes, and CompositionTests' `drawConnectionShippedTests` the run's second arrow
   bent and the same script `unchanged`, also when one script draws the notes and both edges and when it adds an edge to a pair the board joins (the laid-out
   arrow agrees with the drawn one).
+- **A new arrow with a shape in its way bends round it** (`ArrowRound.swift`;
+  the owner, 2026-12: "New arrows bend around anything in their way, notes included"; a deviation from tldraw,
+  checked at v5.5.2: `ArrowShapeUtil` starts every arrow at `bend: 0` and no arc of its goes round a shape).
+  A straight one over a shape reads as two arrows that stop at it, so a machine's move back from `shipped` to `pending` read as one from `paid`.
+  `ArrowConnections.bend(ofNew:id:beside:goesRound:in:)` gives a new arrow its pair's bend, and where that line runs over a shape, the least bend that doesn't:
+  tried `roundStep` (12) apart on both sides, up to half the way between the ends and `roundMost` (420),
+  keeping `roundClearances` (24, else 12, else 4) from every shape there, and `roundApart` (26) from the middles of the pair's own arrows.
+  Of the two sides: the one that crosses fewer connections, then the one that stays in the container both ends are in, then the smaller bend by more than
+  `roundTie` (24), then the left of the way it runs, so one that runs on to the right goes over and one that comes back goes under.
+  Every kind with an inside is in the way (`solidBounds(of:)`, read from the grid by `ShapeContext.shapes(touching:)`), but the two ends, what holds them,
+  what they hold, what lies over either, and other arrows; a shape cut by no more than `roundGraze` (2) isn't.
+  Nothing in the way, or no bend that clears it: as it was, straight.
+  It is worked out once, as the arrow is made, by a port's drag (which shows it) or a request
+  (`ConnectionRequest.goesRound`, on unless a caller says otherwise), and kept as the arrow's own bend:
+  nothing moved later bends an arrow or straightens one, and a person bends it on as any other.
+  `canvas draw` makes its arrows without it (`EdgeRequest.goesRound`, off): it lays them out before their shapes are placed,
+  and sends one that would cross a shape through a reference pill.
+  An arrow with an end at a row is left as it was: it passes beneath the cards between its ends, drawn faint.
+  ArrowPortsTests' `arrowRoundTests` hold it, and the parity goldens pass unchanged.
 - **An arrow from a shape to itself is a loop on one of its sides** (`ArrowLoops.swift`, a deviation from tldraw in where its anchors go and how far it bows,
   never in its geometry). tldraw keeps an arrow bound to one shape at both ends and draws it between its two anchors,
   both taken as precise (`getBoundShapeRelationships`' double-bound, ported as `Relationship.sameShape`), clipped at the outline:
@@ -409,7 +429,8 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   It is made where an arrow from a shape to itself is made, and nowhere it is changed: a port's drag let go on its own shape,
   on the side of the dot (`ArrowHandleDragSession.loopBack`, through `bindTerminal`'s `reshape`, in the commit that binds the end,
   so a move over the shape costs no second commit), and `ArrowConnections.arrow(for:existing:in:)` for a request from a shape to itself (Connect on one shape
-  and `canvas draw`'s `edge "A" -> "A"`: on the side the request names, its start's first, else the right;
+  and `canvas draw`'s `edge "A" -> "A"`: on the side the request names, its start's first, else the first of the right, the top, the bottom and the left
+  that no other arrow is at and that has room past it, `freeSide(of:in:)`, a loop already there taking no side; a script's, `goesRound` off, on the right;
   one made already keeps its ends and its bend unless a side is named it isn't on).
   ArrowPortsTests' `arrowLoopTests` (the drag), `connectionMakingTests` and `pairTests` (by request) hold it, and the parity goldens pass unchanged.
 - A kind that takes bound shapes (`TakesBoundShapes`, the core's: the engineering kit's table, database, API and endpoint kinds adopt it)

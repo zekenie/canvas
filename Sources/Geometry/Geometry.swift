@@ -216,6 +216,22 @@ public func intersections(ofSegmentFrom a: CGPoint, to b: CGPoint, withPolygon p
     return result
 }
 
+/// Whether the segment from `a` to `b` passes through `rect`'s inside (touching its edge isn't crossing): Liang and Barsky's clip.
+public func segment(from a: CGPoint, to b: CGPoint, crosses rect: CGRect) -> Bool {
+    guard !rect.isNull, !rect.isEmpty else { return false }
+    let dx = b.x - a.x, dy = b.y - a.y
+    var t0: CGFloat = 0, t1: CGFloat = 1
+    for (p, q) in [(-dx, a.x - rect.minX), (dx, rect.maxX - a.x), (-dy, a.y - rect.minY), (dy, rect.maxY - a.y)] {
+        if p == 0 {
+            if q < 0 { return false }
+            continue
+        }
+        let r = q / p
+        if p < 0 { if r > t1 { return false }; t0 = max(t0, r) } else { if r < t0 { return false }; t1 = min(t1, r) }
+    }
+    return t0 < t1
+}
+
 /// Arc parameters in 0...1 where the arc crosses the closed polygon's edges.
 public func intersections(of arc: Arc, withPolygon polygon: [CGPoint]) -> [CGFloat] {
     var result: [CGFloat] = []

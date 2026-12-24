@@ -1,15 +1,16 @@
 # The engineering kit
 
 The engineering kit (`Sources/Engineering`, product): database tables and the databases that hold them, REST APIs, classes, the code between the two,
-and the types they pass around;
+the types they pass around, and states, what something goes through;
 the module and its parts, the kinds and what they keep, the column, endpoint, header and server grammars,
 a table's columns and an API's server and endpoints written a line each (what a line offers, its steps), an endpoint's body and responses as types,
-the looks at rest and zoomed out, the ways in (the tools and their letters, `/table`, `/api`, `/class`, `/type`, `/database`, Create Database, ⇧↩),
+the looks at rest and zoomed out, the ways in (the tools and their letters, `/table`, `/api`, `/class`, `/state`, `/type`, `/database`, Create Database, ⇧↩),
 what an API does (writes, reads and calls: channels with pills, its endpoints' ports, its card's relations, ⌘L from an endpoint),
 how an API changes and retires (Change Method from its chip, Deprecate Endpoint, New Version, Group by Prefix) and an endpoint of its own (the `endpoint` kind,
 one row taken out), a class and its methods, a type and its fields (`data-type`, always a type of the file, its fields its JSON Schema),
 what calls what (a request drawn row to row), the next thing along named before it's there (⌘L's "New class",
-a drag let go on empty board), `canvas draw`'s `columns:`, `rules:`, `server:`, `endpoints:`, `methods:` and `fields:`,
+a drag let go on empty board), a state machine drawn as states (and made from a column's values, Create States), `canvas draw`'s `columns:`, `rules:`,
+`server:`, `endpoints:`, `methods:` and `fields:`,
 ⌘V of SQL and of OpenAPI (and the YAML subset it reads), what agents read of it (`:route`, the rows at an arrow's ends, tests inside its lists,
 `--ask`'s `<tables>`, `<apis>` and `<classes>`), and what VoiceOver says.
 
@@ -31,8 +32,9 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   placed and written, and their rows written as lines through LineRows; uses both), `Rows` (what the rows that do something share,
   an API's endpoints and a class's methods:
   the types they name, `RowTypes`, what they write, read and call, `RowLinks`, and which of them an arrow is at, `RowArrows`; uses both,
-  and imports Types), `APIs` (the API, the same; uses those three), `Classes` (the class, the same; uses those three, never APIs), `TypeCards` (the type,
-  the same) and `Readers` (what's pasted:
+  and imports Types), `APIs` (the API, the same; uses those three), `Classes` (the class, the same; uses those three, never APIs),
+  `States` (the state: its look, its words, its editor, its service and Find's texts; uses Model alone),
+  `TypeCards` (the type, the same as the class) and `Readers` (what's pasted:
   the SQL reader, the YAML subset and the OpenAPI reader, and the draw program a paste of each is; uses Model, Grammar, for `APIGroups`, APIs,
   for the width an API's rows show whole at, Tables, for a table's, and TypeCards, for a type's, and the module imports Clipboard for the paste readers,
   Draw for the programs they write and Types for the ordered values YAML and JSON read into) and `Agents` (what agents read: `RoutePattern`, pure,
@@ -43,9 +45,11 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   The module's own source (`Engineering.swift`) is the kit (`EngineeringKit`, id `engineering`, "Engineering") and its plugin (`EngineeringPlugin`,
   `engineering`, the first of the kit's five lines at the table's end, before `EngineeringFindPlugin`, `EngineeringAgentsPlugin`,
   `EngineeringCommandsPlugin` and `EngineeringTypesPlugin`, the type's, which needs Types and Find in the list as the rest do not), which joins the kit,
-  so all it gives a point a kit switches is the kit's and gone from a file with it off (this is the one list): its tools, their letters (T, A, C, D,
+  so all it gives a point a kit switches is the kit's and gone from a file with it off (this is the one list): its tools, their letters (T, A, C, S, D,
   and the type's, Y)
-  and Insert items (Insert ▸ Engineering: Table, API, Class, Database, Type), `/table`, `/api`, `/class`, `/database`, `/type` and Create Database;
+  and Insert items (Insert ▸ Engineering: Table, API, Class, State, Database, Type), `/table`, `/api`, `/class`,
+  `/state`, `/database`, `/type` and Create Database;
+  Start State, `/start-state` and `/clear-start-state`, Create States and `/create-states`;
   what ⌘L and a drag let go on empty board offer to make (`KitMakings`); Paste SQL and Paste OpenAPI; an API's changes,
   New Version and Group by Prefix (the commands, their Shape menu items and `/new-version`, `/group-by-prefix`);
   and a row's keys in the Keyboard Shortcuts window.
@@ -276,10 +280,10 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
 
 - **While edited**, a table reads LineRows' layout inputs (`KitRows`): laid out a line taller while the waiting line has the caret,
   the rows after it a line down, in its render, geometry and skeleton, and the row the field draws not drawn.
-- **Ways in**, the same for each of the four (the owner, 2026-12: "you can make db tables from the toolbar but everything else you make in some other way"):
-  a button in the toolbar, beside the board's own tools; a letter, T, A, C and D (`tool(…shortcut:)`); Insert ▸ Engineering; ⇧↩ beside one;
+- **Ways in**, the same for each of the five (the owner, 2026-12: "you can make db tables from the toolbar but everything else you make in some other way"):
+  a button in the toolbar, beside the board's own tools; a letter, T, A, C, S and D (`tool(…shortcut:)`); Insert ▸ Engineering; ⇧↩ beside one;
   a right-click on empty space, where it lands (New Table; in an empty database's own menu, New ▸ Table: [context menus](context-menus.md));
-  and a command in the bar, `/table`, `/api`, `/class` and `/database`, each with a name after it or none (`MakingCommands.swift`, the module's own,
+  and a command in the bar, `/table`, `/api`, `/class`, `/state` and `/database`, each with a name after it or none (`MakingCommands.swift`, the module's own,
   one way for all of them: `SelectionSlashCommand.atOnce`, its step the tool's, "Add Table"; what the tool places,
   put down beside the selection or in view through `editor.insert(_:named:beside:)` and edited, titled NAME at its empty row,
   or with no name its name typed first).
@@ -812,7 +816,7 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   one shape too long alone keeping the lines that fit and `- and N more`, and a first line too long itself (a table of hundreds of columns) cut at a `;
   ` with its name kept and `; and N more`.
   Names, types and paths only: never a note's text or a value.
-  `Shipped/ask-prompt.txt`'s "Tables, APIs and classes" section teaches the four relations and their direction, and that a question about a column,
+  `Shipped/ask-prompt.txt`'s "Tables, APIs, classes and states" section teaches the four relations and their direction, and that a question about a column,
   an endpoint or a method finds its table, API or class (`table[columns.name=…]`, `:route`), or the endpoint where it is taken out on its own (kind `endpoint`,
   which `:route` finds too: U10), or its arrows (`arrow[channel=…]`).
 - **Changing and retiring an API** (K16; `APIs/APIChanges.swift`, `APIs/EndpointDefinition.swift`, `APIs/EndpointLines.swift`; E3 panel 4, E5 panels 2 to 4,
@@ -922,6 +926,41 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
     **One call says nothing on its line** (`Calls.isSaidOnLine` false): an arrow from code to code means a call unless it says otherwise,
     and on a request six cards deep the word was on every line; several drawn as one say "calls · 9", and a person's label ("later") stands alone.
     Decided from renders of a Rails, a NestJS and a microservices board; the owner has the choice still.
+- **A state** (the owner, 2026-12: "the software engineering kit is missing a state machine"; `Model/MachineState.swift`, `States/`):
+  the `state` kind, one step of what something goes through, an order's `pending`, `paid`, `shipped`: `frame`, its place alone its own; `text`,
+  what is so while something is in it; `start`, whether a thing begins in it; and its name, its title.
+  A machine is its states and the ordinary arrows between them, an arrow's words what moves it on (a method's pill among them, as in any text).
+  Before it, agents drew a status's life as sticky notes, which said neither where it began nor where it ended.
+  **One small shape, not a machine that holds states and lays itself out**: a frame holds them, as it holds anything, and a person arranges them.
+  **Nothing checks the states against a column's values** (the owner's choice, 2026-12): a machine may say more than the column does, or less.
+  - **At rest** (`StateDefinition`, `StateStyle`, `StateWords`): a card on the kit's paper with rounder corners, as big as its words
+    (`LaidOutBox` from the record alone: no size of its own to drag), its name in it (15 semibold) over its words (12.5, over onto more lines past 220).
+    Its name is said on it, so it has no title pill, zoomed out no cover, and Titles' own Find ring stays off it (`titlePillLook`, `hidesPill`).
+    A start has a dot and a short arrow at its left; an end has a ring round it, and its outline when selected goes round the ring.
+    Both are drawn past its frame, within the core's drawing pad: arrows meet the card, never the ring.
+  - **An end is worked out, never set** (`StateMachine.isEnd`, a service over Topology): an arrow comes in from another state and none goes out to another.
+    One to itself, to a note or to a table is no way out, and a state nothing reaches is not an end, so one just put down has no ring.
+  - **A start is said** (`StateStart.swift`): Start State, checked, in a state's menu and the Shape menu, and `/start-state`,
+    or `/clear-start-state` where all of them are one;
+    of several, on for all while any isn't, else off, one step, "Make Start State" or "Clear Start State".
+    A machine may have several, or none said.
+  - **Written in place** (`StateEditor`): one text view, its first line the name and the rest its words, each set as the render sets it.
+    Return goes from the name to a line for its words (the card keeps room for it while the caret waits there: a layout input, `state-words-wait`),
+    and from there it's done; ⌥Return breaks a line of the words; ⇧Return is a new state beside it, Tab and ⇧Tab the next and the one before, as a note's.
+  - **Ways in**: the State tool, S and Insert ▸ Engineering ▸ State, `/state NAME` (also found as `/status`, `/step`, `/phase` and `/stage`), ⇧↩ beside one,
+    and ⌘L from another (below), where a name alone is the next state.
+    `canvas draw` writes `state "paid" text: "Card charged" start: true`; it is as big as its words, whatever `size:` says.
+  - **Create States** (`ColumnStates.swift`): of a column whose check lists its values (`RuleGrammar.listed`: `in (…)`, `= any (array[…])` and `<@ array[…]`,
+    with a dump's casts), a state for each, in their order, in a row or, past five, in rows.
+    The column's default, where it is one of them, is the start.
+    They go beside the table (or the database it's in), in the region a plugin claims (`registry.enclosesByDefault`, Frames' frame: [editor](editor.md)),
+    called "Life of orders.status", all in one step, the region selected; with none claimed they are bare, and selected.
+    No arrows: a list says no order, so those are the person's.
+    Offered on the column or its rule selected as a row, or on a table with one column listed; done once, nothing held to the column after.
+    Asked again while a region on the board is still called that and holds one of the column's values, it selects and shows that one: no second frame, no step.
+    States stand `StateStyle.besideGap` (170) apart, room for a move's words, and `belowGap` (72) in rows.
+  - **Agents** read it as any shape: `state[start=true]`, `state:edge-from("paid")` for what comes after paid, `state:edge-from(state):not(:edge-to(state))`
+    for the ends; `--ask`'s prompt says so in its section on the kit, with no block of its own.
 - **A type** (the owner, 2026-12, of type notes among the kit's cards on a board of a change: "the object type nodes don't look like they fit in at all …
   it needs to look developery like the others"; `Model/TypeCard.swift`, `Grammar/FieldGrammar.swift`, `Grammar/TypeExpression.swift`,
   `Grammar/TypeCardSchema.swift`, `TypeCards/`, `EngineeringTypes.swift`): the `data-type` kind (`type` is JSON Schema's word, in every module),
@@ -977,7 +1016,7 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   A mark is set by hand, by a paste or by an agent; nothing works it out from two versions (rejected: a diff of two boards, which would need both).
   - **What takes one.**
     Every row: `ClassMethod`, `Endpoint`, `PathHeader`, `Column` and `TableRule` each hold `diff` and `was`, what its line said before (`Diffed`).
-    A card as a whole (a table, an API, a class, a type, an endpoint standing alone) and an arrow hold the property `diff` (`DiffProperty`), which
+    A card as a whole (a table, an API, a class, a state, a type, an endpoint standing alone) and an arrow hold the property `diff` (`DiffProperty`), which
     every kind that holds a channel opts into.
     Never a database, and never a type note's fields, which are Types'.
     An endpoint standing alone is its row, so its property and its row's mark are kept in step (`keepsInStep(DiffProperty.keepRow)`), and one taken
@@ -1049,6 +1088,14 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   a `::` before a small letter, or PHP's and C++'s `->`; its arguments and what it gives back; `self.`, `this.`, `$this->` its own class's: `CallWords.isOwn`),
   and the method or endpoint it calls is looked for by its name, however it was written (`KitMakings.called`, the owner in any case):
   `RefundsService::create(order)` highlights `create`, with nothing made beside it, an overload or other arguments being its line's to say.
+  From a state a name alone is the next state, first, whatever it looks like, and with nothing typed "New state" is first;
+  words with a space before a bracket are a name too (`shipped (partial)`), where from anything else they're a method and what it takes;
+  from anything else no state is offered.
+  One called so in another frame is another machine's (an order's `failed`, a refund's), so what the name means is a state in the same container,
+  or one joined to it by moves or beside one that is (`KitNames.owner(called:_:near:)`); its own name makes nothing: it is the loop, Itself.
+  The next stands `besideGap` off and stays in the frame its source is in, which grows for it (`ConnectMaking.staysWithSource`),
+  and an arrow back past a state goes round it ([arrows](arrows.md));
+  what is made is selected, not edited, so ⌘L names the one after it.
   A call with no name before it makes a class of no name yet with that method, or, from a method, a method of its own class.
   A shape as a whole is offered no row of its own.
   Return makes it and joins it in one step ("New Class", "New Method", "New Table"), then the keyboard goes on in a class or an API at the row just made,
@@ -1090,6 +1137,10 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
 
 ## Testing
 
+- States: EngineeringTests' `stateTests` (`StateTests.swift`: a round trip, its size, ends over straps, the dot and the ring in bitmaps light and dark,
+  its editor held to its render, the keys, Start State, VoiceOver, the values a rule lists, Create States with no region claimed),
+  and CompositionTests' `stateShippedTests` (`StateShippedTests.swift`: a machine named by ⌘L with arrows, the same name in two frames,
+  Create States in a frame and asked again, the frame grown for the next state, a move back round the state between, `canvas draw` and `canvas query`).
 - Changes marked: EngineeringTests' `diffTests` (the sign, blocks and git's diffs, what a row was, its rects, folds, pastes, the card, bitmaps, VoiceOver)
   and `markTests` (Mark as ▸, whole cards, connections by straps, Apply and Discard), both on `KitBench`; CompositionTests' `diffsShippedTests`
   (arrows' pills and faint lines, through a pill for another board, in a closed group, a typed key, far zoom, `canvas draw` and its warnings,
@@ -1099,7 +1150,7 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   `grammarTests` (each part of a line, unread words, a read printed back keeping every word, a block, the join by name and by text),
   `modelTests` (the report's lines, a round trip of every member, the laid-out height and stored width, sizing, parts and their rects, VoiceOver),
   `lookTests` (light and dark bitmaps: the paper, the key, the 1, ink names, grey types, the `?`, a database, an untitled table's pill,
-  zoomed out the bars and the title bars), `commandTests` (the four letters, gone with the kit off; the four commands heading the list with nothing selected,
+  zoomed out the bars and the title bars), `commandTests` (the five letters, gone with the kit off; the five commands heading the list with nothing selected,
   each with a name and with none; `/table` on an empty board and beside a table, `/database` round three shapes, round every shape,
   on an empty board and round a locked one, Create Database's item and its name typed, ⇧↩ beside a table),
   `titleFieldTests` (the tool and a click naming one in Add Table, Return to its empty row and again ending, its name typed again in Rename Table, Escape,

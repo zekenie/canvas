@@ -261,6 +261,23 @@ private let ledgerTool = ToolID(placing: Ledger.kind)
     Contributor(id: "claim") { r in r.insertsBesideByDefault(discTool) }
 }
 
+/// A box that holds shapes, with a tool that places it: what a claim of the plain region needs.
+private struct Yard: BoxShapeProps {
+    static let kind: ShapeKind = "yard"
+    static let properties = Properties<Yard> {
+        Property("frame", \.frame).required()
+    }
+    var frame = CGRect.zero
+}
+
+private struct YardDefinition {}
+
+extension YardDefinition: ShapeDefinition {
+    func render(_ shape: ShapeRecord<Yard>, in context: RenderContext) {}
+}
+
+extension YardDefinition: ShapeContaining {}
+
 @MainActor private func linkRecord(_ id: ShapeID, _ from: ShapeID?, _ to: ShapeID?) -> AnyShapeRecord {
     AnyShapeRecord(ShapeRecord(id: id, Link(from: from, to: to)))
 }
@@ -387,6 +404,30 @@ private let ledgerTool = ToolID(placing: Ledger.kind)
         }
         expectThrows(RegistryError.invalid(point: "InsertBesideByDefault", reason: "no plugin registers a tool hand that places a shape")) {
             _ = try Registry(plugins: [Contributor(id: "hand") { $0.insertsBesideByDefault(.hand) }])
+        }
+    },
+    test("the plain region is a claim too: one, for a tool that places a kind that holds shapes, and its placement goes round shapes as Frames' does; the report says it; with none claimed there is none") {
+        let yards = Contributor(id: "yards") { r in
+            r.shape(YardDefinition()) { yard in
+                yard.tool(label: "Yard", systemImage: "square.dashed", placing: yard.placement(size: CGSize(width: 200, height: 100)) { Yard() })
+            }
+            r.enclosesByDefault(ToolID(placing: Yard.kind))
+        }
+        let a = ShapeID(), b = ShapeID(), h = try harness([yards], disc(a), disc(b, x: 300)), registry = h.editor.registry
+        expect(registry.report.contains("enclose by default yard"), registry.report)
+        let region = try require(registry.enclosesByDefault.flatMap(registry.placement(forTool:)))
+        expectEqual(region.kind, Yard.kind)
+        expect(h.editor.place(region.shape(at: .zero), around: [a, b], padding: 20, minimumSize: region.minimumSize) != nil)
+        let yard = try require(h.editor.document.shapes.first { $0.kind == Yard.kind })
+        expectEqual([a, b].map { h.editor.shapeContext.container(of: $0) }, [yard.id, yard.id])
+        expectEqual(try harness([]).editor.registry.enclosesByDefault, nil)
+        expectThrows(RegistryError.conflict(point: "EncloseByDefault", key: "the tool that encloses by default", plugins: ["yards", "also"])) {
+            _ = try Registry(plugins: [yards, Contributor(id: "also") { $0.enclosesByDefault(ToolID(placing: Yard.kind)) }])
+        }
+        for (tool, plugins) in [(ToolID.hand, []), (discTool, [huedDiscs()])] as [(ToolID, [any CanvasPlugin])] {
+            expectThrows(RegistryError.invalid(point: "EncloseByDefault", reason: "no plugin registers a tool \(tool) that places a shape that holds others")) {
+                _ = try Registry(plugins: plugins + [Contributor(id: "wrong") { $0.enclosesByDefault(tool) }])
+            }
         }
     },
 ])

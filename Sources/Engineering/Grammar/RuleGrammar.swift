@@ -160,14 +160,62 @@ public enum RuleGrammar {
     /// A column's name as a rule writes it: in quotes where it wouldn't read as one name there.
     public static func written(column name: String) -> String { isPlain(name) ? name : ColumnGrammar.quoted(name) }
 
-    /// The column a check lists the values of and says nothing else of, `check (status in ('pending', 'paid'))` or an array's `check
-    /// (tags <@ array['new', 'sale'])`, in small letters; nil for any other rule.
-    static func listedColumn(in text: String) -> String? {
+    /// The column a check lists the values of and says nothing else of, in small letters (`listed`); nil for any other rule.
+    static func listedColumn(in text: String) -> String? { listed(in: text)?.column }
+
+    /// The column a check lists the values of and says nothing else of, in small letters, and the values, in order, out of their quotes:
+    /// `check (status in ('pending', 'paid'))`, an array's `check (tags <@ array['new', 'sale'])`, and either as a dump of Postgres writes
+    /// it, `check (status = any (array['pending'::text, 'paid'::text]))`. Nil for any other rule.
+    public static func listed(in text: String) -> (column: String, values: [String])? {
         let tokens = tokens(of: text)
-        guard tokens.count > 5, tokens[0].isWord("check"), tokens[1].kind == .open, tokens[2].isName else { return nil }
-        let start = tokens[3].isWord("in") && tokens[4].kind == .open ? 5 : tokens[3].text == "<@" && tokens[4].isWord("array") && tokens[5].text == "[" ? 6 : nil
-        guard let start, tokens[start...].allSatisfy({ [.string, .number, .comma, .close].contains($0.kind) || $0.text == "]" }) else { return nil }
-        return tokens[2].name.lowercased()
+        guard tokens.count > 5, tokens[0].isWord("check"), tokens[1].kind == .open else { return nil }
+        // A column cast may be in brackets of its own: `(status)::text`.
+        let inBrackets = tokens[2].kind == .open && tokens[4].kind == .close
+        guard tokens[inBrackets ? 3 : 2].isName else { return nil }
+        let name = tokens[inBrackets ? 3 : 2].name.lowercased()
+        var at = inBrackets ? 5 : 3
+        if tokens[at].text == "::" { at = endOfCast(at, in: tokens) }
+        /// Whether the tokens from `at` are these, small letters for a word.
+        func follows(_ words: [String]) -> Bool {
+            tokens.count > at + words.count && zip(tokens[at...], words).allSatisfy { $0.0.text.lowercased() == $0.1 }
+        }
+        guard let start = [["in", "("], ["<@", "array", "["], ["=", "any", "(", "array", "["], ["=", "any", "(", "(", "array", "["]].first(where: follows) else { return nil }
+        at += start.count
+        var values: [String] = []
+        while at < tokens.count {
+            let token = tokens[at]
+            switch token.kind {
+            case .string, .number: values.append(literal(token))
+            case .comma, .close: break
+            case .symbol where token.text.hasSuffix("::") && ["", "]"].contains(token.text.dropLast(2)):
+                at = endOfCast(at, in: tokens)
+                continue
+            case .symbol where ["]", "[]"].contains(token.text): break
+            default: return nil
+            }
+            at += 1
+        }
+        return (name, values)
+    }
+
+    /// Where a cast that starts at `at` (`::character varying(20)`) ends.
+    private static func endOfCast(_ at: Int, in tokens: [Token]) -> Int {
+        var end = at + 1
+        while end < tokens.count, tokens[end].isName { end += 1 }
+        if end < tokens.count, tokens[end].kind == .open, let close = closing(end, in: tokens) { end = close + 1 }
+        return end
+    }
+
+    /// The value a column's default says, as a rule lists it: `pending` of `'pending'::text`; as it's written where it's no string.
+    static func value(in text: String) -> String {
+        tokens(of: text).first.flatMap { $0.kind == .string ? literal($0) : nil } ?? text
+    }
+
+    /// What a string or a number says: out of its quotes, a doubled one a quote.
+    private static func literal(_ token: Token) -> String {
+        guard token.kind == .string, let open = token.text.firstIndex(of: "'") else { return token.text }
+        let inner = token.text[token.text.index(after: open)...]
+        return (token.isOpen ? inner : inner.dropLast()).replacingOccurrences(of: "''", with: "'")
     }
 
     /// `written` joined onto `held` by what each says: one a table has keeps its id and its words, a new one goes after the nearest

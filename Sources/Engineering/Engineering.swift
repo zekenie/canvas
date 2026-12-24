@@ -10,10 +10,11 @@ import SwiftUI
 import TableOfContents
 import Titles
 
-// The engineering kit: database tables and the databases that hold them, REST APIs, and classes, the code between
-// the two, drawn the way the design draws them. One product module, in parts: the kinds' props and shared look (Model), the line
-// grammars rows are written in (Grammar), what an endpoint's row and a method's share (Rows), the kinds drawn, placed and written
-// (Tables, APIs, Classes), what's pasted (Readers) and what agents read (Agents). Its plugin joins the kit, so its tools (a button
+// The engineering kit: database tables and the databases that hold them, REST APIs, classes, the code between the two, and
+// states, what a thing goes through, drawn the way the design draws them (types are EngineeringTypes.swift's). One product module,
+// in parts: the kinds' props and shared look (Model), the line grammars rows are written in (Grammar), what an endpoint's row and
+// a method's share (Rows), the kinds drawn, placed and written (Tables, APIs, Classes, States, TypeCards), what's pasted (Readers)
+// and what agents read (Agents). Its plugin joins the kit, so its tools (a button
 // each in the toolbar, Insert ▸ Engineering), its commands, slash commands and what ⌘L's list offers to make are gone from a file
 // with it off; its kinds, their looks and its words for `canvas draw` never switch, so a table drawn with it on stays drawn,
 // editable and moved with it off.
@@ -30,11 +31,11 @@ extension PluginID {
     public static let engineering: PluginID = "engineering"
 }
 
-/// The kit's plugin: the `table`, `api`, `endpoint` (one endpoint taken out of an API), `class` and `database` kinds; the
-/// Table, API, Class and Database tools, each with a key of its own (T, A, C, D) and each a new shape whose name is typed in
-/// its pill as it lands (a database's tab), "Add Table"; `/table`, `/api`, `/class` and `/database`, each with a name or none
-/// (MakingCommands.swift), and Create Database; what could be made for a name typed in ⌘L's list (`KitMakings`); ⌘V of SQL ("Paste
-/// SQL") and of OpenAPI ("Paste OpenAPI"); and `canvas draw`'s `columns:`, `rules:`, `server:`, `endpoints:` and `methods:`, lines in
+/// The kit's plugin: the `table`, `api`, `endpoint` (one endpoint taken out of an API), `class`, `state` and `database` kinds; the
+/// Table, API, Class, State and Database tools, each with a key of its own (T, A, C, S, D) and each a new shape whose name is typed in
+/// its pill as it lands (a database's tab, a state's card), "Add Table"; `/table`, `/api`, `/class`, `/state` and `/database`, each with
+/// a name or none (MakingCommands.swift), Create Database, and Create States, a state for each value a column's rule lists; what
+/// could be made for a name typed in ⌘L's list (`KitMakings`); ⌘V of SQL ("Paste SQL") and of OpenAPI ("Paste OpenAPI"); and `canvas draw`'s `columns:`, `rules:`, `server:`, `endpoints:` and `methods:`, lines in
 /// their grammars. Its kinds opt into Titles (the name in the pill, bars zoomed out), Mentions, the table of contents and the detail
 /// panel's header; Locking, Publishing and Grouping are every shape's.
 public struct EngineeringPlugin: ListedPlugin {
@@ -54,6 +55,8 @@ public struct EngineeringPlugin: ListedPlugin {
         registrar.keyHint("⌘↓ in a Column", "Show the Column's Details", while: .text)
         registrar.keyHint("⌘↓ in an Endpoint", "Show the Endpoint's Details", while: .text)
         registrar.keyHint("⌘↓ in a Method", "Show the Method's Details", while: .text)
+        registrar.keyHint("↩ in a State", "Its Words; There, Finish", while: .text)
+        registrar.keyHint("⇧↩ in a State", "New State Beside It", while: .text)
         registrar.keyHint("⌥⇥ on a Table, API, Class or Type", "Select Its Rows", while: .canvas)
         registrar.keyHint("Space on an Endpoint", "Change the Endpoint's Method", while: .canvas)
         // Keys: arrows on the `foreign-key` channel, column to column, and the index of each table's that its rows read.
@@ -183,6 +186,30 @@ public struct EngineeringPlugin: ListedPlugin {
             // A method selected as the panel's subject: its own tab, what its card holds, beside its Connections.
             code.rowDetails(in: MethodTab.self, id: "method", when: \.isConnectable) { RowCardDetails(row: $0) }
         }
+        // A state: one step of what something goes through, its ways out the arrows from it. Its name is said on it, so it has no pill.
+        registrar.service { StateMachine(editor: $0) }
+        registrar.shape(StateDefinition()) { state in
+            state.label(StateStyle.label, systemImage: StateStyle.symbol)
+            state.optIn(to: DiffProperty.self)
+            state.tool(label: StateStyle.label, systemImage: StateStyle.symbol, shortcut: "s",
+                       placing: state.editingPlacement(size: StateWords.cardSize(named: nil)) { MachineState() })
+            state.tint(NSColor(KitStyle.secondaryInk))
+            state.title(pill: false)
+            state.titlePillLook { _, _ in TitlePillLook(hidesPill: true) }
+            state.mentionable()
+            state.contentsRow { _, _ in ContentsLabel("", placeholder: StateStyle.placeholder, systemImage: StateStyle.symbol) }
+            state.details(header: { $state in TitleHeader($state, placeholder: StateStyle.placeholder, systemImage: StateStyle.symbol) }) {}
+            state.accessibility { state, editor in
+                AccessibleTraits(value: state.props.text.isEmpty ? nil : state.props.text,
+                                 states: (state.props.start ? [StateStyle.startState] : [])
+                                     + (editor.service(StateMachine.self)?.isEnd(state.id) == true ? [StateStyle.endState] : []))
+            }
+            // To another state, what it goes on to; to anything else, what's said of it: a table it's a row of, a note.
+            state.joinsAnything()
+            state.connectMakings(called: KitMakings.called, KitMakings.makings)
+        }
+        registrar.startStates()
+        registrar.createStatesCommand()
         registrar.shape(DatabaseDefinition()) { database in
             database.label(DatabaseStyle.label, systemImage: DatabaseStyle.symbol)
             let place = database.editingPlacement(size: DatabaseStyle.defaultSize, minimumSize: DatabaseStyle.minimumSize) { Database() }
@@ -202,7 +229,7 @@ public struct EngineeringPlugin: ListedPlugin {
             database.joinsAnything(sides: [.right, .bottom, .left])
             database.connectMakings(called: KitMakings.called, KitMakings.makings)
         }
-        // `/table`, `/api`, `/class` and `/database`, and Create Database, the selection's menu's.
+        // `/table`, `/api`, `/class`, `/state` and `/database`, and Create Database, the selection's menu's.
         registrar.makingCommands()
         registrar.createDatabaseCommand()
         // New Version, Group by Prefix and Change Method ▸, the selection's menu's and the command bar's.

@@ -218,7 +218,11 @@ public final class ConnectPicker {
         }
         // Itself is last while anything is listed, or nothing is typed: a typed word that finds nothing leaves the list empty, so a
         // Return on it makes no loop.
-        if canLoop, !rows.isEmpty || !typed { rows.append(.itself) }
+        // Its own name says itself: it comes after what's called so, before what only begins so.
+        let isOwn = canLoop && typed && isCalled(text)
+        let named = Self.nameWords(text)
+        var itself = max(exact.count, isOwn ? (choices.lastIndex { $0.candidate.part == nil && Self.nameWords($0.candidate.appearance.label) == named }.map { $0 + 1 } ?? 0) : 0)
+        if canLoop, !isOwn, !rows.isEmpty || !typed { rows.append(.itself) }
         makings = editor.connectMakings(typed ? text.trimmingCharacters(in: .whitespacesAndNewlines) : "", from: sourceEnd).compactMap(reaching)
         if !makings.isEmpty {
             let words = Self.words(called ?? text)
@@ -229,6 +233,7 @@ public final class ConnectPicker {
                 let isSearch = call?.shapes.isEmpty != false && Self.isFragment(Self.nameWords(call?.owner ?? text), of: choices.filter { Self.says($0, words) })
                 let whole = isSearch ? [] : all.indices.filter { makings[$0].isWhole }
                 rows.insert(contentsOf: whole.map { all[$0] }, at: exact.count)
+                itself += whole.count
                 let others = all.indices.filter { !whole.contains($0) }.map { all[$0] }
                 let after = rows[(exact.count + whole.count)...].firstIndex { if case .shape(let choice, _) = $0 { !Self.says(choice, words) } else { true } } ?? rows.count
                 rows.insert(contentsOf: others, at: after)
@@ -236,9 +241,17 @@ public final class ConnectPicker {
                 rows.insert(contentsOf: all, at: makesFirst ? 0 : rows.firstIndex(of: .itself) ?? rows.count)
             }
         }
+        if isOwn { rows.insert(.itself, at: itself) }
         if rows.isEmpty { rows = [.empty(typed ? ConnectionsStyle.noMatches : ConnectionsStyle.noShapes)] }
         self.rows = rows
         list.setRows(Self.listRows(rows, choices: choices, makings: makings))
+    }
+
+    /// Whether words are the name of the shape it was opened on.
+    private func isCalled(_ words: String) -> Bool {
+        guard let name = editor.document[source].flatMap({ editor.registry.mentionAppearance(of: $0)?.label }) else { return false }
+        let typed = Self.nameWords(words)
+        return !typed.isEmpty && Self.nameWords(name) == typed
     }
 
     /// What is offered to be made, where it can be joined to: a row of a shape on another board is reached through a pill, which may

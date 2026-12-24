@@ -27,7 +27,7 @@ import Titles
         }
         expectEqual(registry.kits.map(\.id), [EngineeringKit.id])
         expectEqual(registry.kits.map(\.title), ["Engineering"])
-        expectEqual(registry.tools.filter { registry.kit(ofTool: $0.id) == EngineeringKit.id }.map(\.label), ["Table", "API", "Class", "Database"])
+        expectEqual(registry.tools.filter { registry.kit(ofTool: $0.id) == EngineeringKit.id }.map(\.label), ["Table", "API", "Class", "State", "Database"])
         expectEqual(registry.containingKinds.contains(Database.kind), true)
         expectEqual(Set(registry.partedKinds), [DatabaseTable.kind, API.kind, StandaloneEndpoint.kind, CodeClass.kind])
         expectEqual(registry.label(of: DatabaseTable.kind).systemImage, "tablecells")

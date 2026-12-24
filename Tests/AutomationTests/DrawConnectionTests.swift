@@ -19,7 +19,7 @@ import TestKit
         let east = tile("East", CGRect(x: 300, y: 0, width: 100, height: 60), in: none)
         expect(none.registry.drawConnection(from: hub.id, to: east.id, in: none.shapeContext) == nil)
     },
-    test("a connection from one shape to another is the maker's, new, not inserted, and the one a script's edge between the same shapes makes") {
+    test("a connection from one shape to another is the maker's, new, not inserted, and the one a script's edge between the same shapes makes, but that it may go round what is in its way") {
         let log = EdgeLog()
         let editor = try drawEditor(log: log)
         let hub = tile("Hub", CGRect(x: 0, y: 0, width: 100, height: 60), in: editor)
@@ -30,12 +30,13 @@ import TestKit
         expectEqual(made.kind, Link.kind)
         let props = try require(made.typed(as: Link.self)).props
         expectEqual([props.from, props.to], [hub.id, east.id])
-        expectEqual(log.requests.last, EdgeRequest(from: hub.id, to: east.id))
+        expectEqual(log.requests.last, EdgeRequest(from: hub.id, to: east.id, goesRound: true), "its shapes are where they will be, as a script's aren't yet")
         expectEqual(log.existing.last, .some(nil), "a new one")
         editor.transact { $0.insert(made) }
         expectEqual(links(in: editor), ["Hub -> East"])
         // The same pair written as a script is that connection already: nothing to change.
         expectEqual(rows(try drawn(#"edge "Hub" -> "East""#, on: editor)).first?["did"], "unchanged")
+        expectEqual(log.requests.last?.goesRound, false)
         let other = try drawEditor()
         let a = tile("Hub", CGRect(x: 0, y: 0, width: 100, height: 60), in: other)
         let b = tile("East", CGRect(x: 300, y: 0, width: 100, height: 60), in: other)

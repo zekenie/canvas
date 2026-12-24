@@ -2,7 +2,7 @@ import Canvas
 import SlashCommands
 import Titles
 
-// The kit's shapes made from the command bar, one way for all: `/table`, `/api`, `/class`, `/database` and `/type`, each with a
+// The kit's shapes made from the command bar, one way for all: `/table`, `/api`, `/class`, `/state`, `/database` and `/type`, each with a
 // name after it or none, as its tool makes it. With nothing selected they head what `/` lists (`makingNew()`), in the toolbar's
 // order. All of them are the kit's, gone from a file with it off.
 
@@ -17,6 +17,7 @@ extension PluginRegistrar {
         // A class stands for whatever the person calls theirs, so it's found by what they type for it, listed as `class`.
         making("class", CodeClass.kind, step: ClassStyle.addStep,
                otherWords: ["service", "controller", "model", "job", "worker", "repository", "handler"])
+        making("state", MachineState.kind, step: StateStyle.addStep, otherWords: ["status", "step", "phase", "stage"])
         // A database holds what's there, so it goes round the selection, as Create Database does, and with nothing selected round
         // every shape on the board, the bar's rule; an empty one in view on an empty board.
         selectionSlashCommand(.atOnce("database", argument: KitCommands.name, step: DatabaseStyle.createStep, when: KitCommands.canMake,

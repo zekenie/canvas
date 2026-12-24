@@ -45,6 +45,34 @@ extension EditorHarness {
         expectEqual(h.y(far), 300)
         expectEqual(h.editor.undoHistory.undoName, "Add Layer", "one step, its name kept")
     },
+    test("a container grown to hold a place in it goes right and down only, as far past the place as asked, and pushes what it comes to; one that holds it already, or can't, is as it was") {
+        let h = try roomHarness()
+        let corral = h.add(Corral(CGRect(x: 0, y: 0, width: 300, height: 200)))
+        let beside = h.box(320, 40), below = h.box(20, 220), far = h.box(2_000, 40)
+        var held = false
+        h.editor.transact("Grow") { held = $0.grow(corral, toHold: CGRect(x: 340, y: 260, width: 100, height: 40), inset: 50) }
+        expect(held)
+        expectEqual(h.editor.document[corral]?.box, CGRect(x: 0, y: 0, width: 490, height: 350))
+        expectEqual(h.x(beside), 510, "the gap of 20 it had")
+        expectEqual(h.y(below), 370)
+        expectEqual(h.x(far), 2_000)
+        h.editor.undo()
+        expectEqual(h.editor.document[corral]?.box, CGRect(x: 0, y: 0, width: 300, height: 200), "one step")
+        expectEqual(h.x(beside), 320)
+        let before = h.editor.document
+        h.editor.transact("Grow") { held = $0.grow(corral, toHold: CGRect(x: 100, y: 100, width: 50, height: 50), inset: 20) }
+        expect(held && h.editor.document == before, "room enough")
+        for rect in [CGRect(x: -10, y: 100, width: 50, height: 50), CGRect(x: 100, y: -10, width: 50, height: 50), .null] {
+            h.editor.transact("Grow") { held = $0.grow(corral, toHold: rect, inset: 20) }
+            expect(!held && h.editor.document == before, "\(rect)")
+        }
+        // In another, that one grows round it.
+        let outer = h.add(Corral(CGRect(x: -100, y: -100, width: 420, height: 320)))
+        h.editor.put([corral], in: outer)
+        h.editor.transact("Grow") { $0.grow(corral, toHold: CGRect(x: 340, y: 40, width: 100, height: 40), inset: 50) }
+        let (inner, around) = try (require(h.editor.document[corral]?.box), require(h.editor.document[outer]?.box))
+        expect(around.maxX >= inner.maxX + 16, "\(around) round \(inner)")
+    },
     test("what the new bottom doesn't reach stays, and the gap closes") {
         let h = try roomHarness()
         let pile = h.pile(0, 0, layers: 2)                  // bottom 40

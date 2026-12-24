@@ -95,7 +95,9 @@ final class CensusBoard {
         var service = ShapeRecord(CodeClass(frame: CGRect(x: 2000, y: 1240, width: 320, height: 78),
                                             methods: ["create(order, amount) → Refund", "cancel"].compactMap { MethodGrammar.read($0) }))
         service[TitleProperty.self] = "RefundsService"
-        var money = ShapeRecord(TypeCard(frame: CGRect(x: 2400, y: 1240, width: 260, height: 78), fields: FieldGrammar.read(lines: "cents int ≥ 0\ncurrency \"eur\" | \"usd\"")))
+        var state = ShapeRecord(MachineState(frame: CGRect(x: 2400, y: 1240, width: 100, height: 55), text: "Card charged", start: true))
+        state[TitleProperty.self] = "paid"
+        var money = ShapeRecord(TypeCard(frame: CGRect(x: 2800, y: 1240, width: 260, height: 78), fields: FieldGrammar.read(lines: "cents int ≥ 0\ncurrency \"eur\" | \"usd\"")))
         money[TitleProperty.self] = "Money"
         editor.turn(EngineeringKit.self, on: true)
         // A note of more types than its chips have room for: a "+N" chip.
@@ -120,6 +122,7 @@ final class CensusBoard {
             t.insert(api)
             t.insert(endpoint)
             t.insert(service)
+            t.insert(state)
             t.insert(money)
             t.insert(arrow)
             t.insert(gig)
@@ -130,7 +133,7 @@ final class CensusBoard {
         var names = [m.feature: "Feature", m.layer: "Layer", m.featureNote: "the Feature note", m.layerNote: "the Layer note", made: "in",
                  budget.id: "Budget", ask.id: "Ask", pill.id: "the reference", frame.id: "Plans", subboard.id: "Ship", tucked.id: "Tucked",
                      account: "Customer Account", gig.id: "Gig", table.id: "orders",
-                     database.id: "shop", api.id: "orders API", endpoint.id: "cancelOrder", service.id: "RefundsService"]
+                     database.id: "shop", api.id: "orders API", endpoint.id: "cancelOrder", service.id: "RefundsService", state.id: "paid"]
         for arrow in m.arrows {
             let from = arrow.props.start.binding.flatMap { names[$0.shapeID] } ?? "?", to = arrow.props.end.binding.flatMap { names[$0.shapeID] } ?? "?"
             names[arrow.id] = "the arrow from \(from) to \(to)"

@@ -88,6 +88,8 @@ In the guide, `docs/plugin-system.md`: [Four nouns](../plugin-system.md#four-nou
 - `registrar.insertsBesideByDefault(tool)` (the core's `CorePoints.InsertBesideByDefault`, one claim,
   the tool must place a shape) is the tool ⇧↩ puts a shape down with when the selection is no one kind a tool places (StickyNotes claims its Note tool:
   [editor](editor.md), Insert beside).
+- `registrar.enclosesByDefault(tool)` (the core's `CorePoints.EncloseByDefault`, one claim, the tool must place a kind that holds shapes) is the plain region
+  a plugin puts round shapes it makes that belong together (Frames claims its Frame tool: [editor](editor.md), Insert beside).
 - A contribution is for one kind (`.kind`, what a `ShapeRegistrar` stamps), for every kind (`.any`),
   or for the kinds a scope names (`ShapeTarget.holding(PropertyKey)`: those that hold an added property, opted in however; `.adopting(ShapeCapability)`:
   those a capability picks), which the registry resolves to kinds as it's built (`resolveScopes`, last, once the property table is:

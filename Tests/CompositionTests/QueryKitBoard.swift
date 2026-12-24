@@ -8,6 +8,7 @@ import Connections
 import CoreGraphics
 import Engineering
 import Foundation
+import Frames
 import LanguageModels
 import LineRows
 import Mentions
@@ -193,6 +194,33 @@ enum QueryKitBoard {
         change(callsBilling) { $0[DiffProperty.self] = .modified }
         file = CanvasFile(root: CanvasDocument(shapes: shapes))
         return file
+    }
+
+    /// The file with two machines drawn beside it (the cases' file `machines`): an order's life, pending (its start) → paid → shipped, with paid
+    /// → void, and shipped → returned → paid; and a refund's, asked (its start) → sent, asked → declined. Each in a frame called for it.
+    static func machines(in registry: Registry) -> CanvasFile {
+        let file = file(in: registry)
+        func state(_ name: String, in frame: ShapeID, at x: CGFloat, _ y: CGFloat, start: Bool = false) -> AnyShapeRecord {
+            var record = ShapeRecord(MachineState(frame: CGRect(x: x, y: y, width: 100, height: 39), start: start))
+            record[TitleProperty.self] = name
+            return AnyShapeRecord(record).copy(as: record.id, container: frame)
+        }
+        func frame(_ name: String, at y: CGFloat) -> AnyShapeRecord {
+            var record = ShapeRecord(Frame(frame: CGRect(x: 0, y: y, width: 900, height: 320)))
+            record[TitleProperty.self] = name
+            return AnyShapeRecord(record)
+        }
+        let order = frame("Life of an order", at: 1100), refund = frame("Life of a refund", at: 1500)
+        let states = [state("pending", in: order.id, at: 60, 1160, start: true), state("paid", in: order.id, at: 280, 1160), state("shipped", in: order.id, at: 500, 1160),
+                      state("returned", in: order.id, at: 720, 1160), state("void", in: order.id, at: 280, 1320),
+                      state("asked", in: refund.id, at: 60, 1560, start: true), state("sent", in: refund.id, at: 280, 1560), state("declined", in: refund.id, at: 280, 1720)]
+        let shapes = Array(file.root.shapes) + [order, refund] + states
+        let context = ShapeContext(document: CanvasDocument(shapes: shapes), registry: registry)
+        let moves = [(0, 1), (1, 2), (1, 4), (2, 3), (3, 1), (5, 6), (5, 7)].map { from, to in
+            guard let arrow = registry.connection(ConnectionRequest(from: states[from].id, to: states[to].id), in: context) else { preconditionFailure("states connect") }
+            return arrow
+        }
+        return CanvasFile(root: CanvasDocument(shapes: shapes + moves))
     }
 
     /// The file in an editor of the shipped plugins, their clipboard on `pasteboard` (a test's own) and their model `model`: the

@@ -600,6 +600,10 @@ public struct Registry {
     /// nil when no plugin claimed one.
     public var insertsBesideByDefault: ToolID? { contributions(to: CorePoints.InsertBesideByDefault.self).first?.value }
 
+    /// The tool that places the app's plain region, for a plugin to put one down around shapes it makes
+    /// (`registrar.enclosesByDefault`); nil when no plugin claimed one.
+    public var enclosesByDefault: ToolID? { contributions(to: CorePoints.EncloseByDefault.self).first?.value }
+
     /// The tool that places a kind's shapes (the first, if several do); nil for a kind no tool places.
     public func placingTool(for kind: ShapeKind) -> ToolID? {
         contributions(to: CorePoints.Tools.self).lazy.first { $0.value.placement?.kind == kind }?.value.descriptor.id
@@ -612,7 +616,7 @@ public struct Registry {
     }
 
     /// What a tool places, for a placing tool (`ShapeRegistrar.tool(placing:)`); nil for any other.
-    func placement(forTool id: ToolID) -> Placement? {
+    public func placement(forTool id: ToolID) -> Placement? {
         contributions(to: CorePoints.Tools.self).first { $0.value.descriptor.id == id }?.value.placement
     }
 
@@ -784,6 +788,7 @@ struct RawContribution {
             case is CorePoints.OutlineSources.Type: "outlines"
             case is CorePoints.DefaultTool.Type: "default tool \(value)"
             case is CorePoints.InsertBesideByDefault.Type: "insert beside by default \(value)"
+            case is CorePoints.EncloseByDefault.Type: "enclose by default \(value)"
             case is CorePoints.SecondaryClickMenu.Type: "secondary-click menu"
             case is CorePoints.SelectionMenu.Type: "selection menu"
             case is CorePoints.CommandShapes.Type: "command shapes"

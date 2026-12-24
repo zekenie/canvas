@@ -334,7 +334,7 @@ let parts: KeyValuePairs<String, [String]> = [
     "LineRows/Card": ["Field", "Folds", "Moves", "Session"],
     // Engineering: the kinds' props, looks' constants and how a row is drawn on the paper, and the file's tables
     // by name; the line grammars a column, a table's rules and an API's rows and server are written in, read and printed
-    // (pure); the table and the database, drawn, placed and written; the API, the same; the class, the same.
+    // (pure); the table and the database, drawn, placed and written; the API, the same; the class, the same; the state, the same.
     "Engineering/Model": [],
     "Engineering/Grammar": ["Model"],
     "Engineering/Tables": ["Model", "Grammar"],
@@ -343,6 +343,7 @@ let parts: KeyValuePairs<String, [String]> = [
     "Engineering/Rows": ["Model", "Grammar"],
     "Engineering/APIs": ["Model", "Grammar", "Rows"],
     "Engineering/Classes": ["Model", "Grammar", "Rows"],
+    "Engineering/States": ["Model"],
     // The type: its fields, drawn, typed, found and written.
     "Engineering/TypeCards": ["Model", "Grammar", "Rows"],
     // The readers of what's pasted, each put down by Draw as a draw program: SQL's tables; YAML (a subset, into Types'

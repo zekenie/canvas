@@ -194,6 +194,14 @@ public struct ShapeContext {
         return index.documentIndices(mayHit: point, zoom: storedCamera.zoom, in: self).map { storedDocument.shapes[$0] }
     }
 
+    /// The shapes whose extent a world rect touches, in the document's order: a few whatever the board holds, in the editor's
+    /// context; every shape in another (a transaction's, a plain one), so the caller asks each one's bounds. For a gesture that
+    /// looks for what is near a place; what a frame draws goes through `CanvasEditor.paintOrder(in:)`.
+    public func shapes(touching rect: CGRect) -> [AnyShapeRecord] {
+        guard let index = currentIndex else { return storedDocument.shapes.map { $0 } }
+        return index.documentIndices(touching: rect, in: self).map { storedDocument.shapes[$0] }
+    }
+
     /// Whether a world point hits the shape, by its definition's own test.
     public func hitTest(_ point: CGPoint, shape id: ShapeID) -> Bool {
         if let index = currentIndex {

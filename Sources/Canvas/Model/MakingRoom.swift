@@ -42,15 +42,21 @@ extension Transaction {
     @discardableResult
     public mutating func makeRoom() -> [ShapeID: CGPoint] {
         let kinds = roomMakingKinds
-        guard makesRoom, !kinds.isEmpty, didChange || !roomStated.isEmpty else { return [:] }
+        let held = grownToHold
+        grownToHold = [:]
+        guard makesRoom, !kinds.isEmpty || !held.isEmpty, didChange || !roomStated.isEmpty else { return [:] }
         let grown = changes.changed.union(roomStated).filter { id in
             guard !changes.moved.contains(id), !changes.added.contains(id), let record = document[id] else { return false }
             return kinds.contains(record.kind) && record.box != nil && !record.isOpaque && !placedHere(record)
         }
-        guard !grown.isEmpty else { return [:] }
+        guard !grown.isEmpty || !held.isEmpty else { return [:] }
         // Their growth at rest, each from its baseline: one context over the board as it began, one as it is now.
         var sources: [ShapeID?: [ShapeID: Growth]] = [:]
-        do {
+        for (id, growth) in held {
+            guard let record = document[id] else { continue }
+            sources[document.container(of: record, containingKinds: registry.containingKinds), default: [:]][id] = growth
+        }
+        if !grown.isEmpty {
             let before = restingShapes(over: startDocument, reading: { [startDocument, layout] in startDocument[$0] ?? layout?.shape($0) })
             let here = self
             let after = restingShapes(over: document, reading: { here.record(inFile: $0) }, writes: writes)

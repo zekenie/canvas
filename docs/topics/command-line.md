@@ -627,7 +627,8 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   nothing is written); `ungroup` clears the `groups` of each shape named that is in a group that counts (at every level), and writes nothing for the rest.
 - A connection by id (`DrawPoints.swift`): `registry.drawsConnections` and `registry.drawConnection(from:to:in:standingFor:beside:) -> AnyShapeRecord?` are the
   public reader of the `DrawEdges` maker, so the app and `canvas draw` make an arrow by one maker on one channel policy (`EdgeChannels`):
-  an `EdgeRequest` of nothing but its ends (no sides, no attributes, no names), `try?` of `make` with no `existing`, not inserted,
+  an `EdgeRequest` of nothing but its ends (no sides, no attributes, no names) and `goesRound`, on, which a run's leaves off ([arrows](arrows.md)),
+  `try?` of `make` with no `existing`, not inserted,
   nil where nothing makes edges, the maker refuses the pair or it makes a record that is not the edge kind.
   `standingFor: (from:, to:)` carries the kinds an end stands for into `EdgeRequest.fromStandsFor`/`toStandsFor` (a far end is not on the board,
   so the maker cannot read its kind from the context); `beside` (the ids of the connections already joining the pair; nil by default:

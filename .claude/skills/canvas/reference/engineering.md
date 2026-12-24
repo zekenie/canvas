@@ -1,8 +1,8 @@
 <!-- ids: 7C1E2A04-4B9E-4E0C-9D8C-5B0E7F3A2C11 -->
 <!-- setup: take-out-endpoint -->
-# Tables, databases, APIs, classes and types
+# Tables, databases, APIs, classes, types and states
 
-The engineering kit draws a database's tables, a REST API and the code between them the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`), with its rules under them (`unique (room, number)`); a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server if it has one; a **class** is a card of methods, a line each (`create(order, amount) → Refund`), for whatever code stands between an API and a table: a controller, a service, a model, a job, a module; a **data-type** is a card of fields, a line each (`total number ≥ 0`), for what they pass around: an interface, a struct, a DTO, a payload, an enum. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
+The engineering kit draws a database's tables, a REST API and the code between them the way an engineer sketches them: a **table** is a card of columns, a line each (`id uuid pk`), with its rules under them (`unique (room, number)`); a **database** is a region that holds them, as a frame does; an **api** is a card of endpoints, a line each (`POST /orders/{id}/refunds (NewRefund) → 201 Refund`), under its server if it has one; a **class** is a card of methods, a line each (`create(order, amount) → Refund`), for whatever code stands between an API and a table: a controller, a service, a model, a job, a module; a **data-type** is a card of fields, a line each (`total number ≥ 0`), for what they pass around: an interface, a struct, a DTO, a payload, an enum; a **state** is a small card for one step of what something goes through (`paid`), the arrows between them its moves. A person turns the kit on in a file (File ▸ Kits ▸ Engineering) to get its tools and commands; `canvas draw` and `canvas query` reach its kinds in every file, on or off. [kinds.md](kinds.md) has each kind's size and attributes; this page is how their rows are written.
 
 ## A table and its columns
 
@@ -99,20 +99,22 @@ delete "orders"."check (total_cents >= 0)"
 
 ## A status's life
 
-A check lists a status's values, not which follows which. Draw that as a note for each, in a frame of its own, and an arrow for each move, its `text:` what brings it about. A step back past a note in between takes a `bend:`, or it goes to a reference instead of the note; on an arrow going left, one below zero passes under the row:
+A check lists a status's values, not which follows which. Draw that as states, a `state` for each, in a frame of its own, and an arrow for each move, its `text:` what brings it about. A state is always as big as its words, so leave `size:` out: its name, and in `text:` a few words of what is so while something is in it, when the name doesn't say it. `start: true` marks where a thing begins, with a dot; a state that's come to and has no way on to another gets the ring of an end by itself, so nothing says it. A step back past a state in between takes a `bend:`, or it goes to a reference instead of the state; on an arrow going left, one below zero passes under the row. A state gone back into (a retry) is an edge to itself; `from: top` keeps its loop off the way to the next state:
 
 ```draw
-style step size: 140x80 gap: wide
-frame "Life of an order" right of "orders" (gap: wide) size: 1120x240
-sticky-note "pending" in "Life of an order" style: step text: "No money yet"
-sticky-note "paid" in "Life of an order" right of "pending" style: step text: "Card charged"
-sticky-note "shipped" in "Life of an order" right of "paid" style: step text: "With the courier"
-sticky-note "delivered" in "Life of an order" right of "shipped" style: step text: "Signed for"
+style step gap: wide
+frame "Life of an order" right of "orders" (gap: wide) size: 1160x240
+state "pending" in "Life of an order" style: step start: true text: "No money yet"
+state "paid" in "Life of an order" right of "pending" style: step text: "Card charged"
+state "shipped" in "Life of an order" right of "paid" style: step text: "With the courier"
+state "delivered" in "Life of an order" right of "shipped" style: step text: "Signed for"
 edge "pending" -> "paid" text: "card clears"
 edge "paid" -> "shipped" text: "leaves us"
 edge "shipped" -> "delivered" text: "arrives"
 edge "delivered" -> "paid" text: "sent back to swap" bend: -110
 ```
+
+A move that a method or an endpoint makes can say so with its pill, as any text does ([below](#a-note-that-mentions-a-row)), once its class or API is on the board, drawn by an earlier script: `edge "paid" -> "refunded" text: "@[\"RefundsService\".create]"`. Two machines may each have a `failed`: name one by its path, `"Life of an order" > "failed"`. Nothing checks the states against the column's values.
 
 ## Tables in a database
 
@@ -258,7 +260,7 @@ table "refunds" columns: "+ reason text null\n~ amount_cents bigint\n+ check (am
 
 A `-` and a `+` of one name (a column's, a method's, an endpoint's method and whole path) are one row, modified, and the card shows what it was under it; so does a `~` over a row that is there. A name is enough to say what goes (`- find`). A row the statement leaves out stays as it is, and one written again with no sign has no mark. With no space after it a sign is part of the name: `+create()`, as a diff is written, makes a row called that. The run warns of it, and of a `-` or a `~` for a row the card hasn't. JSON items take `"diff": "added"`, `"modified"`, `"removed"` or null, and `"was"`, what the line said before.
 
-A table, an API, a class, a type and an arrow take `diff:` as a whole:
+A table, an API, a class, a type, a state and an arrow take `diff:` as a whole:
 
 ```draw
 class "RefundPolicy" above "PaymentsGateway" (gap: wide) diff: added methods: "check(order, amount) → Decision"

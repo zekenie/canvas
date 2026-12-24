@@ -594,6 +594,7 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   the fifth file: `canvas` as built, the rows at keys', writes' and calls' ends, `:route` and its `routes`, tests inside its lists,
   and `--ask`'s `<tables>` and `<apis>` in the request) and the cases k01 to k12 of `scripts/query-prompts` (file `kit`, category `engineering`;
   their references offline in 'the cases' test, the live round the owner's).
+  What a machine drawn as states says is asked of it with two on it (`QueryKitBoard.machines`, file `machines`, cases w01 to w06).
   What a proposed change marks is asked of the same board with one on it (`QueryKitBoard.proposal`, file `proposal`, cases p01 to p10):
   the prompt says `diff` in a bullet of its own, and the blocks say a row's or a card's after it (`(added)`).
 - A stored query's title heads, by identity (`QueryNamed.swift`; the guide's "A stored query names its shapes by id"):

@@ -20,6 +20,8 @@ final class ArrowHandleDragSession {
     let connecting: ArrowConnecting?
     /// The loops already on the shape a port's drag starts from, read once, as its end first comes back onto it.
     private var loopsBeside: [ShapeID]?
+    /// The bend a port's arrow has with its end where it was last bound: worked out as that changes, not at each move.
+    private var bent: (end: ArrowBinding, bend: CGFloat)?
 
     init(arrowID: ShapeID, handle: ArrowHandle, handleOffset: CGPoint, isPrecise: Bool, targeting: ArrowTargeting,
          connecting: ArrowConnecting? = nil) {
@@ -149,13 +151,21 @@ extension ArrowHandleDragSession {
 
     /// A port's arrow whose end is bound back to the shape it starts from is the loop it is let go as, on the side of the
     /// dot it was pulled from (`ArrowConnections.loop`), so the drag shows what a release makes; bound to any other shape, or
-    /// free, it starts from the shape's middle, straight, as it began.
+    /// free, it starts from the shape's middle, straight, as it began, but for the bend that keeps it apart from another arrow of the
+    /// pair and takes it round what is in its way (`ArrowConnections.bend(ofNew:id:beside:goesRound:in:)`).
     private func loopBack(_ arrow: inout Arrow, _ connecting: ArrowConnecting) {
         let id = connecting.start.shapeID
         // From a row: back on its shape, the end is on a row of it (a key to a column of its own table), never a loop.
         guard connecting.start.part == nil, arrow.end.binding?.shapeID == id, let shape = targeting.connectables[id] else {
             arrow.start = .bound(connecting.start)
             arrow.bend = 0
+            guard let end = arrow.end.binding else { return }
+            if bent?.end != end {
+                let editor = targeting.editor
+                let beside = editor.topology.map { ArrowConnections.parallels(of: id, end.shapeID, except: arrowID, in: $0) } ?? []
+                bent = (end, ArrowConnections.bend(ofNew: arrow, id: arrowID, beside: beside, goesRound: true, in: editor.shapeContext))
+            }
+            arrow.bend = bent?.bend ?? 0
             return
         }
         if loopsBeside == nil {

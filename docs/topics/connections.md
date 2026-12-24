@@ -230,7 +230,9 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   a far shape a pick makes public with `· will be made public` after its place and in what VoiceOver says; the first is highlighted,
   and stays on its shape through a commit that lists again (the first line when that shape is no longer listed),
   **Itself** is last while anything is listed or nothing is typed (the connector can join the kind to itself and the kind admits it),
-  and picking it is the loop; a typed word that finds nothing leaves the list empty (`No matches`), so a Return there makes no loop.
+  and picking it is the loop; the source's own name typed is it too (`isOwn`), after every other shape called so,
+  of any kind, and what's wholly named to be made;
+  a typed word that finds nothing leaves the list empty (`No matches`), so a Return there makes no loop.
   Return and Tab pick, ↑ ↓ ⌃P ⌃N and the page keys move the highlight (↑ from the first wraps to Itself), ⇧Tab moves it up,
   Escape and ⌘. close it and the canvas has the keyboard with the selection as it was, a click elsewhere, another card, an undo,
   another board and the selection changing close it (the card's reasons); keys it has no use for type or change nothing.
@@ -536,6 +538,10 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   a private shape there is made public by the same step, said on its line, `in Ledger · will be made public`, as picking a row of it would;
   one no pill reaches isn't offered).
   It lands where `Surroundings.landing(joinedFrom:of:meeting:)` says ([placing](placing.md)), else as Insert does,
+  `ConnectMaking.reach` from what it's joined to (nil: `pillReach`; a state's is wider, for a move's words);
+  one that belongs with its source (`staysWithSource`, a state's) stays in what holds that one, which grows down and to the right for it
+  (`transaction.grow(_:toHold:inset:)`, as far in as the source is, 16 to 64), what's beside and below moving along, unless it is read-only;
+  all of it in the one step, and put back where nothing could be joined;
   and is brought into view with what it was joined from, at once where the release's list is about to open (the host's `popUpWaitingMenu`:
   menu tracking holds the main queue, so a glide would stand still under it).
 - **A drag let go on nothing** (`editor.connectionLetGo(_:drawn:at:)`, which Arrows calls, `ArrowConnecting.letGo`):

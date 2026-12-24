@@ -25,6 +25,11 @@ public struct ConnectMaking {
     /// `orders`), or a call written out (`Order.create`). It then comes before what only says them, unless they are the beginnings of
     /// longer words there (`Pay` of `PaymentsGateway`), which is a search.
     public var isWhole = false
+    /// How far from what it's joined to a shape made stands (nil: `PlacingStyle.pillReach`): further where the connection says words.
+    public var reach: CGFloat?
+    /// Whether a shape made belongs with the one it's joined to (the next state of a machine): it stays in what holds that one, which
+    /// grows for it. One that doesn't goes past the edge where there's no room.
+    public var staysWithSource = false
     /// What has the keyboard once it's made and joined (a class's method, edited on), and once a list the connection's release opened
     /// is done with. Nil gives it back to where the list was opened from, as a pick of a shape that was there does.
     public var goesOn: (@MainActor (ConnectEnd, CanvasEditor) -> Void)?
@@ -162,11 +167,24 @@ extension CanvasEditor {
                 let was = isSayingStep
                 isSayingStep = true
                 defer { isSayingStep = was }
-                guard let rect = landing(of: placement, joinedAt: row, from: source, letGo: letGo), let made = place(placement.settled(), in: rect) else { return nil }
+                let holder = making.staysWithSource && letGo == nil ? openHolder(of: source.shape) : nil
+                guard let rect = landing(of: placement, joinedAt: row, from: source, letGo: letGo, reach: making.reach, growing: holder) else { return nil }
+                let whole = document
+                if let holder { grow(holder, toHold: rect, asFarInAs: source.shape) }
+                // What room was made for it, given back.
+                @MainActor func putBack() {
+                    let moved = whole.shapes.filter { document[$0.id] != $0 }
+                    if !moved.isEmpty { transact { for old in moved { $0.update(old.id) { $0 = old } } } }
+                }
+                guard let made = place(placement.settled(), in: rect) else {
+                    putBack()
+                    return nil
+                }
                 let end = ConnectEnd(made, part: row)
                 guard case .plan(let plan) = connectPlan(from: source, to: end), connect(plan.from, to: plan.to, plan: plan) != nil else {
                     // Nothing joins it: the board is as it was.
                     transact { $0.delete([made]) }
+                    putBack()
                     return nil
                 }
                 return end
@@ -174,9 +192,19 @@ extension CanvasEditor {
         }
     }
 
+    /// What holds a shape and takes others.
+    private func openHolder(of shape: ShapeID) -> ShapeID? { shapeContext.container(of: shape).flatMap { isReadOnly($0) ? nil : $0 } }
+
+    /// Grows `holder` to hold `rect` as far in from its edges as the shape `near` in it is.
+    private func grow(_ holder: ShapeID, toHold rect: CGRect, asFarInAs near: ShapeID) {
+        guard let edge = document[holder]?.box, let bounds = shapeContext.geometry(of: near)?.bounds else { return }
+        let inset = min(bounds.minX - edge.minX, bounds.minY - edge.minY, edge.maxX - bounds.maxX, edge.maxY - bounds.maxY)
+        transact { _ = $0.grow(holder, toHold: rect, inset: min(max(inset, ConnectionsStyle.leastHeldInset), ConnectionsStyle.mostHeldInset)) }
+    }
+
     /// Where a shape made for a connection from `source` goes, at the size its placement gives it: where a drag let go, its near side
     /// there with the line the connection meets it at; else beside the source.
-    private func landing(of placement: Placement, joinedAt row: PartID?, from source: ConnectEnd, letGo: CGPoint?) -> CGRect? {
+    private func landing(of placement: Placement, joinedAt row: PartID?, from source: ConnectEnd, letGo: CGPoint?, reach: CGFloat?, growing: ShapeID?) -> CGRect? {
         // Laid out as it will be, to say how far down the connection comes in.
         let model = placement.shape(at: .zero)
         guard let drawn = shapeContext.layingOut(with: [model]).over(CanvasDocument(shapes: [model])).geometry(of: model.id), drawn.bounds.isFinite,
@@ -191,8 +219,8 @@ extension CanvasEditor {
         let line = source.part.flatMap { near.parts.frame($0)?.rect }
             ?? CGRect(x: near.bounds.minX, y: near.entries.first?.point.y ?? near.bounds.midY, width: near.bounds.width, height: 0)
         // Beside it as Insert puts a shape, in what holds it, where no place beside the row is clear.
-        let holder = shapeContext.container(of: source.shape).flatMap { isReadOnly($0) ? nil : $0 }
-        return (surroundings.landing(joinedFrom: line, of: source.shape, meeting: meets, keeping: registry.roomKeptBelow(placement.kind))
+        let holder = openHolder(of: source.shape)
+        return (surroundings.landing(joinedFrom: line, of: source.shape, meeting: meets, keeping: registry.roomKeptBelow(placement.kind), reach: reach, growing: growing != nil)
                 ?? surroundings.near(source.shape, within: holder, put: PutBeside.inView(of: self, panned: true)))?.rect
     }
 }

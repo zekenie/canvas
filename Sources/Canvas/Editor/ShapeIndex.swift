@@ -377,6 +377,11 @@ final class ShapeIndex {
         return indices
     }
 
+    /// The shapes whose extent touches `rect`, as places in the document, back to front.
+    func documentIndices(touching rect: CGRect, in context: ShapeContext) -> [Int] {
+        positions(touching: rect, in: context).map { paintList!.order[$0] }.sorted()
+    }
+
     /// The grid over the paint list's extents, made now if there is none (or the one there is has fallen behind the board);
     /// nil for a list too short to need one.
     private func currentGrid() -> SpatialGrid? {

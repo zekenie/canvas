@@ -139,18 +139,19 @@ extension ConnectionGroup {
         let api = editor.add(API(frame: CGRect(x: 1700, y: 300, width: 420, height: 78)))
         let endpoint = editor.add(StandaloneEndpoint(frame: CGRect(x: 2200, y: 300, width: 420, height: 44), endpoint: Endpoint(method: "GET", path: "/a")))
         let codeClass = editor.add(CodeClass(frame: CGRect(x: 2700, y: 300, width: 260, height: 54), methods: [ClassMethod(name: "create")]))
-        let dataType = editor.add(TypeCard(frame: CGRect(x: 3100, y: 300, width: 260, height: 54), fields: [TypeField(name: "total")]))
+        let state = editor.add(MachineState(frame: CGRect(x: 3100, y: 300, width: 100, height: 39)))
+        let dataType = editor.add(TypeCard(frame: CGRect(x: 3300, y: 300, width: 260, height: 54), fields: [TypeField(name: "total")]))
         let panel = try require(editor.detailPanel)
         var kinds: Set<ShapeKind> = []
         var tabs: [[String]] = []
-        for id in [note, subboard, frame, arrow, reference, type, table, database, api, endpoint, codeClass, dataType] {
+        for id in [note, subboard, frame, arrow, reference, type, table, database, api, endpoint, codeClass, state, dataType] {
             let record = try require(editor.document[id])
             kinds.insert(record.kind)
             tabs.append(panel.layout(for: record).tabs.map(\.title))
         }
         expectEqual(kinds, Set(editor.registry.kinds), "every kind there is")
         expectEqual(tabs, [["Connections", "Style"], ["Description", "Connections", "Style"], ["Connections", "Style"], ["Connections", "Style"], ["Connections"],
-                           ["Connections", "Schema", "Rules", "Style"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections", "Schema", "Rules", "Style"]])
+                           ["Connections", "Schema", "Rules", "Style"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections", "Schema", "Rules", "Style"]])
     },
 
     test("a note with an arrow out and an arrow in lists the notes at the other ends under Points To and Pointed To By, and no arrow, with a count each") {

@@ -136,6 +136,25 @@ Called Reference, placed by the Reference tool
 
 **edges**: none
 
+## `state`
+
+Called State, placed by the State tool
+
+- **size**: `70x39`
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `diff` | added\|removed\|modified |
+| `locked` | true\|false |
+| `private` | true\|false |
+| `start` | true\|false |
+| `text` | text |
+
+**edges**: none
+
+**via**: `reference` (needs `public`) can stand for it
+
 ## `sticky-note`
 
 Called Sticky note, placed by the Note tool
