@@ -29,7 +29,7 @@ public struct QueryRequest: Sendable, Equatable {
     public var properties: Properties
     /// Which edges the query's edge words see: with every stand-in forwarded (`.resolved`, the
     /// default, what every caller has always had), or as `.recorded` or `.literal` say
-    /// (`EdgeView`).
+    /// (`EdgeView`). Those inside `:as-drawn()` see them as they were drawn, whatever this says.
     public var edges: EdgeView
     /// How long to wait, at most, for answers still arriving (`TopologyIndex.isSettling`) before the
     /// query takes up the file: only a query that reads edges, or holds a word that waits as they do
@@ -72,7 +72,7 @@ public struct QueryMatchRequest: Sendable {
     /// (`QueryMatches.parts`): what a hover marks of the shapes one step away.
     public var findsParts = false
     /// The edges its edge words see: `.recorded` for a stand-in's own query, which asks what to
-    /// stand for and so can't see through itself.
+    /// stand for and so can't see through itself. Those inside `:as-drawn()` see them as they were drawn.
     public var edges: EdgeView
     /// At most this many ids, at least 1 (`every`, the default: all of them); `count` is of all
     /// admitted. Ids are no rows, so none is built for them.

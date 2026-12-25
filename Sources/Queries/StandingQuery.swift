@@ -230,11 +230,14 @@ public final class StandingQuery {
     /// have judged them by: asked with them.
     private func judgedFromAfar(by shapes: Set<ShapeID>, in editor: CanvasEditor) -> Set<ShapeID> {
         guard let topology = editor.topology else { return [] }
+        let views: [EdgeView] = judged.isAsDrawn ? [.resolved, .literal] : [.resolved]
         var found: Set<ShapeID> = []
         editor.withoutObservingDocument {
-            for shape in shapes {
-                for edge in topology.edges(of: shape) where !shapes.contains(edge.carrier) {
-                    if let carrier = editor.file.record(edge.carrier), judged.contains(carrier.kind) { found.insert(edge.carrier) }
+            for view in views {
+                for shape in shapes {
+                    for edge in topology.edges(of: shape, view: view) where !shapes.contains(edge.carrier) {
+                        if let carrier = editor.file.record(edge.carrier), judged.contains(carrier.kind) { found.insert(edge.carrier) }
+                    }
                 }
             }
         }

@@ -178,6 +178,16 @@ import TestKit
               ends-at (every type)
                 titled "Alpha"
             """)
+        expectEqual(try plan(#"chore:as-drawn(:edge-to("Alpha", only wire), :not(link))"#, on: h).description, """
+            all of
+              kind chore
+              is, edges as drawn
+                any of
+                  edge-to (wire)
+                    titled "Alpha"
+                  not
+                    kind link
+            """)
         expectRefused([
             Refused(":edge-to(*, wir)", .unknownEdgeType, "wir isn't an edge type.", hint: "Did you mean wire or hot-wire?", at: 12, 3),
             Refused(":start-of(link, wir)", .unknownEdgeType, "wir isn't an edge type.", hint: "Did you mean wire or hot-wire?", at: 16, 3),
@@ -204,6 +214,7 @@ import TestKit
             // What :is and :where hold, in a container's place, is in a container's place too.
             Refused(":is(tile) *", .cannotContain, "A tile holds no shapes: nothing is inside it. \(notSpatial)", hint: holders, at: 4, 4),
             Refused(":where(chore) > *", .cannotContain, "A chore holds no shapes: nothing is inside it. \(notSpatial)", hint: holders, at: 7, 5),
+            Refused(":as-drawn(chore) > *", .cannotContain, "A chore holds no shapes: nothing is inside it. \(notSpatial)", hint: holders, at: 10, 5),
             Refused(":inside(:is(pocket, link))", .cannotContain, "A link holds no shapes: nothing is inside it. \(notSpatial)", hint: holders,
                     at: 20, 4),
             Refused(":is(chore):has(> *)", .cannotContain, "A chore holds no shapes: nothing is inside it. \(notSpatial)", hint: holders, at: 4, 5),
@@ -211,7 +222,7 @@ import TestKit
                     "#\(uuid(11).uppercased()) is a chore, which holds no shapes: nothing is inside it. \(notSpatial)", hint: holders, at: 10, 37),
         ], on: h)
         for text in ["pocket > *", "#\(uuid(2)) *", ":inside(*)", #":inside("Alpha")"#, "#\(uuid(99)) > *", ":has(chore)", "pocket:has(> chore)",
-                     ":is(pocket) *", ":is(:starred) > *", "*:not(chore) *", ":is(pocket > *) > *", ":has(:is(chore))"] {
+                     ":is(pocket) *", ":is(:starred) > *", "*:not(chore) *", ":is(pocket > *) > *", ":has(:is(chore))", ":as-drawn(pocket) *"] {
             _ = try plan(text, on: h)
         }
     },

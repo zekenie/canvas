@@ -541,12 +541,8 @@ final class Evaluation {
         sets.merge(ask.anchors) { kept, _ in kept }
         for anchor in ask.anchorPlaces {
             try checkCancelled()
-            guard let kept = ask.anchors[anchor.id] else { return try wholeFile(ask, escalated: true) }
-            let now: Set<ShapeID> = switch anchor {
-            case .list(let list): try matches(list, among: .only(ask.checked))
-            case .node(let node): try matches(node, among: .only(ask.checked))
-            }
-            guard now == kept.intersection(ask.checked) else { return try wholeFile(ask, escalated: true) }
+            guard let kept = ask.anchors[anchor.id], try matches(anchor, among: .only(ask.checked)) == kept.intersection(ask.checked)
+            else { return try wholeFile(ask, escalated: true) }
         }
         try checkCancelled()
         return .shapes(matching: try matches(ask.plan.root, among: .only(shapes)))
@@ -563,10 +559,7 @@ final class Evaluation {
         var anchors: [PlanNodeID: Set<ShapeID>] = [:]
         for anchor in ask.anchorPlaces {
             try checkCancelled()
-            anchors[anchor.id] = switch anchor {
-            case .list(let list): try matches(list, among: .all)
-            case .node(let node): try matches(node, among: .all)
-            }
+            anchors[anchor.id] = try matches(anchor, among: .all)
         }
         return .whole(matches: found, anchors: anchors, escalated: escalated)
     }
@@ -656,7 +649,7 @@ final class Evaluation {
         // A walk that starts at a stand-in (a pill hovered) takes its first step in the literal view too, where the stand-in's own
         // arrows are its own, so their far ends are hop 1 as a one-hop ask of both views finds them, and goes on in the resolved view.
         let base = snapshot, literal = snapshot.reading(.literal)
-        let startsAtStandIn = base.topology.view == .resolved && base.topologies[.literal] != nil
+        let startsAtStandIn = base.topology.view == .resolved
             && starts.contains { entry($0.shape).map { base.topology.standInKinds.contains($0.record.kind) } == true }
         repeat {
             let frontier = progress.walk.frontier, layer = progress.walk.layer
@@ -1320,6 +1313,25 @@ final class Evaluation {
         return found
     }
 
+    /// What one of a plan's anchors matches among the candidates, worked out by itself: as it is where it stands in the plan.
+    func matches(_ anchor: StandingAnchor, among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
+        func matched() throws(EvaluationStop) -> Set<ShapeID> {
+            switch anchor.shapes {
+            case .list(let list): try matches(list, among: candidates)
+            case .node(let node): try matches(node, among: candidates)
+            }
+        }
+        return anchor.isAsDrawn ? try readingAsDrawn(matched) : try matched()
+    }
+
+    /// What `body` answers with every edge read as it was drawn, whatever view the answer is worked out in.
+    private func readingAsDrawn(_ body: () throws(EvaluationStop) -> Set<ShapeID>) throws(EvaluationStop) -> Set<ShapeID> {
+        let outer = snapshot
+        snapshot = outer.reading(.literal)
+        defer { snapshot = outer }
+        return try body()
+    }
+
     /// What a node or list matched among every shape, if it has been worked out for this request, or,
     /// when it mentions no word bound per request, for an earlier one of the batch with the same plan and view.
     func kept(_ id: PlanNodeID, mentionsScope: Bool) -> Set<ShapeID>? {
@@ -1388,6 +1400,8 @@ final class Evaluation {
             return pool.subtracting(try matches(list, among: candidates))
         case .is(let list):
             return try matches(list, among: candidates)
+        case .asDrawn(let list):
+            return try readingAsDrawn { () throws(EvaluationStop) -> Set<ShapeID> in try matches(list, among: candidates) }
         case .inside(let list), .ancestorIn(let list):
             let containers = try matches(list, among: .all)
             return try inside(containers, among: candidates)
@@ -2055,6 +2069,16 @@ final class Evaluation {
     /// candidates' own edges when there are fewer to read than the anchors', else from the anchors'.
     private func adjacent(_ direction: EdgeDirection, to anchor: PlanList, part: PartID? = nil, types: PlanEdgeTypes,
                           among candidates: Candidates) throws(EvaluationStop) -> Set<ShapeID> {
+        // To any shape at all (`*`), a few candidates are each asked for an edge of their own: every shape is walked for none of them.
+        // A reader's answer goes by what its anchors matched, so for one the anchor is worked out.
+        if case .only(let ids) = candidates, anchor.isEveryShape, part == nil, reading == nil {
+            var found: Set<ShapeID> = []
+            for id in ids {
+                try tick()
+                if snapshot.topology.hasEdges(of: id, direction, types: types.filter, where: { entry(Self.far($0, from: id, direction)) != nil }) { found.insert(id) }
+            }
+            return found
+        }
         let anchors = try matches(anchor, among: .all)
         if let place = steppedFrom(anchor) {
             reading?.noteEdges(of: place.shape)
@@ -2530,17 +2554,17 @@ extension PlanList {
 
 extension PlanNode {
     /// The titles that name what it matches itself: it, a title; the title of an `and` of one; an
-    /// `:is`'s items'.
+    /// `:is`'s and an `:as-drawn`'s items'.
     var subjectTitles: [PlanNodeID] {
         switch op {
         case .title: [id]
         case .and(let nodes): nodes.flatMap { node -> [PlanNodeID] in
             switch node.op {
-            case .title, .is: node.subjectTitles
+            case .title, .is, .asDrawn: node.subjectTitles
             default: []
             }
         }
-        case .is(let list): list.subjectTitles
+        case .is(let list), .asDrawn(let list): list.subjectTitles
         default: []
         }
     }
@@ -2551,7 +2575,7 @@ extension PlanNode {
     func forEachNode(_ body: (PlanNode) -> Void) {
         body(self)
         switch op {
-        case .not(let list), .is(let list), .inside(let list), .parentIn(let list), .ancestorIn(let list):
+        case .not(let list), .is(let list), .asDrawn(let list), .inside(let list), .parentIn(let list), .ancestorIn(let list):
             list.forEachNode(body)
         case .has(let items):
             for item in items { item.node.forEachNode(body) }

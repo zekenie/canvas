@@ -233,7 +233,7 @@ public final class QueryState {
         // Rows that list attributes read text through every format; else only those the query tests.
         let lists = !countOnly && properties != .none
         let formats = lists ? Set(vocabulary.textFormats.keys) : plan.uses.textFormats
-        var (result, timings, pending) = try await perform(words: plan.uses.pseudoClasses, formats: formats, edges: [request.edges],
+        var (result, timings, pending) = try await perform(words: plan.uses.pseudoClasses, formats: formats, edges: request.edges,
                                                            shown: goesByShown, settling: settling, clock: clock) { (evaluation: Evaluation) throws(EvaluationStop) -> QueryResult in
             try evaluation.answer(plan, limit: limit, countOnly: countOnly, properties: properties)
         }
@@ -253,7 +253,7 @@ public final class QueryState {
         let countOnly = request.countOnly, properties = request.properties, limit = max(request.limit, 1)
         let lists = !countOnly && properties != .none
         let formats = lists ? Set(vocabulary.textFormats.keys) : plan.uses.textFormats
-        return try performNow(words: plan.uses.pseudoClasses, formats: formats, edges: [request.edges],
+        return try performNow(words: plan.uses.pseudoClasses, formats: formats, edges: request.edges,
                               shown: goesByShownValues(plan, listsRows: !countOnly)) { (evaluation: Evaluation) throws(EvaluationStop) -> QueryResult in
             try evaluation.answer(plan, limit: limit, countOnly: countOnly, properties: properties)
         }
@@ -288,8 +288,8 @@ public final class QueryState {
     }
 
     /// Answers many queries about one file, ids only: what a plugin that keeps answers asks. The
-    /// file is taken up once (one main-actor turn, one snapshot of Topology in each view the
-    /// requests ask for), and every request is answered over it in one evaluation, which shares what
+    /// file is taken up once (one main-actor turn, one snapshot of Topology, read in the view each
+    /// request asks for), and every request is answered over it in one evaluation, which shares what
     /// it reads between them: the names of the shapes, derived ones asked of the main actor in
     /// slices, are read once for the whole batch however many requests name titles. No rows are
     /// built. Each answer is a request's matches, `admitting` asked off the main actor of each
@@ -329,18 +329,15 @@ public final class QueryState {
             }
         }
         if !asked.isEmpty {
-            var words: Set<String> = [], formats: Set<String> = [], views: [EdgeView] = []
+            var words: Set<String> = [], formats: Set<String> = []
             for query in asked {
                 words.formUnion(query.plan.uses.pseudoClasses)
                 formats.formUnion(query.plan.uses.textFormats)
-                if !views.contains(query.request.edges) { views.append(query.request.edges) }
             }
-            // A walk that starts at a stand-in takes its first step in the literal view too (`Evaluation.reach`).
-            if views.contains(.resolved), !views.contains(.literal) { views.append(.literal) }
             let batch = asked
             do throws(QueryError) {
                 let shown = batch.contains { goesByShownValues($0.plan) }
-                let performed = try await perform(words: words, formats: formats, edges: views, shown: shown) { (evaluation: Evaluation) throws(EvaluationStop) -> [Result<QueryMatches, QueryError>] in
+                let performed = try await perform(words: words, formats: formats, edges: batch[0].request.edges, shown: shown) { (evaluation: Evaluation) throws(EvaluationStop) -> [Result<QueryMatches, QueryError>] in
                     try evaluation.admitted(batch)
                 }
                 for (query, answer) in zip(asked, performed.answer) { results[query.index] = answer }
@@ -353,9 +350,9 @@ public final class QueryState {
 
     /// What each request reaches: its step followed from its start until nothing new is found
     /// (`QueryReachRequest`), each shape met with its hop, ways and share (`QueryReach`), and the
-    /// connections run on the way. As `matches` answers a batch: the file is taken up once, with one
-    /// snapshot of Topology in each view the requests ask for, and every request is walked in one
-    /// evaluation, off the main actor, that shares what it reads; a text is checked once however many
+    /// connections run on the way. As `matches` answers a batch: the file is taken up once, and every
+    /// request is walked in one evaluation, off the main actor, in the view of the edges it asks for,
+    /// that shares what it reads; a text is checked once however many
     /// requests carry it. A request is refused alone as a query is (its texts, `unknown_id` for a
     /// start no shape the query ranges over has, or for a shape its texts name); a cancellation, the
     /// deadline or a closed file fails every request that wasn't refused.
@@ -386,20 +383,17 @@ public final class QueryState {
             }
         }
         if !asked.isEmpty {
-            var words: Set<String> = [], formats: Set<String> = [], views: [EdgeView] = []
+            var words: Set<String> = [], formats: Set<String> = []
             for query in asked {
                 for plan in [query.step, query.between].compactMap({ $0 }) {
                     words.formUnion(plan.uses.pseudoClasses)
                     formats.formUnion(plan.uses.textFormats)
                 }
-                if !views.contains(query.request.edges) { views.append(query.request.edges) }
             }
-            // A walk that starts at a stand-in takes its first step in the literal view too (`Evaluation.reach`).
-            if views.contains(.resolved), !views.contains(.literal) { views.append(.literal) }
             let batch = asked
             do throws(QueryError) {
                 let shown = batch.contains { goesByShownValues($0.step) || ($0.between.map { goesByShownValues($0) } ?? false) }
-                let performed = try await perform(words: words, formats: formats, edges: views, shown: shown) { (evaluation: Evaluation) throws(EvaluationStop) -> [Result<QueryReach, QueryError>] in
+                let performed = try await perform(words: words, formats: formats, edges: batch[0].request.edges, shown: shown) { (evaluation: Evaluation) throws(EvaluationStop) -> [Result<QueryReach, QueryError>] in
                     try evaluation.reaches(batch)
                 }
                 for (query, answer) in zip(asked, performed.answer) { results[query.index] = answer }
@@ -418,7 +412,7 @@ public final class QueryState {
     public func checkNames(_ plan: QueryPlan) async -> QueryError? {
         guard plan.namesShapes else { return nil }
         do throws(QueryError) {
-            _ = try await perform(words: [], formats: [], edges: [.resolved]) { (evaluation: Evaluation) throws(EvaluationStop) -> Bool in
+            _ = try await perform(words: [], formats: []) { (evaluation: Evaluation) throws(EvaluationStop) -> Bool in
                 try evaluation.checkNames(of: plan)
                 return true
             }
@@ -491,12 +485,12 @@ public final class QueryState {
     /// Takes up the file as soon as it's asked, and runs `work` over it off the main actor, bounded by
     /// the deadline and the caller's cancellation, whatever other queries are running; returns what
     /// it answered, and what it cost. The deadline runs from `clock`, started by a caller that spent
-    /// time before this (a wait for answers), else from here. `edges` are the views of Topology the
-    /// evaluation reads, the first for what the words prepare; `shown` takes the values shapes show too; `settling` asks, as the file is taken
+    /// time before this (a wait for answers), else from here. `edges` is the view of Topology the words
+    /// prepare over and the evaluation starts in; `shown` takes the values shapes show too; `settling` asks, as the file is taken
     /// up, whether answers are still arriving (`pending`: how many stand-ins are asked and
     /// unanswered when only edges are waited for, else 0, a count that would leave out what words wait
     /// on; nil if none are).
-    private func perform<Answer: Sendable>(words: Set<String>, formats: Set<String>, edges: [EdgeView] = [.resolved], shown: Bool = false,
+    private func perform<Answer: Sendable>(words: Set<String>, formats: Set<String>, edges: EdgeView = .resolved, shown: Bool = false,
                                            settling: SettleWait? = nil,
                                            clock started: QueryRun? = nil,
                                            _ work: @escaping @Sendable (Evaluation) throws(EvaluationStop) -> Answer)
@@ -533,7 +527,7 @@ public final class QueryState {
     /// `perform` wholly in this turn of the main actor: takes up the file and runs `work` over it here, answering
     /// at once what it stops for (`Evaluation.driveNow`), so it holds the main actor from take-up to answer. No
     /// deadline runs: nothing in it waits.
-    func performNow<Answer: Sendable>(words: Set<String>, formats: Set<String>, edges: [EdgeView] = [.resolved], shown: Bool = false,
+    func performNow<Answer: Sendable>(words: Set<String>, formats: Set<String>, edges: EdgeView = .resolved, shown: Bool = false,
                                       _ work: (Evaluation) throws(EvaluationStop) -> Answer) throws(QueryError) -> Answer {
         guard !Task.isCancelled else { throw .cancelledQuery }
         let (handover, facts, _, _) = try takeUp(words: words, formats: formats, edges: edges, shown: shown, settling: nil)
@@ -569,7 +563,7 @@ public final class QueryState {
         let handover: Handover<QuerySnapshot>, facts: MainFacts
         do throws(QueryError) {
             run = try startClock()
-            (handover, facts, _, _) = try takeUp(words: ask.plan.uses.pseudoClasses, formats: ask.plan.uses.textFormats, edges: [.resolved],
+            (handover, facts, _, _) = try takeUp(words: ask.plan.uses.pseudoClasses, formats: ask.plan.uses.textFormats, edges: .resolved,
                                                  shown: goesByShownValues(ask.plan), settling: nil, noting: read)
         } catch {
             done(.failure(error))
@@ -607,7 +601,7 @@ public final class QueryState {
     }
 
     /// Takes up the file (`capture`), and what that cost the main actor.
-    private func takeUp(words: Set<String>, formats: Set<String>, edges: [EdgeView], shown: Bool, settling: SettleWait?,
+    private func takeUp(words: Set<String>, formats: Set<String>, edges: EdgeView, shown: Bool, settling: SettleWait?,
                         noting read: QueryFactsRead? = nil) throws(QueryError) -> (Handover<QuerySnapshot>, MainFacts, UInt64, Int?) {
         guard let editor, let topology = editor.topology else { throw .boardClosed }
         let start = threadCPU()
@@ -625,12 +619,10 @@ public final class QueryState {
     /// typed into, and then what each word and text format the query uses takes (`prepare`, in
     /// word order); and what asks the main actor, holding the editor weakly.
     private func capture(_ editor: CanvasEditor, topology: TopologyIndex, words: Set<String>, formats: Set<String>,
-                         edges: [EdgeView], shown takesShown: Bool, noting read: QueryFactsRead?) -> (Handover<QuerySnapshot>, MainFacts) {
+                         edges: EdgeView, shown takesShown: Bool, noting read: QueryFactsRead?) -> (Handover<QuerySnapshot>, MainFacts) {
         let file = editor.withoutObservingDocument { editor.file }
-        // One snapshot in each view asked for (each O(1), sharing the tables); the first is what the words prepare over.
-        var views: [EdgeView: TopologySnapshot] = [:]
-        for view in edges where views[view] == nil { views[view] = topology.snapshot(view) }
-        let graph = views[edges.first ?? .resolved] ?? topology.snapshot()
+        // What the words prepare over; the evaluation reads the same tables in each view a request asks for.
+        let graph = topology.snapshot(edges)
         let shown = editor.board, path = editor.boardPath, revision = editor.revision, editing = editor.editingShapeID
         let preparation = QueryPreparation(editor: editor, file: QueryFilePreparation(snapshot: graph, registry: registry, editor: editor, read: read))
         var prepared: [String: any Sendable] = [:], verdicts: [String: MainFacts.Verdict] = [:], problemers: [String: MainFacts.Problemer] = [:]
@@ -654,8 +646,8 @@ public final class QueryState {
         #if DEBUG
         captures += 1
         #endif
-        let snapshot = QuerySnapshot(file: file, topology: graph, topologies: views, shown: shown, shownPath: path, revision: revision, editing: editing,
-                                     words: prepared, formats: read, shownValues: takesShown ? vocabulary.shown?.prepare(editor) : nil, token: live.token())
+        let snapshot = QuerySnapshot(file: file, topology: graph, shown: shown, shownPath: path, revision: revision, editing: editing, words: prepared,
+                                     formats: read, shownValues: takesShown ? vocabulary.shown?.prepare(editor) : nil, token: live.token())
         let facts = MainFacts(editor: editor, revision: revision, derived: vocabulary.naming?.derived, verdicts: verdicts, problemers: problemers)
         return (Handover(snapshot), facts)
     }

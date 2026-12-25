@@ -35,8 +35,8 @@ extension QueryState {
             taken[mediaType] = prepared.facts
         }
         countCapture()
-        let snapshot = QuerySnapshot(file: file, topology: graph, topologies: [edges: graph], shown: editor.board, shownPath: editor.boardPath,
-                                     revision: editor.revision, editing: editor.editingShapeID, words: words, formats: formats, token: live.token())
+        let snapshot = QuerySnapshot(file: file, topology: graph, shown: editor.board, shownPath: editor.boardPath, revision: editor.revision,
+                                     editing: editor.editingShapeID, words: words, formats: formats, token: live.token())
         let main = MainFacts(editor: editor, revision: editor.revision, derived: vocabulary.naming?.derived, verdicts: verdicts, problemers: problemers)
         main.preparer = preparer
         let evaluation = Evaluation(snapshot: snapshot, vocabulary: vocabulary, facts: main)

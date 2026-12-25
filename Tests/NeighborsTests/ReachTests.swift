@@ -261,6 +261,30 @@ extension EditorHarness {
         expectEqual(h.focus?[into], 1)
         expectEqual(h.focus?[elsewhere], nil)
     },
+    test("a pill that wires only start at lights at no step, nor the pocket that holds it, and takes nothing from what leads to the shape: upstream goes to what points there alone") {
+        // D → A → X, and A → B; on B's board and on X's, a pill for A with a wire to a box there, and on A's one for D.
+        let a = ShapeID(), b = ShapeID(), d = ShapeID(), x = ShapeID(), ax = ShapeID(), ab = ShapeID(), da = ShapeID()
+        func inner(_ caller: ShapeID) -> CanvasDocument {
+            let pillID = ShapeID(), called = ShapeID()
+            return board(pill(pillID, standingFor: [caller]), box(called, at: CGPoint(x: 300, y: 0)), link(ShapeID(), pillID, called))
+        }
+        let h = try neighborHarness(CanvasFile(root: board(pocket(a), pocket(b), pocket(d), pocket(x), link(ax, a, x), link(ab, a, b), link(da, d, a)),
+                                               children: [a: inner(d), b: inner(a), x: inner(a)]), lights: keyedLights())
+        h.hold(.option)
+        h.editor.hovered = x
+        h.settle()
+        h.wait(150)
+        expectEqual(h.rings, [Ring(.into, 0, 1, [a, ax]), Ring(.into, 0, 0.6, [d, da])], "D whole at hop 2, and B not at all")
+        expectEqual(h.focus?[b], nil)
+        // A lights both ways, and nothing is in both.
+        h.editor.hovered = a
+        h.settle()
+        h.wait(150)
+        expectEqual(h.rings, [Ring(.into, 0, 1, [d, da])])
+        h.hold([])
+        h.wait(150)
+        expectEqual(h.rings, [Ring(.out, 0, 1, [b, x, ab, ax])])
+    },
     test("a sweep keeps the dim and shows each shape's hop 1 until it rests; with nothing hovered the dim and the lights go after the release") {
         let chain = Chain()
         let h = try neighborHarness(chain.file(), lights: keyedLights())

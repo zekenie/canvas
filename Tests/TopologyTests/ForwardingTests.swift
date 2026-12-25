@@ -64,6 +64,14 @@ private let views: [(name: String, view: EdgeView)] = [("resolved", .resolved), 
         }
         let snapshot = topology.snapshot(.literal)
         expectEqual(snapshot.view, .literal)
+        for (name, taken) in views {
+            for (other, view) in views {
+                let read = topology.snapshot(taken).reading(view)
+                expectEqual(read.view, view, "\(name) read as \(other)")
+                expectEqual(read.edges(of: r), topology.edges(of: r, view: view), "\(name) read as \(other)")
+                expectEqual(read.edges(ofType: .all), topology.edges(ofType: .all, view: view), "\(name) read as \(other)")
+            }
+        }
         expectEqual(snapshot.edges(of: r), [literal])
         expectEqual(snapshot.presentTypes, [WireEdge.id])
         expectEqual(topology.snapshot().presentTypes, [WireEdge.id, StandingEdge.id])

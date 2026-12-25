@@ -135,6 +135,9 @@ indirect enum PlanOp: Sendable {
     case contains(String)
     case not(PlanList)
     case `is`(PlanList)
+    /// What the list matches with every edge under it read as it was drawn, whatever view the query is asked in (`:as-drawn`):
+    /// a stand-in's own edges are its own.
+    case asDrawn(PlanList)
     /// Inside a shape the list matches, at any depth (`:inside`).
     case inside(PlanList)
     /// Something the items match is inside it: at any depth, or directly (`child`).
@@ -177,7 +180,7 @@ extension PlanOp {
     fileprivate var mentionsScope: Bool {
         switch self {
         case .scope: true
-        case .not(let list), .is(let list), .inside(let list), .parentIn(let list), .ancestorIn(let list): list.mentionsScope
+        case .not(let list), .is(let list), .asDrawn(let list), .inside(let list), .parentIn(let list), .ancestorIn(let list): list.mentionsScope
         case .has(let items): items.contains { $0.node.mentionsScope }
         case .edges(_, let anchor, let second, _, _): anchor.mentionsScope || second?.mentionsScope == true
         case .relation(_, let anchor, _, _), .fileRelation(_, let anchor): anchor.mentionsScope
@@ -373,6 +376,9 @@ extension QueryPlan: CustomStringConvertible {
                 list(inner, depth + 1)
             case .is(let inner):
                 lines.append(indent + "is")
+                list(inner, depth + 1)
+            case .asDrawn(let inner):
+                lines.append(indent + "is, edges as drawn")
                 list(inner, depth + 1)
             case .inside(let inner):
                 lines.append(indent + "inside")

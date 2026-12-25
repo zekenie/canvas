@@ -18,7 +18,7 @@ private func holding(_ error: QueryError?) -> [String]? {
         expectEqual(Word.allCases.map(\.rawValue), [
             "not", "is", "where", "has", "inside", "top-level", "current-board",
             "edge-to", "edge-from", "connected-to", "downstream-of", "upstream-of", "component-of", "starts-at", "ends-at",
-            "start-of", "end-of", "between", "dangling", "contains",
+            "start-of", "end-of", "between", "dangling", "as-drawn", "contains",
         ])
         expectEqual(Keyword.only.rawValue, "only")
         expectEqual(Operator.allCases.map(\.rawValue), ["=", "!=", "^=", "$=", "*=", "~=", "|=", "<", "<=", ">", ">="])
@@ -26,7 +26,7 @@ private func holding(_ error: QueryError?) -> [String]? {
     },
     test("each word's signature") {
         let signatures: [Word: Word.Signature] = [
-            .not: .selectors, .is: .selectors, .where: .selectors, .inside: .selectors, .has: .has,
+            .not: .selectors, .is: .selectors, .where: .selectors, .inside: .selectors, .asDrawn: .selectors, .has: .has,
             .topLevel: .none, .currentBoard: .none,
             .edgeTo: .anchor, .edgeFrom: .anchor, .connectedTo: .anchor, .downstreamOf: .anchor, .upstreamOf: .anchor, .componentOf: .anchor,
             .startsAt: .anchor, .endsAt: .anchor, .startOf: .anchor, .endOf: .anchor, .between: .twoAnchors, .dangling: .types(optional: true),

@@ -78,6 +78,18 @@ private func note(_ id: ShapeID, _ column: Int, _ row: Int, _ text: MentionText 
     AnyShapeRecord(ShapeRecord(id: id, StickyNote(frame: CGRect(x: column * 400, y: row * 400, width: 200, height: 200), text: text)))
 }
 
+/// A subboard's card, in the cell of the notes' grid.
+private func card(_ id: ShapeID, _ column: Int, _ row: Int) -> AnyShapeRecord {
+    AnyShapeRecord(ShapeRecord(id: id, Subboard(frame: CGRect(x: column * 400, y: row * 400, width: 240, height: 160))))
+}
+
+/// A reference to `target`, in the cell of the notes' grid.
+@MainActor private func reference(_ id: ShapeID, to target: ShapeID, _ column: Int, _ row: Int) -> AnyShapeRecord {
+    var props = Reference(frame: CGRect(origin: CGPoint(x: column * 400, y: row * 400), size: Reference.defaultSize))
+    ReferenceEdits.pick(&props, ReferenceTarget(id: target, label: "Target"))
+    return AnyShapeRecord(ShapeRecord(id: id, props))
+}
+
 /// What the canvas outlines in a light's color: its color, ring and shapes.
 private struct Lit: Equatable {
     let color: NSColor
@@ -197,14 +209,15 @@ private struct Kinds {
         expectEqual(lights.map(\.serves), [.shapes, .shapes, .shapes, .both, .shapes, .shapes], "what mentions a row too")
         // Each light asks for the shape named by its id, with the edge types' ids the plugins declare.
         let selector = "#\(ShapeID())"
-        expectEqual(lights.map { $0.query(selector) }, [":edge-from(\(selector), arrow|stands-for), :end-of(\(selector), arrow)",
-                                                       ":edge-to(\(selector), arrow|stands-for), :start-of(\(selector), arrow)",
+        // A reference for it points to it where an arrow comes into the reference, or none leaves it.
+        let pointedToBy = ":edge-to(\(selector), arrow), :edge-to(\(selector), stands-for):as-drawn(:edge-from(*, arrow), :not(:edge-to(*, arrow))), :start-of(\(selector), arrow)"
+        expectEqual(lights.map { $0.query(selector) }, [":edge-from(\(selector), arrow|stands-for), :end-of(\(selector), arrow)", pointedToBy,
                                                        ":edge-from(\(selector), mention)", ":edge-to(\(selector), mention)",
                                                        ":is-a(\(selector)[schema]):not([schema])", "[schema]:is-a(\(selector)[schema])"])
         // The arrows run between, lit and never listed; mentions and types have none.
         expectEqual(lights.map { $0.between?(selector) }, [":starts-at(\(selector), arrow)", ":ends-at(\(selector), arrow)", nil, nil, nil, nil])
         expectEqual(lights.map { $0.lit(selector) }, [":edge-from(\(selector), arrow|stands-for), :end-of(\(selector), arrow), :starts-at(\(selector), arrow)",
-                                                     ":edge-to(\(selector), arrow|stands-for), :start-of(\(selector), arrow), :ends-at(\(selector), arrow)",
+                                                     pointedToBy + ", :ends-at(\(selector), arrow)",
                                                      ":edge-from(\(selector), mention)", ":edge-to(\(selector), mention)",
                                                      ":is-a(\(selector)[schema]):not([schema])", "[schema]:is-a(\(selector)[schema])"])
         // What mentions a shape has its text around the mention under it; nothing else has a line.
@@ -447,6 +460,65 @@ private struct Kinds {
         h.wait(0)
         expectEqual(h.lit, [Lit(lights.pointedToBy, 0, [x, into])])
     },
+    test("a reference that only starts arrows doesn't point to its shape: hovering a card lights the card whose board draws it as a caller, and ⌥ doesn't; an arrow into the reference and it does") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        // A has an arrow to B, and B's board says who calls it: a reference to A, with an arrow to the note it calls.
+        let a = ShapeID(), b = ShapeID(), ab = ShapeID(), r = ShapeID(), called = ShapeID(), out = ShapeID(), other = ShapeID()
+        let file = CanvasFile(root: CanvasDocument(shapes: [card(a, 0, 0), card(b, 1, 0), arrow(a, b).copy(as: ab)]),
+                              children: [b: CanvasDocument(shapes: [reference(r, to: a, 0, 0), note(called, 1, 0), note(other, 0, 1), arrow(r, called).copy(as: out)])])
+        let h = try shipped(file, pasteboard)
+        let lights = try Lights(h.editor.registry)
+        h.editor.hovered = a
+        h.settleLights()
+        expectEqual(h.lit, [Lit(lights.pointsTo, 0, [b, ab])], "A points to B")
+        h.hold(.option)
+        h.wait(0)
+        expectEqual(h.lit, [], "and nothing points to A: the reference on B's board is where an arrow of A's starts")
+        // From B it is the other way round, and no more: A alone.
+        h.editor.hovered = b
+        h.settleLights()
+        expectEqual(h.lit, [Lit(lights.pointedToBy, 0, [a, ab])])
+        h.hold([])
+        h.wait(0)
+        expectEqual(h.lit, [])
+        // An arrow drawn into the reference, from another note on B's board, is one into A: the note is what points to it, and the
+        // reference is on the way, so B's card lights as what holds them. With the undo it is as it was.
+        h.hold(.option)
+        h.editor.hovered = a
+        h.settleLights()
+        expectEqual(h.lit, [])
+        h.editor.transact(on: BoardID(owner: b), "Arrow") { $0.insert(arrow(other, r)) }
+        h.settleChange()
+        expectEqual(h.lit, [Lit(lights.pointedToBy, 0, [b])])
+        h.editor.undo()
+        h.settleChange()
+        expectEqual(h.lit, [])
+    },
+    test("which references to a shape light with ⌥: one an arrow comes into, whatever starts at it too, and one with no arrows; never one arrows only start at") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let target = ShapeID(), starts = ShapeID(), ends = ShapeID(), both = ShapeID(), bare = ShapeID()
+        let to = ShapeID(), from = ShapeID(), through = ShapeID(), on = ShapeID()
+        let arrows = (0..<4).map { _ in ShapeID() }
+        let file = CanvasFile(root: CanvasDocument(shapes: [
+            note(target, 0, 0), reference(starts, to: target, 1, 0), reference(ends, to: target, 1, 1), reference(both, to: target, 1, 2), reference(bare, to: target, 1, 3),
+            note(to, 2, 0), note(from, 2, 1), note(through, 0, 2), note(on, 2, 2),
+            arrow(starts, to).copy(as: arrows[0]), arrow(from, ends).copy(as: arrows[1]), arrow(through, both).copy(as: arrows[2]), arrow(both, on, on: noteLink).copy(as: arrows[3]),
+        ]))
+        let h = try shipped(file, pasteboard)
+        let lights = try Lights(h.editor.registry)
+        h.editor.hovered = target
+        h.settleLights()
+        expectEqual(h.lit, [Lit(lights.pointsTo, 0, [to, on, arrows[0], arrows[3]])], "the arrows out of its references are its own")
+        h.hold(.option)
+        h.wait(0)
+        expectEqual(h.lit, [Lit(lights.pointedToBy, 0, [from, through, ends, both, bare, arrows[1], arrows[2]])])
+        // The reference arrows start at, hovered: nothing points to it either, as drawn.
+        h.editor.hovered = starts
+        h.settleLights()
+        expectEqual(h.lit, [])
+    },
     test("what's outlined is drawn: a note's first ring teal and its second lavender, 2.25 and 6.25 points off its edge, the reach's full strength 3.5 points wide, in the app's own editor") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
@@ -551,6 +623,36 @@ private extension EditorHarness {
         expectEqual(up[d]?.light, 1, "with ⌥ what points to it, in Pointed To By's purple")
         expectEqual(up[da]?.strength, 1)
         expect(up[b] == nil)
+    },
+    test("a reference that only starts arrows lights at no step of the reach: ⌥ goes on through what calls the shape, not to the cards that shape is drawn on as a caller, which take nothing from those that do") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        // D calls A, and A calls X and B. Each board draws its caller as a reference with an arrow to the note it calls.
+        let a = ShapeID(), b = ShapeID(), d = ShapeID(), x = ShapeID(), ax = ShapeID(), ab = ShapeID(), da = ShapeID()
+        @MainActor func inside(_ caller: ShapeID) -> CanvasDocument {
+            let pill = ShapeID(), called = ShapeID()
+            return CanvasDocument(shapes: [reference(pill, to: caller, 0, 0), note(called, 1, 0), arrow(pill, called)])
+        }
+        let file = CanvasFile(root: CanvasDocument(shapes: [card(a, 1, 0), card(b, 2, 0), card(d, 0, 0), card(x, 2, 1),
+                                                            arrow(a, x).copy(as: ax), arrow(a, b).copy(as: ab), arrow(d, a).copy(as: da)]),
+                              children: [a: inside(d), b: inside(a), x: inside(a)])
+        let h = try reaching(file, pasteboard)
+        let lights = try Lights(h.editor.registry)
+        let colors = [lights.pointsTo, lights.pointedToBy]
+        h.hold(.option)
+        h.editor.hovered = x
+        h.rest()
+        let up = h.reached(colors)
+        expectEqual(Set(up.keys), [a, d, ax, da], "what leads to X, and not B, which A leads to as well")
+        expectEqual(up[a]?.strength, 1)
+        expectEqual(up[d]?.strength, 0.6, "D at hop 2 whole: it shares A's with nothing")
+        // From A, what it leads to and what leads to it have nothing in common.
+        h.editor.hovered = a
+        h.rest()
+        expectEqual(Set(h.reached(colors).keys), [d, da])
+        h.hold([])
+        h.rest()
+        expectEqual(Set(h.reached(colors).keys), [b, x, ab, ax])
     },
     test("mentions reach with ⌃⌥ both ways, a mention on a subboard's board lighting its card, and a type's instances with ⌥, its relation asked once") {
         let pasteboard = NSPasteboard.withUniqueName()

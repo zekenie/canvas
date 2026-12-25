@@ -336,6 +336,7 @@ extension Word {
         case .endOf: "the shape a connection S matches ends at"
         case .between: "a connection joining a shape A matches and one B matches"
         case .dangling: "carries an edge to a shape that isn't there"
+        case .asDrawn: "matched by S, its edges read as drawn: an arrow at a stand-in is at the stand-in, not at what it stands for"
         case .contains: "its name or the text of an attribute holds the text, ignoring case"
         }
     }

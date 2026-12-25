@@ -12,10 +12,8 @@ import Topology
 /// evaluation whole (`Handover`), which frees it where it ends, off the main actor.
 struct QuerySnapshot: Sendable {
     let file: CanvasFile
+    /// Its edges in one view: a batch reads each request in its own, and `:as-drawn` as they were drawn (`reading(_:)`).
     let topology: TopologySnapshot
-    /// Topology in each view the request asked for (`topology` is the first's): a batch reads each
-    /// request in its own.
-    let topologies: [EdgeView: TopologySnapshot]
     let shown: BoardID
     /// The boards from the top down to the one shown.
     let shownPath: [BoardID]
@@ -32,10 +30,10 @@ struct QuerySnapshot: Sendable {
 }
 
 extension QuerySnapshot {
-    /// The same snapshot reading edges in `view`, if it was taken up in it.
+    /// The same snapshot reading edges in `view` (O(1): one set of tables is read in every view).
     func reading(_ view: EdgeView) -> QuerySnapshot {
-        guard let graph = topologies[view] else { return self }
-        return QuerySnapshot(file: file, topology: graph, topologies: topologies, shown: shown, shownPath: shownPath, revision: revision,
+        guard view != topology.view else { return self }
+        return QuerySnapshot(file: file, topology: topology.reading(view), shown: shown, shownPath: shownPath, revision: revision,
                              editing: editing, words: words, formats: formats, shownValues: shownValues, token: token)
     }
 }
@@ -43,7 +41,7 @@ extension QuerySnapshot {
 extension QuerySnapshot {
     /// The same snapshot with more words' prepared values.
     func adding(words more: [String: any Sendable]) -> QuerySnapshot {
-        QuerySnapshot(file: file, topology: topology, topologies: topologies, shown: shown, shownPath: shownPath, revision: revision,
+        QuerySnapshot(file: file, topology: topology, shown: shown, shownPath: shownPath, revision: revision,
                       editing: editing, words: words.merging(more) { _, new in new }, formats: formats, shownValues: shownValues, token: token)
     }
 }

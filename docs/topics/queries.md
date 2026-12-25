@@ -23,8 +23,8 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   `:edge-from`, `:connected-to`, one edge either way, `:downstream-of`, `:upstream-of`, `:component-of`, any number either way, `:starts-at`,
   `:ends-at` (the connections, shapes that carry an edge in slot "", that start and end at a shape), `:start-of`,
   `:end-of` (the shapes where such a connection starts and ends), `:between`, each taking edge types after a comma, `a|b`, `only t` for a type alone,
-  a type taking in those under it), `:dangling` and `:contains("x")`; `QueryLimits`: 8,192 characters, 1,024 in a string, 32 levels, 256 compounds,
-  20 problems said.
+  a type taking in those under it), `:dangling`, `:as-drawn(S)` (what S matches with the edges inside it read as they were drawn, below)
+  and `:contains("x")`; `QueryLimits`: 8,192 characters, 1,024 in a string, 32 levels, 256 compounds, 20 problems said.
   It refuses, never passes over, each refusal saying where, with the one like it and a hint, most often the query to write: `empty_query`, `syntax`,
   `stray_space` (a compound after a space starts with a head), `too_long`, `too_complex`, `unsupported` (`+ ~ ||`, `:nth-*`, `:root`, `:hover`,
   a combinator in `:has`, whose hint nests `:has(> …)`; `.Name`, whose hint is the word that finds a type's shapes, `:is-a("Name")`,
@@ -125,8 +125,9 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   `matches([QueryMatchRequest(text, scope:edges:limit:admitting:holdingBack:)])` (the ids-only batch, `limit` at least 1 and held to no number,
   `QueryMatchRequest.every` its default: every match, as a reference that stands for all of them asks, and the lights a hover shows and a shape's lists,
   `[Result<QueryMatches, QueryError>]` in order: each text checked once however many requests carry it (`checks`: a query asked in two views),
-  over the edge types read once, one capture, one snapshot of Topology in each view asked for, every request evaluated in one `Evaluation` that shares the walk,
-  the title index and the names memo, so a derived name is asked of the main actor once per batch;
+  over the edge types read once, one capture, one snapshot of Topology read in the view each request asks for,
+  every request evaluated in one `Evaluation` that shares the walk, the title index and the names memo,
+  so a derived name is asked of the main actor once per batch;
   `admitting` asked off the main actor of each match before `limit`, and `holdingBack` of each it turned away; `QueryMatches`: `canonical`, `ids`,
   `count` of all admitted, `heldBack`, how many of those turned away `holdingBack` took (what a step of the caller's could admit:
   References' count of what isn't public), `revision`; no rows built, a refusal one request's, a cancellation every request's),
@@ -361,14 +362,16 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   with a plugin's pseudo-class, which is handed the record, box and all); a shape gone leaves `matches` at once and is asked nothing;
   else the shapes the commit added, changed but for moving, took off its board still in the file (moved to another) or named elsewhere, with,
   for a plan with a plugin's pseudo-class, the shapes of the kinds it judges that carry an edge at one of those (`judgedFromAfar`:
-  a word may read the records at the ends of the edges a shape carries, as `:misfit` does), and, for a plan with `:has`,
+  a word may read the records at the ends of the edges a shape carries, as `:misfit` does; as they were drawn too where one is inside an `:as-drawn()`,
+  `JudgedKinds.isAsDrawn`), and, for a plan with `:has`,
   the shapes each that changed container was inside before and is inside now (`holdersReached`: its old container and what that's in, and what it's in now;
   a plugin's pseudo-class is taken to judge a shape by its own place), each answered alone (`matches(root, among: .only(shapes))`: a compound's tests on them,
   a title read of those shapes alone, a file relation followed forward from each when they're fewer than `QueryBudget.relatedForward`, 64),
   so no other shape is walked.
   A shape's answer is a function of its record, its place in the tree, its edges, the names of the shapes its values name, the facts the words take,
   and what the plan's anchors match among every shape (`StandingAnchor`: the lists and nodes evaluated among every shape whatever the candidates: `:inside`'s,
-  a space's and `>`'s left side, `:has`'s items, an edge word's and a relation's anchors), kept from the last whole answer:
+  a space's and `>`'s left side, `:has`'s items, an edge word's and a relation's anchors, each saying whether it stands inside an `:as-drawn()`,
+  `isAsDrawn`, since it is worked out here by itself), kept from the last whole answer:
   an ask of a commit's shapes first checks, inside anchors first, that its shapes and the shapes of the asks still out leave each anchor as kept,
   and answers the whole file over the same snapshot when one moved (`escalated`: a type renamed, a shape given an anchor's title, a frame that became one).
   The whole file is asked again, one request, when the commit changed what the plan reads beyond a shape (`StandingReads`):
@@ -472,8 +475,7 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   a pill that only stands for a reached shape elsewhere is not, and a stand-in at the near end isn't either.
   A walk that starts at a stand-in (a pill hovered) takes its first step in the literal view as well as the one asked for,
   where the pill's own arrows are its own, so their far ends are hop 1 as a one-hop ask of both views finds them (the original it stands for is hop 1 too if the
-  step names the edge to it), and goes on from there in the asked view; the capture takes the literal view for it whenever the request reads the resolved one
-  (O(1)).
+  step names the edge to it), and goes on from there in the asked view; the one snapshot is read in either (`QuerySnapshot.reading(_:)`, O(1)).
   A step that is one transitive relation of `:scope` alone (`:is-a(:scope)`, any `queryRelation(… transitive: true …)`) is evaluated once, from the start:
   all it finds is at hop 1 and none is expanded (expanding what is already found finds nothing new), the between of the start only;
   anything around it (`note:is-a(:scope)`) is walked.
@@ -525,6 +527,23 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   `QueryResult.absent` lists them for the words the plan names, each id once (the first word to say it gives its members), in the order of the words' keys,
   off the main actor, whatever the rows and with `--count`; `QueryOutput` writes `"absent": [{"id": …, …members}]` only when not empty, as `warnings` is.
   `QueryResult`'s other users (QueryTranslator's empty result) leave it empty by default.
+- **A part of a query read as drawn** (`:as-drawn(S)`, the language's, `Word.asDrawn`; `PlanOp.asDrawn`): what S matches, commas either as in `:is`,
+  with every edge inside it at the shape it was drawn to (the literal view), whatever view the query is asked in.
+  It is the one way for a query that reads edges resolved to ask about a stand-in's own arrows, which are otherwise those of what it stands for:
+  `reference:as-drawn(:edge-from(*, arrow))` is the pills an arrow comes into, `reference:not(:as-drawn(:connected-to(*, arrow)))` those with none.
+  What is beside it and round it reads the query's view, so `:edge-to(X, stands-for):as-drawn(:edge-from(*, arrow))` is what stands for X and has an arrow in;
+  `stands-for` inside it matches nothing, as the literal view has no such edge.
+  Arrows' Pointed To By light is written with it ([neighbors](neighbors.md)), and asks the same of both views the hover does.
+  `Evaluation.readingAsDrawn` reads the snapshot in the literal view while it answers the list (`QuerySnapshot.reading(_:)`, O(1),
+  Topology's tables being one for every view) and puts it back, however the list ends; so no word knows it is inside one, a plugin's `matches`,
+  handed the snapshot, among them, and what a node there matched is kept by that node's id, which is read in no other view.
+  Its anchors are worked out as drawn wherever they are worked out by themselves (`StandingAnchor.isAsDrawn`: a standing query's, a reader's `recheck`),
+  and a word there that judges a carrier by its ends has the shapes drawn to a changed one asked too (`JudgedKinds.isAsDrawn`).
+  It `readsEdges` when something in it does, and the types it reads are the plan's.
+  It is no prompt's: `--ask`'s teaches the language's words it needs, and this isn't among them.
+- An edge word to or from any shape at all (`:edge-from(*, arrow)`) asked of a few shapes asks each for an edge of its own (`Evaluation.adjacent`):
+  every shape is walked for none of them, which it was, to find what `*` is.
+  A reader's is worked out as ever, since its answer goes by what its anchors matched.
 - **A row as an edge word's anchor** (`::part`, QueryLanguage's `Compound.part`, a `PartSelector`; Queries' `PlanOp.edges(…, part:)`): `#<shape>::part(<row>)`,
   CSS's own pseudo-element, names one row of a shape by its id (the shape's own, `PartID`: a table's column, an API's endpoint).
   The parser reads it last in a compound (`Parser.part()`: the row's UUID between the parentheses, any case, spaces trimmed;
@@ -569,8 +588,8 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   So a compound's words are written before its attributes; a value the schema refuses (a bound, a type, a choice) is skipped,
   as is a property whose text a format reads (`contentMediaType`), a list, an object, an empty value and `[a=""]`.
   `:is` and `:where` write the first of their alternatives that writes something; every other word and operator is skipped,
-  since nothing can be sure of it (`:not`, `:has`, `:inside`, `:top-level`, `:current-board`, `:contains`, the edge words, `:dangling`, `!=`, `^=`, `$=`, `*=`,
-  `~=`, `|=` and orderings); what is skipped never stops the rest of a compound being written.
+  since nothing can be sure of it (`:not`, `:has`, `:inside`, `:top-level`, `:current-board`, `:contains`, the edge words, `:dangling`, `:as-drawn`,
+  `!=`, `^=`, `$=`, `*=`, `~=`, `|=` and orderings); what is skipped never stops the rest of a compound being written.
   A plugin's word is written by its owner (`makes:` on `registrar.queryPseudoClass(…)`, in all four forms, and on the file form of `registrar.queryRelation(…)`;
   none by default, so the word is skipped): a no-text word is given the record and the editor, a text word its text too,
   a relation its argument as `[QueryAnchor]` (`QueryAnchor`: the alternative's canonical `text`, and the `title`,
@@ -644,10 +663,11 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   `readsPropertyTests` (random files of places in places, boards, links of three kinds, proxies that turn a flagged chore away and a lens told what it stands
   for, named and derived names, nicknames no record shows, and words with facts and without, seeded by what a record says,
   and judging a link by its ends' records, each asked random queries (`randomQuery` of StartTests, and the grammar here: attributes, the words of the world,
-  titles, ids, the transitive words, `:has`, `:dangling`, and queries that start from `:scope`) of random shapes; then one random edit,
+  titles, ids, the transitive words, `:has`, `:dangling`, `:as-drawn`, and queries that start from `:scope`) of random shapes; then one random edit,
   biased to what the answers met (a kind turned into another, an end freed, a stand-in cited, emptied, admitted or told with no commit among them),
   and the same asked again: an answer that differs, or is a refusal now, must be told of by the sense of the guide's promise,
-  `Difference` computed from the two readers alone (an edge by an end whose edges were read, a place by the container a shape is directly in),
+  `Difference` computed from the two readers alone (an edge by an end whose edges were read, as it reads or, for a query with `:as-drawn`, as it was drawn,
+  a place by the container a shape is directly in),
   else the test fails with the seed, the query and the edit; what an answer is not wide of is counted,
   and `recheck` of what changed is held to the answer asked whole), `readsExhaustiveTests` (a small file, every edit of it made in turn: each shape deleted,
   written, renamed, restacked, moved into every container and onto every board, every link retargeted at every shape, a link added between several pairs,
@@ -731,7 +751,11 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   BoardQueriesTests and MentionQueriesTests name shapes with a names contribution of their own over `TitleProperty`.
   Stand-ins, batches, reads and settling are fixtures too (QueriesTests' StandIns.swift: a `Proxy` standing for the shapes its record cites,
   a `Lens` for what was provided with `topology.provide`, `relay()`, wires into them, and `fileReadsPlugin`: a `reads: .file` word, `:linked`, and text format,
-  hushes): `edgeViewTests`, `connectionViaTests`, `matchesBatchTests`, `checkNamesTests`, `readsTests` (and a fact of the file:
+  hushes): `edgeViewTests`, `asDrawnTests` (`:as-drawn` in the three views, each as its words with nothing round them in the literal one;
+  beside and round other words; in a batch, each request after it in its own view, and across a stop for the main actor; an edge to `*` walking no shape;
+  a reach whose step tells the stand-ins that lead to a shape from those that don't; a reader told of a wire moved from a stand-in to what it stands for,
+  and a standing query asked again by it, where no resolved edge changed, and by a record written at the drawn end of a link a word judges;
+  an anchor inside it that the first answer never came to), `connectionViaTests`, `matchesBatchTests`, `checkNamesTests`, `readsTests` (and a fact of the file:
   `glossaryPlugin`'s `GlossaryFact`, a service's value read by a file format) and `settleTests` (a `Working` source of busy work on `topology.keepsSettling`,
   the `ManualScheduler` ending the wait, and the deadline counting it: 2 s of waiting then an evaluation that runs to 8 s in all is refused `too_slow`,
   a millisecond short answers; a source of no edges holding up only a query with a word that waits, `:checked`; the deadline following the file,

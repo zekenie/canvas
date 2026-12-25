@@ -8464,7 +8464,8 @@ registrar.forShapes(holding: PrivateProperty.self) { publishable in   // what Pu
 - **What stands for a shape** is listed by [Neighbors](#neighbors)' Connections tab, to which Publishing adds
   nothing: a stand-in points to the shape it stands for (arrows' light names `stands-for`), so it is a row
   under Pointed To By like any shape that points to it, the kind's symbol and its name (a title, else the
-  kind's), with the board it's on when that isn't the board shown. The pointer on a row hovers the
+  kind's), with the board it's on when that isn't the board shown. One that arrows only leave is no row:
+  the shape's own arrows start there, and what they end at is under Points To. The pointer on a row hovers the
   stand-in, a click goes to it. Publishing's part is the tab a refusal sends the panel to: it imports
   Neighbors for `NeighborsTab`, and nothing else of it.
 - **Testing.** PublishingTests use fixtures only: `Plaque` (public by default, titled), `Seal`
@@ -10580,7 +10581,8 @@ costs each question what it did before there were any (`document.namesContainers
 
 `topology.snapshot()` is Topology as it is now, for any thread: a `TopologySnapshot`, `Sendable`,
 taken in O(1), reading no record and observing nothing. It reads edges in one
-[view](#stand-ins-forwarding), resolved unless taken in another (`snapshot(.recorded)`), and
+[view](#stand-ins-forwarding), resolved unless taken in another (`snapshot(.recorded)`) or read in
+another (`graph.reading(.literal)`, the same snapshot, O(1)), and
 answers `forwards(of:)` and `standIns(for:)` too; its shapes and containment are the same in every
 view (containment is never forwarded: a stand-in inside a frame doesn't put what it stands for
 there). It shares the index's tables (its edges as
@@ -10742,7 +10744,7 @@ runs on a file of its own, so it can't drift from the app). What a plugin needs 
   words people invent that are planned, `not_an_id`, and `bad_argument` for its own words),
   stopping at the first, and knows only its own words (`Word`: `:not`,
   `:is`, `:where`, `:has`, `:inside`, `:top-level`, `:current-board`, the edge words, `:dangling`,
-  `:contains`); another's argument it keeps as text for the engine to read as shapes
+  `:as-drawn`, `:contains`); another's argument it keeps as text for the engine to read as shapes
   (`SelectorList(argumentOf:)`, its spans in the whole query), or to refuse with the rewrite for a
   word people invent (`KnownInventions`: `:parent-of`, `:near`, `:source-of`, and `:neighbor-of`,
   the language's old name for `:connected-to`). `QueryLimits` bounds it: 8,192 characters, 1,024
@@ -10942,7 +10944,8 @@ A query costs the main actor what it reads and one turn, and does everything els
    `:ends-at`, `:start-of`, `:end-of`, `:between`, a plugin's relation) and fewer than
    `QueryBudget.seedFromAnchors` (1,024) anchors starts from their edges' far ends, never a walk of
    every shape: `sticky-note:edge-to(#…)` costs the anchor's degree, and `:end-of(#…)` the edges the
-   anchor carries. A compound that is asked of many shapes starts from the word anchored at the
+   anchor carries. An edge to or from any shape at all (`:edge-from(*, arrow)`), asked of the few shapes the tests before
+   it left, asks each of them for an edge of its own. A compound that is asked of many shapes starts from the word anchored at the
    shape it is bound to (`:scope`, `:scope-start`, `:scope-end`: an edge word, a relation, a
    containment word, or a word that follows edges as far as they go, `:downstream-of`, `:upstream-of`
    and `:component-of`, which walk from the shape), the one with the fewest anchors, ahead of any other: `:start-of(arrow:is-a("Placed by"):ends-at(:scope))`
@@ -11039,6 +11042,15 @@ the edges ([stand-ins](#stand-ins-forwarding), Topology's). All are generic: not
   (it asks what to stand for, so it can't see through itself); `.literal` is as drawn. Taking up the
   file is `topology.snapshot(request.edges)`; evaluation is unchanged, the snapshot answers in the
   view it was taken in.
+- **A part of a query read as drawn.** `:as-drawn(S)`, a word of the language's, is what `S` matches (any
+  query, a comma either) with every edge inside it where it was drawn, whatever view the query is asked in: the
+  one way to ask, in a query that reads edges resolved, about a stand-in's own arrows.
+  `reference:as-drawn(:edge-from(*, arrow))` is the references an arrow comes into, where
+  `reference:edge-from(*, arrow)` is none that stands for anything, its arrows being its shape's. The rest of the
+  query reads its own view, so the two are said together: `:edge-to(X, stands-for):as-drawn(:edge-from(*, arrow))`
+  is what stands for X and has an arrow into it (`stands-for` stays outside: as drawn, nothing stands for
+  anything). A plugin's word inside it is handed the snapshot in that view. It costs nothing to change view:
+  a snapshot reads its one set of tables in any (`TopologySnapshot.reading(_:)`, O(1)).
 - **A connection that went through a stand-in** says so. In the resolved view an arrow into a
   stand-in has one edge for each shape it stands for, and a row reads them: `from` and `to` are the
   first pair in file order (by where each starts, then where each ends), `QueryConnection.via` (a
@@ -11053,7 +11065,7 @@ the edges ([stand-ins](#stand-ins-forwarding), Topology's). All are generic: not
   most `limit`), `count` (all admitted), `heldBack` (of the matches `admitting` turned away, how many
   `holdingBack` takes: what a step of the caller's could admit, so it can say what it left out; 0
   without one) and `revision` (`editor.revision` as the file was taken up, the same for all). The file is taken up once, in one main-actor turn, with one snapshot of
-  Topology in each view the requests ask for, and every request is evaluated in one evaluation that
+  Topology, read in the view each request asks for, and every request is evaluated in one evaluation that
   shares what it reads: the shapes walked, the title index, and the names, so a derived name (asked
   of the main actor in slices) is read **once per batch**, however many requests name titles. Each
   text is checked once however many requests carry it, a query asked in two views or of many shapes among them (debug
@@ -11128,7 +11140,7 @@ the edges ([stand-ins](#stand-ins-forwarding), Topology's). All are generic: not
   `met`; put a shape in, or taken one from, a container in `met` (the one it is directly in, or the owner of its
   board where it is in none); added, removed or changed an edge
   of a type `plan.reads` names that has a shape in `edged` for an end, in the view the reader took
-  (a stand-in's answer is forwarded), which is what `topology.follow` tells (`touchedByType`: an edge's ends, never what
+  (a stand-in's answer is forwarded) or, for a plan with `:as-drawn`, as it was drawn, which is what `topology.follow` tells (`touchedByType`: an edge's ends, never what
   carries it); moved a fact its words read (`terms.facts`, against
   `reader.factMarks(of: plan)`: `moved(since:)`, true for a fact that says nothing of how far it has come, and for one that did);
   or changed what a name it looks shapes up by goes to (`plan.reads.titles`: a title head's shapes are what
@@ -11596,7 +11608,9 @@ next step is a warm cache ([Not built yet](#not-built-yet)).
 - **Stand-ins, batches, reads and settling** are held on fixture stand-ins (StandIns.swift: a `Proxy`
   for the shapes its record cites, a `Lens` for what was provided, `relay()`, wires into them; Topology
   tests have their own): `edgeViewTests` (the three views on the same arrows, standing edges, a
-  stand-in with nothing to stand for), `connectionViaTests` (`via` and `more`, in file order, per
+  stand-in with nothing to stand for), `asDrawnTests` (`:as-drawn` in every view, beside and round other words, in a
+  batch and across a stop, in a reach's step, in a reader's and a standing query's upkeep, and an edge to `*` walking no
+  shape), `connectionViaTests` (`via` and `more`, in file order, per
   view), `matchesBatchTests` (one capture for all, no rows built, admission before the limit and off the
   main actor, the revision stamp, a refusal that is one request's, names read once for the batch
   by `derivedTitlesAsked`, each text checked once by `checks`, a view per request, cancellation, no
@@ -13166,7 +13180,7 @@ each a plugin value of its own, so a list without Neighbors leaves them out.
 | Light | Color | Keys | What's outlined, for the shape hovered, and listed, for the shape selected |
 |---|---|---|---|
 | Points To | green | none | the shapes an arrow out of it ends at and the shape a reference stands for; for an arrow, the shape it ends at |
-| Pointed To By | purple | ⌥ | the shapes that have an arrow into it and the references that stand for it; for an arrow, the shape it starts at |
+| Pointed To By | purple | ⌥ | the shapes that have an arrow into it and the references that stand for it, but for one that arrows only leave; for an arrow, the shape it starts at |
 | Mentions | teal | ⌃⌥ | the shapes its text mentions |
 | Mentioned By | lavender | ⌃⌥ | the shapes whose text mentions it |
 | Instances | pink | ⌥ | what is of it, however far, never a type: a note that is it, and what is of a type built on it; a relationship type's arrows |
@@ -13202,8 +13216,9 @@ registrar.neighborLight(ArrowStyle.pointsTo, color: ArrowStyle.pointsToLight, qu
 }, between: {
     ":starts-at(\($0), \(arrow))"
 })
+// A reference points to what it stands for when an arrow comes into it, or when it has none; never when arrows only leave it.
 registrar.neighborLight(ArrowStyle.pointedToBy, color: ArrowStyle.pointedToByLight, keys: .option, query: {
-    ":edge-to(\($0), \(arrow)|\(standing)), :start-of(\($0), \(arrow))"
+    ":edge-to(\($0), \(arrow)), :edge-to(\($0), \(standing)):as-drawn(:edge-from(*, \(arrow)), :not(:edge-to(*, \(arrow)))), :start-of(\($0), \(arrow))"
 }, between: {
     ":ends-at(\($0), \(arrow))"
 })
@@ -13262,7 +13277,8 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   stands for; `:starts-at(X, arrow)` the arrows (connections) that start at X; `:end-of(X, arrow)`
   the shape X ends at, where X is an arrow (and nothing for any other shape), so hovering an arrow
   lights its two ends; the `|` joins edge types, and a type takes in those under it (`arrow` is every
-  channel's too). Another
+  channel's too); and `:as-drawn(…)` is what the words inside it match with each arrow where it was
+  drawn, so one at a reference is the reference's. Another
   way to be connected, a new kind of edge, is another light from the plugin that owns the edge, with
   nothing in this module, or in the shipped list's code, changing.
 - **The subject** is the shape hovered: `editor.hovered` (the select tool's, or any plugin's where it
@@ -13316,6 +13332,12 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   the pill, and the arrows; hovering the pill lights what it stands for, and, as drawn, what has an
   arrow into it. In a file where nothing stands in the two views are the same edges, and only the
   resolved view is asked.
+- **A pill that only starts arrows** doesn't point to its shape. Those arrows are the shape's own,
+  drawn from the pill: what they end at is what the shape points to, and ⌥ on the shape lights neither
+  the pill nor, where the pill is on another board, the card that holds it. A pill an arrow comes into
+  is on the way to the shape, whatever starts at it too, and one with no arrows only names it: both
+  light. It is Arrows' light that says so, in its query, so the hover, the reach at every step and the
+  panel's list agree, and this module knows no reference.
 - **What shows**, worked out when an answer lands and at each step of the pulse, never per frame; a
   commit that names a shape matched or one a match is drawn as (other than by moving it), reaches
   another board or replaces the document asks again instead (`documentDidChange`), and any other commit,

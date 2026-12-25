@@ -15,8 +15,8 @@ import Topology
 // - a shape was put in, or taken from, a container the answer met: the one it is directly in, or the owner of its board where
 //   it is in none;
 // - an edge of a type the plan reads (`QueryPlanReads`), with an end whose edges the answer read (`QueryTerms.edged`), was
-//   added, removed or changed, in the view the reader was made for, with what a stand-in stands for forwarded. What carries an
-//   edge is no end of it, and Topology tells a change by the ends alone (`TopologyChange.touchedByType`), so where the edges a
+//   added, removed or changed, in the view the reader was made for, with what a stand-in stands for forwarded, or as it was
+//   drawn, for what stands inside `:as-drawn()`. What carries an edge is no end of it, and Topology tells a change by the ends alone (`TopologyChange.touchedByType`), so where the edges a
 //   shape carries were read (what a connection starts or ends at, an edge a word of a plugin's is judged by), their ends are
 //   among those, as they read and as they were drawn: a stand-in at one comes to stand for another shape with nothing written
 //   of the shape that carries it. A shape met for its record alone (one the text names, whose arrows were each asked whether they

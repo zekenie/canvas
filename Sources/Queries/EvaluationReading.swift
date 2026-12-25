@@ -110,12 +110,7 @@ extension Evaluation {
         let ids = try inFileOrder(found)
         var kept: [PlanNodeID: Set<ShapeID>] = [:]
         for anchor in places {
-            let mentions: Bool
-            switch anchor {
-            case .list(let list): mentions = list.mentionsScope
-            case .node(let node): mentions = node.mentionsScope
-            }
-            if let set = !mentions && sharing != nil ? sharing?[anchor.id] : sets[anchor.id] { kept[anchor.id] = set }
+            if let set = !anchor.mentionsScope && sharing != nil ? sharing?[anchor.id] : sets[anchor.id] { kept[anchor.id] = set }
         }
         let (met, edged, isWide) = went.conclusion()
         return Terms(ids: ids, met: met, edged: edged, isWide: isWide, anchors: kept)
@@ -139,13 +134,7 @@ extension Evaluation {
         let there = shapes.filter { entry($0) != nil }
         for anchor in places {
             try checkCancelled()
-            guard let before = kept[anchor.id] else { return nil }
-            let now: Set<ShapeID>
-            switch anchor {
-            case .list(let list): now = try matches(list, among: .only(there))
-            case .node(let node): now = try matches(node, among: .only(there))
-            }
-            guard now == before.intersection(shapes) else { return nil }
+            guard let before = kept[anchor.id], try matches(anchor, among: .only(there)) == before.intersection(shapes) else { return nil }
         }
         return try matches(plan.root, among: .only(there))
     }
@@ -163,9 +152,12 @@ extension Evaluation {
 
     /// Whether a shape of the `judged` kinds, none of `shapes`, carries an edge to or from `shape`.
     private func isJudgedFromAfar(_ shape: ShapeID, _ judged: JudgedKinds, beside shapes: Set<ShapeID>) -> Bool {
-        snapshot.topology.hasEdges(of: shape, .either, types: .all) { edge in
-            !shapes.contains(edge.carrier) && (snapshot.topology.shape(edge.carrier).map { judged.contains($0.kind) } ?? false)
+        func carried(in topology: TopologySnapshot) -> Bool {
+            topology.hasEdges(of: shape, .either, types: .all) { edge in
+                !shapes.contains(edge.carrier) && (topology.shape(edge.carrier).map { judged.contains($0.kind) } ?? false)
+            }
         }
+        return carried(in: snapshot.topology) || (judged.isAsDrawn && carried(in: snapshot.topology.reading(.literal)))
     }
 
     /// Notes the words of `plan` that take a text and have not been prepared, and stops for the main actor to prepare them.

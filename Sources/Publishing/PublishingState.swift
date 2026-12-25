@@ -103,7 +103,8 @@ public final class PublishingState {
     }
 
     /// The panel, if it shows this shape alone, goes to the tab that lists what's connected to it
-    /// (Neighbors'), where what stands for it is among what points to it: that says why.
+    /// (Neighbors'), where what stands for it is among what points to it: that says why. A stand-in that
+    /// arrows only leave is not among them (Arrows' light), so for a shape only such ones hold it doesn't.
     private func showWhatHolds(_ held: [ShapeID]) {
         guard held.count == 1, let id = held.first, editor.selectedShapeIDs == [id], let record = editor.document[id] else { return }
         editor.detailPanel?.choose(.of(NeighborsTab.self), for: record.kind)

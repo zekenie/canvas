@@ -392,6 +392,34 @@ extension ConnectionGroup {
         expectEqual(drawn[0].ids, [target])
         expectEqual(drawn[1].ids, [x])
     },
+    test("the lists agree with the hover on references: one that only starts arrows is not under its shape's Pointed To By, which has what an arrow into a reference starts at, the reference it comes into, and one with no arrows") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        // Auth has an arrow to Checkout, whose board draws Auth as its caller: a reference with an arrow to Pay.
+        let (auth, checkout, pay, starts, bare, ends, gateway) = (ShapeID(), ShapeID(), ShapeID(), ShapeID(), ShapeID(), ShapeID(), ShapeID())
+        @MainActor func reference(_ id: ShapeID, _ row: Int) -> AnyShapeRecord {
+            var props = Reference(frame: CGRect(origin: CGPoint(x: 800, y: row * 200), size: Reference.defaultSize))
+            ReferenceEdits.pick(&props, ReferenceTarget(id: auth, label: "Auth"))
+            return AnyShapeRecord(ShapeRecord(id: id, props))
+        }
+        let h = try connected([titled(auth, Subboard(frame: CGRect(x: 0, y: 0, width: 240, height: 160)), "Auth"),
+                               titled(checkout, Subboard(frame: CGRect(x: 400, y: 0, width: 240, height: 160)), "Checkout"), link(from: auth, to: checkout)],
+                              children: [checkout: [reference(starts, 0), card(pay, "Pay", 3, 0), link(from: starts, to: pay)]], pasteboard)
+        expectEqual(try h.editor.connections(of: auth).map(\.title), ["Points To"], "nothing points to Auth")
+        expectEqual(Set(try h.editor.connections(of: auth)[0].ids), [checkout, pay], "and it points to what its references do")
+        expectEqual(try h.editor.connections(of: checkout).map(\.title), ["Pointed To By", "Contains"])
+        // A reference with no arrows, and one the gateway has an arrow into.
+        h.editor.transact("References") {
+            $0.insert(reference(bare, 1))
+            $0.insert(reference(ends, 2))
+            $0.insert(card(gateway, "Gateway", 0, 2))
+            $0.insert(link(from: gateway, to: ends))
+        }
+        let listed = try h.editor.connections(of: auth)
+        expectEqual(listed.map(\.title), ["Points To", "Pointed To By"])
+        expectEqual(Set(listed[1].ids), [bare, ends, gateway])
+        expectEqual(listed[1].count, 3)
+    },
     test("a Make Private refused on a shape that stands for others switches its panel to the Connections tab, which lists what stands for it") {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }

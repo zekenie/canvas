@@ -197,6 +197,58 @@ struct Nest {
         expectEqual(h.reach.requested, 3 * 8, "four lights in the two views, for each of the three hovers")
         #endif
     },
+    test("a pill that wires only start at doesn't point to what it stands for, nor does the pocket that holds it: one a wire comes into does, whatever starts there too, and so does one with no wires") {
+        let n = ShapeID(), to = ShapeID(), from = ShapeID(), through = ShapeID(), on = ShapeID()
+        let starts = ShapeID(), ends = ShapeID(), both = ShapeID(), bare = ShapeID()
+        let wires = (0..<4).map { _ in ShapeID() }
+        // The same four pills again, each on the board of a pocket of its own, with the shapes its wires join.
+        let pockets = (0..<4).map { _ in ShapeID() }
+        func inner(_ makes: (_ pill: ShapeID, _ other: ShapeID) -> [AnyShapeRecord]) -> CanvasDocument {
+            let pillID = ShapeID(), other = ShapeID()
+            return CanvasDocument(shapes: [pill(pillID, standingFor: [n]), box(other, at: CGPoint(x: 300, y: 0))] + makes(pillID, other))
+        }
+        let h = try neighborHarness(CanvasFile(root: CanvasDocument(shapes: [
+            box(n), box(to), box(from), box(through), box(on), pill(starts, standingFor: [n]), pill(ends, standingFor: [n]), pill(both, standingFor: [n]),
+            pill(bare, standingFor: [n]), link(wires[0], starts, to), link(wires[1], from, ends), link(wires[2], through, both), link(wires[3], both, on),
+        ] + pockets.map { pocket($0) }), children: [
+            pockets[0]: inner { [link(ShapeID(), $0, $1)] }, pockets[1]: inner { [link(ShapeID(), $1, $0)] },
+            pockets[2]: inner { [link(ShapeID(), $1, $0), link(ShapeID(), $0, $1)] }, pockets[3]: inner { _, _ in [] },
+        ]), lights: keyedLights())
+        h.editor.hovered = n
+        h.settle()
+        expectEqual(h.lit, [Lit(.out, 0, [to, on, wires[0], wires[3], pockets[0], pockets[2]])], "what its pills' wires end at, and where those are drawn")
+        h.hold(.option)
+        h.wait(0)
+        expectEqual(h.lit, [Lit(.into, 0, [from, through, ends, both, bare, wires[1], wires[2], pockets[1], pockets[2], pockets[3]])])
+        // Rested, the whole reach has the same, and nothing past it.
+        h.wait(150)
+        expectEqual(h.lit, [Lit(.into, 0, [from, through, ends, both, bare, wires[1], wires[2], pockets[1], pockets[2], pockets[3]])])
+        // The pill wires only start at, hovered, is pointed to by nothing.
+        h.editor.hovered = starts
+        h.settle()
+        expectEqual(h.lit, [])
+    },
+    test("a wire drawn into a pill, or taken from it, while what it stands for is hovered lights the pill and lets go of it: what is wired there is read again") {
+        let n = ShapeID(), to = ShapeID(), other = ShapeID(), pillID = ShapeID(), out = ShapeID(), into = ShapeID()
+        let h = try neighborHarness(CanvasFile(root: board(box(n), box(to), box(other), pill(pillID, standingFor: [n]), link(out, pillID, to))), lights: keyedLights())
+        h.hold(.option)
+        h.editor.hovered = n
+        h.settle()
+        expectEqual(h.lit, [])
+        h.editor.transact("Wire") { $0.insert(link(into, other, pillID)) }
+        h.settleCommits()
+        expectEqual(h.lit, [Lit(.into, 0, [other, pillID, into])])
+        h.editor.transact("Delete") { $0.delete([into]) }
+        h.settleCommits()
+        expectEqual(h.lit, [])
+        // The wire out of it gone too, it only stands for the shape: that is said of it again.
+        h.editor.transact("Delete") { $0.delete([out]) }
+        h.settleCommits()
+        expectEqual(h.lit, [Lit(.into, 0, [pillID])])
+        h.editor.undo()
+        h.settleCommits()
+        expectEqual(h.lit, [])
+    },
     test("an arrow hovered lights where it ends as what it points to, and where it starts as what points to it") {
         let star = Star()
         let h = try neighborHarness(star.file())

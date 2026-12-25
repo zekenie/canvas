@@ -20,6 +20,7 @@ public enum Word: String, CaseIterable, Sendable {
     case endOf = "end-of"
     case between
     case dangling
+    case asDrawn = "as-drawn"
     case contains
 
     /// What a word's parentheses hold, which is how the parser reads them.
@@ -56,7 +57,7 @@ public enum Word: String, CaseIterable, Sendable {
 
     public var signature: Signature {
         switch self {
-        case .not, .is, .where, .inside: .selectors
+        case .not, .is, .where, .inside, .asDrawn: .selectors
         case .has: .has
         case .topLevel, .currentBoard: .none
         case .edgeTo, .edgeFrom, .connectedTo, .downstreamOf, .upstreamOf, .componentOf, .startsAt, .endsAt, .startOf, .endOf: .anchor
@@ -92,6 +93,7 @@ public enum Word: String, CaseIterable, Sendable {
         case .endOf: #":end-of(:starts-at("Warehouse"))"#
         case .between: #":between("Auth", "API gateway")"#
         case .dangling: ":dangling"
+        case .asDrawn: #":as-drawn(:edge-to("Auth"))"#
         case .contains: #":contains("retry")"#
         }
     }

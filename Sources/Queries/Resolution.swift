@@ -657,7 +657,7 @@ private struct Resolver {
     // MARK: Pseudo-classes
 
     /// A pseudo-class: the language's own word, a plugin's, or one refused. `container`: the compound
-    /// it's in must be able to hold shapes, and so must what `:is` and `:where` hold, since their
+    /// it's in must be able to hold shapes, and so must what `:is`, `:where` and `:as-drawn` hold, since their
     /// shapes are the compound's (`:is(rectangle) *` is refused as `rectangle *` is).
     mutating func pseudo(_ pseudo: PseudoClass, in compound: Compound, kinds: CompoundKinds, container: Bool) -> PlanNode? {
         guard let word = pseudo.word else { return contributed(pseudo, in: compound, kinds: kinds) }
@@ -667,6 +667,8 @@ private struct Resolver {
             return self.list(list, container: false).map { node(.not($0), span: span) }
         case (.is, .selectors(let list)), (.where, .selectors(let list)):
             return self.list(list, container: container).map { node(.is($0), span: span) }
+        case (.asDrawn, .selectors(let list)):
+            return self.list(list, container: container).map { node(.asDrawn($0), span: span) }
         case (.inside, .selectors(let list)):
             uses.containment = true
             return self.list(list, container: true).map { node(.inside($0), span: span) }
@@ -847,7 +849,7 @@ private struct Resolver {
         case .id, .title, .scope: .found
         case .all, .kinds: .kinds
         case .topLevel, .currentBoard: .captured
-        case .not, .is, .inside, .has, .parentIn, .ancestorIn, .edges, .relation, .fileRelation, .dangling, .and: .structure
+        case .not, .is, .asDrawn, .inside, .has, .parentIn, .ancestorIn, .edges, .relation, .fileRelation, .dangling, .and: .structure
         case .contains: .read
         case .attribute(_, let readers):
             readers.contains { reader in
@@ -866,6 +868,11 @@ extension PlanNode {
     var isEveryShape: Bool {
         if case .all = op { true } else { false }
     }
+}
+
+extension PlanList {
+    /// Whether it is `*` and nothing else.
+    var isEveryShape: Bool { items.count == 1 && items[0].unwrapped.isEveryShape }
 }
 
 /// Words people write in brackets that a query says otherwise.

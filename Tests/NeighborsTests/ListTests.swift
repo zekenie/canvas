@@ -378,6 +378,23 @@ extension EditorHarness {
         expectEqual(h.rows(Lists.wiredTo), [town.q], "what it stands for")
         expectEqual(h.rows(Lists.wiredFrom), [town.c], "what's drawn into it")
     },
+    test("a pill that wires only start at is not among what points to its shape; with a wire into it, it is") {
+        let town = Town()
+        let pillID = ShapeID(), out = ShapeID()
+        let h = try listHarness(town.file(adding: [called("Pill", pill(pillID, standingFor: [town.q], at: CGPoint(x: 800, y: 500))), link(out, pillID, town.b)]))
+        h.watch(town.q)
+        expectEqual(h.rows(Lists.wiredTo), [town.b], "the wire out of its pill is its own")
+        expectEqual(h.rows(Lists.wiredFrom), [])
+        expectEqual(h.count(Lists.wiredFrom), 0)
+        h.editor.transact("Wire") { $0.insert(link(ShapeID(), town.c, pillID)) }
+        h.settleList(after: 100)
+        expectEqual(h.rows(Lists.wiredFrom), [town.c, pillID])
+        // Folded, the list is only counted: the same shapes.
+        h.list.setFolded(Lists.wiredFrom, true)
+        h.editor.undo()
+        h.settleList(after: 100)
+        expectEqual(h.count(Lists.wiredFrom), 0)
+    },
     test("an answer provided for a stand-in, with no commit, asks again") {
         let town = Town()
         let lensID = ShapeID(), wire = ShapeID()

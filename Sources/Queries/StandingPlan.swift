@@ -12,14 +12,35 @@ import Topology
 /// whatever the candidates of the node that holds it (what `:inside(S)`, `S T`, `S > T`, `:has(S)`,
 /// an edge word's and a relation's S match). What it matched is kept with a standing query's
 /// answer, and a commit's shapes are checked against it before they're answered with it.
-enum StandingAnchor: Sendable {
-    case list(PlanList)
-    case node(PlanNode)
+struct StandingAnchor: Sendable {
+    enum Shapes: Sendable {
+        case list(PlanList)
+        case node(PlanNode)
+    }
+
+    let shapes: Shapes
+    /// Whether it is inside an `:as-drawn()`: worked out by itself, its edges are read as they were drawn too.
+    var isAsDrawn = false
 
     var id: PlanNodeID {
-        switch self {
+        switch shapes {
         case .list(let list): list.id
         case .node(let node): node.id
+        }
+    }
+
+    var mentionsScope: Bool {
+        switch shapes {
+        case .list(let list): list.mentionsScope
+        case .node(let node): node.mentionsScope
+        }
+    }
+
+    /// Whether it, asked among every shape, starts from a walk of them all.
+    var walksEveryShape: Bool {
+        switch shapes {
+        case .list(let list): list.walksEveryShape
+        case .node(let node): node.walksEveryShape
         }
     }
 }
@@ -149,12 +170,7 @@ extension QueryPlan {
             }
         }
         reads.facts = uses.pseudoClasses.union(uses.textFormats)
-        reads.everyShape = root.walksEveryShape || standingAnchors.contains { anchor in
-            switch anchor {
-            case .list(let list): list.walksEveryShape
-            case .node(let node): node.walksEveryShape
-            }
-        }
+        reads.everyShape = root.walksEveryShape || standingAnchors.contains(where: \.walksEveryShape)
         return reads
     }
 }
@@ -164,10 +180,18 @@ extension QueryPlan {
 struct JudgedKinds: Sendable {
     /// Nil for any kind.
     private(set) var kinds: Set<ShapeKind>? = []
+    /// Whether a word inside an `:as-drawn()` judges some: by the edges they carry as those were drawn.
+    private(set) var isAsDrawn = false
 
     mutating func add(_ more: Set<ShapeKind>?) {
         guard let known = kinds, let more else { return kinds = nil }
         kinds = known.union(more)
+    }
+
+    /// Adds what the words inside an `:as-drawn()` judge.
+    mutating func add(asDrawn inner: JudgedKinds) {
+        add(inner.kinds)
+        if !inner.isEmpty { isAsDrawn = true }
     }
 
     func contains(_ kind: ShapeKind) -> Bool { kinds?.contains(kind) ?? true }
@@ -198,6 +222,10 @@ extension PlanNode {
             for node in nodes { node.collectJudged(within: own, into: &judged) }
         case .not(let list), .is(let list):
             visit(list, kinds)
+        case .asDrawn(let list):
+            var inner = JudgedKinds()
+            for item in list.items { item.collectJudged(within: kinds, into: &inner) }
+            judged.add(asDrawn: inner)
         case .inside(let list), .parentIn(let list), .ancestorIn(let list), .relation(_, let list, _, _), .fileRelation(_, let list):
             visit(list, nil)
         case .has(let items):
@@ -224,7 +252,7 @@ extension PlanNode {
         switch op {
         case .all, .kinds, .attribute, .contains, .not, .topLevel, .currentBoard: true
         case .id, .title, .scope, .edges, .relation, .fileRelation, .inside, .parentIn, .ancestorIn, .has, .dangling, .pseudo, .textPseudo: false
-        case .is(let list): list.walksEveryShape
+        case .is(let list), .asDrawn(let list): list.walksEveryShape
         case .and(let nodes): nodes.allSatisfy(\.walksEveryShape)
         }
     }
@@ -240,17 +268,21 @@ extension PlanNode {
     fileprivate func collectAnchors(into found: inout [StandingAnchor]) {
         func anchor(_ list: PlanList) {
             list.collectAnchors(into: &found)
-            found.append(.list(list))
+            found.append(StandingAnchor(shapes: .list(list)))
         }
         switch op {
         case .not(let list), .is(let list):
             list.collectAnchors(into: &found)
+        case .asDrawn(let list):
+            let first = found.count
+            list.collectAnchors(into: &found)
+            for index in first..<found.count { found[index].isAsDrawn = true }
         case .inside(let list), .parentIn(let list), .ancestorIn(let list):
             anchor(list)
         case .has(let items):
             for item in items {
                 item.node.collectAnchors(into: &found)
-                found.append(.node(item.node))
+                found.append(StandingAnchor(shapes: .node(item.node)))
             }
         case .edges(_, let first, let second, _, _):
             anchor(first)

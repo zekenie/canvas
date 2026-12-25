@@ -38,6 +38,11 @@ public struct TopologySnapshot: Sendable {
         self.containment = containment
     }
 
+    /// The same snapshot, its edges read in `view`: the tables are one for every view (O(1)).
+    public func reading(_ view: EdgeView) -> TopologySnapshot {
+        TopologySnapshot(types: types, containerKinds: containerKinds, standInKinds: standInKinds, view: view, tables: tables, containment: containment)
+    }
+
     // MARK: Edges
 
     /// Every edge touching `id`, as `direction` asks, of the types `types` admits: as

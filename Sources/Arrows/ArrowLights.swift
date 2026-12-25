@@ -16,12 +16,17 @@ extension PluginID {
 /// - What it points to: the shapes an arrow out of it ends at, and what a reference stands for
 ///   (`arrow` and `stands-for`); for an arrow, the shape it ends at (`:end-of`). Between: the arrows
 ///   themselves (`:starts-at`).
-/// - What points to it (⌥): the shapes an arrow into it starts at, and the references that stand for
-///   it; for an arrow, the shape it starts at (`:start-of`). Between: those arrows (`:ends-at`).
+/// - What points to it (⌥): the shapes an arrow into it starts at, and a reference that stands for it
+///   when an arrow comes into the reference (it is on the way from where that arrow starts) or when it has
+///   no arrows (it only names the shape). Not a reference that arrows only leave: they are the shape's own
+///   arrows, and a board that draws its callers as references would light for each of them, as if the
+///   caller were called back. For an arrow, the shape it starts at (`:start-of`). Between: those arrows
+///   (`:ends-at`).
 ///
 /// Neighbors asks each in the engine's resolved view of the edges and in the literal one, so a
 /// reference's own arrows count, and so does what it stands for: an arrow into a reference is, to the
-/// graph, an arrow into the shape, and drawn, one into the pill.
+/// graph, an arrow into the shape, and drawn, one into the pill. The resolved view, where a reference
+/// stands for its shape, leaves it no arrows, so which ones it has is asked `:as-drawn`.
 public struct ArrowLightsPlugin: ListedPlugin {
     public init() {}
     public var id: PluginID { .arrowLights }
@@ -34,7 +39,7 @@ public struct ArrowLightsPlugin: ListedPlugin {
             ":starts-at(\($0), \(arrow))"
         })
         registrar.neighborLight(ArrowStyle.pointedToBy, color: ArrowStyle.pointedToByLight, keys: .option, query: {
-            ":edge-to(\($0), \(arrow)|\(standing)), :start-of(\($0), \(arrow))"
+            ":edge-to(\($0), \(arrow)), :edge-to(\($0), \(standing)):as-drawn(:edge-from(*, \(arrow)), :not(:edge-to(*, \(arrow)))), :start-of(\($0), \(arrow))"
         }, between: {
             ":ends-at(\($0), \(arrow))"
         })

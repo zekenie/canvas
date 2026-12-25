@@ -138,7 +138,7 @@ A connection's row (`arrow[channel=note-link]`):
 - **File order.** Every answer lists its shapes as the top board holds them, back to front, each subboard followed at once by what its board holds, and each frame by what's in it, all the way down. The same query on the same file answers in the same order.
 - **When.** An answer is the file as it was when the app took up the query, but for whether shapes are valid (`:invalid`, `:warned`), which is as the app has it when the query asks. A type's rules in English are checked a few seconds after the file is quiet, so a query of `:invalid`, `:warned` or `:incomplete` waits up to 2 seconds for checks still running, then answers with a `pending` warning if some are. So a shape changed while the query ran can answer with its newer verdict. The board the window shows (`:current-board`) and what's selected (`:selected`) are as they were when the query started.
 - **Names as the app shows them.** A title is a shape's name, derived ones included. Text that mentions shapes reads as a person reads it, each mention `@` and the name of what it mentions now, never the form it's stored in.
-- **Edges are read settled.** An arrow into a shape that stands for other shapes counts as an arrow into each of them, so `:edge-to`, `:connected-to`, `:downstream-of`, `:between` and the rest read through it. A query with an edge word that runs right after a `draw` waits, up to 2 seconds, for answers that are still arriving, and says `pending` if they hadn't.
+- **Edges are read settled.** An arrow into a shape that stands for other shapes counts as an arrow into each of them, so `:edge-to`, `:connected-to`, `:downstream-of`, `:between` and the rest read through it, unless they are inside [`:as-drawn(…)`](#edges-and-direction). A query with an edge word that runs right after a `draw` waits, up to 2 seconds, for answers that are still arriving, and says `pending` if they hadn't.
 - **A query changes nothing.** No shape, no selection, no step of undo, and it never ends the person's typing: a note being typed into reads as typed so far (its last keystroke), and the answer warns that it may still change.
 
 ## Naming shapes
@@ -458,6 +458,7 @@ An edge joins two shapes, from one to the other: an arrow bound at both ends, fr
 | `:edge-from(S)` | has an edge from an anchor (anchor → result) |
 | `:connected-to(S)` | either of the two: connected to an anchor directly |
 | `:dangling` | has an edge to a shape that isn't there: gone from the file, kept aside, or on a board the app can't show |
+| `:as-drawn(S)` | is matched by S, any query, with the edges in it read as they were drawn: an arrow at a reference is at the reference, not at what it stands for ([references.md](references.md#as-drawn)) |
 
 To pick the word, name the anchor and the shapes the question asks for, then ask which way the edge runs: from the result to the anchor is `:edge-to`, from the anchor to the result is `:edge-from`. The shape the question names is the anchor, in the parentheses, and the query starts with what it asks for. "What links to Auth?" is `:edge-to("Auth", arrow)`; "what does API gateway link to?" is `:edge-from("API gateway", arrow)`; "what's connected to Checkout?", either way, is `:connected-to("Checkout")`.
 
@@ -757,7 +758,7 @@ The edge types this app has. A type takes in those under it.
 | `writes` | `arrow` | an endpoint or a class's method writes a table: an arrow from its row, or from the class, to the table |
 | `reads` | `arrow` | an endpoint or a class's method reads a table: an arrow from its row, or from the class, to the table |
 
-`stands-for` is the app's own, from a shape that stands for others to each of them. A `reference` that names a shape stands for it while it's public, so an arrow into the reference is an arrow into that shape ([references.md](references.md) runs on a file that has one).
+`stands-for` is the app's own, from a shape that stands for others to each of them. A `reference` that names a shape stands for it while it's public, so an arrow into the reference is an arrow into that shape ([references.md](references.md) runs on a file that has one). `:as-drawn(…)` reads no `stands-for` edge: as drawn, nothing stands for anything.
 
 `is-a` is from an instance to each type its `is` names (a type may be one of types itself), so `:edge-to("Person", is-a)` finds the shapes that are a Person, directly.
 

@@ -117,6 +117,8 @@ In the guide, `docs/plugin-system.md`: [Topology](../plugin-system.md#topology).
   what provided answers are worked out from) and `.literal` (as emitted, no standing edges);
   every edge read on the index has an overload with `view:` (the old signatures stay, as `.resolved`, so protocol witnesses keep matching),
   and `snapshot(_ view:)` answers every edge read in its view.
+  `TopologySnapshot.reading(_:)` is the same snapshot in another view, wherever it is held (O(1): the tables are one for every view),
+  which is how a query reads a part of itself as drawn (`:as-drawn`, [queries](queries.md)).
   Reads: `forwards(of:)`, `standIns(for:)` (also on a snapshot), `standIns(naming:)` (on the index: the stand-ins whose record names a shape,
   whether or not they stand for it now, no order; a reader that treats a direct stand-in as the shape it names, Types' relationships,
   finds a not admitted pill's edges through it), `directTarget(of:)` (the other way round: the one shape a stand-in's record names,
@@ -303,7 +305,8 @@ In the guide, `docs/plugin-system.md`: [Topology](../plugin-system.md#topology).
   a chain of 2,000 boards (a board's showing asked once for the shapes a commit names, from the answer for the board above it: `ShowableBoards`,
   in Containment.swift, the answer `canShow` gives, so a deletion undone costs the chain once, not each board's depth),
   commits to boards that can't be shown (owners that hold each other's boards, owners in no board), the tables keeping what carriers emitted (`storedEdgeCount`,
-  debug builds), snapshots in each view off the main actor, and a seeded run (`Turnover`) holding the index to a fresh one in every view,
+  debug builds), snapshots in each view off the main actor, one taken in any view read in any other,
+  and a seeded run (`Turnover`) holding the index to a fresh one in every view,
   the literal view to what `registry.edges(of:)` emits, the recorded view to the resolved one,
   and the resolved edges to the rule worked out in the test from the records alone.
 - For topology, TopologyTests use fixtures only (`GraphPlugin`: `wire`, `hot-wire` under it, `quote` and `cite` declared, `tether` not,

@@ -13,6 +13,7 @@ The examples on this page are all about one file, the story below. Each block ta
 
 - [The story file](#the-story-file)
 - [Reading through a reference](#reading-through-a-reference)
+- [As drawn](#as-drawn)
 - [Which shapes can be stood for](#which-shapes-can-be-stood-for)
 - [What a script can and can't do](#what-a-script-can-and-cant-do)
 
@@ -89,6 +90,46 @@ The other way round, the shapes with a `stands-for` edge from a reference are wh
 ```
 
 A reference has no title, so a query names it by its kind, or by the `id` of its row (`#00000000-…`), and its row says nothing else of it in `title`. `properties` has what it holds: `target` (the `id` and the `label`, the name it had when it was picked, of the shape it names, for a direct one), `words` (what was typed), `query` (once it has one), `all` (every match, or the first), `look` (`pill` or `mirror`) and `scale` (how big a mirror draws what it stands for, 1 being its size). A reference reads as any shape's attributes do: `reference[look="mirror"]` is the ones expanded into mirrors, `reference[scale>0.5]` the ones drawn bigger than half size, and `reference[look="pill"]` the rest.
+
+## As drawn
+
+An arrow into the reference is Auth's, so asked plainly the reference has none of its own:
+
+```query
+/* matches: */
+reference:edge-from(*, arrow)
+```
+
+`:as-drawn(…)` takes any query and reads the edges in it where they were drawn. The references an arrow comes into, and the arrows drawn into one:
+
+```query
+/* matches: (reference) */
+reference:as-drawn(:edge-from(*, arrow))
+```
+
+```query
+/* matches: (arrow), (arrow) */
+arrow:as-drawn(:ends-at(reference))
+```
+
+The references with no arrow at all, which only name their shape, and the references an arrow starts at. This file has neither:
+
+```query
+/* matches: */
+reference:not(:as-drawn(:connected-to(*, arrow)))
+```
+
+```query
+/* matches: */
+reference:as-drawn(:edge-to(*, arrow))
+```
+
+Only what is in its parentheses is read so. As drawn nothing stands for anything, so `stands-for` goes outside. The references for Auth that something points at:
+
+```query
+/* matches: (reference) */
+reference:edge-to("Auth", stands-for):as-drawn(:edge-from(*, arrow))
+```
 
 ## Which shapes can be stood for
 

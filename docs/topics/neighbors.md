@@ -54,7 +54,8 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   `lit(_:)` is what a hover asks: the query, then `, ` and `between`'s, one query a light.
   The shipped six, by their keys a plain hover what a shape points to, ⌥ what points to it (and what is of a type, whose `is-a` edges run to it),
   ⌃⌥ its mentions both ways: Points To (green, `ArrowStyle.pointsToLight`, no keys: `:edge-from(X, arrow|stands-for), :end-of(X, arrow)`,
-  between `:starts-at(X, arrow)`), Pointed To By (purple, `ArrowStyle.pointedToByLight`, ⌥: `:edge-to(X, arrow|stands-for), :start-of(X, arrow)`,
+  between `:starts-at(X, arrow)`), Pointed To By (purple, `ArrowStyle.pointedToByLight`, ⌥:
+  `:edge-to(X, arrow), :edge-to(X, stands-for):as-drawn(:edge-from(*, arrow), :not(:edge-to(*, arrow))), :start-of(X, arrow)`,
   between `:ends-at(X, arrow)`), Mentions (teal, `MentionStyle.mentionsLight`, ⌃⌥: `:edge-from(X, mention)`), Mentioned By (lavender,
   `MentionStyle.mentionedByLight`, ⌃⌥: `:edge-to(X, mention)`, its caption the mentioner's text around its mention, `MentionState.quote(of:around:)`),
   Instances (pink, `TypesStyle.instancesLight`, ⌥: `:is-a(X[schema]):not([schema])`, what is of it however far while it is a type,
@@ -79,6 +80,13 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   The words are the language's own (`:edge-from(S, types)`: the shapes the anchor has an edge to, `:starts-at(S, types)`: the connections that start at it,
   `:end-of(S, types)` and `:start-of(S, types)`: where a connection the anchor matches ends and starts,
   so an arrow hovered lights the shape it ends at as what it points to and the one it starts at as what points to it; a type takes in those under it).
+  **Which references point to what they stand for** is Arrows' to say, in its light, so the hover, its reach at every step and the panel's list say it alike:
+  one an arrow comes into (it is on the way from where that arrow starts), whatever starts at it too, and one with no arrows (it only names the shape),
+  never one that arrows only leave: those are the shape's own arrows, drawn from there, and lead away from it.
+  With that one counted too, hovering a caller with ⌥ lit every card whose board draws the caller as a reference,
+  so a caller lit what it calls both ways, as if each called the other.
+  It is asked `:as-drawn` ([queries](queries.md)) because where a reference stands for a shape its arrows are the shape's, and it has none of its own;
+  and it is a test of the references that stand for the shape, so it costs those references' own arrows and walks no shape.
   The arrows between are matched too, as carriers, so they take their light's color.
   Order matters: a shape's first light shown is its first ring.
   Each owner says its keys beside its lights with `registrar.keyHint(…, while: .pointer)`, once for its keys (the Keyboard Shortcuts window lists a key once):
@@ -155,7 +163,7 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   after a kind's own tabs and the feature tabs of the plugins before it, before Style, which is last, and a type's Schema, which is after it), always there:
   a tab that came with its lists would come a turn late, so with nothing connected it says "No Connections" once the answer is in.
   It replaced Mentions' Mentioned In and Publishing's Referenced In: a pill that stands for a public shape is among what points to it (arrows' light names
-  `stands-for`), which is where Publishing sends the panel when Make Private is refused, and where what stands for a shape is listed
+  `stands-for`), but for one that arrows only leave (the light's rule, above), and this is the tab Publishing sends the panel to when Make Private is refused
   ([publishing](publishing.md)).
   The view (`NeighborLists`): a search field once the lists hold `NeighborStyle.searchFrom` (20) shapes in all, more than a panel shows without scrolling,
   or while something's typed (`DetailSearchField`), then, in one `LazyVStack`, each list that has shapes: its head (`DetailGroupHeader`: a disclosure triangle,
@@ -404,7 +412,9 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   the one hop and the reach (`captures` 2) in the one view when nothing stands in and in two once a pill does (`requested`),
   an arrow hovered lighting where it ends and starts, a shape in two and in three lights (rings 0, 1, 2) and the subject never lit though it matches itself,
   a pocket lit once for what's on its board and two boards down, nothing from a board above, a frame's shape lighting the pocket,
-  a reference's pill and what it stands for (all three hovers), a refused light lighting nothing while the others do,
+  a reference's pill and what it stands for (all three hovers), a pill that wires only start at never lit, nor the pocket that holds it
+  (one a wire comes into, one with both and one with none are, on the board shown and in a pocket each),
+  a wire drawn into such a pill and taken from it while its shape is hovered, a refused light lighting nothing while the others do,
   the lights in plugin order and each plugin's own (none from Neighbors alone, and a list with a light and no Neighbors refused),
   and a shape deleted dropping out once commits have settled, and back with its undo, each asking again.
   SubjectTests: the pointer on a shape, a shape hovered elsewhere (its card faint, never lit; two boards down; one on the board shown isn't one),
@@ -443,7 +453,8 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   a rename in the row, moves asking nothing, an answer a commit asked for shown though it reads the same and one for a shape watched again not,
   a deletion and its undo); a shape put in a corral; a memo with no caption called its text,
   read again after an edit that leaves the lists as they were (`stamp`) and found by a search; the shape itself never listed nor counted, folded or not;
-  a stand-in listed with what it stands for (a `Pill`, each of the three subjects) and a provide for a `Lens` asking again with no commit;
+  a stand-in listed with what it stands for (a `Pill`, each of the three subjects), but not one that wires only start at, until one comes into it,
+  and a provide for a `Lens` asking again with no commit;
   a list that went asking nothing and landing nothing; a row's `go(to:)` (the next turn, across boards, one Back step) and hover (the canvas's, elsewhere,
   and only its own let go of); empty lists landing with no engine; the tab on every kind's layout, the lists of a registry with no light (Inside and Contains),
   and the refusal without the panel; and, in a `DetailPanelView` in an unshown window, a selected shape watched as its list appears and let go of with the
@@ -459,7 +470,9 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   the lists' order and colors, and none for a lone note; a type's Instances and Subtypes (after Pointed To By, before Inside:
   one on a subboard's board with that board's name, what is of a type built on it, and that type under Subtypes, which lists only what is of it),
   a relationship type's arrows, and an instance listing no Instances; a note listed two ways, itself never, a mentioner on another board, a delete and its undo;
-  a pill and the public note it stands for, an arrow into the pill; Make Private refused on a held shape turning the panel to the tab; folding and searching;
+  a pill and the public note it stands for, an arrow into the pill; which references are under Pointed To By, the ones the hover lights
+  (one with no arrows and one an arrow comes into, not one that only starts arrows);
+  Make Private refused on a held shape turning the panel to the tab; folding and searching;
   upkeep after the 100 ms (an arrow, a rename, a move into a frame, a delete) and a drag asking nothing; hover and `go(to:)` across boards;
   and in a `BoardWindow` (`InspectorWindow`) a row's click and Back, a locked note's rows working,
   and the search field from twenty shapes narrowing as it's typed in.
@@ -479,7 +492,10 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   or `modifiersChangedInWindow` as the window hears them): a note's arrows out, and with ⌥ in (a plain one and a note-link, under `arrow`;
   a note both pointed to and pointing back in ring 0 of the one light shown), with ⌃⌥ what it and a note on a subboard's board mention (the subboard's card) and
   what mentions it, the table of contents' `hover` on a row of the board shown and of the subboard's board (hovered elsewhere, the card faint, ⌃⌥),
-  a reference's pill and the public note it stands for, in all three hovers, a type hovered (`Kinds`: pink on a note that is one,
+  a reference's pill and the public note it stands for, in all three hovers, which of a note's references ⌥ lights,
+  a card whose board draws its caller as a reference (the caller hovered lights it, and with ⌥ doesn't, until an arrow comes into the reference;
+  the reach the same at every step),
+  a type hovered (`Kinds`: pink on a note that is one,
   what is of a type built on it and the subboard whose board holds one, and the type built on it as Subtypes, which lights only what is of it;
   a note given the type while it's hovered and the undo; an instance hovered lighting no type), an arrow hovered (its end green, and with ⌥ its start purple;
   a note-link's too), re-aimed and undone while it is (its end follows), a lit arrow covered in its light's color (four whole pixels of it across a line 3.5
@@ -513,6 +529,7 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   and a spared arrow between two shapes of hop 1 held at the second step; a shape that reaches nothing leaving the board undimmed, rested or not;
   an editor let go while its answers are on their way going, its state with it; a card at the strongest of what it holds,
   and the card of a shape hovered elsewhere kept by the dim and never lit; a pill gone into lit, and one that only stands for a lit shape not;
+  a pill that wires only start at lit at no step upstream, nor its pocket, and taking no share from what leads to the shape;
   a sweep keeping the dim, each shape's hop 1 until it rests, and the release; a shape hovered again before the release keeping what it showed, asking nothing;
   the pulse's four steps, no shape brighter at one than at the next; Reduce Motion settling it once rested; ⌥ switching pole, asking nothing; two lights' rings;
   commits that touch the reach asking once, 100 ms after they stop, the pulse kept; every landing off the main actor; a drag hiding it,

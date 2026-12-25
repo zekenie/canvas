@@ -10,7 +10,8 @@ import Topology
 // several types, stand-ins, names named and derived, words with facts and without), random queries asked of random shapes, one
 // random edit, and the same asked again. Whenever an answer differs, the edit is one the first answer was told of: a shape it
 // met was written, added, removed or moved; a shape was put in or taken from a container it met (or one of the containers of
-// one it met); an edge of a type the plan reads changed, with an end whose edges it read; a fact its words read moved; a name it looks
+// one it met); an edge of a type the plan reads changed, with an end (as it reads, or as it was drawn, for a query that asks that: `:as-drawn`)
+// whose edges it read; a fact its words read moved; a name it looks
 // shapes up by came or went; a shape it names by id came or went. Else the test fails, with the seed, the query and the edit.
 
 // MARK: What the words read
@@ -377,7 +378,7 @@ private func short(_ id: ShapeID) -> Int { Int(id.description.suffix(12)) ?? 0 }
 // MARK: The queries
 
 /// A query over the world's words, written with the dice: heads, attributes, the words with and without facts, titles, ids, the
-/// transitive edge words, `:has`, `:dangling`, and `:scope` where it is bound.
+/// transitive edge words, `:has`, `:dangling`, `:as-drawn`, and `:scope` where it is bound.
 private func extraQuery(_ dice: inout Dice, scoped: Bool, ids: [ShapeID]) -> String {
     func anchor(depth: Int) -> String {
         switch dice.below(depth > 0 ? 6 : 4) {
@@ -397,7 +398,7 @@ private func extraQuery(_ dice: inout Dice, scoped: Bool, ids: [ShapeID]) -> Str
         }
     }
     func test(depth: Int) -> String {
-        switch dice.below(26) {
+        switch dice.below(28) {
         case 0: return "[caption=\"\(names[dice.below(names.count)])\"]"
         case 1: return "[caption^=\(["A", "B", "C", "D", "E", "F"][dice.below(6)])]"
         case 2: return "[estimate>=\(dice.below(10))]"
@@ -422,6 +423,7 @@ private func extraQuery(_ dice: inout Dice, scoped: Bool, ids: [ShapeID]) -> Str
         case 21: return ":dangling"
         case 23: return ":hefty"
         case 24: return ":uneven"
+        case 25, 26: return ":as-drawn(\(query(depth: depth - 1)))"
         case 22: return scoped ? [":scope-start", ":scope-end", ":scope"][dice.below(3)] : ":gifted"
         default: return ":connected-to(\(anchor(depth: depth)))"
         }
@@ -439,7 +441,7 @@ private func extraQuery(_ dice: inout Dice, scoped: Bool, ids: [ShapeID]) -> Str
         var text = head
         for _ in 0..<count {
             let one = test(depth: depth)
-            if depth <= 0, one.contains("("), one.contains(":has") || one.contains(":not") { continue }
+            if depth <= 0, one.contains("("), one.contains(":has") || one.contains(":not") || one.contains(":as-drawn") { continue }
             text += one
         }
         return text.isEmpty ? "*" : text
@@ -464,12 +466,14 @@ private func scopedQuery(_ dice: inout Dice, ids: [ShapeID]) -> String {
                    ":end-of(:scope)", ":between(:scope, \(other()))", ":inside(:scope)", ":downstream-of(:scope)", ":upstream-of(:scope)",
                    ":component-of(:scope)", ":start-of(link:ends-at(:scope))", ":end-of(link:starts-at(:scope))", ":scope-start", ":scope-end",
                    ":scope", ":has(:scope)", ":edge-to(:scope-start)", ":edge-from(:scope-end)", ":inside(:scope):not(:scope)",
-                   ":kin-of(:scope)", ":vaguely-kin-of(:scope)", ":edge-to(:edge-to(:scope))", ":downstream-of(:edge-to(:scope))"]
+                   ":kin-of(:scope)", ":vaguely-kin-of(:scope)", ":edge-to(:edge-to(:scope))", ":downstream-of(:edge-to(:scope))",
+                   ":as-drawn(:edge-to(:scope))", ":as-drawn(:edge-from(:scope))", ":as-drawn(:start-of(link:ends-at(:scope)))", ":edge-to(:as-drawn(:edge-to(:scope)))"]
     let tests = ["[caption^=\(["A", "B", "C", "D", "E", "F"][dice.below(6)])]", "[estimate>=\(dice.below(10))]", ":big", ":busy", ":gifted", ":top-level",
                  ":starts(\"\(["A", "B", "C", "D", "E", "F"][dice.below(6)])\")", ":not(:scope)", ":not(chore)", ":inside(corral)", ":inside(pocket)", ":inside(\"\(names[dice.below(names.count)])\")", ":edge-to(\(other()))",
                  ":edge-from(\(other()))", ":kin-of(\(other()))", ":has(link)", ":not([caption])", ":dangling", ":connected-to(chore:big)", "[caption]",
                  ":hefty", ":uneven", ":ends-at(\(several(&dice, ids: ids)))", ":starts-at(\(several(&dice, ids: ids)))", ":edge-to(\(several(&dice, ids: ids)))",
-                 ":start-of(\(several(&dice, ids: ids)))", ":between(\(several(&dice, ids: ids)), \(several(&dice, ids: ids)))", ":inside(\(several(&dice, ids: ids)))"]
+                 ":start-of(\(several(&dice, ids: ids)))", ":between(\(several(&dice, ids: ids)), \(several(&dice, ids: ids)))", ":inside(\(several(&dice, ids: ids)))",
+                 ":as-drawn(:edge-to(\(other())))", ":as-drawn(:edge-from(\(several(&dice, ids: ids))))", ":not(:as-drawn(:edge-to(\(other()))))", ":as-drawn(:uneven, :busy)"]
     // One shape, the rest of the compound asked of it alone.
     if dice.chance(20) { return (dice.chance(60) || ids.isEmpty ? ":scope" : "#\(ids[dice.below(ids.count)].description)") + tests[dice.below(tests.count)] }
     if dice.chance(15) { return ":scope \(["chore", "link", "*", "corral", "tile"][dice.below(5)])" }
@@ -492,6 +496,8 @@ private func scopedQuery(_ dice: inout Dice, ids: [ShapeID]) -> String {
     var places: Set<ShapeID> = []
     /// The ends of the edges added, removed or changed, by type: what Topology tells its followers, which is never what carries one.
     var edges: [EdgeTypeID: Set<ShapeID>] = [:]
+    /// Those and the ends of the edges changed as they were drawn, which Topology tells too: what a query that reads them so may go by.
+    var drawn: [EdgeTypeID: Set<ShapeID>] = [:]
     /// The names at least one shape's was or is.
     var titles: Set<String> = []
     /// The shapes whose names are not what they were.
@@ -519,8 +525,12 @@ private func scopedQuery(_ dice: inout Dice, ids: [ShapeID]) -> String {
             present.insert(id)
             places.formUnion([id] + after.topology.ancestors(of: id).prefix(1))
         }
-        let was = Set(before.topology.edges(ofType: .all)), now = Set(after.topology.edges(ofType: .all))
-        for edge in was.symmetricDifference(now) { edges[edge.type, default: []].formUnion([edge.source, edge.target]) }
+        func moved(_ was: TopologySnapshot, _ now: TopologySnapshot, into ends: inout [EdgeTypeID: Set<ShapeID>]) {
+            for edge in Set(was.edges(ofType: .all)).symmetricDifference(now.edges(ofType: .all)) { ends[edge.type, default: []].formUnion([edge.source, edge.target]) }
+        }
+        moved(before.topology, after.topology, into: &edges)
+        drawn = edges
+        moved(before.topology.reading(.literal), after.topology.reading(.literal), into: &drawn)
         let named0 = try Difference.names(of: Array(first.keys), in: before), named1 = try Difference.names(of: Array(second.keys), in: after)
         for id in Set(named0.keys).union(named1.keys) where named0[id] != named1[id] { renamed.insert(id) }
         for title in Set(named0.values).union(named1.values) {
@@ -546,12 +556,15 @@ private func scopedQuery(_ dice: inout Dice, ids: [ShapeID]) -> String {
         return named
     }
 
+    /// The ends of the edges that changed as `plan` reads them.
+    func edges(for plan: QueryPlan) -> [EdgeTypeID: Set<ShapeID>] { plan.text.contains(":as-drawn(") ? drawn : edges }
+
     /// Why an answer to `plan` that went by `terms` is told of what changed since, if it is; nil if not.
     func tells(_ plan: QueryPlan, _ terms: QueryTerms, after reader: QueryReader) -> String? {
         let met = Set(terms.met), edged = Set(terms.edged), reads = plan.reads
         if !met.isDisjoint(with: changed) { return "a shape it met changed" }
         if !met.isDisjoint(with: places) { return "a shape came to a container it met, or left one" }
-        for (type, ends) in edges where reads.reads(type) && !edged.isDisjoint(with: ends) { return "an edge of type \(type.rawValue) changed at an end whose edges it read" }
+        for (type, ends) in edges(for: plan) where reads.reads(type) && !edged.isDisjoint(with: ends) { return "an edge of type \(type.rawValue) changed at an end whose edges it read" }
         if !reads.titles.isDisjoint(with: titles) { return "a name it looks shapes up by came or went" }
         if reads.names, !met.isDisjoint(with: renamed) { return "the name of a shape it met moved" }
         if !reads.ids.isDisjoint(with: present) { return "a shape it names by id came or went" }
@@ -620,6 +633,9 @@ private let namedQueries = [
     #""Gamma":busy"#, #""Gamma":kin-of(#\#(uuid(9)))"#, #""Gamma":not(:scope)"#,
     // One shape, its words answered from its side: what a connection it carries ends at, and what a word judges it by.
     "#\(uuid(35)):ends-at(:is(\"Gamma\", \"Delta\"))", "#\(uuid(35)):between(:is(#\(uuid(9)), #\(uuid(8))), :is(\"Gamma\", \"Delta\"))", ":end-of(#\(uuid(35)))",
+    ":as-drawn(:edge-to(:scope))", "chore:as-drawn(:edge-from(:scope))", ":edge-to(:scope):as-drawn(:edge-from(#\(uuid(9))))", "#\(uuid(35)):as-drawn(:ends-at(#\(uuid(33))))",
+    ":as-drawn(:end-of(#\(uuid(35))))", "#\(uuid(33)):as-drawn(:edge-from(:is(\"Delta\", #\(uuid(9)))), :edge-to(:scope))", "#\(uuid(33)):not(:as-drawn(:edge-from(:scope)))",
+    "#\(uuid(40)):as-drawn(:uneven)", "#\(uuid(35)):as-drawn(:busy, :uneven)", ":edge-from(:as-drawn(:start-of(#\(uuid(40)))))",
     "#\(uuid(40)):starts-at(:is(\"Gamma\", \"Delta\", \"Eve\"))", "#\(uuid(40)):dangling", "#\(uuid(40)):uneven", "#\(uuid(35)):uneven", "#\(uuid(37)):uneven",
     #""Gamma":hefty"#, "chore:inside(:scope):hefty", "link:ends-at(:scope):uneven", ":scope:top-level", ":scope:inside(:is(\"Pen\", #\(uuid(7))))",
 ]
@@ -899,7 +915,7 @@ private let namedQueries = [
                     }
                     // What changed was nothing but the records of some shapes: the answer for them alone is what is now, or says to ask whole.
                     let shapes = difference.changed
-                    guard !shapes.isEmpty, difference.places.isEmpty, difference.edges.isEmpty, difference.present.isEmpty, difference.titles.isEmpty,
+                    guard !shapes.isEmpty, difference.places.isEmpty, difference.edges(for: plan).isEmpty, difference.present.isEmpty, difference.titles.isEmpty,
                           !after.factMarks(of: plan).moved(since: was.facts) else { continue }
                     var again: Set<ShapeID>?
                     for _ in 0..<4 {

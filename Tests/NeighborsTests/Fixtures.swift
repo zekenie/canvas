@@ -132,8 +132,9 @@ func testLights() -> [NeighborLight] {
     return [
         NeighborLight("Wired To", color: Light.out.color, query: { ":edge-from(\($0), \(wire)|\(standing)), :end-of(\($0), \(wire))" },
                       between: { ":starts-at(\($0), \(wire))" }),
-        NeighborLight("Wired From", color: Light.into.color, query: { ":edge-to(\($0), \(wire)|\(standing)), :start-of(\($0), \(wire))" },
-                      between: { ":ends-at(\($0), \(wire))" }),
+        NeighborLight("Wired From", color: Light.into.color, query: {
+            ":edge-to(\($0), \(wire)), :edge-to(\($0), \(standing)):as-drawn(:edge-from(*, \(wire)), :not(:edge-to(*, \(wire)))), :start-of(\($0), \(wire))"
+        }, between: { ":ends-at(\($0), \(wire))" }),
         NeighborLight("Quotes", color: Light.quotes.color, query: { ":edge-from(\($0), \(quote))" }),
         NeighborLight("Quoted By", color: Light.quoted.color, query: { ":edge-to(\($0), \(quote))" },
                       caption: { editor, subject, neighbor in

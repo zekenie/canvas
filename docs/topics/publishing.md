@@ -87,6 +87,8 @@ In the guide, `docs/plugin-system.md`: [Publishing](../plugin-system.md#publishi
   A row mark on a private shape's row in the table of contents: the crossed eye, "Private"; none on a public one's, however many things stand for it.
 - What stands for a shape is listed in Neighbors' Connections tab ([neighbors](neighbors.md)), which Publishing adds nothing to:
   a stand-in points to the shape it stands for (arrows' light names `stands-for`), so it is among what points to it, a plain row of its kind.
+  One that arrows only leave is no row there ([neighbors](neighbors.md)): it is where the shape's own arrows are drawn from,
+  so for a shape that only such stand-ins hold, the tab a refusal turns to doesn't show what holds it.
   Publishing's part is the tab a refusal sends the panel to (`showWhatHolds`, called by `makePrivate` with the held shapes):
   `detailPanel.choose(.of(NeighborsTab.self), for:)` when exactly one is held and the panel shows it alone (it is the whole selection), and nothing else;
   Publishing imports Neighbors for that tab's type.

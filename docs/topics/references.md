@@ -125,7 +125,7 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   `.provided(ReferenceState.key(query:all:))` for one with a query (pending until `ReferenceState` provides what the query found, below;
   meanwhile arrows into it stay at the pill).
   In the Connections tab of the shape it stands for, a pill is among what points to it (the arrows' light names `stands-for`), a plain shape row of its kind,
-  with no row of its own to describe ([neighbors](neighbors.md)).
+  with no row of its own to describe, but for a pill that arrows only leave, which ⌥ on the shape doesn't light either ([neighbors](neighbors.md)).
 - `ReferenceState` (`editor.references`, a service before the table of contents in the shipped list,
   so it hears a commit first) keeps no index of which references name which shape: Topology does,
   for every board the app can show (`directReferences(naming:)` is `standIns(naming:)`'s references, `target(of:)` `directTarget(of:)`'s,

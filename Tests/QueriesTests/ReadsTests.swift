@@ -199,9 +199,11 @@ let glossaryPlugin = Contributor(id: "glossary") { registrar in
         let reading = ["chore:edge-to(*)", "chore:edge-from(*)", "chore:connected-to(*)", "chore:downstream-of(*)", "chore:upstream-of(*)",
                        "chore:component-of(*)", "link:starts-at(*)", "link:ends-at(*)", "chore:start-of(*)", "chore:end-of(*)", "link:between(*, *)",
                        "chore:dangling", "chore:dangling(wire)",
-                       #"chore:wired-to("C1")"#, #"chore:not(:edge-to("C1"))"#, #"chore, :has(:edge-to(*))"#, #":is(chore:wired-to(*), link)"#]
+                       #"chore:wired-to("C1")"#, #"chore:not(:edge-to("C1"))"#, #"chore, :has(:edge-to(*))"#, #":is(chore:wired-to(*), link)"#,
+                       "chore:as-drawn(:edge-to(*))"]
         for query in reading { expect(try plan(query, on: h).readsEdges, "\(query) reads edges") }
-        let not = ["chore", "*", #""C1""#, "chore:starred", "chore:inside(*)", "chore:top-level", ":current-board", "chore:heavy", #"chore[caption^="C"]"#]
+        let not = ["chore", "*", #""C1""#, "chore:starred", "chore:inside(*)", "chore:top-level", ":current-board", "chore:heavy", #"chore[caption^="C"]"#,
+                   ":as-drawn(chore)"]
         for query in not { expect(!(try plan(query, on: h).readsEdges), "\(query) doesn't") }
     },
 ])

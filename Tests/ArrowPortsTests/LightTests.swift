@@ -7,12 +7,14 @@ import TestKit
 // to it, each a query over `arrow` edges and what a stand-in stands for, and the arrows between. What they light on the
 // shipped editor is CompositionTests' (NeighborsShippedTests).
 
+/// What points to `#x`: a stand-in for it counts when an arrow comes into the stand-in, or none leaves it.
+private let pointedToBy = ":edge-to(#x, arrow), :edge-to(#x, stands-for):as-drawn(:edge-from(*, arrow), :not(:edge-to(*, arrow))), :start-of(#x, arrow)"
+
 @MainActor let arrowLightTests = Suite("Arrows' lights for Neighbors", [
     test("two lights, in order: what the hovered shape points to, then what points to it, each titled for its list, an arrow's own end among them") {
         let lights = try Registry(plugins: [NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), ArrowLightsPlugin()]).neighborLights
         expectEqual(lights.map(\.title), ["Points To", "Pointed To By"])
-        expectEqual(lights.map { $0.query("#x") }, [":edge-from(#x, arrow|stands-for), :end-of(#x, arrow)",
-                                                    ":edge-to(#x, arrow|stands-for), :start-of(#x, arrow)"])
+        expectEqual(lights.map { $0.query("#x") }, [":edge-from(#x, arrow|stands-for), :end-of(#x, arrow)", pointedToBy])
         expect(lights.count == 2 && lights[0].color != lights[1].color, "a color each")
     },
     test("a plain hover shows what the shape points to, and ⌥ what points to it, which the Keyboard Shortcuts window says") {
@@ -23,8 +25,7 @@ import TestKit
     test("each light's arrows run between, lit with its shapes and never listed: the arrows an arrow starts or ends") {
         let lights = try Registry(plugins: [NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), ArrowLightsPlugin()]).neighborLights
         expectEqual(lights.map { $0.between?("#x") }, [":starts-at(#x, arrow)", ":ends-at(#x, arrow)"])
-        expectEqual(lights.map { $0.lit("#x") }, [":edge-from(#x, arrow|stands-for), :end-of(#x, arrow), :starts-at(#x, arrow)",
-                                                  ":edge-to(#x, arrow|stands-for), :start-of(#x, arrow), :ends-at(#x, arrow)"])
+        expectEqual(lights.map { $0.lit("#x") }, [":edge-from(#x, arrow|stands-for), :end-of(#x, arrow), :starts-at(#x, arrow)", pointedToBy + ", :ends-at(#x, arrow)"])
         expect(lights.allSatisfy { $0.caption == nil }, "no line under a shape it points to or is pointed to by")
     },
     test("ArrowLightsPlugin needs Neighbors, whose lights it adds to") {

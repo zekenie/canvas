@@ -22,7 +22,8 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   what a shape points to in green on a plain hover and what points to it in purple with ⌥ held (its `keys`, said as the key hint "⌥ Hover"),
   `ArrowStyle.pointsToLight` and `pointedToByLight`, each with the arrows between as its `between` (outlined, never listed),
   their queries written from `ArrowEdge.id`, which `ArrowPortsPlugin` declares (without it the engine refuses both and nothing lights),
-  and Topology's `StandingEdge.id`; ArrowPortsTests' `arrowLightTests` hold the two queries, their keys and the hint, and its refusal without Neighbors:
+  and Topology's `StandingEdge.id`, and what points to a shape taking in a reference that stands for it, but for one that arrows only leave;
+  ArrowPortsTests' `arrowLightTests` hold the two queries, their keys and the hint, and its refusal without Neighbors:
   [neighbors](neighbors.md), so a list can have arrows without ports (ArrowsTests) or ports with a connector of its own (PortsTests).
   The arrow is tldraw's arc arrow ([arrows](arrows.md)), a `StrokedShape`, saying its line is 3.5 wide so a tinted outline covers it,
   and its skeleton's outline holds its heads.
