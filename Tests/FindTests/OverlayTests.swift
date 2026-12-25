@@ -101,6 +101,19 @@ func isTinted(_ pixel: [Int], over plain: [Int]) -> Bool { pixel[0] - pixel[2] >
         let closed = renderBitmap(h.editor, size: viewport)
         expectEqual(pixel(closed, at: CGPoint(x: current.midX, y: current.midY)), [255, 255, 255, 255])
     },
+    test("while Find is open a shape with a hit is marked, so it is drawn as itself under its highlight, whatever leaves it out from afar; closed, it is left out again") {
+        let ids = [ShapeID(), ShapeID()], merges = Merges()
+        let h = try findHarness(CanvasFile(root: CanvasDocument(shapes: memos(["a pear", "a plum"], ids: ids))), more: [MergesPlugin(merges)])
+        merges.leftOut = Set(ids)
+        let view = CGRect(origin: .zero, size: viewport)
+        expectEqual(h.editor.paintOrder(in: view).map(\.id), [])
+        let find = try search("pear", in: h)
+        expectEqual(h.editor.paintOrder(in: view).map(\.id), [ids[0]])
+        let hit = try require(memoRect(ids[0], 2..<6, in: h.editor))
+        expect(isOrange(pixel(renderBitmap(h.editor, size: viewport), at: CGPoint(x: hit.midX, y: hit.midY))))
+        find.close()
+        expectEqual(h.editor.paintOrder(in: view).map(\.id), [])
+    },
     test("a shape moved keeps its highlights where it's drawn, laid out once; an edit lays it out again") {
         let id = ShapeID()
         let plugin = MemosPlugin()

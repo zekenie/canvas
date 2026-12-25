@@ -29,8 +29,8 @@ func documentTightness(_ links: DocumentLinks, registry: Registry) async -> Docu
 /// Each pair's tightness over `vectors`, the vector of each of `links.nodes` in order. Per board, in the order of the keys:
 /// each vector less the board's mean (the mean over every note of the board, in a pair or not), divided by its length (1
 /// for a zero), and a pair's tightness is the dot product of its two. In `Double`, plain sequential loops: the order of the
-/// arithmetic is the contract, so the numbers are the digest tool's (cluster.mjs's) to the last bit given the same vectors:
-/// no Accelerate, no `simd`, no fused multiply-add, and no `Dictionary` or `Set` iterated to order anything.
+/// arithmetic is the contract, so the same vectors give the same numbers to the last bit: no Accelerate, no `simd`, no fused
+/// multiply-add, and no `Dictionary` or `Set` iterated to order anything.
 func tightness(of links: DocumentLinks, vectors: [[Float]]) -> [DocumentTightness.Pair] {
     // The notes of each board, in key order (`links.nodes` is), by place in it.
     var order: [String?] = [], members: [String?: [Int]] = [:]

@@ -100,8 +100,7 @@ In the guide, `docs/plugin-system.md`: [Embedding models](../plugin-system.md#em
 - **Vectors vary.**
   Live vectors are not bitwise stable between calls or between Macs (the service's own floating point),
   so what is measured from them can differ a little between runs; the memory keeps the first a text was given, so one Mac is steady,
-  and a feature that must not change under a redraw keeps its own result (canvas-digest's redraw keeps every shape, arrow and pill the file has,
-  and finds the groups again only to weigh the links).
+  and a feature whose answer must not change from run to run keeps its own result.
 - **The scripted model** (`ScriptedEmbeddingModel`, main-actor, as `ScriptedDecisionModel`): each text answered by its vector (`set(_:for:)`, kept by UTF-8),
   else `fallback`, else `.server(status: 0, …)`; `requests` (every call's texts), `queue(_:)` (the next call fails),
   `holdsAnswers` with `release()` and cancelling a held call.

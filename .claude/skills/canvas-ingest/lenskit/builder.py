@@ -11,7 +11,7 @@
 
 The format is `canvas-digest`'s graph document (its reference/graph.md): a node is `key`, `in` (the key of the node that holds it),
 `kind`, `props` (the app's attributes, as `canvas kinds` lists them for the kind) and `layout` (hints for the layout: `rank`,
-`direct`, `pill`); an edge is `from`, `to`, optional `key`, `props` and `layout`. The builder holds no rule about kinds,
+`pill`, `stands`); an edge is `from`, `to`, optional `fromRow`, `toRow`, `key`, `props` and `layout`. The builder holds no rule about kinds,
 attributes or titles: what it is given is what it writes, and the app says no to what it won't take. A value that names another
 shape names it by key (`"is": ["type:File"]`, a mention `@[table:orders]` in a text: `lenskit.text.mention`).
 
@@ -62,11 +62,17 @@ class Graph:
         self.by_key[key] = node
         return node
 
-    def edge(self, source, target, props=None, *, key=None, layout=None, **more):
+    def edge(self, source, target, props=None, *, from_row=None, to_row=None, key=None, layout=None, **more):
         """An edge from one node to another, each as the node or its key. `props` and `more` are the arrow's attributes
-        (`text`, `is`, `fieldValues`, `endRule`, ...); `key` is optional (an edge is told apart by its ends and its `is`);
-        `layout` a dict of hints (`weight`, `direct`). Returns the edge."""
-        edge = {'from': key_of(source), 'to': key_of(target)}
+        (`text`, `is`, `fieldValues`, `endRule`, `channel`, ...); `from_row` and `to_row` are the row of that end, by the name
+        `canvas draw` takes after the dot (`fromRow`, `toRow`; left out, the shape as a whole); `key` is optional (an edge is told
+        apart by its ends, rows and `is`); `layout` a dict of hints (`weight`, `quiet`). Returns the edge."""
+        edge = {'from': key_of(source)}
+        if from_row is not None:
+            edge['fromRow'] = from_row
+        edge['to'] = key_of(target)
+        if to_row is not None:
+            edge['toRow'] = to_row
         if key is not None:
             edge['key'] = key
         merged = {**(props or {}), **more}

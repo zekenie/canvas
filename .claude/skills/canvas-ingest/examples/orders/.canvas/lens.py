@@ -98,11 +98,6 @@ SERVICE_FRAMES = ("Workflows", "Activities", "Lambdas", FILES_FRAME)
 # that is a Collection answers in a query as a note of a type does (round 4).
 COLLECTIONS = {"Workflows": "Workflow", "Activities": "Activity", "Lambdas": "Lambda", FILES_FRAME: "File"}
 
-# Rule "runs-are-arrows": a workflow's arrows to the activities it runs are drawn as arrows, never as pills beside it. Why:
-# a workflow's steps read as a flow only when the lines are there (round 2: the first drawing showed checkout's three steps
-# as pills).
-RUNS_DIRECT = True
-
 # Rule "unread-tables-are-red": a table that no activity or Lambda reads is red, by a formula for the color of the type Table,
 # worked out by the app and never by the lens. Why: the team wants the tables nothing reads seen at once, and a table that gets
 # one reader stops being red by itself (round 5).
@@ -451,7 +446,7 @@ def digest(scan, repo):
                     d.warn(f"{n} ({p}) runs {name}, which is no activity of {m}: passed over")
                     continue
                 step += 1
-                d.edge(note_of[(m, "workflows", n)], activity[name], {"is": [type_key("runs")], "fieldValues": {"step": step}}, layout={"direct": RUNS_DIRECT})
+                d.edge(note_of[(m, "workflows", n)], activity[name], {"is": [type_key("runs")], "fieldValues": {"step": step}})
             ran[p] = ran.get(p, 0) + step
         for p in sorted(ran):
             if not ran[p] and PROXY_MENTION.search(code.text(p)):

@@ -17,7 +17,8 @@ import Topology
 //   as a quick drag released there does. Return toggles its head, as a double-click on it does.
 // - An end bound to a row (a key's): ↑ ↓ step it to the row above or below on its shape ("Move Arrow End", one step while
 //   held), announced by the row's name ("id in customers"); ← → change nothing, since its side follows the far end. ⌥⌘ and
-//   an arrow bind it to the nearest shape that way, at the row nearest the end's height.
+//   an arrow bind it to the nearest shape that way, at the row nearest the end's height. An end at a shape one line tall
+//   (a reference's pill) has nowhere else on it to be, so the arrows alone change nothing.
 // - The bend: the arrows move it as its drag does, across the arrow (a level arrow bends with ↑ ↓, an
 //   upright one with ← →); Return straightens the arrow.
 // - The label: the arrows slide it along the body as its drag does (no snap to halfway, which would
@@ -83,7 +84,7 @@ enum ArrowParts {
             bindNearest(end, of: id, from: from, toward: step.adjacentDirection, targeting: targeting)
             return true
         }
-        if let binding = arrow[end].binding, binding.part != nil || targeting.connectables.isAtLine(binding) {
+        if let binding = arrow[end].binding, binding.part != nil || targeting.connectables.isMetLevel(binding) {
             stepRow(end, of: id, binding, by: step, targeting: targeting)
             return true
         }
@@ -105,7 +106,7 @@ enum ArrowParts {
     /// ↑ ↓ on an end bound to a row: bound to the shown row above or below it on its shape, at its side as before (the side is
     /// worked out from the far end when drawn), and VoiceOver told which. The line a shape has of its own over its rows (an API's
     /// server) is a stop above the first, the shape as a whole, for an arrow whose end may be either (a plain one), as a drag over
-    /// them goes. ← →, no row that way, or the row the other end is at, leave it as it is.
+    /// them goes. ← →, no row that way (a reference's pill has none), or the row the other end is at, leave it as it is.
     private static func stepRow(_ end: ArrowEnd, of id: ShapeID, _ binding: ArrowBinding, by step: PartStep, targeting: ArrowTargeting) {
         guard step.direction.y != 0, let shape = targeting.connectables[binding.shapeID] else { return }
         let shown = shape.parts.filter { $0.isShown && $0.isConnectable }

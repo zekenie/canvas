@@ -6,7 +6,7 @@ An ordinary TypeScript repository, set up for `ingest` the usual way: its settin
 - `apps/api`: the HTTP API: a small router, the routes (`routes/`) and each table's functions (`db/`).
 - `apps/web`: the web app: its pages (`pages/`), its calls to the API, and the pieces a page is drawn with.
 
-The lens draws the root with the apps over the library they share, as two bands of cards, and the types at the bottom. A package's board is the default lens's: its files as notes in frames by folder, and which file uses which as arrows, a use of a file on another board as a pill. Every node is keyed by the code (`module:@bookshelf/api`, `dir:apps/api/src/routes`, `file:apps/api/src/routes/books.ts`) and titled by its name, so the three `index.ts` are three notes of one title. Every file's note is a File, with its path and how many lines it has as values, and its words are its doc and what it declares. Every package's card is a Module, which says how many files it has and how long they are along its foot, by two formulas of the type, and no description says it in words. Its one decision is a named rule at the top of the lens, with its reason.
+The lens draws the root with the apps over the library they share, as two bands of cards, and a card for the board of the types at the bottom. A package's board is the default lens's: its files as notes in frames by folder, and which file uses which as arrows, a use of a file on another board as a pill. Every node is keyed by the code (`module:@bookshelf/api`, `dir:apps/api/src/routes`, `file:apps/api/src/routes/books.ts`) and titled by its name, so the three `index.ts` are three notes of one title. Every file's note is a File, with its path and how many lines it has as values, and its words are its doc and what it declares. Every package's card is a Module, which says how many files it has and how long they are along its foot, by two formulas of the type, and no description says it in words. Its one decision is a named rule at the top of the lens, with its reason.
 
 `scan.json` is the scan, written for this example in the scan format (`reference/scan.md`): what scip-typescript and `scanners/scip_read.py` would make of the code. On a real repository `ingest` makes the scan itself, with the `scip` command in the settings. The example has no `package-lock.json`, so its `prepare` (`npm ci`) would fail as it is; a real repository has one.
 
@@ -57,11 +57,11 @@ What goes through the database client:
 :start-of(arrow:ends-at("client.ts"))
 ```
 
-Who uses a loan, on any board (a use of a file on another board is a pill, and a query reads it as the file):
+Which files use a loan, on any board (a use of a file on another board is drawn into a pill, and a query reads it as the file; the loan's own board says who uses it by their packages, so the question asks for files):
 
 ```query
 /* matches: "loans.ts", "api.ts", "member.ts", "index.ts" */
-:start-of(arrow:ends-at("loan.ts"))
+:is-a("File"):start-of(arrow:ends-at("loan.ts"))
 ```
 
 How big each package is, by what its card says (a formula of the type Module, worked out from the Files under it):
@@ -81,5 +81,5 @@ The packages with more than five files:
 ## What the lens does not read
 
 - **A folder drawn as one note is no file.** Past 4,000 files the default lens draws a folder's files as one note, a Folder that holds its own `files` and `lines`: a package's totals count it, and `:is-a("File")` doesn't list it or its files.
-- **Which file uses which is the default lens's arrows, untyped.** A relationship type for them would give every file's note two rows more and say nothing the arrow doesn't; ask for them as arrows (`:start-of(arrow:ends-at("client.ts"))`).
+- **Which file uses which is the default lens's arrows, untyped.** A relationship type for them would give every file's note two rows more and say nothing the arrow doesn't; ask for them as arrows (`:is-a("File"):start-of(arrow:ends-at("client.ts"))`).
 - **A package's totals are the files under its card.** A file the scan leaves out (a test, a generated file no project takes in) is in no total.

@@ -106,7 +106,7 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   so each build must be another version), and `canvas/skills/<skill>/` for each skill in `AGENT_SKILLS` (build.sh, near its top: `canvas`,
   `canvas-digest`, `canvas-ingest` and `canvas-pr`; a listed skill whose `.claude/skills/<name>/SKILL.md` is missing stops the build, saying which).
   Each is a copy of its folder in `.claude/skills` without the paths in `AGENT_SKILL_LEFT_OUT` (canvas-digest's `tool/test`),
-  without dotfiles and Python's caches (`tool/vendor` stays, and so does `canvas-ingest/examples/*/.canvas`, one folder under an example and no deeper:
+  without dotfiles and Python's caches (`canvas-ingest/examples/*/.canvas` stays, one folder under an example and no deeper:
   an example repository keeps its settings and lens there as every repository does, [ingest](ingest.md);
   a `.canvas` anywhere else in the skills goes with the other dotfiles, AgentsTests' "keeps a .canvas folder only in canvas-ingest's examples"),
   plus a `build-id` file.

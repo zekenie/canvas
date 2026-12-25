@@ -685,6 +685,7 @@ public struct Registry {
         memo(StepRulesMemo(kind: kind)) { contributions(to: CorePoints.KeepsInStep.self, for: kind) }
     }
     var outlineSources: [@MainActor (CanvasEditor) -> Outlines] { contributions(to: CorePoints.OutlineSources.self).map(\.value) }
+    var marks: [@MainActor (CanvasEditor, ShapeID) -> Bool] { contributions(to: CorePoints.Marks.self).map(\.value) }
     var secondaryClickMenu: (@MainActor (CanvasEditor, Pointer) -> NSMenu?)? {
         contributions(to: CorePoints.SecondaryClickMenu.self).first?.value
     }
@@ -702,6 +703,9 @@ public struct Registry {
     }
     var resizeAdjuster: (@MainActor (CanvasEditor, ResizeStart) -> (any ResizeAdjuster)?)? {
         contributions(to: CorePoints.ResizeAdjusters.self).first?.value
+    }
+    var merging: (@MainActor (CanvasEditor) -> (any ShapeMerging)?)? {
+        contributions(to: CorePoints.Merging.self).first?.value
     }
     var insertionSpot: (@MainActor (CanvasEditor, CGSize, [ShapeID]) -> CGRect?)? {
         contributions(to: CorePoints.InsertionSpots.self).first?.value
@@ -811,6 +815,8 @@ struct RawContribution {
             case is CorePoints.KeyReleases.Type: "key releases"
             case is CorePoints.TranslationAdjusters.Type: "translation adjuster"
             case is CorePoints.ResizeAdjusters.Type: "resize adjuster"
+            case is CorePoints.Merging.Type: "merges shapes"
+            case is CorePoints.Marks.Type: "marks shapes"
             case is CorePoints.InsertionSpots.Type: "insertion spot"
             case is CorePoints.ShapeAccessibility.Type: "accessibility → \(target)"
             case is CorePoints.AccessibleOrder.Type: "accessible order"

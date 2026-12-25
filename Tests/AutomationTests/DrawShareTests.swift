@@ -207,15 +207,14 @@ extension CanvasEditor {
         expect(editor.relay(of: "A") != editor.relay(of: "C"))
         expectEqual(rows(result).filter { $0["kind"] == "link" }.map { $0["sharedWith"] }, [nil, nil, "A", "C"])
     },
-    test("share: \"A\" with A in another container than the edge's start is refused, naming both") {
+    test("share: \"A\" with A in another container than the edge's start draws into A's, whatever frame holds it") {
         let (editor, _) = try penned()
         _ = try drawn(#"edge "A" -> "Deep""#, on: editor)
-        let before = editor.file
-        let outside = try refused(#"edge "Out" -> "Deep" share: "A""#, on: editor)
-        expectEqual(outside.reason, "invalid_value")
-        expectEqual(outside.message, #"edge "Out" -> "Deep": share: "A" and "Out" aren't in the same container"#)
-        expectEqual(outside.hint, "a reference is shared by shapes in one frame, or none: put them in the same one, or leave share: out")
-        expectEqual(editor.file, before)
+        let relay = try require(editor.relays().first)
+        let result = try drawn(#"edge "Out" -> "Deep" share: "A""#, on: editor)
+        expectEqual(rows(result).last?["sharedWith"], "A")
+        expectEqual(editor.relays().map(\.id), [relay.id])
+        expectEqual(editor.linkEnds().map(\.to), [relay.id, relay.id])
     },
     test("a run again: the arrows are unchanged with the same flags, and no relay or arrow is made") {
         let editor = try Harbor().editor()

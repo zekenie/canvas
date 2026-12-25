@@ -513,7 +513,7 @@ private func drawnSize(_ row: JSON) -> [Double]? { size(row["at"]?.arrayValue?.l
             let measured = try canvas(server, ["measure", "-"], input: text)
             expectEqual(measured.status, 0, measured.error)
             let answered = try JSON(text: measured.output)
-            return size(try require(answered["pills"]?.arrayValue?.first { $0["for"] == "q" })["size"])
+            return size(try require(answered["pills"]?.arrayValue?.first { $0["target"] == "q" })["size"])
         }
         let across = try pill(document(sameFrame: false)), within = try pill(document(sameFrame: true))
         // The same on a board of its own: the frames drawn untitled, then the notes in them, then the pill an edge makes.
@@ -549,7 +549,7 @@ private func drawnSize(_ row: JSON) -> [Double]? { size(row["at"]?.arrayValue?.l
         let measured = try canvas(server, ["measure", "-"], input: text)
         expectEqual(measured.status, 0, measured.error)
         let answered = try JSON(text: measured.output)
-        let measuredSize = size(try require(answered["pills"]?.arrayValue?.first { $0["for"] == "q" })["size"])
+        let measuredSize = size(try require(answered["pills"]?.arrayValue?.first { $0["target"] == "q" })["size"])
         let sub = try canvas(server, ["draw", "subboard"])
         expectEqual(sub.status, 0, sub.error)
         let owner = try require(try JSON(text: sub.output)["changes"]?.arrayValue?.first?["id"]?.stringValue)

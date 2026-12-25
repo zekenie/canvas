@@ -93,7 +93,7 @@ return g.finish()
 |---|---|
 | `Graph(drawing=None, **layout)` | an empty document. `drawing` is the drawing's name (the app keeps a record by it); leave it out and the runner gives it: `--drawing`, the settings' `drawing`, else the repository's folder name. `layout` (and `g.layout`) are the render layer's options for the whole: `ranks`, and `placement` (the settings give `ranks` too, and win) |
 | `g.node(key, kind, props=None, *, in_=None, layout=None, **more)` | a node. `key`: a non-empty string no other node has. `kind`: any kind `canvas kinds` lists, as a string. `in_`: the node (or key) of the frame or subboard that holds it. `props`: a dict of the app's attributes for the kind, with `more` (keywords) added to it. `layout`: hints for the layout. Returns the node, a plain dict you may still change (`node["props"]["text"] = ...`) before `finish()` |
-| `g.edge(source, target, props=None, *, key=None, layout=None, **more)` | an edge from one node to another (each the node or its key). `props`: the arrow's attributes (`text`, `is`, `fieldValues`, `formulas`, `endRule`, ...). `key`: optional, an edge is told apart by its ends and its `is`. `layout`: `weight`, `direct` |
+| `g.edge(source, target, props=None, *, from_row=None, to_row=None, key=None, layout=None, **more)` | an edge from one node to another (each the node or its key). `props`: the arrow's attributes (`text`, `is`, `fieldValues`, `formulas`, `endRule`, `channel`, ...); `"channel": "none"` for one between kinds that share no channel, as a note and a file's frame, which the app refuses without it. `from_row`, `to_row`: the row of that end, by the name `canvas draw` takes after the dot. `key`: optional, an edge is told apart by its ends, rows and `is`. `layout`: `weight`, `quiet` (drawn only where no way through the other links leads there) |
 | `g.get(key)` | the node with that key, or None |
 | `g.warn(message)` | a warning, said by `ingest` as `lens: <message>`; never stops the run |
 | `g.nodes`, `g.edges`, `g.layout` | the lists and the dict, in the order they were made |
@@ -105,7 +105,7 @@ return g.finish()
 
 **`props`** is for the app: any attribute `canvas kinds` lists for the kind, as JSON, with the value `canvas draw` takes (a string, number, boolean, null, list or object: `"is": ["type:File"]`, `"fieldValues": {...}`, `"color": "green"`, `"private": true` (keeps a shape from being stood for, so its `layout` says `pill: false` too), `"schema": {...}`; a text attribute given an object or list takes its JSON text). A new attribute a plugin adds works the day the app has it, with no change to lenskit. A value that names another shape names it **by key**: `"is": ["type:File"]`, a mention `@[table:orders]` in a text (`lenskit.text.mention`). A note's words are `text`, a subboard's `description`; a frame has neither.
 
-**`layout`** is for the render layer, never the app: on a node `rank` (a number: rows with the lowest on top, or columns), `pill` (`true` pins a pill target, `false` rules one out), `direct` (`true`: never a pill); on an edge `weight` and `direct`. Place nothing: no coordinates, no sizes.
+**`layout`** is for the render layer, never the app: on a node `rank` (a number: rows with the lowest on top, or columns), `pill` (`false`: nothing stands for the node), `stands` (on a node that holds shapes: seen from another board, what points out of it is it); on an edge `weight` and `quiet`. Place nothing: no coordinates, no sizes.
 
 A document's limits are canvas-digest's: about 15 shapes a frame, about 150 a board (`digest check` warns past them). One `canvas query` lists at most 10,000 titles, so keep a document well under that.
 
@@ -120,20 +120,20 @@ A document's limits are canvas-digest's: about 15 shapes a frame, about 150 a bo
 
 ## The default lens and its arguments
 
-`lenskit.default.digest(scan, repo=None, **arguments)` draws modules as cards in bands on the root, a module's board with its files as notes in frames by folder, a module's imports and a file's uses as arrows (`layout.weight` the names used, up to 4), and a use of a file on another board as a pill. Each argument replaces what it would work out; what it leaves out is still worked out, and what it names that the code lacks is passed over and warned.
+`lenskit.default.digest(scan, repo=None, **arguments)` draws modules as cards in bands on the root and a module's imports as arrows between them. Where the scan has `cards` (Swift), a module's board holds its files as frames with a class card for each type, and the calls are arrows from a row to a row; else its files are notes in frames by folder, and which file uses which is an arrow (`layout.weight` the names used, up to 4) ([the document](scan.md#the-default-lenss-document)). Each argument replaces what it would work out; what it leaves out is still worked out, and what it names that the code lacks is passed over and warned.
 
 | argument | value | without it |
 |---|---|---|
 | `drawing` | `str`, the drawing's name | the runner's: the settings', else the repository's |
 | `bands` | `[(title, [module])]`, top to bottom | by the modules' `layer` tags when every module has one, else by how deep each module's imports go. A module left out goes in its layer's band, else "Other modules" |
 | `purposes` | `{module: text}` | what the scanner found: a README's first sentence, a module's doc |
-| `folder_purposes` | `{"<module>/<folder>": text}` | the same, for a folder's board |
-| `folder_boards` | `{module: [folder]}`: folders with boards of their own | each top folder of a module of over 50 files, when it has two or more |
-| `groups` | `{board: [(title, [file], [subgroup])]}`: a board's frames, files by their path in the board's folder. A group may add a key as its fourth member (else `group:<board>/<titles>`) | frames by folder, two deep, keyed `dir:<path>`. A file left out goes in a frame of the board's own folder |
+| `folder_purposes` | `{"<module>/<part>": text}` | the same, for a part's board |
+| `folder_boards` | `{module: [part]}`: the parts of a module with boards of their own, each a folder in it or a file without its ending | a module of over 60 files or 150 class cards is in parts: a part to each folder below the deepest one all its files are in, and to each file beside them when those are at most 20; a part as large is in parts itself |
+| `groups` | `{board: [(title, [file], [subgroup])]}`: a board's frames, files by their path in the board's folder. A group may add a key as its fourth member (else `group:<board>/<titles>`) | where files are notes, frames by folder, two deep, keyed `dir:<path>`; where they are frames of class cards, none. A file left out of given groups goes in a frame of the board's own folder |
 | `by_module` | `[(module, file)]`: files whose arrows point at modules, not files | none |
 | `layer_names` | `{tag: name}` | the tags as written |
 
-Any other keyword is a `TypeError` listing these. Past 4,000 file notes it draws a folder's files as one note, the deepest folders first, and warns how many.
+Any other keyword is a `TypeError` listing these. Past 4,000 files and class cards, or 40,000 calls, files are notes with no cards; past 4,000 file notes it draws a folder's files as one note, the deepest folders first. It warns of both.
 
 **What it keys and titles.** Every node is keyed by the code and titled by what the code calls it, so the boards of a codebase repeat names the way its folders do:
 
@@ -141,12 +141,13 @@ Any other keyword is a `TypeError` listing these. Past 4,000 file notes it draws
 |---|---|---|
 | a band | `band:<title>` | as given |
 | a module's card | `module:<name>` | the module's name |
-| a folder's card (`folder_boards`) | `module:<module>/<folder>` | the folder's name |
+| a part's card (`folder_boards`) | `module:<module>/<part>` | the folder's or file's name |
 | a frame | `dir:<path>` (a group of your own: `group:...`) | the folder's name; the board's own files in a frame titled by the board's folder, or the module's name |
-| a file's note | `file:<path>` | the file name |
+| a file's frame, or its note | `file:<path>` | the file name |
+| a class card | `class:<path>#<type>`, a file's free functions `class:<path>#functions` | the type, `<type>+<file>` where another file extends it |
 | a collapsed folder's note | `files:<path>` | the folder's name and `/` |
 | a type | `type:File`, `type:Folder`, `type:Module` | File, Folder, Module |
-| the frame of the types | `frame:Code types` (`default.TYPES_FRAME`), under every band | Code types |
+| the board of the types | `board:Code types` (`default.TYPES_BOARD`), its card under every band | Code types |
 
 A key two things come to gets `#2` after it. A card's description mentions other cards by key (`@[module:Core]`).
 
@@ -226,7 +227,7 @@ g.edge("activity:src/a.ts#createOrder", "table:orders", {"is": ["type:writes"], 
 - `is` is a list of type keys. A type's `text` and its `schema` say the same thing, in words and as JSON Schema. Its title is its name: no `"title"` in the schema.
 - A type with `is` builds on those types (a relationship type on relationship types): its notes have their fields too, with its own, and its schema holds only what it adds or restates. A note of Local activity is an Activity, so `:is-a("Activity")` finds it, an end at Activity gives it its row, and a relationship whose end is an Activity fits it. What a type builds on may be on any board.
 - A frame or a subboard can be of a type too (`"is": ["type:Collection"]` and `"fieldValues"` on the frame's node): its type's chips and its values are on the canvas, and `canvas query ':is-a("Collection")'` finds it. A note is the only kind that can be a type.
-- A relationship type and the types at its ends are on one board (a frame on the root is the usual place). Notes of a type can be on any board; a relationship to a note on another board is drawn into a pill.
+- A relationship type and the types at its ends are on one board (the default lens's, `Code types`; or a frame on a root that has room for one). Notes of a type can be on any board; a relationship to a note on another board is drawn into a pill.
 - Values are held to the schema's `type`, `properties`, `required`, `enum` and `items`, and the app says when one isn't. Leave an empty value out (None counts as none). Lists of strings read well in a note's row.
 - `endRule` `{"needed": true}` makes every note at that end need such a relationship, and one without is `:incomplete`, said by the drawing as a warning by design. Use it for what the team wants found (an activity no workflow runs).
 - What the code's own values add up to is a formula, not a number the lens counts: the app works it out from what is drawn, and it is right for whatever the board comes to hold. `"formulas"` on a type's node is for every shape of it, on any other for that shape alone ([the canvas skill's formulas](../../canvas/reference/formulas.md)). A module's card of a type Module, `"formulas": {"files": "count({:is-a('File'):inside(:scope)})", "lines": "sum({:is-a('File'):inside(:scope)}.lines)"}`, says how big it is on the card, and `canvas query ':is-a("Module")[fieldValues.lines>5000]'` finds the big ones. The default lens's cards are Modules already, so a lens built on it adds nothing, and puts no total in a description or a note's words. A sum reads what is under the card: give every shape it adds up the value it reads (a File's `lines`), and a note that stands for several (a folder drawn as one note) the sum of theirs, or the total comes out low. A formula is text in a node's `props`; the lens never works one out, and `canvas measure` sizes a card with its values in its foot.
@@ -237,11 +238,11 @@ Then: `canvas query ':is-a("Table")'` lists the tables, `arrow:is-a("writes")` t
 
 ## Files as a type
 
-Most repositories draw their files as notes of a type File, and setup recommends it ([SKILL.md](../SKILL.md), round one): `:is-a("File")` lists them, a file's panel shows it as one, and its values answer queries (`:is-a("File")[fieldValues.lines>500]`, `:is-a("File")[fieldValues.path^="src/api/"]`). The default lens draws them so, and its module cards as Modules, in a frame of types at the bottom of the root (`frame:Code types`, keys `type:File`, `type:Folder` and `type:Module`).
+Most repositories type their files File, and setup recommends it ([SKILL.md](../SKILL.md), round one): `:is-a("File")` lists them, a file's panel shows it as one, and its values answer queries (`:is-a("File")[fieldValues.lines>500]`, `:is-a("File")[fieldValues.path^="src/api/"]`). The default lens draws them so (frames of class cards, or notes where there are none), and its module cards as Modules, on a board of the types, its card at the bottom of the root (`board:Code types`, keys `type:File`, `type:Folder` and `type:Module`).
 
-**Few fields.** Each is a row on every file's note, so each makes every note taller. `path` and `lines` are the usual two, and the note's words are its doc and what it declares, `file_text(f, language, length=False)`, which leaves out the length the note holds as a value. File has no color of its own (no `$color`), so files stay the notes' yellow and the types that have one stand out.
+**Few fields.** Each is a row on a file's note, so each makes every note taller. `path` and `lines` are the usual two, and the note's words are its doc and what it declares, `file_text(f, language, length=False)`, which leaves out the length the note holds as a value. File's color is yellow, the one a note has anyway, so a file looks the same as a frame, as a note and as a pill on another board; give the types you add other colors.
 
-**The default lens's totals.** A card of the type Module says `files` and `lines` by two formulas that count and add up the Files under it, at any depth, and the Folders drawn as one note (past 4,000 files; its own `files` and `lines` are values, since no File is inside). A lens built on the default lens changes none of it, and adds its own types to the same frame (`g.get(default.TYPES_FRAME)`). One that makes `type:File`, `type:Folder`, `type:Module` or the frame itself is refused (`two nodes have the key 'type:File'`). To say something of its own (a color, another value), it changes the nodes of `type:Module` (`g.get("type:Module")`) before it finishes. Each package says how many of its files are long, beside its `files` and `lines`:
+**The default lens's totals.** A card of the type Module says `files` and `lines` by two formulas that count and add up the Files under it, at any depth, and the Folders drawn as one note (past 4,000 files; its own `files` and `lines` are values, since no File is inside). A lens built on the default lens changes none of it, and adds its own types to the same board (`g.get(default.TYPES_BOARD)`). One that makes `type:File`, `type:Folder`, `type:Module` or the board itself is refused (`two nodes have the key 'type:File'`). To say something of its own (a color, another value), it changes the nodes of `type:Module` (`g.get("type:Module")`) before it finishes. Each package says how many of its files are long, beside its `files` and `lines`:
 
 ```python
 from lenskit import default
@@ -256,7 +257,9 @@ Test what the query finds after the braces (`[lines > 600]`), where a value read
 
 **In a lens of its own**, make a File note (`file:<path>`) for each file it draws, in a frame of their own on the thing's board, titled by its file name, and join each thing to the file it is declared in with a relationship type, `declared in`, its end at each kind of thing Only one. Without that line a board holds two pictures, the things and the files, that nothing joins. [The orders example](../examples/orders/.canvas/lens.py) does it (its rules "files-are-typed" and "things-in-their-files").
 
-**Which file uses which** stays the default lens's plain arrows: a relationship type for it would give every file's note two rows more, and say nothing the arrow doesn't. Ask for them as arrows (`:start-of(arrow:ends-at("client.ts"))`).
+**Which file uses which** stays the default lens's plain arrows: a relationship type for it would give every file's note two rows more, and say nothing the arrow doesn't. Ask for the files at the arrows' starts (`:is-a("File"):start-of(arrow:ends-at("client.ts"))`): without `:is-a("File")` the answer has their packages too, as the board of what is used says who uses it by what holds them. Where files are frames of class cards, the calls join the classes in them: `class:start-of(arrow:ends-at("GoingTo.swift" class))` is every class that calls into a file, and `:is-a("File"):has(class:start-of(arrow:ends-at("GoingTo.swift" class)))` the files those are in.
+
+**Which modules use one** is asked of what is in it, `:is-a("Module"):has(:start-of(arrow:ends-at(:is("Selection", "Selection" *))))`, as a module's board has every one of its links. The arrows at its own card, on the root, are only some: a map leaves out each that a longer way through the others says.
 
 **When not to recommend it.** Where the code says the files aren't what the team reads:
 
@@ -273,9 +276,9 @@ Every decision in a lens is a rule with a name and a reason, so a later round do
 # Why: a service is read from what starts work down to what does it (round 1).
 SERVICE_FRAMES = ("Workflows", "Activities", "Lambdas")
 
-# Rule "runs-are-arrows": a workflow's arrows to its activities are never pills. Why: a workflow's steps read as a flow
-# only when the lines are there (round 2: the first drawing showed checkout's three steps as pills).
-RUNS_DIRECT = True
+# Rule "unread-tables-are-red": a table that nothing reads is red, by a formula on the type Table. Why: the team wants them
+# seen at once, and a table that gets a reader stops being red by itself (round 2).
+UNREAD = {"$color": "if(count(readBy) = 0, 'red')"}
 ```
 
 - **One request, one rule.** Name it for what it does (`tables-on-the-root`), never for when it came (`fix-2`).
@@ -283,7 +286,7 @@ RUNS_DIRECT = True
 - **The code names the rule's constant**, so a reader goes from the rule to the code and back. Keep the rules together at the top of the lens, in the order they apply.
 - **Make it general.** A user who points at one shape is showing a case of something: write the rule for the case ("activities with no workflow go last"), never for the shape.
 - **Read the rules before changing the lens.** A request that goes against a rule: name the rule and its reason to the user, and ask which wins. Then change that rule's text and code, and its round. Never add a rule that undoes another.
-- **Art direction is often a field.** Order is `rank` on frames or nodes; a part to open is a `subboard`, a group to see at a glance a `frame`; a line that must stay a line is `layout={"direct": True}`; a hub that must be a pill target is `layout={"pill": True}`, one kept off pills `False`. Which way the root's bands run is the `ranks` setting, not a rule, and how many links become pills is nothing a lens sets: the drawing cuts the fewest that let each board draw clean.
+- **Art direction is often a field.** Order is `rank` on frames or nodes; a part to open is a `subboard`, a group to see at a glance a `frame`; a thing no pill should ever stand for is `layout={"pill": False}`. Which way the root's bands run is the `ranks` setting, not a rule, and which links are drawn, and where each is said, is canvas-digest's: nothing a lens sets.
 
 ## What a lens's conventions miss
 

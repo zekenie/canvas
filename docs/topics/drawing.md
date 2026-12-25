@@ -1,6 +1,7 @@
 # Drawing
 
-Board previews; shapes drawn in another shape's place; what a frame may cost (the dot grid, culling, skeletons, drawing in batches, what the editor keeps);
+Board previews; shapes drawn in another shape's place, and for the distance they are seen from;
+what a frame may cost (the dot grid, culling, skeletons, drawing in batches, what the editor keeps);
 the minimap and the zoom above it; the pointer over the views the canvas hosts; and how to test each.
 
 Related: [editor](editor.md), [benchmarks](benchmarks.md), [testing](testing.md), [plugins and kinds](plugins-and-kinds.md), [subboards](subboards.md),
@@ -76,6 +77,39 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   a corral with what it holds and not what's beside it; a lens a shown corral holds drawn plainly; nothing shown for a shape gone;
   the skeleton under the zoom times the scale and where the canvas draws skeletons; placement and `shownShape(at:in:)`;
   and editing through ([editing](editing.md)).
+
+## Shapes drawn for the distance
+
+- A plugin may draw one thing for several shapes, for the distance they are seen from: `registrar.mergesShapes { editor in (any ShapeMerging)? }`
+  (`MergedShapes.swift`; at most one plugin's, the report's `merges shapes`; Arrows' is a line for twelve arrows,
+  [arrows](arrows.md#arrows-seen-from-afar-and-in-a-crowd)).
+  Which shapes aren't drawn as themselves with the camera where it is, and what is drawn for them, is the plugin's: the core knows no kind here.
+  It is asked several times a frame, so it answers from what it keeps, and with nil while every shape is drawn as itself, when a frame costs nothing more.
+- A shape it leaves out (`leavesOut`) is in neither `paintOrder(in:)` nor `forEachShape(in:)`, so the draw loop, the overlays,
+  the marquee and VoiceOver's shapes in view never see it, and `shape(at:)` doesn't hit it.
+  `editor.everyShape(in:)` has it all the same, for what shows the board apart from the canvas's own zoom (the minimap) and for the plugin itself.
+  This follows the camera and lays no shape out again; a shape drawn as part of another wherever it is seen from says so in its geometry instead
+  (`ShapeGeometry.isHidden`, below).
+- **A marked shape is drawn as itself**, whatever the plugin says (`editor.isMarked`): one outlined in full, faintly, as the hint or in a tinted group,
+  one a dim keeps, one edited, and one the session under way touches (`Session.touching`), a session that hides outlines or not.
+  A plugin that draws something of its own on shapes marks them, `registrar.marksShapes { editor, shape in Bool }` (the report's `marks shapes`:
+  Validation's rings, Find's hits), a lookup and no more: it is asked of each shape left out in view once a frame, and of each that fades.
+  A marked shape left out is hit after every other, though it may be painted over them: lit by the card under the pointer,
+  it would take the pointer from the card.
+- What is drawn for several is a `MergedShapes`: the shapes, back to front, its way (a path, world units), its width (view points) and its title.
+  `editor.mergedShapes(at:)`, `mergedShapes(in:)` and `mergedShapes(for:)` read them:
+  Selection hovers, clicks and brushes one ([selection](selection.md#groups-selected-as-one)), and VoiceOver hears one ([accessibility](accessibility.md)).
+  `Outlines.faintMerged` outlines one, covering its way as a tint covers an open shape's line, and marks none of the shapes it stands for.
+- A container may be seen as what it holds (`shapesSeen(as:)`, `editor.shapesSeen(as:)`: the shapes in it, at any depth),
+  while what joins those to the rest of the board is drawn at its border: what is shown of the shape under the pointer is then shown of them too
+  ([neighbors](neighbors.md)), and what is done to it (a click, a drag) is done to it alone.
+- It is drawn in the board's own order (`draw(over:in:opacity:)`): before every shape, what runs over no container;
+  then, as each container has been painted, what runs over that one, so whatever the board paints over the container covers it.
+  Under a dim it is as quiet as the shapes the dim doesn't keep.
+- A shape drawn as itself may fade (`opacity(of:at:)`: an arrow that leads out of a crowded view): its kind draws it so,
+  and what an overlay draws for it goes with it where it is (`OverlayContext.opacity(of:at:)`, 1 for a marked one: Adornments' chips).
+- A picture of some of a board's shapes (`drawnShapes`) merges none, and a board preview, the minimap and a mirror draw every shape.
+- CanvasTests' `mergingTests` hold it over CanvasTesting's `MergesPlugin`, which merges what a test says, with no arrow.
 
 ## What a frame costs
 

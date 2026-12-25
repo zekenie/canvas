@@ -276,10 +276,14 @@ public struct ReferencesPlugin: ListedPlugin {
                                    guard let target = props.target, let place = ReferenceState.place(of: target, at: seat, in: context) else { return }
                                    ReferenceEdits.fit(&props, place: place)
                                },
-                               card: StandInCard(look: "look", also: ["scale"], shown: { $0.look == .pill ? nil : $0.look.rawValue }, show: { props, size, afresh in
+                               card: StandInCard(look: "look", also: ["scale"], shown: { $0.look == .pill ? nil : $0.look.rawValue }, show: { props, size, scale in
                                    guard let target = props.target, target.row == nil else { return nil }
                                    props.look = .mirror
-                                   if afresh { props.scale = MirrorPlan.firstScale(for: size) }
+                                   switch scale {
+                                   case .held: break
+                                   case .first: props.scale = MirrorPlan.firstScale(for: size)
+                                   case .fitting(let room): props.scale = MirrorPlan.scale(of: size, fitting: room)
+                                   }
                                    return MirrorPlan(pill: props.frame, original: size, scale: props.scale).frame
                                }, hide: { $0.look = .pill })) { shape, _ in
                 if let target = shape.props.target {

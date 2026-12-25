@@ -145,4 +145,6 @@ enum ArrowStyle {
         let run = [start.map { "from \($0)" }, end.map { "to \($0)" }].compactMap { $0 }.joined(separator: " ")
         return run.isEmpty ? nil : run
     }
+    /// Where a line for several arrows runs, where some go each way or none goes either: "between Checkout and Payment".
+    static func accessibleRun(between a: String, and b: String) -> String { "between \(a) and \(b)" }
 }

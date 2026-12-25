@@ -85,8 +85,10 @@ In the guide, `docs/plugin-system.md`: [Boards on disk](../plugin-system.md#boar
   What the app can't use (no installed plugin declares the key, a newer version, a member this build doesn't know, a value that doesn't read or migrate,
   an entry that isn't a value with its version) is kept as its whole entry was (`CanvasFile.keptFileValues`), reads as the default, takes no write,
   is written back as read, and is listed in `LoadReport.keptFileValues` (`KeptFileValue`: `notDeclared`, `newerVersion`, `unknownMembers`, `unreadable`),
-  which the window's alert says in a line of its own and never offers to delete; `values` that isn't an object, or an entry JSON can't hold, refuses the file,
-  as `boards` does.
+  which the window's alert says in a line of its own and never offers to delete; `values` that isn't an object, or an entry to keep that JSON can't hold,
+  refuses the file, as `boards` does.
+  An entry is read straight into its type, and as JSON only where its value is migrated or kept (`BoardCodec.readFileValue`):
+  what a drawing made can be half a file, and read both ways it was half the time to open one (`Budget.recordOpen` holds it).
   `BoardDocument` carries them with no code of its own: it saves `editor.file` and opens and reverts with `replaceFile`.
   CanvasTests' `fileValueCodecTests` hold the written form, the round trip, a file with none, what's kept and the migrations;
   CompositionTests' BoardDocumentTests a real document's save, open and revert, with CanvasTesting's `LetterheadPlugin` after the shipped list,

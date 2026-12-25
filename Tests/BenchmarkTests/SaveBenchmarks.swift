@@ -2,7 +2,11 @@ import AppKit
 @_spi(Host) import Canvas
 import CanvasTesting
 import CanvasUI
+import Draw
+import Drawings
 import Foundation
+import LanguageModels
+import ShippedTesting
 import SwiftUI
 import TestKit
 
@@ -15,6 +19,8 @@ extension Budget {
     /// snapshot of the file (a value) and NSDocument's own turns, whatever the board's size; the
     /// encoding and the write are another thread's. The thread's CPU time.
     static let saveMain = 10.0
+    /// What a record of every shape of the file (`DrawingsProperty`, what a drawing made) adds to opening it.
+    static let recordOpen = 450.0
 }
 
 @MainActor let saveBenchmarks = Suite("Save benchmarks", [
@@ -55,6 +61,29 @@ extension Budget {
             report(String(format: "%6d shapes, %5.1f MB: a save held the main thread %6.2f ms (budget %.0f) and the others %7.1f, where encoding it there took %7.1f ms",
                           size, Double(data.count) / 1e6, main, Budget.saveMain, middle(others), onMain))
             if holdsToBudgets, size >= 10_000 { expect(main < Budget.saveMain, "a save of \(size) shapes held the main thread for \(main) ms") }
+        }
+    },
+    test("a file with a record of what a drawing made opens with the record read once, not also as JSON to keep") {
+        let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel()), codec = registry.boardCodec
+        for size in sizes {
+            let document = generatedBoard(shapes: size)
+            var file = CanvasFile(root: document)
+            let plain = try codec.encode(file)
+            var record = DrawingRecord(board: BoardID.root.description)
+            for (index, shape) in document.shapes.enumerated() {
+                record.shapes[shape.id.description] = DrawnState.of(shape, on: .root, registry: registry).map { DrawingRecord.Shape(key: "shape:\(index)", wrote: $0) }
+            }
+            file[DrawingsProperty.self] = DrawingRecords(drawings: ["the code": record])
+            let drawn = try codec.encode(file)
+            let without = try median(runs: 3, onThread: true) { _ = try codec.decode(plain) }
+            var read: LoadedBoard?
+            let with = try median(runs: 3, onThread: true) { read = try codec.decode(drawn) }
+            expectEqual(read?.file[DrawingsProperty.self].drawings["the code"]?.shapes.count, size)
+            // The least it took before: the same record read as JSON, which was thrown away.
+            let json = try median(runs: 3, onThread: true) { _ = try JSONDecoder().decode(JSONValue.self, from: drawn) }
+            report(String(format: "%6d shapes, %5.1f MB of a record: opening the file takes %7.1f ms more (budget %.0f), over %7.1f without it; reading the whole as JSON takes %7.1f",
+                          size, Double(drawn.count - plain.count) / 1e6, with - without, Budget.recordOpen, without, json))
+            if holdsToBudgets, size >= 10_000 { expect(with - without < Budget.recordOpen, "a record of \(size) shapes added \(with - without) ms to opening") }
         }
     },
 ])

@@ -144,6 +144,8 @@ In the guide, `docs/plugin-system.md`: [Find](../plugin-system.md#find).
   a path per look and per current (`FindStyle`: an orange that reads on a note's yellow and a card's white, the same in either appearance;
   the current one deeper with a line of view points ÷ zoom); a frame lays out shapes not yet laid out for at most `FindStyle.layoutBudget` (2 ms; always one),
   tinting the rest's bounds meanwhile and asking the scheduler for another frame.
+  While Find is open a shape with hits is drawn as itself however far away it is seen from (`registrar.marksShapes`,
+  [drawing](drawing.md#shapes-drawn-for-the-distance)).
   Zoomed out: each shape's bounds (or its contributions' `zoomedOut`) washed lightly (`FindStyle.zoomedOutHit`), so a title said on it still reads,
   the current one washed alike and lined round in `currentLine` (2 view points wide, 2 out from its edge), a shape under a device pixel its pixel, once.
   A hit under a shape in front shows through it (accepted).

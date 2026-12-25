@@ -1,5 +1,10 @@
 # Laying out boards: planar stars
 
+**Replaced on 2026-12-24 by [connected boards](../connected-boards/README.md).** The rule below, that no arrow crosses another, turned most links
+into pills, and the owner found the boards that came of it "too islandy". Now a link is an arrow wherever both its ends can be seen. Of what is
+built below, the check and redraws that stay put are kept; the cut, the stars, the strips of pills and the groups are gone. What follows says why
+they were tried and what they measured, as it stood.
+
 A plan for canvas-digest's board layout, from the owner's ask of 2026-11-06 and 2026-11-07. The spike that led to it is in [`spike/`](spike): prototypes, the test data (this repo's 71 module boards), the last review, and how to run them ([`spike/README.md`](spike/README.md)). Slices 1 to 4 are built (below).
 
 ## The ask

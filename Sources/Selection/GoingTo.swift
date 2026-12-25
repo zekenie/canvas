@@ -291,7 +291,7 @@ extension CanvasEditor {
             return
         }
         state.smartZoom = nil
-        guard let id = selectableShape(at: pointerWorldLocation), let bounds = shapeContext.bounds(of: [id]),
+        guard let hit = selectableHit(at: pointerWorldLocation), let bounds = shapeContext.bounds(of: hit.merged ?? [hit.id]),
               let target = revealCamera(fitting: bounds) else { return }
         state.smartZoom = (before: cameraTarget, shown: target)
         animateCamera(to: target, duration: SelectionStyle.revealDuration)

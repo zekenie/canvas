@@ -67,7 +67,6 @@ private func files(under folder: URL) -> [String] {
 
         let all = files(under: agents.appendingPathComponent("canvas/skills"))
         expect(!all.contains { $0.contains("tool/test/") }, "canvas-digest's tests stay out")
-        expect(all.contains("canvas-digest/tool/vendor/elk.bundled.js"), "its vendored layout engine stays in")
         expect(all.contains("canvas-digest/digest") && all.contains("canvas-digest/tool/main.js"), "the driver and the tool are there")
         expect(FileManager.default.isExecutableFile(atPath: agents.appendingPathComponent("canvas/skills/canvas-digest/digest").path), "the driver is still a program")
         expect(!all.contains { path in

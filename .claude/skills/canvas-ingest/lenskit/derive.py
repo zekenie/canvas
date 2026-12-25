@@ -5,10 +5,12 @@
                      module has one, else by how deep each module's imports go (a cycle's modules share a level).
     layer_names      how a layer tag reads: none.
     purposes         a module's purpose: what its reader found (a README, a package's or module's doc comment).
-    folder_boards    {module: [folder]}, the folders of a module that get boards of their own: a module of more
-                     than BIG files gives one to each of its top folders, when it has two or more.
+    folder_boards    {module: [part]}, the parts of a module that get boards of their own, each a folder of it or a file
+                     (its path without the ending): a module of more than BIG_FILES files or BIG_CARDS class cards is in
+                     parts, a part to each folder below the deepest one all its files are in, and one to each file beside
+                     them when those are at most LOOSE_MOST; a part as large is in parts itself.
     folder_purposes  a folder board's purpose: what the reader found for the folder.
-    groups           {board: [(title, [file], [subgroup])]}, frames: a board's files by their folders, two deep,
+    groups           {board: [(title, [file], [subgroup])]}, frames where files are notes: a board's files by their folders, two deep,
                      each titled by its folder's name (the board's own files in one titled by the board's folder, or
                      its module): a title is what the code calls the folder, so two boards may each have a `utils`.
                      A group is (title, files, subgroups) or, with a key of its own, (title, files, subgroups, key);
@@ -19,9 +21,10 @@
 These are overrides, never a list the code must match: a module `bands` leaves out goes in the band of its layer
 tag, else a band of its own at the bottom; one it names that the code lacks is passed over. Each is said through
 `warn`, and nothing stops the run. `layer_phrase`, the first line of a module's description, follows from the bands."""
-import collections
+import collections, os
 
-BIG = 50
+BIG_FILES, BIG_CARDS = 60, 150      # a board past either is in parts
+LOOSE_MOST = 20                     # files beside a module's folders that get a part each
 
 
 class Spec:
@@ -36,7 +39,8 @@ def complete(given, scan, repo_name, warn):
     have = lambda name: name in given
     s.DRAWING = given['drawing'] if have('drawing') else None
     s.LAYER_NAMES = given['layer_names'] if have('layer_names') else {}
-    s.FOLDER_BOARDS = given['folder_boards'] if have('folder_boards') else folder_boards(prod, files)
+    cards = collections.Counter(tuple(c['file']) for c in scan.cards or ())
+    s.FOLDER_BOARDS = given['folder_boards'] if have('folder_boards') else folder_boards(prod, files, cards)
     unknown = [m for m in s.FOLDER_BOARDS if m not in prod]
     if unknown:
         warn(f"folder_boards name modules the code lacks, passed over: {', '.join(unknown)}")
@@ -97,20 +101,46 @@ def settle_bands(given, prod, mods, names, warn):
     return [b for b in out if b[1]]
 
 
-def folder_boards(prod, files):
-    out = {}
+def folder_boards(prod, files, cards):
+    """{module: [part]}, of the modules in parts. `cards`: {(module, path): how many class cards the file has}."""
     of_module = collections.defaultdict(list)
-    for (mm, rel) in files:
+    for (mm, rel) in sorted(files):
         of_module[mm].append(rel)
+    out = {}
     for m in prod:
-        rels = of_module.get(m, [])
-        if len(rels) <= BIG:
-            continue
-        count = collections.Counter(rel.split('/')[0] for rel in rels if '/' in rel)
-        folders = sorted(count)
-        if len(folders) >= 2:
-            out[m] = folders
+        parts, todo = [], [('', of_module.get(m, []))]
+        while todo:
+            at, rels = todo.pop()
+            if len(rels) <= BIG_FILES and sum(cards[(m, r)] for r in rels) <= BIG_CARDS:
+                continue
+            while True:
+                folders = sorted({r[len(at):].split('/')[0] for r in rels if '/' in r[len(at):]})
+                loose = [r for r in rels if '/' not in r[len(at):]]
+                if len(folders) != 1 or loose:
+                    break
+                at += folders[0] + '/'          # one folder holds everything: the parts are below it
+            if not folders or len(folders) + len(loose) < 2:
+                continue
+            for folder in folders:
+                part = at + folder
+                parts.append(part)
+                todo.append((part + '/', [r for r in rels if r.startswith(part + '/')]))
+            if len(loose) <= LOOSE_MOST:
+                parts.extend(part for part in (os.path.splitext(r)[0] for r in loose) if part not in parts)
+        if parts:
+            out[m] = sorted(parts)
     return out
+
+
+def part_of(rel, parts):
+    """The part of its module a file is in, of `parts`: the file itself, else the deepest folder of them it is in; None."""
+    own = os.path.splitext(rel)[0]
+    if own in parts:
+        return own
+    at = rel.rpartition('/')[0]
+    while at and at not in parts:
+        at = at.rpartition('/')[0]
+    return at or None
 
 
 def levels(prod, mods):
@@ -215,9 +245,8 @@ def full_groups(prod, files, folder_boards):
         boards.update({f: f"{m}/{f}" for f in folder_boards.get(m, [])})
         by_board = collections.defaultdict(list)
         for rel in of_module.get(m, []):
-            top = rel.split('/')[0] if '/' in rel else None
-            folder = top if top in boards and top is not None else None
-            inner = rel[len(folder) + 1:] if folder else rel
+            folder = part_of(rel, boards)
+            inner = rel[len(folder) + 1:] if folder and rel.startswith(folder + '/') else rel.rpartition('/')[2] if folder else rel
             by_board[folder].append(inner)
         for folder, rels in by_board.items():
             if not any('/' in r for r in rels):

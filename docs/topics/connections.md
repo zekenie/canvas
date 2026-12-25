@@ -341,6 +341,11 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   so an end a fan or a slot moved along the side counts (review R21); nor is a resting dot drawn where another closed shape's face lies under it (`isOverOther`:
   the edited table, lifted above a card its widening overlaps, had its dot on the card's words, UX walk 3 tables-new-1).
   Hovered or pressed it shows, for a drag of another.
+  A shape met level (`ShapeGeometry.isMetLevel`, a reference's pill: [arrows](arrows.md)) has the same rule for its sides' dots, as every arrow to it ends
+  where one is: its own arrows don't cover the dot, though they are painted above it, so the next is drawn from it,
+  and at rest the dot isn't drawn where one ends (CompositionTests' `pillArrowTests`).
+  On one of those arrows the dot takes a press on its disc alone (`litRadius`), so one from a card close by is still pressed;
+  and `liveDots` asks what a record binds before it hits its line, as a pill many arrows run into has them all there (500: 57 ms a pointer's move, now 3).
   ArrowPortsTests' `rowArrowTests` hold it by pixels at both ends of a row-to-row arrow, with two slotted arrows, and beside another roster.
   While a connection is drawn from a port, the shapes it could end on are outlined faintly, as a hover is,
   and the one it would end on now bold over the core's hint (`hintOutlineWidth` 4), so the hint stands out (connect-10; PortsTests' `eligibilityTests`).
@@ -592,6 +597,9 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
   Outgoing are listed before incoming, each by the other end's position, but Selection puts the whole list in reading order of the rects,
   so the order ⌥Tab walks is by where the arrows leave the shape.
   Arrows stay off Tab ([keyboard navigation](keyboard-navigation.md)).
+  A line the connector draws for several, seen from afar, is a part of what it ends at beside these, said and placed as they are
+  (`ConnectionsStyle.arrows(_:to:)`, `arrows(_:from:)`, `editor.connectionPartRect(of:from:around:)`;
+  [arrows](arrows.md#arrows-seen-from-afar-and-in-a-crowd)).
   ConnectionPartsTests hold it.
 - A connection's part lights its arrow whole while it has the focus (`ShapePart.lights`, U1: T7 panel 4), besides the ring at the end it leaves from.
 - The picker's host (`ConnectPickerHost`) also says `isOpen(on: shape)` (⌘L pressed again, in its field, for the shape or one of its rows does nothing:

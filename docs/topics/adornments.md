@@ -415,6 +415,9 @@ in the appearance drawn, as the row above a shape is), and sets its text where t
   opacity the shape is drawn at (`OverlayContext.dimmedOpacity(of:)`), so what sinks sinks whole; a tab lies across its shape's top edge,
   so under a faint one the canvas's own ground is painted first (`OverlayContext.fillGround(_:)`), or the edge would run through its words; under any other dim,
   and with none, as they were.
+  They go with a shape that fades out of the view too, as strong as it is where they are (`OverlayContext.opacity(of:at:)`: an arrow's,
+  [arrows](arrows.md#arrows-seen-from-afar-and-in-a-crowd)).
+  The layer is clipped to the shape's own chips: one the size of the view is some milliseconds whatever it holds, and a crowd of faint arrows is hundreds.
   A type's chip carries the type's id as its tag (`AdornmentTag`), which is how the formula's pill finds the chip it stands after
   (`editor.adornmentFrames(of:)`).
 

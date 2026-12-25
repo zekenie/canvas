@@ -108,9 +108,10 @@ final class DrawTextLookup {
 
     // MARK: Asking
 
-    func shape(called written: String, admitting admits: @MainActor (AnyShapeRecord, Set<String>) -> String?) throws(DrawError) -> DrawTextShape {
+    func shape(called written: String, suggesting: Bool = true,
+               admitting admits: @MainActor (AnyShapeRecord, Set<String>) -> String?) throws(DrawError) -> DrawTextShape {
         do throws(DrawError) {
-            return try find(called: written, admitting: admits)
+            return try find(called: written, suggesting: suggesting, admitting: admits)
         } catch {
             // What the file's names say of a title, not what is wrong with how it is written.
             guard [ScriptError.Reason.unknownTitle.rawValue, ScriptError.Reason.ambiguousTitle.rawValue, ScriptError.Reason.invalidValue.rawValue].contains(error.reason),
@@ -122,7 +123,7 @@ final class DrawTextLookup {
         }
     }
 
-    private func find(called written: String, admitting admits: @MainActor (AnyShapeRecord, Set<String>) -> String?) throws(DrawError) -> DrawTextShape {
+    private func find(called written: String, suggesting: Bool, admitting admits: @MainActor (AnyShapeRecord, Set<String>) -> String?) throws(DrawError) -> DrawTextShape {
         // A key of a program's run names the shape it's given for, before any title.
         if let id = keys[written] { return try keyed(id, written, admitting: admits) }
         guard let naming else {
@@ -182,7 +183,8 @@ final class DrawTextLookup {
             throw DrawError("names \(quoted(title)), which this script deletes", reason: ScriptError.Reason.unknownTitle.rawValue,
                             hint: "draw \(quoted(title)) again after deleting it, or leave it out")
         }
-        let guesses = Suggestions.closest(to: title, among: admittedTitles(admits, taken: taken))
+        // Picked from every title in the file: asked only for a refusal somebody is to read.
+        let guesses = suggesting ? Suggestions.closest(to: title, among: admittedTitles(admits, taken: taken)) : []
         throw DrawError("there's no shape called \(quoted(title))", reason: ScriptError.Reason.unknownTitle.rawValue,
                         hint: guesses.isEmpty ? "a title is one the file has as the script starts, or one the script draws"
                                   : "did you mean \(listed(guesses.map(quoted), or: true))?")

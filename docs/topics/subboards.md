@@ -81,7 +81,8 @@ In the guide, `docs/plugin-system.md`: [Subboards](../plugin-system.md#subboards
   a ring on the edge over its half-point border, which still reads as selected, filled in ⌘A's one pass; no outline stands off zoomed out,
   since stroking each subboard in view is what ⌘A at 10% on the benchmark's boards, a fifth of them subboards, mustn't pay for), no shadow, symbol or count:
   its border's color (`solid`), at least half a view point, the card (`surface`) inside it, and its board's preview, asked for as the full card asks (its rect,
-  a tenth of its board at most; drawn once built, else nothing); its title is Titles' cover, over it.
+  a tenth of its board at most; drawn once built, else nothing), at 30% on a titled card (`skeletonPreviewStrength`): its title is Titles' cover, over it,
+  and at full strength the preview's boxes run through the words.
   Shipped after StickyNotes (the toolbar's Subboard (B), before Frame (F) and Reference (R)), with its fixtures,
   `Fixtures/kinds/subboard.v0.json` and `subboard.v1.json` (a description with mentions, an escaped `]` and backslash in a label, and an escaped `@[`);
   `Fixtures/files/nested-rows.v4.json` is a whole file, boards two deep, each with notes and a bound arrow (its notes and arrows mention nothing),

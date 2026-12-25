@@ -1,38 +1,41 @@
 # The graph document
 
-One JSON file. It says what the things are (their kind and the attributes the app reads), which holds which, and what points at what. It says nothing about where anything goes: `digest` decides that. It is also the file `canvas apply` takes once it has places.
+One JSON file. It says what the things are (their kind and the attributes the app reads), which holds which, and what points at what. It says nothing about where anything goes: `digest` decides that.
 
 ```json
 {
-  "drawing": "native-canvas",
+  "drawing": "shop",
   "layout": {"ranks": "rows"},
   "nodes": [
     {"key": "type:File", "kind": "sticky-note", "props": {"title": "File", "schema": "{\"type\":\"object\"}"}},
-    {"key": "module:Canvas", "kind": "subboard", "props": {"title": "Canvas"}, "layout": {"rank": 0}},
-    {"key": "folder:Sources/Canvas", "in": "module:Canvas", "kind": "frame", "props": {"title": "Canvas"}},
-    {"key": "file:Sources/Canvas/Editor.swift", "in": "folder:Sources/Canvas", "kind": "sticky-note",
-     "props": {"title": "Editor.swift", "is": ["type:File"], "fieldValues": {"lines": 412}}}
+    {"key": "module:Billing", "kind": "subboard", "props": {"title": "Billing"}, "layout": {"rank": 0}},
+    {"key": "file:billing/invoice.py", "in": "module:Billing", "kind": "frame",
+     "props": {"title": "invoice.py", "is": ["type:File"], "fieldValues": {"lines": 412}}, "layout": {"stands": true}},
+    {"key": "class:Invoice", "in": "file:billing/invoice.py", "kind": "class", "props": {"title": "Invoice", "methods": "send()\ntotal() → Money"}},
+    {"key": "module:Mail", "kind": "subboard", "props": {"title": "Mail"}, "layout": {"rank": 1}},
+    {"key": "class:Mailer", "in": "module:Mail", "kind": "class", "props": {"title": "Mailer", "methods": "deliver(message)"}}
   ],
   "edges": [
-    {"from": "file:Sources/Canvas/Editor.swift", "to": "file:Sources/Canvas/Shape.swift", "props": {"text": "uses"}, "layout": {"weight": 3}}
+    {"from": "class:Invoice", "fromRow": "send", "to": "class:Mailer", "toRow": "deliver", "props": {"channel": "calls"}, "layout": {"weight": 3}}
   ]
 }
 ```
 
+That one edge is three arrows: on the front board from Billing to Mail; on Billing's from `Invoice.send` to a pill for `Mailer.deliver`, at the right; on Mail's from a pill for `invoice.py`, at the left, to `Mailer.deliver`.
+
 ## Who reads what
 
 - The **app** reads `kind`, `props` and the ends of an edge. Every rule about shapes is its: what a kind accepts, what a title may be, what a type or a relationship allows, which shapes can be joined, what a value must be. When it refuses something, `digest` prints the app's words with the key.
-- **`digest`** reads `key`, `in`, `kind` (only to ask `canvas kinds` what it holds and which pills can stand for it) and `layout`. It never looks inside `props`, checks no value, names no kind, attribute or channel, and writes back what you gave it, with places.
+- **`digest`** reads `key`, `in`, `kind` (only to ask `canvas kinds` what it holds, which pills can stand for it, and which of an arrow's attributes make a link a statement or tell a pair's arrows apart), an edge's ends, and `layout`. It checks no value, names no kind, attribute or channel, and writes back what you gave it, with places. A node's title it reads only to name a board's sides.
 
 ## The top
 
 | field | meaning |
 |---|---|
 | `drawing` | the drawing's name. Required. The app keeps a record by it: drawing again with the same name updates the shapes by key. |
-| `layout.placement` | `"stars"` or `"rows"`: how every container is placed where its node doesn't say. Left out, stars where a container's links have a cycle, else rows (SKILL.md, Which links are pills). |
-| `layout.ranks` | `"rows"` or `"columns"`: which way shapes with a `layout.rank` run. Left out, whichever the view shows larger. `--ranks` on the command wins. |
-
-| `layout.clustered` | the tool's own, marking a document whose links `digest cluster` has weighed and cut: `{"by": "<the embedding model>"}`, or `{"by": null, "why": "..."}` where the groups were by the links alone. Written by `digest cluster`, never by you (it is refused on a document that has it: a lens's document is grouped once). A document that has it may also have the tool's `layout.cut` on edges; without it that is refused. |
+| `layout.ranks` | `"rows"` (left out) or `"columns"`: which way what has a rank runs. `--ranks` on the command wins. |
+| `layout.placement` | `"rows"`: every container in plain rows, in the order of the keys, whatever its links. |
+| `layout.looks` | what is written on the sides, the trees and the arrows that say the rule, over the skill's own a member at a time (Looks, below). |
 
 ## Nodes
 
@@ -40,62 +43,81 @@ A flat list. A node says which node holds it with `in`.
 
 | field | meaning |
 |---|---|
-| `key` | required: a non-empty string, unique in the document, the same from run to run. It is the node's identity everywhere: the layout, the app's record, the refusals. Nothing reads it for meaning, so make it carry what you know of the thing (`file:src/a.ts`). Titles are props: two nodes may share one. |
+| `key` | required: a non-empty string, unique in the document, the same from run to run. It is the node's identity everywhere: the layout, the app's record, the refusals. Nothing reads it for meaning, so make it carry what you know of the thing (`file:src/a.ts`). Titles are props: two nodes may share one. One that begins with `digest:` is the tool's own, and `root` on a node that holds a board is the drawing's own board: both are refused. |
 | `kind` | required: a kind `canvas kinds` lists as drawable (`sticky-note`, `frame`, `subboard`, ...). |
 | `in` | optional: the key of the node that holds it. That node's kind must hold shapes (a frame's: they sit in it) or a board (a subboard's: they sit on its board). No cycles. |
-| `props` | optional object, for the app: any attribute `canvas kinds` lists for the kind, as JSON, with the value `canvas draw` takes (a string, number, boolean, null, list or object: `"title"`, `"text"`, `"color": "green"`, `"is": ["type:File"]`, `"fieldValues": {...}`, `"formulas": {"lines": "sum(inside.lines)"}`). Where a value names another shape (a type in `is`, a mention `@[...]` in a text), it may name a node by its key; a key wins over a title. An attribute that takes text may be given a JSON object or list, which is written as its JSON text. Passed through to the drawing byte for byte. |
+| `props` | optional object, for the app: any attribute `canvas kinds` lists for the kind, as JSON, with the value `canvas draw` takes (a string, number, boolean, null, list or object: `"title"`, `"text"`, `"color": "green"`, `"is": ["type:File"]`, `"fieldValues": {...}`, `"formulas": {"lines": "sum(inside.lines)"}`). Where a value names another shape (a type in `is`, a mention `@[...]` in a text), it may name a node by its key; a key wins over a title. An attribute that takes text may be given a JSON object or list, which is written as its JSON text. Passed through byte for byte. |
 | `layout` | optional object of hints for `digest`; the app ignores it. |
-
-A total is a formula in the props, never a number the document works out: `"formulas": {"files": "count({:is-a('File'):inside(:scope)})"}` on a type's node is for every shape of the type, whose card says the answer along its foot (a card measured by `canvas measure` has its foot inside its size), and the files it counts hold their own `lines` in `fieldValues`. `digest` never reads or works one out: a formula is text, passed through with the rest of `props`.
-
-Node hints:
 
 | `layout.` | meaning |
 |---|---|
-| `rank` | a number. A container's ranked children run as rows (the lowest rank on top, key order within a row) or as columns (the lowest at the left), whatever the arrows ask. A frame alone in its row is stretched to the widest row; one alone in its column to the tallest. A child with no rank goes after them. |
-| `pill` | `true` pins the node as a pill target; `false` rules it out: no link into it is cut into a pill, so no pill stands for it. Not for a node that holds shapes. A node the document makes private (`props.private: true`) wants `false`, and no edge from another board: the app refuses a pill for it. |
-| `placement` | on a frame or a subboard: `"stars"` or `"rows"`, how its children (a subboard's: its board's) are placed, over the document's. |
+| `rank` | a number. What has one runs as rows (the lowest on top) or as columns (the lowest at the left), whatever the arrows ask, and what has none goes after. On a map a frame with a rank is a band. |
+| `stands` | `true`, on a node that holds shapes: seen from another board, who points out of what it holds is it (a file, for the methods in it), and a way to anything in it is a way to it. Without one, each start has a pill of its own on every board it points into. |
+| `pill` | `false`: nothing stands for it on another board, so a link to it from there isn't drawn, which the summary says, and who points in from it is the card of its board. A node the document makes private (`props.private: true`) wants it: the app refuses a pill for one. |
+| `placement` | `"rows"`, on what holds shapes or a board: what it holds stands in plain rows, in the order of the keys, whatever its links. |
 
 ## Edges
 
 | field | meaning |
 |---|---|
-| `from`, `to` | node keys. |
-| `props` | optional, for the app: the arrow's attributes as `canvas kinds arrow` lists them (`text`, `is`, `fieldValues`, `formulas`, `endRule`, ...). Passed through. |
+| `from`, `to` | node keys, on any two boards. |
+| `fromRow`, `toRow` | optional: the row of that end, by the name `canvas draw` takes after the dot (`"Invoice".send`: `"send"`). |
+| `props` | optional, for the app: the arrow's attributes as `canvas kinds arrow` lists them (`text`, `is`, `channel`, `fieldValues`, `formulas`, `endRule`, ...). |
 | `key` | optional; an edge may carry one of its own. |
-| `layout` | `weight` (a number above 0 and at most 1,000,000, default 1: how much the layout wants the ends near, and how late the link is cut) and `direct` (`true`: never a pill). `cut` is the tool's own (`true`: cut between two groups of a container's shapes, a pill before anything is placed that is an arrow again where the finished drawing has a clear line for it), written by `digest cluster` on `clustered.json` and refused in a document without `layout.clustered`, and with `direct`, or into a node marked `layout.pill: false`. `digest cluster` also writes `weight` on every link where the app measured tightness: 1 to 49 on a link cut between groups and 50 to 100 on the rest, the tighter the heavier within each, so the layout wants the ends of a tighter link nearer and cuts it later. |
+| `layout.weight` | a number above 0 and at most 1,000,000, 1 when left out: how much the link counts, for how near its ends stand, which arrow of a card is strong, and what is folded first. |
+| `layout.quiet` | `true`: drawn only where no other way through what is drawn leads from its start to its end, and at a board's left its start is the card of its board. |
 
-Edges are told apart by their ends and their `is`. Two alike are refused by the app. Edges between one pair count as one to the layout (weights added), and each is drawn.
+Edges are told apart by their ends, rows included, and their `is` and `channel`. Two alike are refused by the app.
 
-Edges the layout can't draw are left out with a warning, in the app's words where it refused them (`canvas measure` lists them): between a container and what it holds, between kinds that share no channel. The layout's own limits: an edge to a node that holds shapes goes only between nodes on one board (never through a pill); an edge between boards goes through a pill for its far end, so one to a kind no pill stands for is left out.
+An edge the app refuses (between a container and what it holds, between kinds that share no channel) is left out, with its words as a warning: `canvas measure` lists them before anything is drawn.
 
-## Pills
+## How an edge is drawn
 
-An edge between boards, or a link its board can't draw without crossing another (SKILL.md, Which links are pills), is drawn as a **reference pill** beside the start, standing for the far end (`to`). `layout.pill` and `layout.direct` are the only controls. The result is in drawing.json: an edge's `place.pill` is `{"at": [x, y], "in": "<frame key>"}` where the pill sits, or `{"share": "<node key>"}` to draw into the pill that node's edge makes.
+SKILL.md has the rule. What each end is, seen from a board:
 
-## What `digest cluster` writes: clustered.json
+| the ends, on this board | drawn |
+|---|---|
+| both on it | the arrow, as the document says it |
+| one on it, one in a card | an arrow to or from the card |
+| in two cards | an arrow between the cards, one for all such links, as heavy as they come to |
+| the start on it, the end outside | an arrow to a pill for the very end, its row too where the app makes a pill for one, at the right |
+| the start outside, the end on it | an arrow at the left, from a pill for the nearest thing round the start that `stands` for it, else for the very start, its row too |
+| one in a card, one outside | an arrow between the card and the card that holds the outside end |
 
-The document with each link weighed and the links between groups cut, which `digest plan` then lays out as any other. It adds no node and moves none: the nodes, their `in` and their order are the lens's, and a lens's node may have any key. Each container's shapes (a board's, a frame's, the lens's own frames as one item each in what holds them) are grouped by how tightly their links hold them, and a link between two groups has `layout.cut: true`, unless a link of its pair may not be a pill (`layout.direct`, or into a node with `layout.pill: false`). Where the app measured how alike each link's two notes are, every link also has `layout.weight`: 1..49 where it is cut and 50..100 where not, the loosest lightest. The tool's own `layout.clustered` at the top says how it was grouped. `clusters.json` has each container's items and the group each is in. The app ignores all of it. Drawing again, a shape a person carried into another container is grouped where it now is, but `clustered.json` keeps the document's own containers: `clusters.json` then has `carried` (`[{key, in}]`), and `digest cluster` writes `carried.json`, the document with those shapes there, which the driver measures for the plan (a pill is sized from its note's container).
+- An edge with a value under an attribute `canvas kinds` calls the arrow's `identity` (`is`) is drawn as it is on its start's board alone, to its very end. On the boards over that one it is like any other edge, without that value; on those down to its end's it isn't drawn, as the app lists it on the end itself.
+- An arrow for several links, or from or to something other than a link's own end, is the tool's. It has a key that begins with `digest:`, the values under `apart` attributes (`channel`) that all its links share, and what the looks say. One the app refuses is drawn from the thing as a whole, then plain; if that is refused too, its links are left out and counted.
+- An edge drawn from its very start on its end's board too is yours on the one and the tool's on the other, with all you said of it on both.
 
-A drawing planned from `clustered.json` carries `layout.cut`, `layout.weight` and `layout.clustered` where drawing.json of a lens's document does not: the app ignores `layout`.
+## Looks
 
-## What `digest plan` writes: drawing.json
-
-The same document with places, for `canvas apply`:
+What a color or a title is called is the app's to know and yours to say, so the tool writes what the looks file (`tool/looks.json`, or `layout.looks`) says, into `props`, never over what the document says:
 
 ```json
-{"drawing": "native-canvas",
- "nodes": [{"key": "folder:Sources/Canvas", "in": "module:Canvas", "kind": "frame", "props": {...},
-            "place": {"at": [40, 40], "size": [640, 400]}}],
- "edges": [{"from": "a", "to": "type:File", "props": {}, "place": {"pill": {"at": [300, 40], "in": "folder:x"}, "behind": true}},
-           {"from": "b", "to": "type:File", "props": {}, "place": {"pill": {"share": "a"}, "behind": true}},
-           {"from": "a", "to": "b", "props": {}, "place": {"behind": true}}]}
+{"into":  {"title": "{name} →", "frame": {"color": "#2F6FDE"}, "edge": {"color": "#2F6FDE"}},
+ "out":   {"title": "→ {name}", "each": [{"frame": {"color": "#C4622D"}, "edge": {"color": "#C4622D"}}], "rest": {"frame": {"color": "#8A93A6"}, "edge": {"color": "#8A93A6"}}},
+ "quiet": {"edge": {"color": "#8A93A6"}},
+ "map":   {"into": "Used by", "own": "{name}", "out": "Uses", "trees": [{"edge": {"color": "#2563C9"}, "node": {"color": "#2563C9"}}],
+           "strong": {"edge": {"color": "#4B5563"}}, "band": {}, "rest": {"edge": {"color": "#8A93A6"}, "node": {"color": "#6B7280"}}}}
 ```
 
-- `place.at` is the top-left of the shape's room, from its frame's top-left when `in` names a frame, else from its board's origin (the drawing's board, or a subboard's own). Negative numbers are fine; nothing is shifted.
-- `place.size`: a frame's is the layout's; any other node's is the app's measured size.
-- `place.behind` is on every edge: its arrow is painted behind the shapes, so where a board didn't come clean no line crosses a card's face. A line that passes a card goes under it and comes out the other side.
-- An edge with no `place.pill` is an arrow between its ends. The maker of a shared pill is listed before the edges that share it.
-- `layout` members pass through and the app ignores them.
+`into` is a board's left, `out` its right: the boards most arrows go to have one of `each`, the same on every board where it can be, and the others `rest`. `quiet` is an arrow that says quiet links alone. On a map, `trees` are the colors of its trees, the largest first (`node`: its cards), `strong` a strong arrow in no such tree, `band` a whole band's own arrow (nothing here, so in the app's own ink, and no arrow of a card's), and `rest` the other arrows and, where some tree has a color, the cards in none. A side's frame is of the kind your own frames have most, of those that hold shapes and take every attribute the looks write on a frame.
 
-`report.json` says each board's cut (`links`, `cut` to make them planar, `precut` between groups before anything was placed, `cutFurther` where a drawing still crossed, `restored` and `restoredCut` put back as arrows, `rounds`, `stop`) and placement, its health, totals, timings and crowded boards. It lists no pill targets and no reason for one: a pill stands for any shape that is not private.
+## What `digest` writes
+
+- **`sided.json`**: the document that is drawn, before it has places: yours, with a frame for each group of pills and each band the tool makes, and the tool's own arrows; each edge that goes through a pill says which, and the links nothing draws as they are are not in it. It is what `canvas measure` measures.
+- **`drawing.json`**: the same with places, for `canvas apply`:
+
+```json
+{"drawing": "shop",
+ "nodes": [{"key": "file:billing/invoice.py", "in": "module:Billing", "kind": "frame", "props": {}, "place": {"at": [560, 40], "size": [640, 400]}}],
+ "edges": [{"from": "a", "to": "b", "props": {}, "place": {"behind": true}},
+           {"from": "a", "to": "far", "props": {}, "place": {"pill": {"at": [40, 40], "in": "digest:right|module:Billing|b:module:Mail"}, "behind": true}},
+           {"from": "b", "to": "far", "props": {}, "place": {"pill": {"share": "a"}, "behind": true}}]}
+```
+
+- `place.at` is the top-left of the shape's room, from its frame's top-left when `in` names a frame, else from its board's origin. Negative numbers are fine.
+- `place.size`: a frame's, and on a map a card's, is the layout's; any other node's is the app's measured size, at the width a person gave it where one did.
+- `place.held`: which of `"at"`, `"size"` and `"in"` a person decided in the file, and the layout left as they are. The app doesn't write those, and `:changed` goes on saying them. A shape the file doesn't have is drawn where `place` says.
+- `place.pill`: `{at, in}` where a pill sits, or `{share}`, the node whose edge makes it; `for` names the end it stands for where that isn't `to`; `size` shows the card itself, that large.
+- `place.bend`: how far an arrow bows, on a map. `place.behind` is on every edge: its arrow is painted behind the shapes.
+- **`report.json`**: for each board and in all: the links said there and how each is (`exact`, `coarse`, by a `band`'s arrow, by a longer `way`, `refused`, `unsaid` where nothing can stand for an end, `lost`, which none is), the arrows and pills, each side's height and what was folded, `behind`, `on` (shapes on another: none), `pieces`, `size`, `zoom` (what a window shows it whole at), `redraw` and `ms`.

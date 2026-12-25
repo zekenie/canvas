@@ -285,24 +285,27 @@ public struct BoardCodec: Sendable {
 
     /// One entry of the envelope's `values` (from format 6): one of the file's own values, typed if the
     /// app can use it (today's value, through its migrations; none if that's the default, which no
-    /// file holds), else kept as the entry was, whole, with why. Never throws. `entry` is the entry's
-    /// own container, to read a value of today's version straight into its type.
-    fileprivate func readFileValue(_ key: PropertyKey, json: JSONValue, entry: KeyedDecodingContainer<FileValueKeys>?, notes: UnreadNotes) -> ReadFileValue {
-        func keep(_ reason: LoadReport.KeptFileValue.Reason) -> ReadFileValue { ReadFileValue(key: key, value: nil, kept: json, reason: reason) }
-        guard let version = json["v"]?.numberValue.flatMap(Int.init(exactly:)), let written = json["value"] else {
-            return keep(.unreadable("it isn't a value with its version"))
+    /// file holds), else kept as the entry was, whole, with why. `entry` is the entry's own container,
+    /// to read a value of today's version straight into its type; `json` is the entry as JSON, asked
+    /// for only where a value is migrated or kept: most of a file can be one value (what a drawing
+    /// drew), and reading it twice would near double the time to open it. Throws only what `json` does.
+    fileprivate func readFileValue(_ key: PropertyKey, entry: KeyedDecodingContainer<FileValueKeys>?, notes: UnreadNotes,
+                                   json: () throws(BoardReadError) -> JSONValue) throws(BoardReadError) -> ReadFileValue {
+        func keep(_ reason: LoadReport.KeptFileValue.Reason) throws(BoardReadError) -> ReadFileValue { ReadFileValue(key: key, value: nil, kept: try json(), reason: reason) }
+        guard let entry, let version = (try? entry.decode(Double.self, forKey: .v)).flatMap(Int.init(exactly:)), entry.contains(.value) else {
+            return try keep(.unreadable("it isn't a value with its version"))
         }
-        guard let property = fileProperties[key] else { return keep(.notDeclared) }
-        guard version <= property.version else { return keep(.newerVersion(file: version, app: property.version)) }
+        guard let property = fileProperties[key] else { return try keep(.notDeclared) }
+        guard version <= property.version else { return try keep(.newerVersion(file: version, app: property.version)) }
         do {
-            let direct: (() throws -> any AddedValue)? = entry.map { entry in { try property.decode(notes.reading(entry.superDecoder(forKey: .value))) } }
-            let read = try value(at: version, through: property.migrations, decodeData: property.decodeData, notes: notes, direct: direct, json: { written })
+            let read = try value(at: version, through: property.migrations, decodeData: property.decodeData, notes: notes,
+                                 direct: { try property.decode(notes.reading(entry.superDecoder(forKey: .value))) }, json: { try json()["value"] ?? .null })
             return ReadFileValue(key: key, value: property.isDefault(read) ? nil : read, kept: nil, reason: nil)
         } catch {
             // A value written as null (no property's can be, but one whose value is optional) is none:
             // kept aside, it would stop the file ever having one.
-            if written == .null { return ReadFileValue(key: key, value: nil, kept: nil, reason: nil) }
-            return keep((error as? UnreadMembers).map { .unknownMembers($0.members) } ?? .unreadable(Self.describe(error)))
+            if (try? entry.decodeNil(forKey: .value)) == true { return ReadFileValue(key: key, value: nil, kept: nil, reason: nil) }
+            return try keep((error as? UnreadMembers).map { .unknownMembers($0.members) } ?? .unreadable(Self.describe(error)))
         }
     }
 
@@ -1042,15 +1045,16 @@ private struct Contents: Decodable {
             }
             let names = Set(entries.allKeys.map { PropertyKey(rawValue: $0.stringValue) })
             for key in entries.allKeys {
-                // Kept only to be written back, so kept whole, or the file isn't read: a save would lose it.
-                guard let json = try? entries.decode(JSONValue.self, forKey: key) else {
-                    throw BoardReadError.unreadable("values.\(key.stringValue) can’t be kept as it is")
-                }
                 let name = PropertyKey(rawValue: key.stringValue)
                 let now = codec.formerFileProperties[name].flatMap { names.contains($0) ? nil : $0 } ?? name
-                fileValues.append(codec.readFileValue(now, json: json,
-                                                      entry: try? entries.nestedContainer(keyedBy: FileValueKeys.self, forKey: key),
-                                                      notes: decoder.userInfo[.unreadNotes] as? UnreadNotes ?? UnreadNotes()))
+                fileValues.append(try codec.readFileValue(now, entry: try? entries.nestedContainer(keyedBy: FileValueKeys.self, forKey: key),
+                                                          notes: decoder.userInfo[.unreadNotes] as? UnreadNotes ?? UnreadNotes()) { () throws(BoardReadError) in
+                    // Kept only to be written back, so kept whole, or the file isn't read: a save would lose it.
+                    guard let json = try? entries.decode(JSONValue.self, forKey: key) else {
+                        throw .unreadable("values.\(key.stringValue) can’t be kept as it is")
+                    }
+                    return json
+                })
             }
         }
         guard format >= 4, container.contains(.boards) else { return }

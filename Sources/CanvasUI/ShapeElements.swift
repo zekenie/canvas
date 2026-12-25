@@ -11,7 +11,9 @@ import Geometry
 /// A shape on the canvas as VoiceOver sees it: a layout item, kept by the canvas by its id, so it stays
 /// the same element as the camera moves. What it says and where it is are asked of the editor each time
 /// VoiceOver asks, never kept, so a pan, a glide or a commit leaves nothing stale. Pressing it selects
-/// the shape (`editor.selectForAccessibility`). AppKit asks it on the main thread only.
+/// the shape (`editor.selectForAccessibility`). While something drawn for the shape and others stands for
+/// it (`editor.mergedShapes(spokenBy:)`: a line for twelve arrows), the element is that: its title, where
+/// it is, and a press selects them all. AppKit asks it on the main thread only.
 final class ShapeElement: NSAccessibilityElement {
     let id: ShapeID
     private weak var canvas: CanvasView?
@@ -31,14 +33,16 @@ final class ShapeElement: NSAccessibilityElement {
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .layoutItem }
-    override func accessibilityLabel() -> String? { onCanvas(nil) { $0.editor.accessibleDescription(of: $1)?.label } }
-    override func accessibilityValue() -> Any? { onCanvas(String?.none) { $0.editor.accessibleDescription(of: $1)?.value } }
-    override func accessibilityHelp() -> String? { onCanvas(nil) { $0.editor.accessibleDescription(of: $1)?.help } }
+    override func accessibilityLabel() -> String? {
+        onCanvas(nil) { $0.editor.mergedShapes(spokenBy: $1)?.title ?? $0.editor.accessibleDescription(of: $1)?.label }
+    }
+    override func accessibilityValue() -> Any? { onCanvas(String?.none) { $0.shapeElements.description(of: $1)?.value } }
+    override func accessibilityHelp() -> String? { onCanvas(nil) { $0.shapeElements.description(of: $1)?.help } }
     override func accessibilityParent() -> Any? { canvas }
     override func accessibilityFrame() -> NSRect { onCanvas(.zero) { $0.shapeElements.screenFrame(of: $1) } }
     override func isAccessibilitySelected() -> Bool { onCanvas(false) { $0.editor.accessibleSelection.contains($1) } }
     override func isAccessibilityFocused() -> Bool { onCanvas(false) { $0.shapeElements.isFocused($1) } }
-    override func accessibilityPerformPress() -> Bool { onCanvas(false) { $0.editor.selectForAccessibility([$1]) } }
+    override func accessibilityPerformPress() -> Bool { onCanvas(false) { $0.editor.selectForAccessibility($0.shapeElements.shapes(of: $1)) } }
     /// VoiceOver's Show Menu (VO-Shift-M): the selection's menu, as Shape › Show Context Menu opens it, with
     /// the shape selected first if it isn't among the selection.
     override func accessibilityPerformShowMenu() -> Bool { onCanvas(false) { $0.shapeElements.showMenu(for: $1) } }
@@ -219,10 +223,19 @@ final class ShapeElements {
     }
 
     /// A shape's element's children: while it's edited, what VoiceOver sees of its editing view (`editedControls`);
-    /// otherwise its parts' elements. Asked of the editor each time, so editing ending leaves nothing behind.
+    /// otherwise its parts' elements; none while the element is of what is drawn for several shapes. Asked of the editor each time,
+    /// so editing ending leaves nothing behind.
     func children(of id: ShapeID) -> [Any] {
-        editedControls(of: id) ?? parts(of: id)
+        editedControls(of: id) ?? (editor.mergedShapes(spokenBy: id) == nil ? parts(of: id) : [])
     }
+
+    /// What a shape's element says of the shape; nil where it is of what is drawn for several, which its title says.
+    func description(of id: ShapeID) -> AccessibleDescription? {
+        editor.mergedShapes(spokenBy: id) == nil ? editor.accessibleDescription(of: id) : nil
+    }
+
+    /// What a press on a shape's element selects: the shape, or every one of those it is drawn with.
+    func shapes(of id: ShapeID) -> [ShapeID] { editor.mergedShapes(spokenBy: id)?.shapes ?? [id] }
 
     /// What VoiceOver sees of the shape's editing view while it's edited (nil while it isn't), as AppKit would show the
     /// view anywhere: the view if it's an element, else its controls (a note's words and its rows, each with what's in
@@ -309,7 +322,7 @@ final class ShapeElements {
     /// The selection's menu (`menuForPoppedSelection`), popped below the selection, as Shape › Show Context Menu
     /// pops it: the shape is selected first unless it's among the selection. False when there's no menu.
     func showMenu(for id: ShapeID) -> Bool {
-        if !editor.accessibleSelection.contains(id) { editor.selectForAccessibility([id]) }
+        if !editor.accessibleSelection.contains(id) { editor.selectForAccessibility(shapes(of: id)) }
         let selection = editor.accessibleSelection
         guard let menu = editor.menuForPoppedSelection(),
               let bounds = editor.shapeContext.bounds(of: selection.isEmpty ? [id] : selection) else { return false }
@@ -330,16 +343,18 @@ final class ShapeElements {
 
     /// Where a shape is, in screen coordinates, as the camera has it now; zero for one without bounds.
     func screenFrame(of id: ShapeID) -> CGRect {
-        guard let bounds = editor.shapeContext.bounds(of: CollectionOfOne(id)) else { return .zero }
+        guard let bounds = editor.mergedShapes(spokenBy: id)?.path.boundingBox ?? editor.shapeContext.bounds(of: CollectionOfOne(id)) else { return .zero }
         return NSAccessibility.screenRect(fromView: canvas, rect: editor.camera.toView(bounds))
     }
 
-    /// The shape under a point, in screen coordinates; nil off the canvas or its shapes.
+    /// The shape under a point, in screen coordinates, or what is drawn there for several; nil off the canvas or its shapes.
     func element(atScreen point: CGPoint) -> ShapeElement? {
         guard let window = canvas.window else { return nil }
         let local = canvas.convert(window.convertPoint(fromScreen: point), from: nil)
-        guard canvas.bounds.contains(local), let id = editor.shape(at: editor.camera.toWorld(local)) else { return nil }
-        return element(for: id)
+        guard canvas.bounds.contains(local) else { return nil }
+        let world = editor.camera.toWorld(local)
+        let id = editor.shape(at: world) ?? editor.mergedShapes(at: world)?.shapes.first { editor.mergedShapes(spokenBy: $0) != nil }
+        return id.map(element(for:))
     }
 
     // MARK: Telling VoiceOver

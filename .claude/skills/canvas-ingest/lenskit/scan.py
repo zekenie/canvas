@@ -5,6 +5,8 @@
     scan.production                         # the names of the modules that are drawn, in the scan's order
     scan.files[("Core", "Store.swift")]     # a file by (module, its path in the module): production modules' only
     scan.uses                               # [(from, to, names)]: which file uses which, once a pair, with the names it uses
+    scan.cards                              # the class cards of the drawn files, or None when the scanner says none
+    scan.calls                              # [((card, row), (card, row), count)]: cards by their place in `cards`, rows by name or None
 
 Nothing here is read from the environment or kept at module level: a Scan is a value made of the data it is given."""
 import json
@@ -28,6 +30,16 @@ class Scan:
             names = pairs.setdefault(pair, [])
             names.extend([n for n in u['names'] if n not in names])
         self.uses = [(a, b, names) for (a, b), names in pairs.items()]
+        # the cards of files that are drawn, and the calls between them
+        self.cards, place = None, {}
+        if data.get('cards') is not None:
+            self.cards = []
+            for i, card in enumerate(data['cards']):
+                if tuple(card['file']) in self.files:
+                    place[i] = len(self.cards)
+                    self.cards.append(card)
+        self.calls = [((place[c['from'][0]], c['from'][1]), (place[c['to'][0]], c['to'][1]), c.get('count', 1))
+                      for c in data.get('calls') or [] if c['from'][0] in place and c['to'][0] in place]
 
     @classmethod
     def load(cls, path):

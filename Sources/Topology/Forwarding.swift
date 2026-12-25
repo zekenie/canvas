@@ -99,12 +99,34 @@ public enum StandInSeat: Sendable, Equatable {
     /// board (the host's name for it), which a place led by the top board says: empty where there's no file, or it has none.
     /// `shared`, when the writer knows which containers are one shape and not only called alike (an untitled frame is "Frame"
     /// whichever it is), is how many of the first of `shape` and `seat` are the same containers; nil: those the names agree on.
-    case written(shape: [String], seat: [String], opening: Set<String> = [], root: String = "", shared: Int? = nil)
+    /// For a stand-in for a row, `shape` ends with what a path calls the shape the row is in, as its place does.
+    case written(shape: [String], seat: [String], opening: StandInOpening = StandInOpening(), root: String = "", shared: Int? = nil)
+}
+
+/// Which containers of a written seat open a board (a subboard), by where each is in `shape` and in `seat`: by place and not
+/// by name, as a frame may be called as the card around it is.
+public struct StandInOpening: Sendable, Equatable {
+    public var shape: Set<Int>
+    public var seat: Set<Int>
+
+    public init(shape: Set<Int> = [], seat: Set<Int> = []) {
+        (self.shape, self.seat) = (shape, seat)
+    }
 }
 
 /// How a stand-in kind's shape, made to stand for a shape (`ForwardingMaker`), takes where it sits: it shows where that shape
 /// is beside its name, and is fitted to it. `context` reads the file, with the editor's services.
 public typealias ForwardingSeating = @MainActor (_ record: inout AnyShapeRecord, _ seat: StandInSeat, _ context: ShapeContext) -> Void
+
+/// How large a stand-in shows what it stands for whole (`StandIns.showCard`).
+public enum StandInScale: Sendable, Equatable {
+    /// At the scale it holds.
+    case held
+    /// At the one its kind first gives one.
+    case first
+    /// In a box this large, in the proportions of what it stands for.
+    case fitting(CGSize)
+}
 
 /// How a kind's stand-in shows what it stands for whole, under its name (a reference's mirror), where the kind has such a look (`standsIn(card:)`).
 @MainActor
@@ -113,21 +135,21 @@ public struct StandInCard<Props> {
     let look: String, also: [String]
     /// The look one has that isn't the plain one, in a word; nil for the plain.
     let shown: (Props) -> String?
-    /// Gives one this look, told the size of what it stands for, at the scale it holds or (`afresh`) the one the kind first
-    /// gives: the frame it's laid out in. Nil, changing nothing, for one that can't have it.
-    let show: (_ props: inout Props, _ size: CGSize, _ afresh: Bool) -> CGRect?
+    /// Gives one this look, told the size of what it stands for and at what scale: the frame it's laid out in. Nil, changing
+    /// nothing, for one that can't have it.
+    let show: (_ props: inout Props, _ size: CGSize, _ scale: StandInScale) -> CGRect?
     /// Gives one the plain look.
     let hide: (inout Props) -> Void
 
     public init(look: String, also: [String] = [], shown: @escaping @MainActor (Props) -> String?,
-                show: @escaping @MainActor (_ props: inout Props, _ size: CGSize, _ afresh: Bool) -> CGRect?, hide: @escaping @MainActor (inout Props) -> Void) {
+                show: @escaping @MainActor (_ props: inout Props, _ size: CGSize, _ scale: StandInScale) -> CGRect?, hide: @escaping @MainActor (inout Props) -> Void) {
         (self.look, self.also, self.shown, self.show, self.hide) = (look, also, shown, show, hide)
     }
 
     /// The same of a record of the kind.
     func erased(_ read: @escaping @MainActor (AnyShapeRecord) -> Props?, _ write: @escaping @MainActor (Props, inout AnyShapeRecord) -> Void) -> StandInCard<AnyShapeRecord> {
-        StandInCard<AnyShapeRecord>(look: look, also: also, shown: { read($0).flatMap(shown) }, show: { record, size, afresh in
-            guard var props = read(record), let frame = show(&props, size, afresh) else { return nil }
+        StandInCard<AnyShapeRecord>(look: look, also: also, shown: { read($0).flatMap(shown) }, show: { record, size, scale in
+            guard var props = read(record), let frame = show(&props, size, scale) else { return nil }
             write(props, &record)
             return frame
         }, hide: { record in
@@ -383,10 +405,10 @@ public struct StandIns {
     /// The look of a stand-in that shows what it stands for whole, in a word (`mirror`); nil for one that shows its name.
     public func card(_ record: AnyShapeRecord) -> String? { record.isOpaque ? nil : rules[record.kind]?.card?.shown(record) }
 
-    /// Has a stand-in show what it stands for, `size` there, whole: at the scale it holds, or (`afresh`) the one its kind first gives.
+    /// Has a stand-in show what it stands for, `size` there, whole, at `scale`.
     /// The frame it's laid out in, its own box where it was; nil, with nothing changed, where it can't (a pill for a row).
-    public func showCard(_ record: inout AnyShapeRecord, of size: CGSize, afresh: Bool) -> CGRect? {
-        record.isOpaque ? nil : rules[record.kind]?.card?.show(&record, size, afresh)
+    public func showCard(_ record: inout AnyShapeRecord, of size: CGSize, at scale: StandInScale) -> CGRect? {
+        record.isOpaque ? nil : rules[record.kind]?.card?.show(&record, size, scale)
     }
 
     /// Has a stand-in show its name again.

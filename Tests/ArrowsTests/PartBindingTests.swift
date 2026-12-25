@@ -264,6 +264,32 @@ private enum ArrowStyleWidth { static let half: CGFloat = 1.75 }
         expect(coveredAgain[0] < coveredAgain[1] + 30, "no red striking through the card after a reorder: \(coveredAgain)")
         _ = between
     },
+    test("in a crowd, an arrow a program put behind the cards is drawn faint over none, unless it is marked; a few are, and a person's keys always") {
+        let rule = Contributor(id: "roster-rows") { registrar in registrar.arrowPartRule { $0.shape.kind == Roster.kind } }
+        /// How far the darkest place on the card between is from its color, with an arrow from each of `rows` rows to each row across.
+        @MainActor func darkest(rows: Int, behind: Bool, marked: Bool = false) throws -> Int {
+            let h = try EditorHarness(plugins: arrowsPlugins(before: [RostersPlugin()], more: [rule]))
+            let lefts = (0..<9).map { RosterRow(name: "\($0)") }, rights = (0..<9).map { RosterRow(name: "\($0)") }
+            let left = h.add(Roster(CGRect(x: 60, y: 60, width: 160, height: 300), rows: lefts))
+            let right = h.add(Roster(CGRect(x: 580, y: 60, width: 160, height: 300), rows: rights))
+            func end(_ id: ShapeID, _ part: PartID, at x: CGFloat) -> ArrowTerminal {
+                .bound(ArrowBinding(shapeID: id, normalizedAnchor: CGPoint(x: x, y: 0.5), isPrecise: true, isExact: true, part: part))
+            }
+            var arrows: [ShapeID] = []
+            for from in lefts.prefix(rows) {
+                for to in rights { arrows.append(h.add(Arrow(start: end(left, from.id, at: 1), end: end(right, to.id, at: 0), behind: behind))) }
+            }
+            h.add(Roster(CGRect(x: 330, y: 20, width: 140, height: 380), rows: []))
+            if marked { h.editor.selection = arrows[arrows.count / 2] }
+            let drawn = renderBitmap(h.editor, size: CGSize(width: 800, height: 420))
+            let across = stride(from: CGFloat(100), to: 390, by: 1).map { pixel(drawn, at: CGPoint(x: 400, y: $0))[0] }
+            return try require(across.max()) - (try require(across.min()))
+        }
+        expect(try darkest(rows: 1, behind: true) > 15, "nine of them")
+        expect(try darkest(rows: 9, behind: true) < 4, "eighty-one: the card is clean")
+        expect(try darkest(rows: 9, behind: true, marked: true) > 15, "the one selected is followed across it")
+        expect(try darkest(rows: 9, behind: false) > 15, "a person's")
+    },
     test("a part the shape doesn't list is drawn at the stored anchor; a folded one at what's shown in its place") {
         let b = try RosterBoard()
         let gone = b.h.add(Arrow(start: .bound(ArrowBinding(shapeID: b.left, normalizedAnchor: CGPoint(x: 0, y: 0.5), isPrecise: true, isExact: true,

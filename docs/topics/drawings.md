@@ -13,12 +13,23 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
 - **The document** (Draw's `Document.swift`, `DrawDocument`): JSON with `drawing` (the drawing's name), `nodes` (each `key`,
   unique and the same from run to run; `kind`, one `canvas kinds` says is drawable; `in`, the key of the node holding it, whose kind holds shapes or a board;
   `props`, attributes as `canvas draw` takes them, as JSON; `place`, where its room goes: `at` from its frame's top-left, else its board's origin, any number,
-  and `size`) and `edges` (each `from` and `to`, keys; `key`; `props`, the arrow's attributes; `place.pill`: `{at, in}` makes the pill an edge goes through,
-  `{share}` draws into the pill that node's own edge goes into, `for` the end it stands for, the `to` end unless it says;
+  and `size`; `held`, below) and `edges` (each `from` and `to`, keys;
+  `fromRow`, `toRow`, the row of that end by the name a script takes after the dot, else the shape as a whole;
+  `key`; `props`, the arrow's attributes; `place.bend`, how far the arrow bows, as `bend:` writes it;
+  `place.pill`: `{at, in}` makes the pill an edge goes through, `size` has it show what it stands for that large,
+  `{share}` draws into the pill that node's own edge goes into, for any node of the board, in whatever frame,
+  `for` the end it stands for, the `to` end unless it says;
   `place.behind`, true or false: whether its arrow is painted behind the shapes it passes, left as it is where the document doesn't say).
   `place.behind` is written on the edge as the edge maker's own attribute (`DrawLinePoints.behind`, an arrow's `behind`), so a program that lays boards out
   names no attribute of an arrow; the edge's `props` giving that attribute win.
   `layout` (anywhere) is the render layer's and read here by nothing.
+  `place.held` on a node, a list of `at`, `size` and `in`, says where a person put the shape: it is written so the rest of the document agrees, and is
+  not the document's. For a shape the file has, a held `at` or `size` leaves it as it is (one held `size` is as wide as it was however long its lines get,
+  and as tall as what it holds, where its kind works that out), and a held `in` is what holds it in the file (another board
+  too, where `place.at` of a node is then from that holder's top-left); none of them counts as said in the record (`DrawnState.Said`), so each still reads
+  as the person's, run after run, until a document says it without `held`. For a shape made now (new, deleted by a person, drawn anew as another kind)
+  `held` says nothing. Any other word, or `held` on an edge, is refused; `canvas measure` pays it no mind. A node held on a board its edges' other ends
+  aren't on needs their `place.pill`, as any edge between boards does.
   Where a value names a shape (a type in `is`, a mention), a node's key names it, before any title.
   A text attribute given an object or a list takes its JSON text (`"schema": {…}`).
   A script is read a line a statement and a line ends at any character Swift calls a newline, so a text's line and paragraph separators (U+0085, U+2028,
@@ -28,6 +39,10 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
 - **`canvas apply`** (Automation's command, `ApplyParams`: `document` on standard input, `--dry-run`, `--on NAME`;
   Draw's `apply(document:dryRun:on:program:in:)`, `DocumentApply.swift`): the drawing by its name, updated by key on every board it reaches,
   in one step (Edit › Undo Draw), all or nothing.
+  A row that stands alone (a class's method) is stood for by a pill of its own, so two methods of one card are two pills; any other row is on the arrow's
+  binding. Rows are part of an edge's key in the record (`edge a."draw" -> b.save`), so two calls between one pair are two arrows from run to run,
+  and an edge that names none keeps the key it had. A row the shape doesn't have is refused by the node's key and the edge's place, `unknown_row`,
+  in `draw`'s words (`checkRows`, once every shape holds what the document gives it).
   It reads the drawing's record (`DrawRecords`, below): a key it has keeps its shape (the same kind, on the board the node goes on; a shape the node can't be,
   another kind or on another board, is deleted and drawn anew), any other key gets an id picked here; two edges of one key (a key given twice,
   or one that is another edge's key worked out) are refused by place, `duplicate`, since the record keeps an arrow by its edge's key;
@@ -48,21 +63,76 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
   so types come before their notes on whatever board; then each pill's shape checked for what its kind of pill needs (Topology's `standIns`: public),
   a shape that is private refused, naming the node's key and the edge, its hint saying making it public is the user's call, never made so here; then the edges,
   a run a board (the near end's), pill makers before the edges that share their pills (`via:` with the kind that can stand for the end, `in` the pill's frame,
-  its place exact; `share:` the host's id, `share: true` for a host that is the edge's own end), straight arrows last;
-  then each pill an edge drew before put where the document says now (`placePills`: into the frame `place.pill.in` names, or onto its board, at `place.pill.at`,
-  since a run that finds an edge drawn already places nothing; the edge's `did` then `updated`); then, where an edge goes behind the shapes, the drawing's
+  its place exact; `share:` the host's id, the near end's for a `share` that names an end of the edge), straight arrows last;
+  then each pill shown and put as the document says (`placePills`: with `place.pill.size`, showing what it stands for whole, as large as fits that
+  in its own proportions, which the kind that stands in answers, Topology's `StandIns.showCard` with `.fitting`, a reference a mirror;
+  without it, by its name again where the drawing had it whole; then into the frame `place.pill.in` names, or onto its board, with the room it takes
+  starting at `place.pill.at`, since a run that finds an edge drawn already places nothing; the edge's `did` then `updated`); then,
+  where an edge goes behind the shapes, the drawing's
   containers put under its other shapes on each board (`stackContainers`), each with what it holds, as an arrow behind the shapes is over the containers
   under its ends and so over a card lower than those (a redraw's new frame came in on top of the cards there);
   a person's shape stays where it is in the stack, and what is so already isn't touched; then a dry run of every node as it is,
   for what each still needs (`problems`); then every issue of the drawing's own shapes as the copy leaves them (`sayIssues`: each node's,
   then each edge's arrow's and pill's, once); then the drawing's record, written in the rehearsal.
+  A row the drawing's last document wrote and this one doesn't is taken off (`takeRows`, after the properties): rows written a line each join what a
+  shape holds, so a row left out of a statement stays. The record keeps the ids of the rows the document wrote (`DrawnState.rows`), found by name among
+  those of a shape drawn from the node alone (`registry.parts(of:)`), else (a header) by all they say but their id, for any property a value writer
+  writes; a row a person added, or changed since, stays.
+  A `canvas draw --drawing` run that joins a shape keeps the ids it had, as it keeps what a person changed (below).
+  What the document places (a node's `place.at`, one a person `held` included, and a pill's `at`) is never nudged (`DrawHolding.swift`).
+  It is in the container the document says, or, where that is none or a person's own container is in between, in the innermost container
+  that isn't the drawing's and holds more than half of it.
+  That container grows to hold it whole (`Settlement.gap` past an edge it hung over), moving nothing and never shrinking, for what a run made, moved
+  or resized alone, so an unchanged document changes nothing; a locked one refuses (`read_only`). A drawing's frame is held so too, and takes in and
+  lets out what isn't the drawing's as any frame put down does (`settle(container:leaving:)`). A person's `canvas draw` script is put down as ever.
+  A frame grown over another placed shape takes it in during the same run, round again until nothing changes, so the next run agrees.
+  A person's container goes where the document has all it holds of the drawing's (`DrawCompany`): where that is another container than it is in
+  (a band that comes round it, their frame with another key) or the board itself, it goes there just before those are drawn (`takeAlong`),
+  as far as they go, or round where they go when they don't go alike, with what else is in it. Where they part it stays, and those leave it.
+  Until it has gone, what the run puts down where it stands (the frame it goes into, say) isn't in it (`DrawExactly.leaving`).
+  One that is locked can't, and the run is refused, naming it.
+  One that holds nothing of the drawing's is as any loose shape of theirs: a container of the drawing's put down on it takes it in or nudges it out.
+  A property the last document gave a node and this one doesn't is taken off again (`takeUnsaid`, by the record's `gave`), unless a person changed it:
+  the shape is as one drawn from the node alone has it, a type's `schema` too, and a lock the document gave (one a person put on, or a locked frame
+  round it, refuses). Its title stays (the name it is known by), and its box, where the document stops saying a size; rows are `takeRows`',
+  and an edge's properties are not taken off (an arrow keeps its bow).
+  The record is the base a later run compares three ways (`DrawnState.keeping`, in `writeRecord` and `Draw.join`). What this run's document says
+  (`DrawnState.Said`: a node's properties, rows, place, size and frame, an arrow's properties, a pill's `place.pill`) is kept as the run leaves it.
+  A pill's frame and place are compared the same three ways (`placePills`): the record keeps what the document said last
+  (`DrawingRecord.Shape.said`), and the frame and each number of the place go where the document says where that differs, else stay as the file
+  has them, so a person's move outlasts a redraw and stays in `:changed`. (A node goes where `place.at` says each time unless `place.held` says.)
+  It stays with whatever frame the file has it in, wherever the run puts that, though the run let go of it on the way (its frame came out a row
+  shorter) or another frame took it in (one that came where it was).
+  Where the run took that frame from the board (the document drops it, or has it on another), the pill goes where the document says; a locked one stays.
+  Of the rest, what a person had changed and the run left as it was (a row of an array by its id; each number of the box, a position from its holder,
+  which the run may have moved) keeps the value recorded before. So a person's change is where the shape differs from the record, `:changed` names it,
+  and it stops being one as soon as the document says the same; a kind a person turned, once the document says that kind.
+  An edge whose arrow a person deleted is drawn into the pill the record has for it, where that stands for the edge's end and row still
+  (`DrawOptions.standing`), so its look and its lock stay and it is the one pill; `place.pill.at` moves it, as it moves a pill with its arrow.
+  A pill of the record's that no arrow runs into once the edges are drawn goes (`dropForsakenPills`), unless locked or read-only: then it stays,
+  in the record.
+  A pill that isn't in the record is a person's (`isPersons`): an arrow of the drawing they aimed at it stays there, where it stands for the edge's
+  end and row, and no run moves, records or deletes the pill.
+  A pill goes only when no arrow that stays runs into it: one a person drew into the drawing's pill keeps it, and it is the person's from then on
+  (out of the record, and out of `deleted`, which names only what went).
+  A locked or read-only arrow or pill the document drops refuses the run (`read_only`), as such a node does, so nothing goes.
+  So does a pill the document says another place for while it's locked, or in or bound for a locked frame, as a locked node whose place changed does:
+  kept as said though it couldn't move, it would never move.
+  Where a person aimed the arrow of a group's maker at a pill of theirs, the group's own pill is still the drawing's (`ownPills`): the maker's
+  `place.pill` places it, the record keeps it under the maker's key, and a new edge that shares goes into it (`DrawOptions.standing`).
+  The document's rows then stand in its order, a person's after the document's row it followed, at the end where that one is gone.
   An edge the drawing drew otherwise than the document draws it now (straight where it goes through a pill now, through one where it is straight now,
   from another board, at a node drawn anew, whose old shape a pill would go on standing for, or into a pill its group doesn't keep) is deleted first,
   with the pills it empties, and drawn anew, since `draw` keeps an edge as it was drawn (`via:` over one drawn straight is refused).
+  An arrow keeps its bow where the document no longer says `place.bend` (as it keeps `place.behind`: a pair drawn both ways is bowed by `draw` itself);
+  `bend: 0` straightens it.
   The edges through pills come in groups, one a pill: the edge that makes it (no `share`) and those that share it,
-  by the near end they share and the end it stands for; which of a group the plan calls its maker is the plan's to pick,
+  by the node they are beside, the end it stands for, that end's row where the row has a pill of its own, and which end that is;
+  two edges that make pills are two groups, but where `draw` puts them into one (the same rows told apart by a channel; an edge with an `is`, into its
+  near end's). Which of a group the plan calls its maker is the plan's to pick,
   so a group keeps the pill its maker's arrow runs into, whichever it picks (a pill is the group's whose edge the record keeps it under,
   else the first group whose maker runs into it), and an arrow in another group's pill (a group the plan split, merged or gave another host) is drawn anew.
+  A pill a group keeps is kept when the edge the record has it under is gone.
   The record keeps a pill under its maker's key, and a pill the drawing deletes takes the drawing's other arrows into it, whose edges are drawn anew too.
   The editor takes in what the rehearsal did as one step (`editor.adopt`, [undo](undo.md)); a file changed meanwhile is refused (`busy`),
   and a dry run takes nothing.
@@ -75,16 +145,30 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
   what a phase said of the drawing's own shapes is left out, since a later phase may mend it (a relationship's row is empty until the edges are drawn),
   and so is a phase's count of more shapes: `DrawWarning.about` says which shape an issue is of, and neither it nor `countsMore` is on the wire), `on`.
   A refusal anywhere is the run's own, its lines mapped to keys and every `#<id>` of the document's said as its key.
+  A run of `apply` draws on the board it says and no other: the same two shapes joined through a pill on another board are no reason to draw it there,
+  so one link is drawn on every board it is put on (`draw(parsed:)`, a program's run with `DrawOptions.board`).
 - **`canvas measure` of a document** (`DocumentMeasure.swift`, `measure(document:on:program:in:namesBeyond:)`;
   Automation's `measure` takes one when its text starts with `{`, `MeasureAnswer`, and `--on`, a document's alone, the board apply will draw it on,
   else where the drawing was drawn, else the root: the names of what holds that board start every pill's place, so a pill is as wide as it is drawn there;
   the measure's scratch board runs a clock that never moves and holds the document's nodes before their adornments are read,
   so a type's chips say the document's own type): every node a statement named by an id picked for it, with every property,
   measured by `measure`'s own drawing (`measured(script:…options:)`), so a type's schema, `is` by key and the ends size it as a draw does; `nodes[key]` (`size`,
-  its room; `above`; `titleWidth`, Adornments' `adornmentLeastWidth`, how wide it must be for its title's pill or tab and its chips to show whole);
-  `pills` for each end of an edge a pill can stand for (its kind's `via`), sized where it would sit,
-  `from` the key of the node holding the other end (`.written` seats from the document's own chains);
-  `edges` the app would refuse between their ends (the edge maker over the two ends alone: no channel), by place; `lines`,
+  its room; `above`; `titleWidth`, Adornments' `adornmentLeastWidth`, how wide it must be for its title's pill or tab and its chips to show whole;
+  `rows`, for each row an edge names, its middle from the top of the room;
+  `level`, for a kind that has a place for an arrow to it as a whole, read off its geometry's `entries` as the arrows read it: `y`, how far down its sides that
+  place's middle is (a class's or an API's own line, a table's first row), and `always`, whether every arrow to it as a whole is drawn level (it has a `line`
+  of its own), or only one to a row, a pill or a shape of which that is true);
+  `pills`, one for each thing a pill would stand for (`target`, and `row` where the app makes a pill for a row of its own), `from` the key of the node
+  holding the pill, `size` the room it takes, which `place.pill.at` is the top-left of (`.written` seats from the document's own chains,
+  with a person's containers that the file has round the drawing's shapes and the run leaves round them among them, `theirs(round:)`, as the drawn
+  pill names those too;
+  what has no title is called as a drawn pill calls it, `drawLabel`: by its words, else "Untitled" and its kind):
+  where edges say `place.pill` (with or without `at`), those pills, held by `place.pill.in`, else the board of the end beside it, and with a
+  `place.pill.size` the room of the thing shown that large; where no edge says one, a pill for each end a pill can stand for, held by what holds
+  the other end;
+  `edges` the app would refuse, by place: a row the shape doesn't have, and what the edge maker refuses over the two ends alone, rows and all
+  (no channel), for an edge with `place.pill` its end through the pill asked as the pill that would stand there, and without one only between
+  shapes on one board; asked once for each pair of kinds, rows, pill end and attributes; `lines`,
   the pairs of edges the app draws as the halves of one line through a node (Draw's `DrawLines`, which Types fills:
   a relationship type with one end on each side whose far ends are two shapes, drawn as one arc through it, `ArrowThrough`), each `{through, edges}`,
   the node's key and the two edges by place, the one into the node first, left out when there are none; `constants`; `warnings` by key; and,

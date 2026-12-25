@@ -227,6 +227,7 @@ public struct FindPlugin: ListedPlugin {
     public func register(into registrar: inout PluginRegistrar) {
         registrar.service { FindState(editor: $0) }
         registrar.overlay(FindOverlay())
+        registrar.marksShapes { editor, shape in editor.find.map { $0.isActive && $0.hasHits(shape) } ?? false }
         // Edit › Find's items, which work wherever the keyboard is, text included. Never mid-gesture.
         // ⌘G and ⇧⌘G while there's something to step to: hits, or, with Find closed, a query to open it
         // on again.

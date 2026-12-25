@@ -31,7 +31,7 @@ public func example(_ path: String = "", in name: String = "orders") -> URL {
 public func json(_ url: URL) throws -> JSON { try JSON(text: String(contentsOf: url, encoding: .utf8)) }
 
 /// The app's kinds as the canvas-digest tool reads them (`canvas kinds`, through the tool's `extract kinds`), which the tool's own tests read the
-/// kinds by, and so does a test that runs the tool with no app. CompositionTests' DigestTests hold it to what the app answers.
+/// kinds by, and so does a test that runs the tool with no app. CompositionTests' KindPagesTests hold it to what the app answers.
 public func digestKinds() -> URL { digestSkill("tool/test/fixtures/kinds.json") }
 
 /// The canvas-digest tool's `check` of the digest at `digest`, under jsc, over the app's kinds as the tool reads them (`digestKinds()`).

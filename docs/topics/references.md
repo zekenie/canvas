@@ -5,7 +5,8 @@ going to the original, its row, its panel and its fixture; and the mirror, the p
 
 Related: [publishing](publishing.md), [topology](topology.md), [mentions](mentions.md), [table of contents](table-of-contents.md),
 [detail panel](detail-panel.md), [selection](selection.md), [shape references](shape-references.md), [editing](editing.md), [connections](connections.md),
-[command line](command-line.md), [language models](language-models.md), [queries](queries.md), [neighbors](neighbors.md) ([every topic](../../CLAUDE.md#map)).
+[command line](command-line.md), [language models](language-models.md), [queries](queries.md), [neighbors](neighbors.md), [titles](titles.md)
+([every topic](../../CLAUDE.md#map)).
 
 In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#references).
 
@@ -67,16 +68,19 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   what they share from the top left out (`.written` carries `shared`, the count of leading containers that are the same ones by key:
   when given it decides what is dropped, so two untitled frames both called "Frame" are two containers (a lens can draw two of one name),
   and "the same board" is the same owner index, an owner inside the shared prefix counting as shared; when nil the names are compared as written,
-  the longest common prefix), those the seat's `opening` names in their board weight, and, as in the file,
+  the longest common prefix), those the seat's `opening`
+  places in their board weight (by where each is in the lists, `StandInOpening`, not by name), and, as in the file,
   the board that leads when the shape is on another board than the pill (the last container of its names that opens one,
   else the file's name) and none of the steps opens one), nil for none, so every pill draw puts down is as wide as it then says, as a pick is,
   whatever its title; `fulfilling` is `registry.makePublic(&record)`, so a caller that must stand for a private shape makes it public in its own step
   (`standIns.fulfil`: a person's own pick; `canvas draw` and `canvas apply` never call it and refuse a private shape);
   `calls` gives `registry.standIns.calls(pill)` the label a direct pill keeps (a dynamic one's words), which a dashed pill keeps of a gone note across a reopen;
   `needs` is the word a message says of a shape that can't be stood for ("only a public shape can be stood for").
+- A container called exactly as the one it is directly in is said once ("Types › Types › IsA" is "Types › IsA"), the one kept in the board weight
+  where either opens a board: in a pill's place, its row in the table of contents and a measure's, all through `ReferenceState.unrepeated`.
   A script still can't write `target` or `words`, and the pill has no title.
-  Several of a script's edges may run to one pill: `share: true` or `share: "A"` on an edge reuses a direct reference to the same end beside the end that
-  stays's container, or the one A's arrow goes into, and `canvas measure` says how wide a pill for a title is (`standIns.make`'s box,
+  Several of a script's edges may run to one pill: `share: true` on an edge reuses a direct reference to the same end in the container of the end that
+  stays, `share: "A"` the one A's arrow goes into, wherever on the board A is, and `canvas measure` says how wide a pill for a title is (`standIns.make`'s box,
   280 at most) before one is drawn ([command line](command-line.md)).
 - **Where a far pill lands from a row** (UX walk connect 24, wave 8): a pill put down for an arrow from a row (⌘L's far pick,
   a typed `→` or a card's `calls` to another board, rows pasted on another board, and draw's edge,
@@ -501,6 +505,9 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   [drawing](drawing.md): its kind's render or skeleton, a frame with what it holds, scaled to fit), then the one filter (`ReferenceDefinition.quiet`:
   a gray fill in the saturation blend at 55%, to `mirrorSaturation` 45%, then the canvas's color at `mirrorTowardCanvas` 12%; none while it's typed into,
   `context.isEditedThrough`); a mirror drawn through another stand-in is its pill.
+  Zoomed out, where its original has its name on it (a cover: a note, a subboard, a class), so has the mirror, as large (Titles', [titles](titles.md)),
+  and no pill's block is drawn (`editor.hasTitleCover`): a linked card far out is the card.
+  A mirror of a frame, a table or an API, whose name isn't on it, and one too small on screen for a name keep the block with its name.
   Its outline is the laid-out frame's rounded rect, and it's hit on the pill's capsule or the mat (`ReferenceDefinition.mat(of:in:)`, from the kept frame),
   not beside the pill above the mat.
   Expand (the command `expandReference`, "Expand", `ReferenceState.expand`: the pills among the shapes that can show something, one step,
@@ -530,6 +537,9 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   and on the pill it's at the original as a whole ([connections](connections.md), "The rows a stand-in shows");
   the original's line of its own (`ShapeGeometry.line`, an API's server) is mapped the same way, so an arrow to the mirror as a whole is level there; a pill,
   and a mirror showing a shape with none, lists none and is met whole at its middle.
+  An arrow at a pill is level, whatever its other end (`ShapeGeometry.isMetLevel`, [arrows](arrows.md)), unless it was aimed at a spot of it (⌥)
+  or is half of a relationship's one line;
+  one at a mirror is drawn as one at its original would be.
   Expand makes room as a table gaining a row does (`ReferenceDefinition` is `MakesRoomAsItGrows`:
   what is below the pill in its container or on its board moves down in the step; an original that grows later lays the mirror out larger with no commit,
   which pushes nothing).

@@ -166,7 +166,8 @@ func measured(script text: String, program: String, options: DrawOptions, in reg
         // starts at), as draw's does: seated as written, where the end and the start can be read, so it is as wide as the one drawn.
         if fileNames == nil, let editor, let naming = drawing.naming { fileNames = FileNames(editor, naming: naming) }
         if let shape = drawing.writtenContainers(ofEnd: edge.to, among: fileNames), let seat = drawing.writtenSeat(of: edge.from, among: fileNames) {
-            let opening = drawing.writtenOpening(shape + seat, written: written, among: fileNames)
+            let opening = StandInOpening(shape: drawing.writtenOpening(shape, written: written, among: fileNames),
+                                         seat: drawing.writtenOpening(seat, written: written, among: fileNames))
             standIns.seat(&record, at: .written(shape: shape, seat: seat, opening: opening, root: editor?.rootName ?? ""), in: scratch.shapeContext)
         }
         let size = record.box!.size
@@ -213,13 +214,14 @@ extension Drawing {
         return (boards, regions)
     }
 
-    /// Which of the containers a path names (folded, as `writtenContainers` gives them) own a board: the script's own container
+    /// Where, among the containers a path names (folded, as `writtenContainers` gives them), those are that own a board: the script's own container
     /// of that title, when it has one (`written`: a subboard does, a frame doesn't, whatever the file holds), else, in the open
     /// file, a subboard of that title. A place says those in their own weight, so a pill measured for a path is as wide as the
     /// one drawn once its subboards exist.
-    func writtenOpening(_ names: [String], written: (boards: Set<String>, regions: Set<String>), among fileNames: FileNames?) -> Set<String> {
+    func writtenOpening(_ names: [String], written: (boards: Set<String>, regions: Set<String>), among fileNames: FileNames?) -> Set<Int> {
         let owners = registry.boardOwningKinds
-        return Set(names.filter { name in
+        return Set(names.indices.filter { index in
+            let name = names[index]
             if written.boards.contains(name) { return true }
             if written.regions.contains(name) { return false }
             return fileNames?.places[name]?.contains { place in

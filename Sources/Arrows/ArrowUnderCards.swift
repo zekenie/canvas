@@ -15,8 +15,9 @@ import Geometry
 /// in either appearance (the line's own ink, near white in the dark, was lost on the kit's paper, which stays light); an arrow
 /// with a color of its own
 /// keeps its color. Only the stretches under closed shapes painted above it that it isn't bound to, at its own width; its
-/// marks and heads are at its ends, outside the cards. Asked of the keys in view alone (`shapesPaintedBelowAnchor`: none, at no
-/// cost, on a board with none), each against the shapes painted above it in its bounds (the index's search).
+/// marks and heads are at its ends, outside the cards. Where many a program put `behind` the cards pass under them (`ArrowCrowd.thinning`,
+/// 20 to 60 in view), the strokes go, by degrees, and only a marked one keeps its own. Asked of the keys in view alone (`shapesPaintedBelowAnchor`: none, at no
+/// cost, on a board with none), each against the cards in view that are painted above it, listed once a frame.
 ///
 /// A departure of the kit's level curves from tldraw (whose arrows paint on top, checked at v5.0.1); a plain arrow is above its
 /// shapes, or, `behind`, under every card with nothing of it over them, and is never drawn here, so the parity goldens never see it. Rejected: routing the middle through the gap between
@@ -27,20 +28,40 @@ struct ArrowUnderCardsOverlay: CanvasOverlay {
     func draw(in overlay: OverlayContext) {
         let editor = overlay.editor, shapes = overlay.shapes, cg = overlay.cg
         let arrowKind = Arrow.kind
-        for record in editor.shapesPaintedBelowAnchor(in: overlay.visibleRect) where record.kind == arrowKind {
+        let keys = editor.shapesPaintedBelowAnchor(in: overlay.visibleRect)
+        guard !keys.isEmpty else { return }
+        // The closed shapes in view, what may cover a key, each with its place in the paint order; and the arrows' places there.
+        var cards: [(place: Int, id: ShapeID, shape: ShapeGeometry)] = [], places: [ShapeID: Int] = [:]
+        for (place, record) in editor.paintOrder(in: overlay.visibleRect).enumerated() {
+            if record.kind == arrowKind {
+                places[record.id] = place
+            } else if let shape = shapes.geometry(of: record.id), shape.isClosed, !shape.isHidden, shape.outline.count > 2 {
+                cards.append((place, record.id, shape))
+            }
+        }
+        // What each key passes under: the cards painted above it that its line's bounds meet, but the ones it's bound to.
+        var passing: [(arrow: ShapeRecord<Arrow>, geometry: ShapeGeometry, drawing: ArrowDrawing, under: [(id: ShapeID, shape: ShapeGeometry)])] = []
+        var behind = 0
+        for record in keys where record.kind == arrowKind {
             guard let arrow = record.typed(as: Arrow.self), arrow.props.start.binding?.part != nil || arrow.props.end.binding?.part != nil,
-                  let geometry = shapes.geometry(of: record.id), !geometry.isHidden, let drawing = geometry.arrowDetail?.drawing else { continue }
-            // The closed shapes painted above it that its line's bounds meet, but the ones it's bound to: what covers it.
+                  let place = places[record.id], let geometry = shapes.geometry(of: record.id), !geometry.isHidden,
+                  let drawing = geometry.arrowDetail?.drawing else { continue }
             let ends = Set([arrow.props.start.binding?.shapeID, arrow.props.end.binding?.shapeID].compactMap { $0 })
             let bounds = drawing.whole.boundingBoxOfPath
+            let under = cards.lazy.filter { $0.place > place && $0.shape.bounds.intersects(bounds) && !ends.contains($0.id) }.map { ($0.id, $0.shape) }
+            guard !under.isEmpty else { continue }
+            passing.append((arrow, geometry, drawing, Array(under)))
+            if arrow.props.behind { behind += 1 }
+        }
+        // A program's board may have hundreds of them, and so many strokes over the cards are what `behind` is asked for to be rid of.
+        let behindStrength = 1 - ArrowCrowd.thinning(of: CGFloat(behind))
+        for (arrow, geometry, drawing, under) in passing {
+            let strength = arrow.props.behind && !editor.isMarked(arrow.id) ? behindStrength : 1
+            guard strength > 0 else { continue }
+            let bounds = drawing.whole.boundingBoxOfPath
             let covers = CGMutablePath(), words = CGMutablePath()
-            var above = false
-            for card in editor.paintOrder(in: bounds) {
-                if card.id == record.id { above = true; continue }
-                guard above, !ends.contains(card.id), card.kind != arrowKind,
-                      let shape = shapes.geometry(of: card.id), shape.isClosed, !shape.isHidden, shape.outline.count > 2,
-                      shape.bounds.intersects(bounds) else { continue }
-                let offset = overlay.worldDrawingOffset(of: card.id)
+            for (card, shape) in under {
+                let offset = overlay.worldDrawingOffset(of: card)
                 let move = CGAffineTransform(translationX: offset.x, y: offset.y)
                 covers.addLines(between: shape.outline, transform: move)
                 covers.closeSubpath()
@@ -51,13 +72,13 @@ struct ArrowUnderCardsOverlay: CanvasOverlay {
                     words.addRect(CGRect(x: rect.maxX - right, y: rect.minY, width: right, height: rect.height).applying(move))
                 }
             }
-            guard !covers.isEmpty else { continue }
-            let skeleton = overlay.drawsSkeleton(of: record.id)
+            let skeleton = overlay.drawsSkeleton(of: arrow.id)
             let width = skeleton ? max(geometry.arrowDetail?.width ?? ArrowStyle.strokeWidth, ArrowStyle.skeletonLineWidth / overlay.zoom)
                                  : geometry.arrowDetail?.width ?? ArrowStyle.strokeWidth
             let body = skeleton ? ArrowDefinition.skeletonBody(of: drawing, atZoom: overlay.zoom) : drawing.body
-            let offset = overlay.worldDrawingOffset(of: record.id)
+            let offset = overlay.worldDrawingOffset(of: arrow.id)
             let color = editor.service(ColorBook.self)?.colors(of: arrow)?.solid ?? ArrowStyle.underCardColor.cgColor
+            let fade = editor.service(ArrowLevels.self)?.fade(of: arrow.id)
             let around = bounds.insetBy(dx: -width * 4 - abs(offset.x), dy: -width * 4 - abs(offset.y)).union(covers.boundingBoxOfPath)
             // The stretch in the world, where the covering shapes are drawn: first outside the words, then inside them, quieter.
             for (opacity, inWords) in [(ArrowStyle.underCardOpacity, false), (ArrowStyle.underCardWordsOpacity, true)] {
@@ -83,13 +104,11 @@ struct ArrowUnderCardsOverlay: CanvasOverlay {
                     cg.addPath(ArrowLabels.cut(label))
                     cg.clip(using: .evenOdd)
                 }
-                cg.setAlpha(opacity * overlay.dimmedOpacity(of: record.id))
-                cg.addPath(body)
                 cg.setStrokeColor(color)
                 cg.setLineWidth(width)
                 cg.setLineCap(.butt)
                 cg.setLineJoin(.round)
-                cg.strokePath()
+                cg.stroke(body, fading: fade, opacity: strength * opacity * overlay.dimmedOpacity(of: arrow.id))
                 cg.restoreGState()
             }
         }

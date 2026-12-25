@@ -302,6 +302,32 @@ private let scale: CGFloat = 2
         expectEqual(fromRow.start, CGPoint(x: api.minX, y: 440), "the row leaves left, toward the table's middle")
         expectEqual(fromRow.end, CGPoint(x: table.minX, y: 120), "and comes in at its first row, by the same side")
     },
+    test("a shape that is one line (a reference's pill) is met level whatever the other end, at its near side; aimed at a spot of it, or with no such shape, drawn as ever") {
+        let box = CGRect(x: 100, y: 400, width: 200, height: 100), near = CGRect(x: 700, y: 100, width: 200, height: 40), over = CGRect(x: 100, y: 100, width: 200, height: 40)
+        let a = ShapeID(), pill = ShapeID(), above = ShapeID(), other = ShapeID()
+        @MainActor func line(_ id: ShapeID, _ rect: CGRect) -> ConnectableShape {
+            ConnectableShape(id: id, outline: rect.polygon, bounds: rect, entries: ShapeEntry.around(rect), isMetLevel: true)
+        }
+        let card = CGRect(x: 700, y: 300, width: 200, height: 200)
+        let shapes = [a: ConnectableShape(id: a, outline: box.polygon, bounds: box), pill: line(pill, near), above: line(above, over),
+                      other: ConnectableShape(id: other, outline: card.polygon, bounds: card, entries: ShapeEntry.around(card))]
+        @MainActor func drawn(_ start: ArrowBinding, _ end: ArrowBinding) -> ArrowGeometry {
+            ArrowGeometry(arrow: Arrow(start: .bound(start), end: .bound(end)), strokeWidth: 3.5) { shapes[$0] }
+        }
+        func whole(_ id: ShapeID, part: PartID? = nil) -> ArrowBinding {
+            ArrowBinding(shapeID: id, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false, part: part)
+        }
+        let out = try curve(drawn(whole(a), whole(pill)))
+        expectEqual([out.start, out.end], [CGPoint(x: 200, y: 400), CGPoint(x: 700, y: 120)], "up from the box, to the pill's near side: not to its foot, behind the pills under it")
+        expectEqual(try curve(drawn(whole(a), whole(pill, part: PartID()))), out, "a pill for a row, which it lists none of, the same")
+        let back = try curve(drawn(whole(pill), whole(a)))
+        expectEqual([back.start, back.end], [CGPoint(x: 700, y: 120), CGPoint(x: 200, y: 400)])
+        let up = try curve(drawn(whole(a), whole(above)))
+        expectEqual([up.start, up.end], [CGPoint(x: 200, y: 400), CGPoint(x: 200, y: 140)], "straight up to one over it")
+        let aimed = ArrowBinding(shapeID: pill, normalizedAnchor: CGPoint(x: 0.2, y: 0.5), isPrecise: true, isExact: false)
+        expect(!drawn(whole(a), aimed).isLevel, "aimed at a spot of it")
+        expect(!drawn(whole(a), whole(other)).isLevel, "a shape met all round that isn't one line")
+    },
     test("an arrow with no end at a row is drawn as it always was: straight or arced, nothing kept") {
         let b = try LevelBoard(looks: true)
         let whole = b.h.add(Arrow(start: b.whole(b.left), end: b.whole(b.right)))

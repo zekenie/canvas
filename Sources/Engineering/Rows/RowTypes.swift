@@ -122,7 +122,7 @@ enum RowTypes {
             do throws(DrawError) {
                 // A type is a shape that holds a schema: one the same script draws with `schema:`, or a type card, is one, though its
                 // record has none yet and the file's index hasn't heard of it.
-                return try context.shape(called: called, admitting: { record, writing in
+                return try context.shape(called: called, suggesting: false, admitting: { record, writing in
                     record[TypeSchemaProperty.self] != nil || writing.contains(TypeSchemaProperty.key.rawValue)
                         || context.registry.isAlwaysType(record.kind) ? nil : "which isn't a type"
                 }).id

@@ -262,12 +262,9 @@ public enum ConnectionsStyle {
     static let leastHeldInset: CGFloat = 16, mostHeldInset: CGFloat = 64
     /// The picker's item in the Shape menu, on one shape.
     static let connectTo = "Connect To…"
-    /// A shape's arrows as its parts: "Arrow to Payment".
-    static let arrowTo = "Arrow to "
-    static let arrowFrom = "Arrow from "
-    /// A bundle's lead as a part: "9 arrows to orders", "9 arrows from /orders in orders API".
-    static func arrowsTo(_ count: Int) -> String { "\(bundleKind(count)) to " }
-    static func arrowsFrom(_ count: Int) -> String { "\(bundleKind(count)) from " }
+    /// A shape's arrows as its parts: "Arrow to Payment", and one line for several, "9 arrows to orders", "9 arrows from /orders in orders API".
+    public static func arrows(_ count: Int, to name: String) -> String { "\(count > 1 ? bundleKind(count) : "Arrow") to \(name)" }
+    public static func arrows(_ count: Int, from name: String) -> String { "\(count > 1 ? bundleKind(count) : "Arrow") from \(name)" }
     /// How far a part's ring stands off the arrow's segment, in view points.
     static let partPad: CGFloat = 6
     /// How much of an arrow, from where it leaves a shape, its part takes in, in view points.

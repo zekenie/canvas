@@ -77,13 +77,15 @@ struct PortOverlay: CanvasOverlay {
         // Only the dots in view are looked at, and drawn.
         let view = context.visibleRect.insetBy(dx: -PortStyle.hitRadius / zoom, dy: -PortStyle.hitRadius / zoom)
         let inView = Set(state.dots(of: host, part: state.hostPart).filter { view.contains($0.center) }.map(\.dot))
+        let isMetLevel = editor.shapeContext.geometry(of: host)?.isMetLevel ?? false
         for placed in state.liveDots(of: host, part: state.hostPart, on: inView) {
             let dot = placed.dot, center = placed.center
             let point = CGPoint(x: center.x + offset.x, y: center.y + offset.y)
             let isLit = dot == hovered || dot == pressed
             // A row's dot at rest isn't drawn on a side where a connection ends at that row already (a key, whose mark is drawn
-            // there): it would sit on the mark and read as one. Hovered or pressed, it shows, for a drag of another.
-            if !isLit, let part = dot.part, Self.isTaken(placed, of: PartAddress(host, part: part), in: editor) { continue }
+            // there): it would sit on the mark and read as one. Hovered or pressed, it shows, for a drag of another. The same for a
+            // shape met level (a reference's pill), whose connections all end where its dots are.
+            if !isLit, dot.part != nil || isMetLevel, Self.isTaken(placed, of: PartAddress(host, part: dot.part), in: editor) { continue }
             // Nor where it would sit on another shape's face (the edited table, painted above a class its widening overlaps,
             // has its dots over the class's words: UX walk 3 tables-new-1). Hovered or pressed, it shows.
             if !isLit, Self.isOverOther(point, host: host, in: editor) { continue }
@@ -104,10 +106,10 @@ struct PortOverlay: CanvasOverlay {
         }
     }
 
-    /// Whether a connection bound to `row` ends on the side `placed` stands out from (its row's end on that side): one of the
-    /// shapes painted there (arrows at rows paint beneath the cards they join, so the search is of that side's stretch of the
-    /// row) bound to the row, its outline starting or ending on that stretch, anywhere along the row's height, so an end a fan or
-    /// a slot moved along the side counts as one at its middle (review R21).
+    /// Whether a connection bound to `row` (to the shape, with no part) ends on the side `placed` stands out from (its row's end on
+    /// that side): one of the shapes painted there (arrows at rows paint beneath the cards they join, so the search is of that
+    /// side's stretch of the row) bound to the row, its outline starting or ending on that stretch, anywhere along the row's
+    /// height, so an end a fan or a slot moved along the side counts as one at its middle (review R21).
     static func isTaken(_ placed: PlacedDot, of row: PartAddress, in editor: CanvasEditor) -> Bool {
         let registry = editor.registry, shapes = editor.shapeContext, edge = placed.edge, slack = PortStyle.endSlack
         let band = row.part.flatMap { shapes.geometry(of: row.shape)?.parts.frame($0)?.rect }
@@ -115,7 +117,8 @@ struct PortOverlay: CanvasOverlay {
         let spot = CGRect(x: edge.x - slack, y: low - slack, width: slack * 2, height: high - low + slack * 2)
         func on(_ point: CGPoint) -> Bool { abs(point.x - edge.x) <= slack && point.y >= low - slack && point.y <= high + slack }
         return editor.paintOrder(in: spot).contains { record in
-            guard record.id != row.shape, registry.connectionEnds(of: record) != nil, record.boundParts(in: registry).contains(row),
+            guard record.id != row.shape, registry.connectionEnds(of: record) != nil,
+                  row.part == nil ? record.boundShapes(in: shapes).contains(row.shape) : record.boundParts(in: registry).contains(row),
                   let outline = shapes.geometry(of: record.id)?.outline, let first = outline.first, let last = outline.last else { return false }
             return on(first) || on(last)
         }

@@ -162,6 +162,55 @@ let canvasView = CGRect(x: 0, y: 0, width: 400, height: 300)
         expectEqual(cover.fontSize, 9)
         expect(editor.camera.toView(cover.rect).height <= 9 * 1.5, "one line: \(editor.camera.toView(cover.rect))")
     },
+    test("a name out of code breaks at its joints where it would come out small or cut, and is whole where it fits") {
+        let editor = try titleEditor()
+        editor.camera = Camera(origin: .zero, zoom: 0.3)
+        @MainActor func cover(_ title: String, in size: CGSize) throws -> (cover: TitleCover, text: CGRect) {
+            let id = editor.add(Plaque(world(CGRect(origin: CGPoint(x: 20, y: 20), size: size), atZoom: 0.3)), named: title)
+            let cover = try require(editor.titleCover(of: id))
+            return (cover, editor.camera.toView(cover.rect))
+        }
+        let card = CGSize(width: 70, height: 46)
+        let whole = try cover("StickyNotes", in: card)
+        expect(whole.text.height < whole.cover.fontSize * 1.6, "one line, a little smaller than its shape would have it: \(whole)")
+        for (title, parts) in [("LanguageModels", ["Language", "Models"]), ("CanvasRPCTests", ["Canvas", "RPCTests"]), ("Editor/Persistence", ["Editor/", "Persistence"]),
+                               ("LanguageModelsTesting", ["Language", "Models", "Testing"])] {
+            let (cover, text) = try cover(title, in: card)
+            expectEqual(cover.text, title, "it says its title as it's written")
+            expect(cover.fontSize >= 9 && text.height > cover.fontSize * 2, "\(title) over lines: \(cover.fontSize) pt, \(text)")
+            for part in parts { expect(wordWidth(part, at: cover.fontSize) <= text.width + 0.5, "“\(part)” whole on one: \(cover.fontSize) pt in \(text.width)") }
+        }
+        // Whatever the room, a word kept whole is whole: no letter of it alone on a second line.
+        for width in stride(from: 60, through: 130, by: 1) {
+            let (cover, text) = try cover("LanguageRules", in: CGSize(width: CGFloat(width), height: 61))
+            let lines = (text.height / (cover.fontSize * 1.2)).rounded()
+            for part in lines == 1 ? ["LanguageRules"] : ["Language", "Rules"] {
+                expect(wordWidth(part, at: cover.fontSize) <= CGFloat(width) - 8, "“\(part)” in \(width): \(cover.fontSize) pt, \(lines) lines")
+            }
+        }
+        // As many letters aren't as wide: where the narrower part fits and the wider doesn't, the wider isn't broken. Nor is a part longer
+        // than a word that must be kept whole.
+        for (title, parts, height) in [("SelectionObservers", ["Selection", "Observers"], 46.0), ("XMLInternationalizationBuilder", ["Internationalization"], 80)] {
+            for width in stride(from: 44, through: 220, by: 1) {
+                let (cover, text) = try cover(title, in: CGSize(width: CGFloat(width), height: height))
+                guard text.height > cover.fontSize * 1.6 else { continue }
+                for part in parts {
+                    expect(wordWidth(part, at: cover.fontSize) <= CGFloat(width) - 8, "“\(part)” in \(width): \(cover.fontSize) pt over \(text.height)")
+                }
+            }
+        }
+        // What has no words breaks anywhere, a mark in it or not: it fills its shape as it does without.
+        for title in ["認証サービスの設定と利用者の権限を管理する画面-についての説明と注意事項", "user-3f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c"] {
+            let room = CGSize(width: 130, height: 110), marked = try cover(title, in: room), plain = try cover(title.replacing("-", with: ""), in: room)
+            expect(marked.text.height > marked.cover.fontSize * 2 && marked.cover.fontSize >= plain.cover.fontSize - 1,
+                   "\(title): \(marked.cover.fontSize) pt over \(marked.text.height), without the mark \(plain.cover.fontSize)")
+        }
+        // A plain word has no joint, a part under three letters is none, and a long name's parts may not fit either: one line, cut.
+        for title in ["Connections", "McDonald", "SelectionObservers"] {
+            let (cover, text) = try cover(title, in: CGSize(width: 44, height: 46))
+            expect(text.height <= cover.fontSize * 1.6, "\(title) isn't broken: \(text)")
+        }
+    },
     test("a title is cut to 120 characters, ending in an ellipsis; one of 120 is whole") {
         let editor = try titleEditor()
         editor.camera = Camera(origin: .zero, zoom: 0.3)

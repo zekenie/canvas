@@ -526,6 +526,20 @@ struct OneAtATime: CanvasOverlay {
         expect(red(CGPoint(x: 100 - diagonal, y: 100 - diagonal)), "on the diagonal, where the circle is")
         expect(!red(CGPoint(x: 49, y: 49)) && !red(CGPoint(x: 48, y: 48)), "not at the bounds' corner: \(pixel(rep, at: CGPoint(x: 48, y: 48)))")
     },
+    test("a shape with an issue is marked, so it is drawn as itself with its ring, whatever leaves it out from afar; put right, it is left out again") {
+        let merges = Merges()
+        let h = try EditorHarness(plugins: [FixturesPlugin(), ValidationPlugin(), MergesPlugin(merges), Rules { r in
+            r.validate(Box.self) { box, _ in box.frame.width > 100 ? [.error("Too wide.")] : [] }
+        }])
+        let wide = h.add(Box(CGRect(x: 100, y: 100, width: 200, height: 100))), right = h.add(Box(CGRect(x: 400, y: 100, width: 100, height: 100)))
+        merges.leftOut = [wide, right]
+        let view = CGRect(x: 0, y: 0, width: 800, height: 600)
+        expectEqual(h.editor.paintOrder(in: view).map(\.id), [wide])
+        let ringed = pixel(renderBitmap(h.editor, size: view.size), at: CGPoint(x: 200, y: 97))
+        expect(ringed[0] > ringed[2] + 60, "its ring over it: \(ringed)")
+        h.editor.transact { $0.update(wide, as: Box.self) { $0.frame.size.width = 80 } }
+        expectEqual(h.editor.paintOrder(in: view).map(\.id), [])
+    },
     test("a shape small on screen is ringed by a rounded rect around its bounds; the ring is kept until the zoom changes by a tenth, or the shape changes") {
         let h = try EditorHarness(plugins: [FixturesPlugin(), ValidationPlugin(), Rules { r in
             r.validate(Disc.self) { _, _ in [.error("always")] }

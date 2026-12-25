@@ -22,7 +22,8 @@ Details: [docs/topics/ingest.md](../../docs/topics/ingest.md), 69k characters. S
 - `settings.py` is a program and no module (its `main()` runs only as `__main__`).
 - A line, a kind or a property the lens can't place is warned (`lens:`), never guessed.
 - Never `git worktree add`, which would show in the user's `git worktree list`.
-- What a kind takes is the app's to say (`digest check` and `canvas apply` ask it); `layout` (`rank`, `pill`, `direct`, `weight`) is the render layer's hints, never placement.
+- What a kind takes is the app's to say (`digest check` and `canvas apply` ask it); `layout` (`rank`, `pill`, `stands`, `weight`, `quiet`) is the render layer's hints, never placement; which links are drawn is digest's.
+- A scanner that says no `cards` leaves the default lens drawing notes.
 - The `scip` command's index is removed before it runs, and a command that writes none is refused.
 
 ## Sections

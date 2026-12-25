@@ -481,14 +481,16 @@ import TestKit
         expectEqual(rows(result).last?["shared"], true)
         // The title alone is ambiguous between the two pens; the other pen's A has no relay beside it.
         expectEqual(try refused(#"edge "Pen" > "C" -> "Deep" share: "A""#, on: editor).reason, "ambiguous_title")
-        let missing = try refused(#"edge "Other" > "A" -> "Deep" share: "Pen" > "B""#, on: editor)
-        expectEqual(missing.reason, "invalid_value", "the host and the start are in different pens")
         let again = try drawn("""
             edge "Pen" > "A" -> "Deep"
             edge "Pen" > "B" -> "Deep" share: "Pen" > "A"
             """, on: editor)
         expectEqual(rows(again).map { $0["did"] }, ["unchanged", "unchanged"])
         expectEqual(rows(again).last?["sharedWith"], "A", "a run again says the same")
+        // A host in another pen: its stand-in, whatever holds it.
+        let across = try drawn(#"edge "Other" > "A" -> "Deep" share: "Pen" > "B""#, on: editor)
+        expectEqual(rows(across).last?["sharedWith"], "B")
+        expectEqual(editor.relays().map(\.id), [relay.id])
     },
     test("measure reads paths: the container is left out as in is, and two paths of one title are two shapes") {
         let editor = try drawEditor([pens, PocketsPlugin(), namedPockets])

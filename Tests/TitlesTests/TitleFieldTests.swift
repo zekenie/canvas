@@ -367,6 +367,24 @@ private let yardSurface = NSColor(srgbRed: 0, green: 0.6, blue: 0, alpha: 1), ya
         expectEqual(ink(none, 31...60, 22...27), 0, "a bar, no words")
         expect(pixel(none, at: CGPoint(x: 32, y: 26))[0] < 120, "a bar")
     },
+    test("a short shape's plate has its words with another close under it, as far as that one's plate leaves them room") {
+        let (editor, sign) = try signs()
+        editor.camera = Camera(origin: .zero, zoom: 0.3)
+        // Tops 24 view points apart: the plate under it is 14 tall and 6.5 clear of its shape where that is selected. Then 18 apart.
+        for (top, hasWords) in [(180.0, true), (160, false)] {
+            let (next, other) = (ShapeRecord(Sign(CGRect(x: 100, y: top, width: 200, height: 120))), "Under it")
+            editor.transact {
+                $0.update(sign) { $0.box = CGRect(x: 100, y: 100, width: 200, height: 32); $0[TitleProperty.self] = "Short" }
+                $0.insert(next)
+                $0.update(next.id) { $0[TitleProperty.self] = other }
+            }
+            let drawn = renderBitmap(editor, size: CGSize(width: 200, height: 160))
+            var words = 0
+            for y in 16...27 { for x in 35...60 where pixel(drawn, at: CGPoint(x: x, y: y))[0] > 200 { words += 1 } }
+            expectEqual(words > 10 && pixel(drawn, at: CGPoint(x: 32, y: 17))[0] < 120, hasWords, "\(top): \(words)")
+            editor.transact { $0.delete([next.id]) }
+        }
+    },
     test("zoomed out, a selected shape's bar clears its outline and corner handles, and stands nearer its own shape than the one above when it isn't (UX walk 4 apis-2, review U12-E1, R4)") {
         let (editor, sign) = try signs()
         editor.camera = Camera(origin: .zero, zoom: 0.3)

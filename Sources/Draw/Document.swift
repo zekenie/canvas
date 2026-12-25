@@ -28,28 +28,44 @@ struct DrawDocument {
     struct Place {
         let at: CGPoint?
         let size: CGSize?
+        /// What of a shape the file has is where a person put it (`place.held`): said so the rest agrees, and not the document's.
+        let held: Set<Held>
     }
 
-    /// An edge: its place in the list, its ends' keys, its own key if it has one, its properties, its pill, and whether its
-    /// arrow goes behind the shapes it passes (nil where the document doesn't say, which leaves it as it is).
+    /// A member of `place.held`: where the shape is, how large, and what holds it.
+    enum Held: String {
+        case at, size, `in`
+    }
+
+    /// An edge: its place in the list, its ends' keys, the row of each end it names (as a script writes it after the shape;
+    /// nil, the shape as a whole), its own key if it has one, its properties, how far its arrow bows, its pill, and whether
+    /// its arrow goes behind the shapes it passes (nil where the document doesn't say, which leaves it as it is).
     struct Edge {
         let index: Int
         let from: String
         let to: String
+        let fromRow: String?
+        let toRow: String?
         let key: String?
         let props: JSONObject
+        let bend: CGFloat?
         let pill: Pill?
         let behind: Bool?
+
+        /// The row it names of `end`, one of its ends.
+        func row(of end: String) -> String? { end == from ? fromRow : toRow }
     }
 
     /// The pill an edge goes through: one it makes, standing for `standsFor` (the end at `to` unless it says), at `at` from
-    /// the top-left of the frame `container` names, else from its board's origin (or where the app puts one); or the one the
-    /// edge of the node `share` names goes into, for the same end.
+    /// the top-left of the frame `container` names, else from its board's origin (or where the app puts one), showing what it
+    /// stands for `size` large where it says one, else by its name; or the one the edge of the node `share` names goes into,
+    /// for the same end.
     struct Pill {
         let standsFor: String?
         let at: CGPoint?
         let container: String?
         let share: String?
+        let size: CGSize?
     }
 
     let drawing: String?
@@ -274,7 +290,16 @@ extension DrawDocument {
                     refuse(key: key, "invalid_document", "\(quoted(key)): place's size is [width, height], two numbers over 0")
                     continue
                 }
-                place = Place(at: at, size: size)
+                var held: Set<Held> = []
+                if let value = given["held"], value != .null {
+                    let words = value.arrayValue?.map { $0.stringValue.flatMap(Held.init) }
+                    guard let words, words.allSatisfy({ $0 != nil }) else {
+                        refuse(key: key, "invalid_document", "\(quoted(key)): place's held is a list of \"at\", \"size\" and \"in\", and \(value.compactText) isn't one")
+                        continue
+                    }
+                    held = Set(words.compactMap { $0 })
+                }
+                place = Place(at: at, size: size, held: held)
             }
             byKey[key] = nodes.count
             nodes.append(Node(index: index, key: key, container: container, kind: kind, props: props, place: place))
@@ -340,6 +365,29 @@ extension DrawDocument {
                 }
                 props = given
             }
+            var rows: [String: String] = [:], wrongRow = false
+            for member in ["fromRow", "toRow"] {
+                guard let value = object[member], value != .null else { continue }
+                if let row = value.stringValue, !row.isEmpty {
+                    rows[member] = row
+                } else {
+                    refuse(edge: index, "invalid_document", "edges[\(index)]: \(member) is a row's name, and \(value.compactText) isn't one")
+                    wrongRow = true
+                }
+            }
+            if wrongRow { continue }
+            if case .object(let place)? = object["place"], let value = place["held"], value != .null {
+                refuse(edge: index, "invalid_document", "edges[\(index)]: place's held is a node's, and an edge has none")
+                continue
+            }
+            var bend: CGFloat?
+            if case .object(let place)? = object["place"], let value = place["bend"], value != .null {
+                guard let number = value.numberValue, number.isFinite else {
+                    refuse(edge: index, "invalid_document", "edges[\(index)]: place's bend is a number, as bend: writes it")
+                    continue
+                }
+                bend = number
+            }
             var pill: Pill?
             if case .object(let place)? = object["place"], case .object(let given)? = place["pill"] {
                 let standsFor = given["for"]?.stringValue, share = given["share"]?.stringValue
@@ -360,7 +408,11 @@ extension DrawDocument {
                     refuse(edge: index, "invalid_document", "edges[\(index)]: a pill's at is [x, y], two numbers")
                     continue
                 }
-                pill = Pill(standsFor: standsFor, at: Self.point(given["at"]), container: container, share: share)
+                if given["size"] != nil, given["size"] != .null, Self.size(given["size"]) == nil {
+                    refuse(edge: index, "invalid_document", "edges[\(index)]: a pill's size is [width, height], two numbers over 0")
+                    continue
+                }
+                pill = Pill(standsFor: standsFor, at: Self.point(given["at"]), container: container, share: share, size: Self.size(given["size"]))
             }
             var behind: Bool?
             if case .object(let place)? = object["place"], let given = place["behind"], given != .null {
@@ -370,7 +422,8 @@ extension DrawDocument {
                 }
                 behind = said
             }
-            edges.append(Edge(index: index, from: from, to: to, key: object["key"]?.stringValue, props: props, pill: pill, behind: behind))
+            edges.append(Edge(index: index, from: from, to: to, fromRow: rows["fromRow"], toRow: rows["toRow"], key: object["key"]?.stringValue,
+                              props: props, bend: bend, pill: pill, behind: behind))
         }
         guard refusals.isEmpty else { throw DocumentError(refusals) }
         self.drawing = drawing

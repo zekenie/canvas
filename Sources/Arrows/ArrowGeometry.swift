@@ -59,13 +59,14 @@ public struct ArrowGeometry: Sendable {
     public static let minBend: CGFloat = 8
 
     /// `shape` looks up the shapes the arrow is bound to. An end bound to a shape it can't find is
-    /// drawn at the origin. A bend under `minBend` draws straight: a line through a pill (`ArrowThrough`) asks for any,
-    /// since its bend is worked out from the pill's place, never a person's.
+    /// drawn at the origin. A bend under `minBend` draws straight. `isThrough`: half of one line through a relationship type's
+    /// pill (`ArrowThrough`), whose bend is worked out from where the pill is, never a person's, so any is drawn; and it is that
+    /// line all the way, so it isn't turned level at a shape that is met so (`ConnectableShape.isMetLevel`, `line`).
     /// `markReach` is how far out along the line each end's mark reaches (`ArrowMarks.reach(of:)`): a level curve's marked end
     /// leaves straight for that and a clearance (`ArrowStyle.levelStub`), so its mark lies level, and curves after.
     /// `spread` is how the arrow is drawn among others sharing its path (`ArrowSpread`): bowed by a slot, fanned at an end, come
     /// in at a row of a shape it is bound to as a whole.
-    public init(arrow: Arrow, strokeWidth: CGFloat, minBend: CGFloat = ArrowGeometry.minBend,
+    public init(arrow: Arrow, strokeWidth: CGFloat, isThrough: Bool = false,
                 markReach: (start: CGFloat, end: CGFloat) = (0, 0), spread: ArrowSpread = ArrowSpread(), shape: (ShapeID) -> ConnectableShape?) {
         // A part named on a binding to a shape that lists none (a pill standing for the table the part is a column of): the end
         // meets that shape as a whole, at its middle, whatever anchor the binding kept; the part is Topology's and the key index's.
@@ -126,8 +127,10 @@ public struct ArrowGeometry: Sendable {
         // tldraw's: rows are met at their side). An end with no part is left exactly as above.
         let startPart = Self.part(of: arrow.start, in: startShape), endPart = Self.part(of: arrow.end, in: endShape)
         // So is one at a shape as a whole that has a line of its own over its rows (an API's server): drawn level to it, or it would
-        // come in beside one of the rows and read as that row's. Not one from such a shape to itself, a loop, nor to one lying on it.
-        let isAtLine = relationship == .safe && (Self.line(of: arrow.start, in: startShape) != nil || Self.line(of: arrow.end, in: endShape) != nil)
+        // come in beside one of the rows and read as that row's. And one at a shape that is a line itself (a reference's pill), which a
+        // straight one would reach behind the others of its column. Not one from such a shape to itself, a loop, nor to one lying on it.
+        let isMetLevel = !isThrough && relationship == .safe
+            && (Self.isMetLevel(arrow.start, in: startShape) || Self.isMetLevel(arrow.end, in: endShape))
         if startPart != nil || endPart != nil {
             // What each end faces: the other's part's middle (never its side, so two part ends don't hang on each other), else
             // its handle. Two parts are sided together (`PartSide.sides`), by their shapes' boxes at rest: tables one above the
@@ -147,7 +150,7 @@ public struct ArrowGeometry: Sendable {
             }
         }
 
-        if startPart != nil || endPart != nil || isAtLine {
+        if startPart != nil || endPart != nil || isMetLevel {
             // A level curve: each end leaves along the way out of its side, rows' sides worked out above.
             let (startPoint, endPoint) = (startHandle, endHandle)
             let partStart = startSide.map { (point: startPoint, normal: Optional($0.normal)) }
@@ -382,7 +385,7 @@ public struct ArrowGeometry: Sendable {
             startArrowhead: arrow.startArrowhead,
             endArrowhead: arrow.endArrowhead
         )
-        if abs(bend) >= minBend,
+        if abs(bend) >= (isThrough ? 0 : Self.minBend),
            let handleArc = Arc(from: startHandle, through: bendPoint, to: endHandle),
            handleArc.length.isFinite, handleArc.length > 0 {
             let (startT, endT, middle) = clipping.curved(handleArc, bendPoint: bendPoint, startShape: &startShape, endShape: &endShape)
@@ -408,6 +411,14 @@ public struct ArrowGeometry: Sendable {
     private static func line(of terminal: ArrowTerminal, in shape: BoundShape?) -> CGRect? {
         guard let binding = terminal.binding, binding.part == nil, !binding.isPrecise, !binding.isExact else { return nil }
         return shape?.line
+    }
+
+    /// Whether an end that is at no row makes its arrow level all the same: at the line of its own its shape has (`line(of:in:)`), or at a
+    /// shape that is one line (`ConnectableShape.isMetLevel`), unless it's aimed at a spot of it. A pill for a row is met so too, though the
+    /// binding names the row.
+    private static func isMetLevel(_ terminal: ArrowTerminal, in shape: BoundShape?) -> Bool {
+        guard let binding = terminal.binding, let shape, !binding.isPrecise, !binding.isExact else { return false }
+        return shape.isMetLevel || line(of: terminal, in: shape) != nil
     }
 
     /// The side of its part an end is at (nil for an end bound to no part its shape lists): where a curve leaves it and a
@@ -843,6 +854,7 @@ private struct BoundShape {
     var parts: PartFrames
     var entries: [ShapeEntry]
     var line: CGRect?
+    var isMetLevel: Bool
     var container: CGRect?
     var isExact: Bool
     var didIntersect = false
@@ -855,6 +867,7 @@ private struct BoundShape {
         parts = shape.parts
         entries = shape.entries
         line = shape.line
+        isMetLevel = shape.isMetLevel
         container = shape.container
         self.isExact = isExact
     }

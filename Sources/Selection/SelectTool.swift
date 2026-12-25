@@ -13,7 +13,8 @@ import Geometry
 /// the shape that was already the only one selected, of a kind edited in place (a note), edits it
 /// from where it's released (tldraw's), so that press waits for the threshold too; a double-click
 /// edits a shape from where it's pressed, and one on a shape it would neither open nor edit (an empty
-/// frame) places what it would on the canvas. A shape in a group (`SelectionGroups`) is pressed as its
+/// frame) places what it would on the canvas. What is drawn for several shapes (`MergedShapes`) is the
+/// canvas's to press: its release selects them all, and a drag from it brushes. A shape in a group (`SelectionGroups`) is pressed as its
 /// group, whole: the press selects the group, and a click on a shape of a group that's selected, or a
 /// double-click, selects the part under the pointer, one level in (tldraw's).
 final class SelectTool {}
@@ -70,7 +71,15 @@ extension SelectTool: Tool {
         // tldraw ignores double clicks while adding to or toggling the selection.
         let isDoubleClick = pointer.clickCount == 2 && !shift && !command
         let insideSelection = editor.isInSelectionBox(pointer.world)
-        guard let hit = editor.selectableHit(at: pointer.world), let record = editor.document[hit.id],
+        let found = editor.selectableHit(at: pointer.world)
+        if let merged = found?.merged {
+            // A drag would pull each of the shapes it is drawn for off what it joins, unseen from here: it moves the selection only
+            // where that holds something else too.
+            let movesSelection = editor.isInSelectionBounds(pointer.world) && !Set(merged).isSuperset(of: editor.selectedShapeIDs)
+            editor.session = movesSelection ? PointingSelectionSession(press: pointer.view) : PointingCanvasSession(press: pointer.view)
+            return
+        }
+        guard let hit = found, let record = editor.document[hit.id],
               let definition = editor.registry.definition(for: record.kind) else {
             if isDoubleClick, let placement = editor.doubleClickPlacement {
                 editor.selection = nil
@@ -301,7 +310,7 @@ extension PointingShapeSession: Session {
 @MainActor
 func selectOnCanvasRelease(_ pointer: Pointer, in editor: CanvasEditor) {
     let additive = !pointer.modifiers.isDisjoint(with: [.shift, .command])
-    guard let hit = editor.selectableShape(at: pointer.world) else {
+    guard let hit = editor.selectableHit(at: pointer.world) else {
         if !additive {
             editor.selection = nil
             editor.selectionState?.leaveFocus(unlessInside: pointer.world)

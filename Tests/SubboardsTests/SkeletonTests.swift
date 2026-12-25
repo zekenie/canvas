@@ -80,6 +80,20 @@ private let canvas = CGSize(width: 320, height: 240)
         expectEqual(changedPixels(built, full, in: preview), 0, "as the card draws it")
         expectEqual(h.scheduler.pendingCount, 0, "no frame asked for once it's drawn")
     },
+    test("a titled card's preview is faint, so the title over it is what's read") {
+        @MainActor func built(_ title: String?) throws -> NSBitmapImageRep {
+            let h = try skeletonCard(title: title, inside: 2)
+            h.editor.boardPreviews.frameBudget = .seconds(60)
+            _ = renderBitmap(h.editor, size: canvas)
+            h.wait(0)
+            return renderBitmap(h.editor, size: canvas)
+        }
+        // The first of the two boxes, left of the title.
+        let box = CGRect(x: 82, y: 104, width: 30, height: 32)
+        let plain = darkest(try built(nil), in: box), titled = darkest(try built("Kitchen"), in: box)
+        expect(plain < 230, "the preview on its own: \(plain)")
+        expect(titled < 255 && 255 - titled < (255 - plain) / 2, "under a title: \(titled) beside \(plain)")
+    },
     test("selected, it's outlined on its frame, as every rect is (a ring over the half-point border), not stood off it as the full card's is") {
         let h = try skeletonCard(title: nil)
         h.editor.outlineStandoff = Style.outlineStandoff          // what ships: EditorHarness outlines on the edge

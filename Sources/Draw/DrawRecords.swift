@@ -20,6 +20,7 @@ public struct DrawnState: SchemaDefined, Equatable {
         Property("board", \.board).required()
         Property("container", \.container)
         Property("box", \.box)
+        Property("rows", \.rows)
     }
     public var kind: String
     /// The version of the kind its properties are at, and of each added value that isn't at 0, by key, as a board keeps
@@ -33,6 +34,9 @@ public struct DrawnState: SchemaDefined, Equatable {
     public var container: String?
     /// `[x, y, width, height]`, the box it stores, world units; none for a shape with no box (an arrow).
     public var box: [Double]?
+    /// The ids of the rows the drawing's own document wrote, by the property that holds them: what a later document takes off
+    /// where it writes them no longer. A row a person added isn't among them. Nil for a shape whose document wrote none.
+    public var rows: [String: [String]]?
 
     public init(kind: String, version: Int? = nil, added: [String: Int]? = nil, props: JSONObject, board: String, container: String?, box: [Double]?) {
         self.kind = kind
@@ -91,6 +95,56 @@ public struct DrawnState: SchemaDefined, Equatable {
         return read
     }
 
+    /// What a document says of one of its shapes: each is kept as the run leaves it, the document's own value.
+    public struct Said {
+        var props: Set<String> = []
+        /// The rows it writes, by property, by id.
+        var rows: [String: Set<String>] = [:]
+        var kind = false, board = false, container = false, x = false, y = false, size = false
+
+        public init() {}
+    }
+
+    /// `self`, a shape as a run leaves it, as a drawing keeps it: the base a later run compares three ways. What the
+    /// document says (`said`) is kept as it is here. Of the rest, what a person had changed since the drawing wrote it
+    /// (`then`; `now`, the shape before the run) and the run left as it was is kept as it was written, so it still reads as
+    /// changed. A row of a list with ids is weighed alone, and each number of the box; `carried` is how far the run moved what
+    /// holds the shape, which took the shape along.
+    public func keeping(_ then: DrawnState, before now: DrawnState, of shape: AnyShapeRecord, reading codec: BoardCodec, said: Said = Said(),
+                        carried: CGPoint = .zero) -> DrawnState {
+        guard !now.changes(from: then).isEmpty else { return self }
+        let then = then.read(by: codec, as: shape, comparing: now.props) ?? then
+        // Turned into another kind, by a person and no run: nothing of it is what was written.
+        if now.kind != then.kind { return kind == now.kind && !said.kind ? then : self }
+        var kept = self
+        if !said.board, board == now.board { kept.board = then.board }
+        if !said.container, container == now.container { kept.container = then.container }
+        if let mine = box, let was = now.box, let wrote = then.box, mine.count == 4, was.count == 4, wrote.count == 4 {
+            var box = mine
+            let along = [Double(carried.x), Double(carried.y), 0, 0], isSaid = [said.x, said.y, said.size, said.size]
+            for index in 0..<4 where !isSaid[index] && abs(mine[index] - along[index] - was[index]) < 0.001 {
+                box[index] = wrote[index] + along[index]
+            }
+            kept.box = box
+        }
+        let id = { (row: JSONValue) in row["id"]?.stringValue }
+        for key in Set(now.props.keys).union(then.props.keys) where now.props[key] != then.props[key] {
+            let ours = said.rows[key]
+            if ours != nil || props[key] != now.props[key], let after = props[key]?.arrayValue, let was = now.props[key]?.arrayValue,
+               let wrote = then.props[key]?.arrayValue, after.contains(where: { id($0) != nil }) {
+                let theirs = Dictionary(was.compactMap { row in id(row).map { ($0, row) } }, uniquingKeysWith: { first, _ in first })
+                let written = Dictionary(wrote.compactMap { row in id(row).map { ($0, row) } }, uniquingKeysWith: { first, _ in first })
+                kept.props[key] = .array(after.compactMap { row in
+                    guard let id = id(row), ours?.contains(id) != true, theirs[id] == row else { return row }
+                    return written[id]
+                })
+            } else if props[key] == now.props[key], !said.props.contains(key) {
+                kept.props[key] = then.props[key]
+            }
+        }
+        return kept
+    }
+
     /// How `self` (a shape now) differs from `before`, both as this build writes them: `moved`, `resized`, `frame` (another
     /// container), `board`, `kind`, and each property whose value differs, by name, in that order and each once.
     public func changes(from before: DrawnState) -> [String] {
@@ -109,6 +163,25 @@ public struct DrawnState: SchemaDefined, Equatable {
     }
 }
 
+/// A place a document said of a pill (`place.pill`).
+public struct DrawnPlace: SchemaDefined, Equatable {
+    public static let properties = Properties<DrawnPlace>(definition: "drawn-place") {
+        Property("at", \.at)
+        Property("in", \.in)
+    }
+    /// `[x, y]`, where the pill's box starts from the top-left of what holds it; none where the document said no place.
+    public var at: [Double]?
+    /// The id of the container it said; none for the board.
+    public var `in`: String?
+
+    public init(at: [Double]?, in holder: String?) {
+        self.at = at
+        self.in = holder
+    }
+
+    public init() { self.init(at: nil, in: nil) }
+}
+
 /// What a drawing made, as the file keeps it: the board its top went on, and each shape it made by its id (a shape the file
 /// no longer holds too: what the drawing made that is gone), with the program's key and what the drawing last wrote.
 public struct DrawingRecord: SchemaDefined, Equatable {
@@ -116,9 +189,16 @@ public struct DrawingRecord: SchemaDefined, Equatable {
         public static let properties = Properties<Shape>(definition: "drawn-shape") {
             Property("key", \.key).required()
             Property("wrote", \.wrote).required()
+            Property("said", \.said)
+            Property("gave", \.gave)
         }
         public var key: String
         public var wrote: DrawnState
+        /// Where the document said a pill goes, the last time it said: what tells a place it says now from one it said already,
+        /// which leaves the pill where the file has it. Nil for any other shape.
+        public var said: DrawnPlace?
+        /// The properties the document gave a node, by key: what a later document that gives one no longer takes off again.
+        public var gave: [String]?
 
         public init(key: String, wrote: DrawnState) {
             self.key = key

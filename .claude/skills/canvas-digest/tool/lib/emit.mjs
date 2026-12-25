@@ -1,107 +1,41 @@
-// The plan: every shape's box and every pill's place from each board's layout (`buildBoards`, the layout's own record), and the apply document
-// (`buildDrawing`: the graph document as given, each node with the place of its room and its size, each edge through a pill with the pill's
-// place, and every arrow behind the shapes). Nothing is shifted: a place is from its frame's top-left, or from its board's origin, and may be negative.
-import { byTitle } from './util.mjs';
-
-/** The pill an edge's layout entry has: its host's own, one it shares, or a spine's, with whose pill it is. */
-function pillRoles(layout) {
-  const roles = new Map();   // pair edge -> {at: pill index} | {share: host key}
-  for (const l of layout.plan.byStart.values()) for (const en of l) roles.set(en.e, { at: layout.pills.findIndex((p) => p.start === en.e.from && p.target === en.e.to && !p.free) });
-  for (const f of layout.plan.free) roles.set(f.e, { at: f.at });
-  for (const m of layout.plan.members) roles.set(m.e, { share: m.host });
-  return roles;
-}
-
-/** Every board's shapes and pills as the layout has them, in the board's own coordinates, and where each board's cut stopped: the plan the tests read. */
-export function buildBoards(model, results, opts) {
-  const shown = Object.assign({}, opts); delete shown.kinds; delete shown.current; delete shown.progress;
-  const plan = { drawing: model.drawing, options: shown, boards: [], stop: {} };
-  for (const board of model.boards) {
-    const { layout } = results.get(board);
-    const shapes = [];
-    for (const [t, b] of [...layout.boxes, ...layout.frames].sort((x, y) => byTitle(x[0], y[0]))) {
-      const n = model.node(t);
-      shapes.push({ key: t, kind: n.kind, in: n.container[0] === 'f' ? n.container.slice(2) : null, x: b.x, y: b.y, w: b.w, h: b.h });
-    }
-    const pills = layout.pills.map((p) => ({ start: p.start, for: p.target, x: p.x, y: p.y, w: p.w, h: p.h, users: p.users }))
-      .sort((a, b) => byTitle(a.start, b.start) || a.y - b.y);
-    // an edge through a pill: the host's edge first and every edge of a shared group saying share: true; `host` is whose column the pill is in
-    const edges = [];
-    const leftOf = new Set(layout.pills.filter((p) => p.left).map((p) => p.start + '\u0000' + p.target));   // pills in a column on their start's left
-    for (const l of layout.plan.byStart.values()) for (const en of l) edges.push(Object.assign({ from: en.e.from, to: en.e.to, via: 'pill' }, en.shared ? { share: true, host: en.e.from } : {}, leftOf.has(en.e.from + '\u0000' + en.e.to) ? { side: 'left' } : {}));
-    for (const f of layout.plan.free) edges.push({ from: f.e.from, to: f.e.to, via: 'pill', share: true, host: f.e.from });
-    for (const m of layout.plan.members) edges.push({ from: m.e.from, to: m.e.to, via: 'pill', share: true, sharedWith: m.host, host: m.host });
-    for (const e of layout.plan.direct) edges.push({ from: e.from, to: e.to, via: null });
-    edges.sort((a, b) => byTitle(a.from, b.from) || byTitle(a.to, b.to));
-    plan.boards.push({ board, shapes, pills, edges });
-    plan.stop[board] = results.get(board).report.stop;
-  }
-  return plan;
-}
+// The document `canvas apply` draws: the one `sides` wrote, each node with where it goes and how large it is, and each edge with its pill and its bend. A
+// place is from the top-left of the frame that holds the shape, or from its board's origin, and may be negative. What of it a person decided it says with `held`: the app leaves that as the
+// file has it, and it goes on being theirs.
+import { pillsOf } from './board.mjs';
+import { holdsShapes, isOwn } from './model.mjs';
 
 /**
- * The apply document: the graph document as given, each node with `place` ({at: [x, y] from its frame's top-left, or from its board's origin;
- * size: [w, h]}), each edge the layout draws through a pill with `place.pill` ({at, in}: where the pill is, from its frame's top-left or the
- * board's origin; {share: the host node's key}: into the pill that node's own edge goes into). An edge whose place has no pill is drawn as an
- * arrow between its ends. Every edge has `place.behind`: its arrow is painted behind the shapes, so where a board is too crowded to keep every line
- * clear, no line crosses a card's face. Edges the model left out are not in it. What `props` and `layout` hold passes through as parsed.
+ * Which of what is a person's (`theirs`: one shape's of `theirsOf`, or undefined) is where a shape is drawn, and as large: a list of `at`, `size`, `in`. A card (`isCard`) as wide as they
+ * made it is theirs, however tall what it holds makes it now.
  */
-export function buildDrawing(model, graph, results) {
-  const boxOf = new Map();   // key -> {x, y, w, h} in its board's coordinates
-  for (const { layout } of results.values()) { for (const [t, b] of layout.boxes) boxOf.set(t, b); for (const [t, b] of layout.frames) boxOf.set(t, b); }
-  const rel = (n, b) => {
-    if (n.container[0] !== 'f') return [b.x, b.y];
-    const f = boxOf.get(n.container.slice(2));
-    return [b.x - f.x, b.y - f.y];
-  };
-  const nodes = (graph.nodes || []).map((raw) => {
-    const n = model.node(raw.key), b = boxOf.get(n.key);
-    return Object.assign({}, raw, { place: { at: rel(n, b), size: [b.w, b.h] } });
-  });
-  // each edge of the document by its place in the list: the pill it goes through, or none
-  const roles = new Map();   // document edge index -> place.pill
-  for (const board of model.boards) {
-    const { layout } = results.get(board);
-    for (const [e, role] of pillRoles(layout)) {
-      e.items.forEach((index, k) => {
-        if (role.share != null) { roles.set(index, { share: role.share }); return; }
-        if (k > 0) { roles.set(index, { share: e.from }); return; }
-        const p = layout.pills[role.at], start = model.node(e.from);
-        const pill = { at: null };
-        if (start.container[0] === 'f') { const f = boxOf.get(start.container.slice(2)); pill.at = [p.x - f.x, p.y - f.y]; pill.in = start.container.slice(2); }
-        else pill.at = [p.x, p.y];
-        roles.set(index, pill);
-      });
-    }
-  }
-  const hosts = [], users = [];
-  (graph.edges || []).forEach((raw, index) => {
-    if (model.dropped.has(index)) return;
-    const pill = roles.get(index);
-    const edge = Object.assign({}, raw, { place: pill ? { pill, behind: true } : { behind: true } });
-    (pill && pill.share != null ? users : hosts).push(edge);
-  });
-  const out = { drawing: graph.drawing };
-  if (graph.layout) out.layout = graph.layout;
-  out.nodes = nodes;
-  out.edges = hosts.concat(users);
-  return out;
+function heldOf(theirs, { x, y, w, h }, isCard) {
+  if (!theirs) return [];
+  const is = (v, ...now) => !!v && now.every((n, i) => Math.round(v[i]) === n), isAt = is(theirs.at, x, y);
+  return [isAt && 'at', (isCard ? is(theirs.size, w) : is(theirs.size, w, h)) && 'size', (theirs.in === 'at' ? isAt : theirs.in) && 'in'].filter(Boolean);
 }
 
-export function buildReport(model, results, timings) {
-  const boards = {};
-  for (const [b, r] of results) boards[b] = r.report;
-  const total = { pills: 0, arrows: 0, sharedPills: 0, sharedLines: 0, links: 0, cut: 0, precut: 0, cutFurther: 0, restored: 0, restoredCut: 0, unshared: 0, unsharedFurther: 0 };
-  for (const r of results.values()) {
-    total.pills += r.report.end.pills; total.arrows += r.report.end.arrows; total.sharedPills += r.report.end.sharedPills; total.sharedLines += r.report.end.sharedLines;
-    total.links += r.report.links; total.cut += r.report.cut; total.precut += r.report.precut || 0; total.cutFurther += r.report.cutFurther; total.restored += r.report.restored; total.restoredCut += r.report.restoredCut || 0;
-    total.unshared += r.report.unshared; total.unsharedFurther += r.report.unsharedFurther;
-  }
-  // a board too crowded to lay out again and again (cut.mjs's crowd) is said, with the way out: the plan holds, and the board reads as a crowd
-  const crowded = [...results].filter(([, r]) => r.report.crowded).map(([b, r]) => {
-    const c = r.report.crowded;
-    const what = c.shapes > c.mostShapes ? `it holds ${c.shapes} shapes, past ${c.mostShapes}` : `${c.container ? `its frame "${c.container}"` : 'it'} holds ${c.children} shapes side by side, past ${c.most}`;
-    return `board "${b}" was laid out once and cut no further than its links' planar cut: ${what}. Its arrows may cross and run over shapes, and it reads as a crowd: split it into subboards`;
+/** `graph` with every place, from what solve.mjs answered of each board (`answers`), `sides`, the model of `graph`, and what is a person's (`theirsOf`). */
+export function drawingOf(graph, sides, model, answers, theirs) {
+  const by = new Map(answers.map((a) => [a.board, a])), boxOf = (key) => by.get(model.node(key).board).boxes[key];
+  // a side's frame whose pills a person took out of it, all of them, has no place
+  const nodes = graph.nodes.filter((raw) => !isOwn(raw.key) || boxOf(raw.key)).map((raw) => {
+    const b = boxOf(raw.key), held = heldOf(theirs[raw.key], b, !holdsShapes(model.node(raw.key)));
+    return Object.assign({}, raw, { place: Object.assign({ at: [b.x, b.y], size: [b.w, b.h] }, held.length && { held }) });
   });
-  return { drawing: model.drawing, boards, totals: total, timings, warnings: model.warnings.concat(crowded) };
+  const edges = [];
+  for (const [board, said] of Object.entries(sides.boards)) {
+    const [first, count] = said.edges, own = graph.edges.slice(first, first + count), { pills, idOf } = pillsOf(own), { pills: at, homes, bends } = by.get(board);
+    own.forEach((raw, i) => {
+      const place = {}, pill = raw.place && raw.place.pill;
+      if (pill) {
+        const id = pill.in && pills.get(idOf(raw)).id, b = id && at[id];
+        place.pill = b ? Object.assign({ at: [b.x, b.y] }, pill) : pill;
+        if (homes[id]) place.pill.in = homes[id]; else if (homes[id] === null) delete place.pill.in;   // on the board itself
+      }
+      if (bends[first + i]) place.bend = bends[first + i];
+      place.behind = true;   // painted behind the shapes, so a line that must pass a card goes under it and never over its words
+      edges.push(Object.assign({}, raw, { place }));
+    });
+  }
+  return Object.assign({ drawing: graph.drawing }, graph.layout && { layout: graph.layout }, { nodes, edges });
 }

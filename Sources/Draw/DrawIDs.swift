@@ -170,11 +170,9 @@ extension Drawing {
         return farLabel(of: record)
     }
 
-    /// What a pill for a far shape is called: its title; failing that what Mentions would call it (a note with no title is
-    /// called by its words or its values), else its kind's name.
+    /// What a pill for a far shape is called: its title, else what it is called without one.
     func farLabel(of record: AnyShapeRecord) -> String {
-        Drawing.title(of: record, names: names, naming: naming, registry: registry)
-            ?? registry.drawLabel(of: record) ?? "Untitled " + registry.label(of: record.kind).name
+        Drawing.title(of: record, names: names, naming: naming, registry: registry) ?? registry.drawLabel(of: record)
     }
 }
 

@@ -217,8 +217,9 @@ extension CanvasEditor {
 
     /// The shapes VoiceOver sees on the board shown, at most `limit`: the order a plugin claims
     /// (`accessibleOrder`: the Tab stops where the selection is), then the shapes in view in paint order,
-    /// then the selection; with no claim, the selection, then the shapes in view. Past `limit`, those
-    /// nearest the selection (else the middle of the view) are kept, the selection first, in that order.
+    /// then the selection; with no claim, the selection, then the shapes in view. What is drawn there for several shapes
+    /// (`ShapeMerging`) is one of them, by the first of its shapes that isn't drawn as itself (`mergedShapes(spokenBy:)`). Past
+    /// `limit`, those nearest the selection (else the middle of the view) are kept, the selection first, in that order.
     public func accessibleShapes(limit: Int) -> [ShapeID] {
         let selection = accessibleSelection
         let context = shapeContext
@@ -230,6 +231,14 @@ extension CanvasEditor {
             forEachShape(in: view) { record, extent in
                 inView.append(record.id)
                 middles[record.id] = CGPoint(x: extent.midX, y: extent.midY)
+            }
+            if let leftOut {
+                for merged in leftOut.merging.merged(in: view) {
+                    guard let id = merged.shapes.first(where: { !leftOut.marks.contains($0) }) else { continue }
+                    let box = merged.path.boundingBox
+                    inView.append(id)
+                    middles[id] = CGPoint(x: box.midX, y: box.midY)
+                }
             }
         }
         var seen = Set<ShapeID>(), list: [ShapeID] = []

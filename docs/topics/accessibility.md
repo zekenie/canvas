@@ -75,6 +75,13 @@ In the guide, `docs/plugin-system.md`: [Describing a shape for VoiceOver](../plu
   and it is never the focus: CanvasUI's `focusedShape` is the last selected shape that isn't hidden, so a bundle selected (its lead first,
   its members after) focuses the lead's "9 arrows" (U8, R8).
   CanvasUITests' `canvasAccessibilityTests` hold it with a probe kind.
+- What is drawn for several shapes, for the distance they are seen from (`MergedShapes`: a line for twelve arrows,
+  [drawing](drawing.md#shapes-drawn-for-the-distance)), is one element, that of the first of its shapes that isn't drawn as itself:
+  `editor.mergedShapes(spokenBy:)` says what an element stands for so.
+  Its label is that thing's title ("12 arrows, from Orders to Billing"), its frame its way's bounds, a press or Show Menu selects every shape it stands for,
+  a hit test off every shape finds it, and it has no value, help or parts.
+  The shape is the same element once it is drawn as itself again (selected, or zoomed in on), and one nothing stands for has none while it is left out.
+  CanvasUITests' `mergedAccessibilityTests` hold it.
 - `editor.accessibleShapes(limit:)`: the claimed order, then the shapes in view (the paint list's kept extents that meet the view: `forEachShape(in:)`,
   the one rule `paintOrder(in:)` goes by too), then the selection; with no claim, the selection, then the shapes in view.
   Past `limit`, those nearest any selected shape (up to `Style.accessibleNearestSelected`, 32, selected; past that the middle of them; with none,

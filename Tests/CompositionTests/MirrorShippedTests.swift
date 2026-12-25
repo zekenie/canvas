@@ -193,7 +193,7 @@ extension GalleryStage {
             expectEqual(stage.editor.board, checkout)
         }
     },
-    test("zoomed out a mirror is its pill's block over its original's skeleton; a mirror of every kind draws without a refusal") {
+    test("zoomed out a mirror has its original's name on it, where the original has, and no pill; of a frame or a table, whose name isn't on it, its pill's block") {
         try GalleryStage.with(dark: false, size: CGSize(width: 1400, height: 800)) { stage in
             try mirrorKinds(stage)
             try stage.expand(["Order", "Order #1042", "Stripe", "Refunds"])
@@ -204,6 +204,14 @@ extension GalleryStage {
             }
             stage.look(at: CGPoint(x: -100, y: 100), zoom: 0.3)
             expect(!isBlank(stage.picture()), "something is drawn zoomed out")
+            for title in ["Order", "Order #1042", "Stripe"] {
+                let mirror = try stage.pill(for: title), cover = try require(stage.editor.titleCover(of: mirror), title)
+                expectEqual(cover.text, title)
+                let (original, transform) = try require(stage.editor.shown(through: mirror))
+                let body = try require(stage.editor.frame(inFile: original)).applying(transform)
+                expect(body.contains(cover.rect), "\(title) on what the mirror shows, not on its pill: \(cover.rect) in \(body)")
+            }
+            expect(!stage.editor.hasTitleCover(try stage.pill(for: "Refunds")), "a frame's name is on its edge")
         }
     },
 ])

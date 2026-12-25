@@ -43,7 +43,8 @@ extension Drawing {
     /// Keeps what an edge writes of its stand-in's look, by the stand-in: the one it is sent through, or the one it is drawn through
     /// already. One drawn straight is refused as it's drawn (`connection(for:…)`).
     mutating func keep(_ look: JSONObject, of edge: EdgeItem, _ statement: Statement) throws(DrawError) {
-        let drawn = boardConnections().filter { !deleted.contains($0.record.id) }
+        _ = boardConnections()
+        let drawn = connections(at: [edge.from, edge.to]).filter { !deleted.contains($0.record.id) }
         guard let id = edge.standIn?.id ?? addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn, in: target.document, identity: edge.identity,
                                                             apart: edge.apart, parts: (edge.fromPart, edge.toPart)).lazy.compactMap(\.standIn).first?.id else { return }
         if let record = target.document[id], deleted.contains(id) == false { try writable(record, statement, named(record), so: "it can't be changed") }
@@ -92,7 +93,7 @@ extension Drawing {
         guard !options.program, !unfolded.contains(id) else { return false }
         let new = edgesThrough[id]?.count ?? 0
         guard target.document[id] != nil else { return new > 1 }
-        let there = connectionsNow().filter { ($0.from == id || $0.to == id) && !deleted.contains($0.record.id) }.count
+        let there = connections(at: [id]).filter { !deleted.contains($0.record.id) }.count
         return there < 2 && there + new > 1
     }
 
@@ -104,7 +105,7 @@ extension Drawing {
             // One of the board's that is a card stays one.
             guard target.document[record.id].flatMap(standIns.card) == nil, isCard != isShownWhole(record.id) else { return nil }
             var made = isCard ? target.document[record.id] ?? record : record
-            guard isCard else { return standIns.showCard(&made, of: size, afresh: true).map { (made, $0) } }
+            guard isCard else { return standIns.showCard(&made, of: size, at: .first).map { (made, $0) } }
             standIns.hideCard(&made)
             return (made, box)
         }
@@ -113,7 +114,7 @@ extension Drawing {
         made.box = box
         let isAfresh = standIns.card(record) == nil && !keys.also.contains { look[$0] != nil }
         guard look[keys.look] == nil || standIns.card(made) != nil else { return (made, box) }
-        return standIns.showCard(&made, of: size, afresh: isAfresh).map { (made, $0) }
+        return standIns.showCard(&made, of: size, at: isAfresh ? .first : .held).map { (made, $0) }
     }
 
     /// How large the run leaves a shape, on whichever board it is.
@@ -133,7 +134,7 @@ extension Drawing {
         for id in Set(looks.keys).union(edgesThrough.keys).union(outgrown.keys).sorted(by: { $0.description < $1.description }) where itemByID[id] == nil && !deleted.contains(id) {
             guard let record = target.document[id], !target.isReadOnly(record), let (made, frame) = shown(record) ?? outgrown[id].map({ (record, $0.frame) }),
                   made != record || outgrown[id] != nil,
-                  let arrow = connectionsNow().first(where: { ($0.from == id || $0.to == id) && !deleted.contains($0.record.id) }),
+                  let arrow = connections(at: [id]).first(where: { !deleted.contains($0.record.id) }),
                   let statement = looks[id]?.statement ?? edgesThrough[id]?.first.map({ edges[$0].statement }) ?? outgrown[id]?.statement else { continue }
             let there = target.shapes.frame(of: id) ?? frame, isLarger = !there.contains(frame), index = items.count
             put(StandingStandIn(record: record, arrow: arrow), at: (there, holders(of: there, without: [id]) ?? []), statement)
@@ -160,7 +161,7 @@ extension Drawing {
         for record in target.document.shapes where standIns.card(record) != nil && itemByID[record.id] == nil {
             guard let item = standIns.directTarget(of: record).flatMap({ grown[$0] }), let there = target.shapes.frame(of: record.id) else { continue }
             var made = record
-            guard let frame = standIns.showCard(&made, of: item.room, afresh: false), holders(of: there, without: [record.id]) != nil,
+            guard let frame = standIns.showCard(&made, of: item.room, at: .held), holders(of: there, without: [record.id]) != nil,
                   holders(of: frame, without: [record.id]) == nil || !hasRoom(frame, for: record.id) else { continue }
             found[record.id] = (frame, item.statement)
         }

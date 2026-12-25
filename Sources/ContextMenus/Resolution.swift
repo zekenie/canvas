@@ -24,7 +24,8 @@ final class ContextMenuState {
     /// selection, on a selected shape or on empty space inside a multi-selection's box; otherwise
     /// the selectable shape there, alone, or the group it's in, whole, as a click would select it
     /// (the select tool's hit rule: unselectable shapes are seen through, and what's drawn for a
-    /// shape outside it is the shape; `editor.selectionUnit(of:)`); otherwise the canvas, whose
+    /// shape outside it is the shape, and what's drawn for several is them all;
+    /// `editor.selectionUnit(at:)`); otherwise the canvas, whose
     /// menu is only its own items. On a row (an item) of a shape that is alone in its unit and not
     /// selected with others, the menu is that row's: selected alone, unless it is one of the rows
     /// selected, when the menu is all of theirs; on the shape where no row is, its rows are let go.
@@ -34,11 +35,11 @@ final class ContextMenuState {
     /// ⌃ held.
     func menu(for pointer: Pointer) -> NSMenu? {
         if pointer.isControlClick, editor.currentToolID != .select { return nil }
-        let hit = editor.selectableShape(at: pointer.world)
+        let unit = editor.selectionUnit(at: pointer.world)
         let ids: [ShapeID]
         var selects: [ShapeID]?
         var items: [AnyHashable]?
-        if let hit, editor.selectionUnit(of: hit) == [hit], !editor.areSelected([hit]) || editor.selectedShapeIDs == [hit] {
+        if unit.count == 1, let hit = unit.first, !editor.areSelected([hit]) || editor.selectedShapeIDs == [hit] {
             let held = editor.selectedItems?.shape == hit ? editor.selectedItems : nil
             ids = [hit]
             if let row = editor.rowItem(at: pointer.world, of: hit) {
@@ -47,10 +48,10 @@ final class ContextMenuState {
                 items = []
             }
             if !editor.areSelected([hit]) { selects = [hit] }
-        } else if let hit, case let unit = editor.selectionUnit(of: hit), !editor.areSelected(unit) {
+        } else if !unit.isEmpty, !editor.areSelected(unit) {
             ids = unit
             selects = unit
-        } else if hit != nil || editor.isInSelectionBounds(pointer.world) {
+        } else if !unit.isEmpty || editor.isInSelectionBounds(pointer.world) {
             ids = editor.selectedShapeIDs
         } else {
             ids = []

@@ -262,6 +262,8 @@ Once one plugin works, the question is which piece the next feature needs.
 | Have a line kind covered, not striped, by a tinted outline (a light) | `StrokedShape`: say how wide the line is, `lineWidth(of:in:)`, in world units; overlays that decorate along it read `registry.lineWidth(of:in:)`. An outline with more in it than the line (the frame round an arrow's words) says the line by itself too, `linePath(of:in:)` | [A freehand line](#a-shape-without-a-frame), [Outlines](#outlines) |
 | Decorate a closed shape outside its outline without drawing over the tinted rings round it | `OverlayContext.tintedOutset(of:)` (view points) added to the distance, `greatestTintedOutset` for culling | [Outlines](#outlines), [Validation](#a-horizontal-plugin)'s rings |
 | Draw a kind more simply zoomed out, where its text doesn't read, and cheaply, since thousands are in view | `CustomSkeleton`'s `renderSkeleton`: fills, `context.fillSkeletonText` for bars where its text is (as long as its columns, `SkeletonText.columns(of:)`), or `context.drawSkeleton(of:color:)`, the default, in a color of its own; `CustomSkeletonOutline` for an outline there that isn't its kept geometry's | [Skeletons](#skeletons), [Patches](#your-first-plugin) |
+| Draw one thing for several shapes where the zoom leaves nothing to tell them apart by (a line for twelve arrows) | `registrar.mergesShapes { editor in … }`, a `ShapeMerging` (at most one plugin's) | [Shapes drawn for the distance](#shapes-drawn-for-the-distance) |
+| Have the shapes you draw something on (a ring, a wash) drawn as themselves, whatever merges shapes | `registrar.marksShapes { editor, shape in … }` | [Shapes drawn for the distance](#shapes-drawn-for-the-distance) |
 | Make what an overlay draws, or what answers the pointer, follow what a shape shows zoomed out | `editor.drawsSkeleton(of:)` and `OverlayContext.drawsSkeleton(of:)` (each shape's level: the one being edited is in full), `OverlayContext.drawsSkeletons` (the frame's), and `EditorService.drawsSkeletonsDidChange` for a pointer held still | [Skeletons](#skeletons), [Adornments](#drawing-and-cost) |
 | Edit a shape in place, as text | `Editable`, and an `editingPlacement` | [StickyNotes](../Sources/StickyNotes/StickyNotes.swift) |
 | Have a shape's name typed as it lands, where it has a title and nothing else to type | `NamedAsPlaced`, and an `editingPlacement` | [Titles](#a-name-typed-as-its-shape-lands) |
@@ -1487,7 +1489,11 @@ splits and joins none of them. What a title brings:
   font's measured advance), where a line would be taller than the room, and until the widest word,
   as it's measured at that size, fits a line. **A word is never broken**: the title wraps on
   whole words. (A word over 16 columns, or text with no spaces, as in Japanese, breaks where the
-  line does; a word that can't fit even at 9 points sets the title on one line, truncated.)
+  line does; a word that can't fit even at 9 points sets the title on one line, truncated.) A name
+  out of code that would come out much smaller for that, or cut, breaks at its joints: "Slash" over
+  "Commands", "Editor/" over "Model". A shape that shows another in its place (`ShowingShapes`, a
+  mirror) has that one's cover, where it draws it; one that says the title another way where there
+  is none asks `editor.hasTitleCover(_:)`.
   **Ellipses**: a title longer than 120 characters is cut there and ends in "…" before anything is
   laid out, so a title of thousands costs what one of a hundred does; and a title that doesn't fit
   the room wraps and has its last line truncated by AppKit, ending in "…", never outside the shape.
@@ -3595,7 +3601,9 @@ group whole, then nothing. The marquee takes groups whole (with ⌘, a group onl
 it), as the selection was inside groups when it began; a press on empty canvas outside the dashed
 box leaves it. The hover outlines what a click would select, a group whole (a row's hover, set by a
 plugin, outlines the shape alone), and a right-click's menu is for the group
-(`editor.selectionUnit(of:)`, what a click on a shape selects now). What the selection is inside is
+(`editor.selectionUnit(of:)`, what a click on a shape selects now; `editor.selectionUnit(at:)`, what
+one at a point does, which on what is [drawn for several shapes](#shapes-drawn-for-the-distance) is
+all of them). What the selection is inside is
 worked out from each selection (an empty one keeps it), and again when the source says its groups
 changed (`editor.selectionGroupsDidChange()`, after it hears a commit).
 
@@ -5902,6 +5910,7 @@ The menu is for the selection, as in Keynote and tldraw.
 | Right-click | Does |
 |---|---|
 | On a shape that isn't selected | The menu is for that shape, which becomes the selection. |
+| On what is [drawn for several shapes](#shapes-drawn-for-the-distance) (a line for twelve arrows) | The menu is for them all, which become the selection. |
 | On a selected shape, or on empty space inside the selection's bounds (`isInSelectionBounds`: a selected frame's empty inside too) | The menu is for the whole selection, which stays. |
 | On the rest of the canvas | The canvas's items alone (New's and Paste, landing centered on the click; Select All while the board has shapes); the selection stays. |
 | Where nothing applies | Nothing: no menu, and the selection and any editing stay. With Selection installed every shape has Delete, so that's empty canvas on an empty board that takes nothing (a locked subboard's), or wherever every item that applies is left out by `when`. |
@@ -7834,6 +7843,9 @@ as a whole is drawn level to it ([below](#the-connector-arrows)):
 ShapeGeometry(outline: …, parts: …, entries: ShapeEntry.around(frame, line: server), line: server)
 ```
 
+A shape that is one line itself, and stands in a column of its like (a reference's pill), says so with
+`isMetLevel: true`: every arrow to it as a whole is level, but one aimed at a spot of it.
+
 ### Ports on rows
 
 A kind whose shapes have rows (`PartedShape`) may have ports on its rows instead of its sides:
@@ -7988,6 +8000,8 @@ one shape at a time, the host, as data-canvas's show on the hovered shape:
   A dot shows, and is pressed, only while no selectable shape painted above its own covers its
   center (an arrow leaving the shape there, a neighbor on top: `PortState.liveDots(of:)`), so what
   shows is what a press there presses, and a shape lying on a bigger one shows its dots over it.
+  The arrows of a shape met level (a reference's pill), which all leave where a dot is, don't cover it;
+  on one of them the dot takes the press on its disc alone, so an arrow from a card close by can still be pressed.
 - **How they look.** A disc 8 points across in its channel's color (gray for one that starts none) at 60%, in a white ring (1.5
   points); hovered or pressed, 10 points across at full color, in a halo of the color at 24% 24
   points across, its reach, as a handle's is (`PortStyle` gives the radii: 4, 5 and 12). The open hand shows over one, the closed hand while
@@ -8029,7 +8043,9 @@ ahead or a C behind, and entering a shape bound as a whole square to the side it
 kind gives (`ShapeGeometry.entries`: a table's first row; a reference pill's four sides,
 `ShapeEntry.around`, its left or right wherever the line comes from far enough beside it); its bend moves its middle exactly by itself. So
 is an arrow at a shape as a whole that has a line of its own over its rows (`ShapeGeometry.line`: an API's server), drawn level at that
-line, or at the shape's top or bottom, never beside a row it says nothing of. Any other
+line, or at the shape's top or bottom, never beside a row it says nothing of. And so is an arrow at a shape that is
+one line itself (`ShapeGeometry.isMetLevel`: a reference's pill), whatever its other end, where a straight one would come in
+behind the pills over or under it. Any other
 arrow with no row end is drawn as it always was. How a connection looks, its ends' marks (`EndMark`: a
 crow's foot, bars, a bar and a circle) and its width, is asked of `ConnectionLooks` when the geometry is
 worked out and kept in it (`ArrowDetail`), so a frame draws what is kept; a marked end ignores its stored
@@ -8043,10 +8059,21 @@ the line that turns away first the nearest (in a narrow gap, every other one's a
 column). Where the ends face each
 other neither reach passes the way between them, so the curve never swings back behind where it starts. A key passing under
 a card it isn't bound to is drawn faint across the whole of it, edge to edge, in a gray that reads on light and dark cards (`ArrowUnderCardsOverlay`, quieter through the words of a row; far out, below 15%, a key whose ends face each other is one straight line, and a C stays its curve), and lit, its light goes under the cards with it
-(the core strokes a tinted outline of a shape painted below its anchor where it is painted). Which side of its row an end
+(the core strokes a tinted outline of a shape painted below its anchor where it is painted). One a program put `behind` the cards
+keeps that stretch only while they are few: from 20 to 60 in view the stretches go, by degrees, but a marked one's. Which side of its row an end
 leaves by is Connections' `PartSide`, the one rule the connector draws by and the bundles pick rows by. A row's resting port
 dot is not drawn where a connection ends along that row's side, nor over another shape's face (hovered, it shows). VoiceOver adds what the marks say ("many to one"), and a connection being drawn is asked
 with the channel it will be released on (`registry.connectionLook(…, channel:)`), so its marks show as it is dragged.
+
+**Seen from afar, and in a crowd.** Where there is a crowd of them, an arrow is drawn for the distance it is seen from
+([ArrowLevels.swift](../Sources/Arrows/ArrowLevels.swift), over the core's [merging](#shapes-drawn-for-the-distance)). Zoomed
+out over a board of more than a hundred arrows bound at both ends, a container is closed once what the arrows in it point at is
+under 16 view points tall, unless it is most of what is seen: an end inside it ends at its border, the arrows that then join the
+same two things are one line, as wide as they are many, under the cards, and what goes on inside it isn't drawn, or, while it is
+400 view points long, is one line for each two of its cards. And at any zoom, once more than 20 of the arrows in view lead out of
+it, those fade as they go and one that only crosses it isn't drawn, in full from 60 on. An arrow between two whole shapes that
+both show, neither a closed container, is itself, and so, always, is one that is selected, hovered or lit. tldraw draws every arrow
+in full at every zoom.
 
 The ports code never learns what a connection is. One plugin draws them, the connector
 (`registrar.connects(K.self, edgeType: F.self, canConnect:make:ends:parts:begin:)`, the `Connectors`
@@ -10408,14 +10435,15 @@ x.standsIn(admitting: { registry in { target in … } }) { shape, registry in
   `seats` is for a kind whose shape can say where the shape it stands for is: given where one `make`
   made sits (`StandInSeat`: `.file(container:board:)`, a frame, else the board, in the file `context`
   reads; or `.written(shape:seat:opening:root:shared:)`, the names of the containers a script wrote for the shape
-  and for where it sits, with no file to read, which of them own a board, what the open file calls its
+  and for where it sits, with no file to read, which of them own a board (by where each is in the two lists, `StandInOpening`: a frame may be called as its card is), what the open file calls its
   top board, and how many of the first of the two lists are the same containers when the names can't
-  say: two untitled frames are both "Frame"), it leaves the props saying that, as its writers would
+  say: two untitled frames are both "Frame"; for a stand-in for a row, the shape the row is in is the last of the first list), it
+  leaves the props saying that, as its writers would
   (References': fitted to the path from the seat to the shape, as a pick from the list is).
   `card` is for a kind with a look that shows what one stands for whole (References' mirror): which
   property says it and which say more of it (`standIns.cardKeys(kind)`, what an edge through one may write),
-  and how one takes it, told the size of what it stands for (`showCard(&record, of:, afresh:)`, the frame
-  it's then laid out in, or nil for one that can't: a pill for a row) and gives it up (`hideCard`).
+  and how one takes it, told the size of what it stands for and how large to show it (`showCard(&record, of:, at:)`: `.held`, `.first`,
+  or `.fitting` a room, in its own proportions; the frame it's then laid out in, or nil for one that can't: a pill for a row) and gives it up (`hideCard`).
   `registry.standIns` (`StandIns`, main actor, nothing kept, so a caller that asks of many shapes makes it once: `RelationshipIndex.standIns`, `FarVerdicts`; the registry never changes) reads the
   rules without an index: `kinds`, `isEmpty`, `forwarding(of: record)` (a record's rule, applied: what
   it says it stands for, as the index reads it), `makers` (the kinds whose rule says how and that a
@@ -14246,9 +14274,9 @@ and `needs`](#stand-ins-forwarding)), and References' `reference` is what answer
   board's nearest (`StandInRoute.existing(… sharing: .any …)`, over the board's pills
   found in one pass, deleted ones left out) or one an earlier edge of the run made (`madeStandIns`);
   with none, it makes one, as without. `share: "A"` takes the one A's own arrow goes into, A (a shape
-  of the script or the board) being in that container, from A's edges above it in the script and then
-  the board's (`existing(… sharing: .host(A) …)`), and never makes one: A with none is `invalid_value`, naming A and the end, and so is A in another
-  container (A may be the edge's own near end: another arrow of it into the pill). On an edge between shapes on the board with no
+  of the script or the board) being anywhere on the board, in that frame or another, from A's edges above it in the script and then
+  the board's (`existing(… sharing: .host(A) …)`), one that stands for the same end of the edge first, and never makes one: A with none is
+  `invalid_value`, naming A and the end (A may be the edge's own near end: another arrow of it into the pill). On an edge between shapes on the board with no
   `via:` it is `invalid_value` too, unless the edge is drawn through a stand-in already. The row of
   an edge that reused one says `shared: true` and `sharedWith` (the title named); an edge drawn
   already says `unchanged` with the same flags, `shared` then meaning that an arrow from another
@@ -14502,9 +14530,10 @@ format's own refusals (a blank `@[]`) still refuse. It answers
 the server's as in `draw`'s answer, only when a board ran it.
 
 A document (JSON with `nodes` and `edges` by key, as `apply` takes one) is measured by key: each node's
-`size`, `above` and `titleWidth`, a pill for each end an edge reaches, the edges the app would refuse and the
-lines through a node, and with `--on` the board it will be drawn on. A pill's path names a container with no
-title as the app does (a frame is "Frame"). `--tightness` (a document's alone; `canvas` waits 120 s for it
+`size`, `above`, `titleWidth`, the height of each row an edge names, and `level`, where an arrow to the shape
+as a whole comes in, for a kind that has a place for one (a class's title line); a pill for each end an edge
+reaches, the edges the app would refuse and the lines through a node, and with `--on` the board it will be
+drawn on. A pill's path names a container with no title as the app does (a frame is "Frame"). `--tightness` (a document's alone; `canvas` waits 120 s for it
 unless `--timeout` says) adds `tightness`, how alike the two notes of each link are: for each two distinct nodes
 an edge joins on one board, neither a frame, the cosine of their vectors from the app's embedding model, each
 centred on the mean of its board's notes.
@@ -16767,13 +16796,12 @@ nothing, and the view chooses, as it always has. A note too short for its text a
   shape; `./build.sh bench` holds a hover and a drag at 10,000 shapes to a frame (16 ms), with the
   minimap drawn too, and a frame zoomed out to fit the board (at 10,000, as far as the 10% zoom
   goes), where they're [skeletons](#skeletons), and the table of contents' rows after a commit to a
-  millisecond. The editor also keeps the bounds of every shape, and where each commit moved or
+  millisecond. The editor also keeps the bounds of every shape (`shapeBounds`), and where each commit moved or
   reshaped shapes (its damage: where the shapes it touched were and are, with every shape whose
   geometry followed them), for a picture of the whole board kept from frame to frame, the
   minimap's, which redraws only that. Damage says where shapes are, not which is on top: a restack names the shapes it
-  moved in the stack, not one it carried along above its anchor. It's host API (`shapeBounds`,
-  `damageMark`, `damage(since:)`, and `outlines`, what the canvas outlines), as the minimap is
-  the host's.
+  moved in the stack, not one it carried along above its anchor. It's host API (`damageMark`,
+  `damage(since:)`, and `outlines`, what the canvas outlines), as the minimap is the host's.
 - **Drawing**, back to front: background and the dot grid (`DotGrid`: tiles of dots filled once,
   copied at whole device pixels, kept while the camera stays); shapes in paint order (culled by extent: those
   more than 40 world units out of view don't draw, so a shadow just out of view shows at its edge,
@@ -17216,6 +17244,46 @@ yellow, its text greeked, and no [mention text](#drawing) or [faces](#on-the-can
 skeleton: a title's [pill](#a-horizontal-plugin) and a [lock](#locking)'s chip are left off, and a
 title is said on the shape, its [cover](#a-cover-zoomed-out)), and
 [Validation](#a-horizontal-plugin)'s outlines (rings).
+
+### Shapes drawn for the distance
+
+Twelve arrows between two frames whose rows are a point tall on screen say less, each on its own,
+than one line for them all. One plugin may say so (Arrows, on the shipped list): which shapes aren't
+drawn as themselves with the camera where it is, and what is drawn for them
+([MergedShapes.swift](../Sources/Canvas/Rendering/MergedShapes.swift)):
+
+```swift
+registrar.mergesShapes { ArrowLevels.merging(in: $0) }                  // nil while every shape is drawn as itself
+
+extension ArrowLevels: ShapeMerging {
+    func leavesOut(_ id: ShapeID) -> Bool { … }                         // not drawn as itself
+    func opacity(of id: ShapeID, at point: CGPoint) -> CGFloat { … }    // under 1 where its kind draws it fading
+    func merged(in rect: CGRect) -> [MergedShapes] { … }                // and merged(at:), merged(for:)
+    func shapesSeen(as container: ShapeID) -> [ShapeID] { … }           // a frame whose cards' arrows end at its border
+    func draw(over container: ShapeID?, in context: OverlayContext, opacity: CGFloat) { … }
+}
+```
+
+- **A shape left out** isn't drawn, hit, taken by the marquee or heard by VoiceOver: it isn't in
+  `editor.paintOrder(in:)`. `editor.everyShape(in:)` has it, for the minimap. Something may be drawn
+  for it and others, or nothing.
+- **What is drawn for several**, a `MergedShapes`, is a thing a person sees, so it is one to act on:
+  [Selection](#groups-selected-as-one) hovers it and lights what its shapes light, a click or a
+  right-click selects them all, and VoiceOver hears its title. The plugin writes none of that.
+  It is drawn just over each container it runs across, as that container has been painted, so every
+  card covers it.
+- **A container seen as what it holds** (`editor.shapesSeen(as:)`): what the pointer on it lights is
+  what each shape in it is joined to, since the lines at its border are theirs. A click or a drag is
+  still on the container alone.
+- **A marked shape is drawn as itself**, whatever merges it: selected, hovered, lit, kept by a dim,
+  edited or dragged (`editor.isMarked`). A plugin that draws something of its own on shapes says which,
+  so that it isn't drawn on nothing: `registrar.marksShapes { editor, shape in … }`, asked of each
+  shape left out in view each frame, so a lookup (Validation's rings, Find's hits).
+- **It follows the camera, never the layout.** The plugin is asked several times a frame and answers
+  from what it keeps. A shape drawn as part of another at every zoom (a bundle's member) says so in
+  its geometry instead, `ShapeGeometry.isHidden`.
+
+What Arrows merges, and when, is in [the connector](#the-connector-arrows).
 
 ## Boards in a file
 
@@ -18425,12 +18493,12 @@ core                   tool hand · command undo · command redo · command inse
 keyboard               service KeyboardState · tool tips · menu keys · keyboard help · key strokes · key releases · shortcut H → tool hand · shortcut Space → Pan · shortcut ⎋ → Cancel · shortcut ⌘. → Cancel · shortcut ⌘Z → command undo · shortcut ⇧⌘Z → command redo · shortcut Q → Tool Lock · shortcut ⇧↩ → command insertBeside · shortcut ⌘= → command zoomIn · shortcut ⌘- → command zoomOut · shortcut = → command zoomIn · shortcut - → command zoomOut · shortcut ⌘0 → command zoomToActualSize · shortcut ⇧0 → command zoomToActualSize · shortcut ⇧1 → command zoomToFit · shortcut ⇞ → command pageUp · shortcut ⇟ → command pageDown · shortcut ↖ → command scrollToStart · shortcut ↘ → command scrollToEnd · key hint ⇧ Drag Move Along One Axis · key hint ⌘ Scroll Zoom
 selection              service SelectionState · service RefusalShake · tool select · shortcut V → tool select · default tool select · outlines · overlay GroupFocusOverlay · overlay HandlesOverlay · overlay PartFocusOverlay · overlay ItemsOverlay · key hint ⇧ or ⌘ Click Add or Remove From Selection · key hint ⌘ Drag Select Shapes Wholly in the Box · key hint ⌥ Drag Drag a Copy · key hint ⇧ Resize Keep Proportions · key hint ⌥ Resize Resize From the Center · command shapes · accessible order · accessible parts · command delete · shortcut ⌫ → command delete · shortcut ⌦ → command delete · acts on items: delete · command selectAll · shortcut ⌘A → command selectAll · command goBack in NavigationSection · shortcut ⌘[ → command goBack · shortcut ⌃- → command goBack · command goForward after goBack in NavigationSection · shortcut ⌘] → command goForward · shortcut ⌃_ → command goForward · command openSelection in NavigationSection · shortcut ⌘↓ → command openSelection · shortcut ↩ → Open Selection · shortcut ⌤ → Open Selection · shortcut ⌥↩ → Open Selection · press focused · command zoomToSelection in ViewMenu.Zoom · shortcut ⇧2 → command zoomToSelection · command smartMagnify · shortcut ← → Nudge, Pan or Step Rows · shortcut ⇧← → Nudge, Pan or Step Rows · shortcut → → Nudge, Pan or Step Rows · shortcut ⇧→ → Nudge, Pan or Step Rows · shortcut ↑ → Nudge, Pan or Step Rows · shortcut ⇧↑ → Nudge, Pan or Step Rows · shortcut ↓ → Nudge, Pan or Step Rows · shortcut ⇧↓ → Nudge, Pan or Step Rows · shortcut ⌥← → Resize or Move Rows · shortcut ⌥⇧← → Resize or Move Rows · shortcut ⌥→ → Resize or Move Rows · shortcut ⌥⇧→ → Resize or Move Rows · shortcut ⌥↑ → Resize or Move Rows · shortcut ⌥⇧↑ → Resize or Move Rows · shortcut ⌥↓ → Resize or Move Rows · shortcut ⌥⇧↓ → Resize or Move Rows · shortcut ⌥⇥ → Next Part · shortcut ⌥⇧⇥ → Previous Part · shortcut ⇥ → Next Shape · shortcut ⇧⇥ → Previous Shape · shortcut ⌥⌘← → Select Nearest Shape · shortcut ⌥⇧⌘← → Add Nearest Shape to Selection · shortcut ⌥⌘→ → Select Nearest Shape · shortcut ⌥⇧⌘→ → Add Nearest Shape to Selection · shortcut ⌥⌘↑ → Select Nearest Shape · shortcut ⌥⇧⌘↑ → Add Nearest Shape to Selection · shortcut ⌥⌘↓ → Select Nearest Shape · shortcut ⌥⇧⌘↓ → Add Nearest Shape to Selection
 topology               service TopologyIndex · edge type stands-for · stand-in lookup
-arrows                 key hint ⌥ Drag an Arrow's End Bind It Exactly · key hint ⌘ or ⌃ Drag an Arrow's End Leave It Unbound · key hint ⇧ Drag an Arrow's End Snap Its Angle · shape arrow v3 · label Arrow → arrow · ContentsRows → arrow · mention layout → arrow · mention text → arrow · property color → arrow · colorable → arrow · property ignoredRules → arrow · type words → arrow · property is → arrow · property fieldValues → arrow · property fieldOrder → arrow · property autofill → arrow · property endRule → arrow · ShapeOpening → arrow · parts ArrowHandles → arrow · accessibility → arrow · ShapeContextMenus in ShapeMenuGroup first → arrow · service ArrowTargeting · service ArrowRowNesting · overlay BindingHintsOverlay · overlay ArrowUnderCardsOverlay
+arrows                 key hint ⌥ Drag an Arrow's End Bind It Exactly · key hint ⌘ or ⌃ Drag an Arrow's End Leave It Unbound · key hint ⇧ Drag an Arrow's End Snap Its Angle · shape arrow v3 · label Arrow → arrow · ContentsRows → arrow · mention layout → arrow · mention text → arrow · property color → arrow · colorable → arrow · property ignoredRules → arrow · type words → arrow · property is → arrow · property fieldValues → arrow · property fieldOrder → arrow · property autofill → arrow · property endRule → arrow · ShapeOpening → arrow · parts ArrowHandles → arrow · accessibility → arrow · ShapeContextMenus in ShapeMenuGroup first → arrow · service ArrowTargeting · service ArrowRowNesting · service ArrowLevels · merges shapes · parts lines → every shape · overlay BindingHintsOverlay · overlay ArrowUnderCardsOverlay
 sticky-notes           key hint ⌘↩ or ⎋ Finish Editing · key hint ⇧↩ in a Note New Note Beside It · key hint ⇥ or ⇧⇥ in a Note Next or Previous Note · service NoteHops · insert beside by default sticky-note · shape sticky-note v4 · tool sticky-note · command insert:sticky-note in InsertMenu.Shapes · shortcut N → tool sticky-note · placement fit → sticky-note · made beside → sticky-note · property color → sticky-note · colorable (yellow) → sticky-note · property ignoredRules → sticky-note · tint → sticky-note · DoubleClickPlacement → sticky-note · ShapeResizing → sticky-note · parts resize handles → sticky-note · property title → sticky-note · ShapeTitles → sticky-note · ContentsTitles → sticky-note · title pill look → sticky-note · title cover surface → sticky-note · ShapeDetails in Schema after Connections → sticky-note · ContentsRows → sticky-note · ports note-link → sticky-note · mention text → sticky-note · mention layout → sticky-note · mentionable → sticky-note · made by a mention → sticky-note · type words → sticky-note · property schema → sticky-note · keeps in step → sticky-note · keeps in step → sticky-note · property relationship → sticky-note · definition walk → sticky-note · property is → sticky-note · property fieldValues → sticky-note · property fieldOrder → sticky-note · property autofill → sticky-note · type rows → sticky-note · accessibility → sticky-note · channel note-link · edge type note-link · paste reader Note · /bulk-create → the command bar's target · key hint ⌥ Click or ⌥↩ Place Notes in a Row
 subboards              shape subboard v1 · tool subboard · command insert:subboard in InsertMenu.Shapes · shortcut B → tool subboard · tint → subboard · property title → subboard · ShapeTitles → subboard · ContentsTitles → subboard · title cover surface → subboard · board → subboard "Untitled Subboard" · ShapeOpening → subboard · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → subboard · property color → subboard · colorable (indigo) → subboard · mentionable → subboard · ContentsRows → subboard · ShapeDetails in Description first → subboard · ports subboard-link → subboard · ports on every channel → subboard · type words → subboard · property is → subboard · property fieldValues → subboard · property fieldOrder → subboard · property autofill → subboard · ValuesFeet → subboard · property ignoredRules → subboard · property constraints → subboard · constrainable → subboard · accessibility → subboard · channel subboard-link · edge type subboard-link · takes channel container → subboard · CanvasContextMenu in TransformMenuGroup after ActionsMenuGroup · /turn-into-subboard → every shape that can turn into subboard
 framing                key hint ⇧ Drag a Frame Draw It Square · key hint ⌥ Drag a Frame Draw It From the Center · shape frame · tool frame · command insert:frame in InsertMenu.Shapes · shortcut F → tool frame · property color → frame · colorable → frame · tint → frame · property title → frame · ShapeTitles → frame · ContentsTitles → frame · title tab → frame · mentionable → frame · ShapeResizing → frame · parts resize handles → frame · ContentsRows → frame · ShapeDetails → frame · offers channel container → frame · property is → frame · property fieldValues → frame · property fieldOrder → frame · property ignoredRules → frame · property constraints → frame · constrainable → frame · accessibility → frame · ports frame-link → frame · channel frame-link · edge type frame-link · enclose by default frame · command createFrame · shortcut ⇧⌘F → command createFrame · CanvasContextMenu in FramesMenuGroup after TransformMenuGroup
 references             service ReferenceState · overlay ReferenceButtonOverlay · CanvasButtons · command goToOriginal · command interpretReference · command expandReference · command collapseReference · layout input reference-mirror · ShapeFaces · DetailStatuses → reference · ShapePopovers · CanvasContextMenu in ReferencesMenuGroup before ShapeMenuGroup · parts moved · shape reference v3 · tool reference · command insert:reference in InsertMenu.Shapes · shortcut R → tool reference · ports on every channel → reference · ShapeResizing → reference · parts resize handles → reference · ShapeOpening → reference · /expand /collapse → reference · stands in → reference · parts go → reference · accessibility → reference · ContentsRows → reference · ContentsSections → reference · ShapeDetails in Reference first → reference · ShapeContextMenus in ReferencesMenuGroup before ShapeMenuGroup → reference · ValidationRules → reference
-validation             service ValidationEngine · overlay ValidationOverlay · ValidationRules → every shape · accessibility → every shape
+validation             service ValidationEngine · overlay ValidationOverlay · marks shapes · ValidationRules → every shape · accessibility → every shape
 adornments             service AdornmentState · service ChipFade · layout input adornment-lead · overlay AdornmentOverlay · CanvasButtons · DecorationHits
 detail-panel           service DetailPanelState · host inspector · command nextInspectorTab in ViewMenu.Panels · shortcut ⌥⌘] → command nextInspectorTab · command previousInspectorTab in ViewMenu.Panels · shortcut ⌥⌘[ → command previousInspectorTab · key hint ⇥ or ⇧⇥ Next or Previous Control · key hint ⌥⇥ Type a Tab · key hint ⎋ Back to the Canvas · key hint ⌘↩ Commit · key hint ⌃Space Complete
 context-menus          service ContextMenuState · secondary-click menu · selection menu · command showContextMenu · shortcut ⌃↩ → command showContextMenu · shortcut Menu → command showContextMenu · CanvasContextMenu in NewMenuGroup before ShapeMenuGroup, SelectionMenuGroup last
@@ -18443,7 +18511,7 @@ mention-slash-bar      slash bar field
 board-navigation       service BoardCrumbs · command enclosingBoard after goForward in NavigationSection · shortcut ⌘↑ → command enclosingBoard · command goUpBoard · command boardPath in PathSection · shortcut ⌥⌘P → command boardPath · host overlay · window subtitle
 board-contents         contents heading
 board-headings         board heading
-find-in-boards         service FindState · overlay FindOverlay · command find in FindSection · shortcut ⌘F → command find · command findNext in FindSection · shortcut ⌘G → command findNext · command findPrevious in FindSection · shortcut ⇧⌘G → command findPrevious
+find-in-boards         service FindState · overlay FindOverlay · marks shapes · command find in FindSection · shortcut ⌘F → command find · command findNext in FindSection · shortcut ⌘G → command findNext · command findPrevious in FindSection · shortcut ⇧⌘G → command findPrevious
 find-panel             key hint ↩ or ⇧↩ in Find Next or Previous Hit · key hint ↑ or ↓ in Find Previous or Next Result · key hint ⌘↩ in Find Select Hit and Close · detail takeover
 title-find             findable title → every shape with a title
 mention-find           findable mention text → every shape with mention text · findable mention text over the canvas → every shape with mention text

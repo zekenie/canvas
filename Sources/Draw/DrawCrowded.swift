@@ -21,9 +21,9 @@ extension Drawing {
     mutating func rowArrows(_ isNew: (EdgeItem) -> Bool) -> [EdgeEnds: RowArrows] {
         guard let standIns, let line = edging?.line else { return [:] }
         var found: [EdgeEnds: RowArrows] = [:], through: [EdgeEnds: Int] = [:]
-        let there = boardConnections().filter { !deleted.contains($0.record.id) }
+        _ = boardConnections()
         for edge in edges where edge.fromPart != nil && edge.toPart == nil && edge.from != edge.to && !edge.edge.bothHeads && !edge.edge.isStraight {
-            guard edge.standIn != nil || isNew(edge) && addressedMatches(from: edge.from, to: edge.to, bothHeads: false, among: there, in: target.document, identity: edge.identity,
+            guard edge.standIn != nil || isNew(edge) && addressedMatches(from: edge.from, to: edge.to, bothHeads: false, among: connections(at: [edge.from, edge.to]).filter { !deleted.contains($0.record.id) }, in: target.document, identity: edge.identity,
                                                                          apart: edge.apart, parts: (edge.fromPart, nil)).isEmpty else { continue }
             let pair = EdgeEnds(from: edge.from, to: edge.to)
             found[pair, default: RowArrows()].count += 1
@@ -32,10 +32,10 @@ extension Drawing {
         guard !found.isEmpty else { return [:] }
         // A line the run says is to be one (`via: none`, `bend:`) stays.
         let kept = Set(edges.filter { $0.standIn == nil && !isNew($0) }.flatMap { edge in
-            addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: there, in: target.document, identity: edge.identity, apart: edge.apart,
+            addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: connections(at: [edge.from, edge.to]).filter { !deleted.contains($0.record.id) }, in: target.document, identity: edge.identity, apart: edge.apart,
                              parts: (edge.fromPart, edge.toPart)).map(\.connection.record.id)
         })
-        for connection in there {
+        for connection in boardConnections() where !deleted.contains(connection.record.id) {
             let far = target.document[connection.to].flatMap(standIns.directTarget), pair = EdgeEnds(from: connection.from, to: far ?? connection.to)
             guard found[pair] != nil, let parts = edging?.parts(connection.record, registry), let row = parts.from, parts.to == nil else { continue }
             if far == nil {

@@ -57,8 +57,8 @@ struct ReachFound: Sendable, Equatable {
 /// Where a reach is drawn on the board shown, worked out once an answer lands, off the main actor,
 /// from the file as it was then: each match as itself on the board shown, else as the shape there
 /// that holds it (`file.shape(on:holding:)`: a subboard's card, at any depth, at the strongest of what
-/// it holds), none on a board above. The subject is never lit, nor, where the subject isn't on the
-/// board shown, its own card, which Selection outlines faintly instead (it's where the subject is).
+/// it holds), none on a board above. The subject is never lit (none of them, where several shapes are hovered as one), nor, where
+/// the subject isn't on the board shown, its own card, which Selection outlines faintly instead (it's where the subject is).
 /// A row come in at is marked besides, on the board shown alone, in the color of the first light that
 /// came in there: of a shape lit, or of the subject's own where the subject is another of its rows.
 /// Each light's shapes are in rings as the lights shown together take them: a shape matched by
@@ -68,8 +68,8 @@ struct ReachFound: Sendable, Equatable {
 struct ReachLanding: Sendable {
     /// The shape it's for, or the row of one.
     let subject: PartAddress
-    /// Where the shape is drawn on the board shown: itself, its card, or nowhere.
-    let subjectDrawn: ShapeID?
+    /// Where the shape is drawn on the board shown: itself, its card, or nowhere; and the shapes hovered with it.
+    let subjectsDrawn: [ShapeID]
     /// Every shape and connection any light matched, whichever keys show it: what a change must touch
     /// to ask again.
     let matched: Set<ShapeID>
@@ -111,10 +111,10 @@ struct ReachLanding: Sendable {
     }
 
     /// Lands `found` (each light's, in light order, nil for one that found nothing or was refused),
-    /// whose keys are `keys`, for `subject`, on `board` of `file`. `drawnBy`: the shapes there drawn as part of
-    /// another (a closed group's arrows, one line), each with that one, which is lit for it.
-    static func land(_ found: [ReachFound?], keys: [Modifiers], subject: PartAddress, file: CanvasFile, board: BoardID,
-                     drawnBy: [ShapeID: ShapeID] = [:]) -> ReachLanding {
+    /// whose keys are `keys`, for `subject` and the shapes hovered `with` it, on `board` of `file`. `drawnBy`: the shapes there drawn as
+    /// part of another (a closed group's arrows, one line), each with that one, which is lit for it.
+    static func land(_ found: [ReachFound?], keys: [Modifiers], subject: PartAddress, with others: ArraySlice<ShapeID> = [], file: CanvasFile,
+                     board: BoardID, drawnBy: [ShapeID: ShapeID] = [:]) -> ReachLanding {
         var holders: [BoardID: ShapeID?] = [:]
         func drawn(_ id: ShapeID) -> ShapeID? {
             guard let on = file.board(containing: id) else { return nil }
@@ -124,8 +124,9 @@ struct ReachLanding: Sendable {
             holders[on] = holder
             return holder
         }
-        let subjectDrawn = drawn(subject.shape)
+        let subjectDrawn = drawn(subject.shape), subjects = Set(others).union([subject.shape])
         let card = subjectDrawn.flatMap { $0 == subject.shape ? nil : $0 }
+        let subjectsDrawn = [subjectDrawn].compactMap { $0 } + others
         var matched: Set<ShapeID> = []
         matched.reserveCapacity(found.reduce(0) { $0 + ($1?.ids.count ?? 0) + ($1?.spared.count ?? 0) })
         // Each light's drawn shapes, the rows it came in at there, and its spared connections on the board shown.
@@ -139,7 +140,7 @@ struct ReachLanding: Sendable {
                 matched.formUnion(light.ids)
                 shapes.reserveCapacity(light.ids.count)
                 for index in light.ids.indices {
-                    guard let shape = drawn(light.ids[index]), shape != subject.shape, shape != card else { continue }
+                    guard let shape = drawn(light.ids[index]), !subjects.contains(shape), shape != card else { continue }
                     let strength = ReachStyle.strength(hop: light.hops[index], share: light.shares[index])
                     if var known = shapes[shape] {
                         known.hop = min(known.hop, light.hops[index])
@@ -172,21 +173,21 @@ struct ReachLanding: Sendable {
         var shown: [Modifiers: Shown] = [:]
         for set in Set(keys) {
             let lights = keys.indices.filter { keys[$0] == set }
-            shown[set] = Self.shown(lights, lit: lit, order: order, rows: rows, spared: spared, subject: subjectDrawn)
+            shown[set] = Self.shown(lights, lit: lit, order: order, rows: rows, spared: spared, subjects: subjectsDrawn)
         }
-        return ReachLanding(subject: subject, subjectDrawn: subjectDrawn, matched: matched, cards: Set(holders.values.compactMap { $0 }), shown: shown,
+        return ReachLanding(subject: subject, subjectsDrawn: subjectsDrawn, matched: matched, cards: Set(holders.values.compactMap { $0 }), shown: shown,
                             madeOnMainThread: Thread.isMainThread)
     }
 
     /// The groups and the pulse's focus for the lights shown together, in light order: a shape's
     /// first light its first ring, and a row's the one it is marked by.
     private static func shown(_ lights: [Int], lit: [[ShapeID: Drawn]], order: [[ShapeID]], rows: [[(row: PartAddress, drawn: Drawn)]],
-                              spared: [[ReachFound.Spared]], subject: ShapeID?) -> Shown {
+                              spared: [[ReachFound.Spared]], subjects: [ShapeID]) -> Shown {
         struct Key: Hashable { var ring: Int, tier: Int, step: Int }
         var groups: [Group] = []
         var rings: [ShapeID: Int] = [:], marked: Set<PartAddress> = []
         var steps = Array(repeating: [ShapeID: CGFloat](), count: ReachStyle.settledStep + 1)
-        if let subject { for step in steps.indices { steps[step][subject] = 1 } }
+        for subject in subjects { for step in steps.indices { steps[step][subject] = 1 } }
         // A shape is kept at its own fade from the step its tier arrives at on, never brighter first: a hop that came in at
         // full for its step and then dropped read as a flicker before the reach settled (the owner, 2026-11-16).
         func keep(_ shape: ShapeID, tier: Int, fade: CGFloat) {

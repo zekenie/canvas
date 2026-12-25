@@ -1,172 +1,65 @@
-// The whole plan for a graph document: every board's links cut and laid out (cut.mjs), then the apply document and every board's health.
-import { Layouter } from './layout.mjs';
-import { cutBoard } from './cut.mjs';
-import { buildBoards, buildDrawing, buildReport } from './emit.mjs';
+// From the document `sides` wrote and what the app measured of it to where everything goes. Boards have nothing to do with each other, so each is a
+// problem of its own (`problemsOf`), shared out among processes (`shareOut`) and laid out in whichever (`layOut`): the places are the same however it falls.
 import { buildModel, kindsTable } from './model.mjs';
-import { byTitle } from './util.mjs';
-import { DEFAULT_VIEW } from './elk.mjs';
+import { sizesFrom } from './sizes.mjs';
+import { problemOf } from './board.mjs';
+import { fileFrom, theirsOf } from './current.mjs';
+import { hold } from './held.mjs';
+import { solve } from './solve.mjs';
 import { healthOf } from './health.mjs';
+import { byTitle } from './util.mjs';
 
-// view is the room the view has for a board fit to it ({w, h}); one is assumed when it is left out;
-// ranks is which way ranked children run (rows or columns; left out, the document's layout.ranks, else whichever the view shows larger)
-// refused is the app's own refusals of edges (measure's, as sizes.mjs's refusedEdges reads them); current the drawing's rows now (`currentFrom`);
-// changed the drawing's shapes a person changed (`:changed`'s rows, `changedFrom`): those they moved, resized or put elsewhere are held where they are
-export const DEFAULTS = { view: null, ranks: null, progress: null, refused: null, current: null, changed: null };
-const SLOW = 10000;   // a board that takes longer than this to lay out is said as it ends (progress), so a long plan is seen to move
+const PART = 4000;   // what one process does before a second is worth its start
 
 /**
- * Where the drawing's shapes are now, from `canvas query ':drawn-by("NAME")' --brief` (its rows, or the answer with `rows`): the box of each key
- * (`at`: [[x, y], [w, h]], world units), and the key of the drawing's shape it is in now (the row's `in`, which the app says: the frame, or the
- * shape whose board it is on, when the drawing made that one; none: the drawing's board). A row's `inside` is names, not keys, and is not read.
- * Besides the shapes there is a row for each pill an edge made (`pill <edge key>`, with a place) and for each edge (`edge <edge key>`, with no
- * place): its `connection` names the ends it joins (`from`, `to`: the shapes, a pill resolved to what it stands for) and `via` the pill it
- * runs through at an end (`via.to.id`), none for an arrow between its notes. `edges` is those, by the pair of ends (resolved here, by the
- * keys of the shapes' rows): {via: the pill's id, or null}; `pillMaker` the pair that makes each pill (the edge whose key the pill's row names).
+ * Every board as a problem: {model, problems, theirs (what of the file's shapes is a person's: `theirsOf`)}. `input`: {graph, sides (what sides.mjs wrote), measure, kinds, view: {w, h},
+ * ranks (`rows`, `columns`, or null: the document's own word), current, changed (the file's rows, for drawing again in place, or null)}.
  */
-export function currentFrom(answer) {
-  const list = (Array.isArray(answer) ? answer : (answer && (answer.rows || answer.results)) || []).filter((r) => r && typeof r.key === 'string');
-  const placed = (r) => Array.isArray(r.at) && Array.isArray(r.at[0]) && Array.isArray(r.at[1]);
-  const at = new Map(), holder = new Map(), keyOfId = new Map(), edgeRows = [];
-  for (const r of list) {
-    if (r.key.startsWith('edge ') && r.connection && !placed(r)) { edgeRows.push(r); continue; }
-    if (!placed(r)) continue;
-    at.set(r.key, { x: r.at[0][0], y: r.at[0][1], w: r.at[1][0], h: r.at[1][1] });
-    holder.set(r.key, typeof r.in === 'string' ? r.in : null);
-    if (typeof r.id === 'string') keyOfId.set(r.id, r.key);
-  }
-  // each edge row's pair of ends and the id of the pill it runs through; the pair that makes a pill is the one whose edge's key the pill's row has
-  const edges = new Map(), byKey = new Map(), pillKeyOfId = new Map();
-  for (const r of edgeRows) {
-    const c = r.connection, a = c.from && keyOfId.get(c.from.id), b = c.to && keyOfId.get(c.to.id);
-    if (a == null || b == null) continue;
-    const pair = a + '\u0000' + b, via = c.via && c.via.to && typeof c.via.to.id === 'string' ? c.via.to.id : null;
-    byKey.set(r.key.slice(5), pair);
-    const had = edges.get(pair);
-    if (!had || (via != null && had.via == null)) edges.set(pair, { via });
-  }
-  for (const [id, key] of keyOfId) if (key.startsWith('pill ')) pillKeyOfId.set(id, key);
-  const pillMaker = new Map();
-  for (const [id, key] of pillKeyOfId) { const pair = byKey.get(key.slice(5)); if (pair != null) pillMaker.set(id, pair); }
-  return { at, holder, edges, pillMaker, pillKeyOfId };
+export function problemsOf({ graph, sides, measure, kinds, view, ranks, current, changed }) {
+  const table = kindsTable(kinds), model = buildModel(graph, table, { own: true }), way = ranks || model.ranks;
+  const ctx = { model, sided: graph, sides, sizes: sizesFrom(measure), view, across: way ? way === 'columns' : null };
+  const file = current && fileFrom(current, changed, kinds);
+  return { model, problems: model.boards.map((b) => { const p = problemOf(ctx, b); return file ? hold(p, file) : p; }), theirs: file ? theirsOf(file, model, sides.carried) : {} };
 }
 
-/** `:changed("NAME")`'s answer (its rows, or the answer with `rows`): the drawing's shapes that differ from what it last wrote, by key, each with `changed`, the list of what a person changed. */
-export function changedFrom(answer) {
-  const list = Array.isArray(answer) ? answer : (answer && (answer.rows || answer.results)) || [];
-  const out = new Map();
-  for (const r of list) if (r && typeof r.key === 'string' && Array.isArray(r.changed)) out.set(r.key, new Set(r.changed));
-  return out;
+/** How long a board takes to lay out, one beside another: nearly nothing where it stays as the file has it. */
+const costOf = (p) => { let n = 0; const count = (t) => { n++; (t.things || []).forEach(count); }; p.things.forEach(count); return p.kept ? 1 : 50 + n + 4 * p.lines.length + (p.map ? 4 * p.map.lines.length : 0); };
+
+/** The boards in as many parts as are worth a process each, `most` at the most: the longest first, each to the part with the least to do. */
+export function shareOut(problems, most) {
+  const costs = new Map(problems.map((p) => [p, costOf(p)])), total = [...costs.values()].reduce((t, c) => t + c, 0);
+  const parts = Array.from({ length: Math.max(1, Math.min(most, problems.length, Math.ceil(total / PART))) }, () => ({ cost: 0, problems: [] }));
+  for (const p of problems.slice().sort((a, b) => costs.get(b) - costs.get(a) || byTitle(a.board, b.board))) {
+    const part = parts.reduce((a, b) => (b.cost < a.cost ? b : a));
+    part.problems.push(p); part.cost += costs.get(p);
+  }
+  return parts.map((p) => p.problems);
+}
+
+/** Everything that stands on a board but its sides, as the file has it: {key, at (from the top-left of what holds it, or null), firm (a person put it there), made (the frame of a band of the tool's)}. */
+function inFile(problem) {
+  const out = [], note = (t, [x, y] = [0, 0]) => { out.push({ key: t.key, at: t.at ? [t.at[0] + x, t.at[1] + y] : null, firm: !!t.firm, made: !!t.side }); };
+  const all = (t) => { if (!t.of) note(t); (t.things || []).forEach(all); };
+  problem.things.forEach(all);
+  for (const b of problem.map ? problem.map.bands : []) { if (!b.bare) note(b); for (const t of b.things) if (!t.of) note(t, b.bare ? b.at : undefined); }
+  return out.sort((p, q) => byTitle(p.key, q.key));
 }
 
 /**
- * Whether what a person changed holds a shape where they put it: it was moved, resized, put on another board, or in another frame (which the app
- * words by the name of a kind that holds shapes, any of them: `frameWords`, from the kinds).
+ * Boards laid out: for each, solve.mjs's answer with its `health` (health.mjs), `ms`, and where the file has some of it `redraw`: {kept (all of it is as the file has it),
+ * new, moved, held (where a person put them)}, lists of keys.
  */
-export const heldChange = (set, frameWords) => !!set && (set.has('moved') || set.has('resized') || set.has('board') || inAnotherFrame(set, frameWords));
-
-/** The names of the kinds that hold shapes: how the app words a change of container. */
-const holderNames = (table) => [...table.values()].filter((k) => k.holds === 'shapes').map((k) => k.kind);
-const inAnotherFrame = (set, frameWords) => !!set && !!frameWords && frameWords.some((w) => set.has(w));
-
-/**
- * `currentFrom`'s answer for a model: each container's members now, by the container ids the layout has (`f:<frame key>`, `b:<subboard key>`,
- * `b:root`), and the key of the shape that holds each pill the drawing drew (`pillIn`: `pill <edge key>` -> the frame, or the shape whose
- * board it is on; null for the top of the root board). `person`: the keys of the shapes a person put where they are (`changed`), and `personPills`
- * the pills they moved, by row key.
- */
-function currentFor(model, cur, changed) {
-  const members = new Map(), pillIn = new Map();
-  for (const [key, up] of cur.holder) {
-    // the drawing's own shapes that are no node (the pills and arrows its edges drew, keyed `pill …` and `edge …`) hold no place in a container
-    if (!model.node(key)) { if (key.startsWith('pill ')) pillIn.set(key, up); continue; }
-    const h = up == null ? null : model.node(up);
-    // a holder the document no longer has matches no container: the one it held is not what the drawing holds now
-    const cid = up == null ? 'b:root' : h ? (h.holds === 'shapes' ? 'f:' : 'b:') + up : 'x:' + up;
-    if (!members.has(cid)) members.set(cid, new Set());
-    members.get(cid).add(key);
-  }
-  const person = new Set(), personPills = new Set(), frameWords = holderNames(model.kinds);
-  if (changed) for (const [key, set] of changed) {
-    if (!heldChange(set, frameWords) || !cur.at.has(key)) continue;
-    if (key.startsWith('pill ')) personPills.add(key); else if (model.node(key)) person.add(key);
-  }
-  return { at: cur.at, members, pillIn, edges: cur.edges, pillMaker: cur.pillMaker, pillKeyOfId: cur.pillKeyOfId, person, personPills, changed: changed || new Map() };
-}
-
-/** `sizes` is sizesFrom's answer, or a function of the model that gives it (the model is built here, with the edges the app refuses left out). */
-/**
- * The document with each shape a person carried into another container (changed: `frame` or `board`, and the file's row names a holder that is not
- * the document's) put in the container the file has it in: they put it there and it stays there, whatever the document says. The shapes moved, by
- * key, with the holder they are now in (null: the drawing's own board), and the document's copy; a holder the document lacks, or that would hold a
- * shape in itself, leaves the document's alone.
- */
-export function carried(graph, cur, changed, kinds) {
-  const out = new Map();
-  if (!cur || !changed || !graph || !Array.isArray(graph.nodes)) return { graph, carried: out };
-  const table = kinds instanceof Map ? kinds : kindsTable(kinds), by = new Map(graph.nodes.map((n) => [n.key, n]));
-  const frameWords = holderNames(table);
-  for (const [key, set] of [...changed].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
-    const n = by.get(key);
-    if (!n || key.startsWith('pill ') || !cur.at.has(key) || !heldChange(set, frameWords) || !(set.has('board') || inAnotherFrame(set, frameWords))) continue;
-    const was = n.in == null ? null : n.in, up = cur.holder.get(key);
-    if (up === undefined || up === was) continue;
-    if (up != null) {
-      const h = by.get(up), k = h && table.get(h.kind);
-      if (!h || !k || !k.holds) continue;
-      const upOf = (k) => { const q = by.get(k); return out.has(k) ? out.get(k) : q && q.in != null ? q.in : null; };
-      let ring = false;
-      for (let p = up, guard = 0; p != null && guard < 1000; guard++, p = upOf(p)) if (p === key) { ring = true; break; }
-      if (ring) continue;
+export function layOut(problems, now) {
+  const out = [];
+  for (const p of problems) {
+    const start = now(), was = inFile(p), a = solve(p), keys = (is) => was.filter(is).map((t) => t.key);
+    a.health = healthOf(p, a);
+    if (was.some((t) => t.at)) {
+      const isMoved = ({ key, at }) => a.boxes[key].x !== Math.round(at[0]) || a.boxes[key].y !== Math.round(at[1]);
+      a.redraw = { kept: !!p.kept, new: keys((t) => !t.at && !t.made), moved: keys((t) => t.at && isMoved(t)), held: keys((t) => t.firm && !isMoved(t)) };
     }
-    out.set(key, up);
+    a.ms = now() - start;
+    out.push(a);
   }
-  if (!out.size) return { graph, carried: out };
-  const nodes = graph.nodes.map((n) => {
-    if (!out.has(n.key)) return n;
-    const c = Object.assign({}, n), up = out.get(n.key);
-    if (up == null) delete c.in; else c.in = up;
-    return c;
-  });
-  return { graph: Object.assign({}, graph, { nodes }), carried: out };
-}
-
-export async function planGraph(graph0, sizesOrFn, options, elk, now) {
-  const opts = Object.assign({}, DEFAULTS, options);
-  const cur0 = opts.current ? (opts.current.holder ? opts.current : currentFrom(opts.current)) : null;
-  const changed0 = opts.changed ? (opts.changed instanceof Map ? opts.changed : changedFrom(opts.changed)) : null;
-  const { graph, carried: carriedTo } = carried(graph0, cur0, changed0, opts.kinds);
-  const model = buildModel(graph, opts.kinds, { refused: opts.refused });
-  const sizes = typeof sizesOrFn === 'function' ? sizesOrFn(model) : sizesOrFn;
-  const current = cur0 ? currentFor(model, cur0, changed0) : null;
-  // the view every board is laid out for: the one given, else one assumed
-  const view = opts.view && opts.view.w > 0 && opts.view.h > 0 ? { w: opts.view.w, h: opts.view.h, from: 'given' } : { w: DEFAULT_VIEW.w, h: DEFAULT_VIEW.h, from: 'assumed' };
-  const ranks = opts.ranks || model.ranks || 'auto';
-  const t0 = (now || Date.now)();
-  const results = new Map();
-  // inner boards first: what is a pill target there costs less on the outer ones
-  const order = model.boards.slice().sort((a, b) => model.boardDepth.get(b) - model.boardDepth.get(a) || byTitle(a, b));
-  let done = 0;
-  for (const board of order) {
-    // every pill beside the shape whose link it is (a spine's shared), each container placed as stars, or in rows where it is ranked or its
-    // links have no cycle, and its links cut until it draws with no crossing (cut.mjs)
-    const layouter = new Layouter(model, board, sizes, { view, ranks, spines: true }, elk);
-    // drawing again in place (`current`): the cut is decided as it is afresh, then the board laid out from where the drawing's shapes are and mended
-    const r = await cutBoard(model, layouter, { now, current });
-    results.set(board, r);
-    done++;
-    if (opts.progress && r.report.ms > SLOW) opts.progress(`plan: board "${board}" (${layouter.leaves.length} shapes) took ${Math.round(r.report.ms / 1000)} s; ${done} of ${order.length} boards laid out`);
-  }
-  const ordered = new Map(model.boards.map((b) => [b, results.get(b)]));
-  const plan = buildBoards(model, ordered, opts);
-  const drawing = buildDrawing(model, graph, ordered);
-  const report = buildReport(model, ordered, { layoutMs: (now || Date.now)() - t0, perBoard: Object.fromEntries(model.boards.map((b) => [b, ordered.get(b).report.ms])) });
-  report.view = view;
-  report.redraw = !!current;
-  report.clusters = (graph.layout && graph.layout.clustered) || null;
-  if (carriedTo.size) report.carried = [...carriedTo].map(([key, holder]) => ({ key, in: holder }));
-  // every board's health, measured on the drawing the app will get: each board's in its report, the totals beside them
-  const health = healthOf(model, drawing, sizes, { view, ms: new Map(model.boards.map((b) => [b, ordered.get(b).report.ms])) });
-  for (const b of model.boards) report.boards[b].health = health.boards[b];
-  report.health = health.totals;
-  return { model, results: ordered, plan, drawing, report };
+  return out;
 }

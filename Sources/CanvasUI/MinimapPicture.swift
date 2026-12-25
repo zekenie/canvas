@@ -167,11 +167,11 @@ final class MinimapPicture {
                 count += 1
             }
             var run = rect(of: first).union(rect(of: first + count - 1))
-            var shapes = editor.paintOrder(in: run.insetBy(dx: -reach, dy: -reach))
+            var shapes = editor.everyShape(in: run.insetBy(dx: -reach, dy: -reach))
             while count > 1, Double(shapes.count) * costPerShape > (deadline - clock.now).seconds {
                 count = clock.now < deadline ? (count + 1) / 2 : 1
                 run = rect(of: first).union(rect(of: first + count - 1))
-                shapes = editor.paintOrder(in: run.insetBy(dx: -reach, dy: -reach))
+                shapes = editor.everyShape(in: run.insetBy(dx: -reach, dy: -reach))
             }
             if drawn, Double(shapes.count) * costPerShape > (deadline - clock.now).seconds { break }
             let start = clock.now

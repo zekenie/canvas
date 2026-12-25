@@ -396,9 +396,16 @@ public func draw(script text: String, dryRun: Bool, reveal shouldReveal: Bool, p
 struct DrawOptions {
     var reserved: Set<ShapeID> = []
     var places: [Int: CGPoint] = [:]
+    /// The stand-in the edge on a line goes into, one there with no arrow, rather than a new one.
+    var standing: [Int: ShapeID] = [:]
     var keys: [String: ShapeID] = [:]
     var board: BoardID?
     var program = false
+    /// For a document's run: what it places exactly, held where it says (`DrawHolding.swift`).
+    var exactly: DrawExactly?
+    /// Whether the edges a value implies are drawn with the script's own: not where the shapes are drawn alone to be read
+    /// (`canvas apply`'s rows), with nothing for an edge to reach.
+    var drawsImplied = true
     /// The drawing a real run joins (`draw --drawing`): what it names is kept in the drawing's record, in its step.
     var drawing: String?
     /// How a title finds its shape: a script's `.refusing` (none or several is an error), a put's `.nearest` (`put`).
@@ -410,6 +417,9 @@ struct DrawOptions {
     var makesRoom = true
     /// Whether the run says the arrows that run over shapes (`Drawing.lineWarning`): a document says none, the layout it was handed is its own.
     var saysLines = true
+    /// Whether the run puts anything down by what the view shows of a board (`CanvasEditor.reading(of:seen:)`): not a document
+    /// whose every node says where it goes.
+    var seesBoard = true
     /// The undo step the run makes (`DrawStyle.stepName`, "Draw"), as its caller names it.
     var step = "Draw"
     /// Edges a put's statement implies besides what its values' writers say (`DrawPut.edges`), by the statement's line, each
@@ -446,7 +456,13 @@ func draw(script text: String, dryRun: Bool, reveal shouldReveal: Bool, program:
 @MainActor
 func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, program: String, options: DrawOptions,
           in editor: CanvasEditor) throws(DrawError) -> DrawResult {
-    var (board, names) = try Drawing.board(for: script, in: editor, pinned: options.board)
+    // A program that says which board its run is on (a document's) means it: the same link drawn on another board, through a
+    // pill there, is no reason to draw this one there.
+    func target() throws(DrawError) -> (BoardID, FileNames?) {
+        if options.program, let board = options.board { return (board, editor.registry.drawNaming.map { FileNames(editor, naming: $0) }) }
+        return try Drawing.board(for: script, in: editor, pinned: options.board)
+    }
+    var (board, names) = try target()
     let shown = board == editor.board
     if shown {
         // A drag moves shapes from where they were at its press, and its Escape puts them back: what
@@ -461,7 +477,7 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
         }
     }
     func worked() throws(DrawError) -> Drawing {
-        guard let reading = editor.reading(of: board) else {
+        guard let reading = editor.reading(of: board, seen: options.seesBoard) else {
             throw DrawError("the board went away", reason: ScriptError.Reason.internal.rawValue)
         }
         var drawing = try Drawing(script, editor: editor, on: reading, fileNames: names, options: options, program: program)
@@ -481,7 +497,7 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
         editor.endEditing(discarding: false)
         if editor.revision != revision {
             // What was typed may have renamed a shape: the titles are read again, and the board with them.
-            (board, names) = try Drawing.board(for: script, in: editor, pinned: options.board)
+            (board, names) = try target()
             drawing = try worked()
         }
     }
@@ -490,7 +506,7 @@ func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, progra
     // the board shown).
     if !dryRun {
         editor.glide(result.nudges)
-        if let check = result.lineCheck, let now = editor.reading(of: board),
+        if options.saysLines, let check = result.lineCheck, let now = editor.reading(of: board, seen: options.seesBoard),
            let warning = drawing.lineWarning(check, document: now.document, shapes: now.shapes) {
             result.warnings.append(warning)
         }
@@ -698,8 +714,18 @@ private func join(_ name: String, _ result: DrawResult, on board: BoardID, recor
                   in transaction: inout Transaction) {
     var record = records.read(name, file) ?? DrawingRecord(board: board.description)
     func keep(_ id: ShapeID) {
-        guard let now = transaction.document[id], let state = DrawnState.of(now, on: board, registry: registry) else { return }
-        record.shapes[id.description] = DrawingRecord.Shape(key: record.shapes[id.description]?.key ?? RecordKey.joined(id), wrote: state)
+        guard let now = transaction.document[id], var state = DrawnState.of(now, on: board, registry: registry) else { return }
+        // What the drawing's document wrote stays said: a run that writes on a shape of the drawing is no document.
+        if let then = record.shapes[id.description]?.wrote {
+            if let shape = file.record(id), let was = DrawnState.of(id, in: file, registry: registry) {
+                state = state.keeping(then, before: was, of: shape, reading: registry.boardCodec)
+            }
+            state.rows = then.rows
+        }
+        var shape = DrawingRecord.Shape(key: record.shapes[id.description]?.key ?? RecordKey.joined(id), wrote: state)
+        shape.said = record.shapes[id.description]?.said
+        shape.gave = record.shapes[id.description]?.gave
+        record.shapes[id.description] = shape
     }
     for row in result.changes {
         if row.did == .deleted {

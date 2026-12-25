@@ -110,10 +110,11 @@
    }
   },
   {
-   "key": "frame:Code types",
-   "kind": "frame",
+   "key": "board:Code types",
+   "kind": "subboard",
    "props": {
-    "title": "Code types"
+    "title": "Code types",
+    "description": "The types of everything drawn here."
    },
    "layout": {
     "rank": 2
@@ -121,7 +122,7 @@
   },
   {
    "key": "type:File",
-   "in": "frame:Code types",
+   "in": "board:Code types",
    "kind": "sticky-note",
    "props": {
     "title": "File",
@@ -129,6 +130,9 @@
     "schema": {
      "type": "object",
      "properties": {
+      "$color": {
+       "const": "yellow"
+      },
       "path": {
        "type": "string"
       },
@@ -141,7 +145,7 @@
   },
   {
    "key": "type:Folder",
-   "in": "frame:Code types",
+   "in": "board:Code types",
    "kind": "sticky-note",
    "props": {
     "title": "Folder",
@@ -164,7 +168,7 @@
   },
   {
    "key": "type:Module",
-   "in": "frame:Code types",
+   "in": "board:Code types",
    "kind": "sticky-note",
    "props": {
     "title": "Module",

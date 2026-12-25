@@ -1,505 +1,447 @@
 # canvas-digest
 
 The canvas-digest skill: a large body of connected information (a codebase, an org, notes, a plan) laid out as boards by a tool outside the app:
-it reads a graph document, measures it with `canvas measure`, decides where everything goes, and the app draws the result with `canvas apply`.
-The driver, the tool, the graph document, the plan, pills and private shapes, drawing again in place, and the tests.
+it reads a graph document, decides on which boards each link is drawn and how, has the app measure that (`canvas measure`),
+works out where everything goes, and the app draws the result (`canvas apply`).
+The driver, the tool, the rule, the places, drawing again in place, the report and the tests.
 The codebase ingestion built on it is [ingest](ingest.md)'s.
 
 Related: [ingest](ingest.md) (the codebase ingestion, which makes a graph document and draws it through this skill),
-[command line](command-line.md) (`canvas apply`, `canvas measure` of a document, `canvas kinds`, `:drawn-by`, which the skill is built on),
-[types](types.md) and [relationships](relationships.md) (what a typed document draws), [references](references.md) (the pills it cuts links into),
-[publishing](publishing.md) (what public means), [queries](queries.md) (what it asks the file for) ([every topic](../../CLAUDE.md#map)).
+[command line](command-line.md) (`canvas kinds`, `canvas measure` of a document), [drawings](drawings.md) (`canvas apply`, the record it keeps, `:drawn-by`),
+[arrows](arrows.md) (how the arrows it asks for are drawn, near and far), [references](references.md) (the pills at a board's sides),
+[types](types.md) and [relationships](relationships.md) (what a typed document draws), [publishing](publishing.md) (what public means),
+[queries](queries.md) (what it asks the file for) ([every topic](../../CLAUDE.md#map)).
+
+The plan it was built to, with what the owner asked for, is [connected boards](../plans/connected-boards/README.md).
+How to use it is the skill's own to say: [SKILL.md](../../.claude/skills/canvas-digest/SKILL.md),
+and [the graph document](../../.claude/skills/canvas-digest/reference/graph.md).
 
 ## Architecture
 
 Three layers, each passing the rest through unread.
-The app owns every rule about shapes (what a kind takes, titles, types, channels, values, names, order of drawing).
-The render layer, this skill, owns only where things go.
+The app owns every rule about shapes (what a kind takes, titles, types, channels, values, names).
+This skill, the render layer, owns where things go and which arrows are drawn.
 Ingest, or any producer, owns what the things are.
-The tool therefore **names no kind, attribute or channel** (it reads `canvas kinds`: what a kind holds, `shapes` or `board`, whether it is drawable,
-and the pills that can stand for it, `via`), never looks inside `props` (a formula in `props.formulas` is text it passes through: it never works one out,
-and a card whose foot says values is the card's own measured size, the foot inside it), checks no value and decides no order of drawing.
-`tool/test/names.js` (`names-lib.mjs`, and a test in `run.js`) fails if any name `canvas kinds` lists is a quoted string literal in `tool/lib/*.mjs`;
-a build step may run it under jsc or node.
-The tool's own words are passed over by name, and no other: how a board's ranks run, `rows` or `columns` (`--ranks`, `layout.ranks`; `OWN_WORDS`),
-which the engineering kit's table spells an attribute as.
 
-- **The driver** (`.claude/skills/canvas-digest/digest`, sh) is the only thing that runs `canvas`; the tool (JavaScript, run by the system `jsc`,
-  else node) reads and writes files.
-  Commands: `check GRAPH` (`canvas kinds` kept in `OUT/kinds.json`, then the tool's check),
-  `measure GRAPH` (`canvas measure - --tightness` of the document as given, with `--board` and `--on` as apply takes them,
-  so a pill is measured where it is drawn, kept as `OUT/measure.json`, then the `measure:` line and the tool's `tightness` line;
-  the app answers with how alike each link's two notes are, by the embedding model's vectors of their words,
-  and with a key saved in Settings it sends every note's title and text (a repository's code, for ingest) to OpenAI, only the texts it has no vector kept for),
-  `plan GRAPH [--view WxH] [--ranks ..] [--current FILE]` (measures first when there is no measurement or the document is newer;
-  first clears the last run's `drawing.json`, `report.json`, `carried.json` and `measure.carried.json`;
-  then the tool's `cluster` over the graph and that measure (with `--current` and `--changed` when the file has the drawing:
-  a shape a person carried into another container is grouped where it now is), its line printed, writing `OUT/clustered.json` and `clusters.json`,
-  and `carried.json` when it carried something; then the tool's `plan` of the clustered document, writing `OUT/drawing.json` and `report.json`.
-  With nothing carried the plan uses the same measure and nothing is measured a second time.
-  With `carried.json` (a pill is sized from its note's container, and a carried note's is not the document's) the driver measures it,
-  `canvas measure -` with `--board` and `--on` as the first was and no `--tightness` (the groups are found), into `OUT/measure.carried.json`,
-  and plans with that; a failure of that measure stops the driver, saying what canvas said; `drawn-by` and `changed-by` still read the graph),
-  `apply [--dry-run] [--on NAME] [--board ID]` (`canvas apply -` with drawing.json on standard input; the answer in `OUT/results/apply.json`,
-  or `apply.dry.json`; a refusal, exit 1 and `{"error": {..., "refusals": [...]}}` on standard error, is printed by key with the app's message and hint,
-  an edge by its ends, since the app counts edges by drawing.json's list; only a refusal says "nothing was changed",
-  and a timed out apply says the app may still be applying it), `all GRAPH` (check, measure, the current query, plan (cluster included), `apply --dry-run`,
-  apply), `ready` (canvas found, the app answering with a board open, `canvas help apply` known).
-  `--out DIR` (default: the document without `.json`, plus `.out`), `--board ID` (reaches `measure`, the drawing-again query and `apply`), `--timeout S`.
-  Exit 0 done, 1 refused or failed, 2 usage.
-  It warns when the skills are from another build than the app (`build-id`).
-  **When tightness is not there** the driver says why on standard error and goes on, the groups by the links alone (its messages say "clusters",
-  the code's word for a group), each link weighing the same: an app whose `canvas measure` has no `--tightness` (an older one:
-  the error says `has no option --tightness`;
-  `digest: this app's canvas measure doesn't measure tightness (an older one), so the clusters are by the links alone`),
-  and a measure that times out (`reason` `timed_out`;
-  `digest: measuring tightness took longer than --timeout, so the clusters are by the links alone. The vectors that landed are kept: run it again before anything is drawn to use them. Once the file holds the drawing, a redraw keeps what is drawn (it finds the groups again only to weigh the links), so to group it again from the tightness, draw into a new board or file`:
-  the app keeps each vector that landed, so a later run asks only for the rest, and the driver's `--timeout` (default 120) wins over the flag's own 120 s);
-  either way measure is asked again without the flag.
-  Any other failure of the measure, a message that only quotes the word tightness (a note titled so) among them,
-  is `digest: canvas measure failed:` with what canvas said, and is not asked again.
-  An app that answers with the member but says it is `unavailable` (no OpenAI key, a failed request) is the tool's: its `tightness` line says why,
-  and the summary says the groups are by the links alone.
-  Nothing asks before sending: a key saved in Settings is the opt-in.
-- **The graph document** (`reference/graph.md`; the contract is the spec's §1).
-  `drawing` (the app's record is by it), top-level `layout` (`placement`, `ranks`), `nodes: [{key, kind, in, props, layout: {rank, pill, placement}}]`,
-  `edges: [{from, to, key?, props, layout: {weight, direct}}]`.
-  The tool reads `key`, `in`, `kind` and `layout`; `props` and an edge's `props` pass through to drawing.json as parsed.
-  Keys are the layout's identity (nodes are sorted by key, so a row keeps key order); titles matter to the tool nowhere and may repeat.
-- **The checks** (`check.mjs`, over `model.mjs`'s `readGraph`): structure the layout needs, and nothing the app owns.
-  A key a non-empty string and unique (and not `root` on a node that holds a board: the layout's name for the drawing's own board),
-  a kind `canvas kinds` lists as drawable, `in` naming a node whose kind holds shapes or a board, no cycle in `in`, edge ends naming nodes,
-  the layout hints' types, `layout.pill: true` only on a kind some pill stands for and not on a node that holds shapes.
-  Messages name keys.
-  A refusal the app has (a title, a value, a type, a channel) comes from the app, when it measures or applies.
-- **Measure** (`sizes.mjs`).
-  `canvas measure -` answers `nodes[key]` (`size`, `above`, `titleWidth`), `pills` (`for`, `from`: the key of the frame or subboard that holds the other end,
-  null for the top of the drawing's board, with `size`), `edges` (those the app would refuse, by place in the list, with reason,
-  message and hint) and `constants`.
-  `sizesFrom(model, measure)` is what the layout reads: each leaf's size, the room its title takes above it (`above`) and its title's width,
-  each frame's smallest, **title width** (a frame is never narrower than its title) and `above`, the edges the app draws as one arc through a node (`lines`:
-  measure's, each half by the ends of its edge; one the model left out leaves the line out), a pill's width by `pillKey(for, container id)`,
-  the constants (pill height, step and gap, the frame inset, the smallest frame).
-  An edge the app refuses is left out of the layout and of drawing.json, with a warning quoting its message and naming both keys.
-  A node the measurement has no size for is an error naming the key.
-  `tightnessFrom(measure)` reads the `tightness` member `canvas measure - --tightness` adds (how alike each link's two notes are: `model`, `texts`, `asked`,
-  and `pairs` of `a`, `b`, `board`, `tightness`, the centred cosine of the two notes' embedding vectors, centred on the board's mean) into `{by, why, of}`,
-  `of` a Map from the pair's two keys (the lesser first by code unit, sorted here whatever order the app gave) joined by a NUL;
-  `by: null` with `why` where the app has none to give (`{unavailable, reason}`: no key, no model, a failure) or says nothing (an older app).
-- **The model** (`model.mjs`).
-  Nodes by key with `holds`, `parent`, `chain`, `board`, `frames`, `container` (`b:root`, `b:<subboard key>`, `f:<frame key>`),
-  `pin` and `never` (`pin` from `layout.pill: true`; `never` from `layout.pill: false` or a kind no pill stands for), `rank`, `placement` (and the document's,
-  `model.placement`); boards (root first, then subboards by depth); edges between one pair are one edge to the layout (weights added, `items`:
-  the document's edges it stands for); `direct` is `layout.direct`, or an end that holds shapes.
-  Left out with a warning (in `model.warnings`, `model.dropped`): the app's refusals, an edge between boards at a shape that holds shapes,
-  an edge between boards to a kind no pill stands for.
-  `forcedTargets`: the far end of an edge between boards, and pinned nodes (the pill targets whatever the cut;
-  the check that throws when a `layout.pill: false` node is reached through a pill uses it).
-- **The layout** (`cut.mjs`, `planarity.mjs`, `layout.mjs`, `stars.mjs`, `strips.mjs`, `restore.mjs`, `scene.mjs`, `cost.mjs`, `elk.mjs`, `geom.mjs`):
-  the plan of [docs/plans/board-layout](../plans/board-layout/README.md), slices 2 and 3, which replaced the mess dial's search (no knob trades crossings for
-  pills).
-  **The cut** (`cut.mjs`'s `cutBoard`, a board at a time): each container's links (each of the board's links lifted to the container that holds both ends,
-  between the children that hold them) are made planar (`planarLinks`: the pairs a link marked direct, a link at a frame,
-  or one into a node no pill may stand for joins are kept whatever, `cuttable`; the rest added the most wanted first:
-  among ranked children the nearer ranks before anything else, the longest spans last; then by weight, then the busier end's degree, then the quieter end's,
-  then key order; and a pair that would make the graph non-planar cut, every link of it a pill beside its start: `planarity.mjs`'s `planarCut`,
-  greedy over the left-right planarity test, `isPlanar`, linear in the graph); then the board is laid out and measured as the drawing will be (`health.mjs`'s
-  `readLayout` and `boardHealth`, on the layout), every crossing and every arrow over a shape naming the plain arrows in it,
-  the links in a conflict that the stars placement could not draw clean cut first (`excusedPairs`), then the link in the most conflicts (ties: the least wanted,
-  `worth` compared member by member: weight, the busier end's degree, the quieter end's; in a document clustered by tightness the least wanted comes first and
-  the most conflicts break the tie, `conflictCuts`' `leastFirst`, since its weights say how alike two notes are) until each is mended,
-  and laid out again from where it was, until clean or nothing cuttable is left (`ROUNDS`, 8); a conflict with no arrow the cut may take (between frames,
-  which are drawn whatever) turns the container in rows that holds its arrow into stars, once (`stuck`, the Layouter's `asStars`, which the report lists),
-  which places its children off each other's arrows, unless the document asks for rows there (`askedPlacement`:
-  the node's `layout.placement` or the document's), when the board is said not clean.
-  Ranked children are laid out a few widths at a time (`separateRanked`), and each attempt's stars state (`starsAt`, `altAt`, `altOf`, `starsNotes`,
-  `starsFinal`) is kept apart and the chosen one's left for the next round; a stars layout's state is set from its result whether it was made or found in the
-  cache.
-  Each container is placed (`chooseAlgorithm`, by every link among its children, drawn or a pill, so a cut never turns stars into rows;
-  one with no arrow left is packed as boxes): **stars** where its links have a cycle (`stars.mjs`'s `starsLayout`: the drawn links as points, by stress (SMACOF,
-  from a spiral) where no two of them cross, else from the links' planar embedding (`planarity.mjs`'s `planarEmbedding`, triangulated, drawn by `planarDrawing`:
-  Tutte's barycentric drawing, in which no two links cross) relaxed toward the stress points only as far as keeps every link uncrossed;
-  then the children put down one at a time, the most linked first, each at the clean spot nearest its neighbours already down,
-  in the direction the points put it from them (no box on another, no arrow over a box, a pill or the room a title takes, none crossing,
-  none through its own or a neighbour's pills), with the arrangement of its pills (below) that its arrows leave free;
-  an arrow no spot lets out is excused (`onExcused`), left out of what clean means there for the cut to take;
-  then compacted (each child moved toward where stress wants it, and each note's pills given a smaller arrangement, only where the container stays clean),
-  unlinked children on a shelf; a drawing more than 2.2 off the view's shape (`OFF_SHAPE`), in a container of up to 12 linked children (`STRETCH_MAX`),
-  is also tried stretched to it; a spine's shared pills are children too, kept 24 from the rest.
-  While the cut loops, the children start where they were (`starsKeep`): those still clean stay and the rest are put down again,
-  and where one lands far from its links (its neighbours' pills grew into the room beside them) every child is put down afresh from the planar drawing,
-  taken when that excuses no more arrows and its area is under 0.8 of the kept one's (`KEEP_WORTH`).
-  On a clean board each stars container is gathered once (`gather`: each child drawn toward the middle, its neighbours or where stress wants it,
-  while the container stays clean), kept when the whole board stays clean and is smaller), **rows** where they have none (ELK layered, down or across,
-  the cheaper by cost.mjs's `ownCost`; a forest as ELK's tree), and `layout.placement` (the document's, or a frame's or a subboard's node's) over it;
-  ELK spaces a rows layout's parts that no arrow joins 64 apart, as it spaces any two boxes (packed inside a frame they may come as close as 40 across,
-  never under 64 down, so none is on the title above another).
-  **Pills** (`strips.mjs`'s `stripAlts`, each leaf's arrangements, `alts`, and which it takes, `altFor`): a leaf's pills stand in short strips beside it,
-  at most 8 in a row or a column (`MAX_ROW`, `MAX_COL`), each joined to its note by a straight line that runs within 8 of none of its other pills.
-  An arrangement is a row below or above the note, a column on its right or left, two sides meeting at a corner, three sides (a U open on the fourth),
-  or all four; a row of more than 8 is staggered layers, the outermost placed first and each inner layer's pills in the gaps its lines leave,
-  the widest pills nearest the middle, each strip at the least distance from the note at which none of its lines runs over a pill;
-  the splits of the pills over the sides are built cheapest first and the smallest kept.
-  In stars, a leaf takes the arrangement its arrows leave free (the sides they leave least); in rows, one on the sides its arrows don't run to;
-  a spine's leaf one that keeps the spine's side clear.
-  A column whose lines may run over its own pills (`column right`, `column left`, `own` counting them) is taken only where no strips fit.
-  Every pill is its link's alone until the cut is done, a spine's shared pills aside.
-  What the layout decides by is the same under jsc and node: it measures and turns with geom.mjs's `len`, `cosd`,
-  `sind` and `atan2d` (square roots and the four operations) and stars with constants, never `Math.hypot`, `cos`, `sin`, `atan2` or `log`,
-  which engines round their own way; the corpus's drawing.json is byte for byte one under both.
-  **Spines** (a frame or board of two to six leaves that don't point at each other and share two or more targets:
-  two columns facing a column of the shared pills, no search), **ranked** children (rows or columns, whichever the view shows larger,
-  `layout.ranks` and `--ranks` over it), **the view** (every container aims at the view's shape; `--view`, else 1440 x 960, said by the summary),
-  and **crowded boards** (a board or a frame holding more than 150 children side by side, or a board of more than 1,000 shapes in all,
-  is cut to planar and laid out once, its `stop` crowded unless it comes out clean all the same; the report's warnings say to split it) are as they were.
-  The report (`cut.mjs`'s) says each board's `links`, `cut` (the planar cut) and `cutFurther`, `rounds`, `stop` (clean, not clean, crowded), `placement`,
-  `algorithms`, `precut` (the links cut between groups before anything was placed), `restored` (the links put back as arrows at the end),
-  `restoredCut` (those of them that were cut between groups) and `sharedByDrawing` (the pills shared at the end), and in `end` its `pills`, `arrows`,
-  `sharedPills` and `sharedLines`; the summary's first line how many pills are shared and how many lines run into them, and a `cut:` line of the totals.
-- **Frames laid out with their container** (`layout.mjs`'s `findFlat` and `separateFlat`, `stars.mjs`'s clusters): a frame of two or more notes (no frame,
-  rank or spine in it, no link at the frame itself, rows not asked of it) one of whose members a note beside it links to, in a container placed as stars,
-  is not laid out on its own first: its members are children of the container's stars layout, each pair of them held near (`COHESION`),
-  put down before the rest, one frame after another, each member where it blocks least the ways out the members need to the shapes they link to (`BLOCKED`),
-  and the frame is the box drawn round them (`hulls`), which no other child, and no arrow that ends at none of its members, may come near.
-  In a container with such frames an arrow no spot lets out costs a spot 9,000 units of distance (`FRAME_FAIL`),
-  so the rest is put down round the frames and the board stays small.
-  The cut, the excusal and the check so see the line to the member itself, and a member that a shape beside the frame links to sits on the edge toward it.
-  Each such frame is then settled as a container of its own, its members where stars put them;
-  a board that still ends unclean is laid out again with its frames as boxes.
-  Every other frame is laid out as before, inside first, then as one child of its container.
-  On a redraw a frame is kept as the file has it, its cut the file's (Drawing again in place).
-- **Links put back** (`restore.mjs`'s `restoreByDrawing`, at the end of `cutBoard`, before the pills are shared, on a board that is clean and not crowded):
-  the cut decides before the notes are placed, so a link it made a pill often has room for its line on the finished drawing.
-  Each such link (its own pill on the board; not a spine's, not marked direct, not into a frame, not half of a line through a node;
-  one cut between two groups (`layout.cut`) is as eligible as any other, and counted apart, `restoredCut`) is an arrow again, its pill gone, where that arrow,
-  bowed as the app bows a second arrow between two shapes, crosses no line and runs within 8 of no note, title room, frame or pill (its own ends' pills too);
-  where only the pills of up to three other notes are in its way, those notes take another clear arrangement of their pills.
-  The note's other pills are packed smaller where they fit (`repack`).
-  The most wanted links first, as the cut ranks them, and again the shortest first, whichever puts back more; a second sweep tries what the first could not.
-  No note moves.
-  Measured as the app draws it: an arrow in a conflict is given up, and the result is kept only where the board ends clean.
-  `scene.mjs` holds the drawing as obstacles on grids that this pass and sharing ask what is clear.
-- **Shared pills** (`share.mjs`'s `shareByDrawing`, at the end of `cutBoard`, on a board that is clean and not crowded): in each container,
-  the notes that use one target (a spine's leaves aside) share a pill wherever the drawing has a spot each of them reaches by a straight line.
-  No note moves and no link is cut, so sharing never costs an arrow.
-  A spot is taken when the pill's box is 16 clear of every note, title room, frame that holds neither end and pill;
-  a note reaches it when its line (every edge it stands for, bowed as the app bows them) runs within 8 of no shape or pill but its ends, its own pills included,
-  crosses no line but those at its ends, and is at most 1,200 long (`MAXLEN`).
-  The candidates are the users' own pills' places, rings round the users and between them, inside the container (inside its frame for a frame's).
-  The targets with the most users go first, each covered by the spot the most of them reach (then the shortest lines) until fewer than two are left;
-  the rest keep their own pills.
-  The first user by title makes the pill (`place.pill`), the others `share` it, and a sharing note's other pills are packed again in the smallest strips that
-  fit, the note where it is (`repack`).
-  The board is measured as the app draws it: a line in a conflict gives its note its own pill back, a pill left with one user goes, and up to three passes run,
-  each on the drawing the last left; the result is kept only where the board ends clean.
-- **The plan** (`plan.mjs`, `emit.mjs`).
-  `planGraph(graph, sizes, options, elk)` builds the model, lays out every board (inner boards first), and returns the plan (`buildBoards`:
-  each board's shapes and pills in board coordinates, the layout's own record the tests read),
-  **`drawing`** (`buildDrawing`) and the report. drawing.json is the document as given (every field of every node and edge, in the order given) with `place`:
-  a node's `at` is its box's top-left from its frame's top-left when its `in` is a frame, else from its board's origin,
-  `size` its box's (a frame's the layout's; any other node's the measured size, rounded up); nothing is shifted and a number may be negative.
-  An edge the layout draws through a pill has `place.pill`: the host's own edge (the first edge of the pair) `{at, in?}`,
-  the pill's top-left from its frame's top-left (`in` the frame's key) or the near end's board origin; every other edge of that pair,
-  and every user of a pill someone else makes (a pill shared by notes is made by the first of them by title), `{share: <the host's node key>}`.
-  A pill stands for the `to` end beside the `from` end (an edge between boards is a pill for its end on the other board, beside the end on this one).
-  Every edge has `place.behind: true`, so its arrow is painted behind the shapes ([drawings](drawings.md)): a clean board looks the same,
-  and on one too dense to come clean no line crosses a card's face.
-  It is the document's word, not the arrow's attribute, which the render layer can't name.
-  The makers come before the sharers in the list; every other edge keeps its place in the list.
-  A self edge and an edge with no pill have no other place (the app draws an arrow).
-  Edges the model left out are not in it.
-- **Health** (`health.mjs`).
-  Every plan measures every board on its drawing, whatever laid it out, so each later layout is judged by the same measure (the owner's ask:
-  [the plan](../plans/board-layout/README.md)).
-  `healthOf(model, drawing, sizes, {view, ms, bendOf})` reads drawing.json back as the app will get it: each node's box from its place,
-  in its board's coordinates; each pill where its edge places it, as wide as the measurement says for what it stands for and where it is; each edge a line,
-  straight (or bent, `bendOf`: the tool bends none yet), and an edge with no bend that joins two shapes another edge joins already bowed apart from it as the
-  app bows it (`ArrowPairs.swift`: the lowest slot free, 0, +1, -1, ... times 34 units; the app's side goes by the shapes' ids, the check's by their keys).
-  It counts **crossings** (two lines that share no end and cross; arcs sampled), **lines over shapes** (a line within 8 units of a note, card, frame or pill,
-  or of the room its title takes above it, that is none of its ends nor a frame holding one; a note's lines into pills over pills it uses itself,
-  its own and those it shares, are `overOwnPills`, counted apart and failing nothing; the layout keeps them away,
-  strips built clear of a note's other pills and a shared pill placed only where each user's line is clear of them) and **shapes on top** (two overlapping by
-  more than a unit, neither holding the other, or one on the room another's title takes above it: measure's `above`, as wide as its `titleWidth`,
-  else the shape).
-  Beside them: `links` (pairs of nodes on the board an edge joins), `cut` (those with no arrow: all through pills), `pills`,
-  `size` (the shapes with their titles' room and the pills) and `fit` (the zoom a window of the view shows the board whole at, at most 1),
-  and `seconds` (its layout's).
-  A board is `clean` with none of the three, else `not clean`; nothing is refused.
-  `report.boards[b].health` holds each board's, with five `examples` by key; `report.health` the totals and the margin;
-  the summary a line of totals and the five least clean boards (`healthLines`).
-  The constants are `HEALTH`'s (margin 8, overlap 1, an arc's 16 samples, the pair bend 34).
-  Measured with the spike's rules (a line over a shape only inside it, no title's room, the second arrow of a pair straight) it agrees with the spike's own
-  measures board by board on this repository's 71 module boards.
-  A relationship type's two ends that the measurement names as one line (`sizes.lines`) are drawn as the app draws them where both are arrows into the type
-  itself, on one board, their far ends two shapes (`throughLines`): one arc through it, each half the part of the circle through the far ends' middles and the
-  type's away from the other's far end (`geom.mjs`'s `throughBend` and `isStraightThrough`, Arrows' `ArrowThrough` ported),
-  straight where the three are on a line; an arc is sampled a point every 40 units (400 at most), and a board's `size` counts its lines,
-  so an arc that loops off the board shows in `size` and `fit`.
-- **Pills and private shapes.**
-  Every shape is public unless a person made it private (`private: true`), and the tool makes nothing public or private:
-  a pill can stand for any shape it draws but a private one, which the tool can't tell (it reads no `props`),
-  so a document that makes a node private keeps it off pills with `layout.pill: false` and draws no edge to it from another board,
-  else `canvas apply` refuses the pill by the node's key ([drawings](drawings.md)).
-  The report names no public list and no reason for one: what became a pill is counted in each board's `cut`, `precut`,
-  `cutFurther` and `restored` (the links the drawing put back as arrows) and in `totals`.
-  A spine's targets and the far ends of edges between boards are pills by the layout.
-  `layout.pill: false` means never a pill target (no link into it is cut), `layout.pill: true` pins one, `layout.direct: true` that an edge is never a pill.
-- **Drawing again in place** (the plan's slice 5: `plan.mjs`'s `currentFrom` and `changedFrom`, `cut.mjs`'s `redrawBoard` and `fileCut`,
-  `layout.mjs`'s `keepFrozen`, `stars.mjs`'s `putDown`).
-  A redraw moves a shape only for a reason: the document changed it, something the document changed needs its room, or what a person just changed is on it.
-  `digest all` writes `canvas query ':drawn-by("NAME")' --brief` as `OUT/current.json` and `canvas query ':changed("NAME")' --brief` as `OUT/changed.json`,
-  and `plan --current --changed` starts from them.
-  `:drawn-by` has a row for every shape the drawing made, in world units: a node's `{id, key, at: [[x, y], [w, h]], board, inside, in}` (`in` the key of the
-  drawing's shape that holds it, a row with none on the drawing's board; `inside` not read), a pill's, keyed `pill <the record key of the edge that made it>`,
-  and an arrow's, keyed `edge <record key>`, with no `at` and its `connection` (`from` and `to` its ends through any pill, `via` the pill it runs into);
-  a list or `{rows, absent}`.
-  No rows (the file lacks the drawing) starts the plan afresh; any other failure of the query stops the driver, saying what canvas said,
-  since drawing afresh would move a person's shapes back.
-  `:changed` has a row for each of those shapes a person changed since the drawing last wrote it, `changed` saying how (`moved`, `resized`, `frame`, `board`,
-  then property names); an app that doesn't know the word is said and the plan goes on without it, and any other failure stops the driver as `:drawn-by`'s does.
-  **The cut is the file's** (`fileCut`): an edge whose row has no `via` is an arrow; one whose row runs into a pill goes through it,
-  the edge whose record key the pill's row has making it and the others sharing it, the maker first.
-  Only an edge with no row (a new link) is decided: an arrow where its line is clear, else a share of a pill the file has for that shape,
-  else a pill of its own.
-  The record key is the app's (`DocumentApply.swift`'s `edgeRecordKeys`: an edge's own `key`, else `A -> B`, then each value that tells a pair's arrows apart,
-  then ` #n`), matched by its beginning, so the tool names no attribute.
-  **Every shape stays where the file has it** (`keepFrozen`): each container as the file has it, a frame at its size; what the file lacks (a new note,
-  one the document put in another container) is put down at the clean spot nearest what it links to, with its pills (`putDown`);
-  a longer note grows where it stands, a note with new pills takes another clear arrangement of them where it stands,
-  and what such a note then covers is put down again, as near where it was as is clean; what is put down in a frame is looked for inside the frame's current box
-  first (the spots round the held shapes, the spots touching one at exactly the gap, the frame's top-left corner:
-  the room a person's note left is the note it covers' to take), and, where none there is clean at the stars gap, at the least gap (8, a pill's margin),
-  so a room the file drew tighter than the gap is still room; two notes an arrow joins keep the stars gap (40) even then, between their own boxes,
-  where the arrow runs, and 8 between their footprints, as between any two children; the frame grows only where nothing there is clean even so (a covered note
-  whose pills make it taller than the note it covers was can still make it grow).
-  A new note's spot is scored by its links' weights: each placed neighbour pulls by the weight of its link to the note (`layout.weight`,
-  of the links on the board, drawn as arrows or as pills, so a pill's link weighs what its weight says) over the mean of the note's own links (the cap of 3 on
-  the links as a whole), and where all its links weigh the same, arrows and pills alike, nothing is weighed and the choice is the unweighted one.
-  A shared pill put down again in a frame stays inside the frame (the frame grows right and down for it where it must).
-  Ranked bands are turned only where the file's way is plain and is not the one `--ranks` asks.
-  **What a person changed is held** on the redraw that sees it (`changedFrom`): a shape they moved,
-  resized or carried into another container stays exactly where they put it, at the size they gave it (a note they only moved takes its text's size),
-  never put down again nor pushed by a frame that grows; its pills are set again about it, in the smallest arrangement clear of what the file has,
-  where the shapes it covers, their pills and the lines to them count for nothing (they are put down again,
-  and a covered note's pill under the place its own pill would take is the room the person's note left, the covered note's to take before any frame grows);
-  a shape of the drawing's own that it now covers is put down again (its `moved` why: a person's shape covered it;
-  one that only a frame grown about a person's shape reaches says a frame grew); one carried into another container is drawn in it (`report.carried`).
-  The document's own change wins: a shape the document put in another container goes there, a person's move or not.
-  Two of a person's shapes on each other both stay, and the report names the conflict as theirs.
-  On a later redraw the app no longer says the shape was a person's (`canvas apply` wrote it where they left it), so it is kept as every shape of the file is,
-  in place and moving only for a reason, the least it can; a carried shape goes back to the container the document has it in.
-  **Then mended** (`frozenCuts`): a conflict something this redraw changed is in (a new link's line,
-  a note put down or grown) is mended by cutting the link in most of them, sharing a pill the file has,
-  setting a note's pills again or putting the note down again (never a person's, nor a note the file has on another's room, which someone put there),
-  `ROUNDS` at most; a conflict among shapes as the file has them is the file's, left as it is.
-  A board is laid out afresh only where the file holds none of it (or reading it threw); one the mend can't clear is kept, `stop` not clean,
-  and what is left said.
-  Nothing is put back or shared after: a pill stays a pill.
-  **The groups only weigh the links** (`cluster.mjs`'s `clusterGraph` with `current`, and `changed`; the driver gives `cluster` the same two files as `plan`):
-  `carried` runs first, so a shape a person carried into another container is grouped where it now is, and the groups are then found afresh over that document,
-  with today's tightness, only to weigh and cut its links (`layout.weight`, `layout.cut`).
-  What `clustered.json` holds is the document's own, in its own containers, with only those marks (`layout.cut`, `layout.weight`, `layout.clustered`):
-  the plan carries the shapes itself, so `report.carried` and the summary's `redraw:` line say what was carried.
-  `clusters.json` has `carried` (`[{key, in}]`, `in` the container it was carried to, null the board) when something was,
-  and `cluster` then writes `carried.json`, the document with those shapes there, which the driver measures (above); none carried, no `carried.json`.
-  The cluster line on a redraw says the groups only weigh the links and the file's arrows and pills stay, not that the cut links come back as arrows.
-  They keep, add and move nothing of the file's: `fileCut` leaves every link the file has a row for as the file has it whatever the groups now say,
-  and what it decides of a link is a new one's, above.
-  So an unchanged document redraws with every place as it is, whatever the tightness the app says now (this repository's 72 boards in a few seconds,
-  from the app's own rows).
-  To group a drawn board again from the tightness, it is drawn into a new file (the drawing is found by name in the file as a whole,
-  so a new board of the same file is redrawn in place), since a redraw keeps what is drawn (the canvas-digest skill says so,
-  and so does the driver when the measure times out).
-  The report says per board `kept` (its containers), `afresh`, `moved` (each of the file's notes and frames put elsewhere, `{key, by, why}`), `held`, `carried`,
-  `putDown` and `conflicts`, and the summary's `redraw:` line the totals.
-  A row's `at` is the frame each shape is laid out in (`canvas query`'s, [queries](queries.md)), which `canvas apply` places, so a relationship type's pill,
-  drawn about the middle of a taller box, is read where it is drawn.
-  A pill the plan puts elsewhere than it is, or in another frame, is moved there by `canvas apply` ([drawings](drawings.md)),
-  and an edge the plan draws straight that went through a pill, or the other way round, is drawn anew.
-- **Clusters** (`cluster.mjs`, a pure transform of the graph document run before the plan; the driver runs it between measure and plan;
-  the strategy of the board-layout plan's Groups, [docs/plans/board-layout](../plans/board-layout/README.md), whose spike found it).
-  The code's word for a group is a cluster.
-  `clusterGraph(graph, measure, {kinds, res})` groups each container's shapes by how tightly their links hold them and returns `{graph, report}`.
-  **It adds no shape and moves none**: no frame, no container, and nothing across the board and frame the lens put a shape in;
-  the groups only weigh the links and cut those between groups.
-  On every board with a link between two notes (a *pair*: the links between two notes either way, a shape that holds shapes is no end of one):
-  a pair weighs 0.1 for the board's loosest to 1 for its tightest, by its place in the board's order of tightness (`tightnessFrom`, below: a rank,
-  not the tightness itself), or 1 each where there is none; topology first, so a frame of the document is one item in what holds it,
-  each pair lifted to the container where its ends' containers meet, between the items there that hold them (the note, or the frame it is in),
-  the lifted weights added in pair-key order, and a frame's own notes are grouped inside it;
-  each container's items are grouped by `louvain` (modularity at resolution 1.5, `RESOLUTION` or `opts.res`, a number above 0,
-  where a higher one makes smaller groups; items in key order, a tie to the lower cluster, `1e-12`,
-  20 levels of 100 passes) so the same document and tightness give the same groups; and a pair between two groups is **cut**:
-  each of its links gets `layout.cut: true`, a pill before anything is placed, unless a link of the pair may not be a pill (`cuttable`: `layout.direct`,
-  or into a node marked `layout.pill: false` or of a kind no pill stands for), which keeps the pair an arrow.
-  A link cut so may come back as an arrow once everything is placed (Links put back).
-  With tightness each pair's links also get the weight the engine's own further cuts, mend and put-back go by (`layout.weight`):
-  the cut pairs 1..49 and the rest 50..100 by tightness rank, the loosest lightest (the spike's formulas, parentheses and all:
-  `Math.round(50 * (i / (n - 1)))` is not `Math.round(50 * i / (n - 1))`, which differs at 2 of 101 ranks, rank 29 among them);
-  without it the lens's own weights stay.
-  The top-level `layout.clustered` is `{by: the embedding model's name}`, or `{by: null, why}` where there was none (no key, an older app:
-  groups by the links alone, each weighing the same, and the summary says so).
-  `report` (`clusters.json`) has `tightness`, `resolution` and `totals` (`boards`, `links`, `cut` and `missing`), and the boards with a pair only,
-  each with `notes`, `links` and `cut` (pairs, not edges: a pair's links are one pair), `clusters` (sizes of the linked notes' groups, largest first),
-  `levels` (each container's items and the group each is in) and `missing` (the pairs the app's answer had no tightness for: they weigh as the middle, 0,
-  so they're counted).
-  On a redraw the groups are found again only to weigh the links (Drawing again in place).
-  A document that has `layout.clustered` is refused (the lens's own document is clustered once); a lens's node may have any key, since the tool makes none.
-  `cluster.mjs` writes no kind, title or text by name.
-- **The model's hints for the cut** (`model.mjs`): `layout.cut` on an edge (true or false; refused unless the document has `layout.clustered`,
-  being the tool's own; refused with `layout.direct`; and an edge cut into a node no pill may stand for is refused naming its ends) makes the model edge
-  `precut`; `layout.clustered` at the top must be `{by: string|null, why?: string}`.
-  `planarLinks` takes the precut links out first (a pair keeps the rest of its links and goes when none is left, before anything is counted or ranked:
-  the degree tie-break counts the pairs that are left; a pair that holds a link no pill may stand for, `kept`, stays a pair of those links alone,
-  so a link cut between groups that was lifted into the same pair of children as such a link is still cut and no arrow for that reason;
-  `report.precut` counts every link cut so), and `restoreByDrawing` puts one back like any other where its line is clear (`candidates` has no `precut` guard);
-  a redraw's `fileCut` leaves every link the file has a row for as the file has it, so a new link cut between groups is decided as any new link is (an arrow
-  where its line is clear, else a share of a pill the file has, else a pill of its own).
-  The report's `cut` is the planar cut alone and `precut` those the groups cut, per board and in `totals`,
-  with `restored` and `restoredCut` (those put back that were cut between groups); the summary's `cut:` line gives them,
-  `N of M links made pills: P between groups before anything was placed, C so each board's links are planar and F more where a drawing still crossed or ran over a shape; R of the P between groups and S of the others put back as arrows where the finished drawing had a clear line`.
-- **The commands of the tool** (`cli.mjs`, `main.js`): `check`, `check-text`, `cluster` (`cluster GRAPH MEASURE OUTDIR --kinds K [--current C [--changed D]]`:
-  `clustered.json`, the document, in its own containers, with `layout.cut` on the links between groups and `layout.weight` on every link,
-  no shape added or moved, `clusters.json`, `carried.json` (the document with the shapes a person carried into another container there, when there are any,
-  for `canvas measure`), and one line: how many pairs of the linked ones are cut before anything is placed, and by what tightness or why by none),
-  `tightness MEASURE` (what the app said of tightness, one line: how many linked pairs of notes, by which model, how many texts were asked for), `plan`, `name`,
-  `drawn-by` (the query that finds the drawing's shapes, `:drawn-by("NAME")`; once `query`, a word `canvas kinds` lists as an attribute,
-  which the names rule refuses as a literal), `view` (the room `canvas boards` says a board's window has, `WxH`), `count`, `refusals`, `applied`,
-  `extract kinds|errors`; the usage lists them with the cut and the view.
+The tool therefore **names no kind, attribute or channel**.
+It reads `canvas kinds`: what a kind holds (`shapes` or `board`), whether a document can draw it, the pills that can stand for it (`via`), and, of an arrow,
+the attributes that make a link a statement about its two ends (`identity`: `is`) and those that tell a pair's arrows apart (`apart`: `channel`).
+It checks no value, and of `props` reads those attributes, and a node's title, to name a board's sides.
+What it writes on shapes and arrows of its own accord (a side's color, a tree's) is data, `tool/looks.json`, with the document's `layout.looks` over it.
+`tool/test/names.js` (`names-lib.mjs`, and a test in `check-tests.mjs`) fails if any name `canvas kinds` lists is a quoted string literal in `tool/lib/*.mjs`;
+`build.sh` runs it before it copies the skills into the app, so a slip stops the build.
+The tool's own words are passed over by name, and no other: how ranks run, `rows` or `columns` (`OWN_WORDS`), which the engineering kit spells an attribute as.
+
+### The driver
+
+`.claude/skills/canvas-digest/digest` (sh) is the only thing that runs `canvas`.
+The tool (JavaScript, run by the system `jsc`, else node) reads and writes files.
+Everything goes in one folder, `--out DIR` (left out: the document without `.json`, plus `.out`).
+
+- `check GRAPH`: `canvas kinds` into `kinds.json`, then the tool's `check`.
+- `measure GRAPH`: the tool's `sides` writes `sided.json`, the document that is drawn, still without places.
+  `canvas measure -` measures it into `measure.json`, on the board and at the `--on` it will be drawn on, so a pill says where its shape is from there.
+  What the app would refuse of it goes into `refused.json` (the tool's `refused`), and `sides` and the measure are done again until it refuses nothing new.
+- `plan GRAPH`: measures, then the tool's `plan` shares the boards out into `work/1.json`, `work/2.json`, ..., a process each lays them out (`lay`), and
+  `draw` puts the answers together into `drawing.json` and `report.json` and prints the summary.
+  There are as many processes as the machine has cores less two, at the most, and no more than the work is worth.
+- `apply [--dry-run]`: `canvas apply -` with `drawing.json` on standard input; the answer in `results/apply.json`, or `results/apply.dry.json`.
+  A refusal is printed by key with the app's message and hint, an edge by its ends, since the app counts edges by `drawing.json`'s list.
+  An arrow or a pill that a person locked and the document drops the app names by its id alone: the driver adds what it joins, or stands for, and what it is
+  in, from `current.json` (`withNames`).
+  Only a refusal says "nothing was changed": where an apply timed out, the app may still be applying it, and the driver says so.
+- `all GRAPH`: check, where the drawing is now (Drawing again in place, below), plan, `apply --dry-run`, apply.
+- `ready`: canvas found, the app answering with a board open, `canvas help apply` known.
+
+The window every board is laid out for is `--view WxH`, else what `canvas boards` says of the board's window, else 1440 x 960; and at the least 300 x 200
+(`LEAST_VIEW`), as a window between two side panes has next to no room.
+It is found before the sides are worked out, since how much a side says depends on it.
+`--board ID` and `--on NAME` reach the measure, the queries and apply; `--timeout S` is what `canvas` may take to answer one command.
+Exit 0 done, 1 refused or failed, 2 usage.
+It finds `canvas` as `$CANVAS_CLI`, else the one beside it, else on the PATH, and warns when the skills are from another build than the app (`build-id`).
+A run sends no text anywhere and needs no key.
+
+### The tool
+
+`tool/main.js` gives `cli.mjs` a reader and a writer for the engine it runs in; the commands are in `cli.mjs`'s usage.
+In `tool/lib`, each a set of functions that take values and give values:
+
+- `model.mjs`: reads the document (`readGraph`, every refusal of `check`) and models it (`buildModel`: nodes by key with the board, the frames and the container
+  each is in, the boards outer before inner, the links).
+- `looks.mjs`: the looks, and putting one into `props`, never over the document's own.
+- `seen.mjs`: how each end of a link is seen on each board, the parts of a board that have nothing to do with each other, what a side's things are grouped
+  under, and what a container is called from a board.
+- `leaf.mjs`: a board of things: what says an end that is outside, a side folded, which quiet links are drawn.
+- `maps.mjs`: a map: the arrows that are needed, the strong ones, the trees, the sizes, the bands, a band's own arrow.
+- `sides.mjs`: the rule put together (`sidesOf`): the document that is drawn, and what became of each link (`sides.json`).
+- `sizes.mjs`: what is read of `canvas measure`, and what the app refused.
+- `current.mjs`: what the file has of the drawing, and what a person changed.
+- `board.mjs`: one board as numbers, a problem that names no document; `held.mjs`: what of it stays as the file has it.
+- `solve.mjs`: a board laid out: bands, flows, rows and the rest, inner frames first.
+- `rows.mjs`: plain rows. `bands.mjs`, over `spread.mjs`: a map, what has ranks, a flow. `place.mjs`, over `pack.mjs`, `settle.mjs` and `afar.mjs`: the rest.
+  `curves.mjs`: the arrows as the app draws them, for both.
+- `plan.mjs`: the boards as problems, shared out and laid out. `emit.mjs`: `drawing.json`.
+- `health.mjs`, `report.mjs`: what a finished board is like, and what is said of the plan.
+- `geom.mjs`, `util.mjs`: arithmetic and order that come out the same in every engine.
+
+The same document gives the same bytes in `jsc` and in node, however the boards are shared out among processes.
+Only `+ - * /` and `sqrt` round alike in both engines, so `geom.mjs` has its own sine, cosine and angle, and `curves.mjs` its own logarithm.
+Nothing sorts by locale (`byTitle` goes by code unit), and the placers' chance comes from a table.
+
+### The checks
+
+`check` refuses what the layout can't read, naming keys: a key twice, missing, or beginning `digest:` (the tool's own shapes' keys), `root` on a node that
+holds a board, a kind the app doesn't list or can't draw, an `in` that names no node, one whose kind holds nothing, or a circle of them,
+an edge's end that names no node, a hint of the wrong type, `stands` on what holds no shapes, looks whose frames no kind takes, and the hints that are gone
+(`layout.clustered`, `cut`, `direct`, `pill: true`), each with what took its place.
+A refusal the app has (a title, a value, a type, a channel) comes from the app, when it measures or applies.
+
+## The rule
+
+**A link is an arrow wherever both its ends can be seen.**
+Arrows cross, and none runs over a card, since all of them are painted behind (`place.behind`).
+What holds of every drawing is that each link is on every board it concerns, that nothing is dropped unsaid, and that nothing stands on anything else.
+
+On a board a thing is *on* it, *in a card* of it (on a board below, seen as that card), or *outside*.
+`linksOn` puts each link on every board from its start's up to the first that holds both its ends, and down to its end's, each end as that board shows it.
+A link whose two ends are in one card isn't said on that board.
+An arrow is *exact* when its two ends are the link's own, and says all the document says; it is *coarse* when an end is seen as something else.
+An exact one is the document's edge on the start's board (where that is over the end's, on the end's), and on the end's one of the tool's that says the same.
+
+A link with a value under an `identity` attribute is a **statement** about its two ends.
+On its start's board it is said as it is, with all it says: never coarse, never folded, its pill for its very end, and no color of its side.
+On the boards over that one, up to the first that holds both ends, it is a link like any other: coarse, without what it says, folded, weighed, left out alike.
+On the boards down to its end's it isn't said, since the app lists it on the thing at its end.
+
+### A board of things
+
+`leaf.mjs`. Every link that isn't `quiet` is drawn there.
+
+- **Who points in** (`outside`) is said by the nearest thing round it on its own board that is marked `layout.stands` (a file, for the methods in it),
+  else by itself, its row too where the app makes a pill for one.
+  The start of a quiet link isn't worth a pill of its own: the card of its board says it, or of the next up that may be said.
+  So is the start of any link that nothing may stand for (`layout.pill: false`).
+- **What the board points at** is said exactly: the thing, and its row where the app makes a pill for one.
+- **A card's arrow goes to a card**: the card, on the first board that holds both, that the outside end is in.
+- **One pill for each thing at a side**, whatever points at it: the first arrow into it makes it and the rest share it (`place.pill.share`).
+  What both points in and is pointed at has a pill at each side.
+- **A side's frames** (`holdersOf`): what is at a side is grouped by the board it is on.
+  A card goes into the frame of its own board where the side has one, else into the frame of what holds the card, so no board is at a side twice.
+  A frame's name is the way to it from the board (`nameFrom`), and two that would be called alike say more of the way (`namesAt`);
+  two boards with one title in one place have a frame each, called the same.
+  A side has a frame only once a pill is made in it.
+- **Folding** (`fold`): a side may be as tall as nine tenths of what the window shows at 20.7%, its frames' names counted (`tallest`: 3,635 in one 900 high).
+  Under that zoom the app draws what is written on a card as bars; the tenth is room for the frames to stand beside what they are joined to.
+  A taller one says the thing with the most rows named as one pill for the thing, and so on down;
+  then the board with the fewest links becomes one pill for its card, in the frame for what holds the card, and so on up.
+  A board alone in the frame its card would be in, with one pill either way, is left as it was.
+- **Quiet links** (`spoken`): those with `layout.quiet` are drawn only where no way through the other drawn links leads from the start to the end.
+  A thing in one that stands for it is that one, and an outside end is its board on the side it is at, or the card itself where the end is one.
+  They are taken the lightest first, each left out if its end can be reached without it.
+  One whose outside end nothing can say is no way for another.
+
+### A map
+
+`maps.mjs`. A board, or a part of one, where all that links join are cards that hold boards.
+
+- **Only the arrows needed** (`keepNeeded`): the links are taken the weakest first, and each is left out where its end can be reached without it.
+  For links without a circle that is the one answer there is; with one, the strong links are what is left.
+- **One strong arrow a card** (`pickStrong`), to what it leans on most, that runs down the bands and closes no circle of strong ones.
+- **Trees** (`trees`): what the strong arrows make; one with more than a third of everything is cut at its root, and one of four or more has a color, on its
+  arrows and its cards.
+  Where one has, a card in no such tree is gray: the app's own color for a card reads as a tree's.
+- **Sizes** (`sizeFor`, `MAP.sizes`): a card is as large as the share of the others that lean on it, whichever arrows are drawn, and no smaller than its name.
+- **Bands**: the document's (its frames, and what it ranked), else what points in (*Used by*), the board's own, what it points at (*Uses*).
+  Where frames hold frames no band fits, and the cards go where things do.
+- **A band's own arrow**: where everything in a band of the document's leans on one thing, directly or through others, and three gray arrows or more would
+  say it, one arrow from the band's frame does. A link said so can be followed from each thing in the band.
+  It has a look of its own, `map.band`, which says nothing: gray, it would read as one of the band's cards' own, cut off where it comes out under a card.
+- **What is outside** is its card, shown there (`place.pill.size`), in the room `canvas measure` says that takes: one card, whichever way arrows run, so a
+  way may go through it.
+
+A board's parts that no link joins are ruled each by itself, so a map can stand beside a board of things; cards no link joins stand among the map's own.
+
+### The tool's own arrows and shapes
+
+Links that become one arrow add their weights.
+A coarse arrow has the values its links share under `apart` attributes, what the looks say, and nothing else.
+One the app refuses is drawn from the thing as a whole, then without those values, and if it is refused still its links are left out and counted
+(`arrowsFrom`, by `signature`); an edge of the document's own that is refused is left out with the app's words, on every board.
+One that says a link again on its end's board (`again`) has all the document says of it, over what the looks say.
+
+The kind of a side's frame is, of those that hold shapes and take every attribute the looks write on one, the one the document has most, else the first
+(`sideKind`).
+The keys of what the tool adds begin with `digest:` and say what the shape or the arrow is for (`ownKey`), so they are the same from run to run whatever else a
+document gains, and can't be a producer's.
+
+On a board the seven places its right side's arrows go to most have a color each (`colorsOf`): what is most often among them chooses first, the color it meets
+least, so a board has one color wherever it can.
+
+### Nothing is dropped unsaid
+
+`sides.json` counts each link of the document once, by the best that is drawn of it on any board: `exact`, `coarse`, by a `band`'s arrow, by a longer `way`,
+`refused` by the app, `unsaid` (it goes from another board to a node with `layout.pill: false`), or `lost`.
+A link left out for a longer way is checked against what is drawn (`lost`), so none is; one the app refuses may be said by a longer way all the same.
+Each board is counted the same way, of the links said on it, and the summary names those that can't say one which is drawn elsewhere (`unsaid`),
+and, should the rule ever be at fault, those where one can't be followed (`lost`).
+What a board can't say is no part of it: whether the rest is a map is decided without it.
+
+## Where things go
+
+`canvas measure -` answers, of `sided.json`:
+
+- `nodes[key]`: `size`, `above`, how far its name reaches over it, `titleWidth`, `rows`, the middle of each row an edge names, and `level`, where an arrow to
+  it as a whole comes in, for a kind that has a place for one (a class's title line, a table's first row).
+- `pills`: `target`, `row`, `from`, the frame each is in, and `size`.
+- `edges`, those the app would refuse, and `lines`, the pairs of arrows it draws as one line through what is between them (`through` its key, `edges` their
+  places in the document): those of a relationship with one end on each side.
+
+A size it lacks is an error naming the key.
+
+A board is then a problem of numbers (`problemOf`): its things as a tree, its two sides, its lines, and a map's bands.
+Boards have nothing to do with each other, so `shareOut` gives the longest first, each to the process with the least to do.
+
+`solve.mjs` lays out what each container holds, inner frames first, one of four ways (`wayOf`):
+
+- **Bands**, where something in it has a rank: each rank a band, the lowest first, down or, with `layout.ranks` `columns`, across.
+  A frame alone at its rank is the band, but one that has a way of its own stands in it as one shape: it asked for rows, or its things are joined, and to each
+  other alone.
+- **A flow**, where all that joins what it holds goes from one whole thing of it to another, in circles or not: an org, a plan, a board of types.
+  What is joined is one band with nothing drawn round it, so its arrows run down the page and behind none of it, and it is turned round where more of them
+  would run from right to left than from left to right.
+  What nothing joins stands in rows under that, and the band is laid out again for what of the window those leave.
+  Past 60 things, or 120 pairs of them joined, it is laid out freely, as the search for a band's places grows with both.
+- **Rows**, where nothing joins what it holds, or `layout.placement` asks: in the order of their keys, level at their tops, as many in a row as show them
+  largest in the window (`inRows`), each row with the room over it that the names in it need (`roomOver`), as much as `placeBoard` gives them.
+- **Free**, all the rest: `placeBoard` for the whole board at once, the things in the middle and a side's frames in a column at each side.
+  A frame laid out by itself, no line going into it, is one shape to it.
+
+A map's bands are `placeBands`'s.
+How far an arrow in bands or in a flow bows follows from where everything ended up and nothing else (`bow`), so a board drawn again as it was has the same.
+Two arrows that `lines` says are one are laid out as the one the app draws: part of a circle, by the middles of the two things and of what is between them.
+It costs its length, and more the rounder it is, and past half a circle as much as an arrow that leaves the page, so a relationship's pill stands near the line
+between its two things; no bend is stored for them, as the app takes it from where the pill is.
+An arrow is level where an end of it is at a row, at a pill that doesn't show its card, or at a thing as a whole that `level` says is met so `always`.
+Each end of it that has a height for that says so, as `y`: the row's, the pill's middle, what `level` says, also for a table, which is met so only then.
+Half of one line through, at a pill or a thing as a whole, has none: the app draws the arc to the middle.
+At a thing with no place for one (a note, a frame) a level arrow goes by the middle of the side that the way from its middle to the other end crosses, so
+upright out of the top of a frame whose pill is far above it, and the search and the report reckon it so (`level` in `curves.mjs`, `levelPath` in `health.mjs`).
+What no card of the map is joined to stands under it, and the map is laid out again for what of the window that leaves, so that the board fills it and not the
+map alone.
+The two placers are pure functions over numbers that name nothing of a document; each file says at its top what it goes by.
+
+`drawing.json` is `sided.json` with `place` on every node and edge (`emit.mjs`), the makers of pills before those that share them.
+A place is from the top-left of the frame that holds the shape, or from its board's origin.
+
+### Placing a board
+
+`placeBoard` (`place.mjs`) puts what a board is about in the middle and its sides beside it, for the window the board is first seen whole in.
+
+What makes a board good, the first the most:
+
+- A line is short, runs left to right and isn't steep, and what it doesn't join stands clear of it.
+- The same holds from afar, where the app draws one line for each two outermost things, and few of those cross.
+  What a line costs grows slower than the links it says (`together`), and all the far ones weigh what the near ones do.
+- The ten heaviest lines between two of the middle's things (`HEAVIEST`) are what a reader looks for first, so they lie in the open and can be told apart.
+  What of one runs within 5 points of another line that shows, one of the ten or of three links and more, costs what going behind a thing costs: four times its
+  length (`OVER`). The 10 points at either end are free, as the lines that meet one side come together there.
+  Each thing one of the ten goes behind costs it 2,000 besides, and any other line 250 (`SOUGHT`, `HIDDEN`).
+- Every name is whole where the board is seen whole (`minW`), and the board is as large there as what is on it lets it be.
+- What stands almost in line with what is near it stands in line with it, where that is worth no longer way (`ASKEW`).
+
+A line between two whole things of the middle may run any way, as many say no order (a relationship, one arrow for many links).
+What settles it is a slight price for running right to left, and for any line for running up to a thing over its own (`AGAINST`): so a plan of notes reads from
+left to right, and what calls stands over what it calls, where that costs nothing else.
+
+How it goes about it:
+
+- **A frame's inside** (`pack.mjs`): its things in columns, one to six of them, by which way their lines leave; each number of columns with its size and what
+  its own lines cost.
+- **The room for the middle** (`roomFor`): the window's shape less the sides, so large that its things fill 60% of it.
+  They fill up to 84% where the board would else be seen at less than 20.7%, under which the app writes no names on cards.
+- **What no line joins to anything** stands in rows under all the rest (`rows`), as many in a row as show the board largest.
+- **The search** (`settle.mjs`), from places of its own.
+  At first things may stand on each other, at a price that rises; then none may, and what is moved shoves up to four others out of its way.
+  It moves a thing or two, turns a frame from one number of columns into another, and lets two of a side's frames change places.
+  A move is judged by what it changes: the lines at what moves, what passes behind it, and where far lines cross and run side by side.
+- **Between its two halves, and after them**: a frame is packed again now that where its lines go is known, a side's frames are put across from what they join,
+  and its pills in the order of what they join, those of one thing (a pill's `of`) together.
+- **Names**: every frame is as wide as its name needs, no wider than 1,000, and has room over it for its name (`nameRoom`): what is round it moves on.
+  The app raises a frame's name clear over that of the first card in it (Adornments' `giveWay`), and to the left of the frame where something is in the way,
+  which for the leftmost is out of the window.
+  A frame's name is as large at every zoom and a card's shrinks under 25%, so it takes the most at 20%, the least a card has a name at: 132 units.
+  Every frame has 134, so its name stays over it in a smaller window too, and more where the board itself is seen at under 15%.
+- **Once more in a smaller room**, where the board came out at less than 20.7% though its room allows more; the better of the two is kept.
+
+How long it searches goes by how much there is to place (`MOVES`, `STARTS`): a thousand moves from each of twenty places for five notes, 60,000 from each of two
+or three for a large module.
+It counts its looks at a line or a thing (`measures.looks`) and stops when they are used up (`PLENTY`, `ENOUGH`), never by a clock, so every engine stops at the
+same place.
+Five notes take 20 ms, a large module two to four seconds, and sixty things with four hundred lines about four.
+
+What has `at` stays exactly there: the search leaves it, takes the room to be where it was, and finds the rest the best places free.
+Two held frames keep the room between them, so a name goes to the left only where a person put them closer, or the board has grown to be seen at under 16%.
+
+### The app's lines, reckoned
+
+The search can't ask the app for an arrow, so it draws them itself, as the app does, and a change to how the app draws them changes these with it:
+
+- **From afar** (`afar.mjs`): the one line for each two outermost things, as `ArrowLineLayout` lays it (`Sources/Arrows/ArrowLines.swift`).
+  Which sides it takes, how far out one goes that comes back to the side it left by, how wide it is, and how the lines that meet one side of a thing share it:
+  in the order of what they lead to, together in the middle of that, the wider with more of the side, clear of its corners.
+  Its numbers are `ArrowStyle`'s: `lineGap`, `lineRoom`, `lineSpread`, `lineCorner`, `lineReturnReach` and its bounds, `lineWidth(of:)`.
+  What a line leads to thus moves the ends of the others at that side: a search shares the sides out again up to 256 times, and in between each end follows
+  its own line alone.
+- **Close up** (`curves.mjs`): a level curve, one upright at an end, a straight line, part of a circle, as `ArrowGeometry` shapes them.
+  Each but the last is one curve stretched, so how much of it is behind a thing, and whether it crosses another, is read off a table.
+  `levelPath` and `arrowPath` give the same as points, for the report.
+
+No test holds the two to one another, so whoever changes `ArrowLineLayout`, or which side a level arrow leaves by, changes these, and the ends `place-tests.mjs`
+has of `ArrowGeometry`'s.
+
+### Placing a map
+
+`placeBands` (`bands.mjs`) puts the cards of a map, or whatever has a rank, in bands: one under another, or side by side where the ranks run across.
+
+What makes a map good, the first the most:
+
+- No arrow passes behind a card it isn't about.
+- Arrows run down the page; the strong ones are the shortest and the most upright.
+- Few of them cross, the strong ones least.
+- Cards stand in rows and columns, clear of each other's names and of their band's title.
+
+How it goes about it:
+
+- **The width**: the cards fill 24% of a map of the window's shape.
+  Things to be read where they stand (nothing drawn round any band, and their sizes their own) fill 34%.
+- **How tall each band is** (`heights`): a row, where all of it fits in one and no arrow in it follows another; else what its rows and its longest way down
+  ask for, and a share of what the window leaves by how many arrows it has.
+- **The search** (`spread.mjs`), twice from places of its own: a card moved within its band, on a lattice of 50; two that change places; or a card with all that
+  leads to it by strong arrows.
+  Its arrows are straight at first; then they may bow, by 300 at the most.
+  An arrow that a move leaves behind something bows round it, before the move is judged.
+  An arrow of a whole band meets the band's edge where none of the band's cards is right by that, or it would look like that card's (`UNDER`).
+  The bands stay as tall as the first half of the search left them.
+- **After it**: cards of one size that are joined to the same things take the order they were given in (`twins`), two that still stand too near are parted, all
+  beyond them moving on as one (`part`), a band that nothing joins to the rest begins where the bands do (`alone`), and each band is closed to what it holds.
+- **The bends** follow from the finished boxes and the lines alone (`bows`), so the map drawn again has the same.
+- **A small map is drawn larger**, its cards with it, until the window shows it whole at 33.56%, unless a thing's size is its own (`fixed`).
+  `measures.scale` says how much larger, so that a card new on it later can be given at that size.
+
+A `bare` band has nothing drawn round it and is exactly what it holds; a `loose` one a person took out of the order, and no other goes by where it is.
+
+With something held (`at`) every size is as given and what is held stays: a new card goes to the best place free in its band by the same search.
+The band grows down where it needs the room, a bare one along first, and the bands under it move only where it then stands on them.
+
+## Drawing again in place
+
+A shape moves only for a reason: the document changed it, what the document changed needs its room, or a person put something on it.
+
+`digest all` asks the file for the drawing's shapes (`canvas query ':drawn-by("NAME")' --brief` into `current.json`) and for what a person changed of them
+(`:changed("NAME")` into `changed.json`), each with `--limit 100000`.
+A file without the drawing answers no rows, and the plan starts afresh; any other failure stops, since drawing afresh would move a person's shapes back.
+An app that doesn't know `:changed` is said, and the plan goes on without it.
+Of a frame a person moved, or put on another board, the app says that all in it went too; those are where the drawing put them in it, and are held no more
+than before (`fileFrom`).
+A row of `:drawn-by` has the shape's box, its board, the names of all it is inside and, where the drawing made what holds it, that one's key.
+A pill's row is keyed `pill <its edge's key>` and an arrow's `edge <its key>`, whose `connection` says what the pill stands for (`fileFrom`).
+
+- **A person's carry** (`carriedInto`): a shape they put in another container is there in the document `sides` reads, so its links are drawn from where it is.
+  The report's `carried` lists them. Of a shape they only moved, the document's own change of container wins over its place in the file.
+  A card they take out of a map's own band stands beside the band ever after, as the file shows it there (`isBeside`); so does one brought to the map's board.
+  What is in a frame of their own is in the innermost of the drawing's frames round it, else on the board, and is theirs if they put it there (`guests`).
+  The app leaves it in theirs, and puts what the drawing places mostly inside that frame in it too, which grows round it and nudges nothing.
+  What is on a board of their own (`strays`) is drawn again where the document has it, with a warning, as its links couldn't be drawn there.
+  So is what they put in a frame of a side, or in a map's for what is outside it; the frame round a map's own cards is as good as its board.
+  What they turned into another kind the app draws anew, in its place.
+- **What is a person's stays theirs** (`theirsOf`, `place.held`): the drawing says of each shape which of its place (`at`), its size (`size`) and its container
+  (`in`, another than the document's) a person decided and the plan left as it is.
+  The app doesn't write those, so `:changed` says them on the next redraw too, and drawn again unchanged the drawing is the same to the byte.
+  Where something had to be put elsewhere its place isn't said, and is the document's from then on; that they had put it in another container still is.
+- **What stays** (`hold`): everything the file has in the same container has `at` and its size, and a map's cards the scale they were drawn at.
+  A band of the tool's is as good as the board it is on: they come and go as a board becomes a map, or is one no longer.
+  Where nothing on a board is new, gone, larger, smaller, stood on or sticking out of its frame, all of it stays, sides too (`kept`), and the board isn't
+  laid out at all.
+- **What is new** goes to the best place free.
+  In a frame the file has (`putDown`) that is where the frame comes to cover the fewest of the things beside it, then where it grows the least, then nearest
+  what it is joined to; elsewhere it is the placer's, which stands it clear of what is held.
+- **What grew, or a person put somewhere**, stays, and what it now covers goes to the clear place nearest where it was (`makeRoom`); what stood on another as
+  the file has it is left.
+  What a person put somewhere gives way only to another such that the document made larger.
+- **A band** keeps its place too, a rank's or a map's: it goes down only where the one over it grew into it, and by no more.
+  A new one goes under the one before it, or over the first there was.
+  A band, or a card with nothing drawn round its band, that a person put somewhere is out of that order (`loosened`): none goes by where it is.
+- **A size a person gave** is kept, a frame's too, but where what it holds needs more, and a card's proportions carry to where it is shown on other boards.
+  A card they gave one is measured at it (`sides` writes it as `place.size`), so one as tall as its rows says how tall it is now.
+  It is as wide as they made it still, so its size is said to be theirs (`heldOf`), and it has grown as any other card has.
+- **A frame the file has** is as large as it is there, however near its edges what stayed in it is (`grown`).
+  Where the rest needs more it has all the room round it that a new frame has, so that it grows once.
+  Its name makes it wider only where more than a fifth of the name would be cut off (`isShort`): frames would all be another size whenever their board is.
+  In ranks, what came over the first of them moves all there is in the frame down; what a person put as near the edge moves nothing.
+- **The sides** are the tool's own: they stay with a board that is kept, and are laid anew, round what is held, on one that isn't.
+  A pill that stays in its frame is as wide as the file has it, since apply leaves it so: the app would make one anew wider or narrower once a container on
+  its place's line is called something else, or the file is, which would lay every side anew at each redraw.
+  The app keeps a pill for the arrow that makes it: so the one that made it in the file does, else another that goes into it there (`turnOf`), and only then
+  the first. Where all that go into it are new, it is another pill, as wide as the app makes it now.
+  For a window of another height a tall side is folded anew, and only it: what is on the board has no part in that.
+- **A pill a person moved** (`pillsPut`) stays where the file has it: in its side's frame, in another frame, or on the board itself, where it stands as a
+  thing does, in no rank and no band.
+  The file's arrows say which pill it is, by what it stands for, its row and the end it is at, whatever holds it (`fileFrom`'s `pills`).
+  The others of its side go down their column round it (`down`), a card it covers makes room, and a frame left with none isn't drawn.
+  Its frame, laid anew, has the room it would have in the column at the least: the app refuses a frame under its kind's least size, and with it the drawing.
+  From then on the document says it where it is, so `:changed` has nothing more to say of it, and it gives way to what is new as any other does.
+  One still in line with its column (moved up or down, or toward the edge the column keeps to, which its frame follows) can't be told from the tool's own
+  then: it goes back to its order when its board is next laid out anew.
+  Hence one that the document may itself have had where it is now (`hadIn`) goes back to its own frame on the redraw after: a card's pill put in the frame of
+  the board that card is on, and on a map a card that points both ways, put in the other band.
+  One put in a frame of the person's own is said on the board at that place, and the app has it in their frame while that holds more than half of it.
+  It is as large as they made it, but for one that shows its card on a map, whose size is the document's.
+- **Ranks** run the way the file has them, down or across: the way that leaves the fewest out of their order (`astray`), so one that a person moved doesn't
+  turn the rest. Asked to run the other way (`--ranks`), a board is laid out afresh.
+
+## What a plan says of itself
+
+`healthOf` measures each finished board on its places, the arrows as the app shapes them: how many run `behind` a card, what stands `on` another (its name
+over it included), how many `pieces` with nothing to do with each other it is in, its `size`, and the `zoom` a window shows it whole at.
+`report.json` has that for each board beside what became of its links, its pills, its sides (`height`, `whole`: things not said by row, `folded`: boards said by
+their cards), `redraw` (`kept`, or the keys that are `new`, `moved`, `held`) and the milliseconds; and the totals.
+The summary is those in a few lines, with the boards seen whole at under 20% by name, and the first five warnings.
+
+## Pills and private shapes
+
+Every shape is public unless a person made it private (`private: true`), and the tool makes nothing public or private.
+It can't tell a private one (it reads no such prop), so a document that makes a node private says `layout.pill: false` on it too, and no pill stands for it;
+else `canvas apply` refuses the pill by the node's key ([drawings](drawings.md)).
 
 ## Testing
 
-- `tool/test/run.js` (under jsc and node; `K/N` runs every Nth test from the Kth, and says how many of how many it ran;
-  `node tool/test/run.js record` prints the fixtures' hashes) holds the tool's unit tests: planarity (known planar and non-planar graphs,
-  subdivided ones under Euler's bound, the greedy cut), the planar drawing (a cycle, a wheel, a triangulated grid, a tree,
-  two parts apart and two triangles at one vertex drawn with no two edges crossing and every vertex apart, the same twice; K5 and K3,3 given none),
-  a note's pills in strips (every arrangement but a column clears each line of the note's other pills by the margin, at most 8 a row or column,
-  no pill on the note or on another, a side alone offered wherever its pills fit), stars (no crossing, no arrow over a box, nothing overlapping, the same twice,
-  kept where it starts, a column put on the side its arrows leave free), the cut (K5 cut clean, direct links and a never-pill node's never cut,
-  the summary's line), placement (rows, a tree, stars, ranks, `layout.placement` on the document and a frame), the cut's order (the heavier link kept,
-  the busier shape's, the nearer ranks; the conflict cut's pick and tie), stars keeping an arrow off a box and a column, a shelved note beside the rest,
-  the stuck fallback and rows asked for kept, a weight not above 0 refused, the layout, spines, ranks, the view, the crowd, drawing.json (places, pass-through,
-  shares, determinism, a hash of each fixture's drawing), shared pills by the drawing (notes that use one shape on another board share a pill each of them
-  reaches, the board stays clean, no line over a pill its note uses, no arrow lost), links put back (on K5 a cut link with a clear line comes back as an arrow
-  and the board stays clean, and every link still a pill would make it unclean), a frame laid out with its container (its members placed among the shapes they
-  link to, the frame round them, the board clean), drawing again in place, check, sizes and the edges the app refuses, health,
-  the commands (on in-memory files) and the names rule.
-  Fake `canvas measure` answers are built from the fixtures (`helpers.mjs`'s `estimateMeasure`, sizes per key).
-  Fixtures in `tool/test/fixtures`: graph documents (`acme`, `tree`, `flat60`, `spine`, `frames`, `typed`), `kinds.json` (the tool's reading of `canvas kinds`,
-  `extract kinds`) and `kinds.answer.json` (the answer whole, which the names rule reads every name of the app from),
-  both written by CompositionTests' `kindPagesTests` (`mise run skill:kinds`) and never by hand,
-  and `tree.measure.json` (what `canvas measure --tightness` answered for the tree document in DigestTests' person-moved test,
-  kept from that test's output folder: the app's own sizes, which the redraw tests of that case run on beside the estimate; it is a record,
-  made by hand from that test, and never regenerated to pass); `DigestTests`' kinds suite holds `extract kinds` of the shipped answer to `kinds.json`.
-  The drawing-again tests hold the rows of pills and arrows a drawing's edges drew as no member of a frame,
-  and a ranked board drawn as columns drawn again as rows, each band keeping what it holds.
-- Health's tests (in `run.js`) draw by hand (`drawnBy`: each node's box, each edge's pill) and hold each measure: two arrows crossing and two that meet,
-  a line 7 and 9 units from a shape, a line over another shape's title and over its own end's, a title's room as wide as its title,
-  an arc around a shape and its side, a note's lines over its own pills and another's arrow over one, a line over a pill its note shares or doesn't use,
-  a pair's second arrow bowed as the app bows it (and an edge bent its own way kept), the two ends the measure names as one line drawn as one arc (looping off
-  the board over a shape where it runs from beside them, straight with the node on the line,
-  plain with a half through a pill) and the measure's lines read into sizes, a note on a note, a pill on a title's room,
-  shapes in their frame and a pill on a frame it isn't in; every board of a plan has a health, the same drawing measures the same,
-  and the summary and report.json say it.
-- The group tests in `run.js`: `louvain` (two triangles and a light link, an equal gain to the lower cluster, the same twice);
-  `clusterGraph` adds nothing (no frame, no shape changes container, nodes and edges in order,
-  a lens frame one item in what holds it with its own notes grouped inside it, the document reads back); the resolution (1.5 by default,
-  a higher one makes smaller groups and a lower one larger, `louvain` takes it, a bad one refused); the cut and what is never cut (a link marked direct,
-  or into a node that is never a pill target, keeps its pair an arrow, weighed 50..100); the engine's weights (1..49 and 50..100 by rank,
-  and the one of rank 29 of 101 is 64); no tightness (every pair weighs the same, the lens's weights stay, `clusters.json` and the summary say why);
-  the refusals (`layout.cut` and `layout.clustered` typed and refused where they don't belong, a document clustered once;
-  a lens's node with a key beginning `cluster:` is read as any other); a link cut between groups is a pill before anything is placed,
-  counted as `precut` and never as a planar cut, and an arrow again where its line is clear (counted in `restoredCut`, and in the summary's `cut:` line),
-  whatever else joins the same two notes or groups, and a pill where it is not; the mend's order (`conflictCuts` least wanted first,
-  `frozenCuts` still the most conflicts); `tightnessFrom` (either order of a pair's keys, none to give and why, a pair the answer lacks counted,
-  the tightness line counting pairs); and the commands.
-  The redraw tests (with `rowsOf`): an unchanged document redraws as the same document and the same places, byte for byte, with no shape added;
-  a note a person carried into another frame is grouped where it now is, and a new note with the rest as a fresh document would (its looser link cut between
-  groups, its tighter one not); a new link between two groups is an arrow where its line is clear and a pill where it runs over a shape,
-  nothing the file had moves, a note a person moved is held where they put it, and the next redraw draws the drawn-again document the same;
-  a redraw says in its cluster line that the groups only weigh the links; with a note carried, `clustered.json` keeps the document's own containers,
-  `clusters.json` and the plan's report say what was carried, `carried.json` has it in its new container,
-  and the pills the plan draws are sized from that document's measure (none falls to the default width,
-  and the measure of the document before the carry sizes them otherwise), with none carried no `carried.json`;
-  a new link whose line isn't clear shares a pill the file has for its target, else gets its own; the weights:
-  a link counts by its rank in its board and not by its tightness, two links lifted onto one pair of items add up,
-  and the cut's weights are 1 for the loosest to 49 for the tightest by key; the mend cuts the least wanted link first in a document grouped by tightness and
-  the one in most conflicts first in one that is not.
-- `tool/test/corpus.sh` (`mise run test:digest-corpus`; `JSC=1` runs the grouping and the plan under jsc, for the same numbers) is the corpus check:
-  the spike's own data (`docs/plans/board-layout/spike/data.tar.gz` and `strategy.tar.gz`: this repository's 71 module boards,
-  and the tightness OpenAI's text-embedding-3-large gave every link, so it needs no key, no app and no network) is grouped and planned for a view of 1322 x 893.
-  The groups must be the spike's byte for byte (`groups.json`, which is the spike's `data/groups-decided.json`: resolution 1.5, every link weighed by its rank),
-  and the counts exactly what the spike counted of the same strategy: 774 of 2,202 links inside boards drawn as arrows, 72 of 72 boards clean,
-  1,226 links between groups with 147 of them back as arrows and 976 inside groups with 349 of them cut by the engine, and on the six boards (Selection,
-  Mentions, Draw, References, Canvas/Model, Types/Form) 172 of 557 arrows (360 between groups, 29 back; 197 inside, 54 cut).
-  A link counts as the spike counted it (`corpus-counts.mjs`): a pair of notes on one board, an arrow if any of its edges is drawn as one,
-  between groups where `cluster` marked it `layout.cut`.
-  It is not in `./test.sh`: a later change of the layout that moves the numbers is seen only by running it.
-  The tightness is the spike's float16 vectors', not a live model's.
-- The person-moved tests (`run.js`'s `droppedOn`, and `DigestTests`' "a note a person put on another stays";
-  `run.js` runs the Admin console case on the estimated measure and on `tool/test/fixtures/tree.measure.json`,
-  the app's own measure of the tree document kept verbatim from a run of `DigestTests`' person-moved test and never regenerated:
-  there the covered note's pill and the line to it lie just where the person's note puts its own pill,
-  which used to refuse that place and push the person's pill into the room it left, and since a covered note is put down again with its pills and lines,
-  they are no obstacle to the person's pills (`pillContext`, `pillFits`); and a covered note whose links are arrows and pills of one weight lands where it did
-  before the weights counted, a shared pill of a covered note's link stays inside its frame,
-  a note dropped on another leaves the notes an arrow joins a gap apart): a note of the tree document's Clients frame dropped on another.
-  Where the room the person's note left is the covered note's (Mobile app on Web app) nothing but the covered note moves (`a person's shape covered it`),
-  and no frame grows.
-  Where the covered note has a link out of the frame (Admin console on Mobile app: the link a pill,
-  so the note and its pill are as tall as Admin console's footprint was and more) it takes the room at the least gap,
-  so only Mobile app moves and Clients and Gateway stay; `DigestTests` holds this case strictly, the lens's frames in place and every other shape where it was.
-  Where the person's note is dropped past the frame's room (Web app at 1300, 650) the frame grows to hold it,
-  and what it reaches is put down again with the why `a frame grew`, none of them said to be covered.
-- `tool/test/names.js` (`jsc` or `node`, from the tool's folder) is the names rule alone, for a build step.
-- `tool/test/driver.sh` runs the driver against a fake `canvas` (`fake-canvas.mjs`): its commands, what it asks the app, the dry run first, `--on`,
-  the drawing-again query (no rows starts afresh, a failure stops), `--board` on measure, query and apply, a relative graph path given to `apply`,
-  a timed out apply's wording, a refusal printed by key, the flag on measure, the cluster step and that the plan measures nothing more (the one measure serves
-  it), a drawing that holds the document's own nodes and no more, a redraw's cluster step grouping the document as a first drawing's does,
-  a redraw with a note carried into another container (measured again, the carried document and without `--tightness`, planned with that measure;
-  the summary says so) and with none (measured once, no `carried.json`, a stale one and its measure removed by the next run),
-  and each fallback (`fake-canvas.mjs` has a mode that refuses `--tightness` as an older app does, one that times it out,
-  and one that refuses every measure with a message that quotes the word tightness): the line said (the timeout's naming that a redraw keeps what is drawn),
-  a measure without the flag, the groups by the links alone, and the refusal said as one and not asked again.
+- **`tool/test/run.js`** (jsc or node; `K/N` runs every Nth test from the Kth, and says how many of how many it ran) runs four files over documents made with
+  `helpers.mjs`, whose `estimateMeasure` stands in for `canvas measure` and `rowsOf` for what the file answers:
+  - `rule-tests.mjs`: the rule, on small documents, each clause of it.
+  - `plan-tests.mjs`: whole drawings: twelve documents made up by a fixed rule (`madeUp`: boards in boards, frames in frames, rows, every sort of link)
+    and those in `fixtures`; the same however the boards are shared out; what each redraw keeps; the report.
+    What eight of them come out as is in `fixtures/drawn.json`, which holds the two engines to one another: `node test/run.js record` writes it, on purpose,
+    when a drawing changes.
+  - `check-tests.mjs`: the refusals, the commands over files in memory, the documents in `reference/graph.md`, the names rule.
+  - `place-tests.mjs`: the two placers alone.
+- **`holds.mjs`** reads a drawing back from the graph document and `drawing.json` alone, with none of the tool's code: `refusedOf` (what the app would refuse: a
+  pill on another board, a sharer before its maker, a key twice, a frame under its kind's least size), `followed` (how each link can be followed on each
+  board it is said on) and `standing` (what stands on what). The three hold of every drawing the tests make.
+- **`tool/test/driver.sh`** runs the driver against a fake `canvas` (`fake-canvas.mjs`): its steps, what it asks the app, the refusals and the redraw's queries.
   Run by hand; it needs node (`DRIVER_JSC=<path to jsc>` runs the tool under jsc).
-- `Tests/SkillToolsTests/DigestToolTests.swift` runs `run.js` in parts under jsc.
-  `Tests/CompositionTests/DigestTests.swift` runs `digest all` against the built `canvas` and a `CommandServer` of the test's own,
-  and holds each run to the document: exit 0, every verdict and its id, every node where drawing.json puts it (its frame's top-left, or the board's origin,
-  within a unit), frames at their planned size, every edge an arrow or through a pill where `place.pill` says,
-  the pills where the plan puts them and no other pill or arrow, and one undo taking the drawing back.
-  `digestSmallTests`: acme, tree (a subboard's description mentioning notes by key), frames (the edge the app refuses: `measure` lists it,
-  the plan leaves it out naming both keys), spine (one shared pill) and typed, each drawn into a subboard drawn first (`--on Home`).
-  `digestBoardTests`: acme on an empty board with no `--on`, flat60 into a new file (`canvas new`, then `--board`: the document's 60 notes and no more).
-  `digestRedrawTests`, over tree with a note of the test's own beside it: the same document again every verdict `unchanged`,
-  the board as it was and no new undo step; a node's text changed `updated` alone; a node gone `deleted` with its edges and pill, no arrow left bound to it,
-  the test's note still there; and the person-moved test (above).
-  A suite of its own holds the groups, on acme and tree with the tightness scripted in the test, never the network:
-  `digest all` weighs the links by the app's tightness and adds no shape (the board holds the document's nodes and no more),
-  and again changes nothing (every node and edge `unchanged`); a note added to the document goes in the container the document has it in,
-  and nothing the first drawing has moves; and with no embedding key the run says why and the groups are by the links alone.
-  `digestFieldsTests`: a node's, a frame's and an arrow's `color`.
-  `digestRefusalTests`: an unknown kind (by `check` and by `all`, naming the key and the kind),
-  a `props` member no kind takes and a malformed `fieldValues` (the app's refusal by key, exit 1, the board as it was, no step),
-  a value its type refuses (a warning, not a refusal), an `in` cycle (`check`, `measure`, `plan` and `all` naming the keys), a title holding "error: ".
-  `digestReadyTests`: `ready` against the app, a `canvas` without `apply` refused with `canvas install`'s hint, `canvas` found on the PATH,
-  and each command with no `canvas`.
-  `digestKindsTests`: `extract kinds` of the shipped answer is `kinds.json`.
+- **`tool/test/corpus.sh`** (`mise run test:digest-corpus`) plans the layout spike's document through the driver and the fake `canvas`, and `corpus.mjs` holds
+  the drawing to `holds.mjs`: 71 module boards of this repository, what uses what, and the app's sizes (`docs/plans/board-layout/spike/data.tar.gz`).
+  `JSC=1` plans under jsc.
+- **`Tests/SkillToolsTests/DigestToolTests.swift`** runs `run.js` in parts under jsc.
+- **`Tests/CompositionTests/DigestTests.swift`** runs `digest all` against the built `canvas` and a `CommandServer` of the test's own, and holds each run to the
+  document: every node where `drawing.json` puts it, every edge an arrow between its ends or through the pill it says, no other shape,
+  and one undo taking it all back.
+- `fixtures/kinds.json` (the tool's reading of `canvas kinds`, `extract kinds`) and `kinds.answer.json` (the answer whole, which the names rule reads) are
+  written by `mise run skill:kinds` and held by CompositionTests' `kindPagesTests`, never by hand.
 
 ## Not built
 
 - Drawing part of a document: `canvas apply` is all or nothing.
 - A view for each board (a subboard's has a little less room); a board laid out again when the window changes.
-- A frame as a hub, or at a pill.
-- Groups by anything but links and tightness (a title's folder, a person's grouping).
-- Grouping a drawn board again in place: a redraw keeps what is drawn and finds the groups again only to weigh the links,
-  so grouping a drawn board anew is drawing it into a new file (a new board of the same file still finds the drawing).
-- Dense boards split (the board-layout plan's slice 6, which the owner has not dropped): a board or frame past the crowd is cut to planar,
-  laid out once and reported, not split.
-- A cut link's pill beside the end with fewer links, standing for the busier (the plan's):
-  `canvas apply` refuses a pill that stands for an edge's start when both ends are on one board (DocumentApply),
-  so every pill is beside its link's start and a shape that points at many has a column of them.
-- A shape a person carried into another container kept there past the redraw that sees it: the app forgets a person's change once `canvas apply` writes it,
-  and a later redraw can't tell their carry from the document's own move, so it draws the shape where the document has it.
-- A board whose remaining conflicts are only links that can't be cut, in a container already in stars, laid out another way: it is reported not clean.
-- A bend in a pill's line: the app takes none from a document, so every line into a pill is straight, and a note with many pills fans them out wide.
-- A pill shared across containers: one is shared only among the notes of one container (a board, or a frame).
+- A board too large to read whole split into several: the summary names it, and the document's containers are its producer's.
+- A drawn board laid out anew in place: draw it into a new file.

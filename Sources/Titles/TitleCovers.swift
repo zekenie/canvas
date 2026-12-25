@@ -22,13 +22,17 @@ import Selection
 /// down only as far as the title needs, and never so that a word is broken. A title is wrapped on
 /// whole words, the size made smaller until its longest word fits a line (`maximumWordColumns`: a
 /// longer one, or text with no spaces, breaks where the line does) and the whole title the room; a
-/// word that doesn't fit even at the smallest size puts the title on one line, truncated. A title
+/// word that doesn't fit even at the smallest size puts the title on one line, truncated. A name out
+/// of code that would come out much smaller for that, or cut, breaks at its joints instead ("Slash"
+/// over "Commands": `parted`), and nowhere else, however long. A title
 /// that doesn't fit the room ends in an ellipsis: its last line truncated as AppKit truncates it,
 /// after the string is cut to `maximumCharacters` (ending in an ellipsis of its own), so a title
 /// of thousands of characters costs what one of a hundred does. Never drawn outside its shape; a
 /// shape too small on screen to say anything in (`smallestShape`) gets none, and neither does an
 /// untitled one (a placeholder is for grabbing a shape by, and a skeleton has no pill) nor a kind
-/// that shows no pill (`pill: false`: it draws its own title).
+/// that shows no pill (`pill: false`: it draws its own title). A shape that shows another in its place
+/// (`ShowingShapes`: a mirror) has that one's cover, where it draws it, so a card reads the same wherever
+/// it's shown.
 @MainActor
 enum TitleCoverStyle {
     /// The least a shape is on screen, in view points, to have a cover: below it there's no room
@@ -47,11 +51,18 @@ enum TitleCoverStyle {
     /// How much of the room the text fills, at most, whatever its size: a wrapped paragraph never
     /// packs its lines solid.
     static let fill: CGFloat = 0.8
-    /// A word longer than this, in columns, breaks where the line does, like text with no spaces.
+    /// A word longer than this, in columns, with no joint breaks where the line does, like text with no spaces.
     static let maximumWordColumns = 16
-    /// A word's width is held to this much of the room's, as it's measured at one size and set at
-    /// another.
+    /// A word's width is held to this much of the room's.
     static let wordRoom: CGFloat = 0.98
+    /// A name is kept whole down to this much of the size its shape would give it; below, it breaks at its joints.
+    static let wholeWord: CGFloat = 0.9
+    /// The fewest characters on each side of a joint, so "iPhone" and "TypeID" stay whole.
+    static let leastPart = 3
+    /// What joins the parts of a name besides its capitals, each read with the part before it.
+    static let joiningMarks: Set<Character> = ["/", ".", "_", "-", "+", ":"]
+    /// Where a line may break inside a word: no width, and no mark where it doesn't.
+    private static let joint: Character = "\u{200B}"
     static let weight = NSFont.Weight.semibold
     /// The halo's stroke, as a percent of the font's size (`NSAttributedString.Key.strokeWidth`).
     static let haloWidth: Double = 12
@@ -87,18 +98,76 @@ enum TitleCoverStyle {
         return String(title.prefix(maximumCharacters)) + "…"
     }
 
-    /// The title's widest word, a word being what whitespace separates, by its columns, among those
-    /// that must be kept whole (`maximumWordColumns`); nil if there are none.
+    /// How wide each character is per point of the covers' font, measured once.
+    private static var advances: [Character: CGFloat] = [:]
+
+    private static func advance(of character: Character) -> CGFloat {
+        if let known = advances[character] { return known }
+        let measured = NSAttributedString(string: String(character), attributes: [.font: NSFont.systemFont(ofSize: 100, weight: weight)]).size().width / 100
+        advances[character] = measured
+        return measured
+    }
+
+    /// The title's widest word, a word being what whitespace separates, among those that must be kept whole: one of `maximumWordColumns` at
+    /// most, and a longer part of a name out of code (`isWord`). Nil if there are none. By how wide its letters are, as words of as many
+    /// letters aren't as wide ("Selection", "Observers").
     private static func widestWord(of text: String) -> String? {
-        var widest: Substring?, columns = 0
+        var widest: Substring?, width: CGFloat = 0
         for word in text.split(whereSeparator: \.isWhitespace) {
-            let count = SkeletonText.columns(of: word)
-            if count <= maximumWordColumns, count > columns {
-                widest = word
-                columns = count
+            let parts = word.split(separator: joint)
+            for part in parts where SkeletonText.columns(of: part) <= maximumWordColumns || parts.count > 1 && isWord(part) {
+                let across = part.reduce(0) { $0 + advance(of: $1) }
+                if across > width { (widest, width) = (part, across) }
             }
         }
         return widest.map(String.init)
+    }
+
+    /// Whether a part of a name is one word: letters of a script with capitals, which sets its words apart. Japanese, and an id that mixes
+    /// its letters with digits, may break anywhere.
+    private static func isWord(_ part: Substring) -> Bool { part.allSatisfy { $0.isCased || joiningMarks.contains($0) } }
+
+    /// The size, `size` at most, in half points, at which the widest word that must be kept whole fits a line `width` across: measured at
+    /// each size tried, as the system font sets small text wider for its size. Nil where it doesn't fit at the smallest.
+    private static func wordSize(of text: String, at size: CGFloat, across width: CGFloat) -> CGFloat? {
+        func inHalves(_ size: CGFloat) -> CGFloat { (size * 2).rounded(.down) / 2 }
+        var size = max(minimumFontSize, inHalves(size))
+        guard let word = widestWord(of: text) else { return size }
+        while true {
+            let measured = NSAttributedString(string: word, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)]).size().width
+            if measured <= width * wordRoom { return size }
+            size = min(size - 0.5, inHalves(size * width * wordRoom / measured))
+            if size < minimumFontSize { return nil }
+        }
+    }
+
+    /// A text with a place for a line to break at each joint of its words, as a name out of code is read: before the capital that starts
+    /// a part ("Slash|Commands", "URL|Session") and after a mark between two ("Editor/|Model").
+    static func parted(_ text: String) -> String {
+        let characters = Array(text)
+        var result = "", part = 0
+        for (index, character) in characters.enumerated() {
+            if character.isWhitespace {
+                part = 0
+            } else {
+                let rest = characters[index...].prefix(leastPart)
+                if part >= leastPart, startsPart(characters, at: index), rest.count == leastPart, !rest.contains(where: \.isWhitespace) {
+                    result.append(joint)
+                    part = 0
+                }
+                part += 1
+            }
+            result.append(character)
+        }
+        return result
+    }
+
+    private static func startsPart(_ characters: [Character], at index: Int) -> Bool {
+        let character = characters[index], previous = characters[index - 1]
+        if joiningMarks.contains(previous) { return character.isLetter || character.isNumber }
+        guard character.isUppercase else { return false }
+        if previous.isLowercase || previous.isNumber { return true }
+        return previous.isUppercase && index + 1 < characters.count && characters[index + 1].isLowercase
     }
 
     /// Whether dark ink reads on a surface: its luminance, as it's drawn in now (a dynamic color
@@ -133,8 +202,9 @@ enum TitleCoverStyle {
     /// smaller where the title wouldn't fill the room (`fill` of it, the room being the shape less
     /// its inset, at the font's measured advance and line height, as the title's columns would be
     /// set), where a line would be taller than the room, and until the widest word, as it's
-    /// measured, fits a line. A word that can't fit at the smallest size sets the title on one
-    /// line, truncated. The text then takes what the room gives it.
+    /// measured, fits a line: whole down to `wholeWord` of that size, then at its joints. One that
+    /// can't fit at the smallest size sets the title on one line, truncated. The text then takes what
+    /// the room gives it.
     static func layout(of title: String, in shape: CGSize, atTop: Bool, surface: NSColor?) -> Layout? {
         guard shape.width >= smallestShape.width, shape.height >= smallestShape.height else { return nil }
         let metrics = Self.metrics
@@ -150,21 +220,19 @@ enum TitleCoverStyle {
         let wanted = min(maximumFontSize, max(minimumFontSize, sizeFraction * min(shape.width, shape.height)))
         let byArea = (fill * room.width * room.height / (columns * metrics.advance * metrics.lineHeight)).squareRoot()
         var size = max(minimumFontSize, min(wanted, byArea, room.height / metrics.lineHeight))
-        // Whole words: the widest, measured, is held to a line, or the title is set on one line.
-        var oneLine = false
-        if let word = widestWord(of: text) {
-            let width = NSAttributedString(string: word, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)]).size().width
-            if width > room.width * wordRoom {
-                let fitted = size * room.width * wordRoom / width
-                if fitted >= minimumFontSize {
-                    size = fitted
-                } else {
-                    size = minimumFontSize
-                    oneLine = true
-                }
+        // Whole words: the widest is held to a line. A name that would come out much smaller for it, cut, or broken anywhere, breaks at
+        // its joints; a word that can't be set at the smallest size puts the title on one line.
+        var words = text, fitted = wordSize(of: text, at: size, across: room.width)
+        let breaksAnywhere = text.split(whereSeparator: \.isWhitespace).contains { SkeletonText.columns(of: $0) > maximumWordColumns }
+        if breaksAnywhere || (fitted ?? 0) < size * wholeWord {
+            let parted = parted(text), partSize = wordSize(of: parted, at: size, across: room.width)
+            if parted != text, breaksAnywhere || partSize ?? 0 > fitted ?? 0 {
+                words = parted
+                fitted = partSize
             }
         }
-        size = max(minimumFontSize, (size * 2).rounded(.down) / 2)
+        let oneLine = fitted == nil
+        size = fitted ?? minimumFontSize
         let ground = surface ?? defaultSurface
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = atTop ? .left : .center
@@ -176,36 +244,54 @@ enum TitleCoverStyle {
         ]
         let halo = ground.withAlphaComponent(haloOpacity)
         let haloAttributes = attributes.merging([.foregroundColor: halo, .strokeColor: halo, .strokeWidth: NSNumber(value: haloWidth)]) { $1 }
-        let string = NSAttributedString(string: text, attributes: attributes)
+        let string = NSAttributedString(string: words, attributes: attributes)
         // As large as the text is where the room cuts it, to whole points.
         let limit = CGSize(width: room.width, height: oneLine ? (size * metrics.lineHeight).rounded(.up) : room.height)
         let bound = string.boundingRect(with: limit, options: options)
         let used = CGSize(width: min(room.width, bound.width.rounded(.up)), height: min(limit.height, bound.height.rounded(.up)))
         let origin = atTop ? CGPoint(x: edge, y: edge)
                            : CGPoint(x: ((shape.width - used.width) / 2).rounded(), y: ((shape.height - used.height) / 2).rounded())
-        return Layout(text: text, string: string, halo: NSAttributedString(string: text, attributes: haloAttributes), fontSize: size,
+        return Layout(text: text, string: string, halo: NSAttributedString(string: words, attributes: haloAttributes), fontSize: size,
                       rect: CGRect(origin: origin, size: used),
                       drawRect: CGRect(origin: origin, size: CGSize(width: used.width + 1, height: used.height)))
     }
 
-    /// A shape's cover and where the shape is (its bounds, world units), if it has one: it's titled
-    /// and shows a title, and is big enough on screen. The shape's, not whether it's drawn as a
-    /// skeleton, which the caller asks.
+    /// What a shape's cover says and what it's on, before it's laid out.
+    struct Said {
+        let title: String
+        let surface: NSColor?
+        let atTop: Bool
+        /// What it's on, world units: the shape's bounds, or the shape another shows, where it draws it.
+        let bounds: CGRect
+    }
+
+    /// What a shape's cover says, if it has one: it's titled and shows a title, or shows such a shape in its place, and what the
+    /// title goes on is big enough on screen. The shape's, not whether it's drawn as a skeleton, which the caller asks.
+    static func said(of record: AnyShapeRecord, in shapes: ShapeContext, editor: CanvasEditor) -> Said? {
+        let registry = editor.registry, zoom = shapes.zoom
+        func hasRoom(_ rect: CGRect) -> Bool { rect.width * zoom >= smallestShape.width && rect.height * zoom >= smallestShape.height }
+        guard !record.isOpaque, let geometry = shapes.geometry(of: record.id), !geometry.outline.isEmpty, !geometry.bounds.isNull,
+              hasRoom(geometry.bounds) else { return nil }
+        if let cover = registry.titleCover(of: record, in: editor) {
+            return Said(title: cover.title, surface: cover.surface, atTop: registry.isContainer(record), bounds: geometry.bounds)
+        }
+        guard let shown = editor.shown(through: record.id), let original = editor.shape(inFile: shown.id), let frame = editor.frame(inFile: shown.id),
+              let cover = registry.titleCover(of: original, in: editor) else { return nil }
+        let bounds = frame.applying(shown.transform)
+        return hasRoom(bounds) ? Said(title: cover.title, surface: cover.surface, atTop: registry.isContainer(original), bounds: bounds) : nil
+    }
+
+    /// A shape's cover, laid out, and what it's on (world units), if it has one.
     static func cover(of record: AnyShapeRecord, in shapes: ShapeContext, editor: CanvasEditor) -> (layout: Layout, bounds: CGRect)? {
-        let registry = editor.registry
-        guard !record.isOpaque, let geometry = shapes.geometry(of: record.id), !geometry.outline.isEmpty, !geometry.bounds.isNull else { return nil }
-        let bounds = geometry.bounds, zoom = shapes.zoom
-        let size = CGSize(width: bounds.width * zoom, height: bounds.height * zoom)
-        guard size.width >= smallestShape.width, size.height >= smallestShape.height,
-              let title = registry.titleCover(of: record, in: editor),
-              let laidOut = layout(of: title.title, in: size, atTop: registry.isContainer(record), surface: title.surface) else { return nil }
-        return (laidOut, bounds)
+        guard let said = said(of: record, in: shapes, editor: editor) else { return nil }
+        let size = CGSize(width: said.bounds.width * shapes.zoom, height: said.bounds.height * shapes.zoom)
+        return layout(of: said.title, in: size, atTop: said.atTop, surface: said.surface).map { ($0, said.bounds) }
     }
 }
 
 /// A shape's cover as the canvas lays it out now, for what asks where it is.
 public struct TitleCover: Equatable {
-    /// What it says: the shape's title as it reads, or its first `TitleCoverStyle.maximumCharacters`
+    /// What it says: the title of the shape, or of the one it shows, as it reads, or its first `TitleCoverStyle.maximumCharacters`
     /// characters and "…" if it's longer. The text drawn is this, set where its room ends.
     public let text: String
     /// What its text takes, in world units, where the shape is (not where a shake draws it).
@@ -215,6 +301,13 @@ public struct TitleCover: Equatable {
 }
 
 extension CanvasEditor {
+    /// Whether a shape has a cover now (`titleCover(of:)`), without laying it out: what a shape that says a title another way where it
+    /// has none asks as it draws (a mirror, whose pill's block says it).
+    public func hasTitleCover(_ id: ShapeID) -> Bool {
+        guard drawsSkeleton(of: id), let record = document[id] else { return false }
+        return TitleCoverStyle.said(of: record, in: shapeContext, editor: self) != nil
+    }
+
     /// A shape's cover now: nil unless the canvas draws it as a skeleton (`drawsSkeleton(of:)`, zoomed
     /// out; in full it has its pill), it's titled, its kind shows its title, and it's big enough on
     /// screen to say it on.
@@ -348,8 +441,9 @@ enum TitleBar {
             let height = plateHeight * scale
             let whole = (words.width + 2 * platePadding) * scale, wanted = min(whole, AdornmentLayout.maxRun * scale)
             let top = bottom - height
-            // From the shape's left edge, over its card too: a plate is free to take the room past the card, as a pill runs on.
-            let room = editor.adornmentRoom(of: record.id, over: CGRect(x: bounds.minX, y: top, width: wanted, height: height))
+            // From the shape's left edge, over its card too: a plate is free to take the room past the card, as a pill runs on. The shape
+            // under a short one has a plate as well, not a row, which would leave the short one none.
+            let room = editor.adornmentRoom(of: record.id, over: CGRect(x: bounds.minX, y: top, width: wanted, height: height), reach: selectedGap / zoom + height)
             if room >= min(wanted, AdornmentLayout.minTextRoom * scale) {
                 let width = min(room, wanted)
                 if width < whole - 0.01 { words = names.cut(words, to: width / scale - 2 * platePadding) ?? words }

@@ -3,6 +3,7 @@ import Canvas
 import Geometry
 import Palette
 import Publishing
+import Titles
 
 /// On the main actor as a whole, so its drawing helpers share the protocol's isolation.
 @MainActor
@@ -32,7 +33,8 @@ extension ReferenceDefinition: ShapeDefinition {
     func geometry(of shape: ShapeRecord<Reference>, in context: ShapeContext) -> ShapeGeometry {
         let frame = context.frame(of: shape)
         let shown = Self.shownParts(of: shape, in: context)
-        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: shown.parts, entries: shown.entries.isEmpty ? ShapeEntry.around(frame) : shown.entries, line: shown.line)
+        return ShapeGeometry(outline: frame.polygon, bounds: frame, parts: shown.parts, entries: shown.entries.isEmpty ? ShapeEntry.around(frame) : shown.entries,
+                             line: shown.line, isMetLevel: Self.mat(of: shape, in: context) == nil)
     }
 
     /// A pill's capsule; a mirror's laid-out frame, its corners the mat's.
@@ -71,8 +73,10 @@ extension ReferenceDefinition: CustomSkeleton {
         let asks = shape.props.mode == .dynamic
         let nothing = ReferenceCondition.standsForNothing(shape.props, status: asks ? state?.answer(of: shape.id) : nil,
                                                           registry: context.shapes.registry, lookup: { context.shape(inFile: $0) })
-        // A mirror zoomed out: its mat and its original's skeleton, quieted, under the pill's block.
-        if shape.props.look == .mirror { _ = drawMirror(shape, colors: state?.skeletonColors(of: shape), state: state, skeleton: true, in: context) }
+        // A mirror zoomed out: its mat and its original's skeleton, quieted, with the original's name on it as on its own board (Titles'
+        // cover), or under the pill's block where it has none there.
+        if shape.props.look == .mirror, drawMirror(shape, colors: state?.skeletonColors(of: shape), state: state, skeleton: true, in: context),
+           state?.editor.hasTitleCover(shape.id) == true { return }
         if let colors = state?.skeletonColors(of: shape) {
             cg.setFillColor(colors.parts(dark: ReferenceStyle.surface.dark).skeleton)
             cg.setAlpha(nothing ? ReferenceStyle.missingStrength : 1)

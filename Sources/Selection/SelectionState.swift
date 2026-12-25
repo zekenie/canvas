@@ -46,6 +46,9 @@ final class SelectionState {
     /// click there would select (a whole group), rather than a plugin's (a row of a list), which
     /// outlines the shape alone.
     @ObservationIgnored var hoversCanvas = false
+    /// The shapes hovered as one, the pointer being on what is drawn for them all (`MergedShapes`: a line for twelve arrows): `hoveredID`
+    /// is the first. Nil on a shape itself. A change of it is one of `hoveredID`, to whoever observes that.
+    @ObservationIgnored private(set) var hoveredTogether: [ShapeID]?
     /// The places to go back to (`editor.goBack()`).
     private(set) var history = SelectionHistory()
     /// How many ways around have taken a start (`editor.navigationStart`), each start's serial.
@@ -280,7 +283,7 @@ final class SelectionState {
             let world = editor.camera.toWorld(point)
             let hit = editor.selectableHit(at: world)
             let hovering = editor.shapeToHover(hit, at: world)
-            hover(hovering)
+            hover(hovering, together: hit?.merged)
             // A face that names another shape (a pill's) outlines that shape alone: a click there doesn't select its group.
             hoversCanvas = hovering == hit?.id
             popover = hit.flatMap { editor.popoverHit(on: $0, at: world) }
@@ -562,11 +565,12 @@ final class SelectionState {
 
     // MARK: Hovering
 
-    func hover(_ id: ShapeID?) {
+    func hover(_ id: ShapeID?, together shapes: [ShapeID]? = nil) {
         let kept = id.flatMap { isSelectable(id: $0) ? $0 : nil }
-        let left = storedHover
-        guard kept != left else { return }
+        let left = storedHover, together = kept == nil ? nil : shapes
+        guard kept != left || together != hoveredTogether else { return }
         withMutation(keyPath: \.hoveredID) {
+            hoveredTogether = together
             changingHover(of: left) { changingHover(of: kept) { storedHover = kept } }
         }
         // A row goes with its shape's hover.
@@ -681,7 +685,7 @@ extension SelectionState: EditorService {
     func documentDidChange(_ changes: ChangeSet, in editor: CanvasEditor) {
         select(selectedIDs)
         pruneItems()
-        hover(hoveredID)
+        hover(hoveredID, together: hoveredTogether?.filter(isSelectable(id:)))
         hoverElsewhere(hoveredElsewhereID)
         hoverSpot(hoveredSpot, part: hoveredPart, row: hoveredRow)
         holdSpot(heldSpot)
@@ -759,12 +763,15 @@ struct SelectionSnapshot: @unchecked Sendable {
 }
 
 /// The shape the select tool presses at a point: on the shape itself, or on something a plugin draws
-/// for it outside it (`DecorationHits`).
+/// for it outside it (`DecorationHits`), or on what is drawn for it and others (`MergedShapes`).
 struct SelectableHit {
     let id: ShapeID
     let isOnShape: Bool
     /// The part of what is drawn for the shape that the point is on, if that has parts.
     let part: AnyHashable?
+    /// The shapes that what is under the point is drawn for (a line for twelve arrows), `id` the first of them: a click takes them
+    /// all. Nil on the shape itself, or on what is drawn for it alone.
+    var merged: [ShapeID]?
 }
 
 extension CanvasEditor {
@@ -863,7 +870,8 @@ extension CanvasEditor {
     /// in the table of contents). Outlined faintly unless it's selected, and not while a session
     /// runs. Setting it drops a shape that isn't there or isn't selectable; changing tools clears
     /// it. Set here, it's outlined alone, never with its group (the select tool's hover outlines what
-    /// a click would select). Without the Selection plugin, always nil.
+    /// a click would select). Over what is drawn for several shapes (`editor.mergedShapes(at:)`), it is
+    /// the first of them, and `hoveredShapes` all. Without the Selection plugin, always nil.
     public var hovered: ShapeID? {
         get { selectionState?.hoveredID }
         set {
@@ -871,6 +879,13 @@ extension CanvasEditor {
             selectionState?.hoversCanvas = false
             selectionState?.hoverSpot(nil)
         }
+    }
+
+    /// The shape hovered, or, over what is drawn for several, each of them, `hovered` the first: what a plugin that shows something of
+    /// the hover (its neighbors) goes by. Observed as `hovered` is.
+    public var hoveredShapes: [ShapeID] {
+        guard let hovered else { return [] }
+        return selectionState?.hoveredTogether ?? [hovered]
     }
 
     /// Whether this shape is `hovered`. Observers of it hear only this shape's hover change, not the
@@ -901,9 +916,18 @@ extension CanvasEditor {
     public var brush: CGRect? { (session as? BrushingSession)?.brush }
 
     /// The front-most selectable shape under a world point, counting what's drawn for a shape outside
-    /// it (`DecorationHits`: above every shape, so asked first): what the select tool presses and
-    /// hovers, and what a right-click's menu is for. Nil without the Selection plugin.
+    /// it (`DecorationHits`: above every shape, so asked first), and, under every shape, what is drawn
+    /// for several (`mergedShapes(at:)`: the first of them): what the select tool presses and
+    /// hovers. Nil without the Selection plugin.
     public func selectableShape(at point: CGPoint) -> ShapeID? { selectableHit(at: point)?.id }
+
+    /// What a click at a world point would select, back to front: the shape there (`selectableShape(at:)`), the group it's in,
+    /// whole (`selectionUnit(of:)`), or every shape that what is there is drawn for. What a right-click's menu is for. Empty with
+    /// nothing there, and without the Selection plugin.
+    public func selectionUnit(at point: CGPoint) -> [ShapeID] {
+        guard let state = selectionState, let hit = selectableHit(at: point) else { return [] }
+        return state.unit(of: hit, within: state.focus)
+    }
 
     /// `selectableShape(at:)`, and whether the point is on the shape itself.
     func selectableHit(at point: CGPoint) -> SelectableHit? {
@@ -911,7 +935,14 @@ extension CanvasEditor {
         for hits in state.decorationHits {
             if let found = hits(self, point, { state.isSelectable($0) }) { return SelectableHit(id: found.shape, isOnShape: false, part: found.part) }
         }
-        return shape(at: point) { state.isSelectable($0) }.map { SelectableHit(id: $0, isOnShape: true, part: nil) }
+        let found = shape(at: point) { state.isSelectable($0) }
+        // Where one of its shapes, drawn as itself while it is marked, runs along it, the point is still on what is drawn for them
+        // all: moving along a line it lights would otherwise go from one of its arrows to the next.
+        if found.map(isLeftOut) ?? true, let merged = mergedShapes(at: point)?.shapes.filter(state.isSelectable(id:)), let first = merged.first,
+           found.map(merged.contains) ?? true {
+            return SelectableHit(id: first, isOnShape: false, part: nil, merged: merged)
+        }
+        return found.map { SelectableHit(id: $0, isOnShape: true, part: nil) }
     }
 
     // MARK: Commands
@@ -1037,8 +1068,10 @@ extension CanvasEditor {
         let lit = selectionState?.focusedPartLights.filter { !outlined.contains($0) } ?? []
         // The selection handed over as it is where nothing is added: `+` copies it, and a copy each frame makes every lookup
         // in it a comparison of the whole list (⌘A with 10,000 shapes a hover lights: they added 43 ms to a frame, some 8 since).
+        // What is drawn for the shapes hovered as one, as it is drawn now; where they are all selected, their own outlines say so.
+        let merged = session != nil ? nil : selectionState?.hoveredTogether.flatMap { areSelected($0) ? nil : $0.first.flatMap(mergedShapes(for:)) }
         return Outlines(shapes: lit.isEmpty ? outlined : outlined + lit, rects: box.map { [$0] } ?? [], faintShapes: session == nil ? hoverOutlines : [],
-                        color: selectionOutlineColor)
+                        faintMerged: merged.map { [$0] } ?? [], color: selectionOutlineColor)
     }
 
     /// The color the selection is outlined in now (`Outlines.color`): nil, the accent, while the keyboard is the canvas's
@@ -1052,10 +1085,10 @@ extension CanvasEditor {
     /// What the hover outlines faintly: the shape hovered (on the canvas, what a click there would
     /// select: its group, whole), else the shape on the board shown that holds the one hovered
     /// elsewhere, none if no shape on it does (one on a board above). None where what is shown is a part's
-    /// of the shape (`heldSpot`).
+    /// of the shape (`heldSpot`), nor over what is drawn for several shapes, which is outlined itself.
     private var hoverOutlines: [ShapeID] {
         if let hovered {
-            guard heldSpot?.shape != hovered else { return [] }
+            guard heldSpot?.shape != hovered, selectionState?.hoveredTogether == nil else { return [] }
             guard let state = selectionState, state.hoversCanvas else { return [hovered] }
             return state.unit(of: hovered, within: state.focus)
         }

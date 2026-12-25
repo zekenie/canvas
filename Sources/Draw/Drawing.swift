@@ -238,6 +238,11 @@ struct Drawing {
     /// The board's connections that don't join two shapes (an end left free), by each shape they
     /// name, as the run starts: a delete takes them with the shape.
     private var looseConnections: [ShapeID: [AnyShapeRecord]] = [:]
+    /// The board's connections filed by their ends, read once: every edge and every pill asks for those at a shape or two, and a
+    /// pass over the board for each would cost the edges times the arrows.
+    private let filed = FiledConnections()
+
+    private final class FiledConnections { var read: ConnectionsByEnd? }
 
     private(set) var deletes: [DeleteItem] = []
     /// The rows `delete "X".row` takes out, one entry for each statement, in script order: taken out after the shapes
@@ -438,7 +443,7 @@ struct Drawing {
         }
         // The edges the values a script writes imply (a column's line's `→`), on their statements' lines, after the script's own: one
         // the same as an edge the script writes is that edge, drawn once.
-        if registry.drawValueWriters.values.contains(where: \.impliesEdges) || !options.implied.isEmpty {
+        if options.drawsImplied, registry.drawValueWriters.values.contains(where: \.impliesEdges) || !options.implied.isEmpty {
             // A person's put is never refused for an edge its values imply: one that can't be drawn (a row the far shape hasn't, a
             // shape on another board) is left out, as is a statement's whose writer can't say its edges.
             let leavingOut = options.naming == .nearest
@@ -563,7 +568,7 @@ struct Drawing {
         guard let edging, let edgeKind, !edges.isEmpty else { return [] }
         // A measure matches the arrows of the board it is given; a draw, those of its board as the run starts.
         let board = measuring ? namesBeyond?.document : target.document
-        var drawn: [BoardConnection]
+        let drawn: [BoardConnection]
         if measuring {
             drawn = namesBeyond.map { Self.connections(in: $0.document, kind: edgeKind, edging: edging, registry: registry) } ?? []
         } else {
@@ -579,6 +584,7 @@ struct Drawing {
         // own, which are these arrows (ids of their own, never the committed ones: what a maker reads of an arrow
         // beside is its bend and its ends, so the ends alone are given the arrows beside, as the transaction has them).
         var pairs = Self.pairArrows(of: drawn)
+        var byEnd = ConnectionsByEnd(drawn)
         var arrows = Dictionary(drawn.map { ($0.record.id, $0.record) }, uniquingKeysWith: { first, _ in first })
         for index in edges.indices {
             let edge = edges[index]
@@ -594,7 +600,7 @@ struct Drawing {
                 continue
             }
             let document = board ?? target.document
-            let matches = addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn, in: document, identity: edge.identity,
+            let matches = addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: byEnd.at([edge.from, edge.to]), in: document, identity: edge.identity,
                                            apart: edge.apart, parts: (edge.fromPart, edge.toPart))
             guard matches.count < 2 else { continue }
             let ends = matches.first.map { ($0.connection.from, $0.connection.to) } ?? edge.bound
@@ -616,7 +622,7 @@ struct Drawing {
                 // An arrow a statement changes is the arrow the next statement finds, as `apply` has it: a plain
                 // one that took a type is no longer the pair's plain arrow.
                 if let at = place[arrow.record.id], let ends = edging.ends(arrow.record, registry) {
-                    drawn[at] = BoardConnection(record: arrow.record, from: ends.from, to: ends.to)
+                    byEnd.replace(at: at, with: BoardConnection(record: arrow.record, from: ends.from, to: ends.to))
                     arrows[arrow.record.id] = arrow.record
                 }
             }
@@ -1000,7 +1006,7 @@ struct Drawing {
             // Drawn straight between them, or, as an edge to a shape on another board is, into a
             // stand-in for it beside the other. With an identity, those that hold what it writes; with a row at an end, those bound
             // to it there.
-            let found = edgeMatches(from: a.id, to: b.id, bothHeads: eitherWay, among: connections, in: target.document, identity: identity, apart: apart).filter { match in
+            let found = edgeMatches(from: a.id, to: b.id, bothHeads: eitherWay, among: connections(at: [a.id, b.id]), in: target.document, identity: identity, apart: apart).filter { match in
                 guard rows.from != nil || rows.to != nil else { return true }
                 let held = registry.edges(of: match.connection.record).first(where: \.isConnection)?.parts ?? .none
                 let parts = match.reversed ? (from: held.target, to: held.source) : (from: held.source, to: held.target)
@@ -2039,7 +2045,8 @@ struct Drawing {
     private mutating func retireOtherEdges(from: ShapeID, row: PartID, keeping: (shape: ShapeID, part: PartID?), type: String,
                                            _ statement: Statement, written: String) throws(DrawError) {
         var gone: [BoardConnection] = []
-        for connection in boardConnections() where connection.from == from && !deleted.contains(connection.record.id) {
+        _ = boardConnections()
+        for connection in connections(at: [from]) where connection.from == from && !deleted.contains(connection.record.id) {
             guard let held = registry.edges(of: connection.record).first(where: \.isConnection), held.parts.source == row else { continue }
             if held.type.rawValue != type { continue }
             // An arrow into a pill reaches what the pill stands for (a key to a column of a table on another board).
@@ -2149,7 +2156,7 @@ struct Drawing {
         if !connectionsRead {
             connectionsRead = true
             if let edging, let edgeKind {
-                connections = Self.connections(in: target.document, kind: edgeKind, edging: edging, registry: registry)
+                connections = onBoard(kind: edgeKind, edging: edging).all
                 looseConnections = Self.looseConnections(in: target.shapes, kind: edgeKind, edging: edging)
             }
         }
@@ -2159,7 +2166,20 @@ struct Drawing {
     /// The same for a message, which changes nothing: read for it alone where nothing has asked yet.
     func connectionsNow() -> [BoardConnection] {
         guard !connectionsRead, let edging, let edgeKind else { return connections }
-        return Self.connections(in: target.document, kind: edgeKind, edging: edging, registry: registry)
+        return onBoard(kind: edgeKind, edging: edging).all
+    }
+
+    private func onBoard(kind: ShapeKind, edging: DrawEdging) -> ConnectionsByEnd {
+        if let read = filed.read { return read }
+        let read = ConnectionsByEnd(Self.connections(in: target.document, kind: kind, edging: edging, registry: registry))
+        filed.read = read
+        return read
+    }
+
+    /// The board's connections with an end at one of `ends`, in the board's order, the deleted among them.
+    func connections(at ends: [ShapeID]) -> [BoardConnection] {
+        guard let edging, let edgeKind else { return [] }
+        return onBoard(kind: edgeKind, edging: edging).at(ends)
     }
 
     /// Whether this run moves a board shape: restates it with placements, or moves a container that
@@ -2305,4 +2325,34 @@ func listed(_ items: [String], or: Bool = false) -> String {
 func point(_ point: CGPoint) -> String {
     func unit(_ value: CGFloat) -> String { Int(exactly: value.rounded()).map(String.init) ?? "\(value)" }
     return "\(unit(point.x)),\(unit(point.y))"
+}
+
+/// Connections filed by the shapes at their ends.
+struct ConnectionsByEnd {
+    private(set) var all: [BoardConnection]
+    private var places: [ShapeID: [Int]] = [:]
+
+    init(_ all: [BoardConnection]) {
+        self.all = all
+        for (place, connection) in all.enumerated() { file(connection, at: place) }
+    }
+
+    private mutating func file(_ connection: BoardConnection, at place: Int) {
+        places[connection.from, default: []].append(place)
+        if connection.to != connection.from { places[connection.to, default: []].append(place) }
+    }
+
+    /// Puts `connection` where another was. Its old ends still name the place: what asks matches ends itself.
+    mutating func replace(at place: Int, with connection: BoardConnection) {
+        let was = all[place]
+        all[place] = connection
+        if was.from != connection.from || was.to != connection.to { file(connection, at: place) }
+    }
+
+    /// Those with an end at one of `ends`, in order.
+    func at(_ ends: [ShapeID]) -> [BoardConnection] {
+        var found: [Int] = []
+        for end in ends { found += places[end] ?? [] }
+        return Set(found).sorted().map { all[$0] }
+    }
 }

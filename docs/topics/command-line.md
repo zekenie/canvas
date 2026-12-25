@@ -213,7 +213,9 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   what its shapes hold for `in` to name, `holds`: `board` or `shapes`, attributes with compact types, edge channels by side, and `via`,
   the pills that can stand for one of it, each with what it `needs` of the shape first: the makers of Topology's stand-ins (`registry.standIns`) that `fulfil` a
   blank shape of the kind, `needs` their own words, `public` for a reference, so a tool asks the app which kinds a pill stands for rather than keeping a list;
-  left out for a kind none can; `--schema`).
+  left out for a kind none can; on the kind arrows are, `identity`, the attributes that make a link a statement about its two ends
+  (`registry.drawEdgeIdentityKeys`, `is`), and `apart`, those that tell the arrows of a pair apart (`drawEdgeApart`, `channel`), so a tool that draws
+  one arrow for many links keeps what they share; `--schema`).
   `query` and `query-vocabulary` are QueryCommands' (platform, for agents, on Automation, Queries, QueryTranslation and the wire, which declares no point:
   `QueryCommandsPlugin()`, and `--ask` is a call to `editor.queryTranslator` whose `QueryTranslationError` it says as an `AutomationError`, reasons,
   messages and hints unchanged): `canvas query <query>|- [--ask <question>|-] [--limit <number>] [--count] [--brief] [--fields <attribute>]…` is a board command
@@ -1091,8 +1093,6 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   and a failed request keeps the chunks that landed), then, per board, in key order, in `Double` with plain sequential loops (the order is the contract:
   no Accelerate, no `simd`, no fused multiply-add, no `Dictionary` or `Set` iterated to order anything): the mean of every note of the board,
   each vector less it over its own length (1 for none), and a pair's tightness the dot product of its two.
-  The numbers are the digest tool's (cluster.mjs's) to the last bit given the same vectors (checked once over the layout spike's float16 vectors: 2,202 pairs,
-  all `===`).
   `DocumentTightness` (`DocumentTightness.swift`, Draw's wire type) is `{model, texts, asked, pairs: [{a, b, board?, tightness}]}` (`texts` the distinct texts
   embedded, `asked` how many the model was asked for, 0 from memory; `board` the key of the node that owns the board, left out for the drawing's own;
   `tightness` a `Double`, written as the shortest text that reads back equal), or, when it can't be said (the sizes are still answered, exit 0),

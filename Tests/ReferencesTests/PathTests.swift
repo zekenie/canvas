@@ -428,6 +428,34 @@ extension EditorHarness {
             }
         }
     },
+    test("a container called as the one it is directly in is said once, in a pill, its row and a measure alike, and which steps open a board goes by place") {
+        let h = try pathHarness()
+        let pocket = h.addPocket("Engineering")
+        expect(h.enter(pocket))
+        let band = h.addCorral("Engineering"), apis = h.addCorral("APIs", at: CGPoint(x: 20, y: 20))
+        h.editor.put([apis], in: band)
+        let note = h.addBox("Checkout", at: CGRect(x: 40, y: 40, width: 50, height: 50))
+        h.editor.put([note], in: apis)
+        expect(h.editor.showBoard(.root))
+        let pill = h.addReference(to: note, label: "Checkout")
+        h.widen(pill)
+        _ = render(h.editor)
+        expectEqual(try require(h.editor.references).drawnPlace(of: pill)?.text, "Engineering › APIs")
+        expectEqual(try path(h, pill), ["Engineering", "APIs"])
+        let standIns = h.editor.registry.standIns
+        @MainActor func made(_ seat: StandInSeat) throws -> ShapeRecord<Reference> {
+            var record = try require(standIns.make(Reference.kind, standingFor: note, label: "Checkout"))
+            standIns.seat(&record, at: seat, in: h.editor.shapeContext)
+            return try require(record.typed(as: Reference.self))
+        }
+        let drawn = try made(.file(container: nil, board: .root))
+        expectEqual(drawn.props.frame.width, ReferenceEdits.width(of: drawn.props, place: [PlaceStep(name: "Engineering", opensBoard: true), PlaceStep(name: "APIs")]))
+        let written = try made(.written(shape: ["Engineering", "Engineering", "APIs"], seat: [], opening: StandInOpening(shape: [0])))
+        expectEqual(written.props.frame.width, drawn.props.frame.width, "as a measure writes it")
+        // Two called alike apart, only the one that opens a board says so.
+        let apart = try made(.written(shape: ["Team", "Tools", "Team"], seat: [], opening: StandInOpening(shape: [0])))
+        expectEqual(apart.props.frame.width, ReferenceEdits.width(of: apart.props, place: [PlaceStep(name: "Team", opensBoard: true), PlaceStep(name: "Tools"), PlaceStep(name: "Team")]))
+    },
     test("the list over a pill's field says a shape's path: \"Kind · path\" for two called alike, the path for one alone") {
         let h = try pathHarness()
         let alpha = h.addCorral("Alpha"), beta = h.addCorral("Beta", at: CGPoint(x: 400, y: 0))

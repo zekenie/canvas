@@ -632,13 +632,13 @@ final class AdornmentState {
 
     /// `clearRun` of a band, kept for the shape until a commit: a pan changes neither the band nor what is around it. Asked of every plate
     /// in view each frame.
-    func room(of id: ShapeID, over band: CGRect) -> CGFloat {
+    func room(of id: ShapeID, over band: CGRect, reach: CGFloat) -> CGFloat {
         if roomRevision != editor.revision || roomKept.count >= 8192 {
             roomKept.removeAll(keepingCapacity: true)
             roomRevision = editor.revision
         }
         if let known = roomKept[id], known.band == band { return known.room }
-        let room = clearRun(of: id, over: band)
+        let room = clearRun(of: id, over: band, reach: reach)
         roomKept[id] = (band, room)
         return room
     }
@@ -646,16 +646,17 @@ final class AdornmentState {
     /// How much of `band` (world units: the row, right of a closed shape), from its left, no other closed shape's body or row is in, with
     /// `spacing` kept clear of it, in world units. A shape that starts at or left of the band's start leaves none, as does one that
     /// holds this shape (a container, what it lies on is not in its way); an open shape (an arrow) is not in the way. A shape's
-    /// row is over its top as far as `rowReach`, which covers a tab on its edge, so no lifted tab is read.
-    func clearRun(of id: ShapeID, over band: CGRect) -> CGFloat {
+    /// row is over its top as far as `rowReach`, which covers a tab on its edge, so no lifted tab is read; one that is no container's
+    /// is over it by `reach` at most.
+    func clearRun(of id: ShapeID, over band: CGRect, reach: CGFloat = .infinity) -> CGFloat {
         let scale = AdornmentLayout.scale(atZoom: editor.camera.zoom)
-        let shapes = editor.shapeContext, gap = AdornmentLayout.spacing * scale, reach = AdornmentLayout.rowReach * scale
+        let shapes = editor.shapeContext, gap = AdornmentLayout.spacing * scale, row = AdornmentLayout.rowReach * scale, label = min(reach, row)
         let mine = shapes.geometry(of: id)?.bounds ?? .null
         var end = band.maxX
-        let around = CGRect(x: band.minX - gap, y: band.minY - gap, width: band.width + 2 * gap, height: band.height + 2 * gap + reach)
+        let around = CGRect(x: band.minX - gap, y: band.minY - gap, width: band.width + 2 * gap, height: band.height + 2 * gap + row)
         for other in editor.paintOrder(in: around) where other.id != id {
             guard let geometry = shapes.geometry(of: other.id), geometry.isClosed, !geometry.bounds.isNull, mine.isNull || !geometry.bounds.contains(mine) else { continue }
-            let box = geometry.bounds
+            let box = geometry.bounds, reach = editor.registry.isContainer(other) ? row : label
             guard box.maxY > band.minY, box.minY - reach < band.maxY, box.maxX > band.minX, box.minX - gap < end else { continue }
             end = box.minX - gap
             if end <= band.minX { return 0 }

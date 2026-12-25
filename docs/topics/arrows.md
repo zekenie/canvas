@@ -1,7 +1,7 @@
 # Arrows
 
 Arrows, which mirror tldraw's arc arrows: the intended deviations, labels, moving them, what an end may bind to, a port's drag,
-and the proof-of-concept parity tests.
+one line for several seen from afar, and the proof-of-concept parity tests.
 
 Related: [connections](connections.md), [mentions](mentions.md), [slash commands](slash-commands.md), [find](find.md), [drawing](drawing.md),
 [editing](editing.md), [selection](selection.md), [palette](palette.md) ([every topic](../../CLAUDE.md#map)).
@@ -155,7 +155,8 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   both times the opacity a dim that takes the chips along draws the key at (`OverlayContext.dimmedOpacity(of:)`), so it reads on the kit's light paper,
   a dark card and a gray one in both appearances; an arrow with a color of its own keeps its color; clipped to the closed shapes painted above it in its bounds,
   its label's cut kept where it is drawn, moved by the arrow's own offset as it glides; asked of the keys in view alone, `editor.shapesPaintedBelowAnchor(in:)`,
-  nothing at no cost on a board with none), so the line reads as passing through, never as ending at the row it disappears beside (U9, UX walk 3 structure-1,
+  nothing at no cost on a board with none, each against the cards in view, listed once a frame),
+  so the line reads as passing through, never as ending at the row it disappears beside (U9, UX walk 3 structure-1,
   paste-1; U12, UX walk 4 structure-1: left out of each row's two ends, where its words are, review U9-E3's cut, it was a short dash floating mid-card,
   and in the line's own ink it was lost on the paper in the dark); and lit (a hover's tint), its light is drawn where it is painted,
   under those cards (the core's, [drawing](drawing.md)), never striking through their words (structure-4).
@@ -171,10 +172,13 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   A card it passes covers it whole: nothing of it is drawn faint over the card, as a key's is, since on such a board those strokes would be the clutter again,
   so a line can look as if it ends at a card it only passes.
   Its label is under the cards too, and lit, its light is.
-  One with an end at a row keeps its faint stretch over the cards that cover it.
+  One with an end at a row keeps its faint stretch over the cards that cover it while they are few.
+  From 20 to 60 in view that pass under a card (`ArrowCrowd.thinning`, a crowd's count) the stretches go by degrees, to none:
+  a board of a codebase's calls had fifteen across one card, through its methods' names.
+  A marked one (selected, hovered, lit) keeps its own, so it can be followed, and a person's keys, which aren't behind, always do.
   Rejected: stacking the cards (the arrow is above the higher of its ends, so no order of the cards puts every arrow under all of them),
   and one setting for the board (a person's arrow on the same board would change with it).
-  ArrowShapeTests holds it.
+  ArrowShapeTests and PartBindingTests hold it.
 - **How an arrow looks, kept** (`ArrowLooks.swift`): when it works out an arrow's geometry,
   `ArrowDefinition` asks Connections' `ConnectionLooks` with the arrow, its channel and each end's shape and part ([connections](connections.md)),
   and keeps the answer in the geometry's detail, `ArrowDetail` (the relationship end's `EndLine` below, the `ConnectionLook`, the width,
@@ -218,6 +222,18 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   as it keeps a row's; ↑ ↓ on it (⌥Tab) step from the line to the first row and back, for a plain arrow, as a drag over them goes;
   and a shape lying on it is joined as tldraw joins one.
   ArrowsTests' `levelCurveTests` and ArrowPortsTests' `plainArrowTests` hold it, over CanvasTesting's `Docket`.
+- **An end at a shape that is one line** (the core's `ShapeGeometry.isMetLevel`, `ConnectableShape.isMetLevel`: a reference's pill, no card it is expanded to)
+  makes the arrow a level curve whatever its other end (a departure: tldraw has no such shape, and its arrow would run straight for the pill's middle):
+  pills stand in columns beside what they are joined to, where a straight arrow from far above or below comes in behind the others of the column.
+  It meets the pill as an arrow from a row does (`ShapeEntry.around`, `levelSideRoom`),
+  and leaves a shape as a whole square to the side the way to the pill crosses, at that side's middle.
+  Only while the binding is imprecise, as at a line of its own: a drag's end let go on a pill is imprecise however slowly it came
+  (`ArrowTargeting.bindTerminal`), and an arrow moved alone keeps such an end (`Connectables.isMetLevel`);
+  the arrow keys on the end leave it where it is, as there is one place on a pill to be (aimed at a spot of it, one key turned the line straight
+  and moved its other end, with no way back but Undo); ⌥ still aims it at a spot, where it is tldraw's again.
+  Half of a relationship's one line (`EndLine.bend`, below) isn't turned level at a pill, as that would break the line at the type (`isThrough`).
+  A binding that names the row a pill stands for is met the same, as the pill lists no parts.
+  ArrowsTests' `levelCurveTests` hold the shape, CompositionTests' `pillArrowTests` the pill, the hand's drag and the move.
 - **Arrows drawn together** (K17, E8, the plan's departure 8; tldraw draws every arrow as itself, v5.0.1):
   the geometry reads Connections' `ConnectionBundle` (a provided layout input, LineRows' answer: [connections](connections.md),
   [line rows](line-rows.md)) and keeps it in the detail (`ArrowDetail.spread`, `bundle`), turned into a pure `ArrowSpread` for `ArrowGeometry(spread:)`.
@@ -321,11 +337,13 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
 
 - Arrow behavior and geometry deliberately mirror tldraw's arc arrows: binding precision and timers, clipping, arrowhead gaps, handles and hint overlays.
   The constants come from tldraw's source.
-  Two intended deviations.
-  The first is about outlines, at every zoom: every closed shape's outline, the shape an arrow's end is aimed at (the hint) included,
+  Three intended deviations.
+  The first is that a board or a view with a crowd of arrows doesn't draw each in full at every zoom:
+  [seen from afar, and in a crowd](#arrows-seen-from-afar-and-in-a-crowd).
+  The second is about outlines, at every zoom: every closed shape's outline, the shape an arrow's end is aimed at (the hint) included,
   stands off its edge 4 view points (`CanvasEditor.outlineStandoff`) where tldraw's lies on it, so every kind is outlined alike; an arrow's own outline, open,
   is on its line as tldraw's is.
-  The second, below 35% only, from tldraw (whose arrows only trade a drawn style for a solid one, below 25%) and from the render:
+  The third, below 35% only, from tldraw (whose arrows only trade a drawn style for a solid one, below 25%) and from the render:
   zoomed out an arrow is its skeleton (`ArrowSkeleton.swift`), which reads only its kept geometry's three points (start, the body's middle, end),
   never working `ArrowGeometry` out again: the arc through them, straight when the middle is under a quarter of a view point off the chord,
   stroked in its color at its own width but never under a view point, with butt caps, and each head a filled triangle sized and swung as the render's chevrons,
@@ -510,7 +528,7 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   and `persistenceTests` and `SubboardFileTests` the migration and the files.
   The parity goldens are plain labels', and unchanged.
 - **An arrow that is an end of a relationship type is half of one line through the type's pill** (a deviation from tldraw, only for such an arrow; plain arrows,
-  and so every parity golden, are as they were: `ShapeGeometry.detail` nil, `ArrowGeometry` called as ever, with `minBend` at its default).
+  and so every parity golden, are as they were: `ShapeGeometry.detail` nil, `ArrowGeometry` called as ever, `isThrough` false).
   Types says which arrows these are (`EndArrow.input`, a layout input it provides: the type, the side, and, when the type has exactly one end on each side,
   the partner half; [types](types.md#what-a-shape-is)); `ArrowEndLine.swift` draws them, in both halves alike,
   as an `EndLine` kept in the geometry's `detail` (`ArrowDetail.line`), worked out when the geometry is, from the shapes it looks up (so a move of a far type,
@@ -525,7 +543,8 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   as `ArrowThrough` (pure: `bend(from:to:awayFrom:)`, the bend that makes the half lie on that circle on the side of the chord away from the third point,
   in `Arrow.bend`'s terms; `isStraight`, the pill within `straightness`, 0.25 world units, of the line between the two far anchors,
   a world constant where the spec's quarter of a view point would tie the geometry to the camera) which `ArrowGeometry` then clips at both shapes and draws as
-  any bent arrow's, with `minBend` 0 (a person's bend under 8 draws straight; this one is worked out from the pill's place),
+  any bent arrow's, with `isThrough` (`ArrowDetail.isThrough`): at any bend (a person's under 8 draws straight; this one is worked out from the pill's place),
+  and level at no end, whatever it runs to there (a reference's pill, an API's server),
   so the two halves meet at the pill with the same tangent, and drag of the pill (a move of the type's shape) bends the line;
   a straight line gets bend 0 whatever the arrow stores.
   Otherwise (a side with several ends, a type related to itself, an end free at its far end,
@@ -659,6 +678,84 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   The "pan, then re-aim" scenario presses H and holds still 100 ms before `.up` (both no-ops in the POC),
   and the renders of the POC's welcome board draw the tests' `SampleBoard` (ShippedTesting) with the POC's note text, `pocWelcomeTexts`.
 
+## Arrows seen from afar, and in a crowd
+
+An arrow is drawn for the distance it is seen from; tldraw draws every arrow in full at every zoom.
+A thousand arrows are a gray field from afar, and close up dozens cross a view that shows neither of their ends.
+`ArrowLevels` (`ArrowLevels.swift`, a service) says which arrows aren't drawn as themselves, and draws one line for several,
+through the core's `registrar.mergesShapes` ([drawing](drawing.md#shapes-drawn-for-the-distance));
+`ArrowJoins.swift` keeps what each arrow joins, `ArrowLines.swift` lays the lines and `ArrowFade.swift` thins a crowd.
+
+- **Only in a crowd**, so an ordinary board looks at every zoom as it does with none of this.
+  A board with `ArrowStyle.closedCrowd` (100) arrows bound at both ends, or fewer, has none of its containers closed (below), however far away it is:
+  notes, frames, six databases of ten tables.
+  A view that `crowdFrom` (20) arrows lead out of, or fewer, thins none of them.
+- **A closed container.**
+  Zoomed out (`editor.drawsSkeletons`), a container is closed while what the arrows inside it point at can't be made out:
+  the middle one of those things is under `closedGrain` (16) view points tall, a row counting as a row's height (`rowHeight`, 24)
+  and a whole shape as its shorter side.
+  One at least half (`closedShare`) of what is seen, both across and down, is what is being looked at, and is never closed.
+  What is seen is the view, or the whole board where that is smaller.
+  So a database that fills the window shows its keys, and one alone on its board shows them from as far as it is seen.
+  Rejected: half of it either way, which opened a file's frame of three hundred rows, taller than the view, to keys a point apart.
+- **A line.**
+  An end inside closed containers is at the border of the outermost, and the arrows that then join the same two things are one line,
+  those bound to a closed container itself among them, or a line of one: straight, thin and dark, such an arrow would stand out as if it mattered most.
+  It is 0.8 view points wide for one arrow and 0.55 more each time there are twice as many, 6 at the most (`ArrowStyle.lineWidth(of:)`).
+  It leaves what most of them leave and has a head at each end where some of them do (a key's is at the row it names), so calls that go both ways show two.
+  Its color is the one most of them have, at `lineColorStrength` (0.85), or a gray (`lineColor`).
+  Beside few others it is at full strength, and the more run beside it the more that goes by its count (`lineStrength(of:among:)`),
+  so in a grid of packages the heavy ones are seen first.
+  An arrow between two whole shapes that both show, neither a closed container, is drawn as ever.
+- **What goes on in a closed container** isn't drawn, but where its longer side is `roomySide` (400) view points or more:
+  its cards can be told apart then, and each two that are joined at rows, or more than once, have a line.
+  An arrow alone between two whole cards there, or from one row of a card to another of it, is itself.
+- **How lines run** (`ArrowLineLayout`): pure arithmetic on the boxes and the zoom.
+  A line goes by the sides that face each other, left and right before top and bottom;
+  where one box is well above the other it goes out of the side their edges are nearer to being in line on and back into it;
+  between two containers that hold containers it is straight, as curves over a grid of them cross and can't be followed;
+  and from an open container to a closed one in it, it goes straight across between the sides of the two that are nearest, over the outer's surface.
+  Those that meet one side share it in the order of what each leads to, a wider one with more of it, clear of the corners.
+  The digest skill's layout reckons with the same lines (`tool/lib/afar.mjs`), so what changes here changes there ([digest](digest.md#the-apps-lines-reckoned)).
+- **Under the cards.**
+  A line is painted a stretch at a time, each just over the topmost container it runs across, so every card covers it.
+  Over a container that holds neither of its ends it is at `lineBehindStrength` (0.4) of its strength: it passes behind.
+- **A marked arrow is itself**, in full, at any zoom and in any crowd (the core's `editor.isMarked`):
+  selected, hovered, lit (a neighbor's light, ⌥Tab's), kept by a dim, edited, changed by the session under way, ringed for an issue, or with a hit of Find's.
+  Hovering a card from afar shows its own arrows exactly, over the lines, and one that is `behind` stays under the cards.
+  Hovering a closed container (its border, its name) shows those of all it holds (`shapesSeen(as:)`): its lines are theirs,
+  and its own alone, a few of them, would say the rest lead elsewhere.
+  The line it is part of stays as it is, its width too, so nothing else moves as the pointer does.
+- **A crowd** (`ArrowCrowd`): the arrows, and the lines, in view with an end out of it are counted.
+  From 20 to `crowdFull` (60) of them they are thinned by degrees, and an end counts as out by degrees too, over `crowdEdge` (5%) of the view's longer side,
+  so nothing pops as the camera moves.
+  One with an end in view fades as it goes from it, over `fadeReach` (0.3) of the longer side to `fadeLeast` (0.12) of its strength;
+  its heads, marks and words, and the chips on it, are as strong as it is where they are.
+  One with neither end in view, which only crosses it, isn't drawn.
+  An arrow with both ends in view is as ever, and so is a picture of a few shapes (`drawnShapes`), which merges and thins nothing.
+- **A line is one thing to a person**, as a bundle is ([connections](connections.md)), and nothing here is Arrows' own code:
+  the core hands the line to every surface as `MergedShapes`.
+  The pointer on it outlines it and lights what each of its arrows joins; a click selects them all, as does a right-click, whose menu is theirs;
+  a drag from it brushes; a marquee that crosses it takes them, and never an arrow left out on its own ([selection](selection.md#groups-selected-as-one)).
+  VoiceOver hears it once: "12 arrows, from Orders to Billing", or "between" them where some go each way.
+  By the keys it is a part of each thing it ends at (`shapeParts(named: "lines")`): ⌥Tab from the frame goes to "12 arrows to Billing",
+  its arrows lit while it has the keyboard, and Return selects them.
+  An arrow is still a part of the two shapes it is bound to, however far away they are, so ⌥Tab from a table goes to each of its own.
+- **What it costs.**
+  What each arrow joins and what each shape is in is kept shape by shape (`ArrowJoins`), read again for the shapes a commit names,
+  and not at all close up, or on a board where nothing is in a container.
+  Which containers are closed is worked out as the zoom changes, and where that changes, every arrow is grouped again.
+  Otherwise a commit groups the arrows it gave other ends or another place in the stack, and those at what it put in another container;
+  it weighs again what the arrows point at only in the containers round what it changed.
+  The lines are all laid again as the zoom changes, and otherwise those it made and those whose boxes it changed, with what shares a side with them
+  (`ArrowLineLayout`).
+  So a shape no arrow has to do with, added, resized or deleted, costs nothing beside the look at it, and a table made wider in a closed frame no more.
+  A pan works out the crowd alone, from what is in view.
+  `./build.sh bench` holds them ([benchmarks](benchmarks.md)).
+- `arrowLevelTests`, `arrowLineTests` and `arrowCrowdTests` (ArrowsTests' `LevelTests.swift`) hold all of this;
+  `arrowLevelEditTests` (`LevelEditTests.swift`) what a commit costs, and that after edits picked at random the lines are those of the board opened then;
+  CompositionTests' `farArrowsShippedTests`, the pointer on a table and ⌥Tab from it, over the shipped plugins.
+
 ## An arrow by the keys
 
 - An arrow's handles are its parts (Selection's `ShapeParts`, [selection](selection.md#parts-of-a-shape); `Sources/Arrows/ArrowParts.swift`,
@@ -693,6 +790,8 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   the core's `accessibleName(of:)`); ← → are taken and change nothing (its side follows the far end);
   no row that way leaves it. ⌥⌘ and an arrow bind it to the nearest shape that way, at the row nearest its height when that shape's rows take it.
   ArrowsTests' `partEndKeyTests`.
+  An end at a shape that is one line (a reference's pill) goes by the same rule (`stepRow`), with no row to step to: the arrows leave it, ⌥⌘ takes it elsewhere
+  (CompositionTests' `pillArrowTests`).
 - VoiceOver (`arrow.accessibility`, [accessibility](accessibility.md)): "Arrow, from Checkout to Payment" (a kept look whose ends both say how many adds it,
   `ConnectionLook.cardinality`, "many to one", "many to zero or one") (an end at a row by its row: "from customer_id in orders to id in customers"),
   the names of the shapes its ends are bound to after its kind (`ArrowStyle.accessibleRun`; a free end unsaid), its label's words its value.

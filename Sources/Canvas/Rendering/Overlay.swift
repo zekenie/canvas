@@ -18,13 +18,16 @@ public enum OverlaySpace: Sendable {
 /// stroked standing off its edge, the same distance for every kind (`CanvasEditor.outlinePath(of:)`,
 /// `outlineGap`: 4 view points), and so is a rect, which holds the shapes' own; an open shape's is
 /// stroked on its own path. Zoomed out, where shapes are skeletons, an outline is a ring on its frame.
-/// Outlines compare equal when all four lists and the color do, so a plugin that keeps what it hands the
+/// Outlines compare equal when all the lists and the color do, so a plugin that keeps what it hands the
 /// core can tell whether it changed, and ask for a frame only then.
 public struct Outlines: Equatable {
     public var shapes: [ShapeID]
     /// World units.
     public var rects: [CGRect]
     public var faintShapes: [ShapeID]
+    /// What is drawn for several shapes (`editor.mergedShapes(at:)`), outlined faintly as `faintShapes` are. It marks none of the shapes
+    /// it stands for (`editor.isMarked`): a line for twelve arrows, hovered, is still one line.
+    public var faintMerged: [MergedShapes]
     /// Shapes outlined in colors of their own, each group stroked under every other outline.
     public var tinted: [TintedOutlines]
     /// The color `shapes` and `rects` are stroked in, nil for the accent (the selection's, quieter while the
@@ -34,11 +37,12 @@ public struct Outlines: Equatable {
     /// The board drawn quieter but for some shapes, nil for as it is: what a plugin that lights some shapes and wants the rest
     /// to recede asks for. Every plugin's are joined (`Dimming`), and a session that hides outlines hides it too.
     public var dim: Dimming?
-    public init(shapes: [ShapeID] = [], rects: [CGRect] = [], faintShapes: [ShapeID] = [], tinted: [TintedOutlines] = [],
-                color: NSColor? = nil, dim: Dimming? = nil) {
+    public init(shapes: [ShapeID] = [], rects: [CGRect] = [], faintShapes: [ShapeID] = [], faintMerged: [MergedShapes] = [],
+                tinted: [TintedOutlines] = [], color: NSColor? = nil, dim: Dimming? = nil) {
         self.shapes = shapes
         self.rects = rects
         self.faintShapes = faintShapes
+        self.faintMerged = faintMerged
         self.tinted = tinted
         self.color = color
         self.dim = dim
@@ -193,6 +197,8 @@ public struct OverlayContext {
     let tintedRings: TintedRings?
     /// The dim this frame draws (`Outlines.dim`), nil where it draws none: the camera is moving, or no plugin dims the board.
     let dim: Dimming?
+    /// What this frame doesn't draw as itself (`ShapeMerging`), nil where every shape is.
+    let leftOut: LeftOutShapes?
     /// The shapes waiting to be placed (`editor.placeLater`), where this frame draws them (faint, over the
     /// board's shapes): an overlay that decorates shapes from what they hold (a title's pill) decorates
     /// these too, in `drawingPending`, laid out in `pendingContext`. Empty while none wait.
@@ -208,6 +214,13 @@ public struct OverlayContext {
     public func dimmedOpacity(of id: ShapeID) -> CGFloat {
         guard let dim, dim.dimsAdornments else { return 1 }
         return dim.opacity(of: id, floor: NSAppearance.currentDrawing().isDark ? Style.dimmedOpacityDark : Style.dimmedOpacityLight)
+    }
+
+    /// How strong the frame draws a shape at a world point, for what an overlay draws of it there to go with it: under 1 for one that
+    /// fades out of the view (`ShapeMerging`), 1 for a marked one and every other.
+    public func opacity(of id: ShapeID, at point: CGPoint) -> CGFloat {
+        guard let leftOut, case let opacity = leftOut.merging.opacity(of: id, at: point), opacity < 1 else { return 1 }
+        return leftOut.marks.contains(id) ? 1 : opacity
     }
 
     /// Paints the canvas's own ground in a path, opaque, with no dots: under what an overlay draws faint (`dimmedOpacity(of:)`) over its

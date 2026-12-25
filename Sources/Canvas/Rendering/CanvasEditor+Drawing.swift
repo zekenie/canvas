@@ -56,7 +56,14 @@ extension CanvasEditor {
         let shown = { [unowned self] (id: ShapeID, transform: CGAffineTransform, standIn: ShapeID) in
             drawShown(id, through: transform, standingIn: standIn, in: context, with: shownFrame)
         }
-        let (asked, hint) = outlinesAndHint
+        // What a plugin leaves out at this camera (`ShapeMerging`), and which shapes are marked, so drawn whatever it says: once for
+        // the frame, whatever asks for the shapes in view.
+        let merging = merging, hidesOutlines = session?.hidesOutlines == true
+        let joined = hidesOutlines && merging == nil ? Outlines() : joinedOutlines
+        let leftOut = merging.map { merging in LeftOutShapes(merging: merging, marks: { [unowned self] in MarkedShapes(joined, in: self) }) }
+        frameLeftOut = FrameLeftOut(shapes: leftOut)
+        defer { frameLeftOut = nil }
+        let (asked, hint) = besideHint(hidesOutlines ? Outlines() : joined)
         // The shapes some plugin outlines in dashes: an open one's stand in for its line, which isn't drawn.
         let dashed = Set(asked.tinted.lazy.filter(\.dashed).flatMap(\.shapes))
         /// A shape as the frame draws it: its skeleton zoomed out (but the one being edited), else its render.
@@ -137,12 +144,29 @@ extension CanvasEditor {
         dimLeftOut = moving
         if moving { drawDimWhenCameraRests() }
         let dim = moving ? nil : outlines.dim
+        // The shapes waiting to be placed (`placeLater`): a context over them alone, so each has its geometry, laid out as shapes of
+        // the file where they'd land.
+        let pending = pendingShapes
+        let pendingContext = pending.isEmpty ? shapes : shapes.layingOut(with: pending).over(CanvasDocument(shapes: pending))
+        let overlayContext = OverlayContext(cg: context, editor: self, shapes: shapes, visibleRect: world, drawsSkeletons: skeletons,
+                                            tintedRings: tinted, dim: dim, leftOut: leftOut, pendingShapes: pending, pendingContext: pendingContext)
+        // What is drawn for several shapes is painted a stretch at a time, each just over the container it runs across, so whatever is
+        // painted over that container covers it.
+        let drawMerged: ((ShapeID?, CGFloat) -> Void)? = merging.map { merging in
+            { [unowned self] container, opacity in
+                drawIsolated(context) { merging.draw(over: container, in: overlayContext, opacity: opacity) }
+            }
+        }
         if let dim {
             var order: [(record: AnyShapeRecord, extent: CGRect)] = []
             forEachShape(in: drawn) { order.append(($0, $1)) }
-            drawDimmed(order, by: dim, pad: pad, within: drawn, in: context) { paint($0) }
+            drawDimmed(order, by: dim, pad: pad, within: drawn, in: context, drawMerged: drawMerged) { paint($0) }
         } else {
-            for record in paintOrder(in: drawn) { paint(record) }
+            drawMerged?(nil, 1)
+            for record in paintOrder(in: drawn) {
+                paint(record)
+                if let drawMerged, registry.isContainer(record) { drawMerged(record.id, 1) }
+            }
         }
         previews.endFrame()
         if previews.isPending, nextPreviewFrame == nil {
@@ -156,11 +180,8 @@ extension CanvasEditor {
         if let hint, let part = hintedPart {
             drawPart(part, of: hint, in: Style.accent, width: Style.hintedPartWidth, fill: Style.hintedPartFillOpacity, context: context, shapes: shapes)
         }
-        // The shapes waiting to be placed (`placeLater`), faint, over the board's and its outlines, under what
-        // overlays draw (which decorate them too): a context over them alone, so each has its geometry, laid out
-        // as shapes of the file where they'd land.
-        let pending = pendingShapes
-        let pendingContext = pending.isEmpty ? shapes : shapes.layingOut(with: pending).over(CanvasDocument(shapes: pending))
+        // The shapes waiting to be placed, faint, over the board's and its outlines, under what overlays draw (which decorate them
+        // too).
         if !pending.isEmpty {
             Self.drawingPending(in: context) {
                 for record in pending { drawShape(record, in: pendingContext) }
@@ -183,8 +204,6 @@ extension CanvasEditor {
                 for record in ghosts { drawShape(record, in: ghostContext) }
             }
         }
-        let overlayContext = OverlayContext(cg: context, editor: self, shapes: shapes, visibleRect: world, drawsSkeletons: skeletons,
-                                            tintedRings: tinted, dim: dim, pendingShapes: pending, pendingContext: pendingContext)
         for overlay in registry.overlays where overlay.space == .world {
             drawIsolated(context) { overlay.draw(in: overlayContext) }
         }
@@ -309,27 +328,38 @@ extension CanvasEditor {
     public var boardDim: Dimming? { outlinesAndHint.outlines.dim }
 
     /// `outlines` less the hint, which is not appended to `shapes`: a selection of every shape would be copied to add it.
-    /// The faint shapes leave out the hint too, as they do the shapes.
     private var outlinesAndHint: (outlines: Outlines, hint: ShapeID?) {
+        besideHint(session?.hidesOutlines == true ? Outlines() : joinedOutlines)
+    }
+
+    /// Every plugin's outlines, joined, whether or not the session hides them (`isMarked` goes by them either way).
+    var joinedOutlines: Outlines {
+        isAskingOutlines = true
+        defer { isAskingOutlines = false }
         var outlines = Outlines()
-        if session?.hidesOutlines != true {
-            // The color the full outlines are named in, while every plugin with some names the same.
-            var named: NSColor??
-            for source in registry.outlineSources {
-                let more = source(self)
-                if !more.shapes.isEmpty || !more.rects.isEmpty {
-                    if let first = named { if first != more.color { named = .some(nil) } } else { named = .some(more.color) }
-                }
-                // The first list of shapes is taken as it is, not copied (⌘A's is every shape).
-                if outlines.shapes.isEmpty { outlines.shapes = more.shapes } else if !more.shapes.isEmpty { outlines.shapes += more.shapes }
-                if !more.faintShapes.isEmpty { outlines.faintShapes += more.faintShapes }
-                if !more.rects.isEmpty { outlines.rects += more.rects }
-                if !more.tinted.isEmpty { outlines.tinted += more.tinted }
-                // The first plugin's dim is taken as it is (a long one isn't copied); another's is joined to it.
-                if let dim = more.dim { outlines.dim = outlines.dim.map { $0.joined(with: dim) } ?? dim }
+        // The color the full outlines are named in, while every plugin with some names the same.
+        var named: NSColor??
+        for source in registry.outlineSources {
+            let more = source(self)
+            if !more.shapes.isEmpty || !more.rects.isEmpty {
+                if let first = named { if first != more.color { named = .some(nil) } } else { named = .some(more.color) }
             }
-            outlines.color = named ?? nil
+            // The first list of shapes is taken as it is, not copied (⌘A's is every shape).
+            if outlines.shapes.isEmpty { outlines.shapes = more.shapes } else if !more.shapes.isEmpty { outlines.shapes += more.shapes }
+            if !more.faintShapes.isEmpty { outlines.faintShapes += more.faintShapes }
+            if !more.faintMerged.isEmpty { outlines.faintMerged += more.faintMerged }
+            if !more.rects.isEmpty { outlines.rects += more.rects }
+            if !more.tinted.isEmpty { outlines.tinted += more.tinted }
+            // The first plugin's dim is taken as it is (a long one isn't copied); another's is joined to it.
+            if let dim = more.dim { outlines.dim = outlines.dim.map { $0.joined(with: dim) } ?? dim }
         }
+        outlines.color = named ?? nil
+        return outlines
+    }
+
+    /// Outlines and the hint to draw with them: a shape outlined in full, or the hint, isn't among the faint ones too.
+    private func besideHint(_ outlines: Outlines) -> (outlines: Outlines, hint: ShapeID?) {
+        var outlines = outlines
         let hint = hintedShapeID
         if !outlines.faintShapes.isEmpty, !outlines.shapes.isEmpty || hint != nil {
             outlines.faintShapes = Self.faint(outlines.faintShapes, leavingOut: outlines.shapes, and: hint)
@@ -382,7 +412,7 @@ extension CanvasEditor {
     /// The bounds of every shape on the board, in world units: what a picture of all of it shows.
     /// Shapes that could be anywhere (no outline, and no box) and shapes kept aside don't count;
     /// null with none. Kept as shapes change, so asking costs what changed.
-    @_spi(Host) public var shapeBounds: CGRect { shapeIndex.bounds(in: shapeContext) }
+    public var shapeBounds: CGRect { shapeIndex.bounds(in: shapeContext) }
 
     /// Now, for `damage(since:)`: a picture brought up to date keeps it. It's the shown board's: a
     /// picture of another board (kept for when it's shown again) goes by `isCurrent`.
@@ -430,11 +460,12 @@ extension CanvasEditor {
     /// strength, one kept in full as it is, any other at the dimmed opacity, or nearer its own while the dim comes or goes:
     /// `Dimming.rest`), so a lit frame inside a dimmed one stays over it and what a frame holds is drawn over it; then the rest that
     /// isn't kept in one layer at the dimmed opacity, the kept shapes under full in ten bands of strength (a layer each, faintest
-    /// first), and the kept shapes at full last. Each shape is drawn once, looked up in the dim once, and each layer is clipped to
+    /// first), and the kept shapes at full last. What is drawn for several shapes (`drawMerged`) is as quiet as the rest, over the
+    /// containers. Each shape is drawn once, looked up in the dim once, and each layer is clipped to
     /// where its shapes are (`pad` more, for a shadow or a shape shaken aside) within `area`, so a layer costs what it holds rather
     /// than the view.
     private func drawDimmed(_ order: [(record: AnyShapeRecord, extent: CGRect)], by dim: Dimming, pad: CGFloat, within area: CGRect,
-                            in context: CGContext, draw: (AnyShapeRecord) -> Void) {
+                            in context: CGContext, drawMerged: ((ShapeID?, CGFloat) -> Void)?, draw: (AnyShapeRecord) -> Void) {
         typealias Entry = (record: AnyShapeRecord, extent: CGRect)
         let floor = NSAppearance.currentDrawing().isDark ? Style.dimmedOpacityDark : Style.dimmedOpacityLight
         let steps = Style.dimBands, rest = dim.restOpacity(floor: floor)
@@ -476,6 +507,7 @@ extension CanvasEditor {
             if let alpha { layer(alpha, containers[start..<end].map(\.entry)[...]) } else { for index in start..<end { draw(containers[index].entry.record) } }
             start = end
         }
+        if let drawMerged { for container in [nil] + containers.map({ Optional($0.entry.record.id) }) { drawMerged(container, rest) } }
         if !unkept.isEmpty { layer(rest, unkept[...]) }
         for band in bands.indices where !bands[band].isEmpty {
             layer(floor + (1 - floor) * (CGFloat(band) + 0.5) / CGFloat(steps), bands[band][...])
@@ -516,7 +548,7 @@ extension CanvasEditor {
             drawParts(group.parts, in: group.color, around: area, context: context, shapes: shapes)
         }
         let faint = outlines.tinted.isEmpty ? Style.faintIndicatorOpacity : Style.tintedFaintIndicatorOpacity
-        strokeOutlines(of: outlines.faintShapes, rects: [], in: Style.accent.withAlphaComponent(faint),
+        strokeOutlines(of: outlines.faintShapes, rects: [], merged: outlines.faintMerged, in: Style.accent.withAlphaComponent(faint),
                        width: Style.faintIndicatorWidth, around: area, skeletonPixel: skeletonPixel, context: context, shapes: shapes)
         strokeOutlines(of: outlines.shapes, plus: hint, rects: outlines.rects, in: outlines.color ?? Style.accent, width: Style.indicatorWidth,
                        around: area, skeletonPixel: skeletonPixel, context: context, shapes: shapes)
@@ -580,14 +612,17 @@ extension CanvasEditor {
     /// shrunk by as much: what the stroke paints, but that its corners are square. Nothing here
     /// makes an array per shape.
     ///
+    /// `merged`, what is drawn for several shapes (`ShapeMerging`), is covered along its path as an open shape's tint covers it, as wide
+    /// as it is drawn and `Style.tintedCoverPad` more.
+    ///
     /// `extra` is one shape more than `ids` has (the hint). A few shapes, or a list most of whose shapes are in
     /// view, are each looked up for their kept extent; a longer list with few in view (⌘A on a board of thousands)
     /// costs the shapes in view, each asked whether it is in the list (`outlineMembers`, a set kept while the list is the
     /// same), so a shape out of view costs nothing, selected or not.
-    private func strokeOutlines(of ids: [ShapeID], plus extra: ShapeID? = nil, rects: [CGRect], in color: NSColor, width: CGFloat, outset: CGFloat = 0,
-                                around area: CGRect, skeletonPixel: CGFloat?, context: CGContext, shapes: ShapeContext, tinted: TintedRings? = nil, dashed: Bool = false,
-                                linesAlone: Bool = false) {
-        guard !ids.isEmpty || extra != nil || !rects.isEmpty else { return }
+    private func strokeOutlines(of ids: [ShapeID], plus extra: ShapeID? = nil, rects: [CGRect], merged: [MergedShapes] = [], in color: NSColor, width: CGFloat,
+                                outset: CGFloat = 0, around area: CGRect, skeletonPixel: CGFloat?, context: CGContext, shapes: ShapeContext,
+                                tinted: TintedRings? = nil, dashed: Bool = false, linesAlone: Bool = false) {
+        guard !ids.isEmpty || extra != nil || !rects.isEmpty || !merged.isEmpty else { return }
         let zoom = camera.zoom, line = width / zoom
         // How far a ring stands out past the others', in world units: its ring on a skeleton's frame
         // is grown by it, and it's part of what a closed shape's outline drawn in full stands off its
@@ -691,6 +726,11 @@ extension CanvasEditor {
             } else {
                 strokes.addRect(rect)
             }
+        }
+        for line in merged where line.path.boundingBox.touches(area) {
+            let coverWidth = max(width, line.width + Style.tintedCoverPad) / zoom, own = covers[coverWidth] ?? LinePaths()
+            own.next().addPath(line.path)
+            covers[coverWidth] = own
         }
         guard !strokes.isEmpty || !rings.isEmpty || !lines.isEmpty || !covers.isEmpty else { return }
         context.saveGState()

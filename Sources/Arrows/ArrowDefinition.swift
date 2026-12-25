@@ -33,6 +33,9 @@ extension ArrowDefinition: ShapeDefinition {
         let cg = context.cg
         let colors = context.colors(of: shape)
         let width = detail?.width ?? ArrowStyle.strokeWidth, isFaint = detail?.look?.isFaint == true
+        // Close up, among many that lead out of the view (`ArrowCrowd`): its line, its ends and its words, each as strong as it is there.
+        let fade = context.fade(of: shape.id)
+        let body: CGPath, ends: [CGPath]
         cg.saveGState()
         if isFaint { cg.setAlpha(ArrowStyle.faintOpacity) }
         if let drawing = detail?.drawing {
@@ -40,9 +43,7 @@ extension ArrowDefinition: ShapeDefinition {
             let laid = context.isEditing ? editedLabel(of: shape, on: arrowGeometry(of: shape, in: context.shapes), in: context.shapes)
                                          : kept.flatMap(ArrowLabels.laid(from:))
             if let laid { clip(cg, around: laid.frame, reaching: drawing.whole.boundingBoxOfPath, width: width) }
-            cg.addPath(drawing.body)
-            cg.addPath(drawing.heads)
-            cg.addPath(drawing.marks)
+            (body, ends) = (drawing.body, [drawing.heads, drawing.marks])
         } else {
             // As the kept geometry has it: an end of a relationship type is its part of the line through the pill (`EndLine`), worked out once.
             let geometry = arrowGeometry(shape.props, detail: detail, in: context.shapes)
@@ -50,20 +51,27 @@ extension ArrowDefinition: ShapeDefinition {
             let laid = context.isEditing ? editedLabel(of: shape, on: geometry, in: context.shapes)
                                          : kept.flatMap(ArrowLabels.laid(from:))
             if let laid { clip(cg, around: laid.frame, reaching: geometry.bodyPath.boundingBoxOfPath, width: width) }
-            cg.addPath(geometry.bodyPath)
-            cg.addPath(geometry.arrowheadsPath(strokeWidth: width))
+            (body, ends) = (geometry.bodyPath, [geometry.arrowheadsPath(strokeWidth: width)])
         }
         cg.setStrokeColor(colors?.solid ?? ArrowStyle.color.cgColor)
         cg.setLineWidth(width)
         cg.setLineCap(.round)
         cg.setLineJoin(.round)
-        cg.strokePath()
+        if let fade {
+            let opacity = isFaint ? ArrowStyle.faintOpacity : 1
+            cg.stroke(body, fading: fade, opacity: opacity)
+            for end in ends { cg.draw(ends: end, fading: fade, opacity: opacity) }
+        } else {
+            cg.addPath(body)
+            for end in ends { cg.addPath(end) }
+            cg.strokePath()
+        }
         cg.restoreGState()
         let laid = context.isEditing ? nil : kept.flatMap(ArrowLabels.laid(from:))
         // The pill that leads the label is Adornments' (drawn over the canvas, where it is clicked): the body is cut around it.
         if let laid, shape.props.hasText {
             cg.saveGState()
-            if isFaint { cg.setAlpha(ArrowStyle.faintTextOpacity) }
+            if isFaint || fade != nil { cg.setAlpha((isFaint ? ArrowStyle.faintTextOpacity : 1) * (fade?.strength(at: laid.frame.center) ?? 1)) }
             context.drawMentionText(ArrowLabels.placement(of: shape.props.text, in: laid.text, ink: colors?.ink))
             cg.restoreGState()
         }
@@ -315,12 +323,13 @@ extension ArrowDefinition: CustomTranslation {
                 }
             }
         }
-        // Alone, an end at a shape's line stays too. Asked only here: it lays the shape out, which an arrow moved with its shapes (a
-        // drag of a whole board) has no need of.
+        // Alone, an end at a shape's line, or at a shape that is one, stays too. Asked only here: it lays the shape out, which an
+        // arrow moved with its shapes (a drag of a whole board) has no need of.
         let connectables = Connectables(shapes: transaction.shapes)
-        ends.removeAll { connectables.isAtLine(shape.props[$0].binding) }
-        let geometry = ArrowGeometry(arrow: arrow, strokeWidth: ArrowStyle.strokeWidth,
-                                     spread: transaction.shapes.geometry(of: shape.id)?.arrowDetail?.spread ?? ArrowSpread()) { connectables[$0] }
+        ends.removeAll { connectables.isMetLevel(shape.props[$0].binding) }
+        let detail = transaction.shapes.geometry(of: shape.id)?.arrowDetail
+        let geometry = ArrowGeometry(arrow: arrow, strokeWidth: ArrowStyle.strokeWidth, isThrough: detail?.isThrough ?? false,
+                                     spread: detail?.spread ?? ArrowSpread()) { connectables[$0] }
         var bindings: [ArrowEnd: ArrowBinding] = [:]
         for end in ends {
             guard var binding = arrow[end].binding, let bounds = connectables[binding.shapeID]?.bounds else { continue }
@@ -604,6 +613,13 @@ public struct ArrowsPlugin: ListedPlugin {
         }
         registrar.service { ArrowTargeting(editor: $0) }
         registrar.service { ArrowRowNesting(editor: $0) }
+        // Drawn for the distance they are seen from.
+        registrar.service { ArrowLevels(editor: $0) }
+        registrar.mergesShapes { ArrowLevels.merging(in: $0) }
+        // A line is a part of what it ends at, as an arrow is of any shape it is bound to.
+        registrar.forEveryShape { shapes in
+            shapes.shapeParts(named: "lines") { editor, shape in ArrowLevels.parts(of: shape.id, in: editor) }
+        }
         registrar.overlay(BindingHintsOverlay())
         // The stretch of a key a card covers, faint over the card (`ArrowUnderCardsOverlay`).
         registrar.overlay(ArrowUnderCardsOverlay())

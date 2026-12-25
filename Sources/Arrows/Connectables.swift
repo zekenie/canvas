@@ -19,11 +19,13 @@ public struct ConnectableShape: Sendable {
     public let entries: [ShapeEntry]
     /// The line of its own it has over its rows (`ShapeGeometry.line`: an API's server), where an end bound to it as a whole is.
     public let line: CGRect?
+    /// Whether an arrow bound to it as a whole is level whatever its other end (`ShapeGeometry.isMetLevel`: a reference's pill).
+    public let isMetLevel: Bool
     /// The bounds of the container it is in (a database, a frame), whose inside a level curve between two of its shapes keeps to.
     public let container: CGRect?
 
     public init(id: ShapeID, outline: [CGPoint], bounds: CGRect, restBounds: CGRect? = nil, parts: PartFrames = PartFrames(),
-                entries: [ShapeEntry] = [], line: CGRect? = nil, container: CGRect? = nil) {
+                entries: [ShapeEntry] = [], line: CGRect? = nil, isMetLevel: Bool = false, container: CGRect? = nil) {
         self.id = id
         self.outline = outline
         self.bounds = bounds
@@ -31,6 +33,7 @@ public struct ConnectableShape: Sendable {
         self.parts = parts
         self.entries = entries
         self.line = line
+        self.isMetLevel = isMetLevel
         self.container = container
     }
 }
@@ -46,7 +49,14 @@ struct Connectables {
         // The container only matters to a shape with parts, where a level curve leaves a row: read for those alone.
         let container = geometry.parts.isEmpty ? nil : containerID(of: record).flatMap { shapes.geometry(of: $0)?.bounds }
         return ConnectableShape(id: id, outline: geometry.outline, bounds: geometry.bounds, restBounds: record.box, parts: geometry.parts,
-                                entries: geometry.entries, line: geometry.line, container: container)
+                                entries: geometry.entries, line: geometry.line, isMetLevel: geometry.isMetLevel, container: container)
+    }
+
+    /// Whether an end is where every arrow meets its shape level: at its own line (`ShapeGeometry.line`), or at a shape that is one
+    /// (`isMetLevel`), bound to it as a whole and aimed nowhere else on it.
+    func isMetLevel(_ binding: ArrowBinding?) -> Bool {
+        guard let binding, !binding.isPrecise, !binding.isExact else { return false }
+        return isAtLine(binding) || self[binding.shapeID]?.isMetLevel == true
     }
 
     /// Whether an end is at its shape's own line (`ShapeGeometry.line`): bound to it as a whole and aimed nowhere else on it.

@@ -70,7 +70,7 @@ public struct FileNames {
         DrawPlugin.fileNamesRead += 1
         #endif
         var tables = Tables()
-        let file = editor.file, registry = editor.registry
+        let file = editor.file
         // The board shown, then the rest in file order: each owner's board right after the board
         // it's on, so a message lists boards alike every time.
         var ordered: [BoardID] = [], pending: [BoardID] = [.root], seen: Set<BoardID> = []
@@ -81,12 +81,10 @@ public struct FileNames {
         }
         let boards = [editor.board] + ordered.filter { $0 != editor.board && editor.canShow($0) }
         for board in boards {
-            var named: [(name: String, id: ShapeID)] = []
-            for record in file[board].shapes where !record.isOpaque {
-                guard let name = naming.name(record, registry) else { continue }
+            let named = named(on: board)
+            for (name, id) in named {
                 if tables.places[name] == nil { tables.titles.append(name) }
-                tables.places[name, default: []].append((record.id, board))
-                named.append((name, record.id))
+                tables.places[name, default: []].append((id, board))
             }
             tables.byBoard[board] = named
         }
@@ -107,8 +105,19 @@ public struct FileNames {
         return seen
     }
 
-    /// A board's named shapes, in document order.
-    func entries(on board: BoardID) -> [(name: String, id: ShapeID)] { byBoard[board] ?? [] }
+    /// A board's named shapes, in document order. Read from that board alone where nothing has asked for the whole file's
+    /// names: a run draws on one board, and `canvas apply` runs once a board.
+    func entries(on board: BoardID) -> [(name: String, id: ShapeID)] {
+        if read.tables != nil { return byBoard[board] ?? [] }
+        return board == editor.board || editor.canShow(board) ? named(on: board) : []
+    }
+
+    private func named(on board: BoardID) -> [(name: String, id: ShapeID)] {
+        let registry = editor.registry
+        return editor.file[board].shapes.compactMap { record in
+            record.isOpaque ? nil : naming.name(record, registry).map { ($0, record.id) }
+        }
+    }
 
     /// What `beyond` found.
     enum Beyond {

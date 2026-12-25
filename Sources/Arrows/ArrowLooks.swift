@@ -101,8 +101,8 @@ struct ArrowDetail: @unchecked Sendable {
         return arrow
     }
 
-    /// Bends under `ArrowGeometry.minBend` draw straight, but a line through a pill's, worked out from where the pill is.
-    var minBend: CGFloat { line?.bend == nil ? ArrowGeometry.minBend : 0 }
+    /// Whether it is half of one line through a relationship type's pill (`EndLine.bend`), drawn as its part of that line.
+    var isThrough: Bool { line?.bend != nil }
 
     /// Whether the look says what `end` is drawn with, so its stored head isn't used (nor toggled).
     func isMarked(_ end: ArrowEnd) -> Bool { look?.mark(atStart: end == .start) != nil }
@@ -238,7 +238,7 @@ extension ArrowDefinition {
     func arrowGeometry(_ arrow: Arrow, detail: ArrowDetail?, in context: ShapeContext) -> ArrowGeometry {
         guard let detail else { return arrowGeometry(arrow, in: context) }
         let connectables = Connectables(shapes: context)
-        return ArrowGeometry(arrow: detail.drawn(arrow), strokeWidth: detail.width, minBend: detail.minBend, markReach: detail.markReach,
+        return ArrowGeometry(arrow: detail.drawn(arrow), strokeWidth: detail.width, isThrough: detail.isThrough, markReach: detail.markReach,
                              spread: detail.spread ?? ArrowSpread()) { connectables[$0] }
     }
 

@@ -57,21 +57,21 @@ for f in scan.files.values():
     check(n["props"]["title"] == f["path"].rpartition("/")[2] and n["kind"] == "sticky-note", f"default: {f['path']}")
 indexes = [n for n in doc["nodes"] if n["props"]["title"] == "index.ts"]
 check(len(indexes) == 3 and len({n["key"] for n in indexes}) == 3, "default: three index.ts, three keys")
-check(all(m.startswith("module:") for m in [n["key"] for n in doc["nodes"] if n["kind"] == "subboard"]), "default: cards are module:")
+check(all(m.startswith("module:") for m in [n["key"] for n in doc["nodes"] if n["kind"] == "subboard"] if m != "board:Code types"), "default: cards are module:, but the types'")
 check(any(e.get("layout", {}).get("weight") for e in doc["edges"]), "default: weights are layout")
 check(json.dumps(plain["nodes"]) == json.dumps(doc["nodes"]) and "drawing" not in plain, "default: the runner adds only the drawing and the ranks")
 # its totals are formulas of types: a File for each file (its path and length values), a Module for each card, a Folder for a
-# folder drawn as one note, the three in a frame at the bottom of the root; no description says a size
+# folder drawn as one note, the three on a board of their own, its card at the bottom of the root; no description says a size
 types = {n["key"]: n for n in doc["nodes"] if n["key"].startswith("type:")}
-check(set(types) == {"type:File", "type:Folder", "type:Module"} and all(n["in"] == "frame:Code types" for n in types.values()), f"default: types {sorted(types)}")
-check(doc_node(doc, "frame:Code types")["layout"]["rank"] == 1 + max(n["layout"]["rank"] for n in doc["nodes"] if n["key"].startswith("band:")), "default: the types under every band")
+check(set(types) == {"type:File", "type:Folder", "type:Module"} and all(n["in"] == "board:Code types" for n in types.values()), f"default: types {sorted(types)}")
+check(doc_node(doc, "board:Code types")["layout"]["rank"] == 1 + max(n["layout"]["rank"] for n in doc["nodes"] if n["key"].startswith("band:")), "default: the types under every band")
 check(types["type:Module"]["props"]["formulas"] == {"files": "count({:is-a('File'):inside(:scope)}) + sum({:is-a('Folder'):inside(:scope)}.files)",
                                                    "lines": "sum({:is-a('File'):inside(:scope)}.lines) + sum({:is-a('Folder'):inside(:scope)}.lines)"}, "default: Module's formulas")
-check("formulas" not in types["type:File"]["props"] and "$color" not in json.dumps(types["type:File"]["props"]["schema"]), "default: File has no formula and no color")
+check("formulas" not in types["type:File"]["props"] and types["type:File"]["props"]["schema"]["properties"]["$color"] == {"const": "yellow"}, "default: File has no formula, and is a note's yellow")
 for f in scan.files.values():
     props = doc_node(doc, f"file:{f['path']}")["props"]
     check(props["is"] == ["type:File"] and props["fieldValues"] == {"path": f["path"], "lines": f["lines"]} and " lines" not in props.get("text", ""), f"default: {f['path']} is a File")
-cards = [n for n in doc["nodes"] if n["kind"] == "subboard"]
+cards = [n for n in doc["nodes"] if n["kind"] == "subboard" and n["key"] != "board:Code types"]
 check(cards and all(n["props"]["is"] == ["type:Module"] and " lines" not in n["props"]["description"] for n in cards), "default: every card is a Module and says no size in words")
 # a lens that changes a type's nodes changes this document's, and nothing the next one is made from
 mine = default.build(scan, "repo")

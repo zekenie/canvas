@@ -478,6 +478,200 @@ import TestKit
 ])
 
 @MainActor let ingestLensTests = Suite("canvas-ingest: the default lens against its fixtures, and lenses refused or raising", [
+    test("the Swift scanner's cards and calls: a card for each type in each file it is written in and one for a file's free functions, a row for each method another card calls, told apart by name over all the card's methods, its labels the symbol's and an unlabeled parameter its own name, a call for what a row asks of another card through its own helpers, and one from the card for a call no row leads to") {
+        let folder = try scratchFolder("cards")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let repo = try makeRepository("repo", in: folder, files: [
+            "Package.swift": "// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: \"Carded\", targets: [\n    .target(name: \"Core\"),\n    .target(name: \"Kit\", dependencies: [\"Core\"]),\n])\n",
+            "Sources/Core/Store.swift": """
+                /// Keeps things. And more.
+                public struct Store {
+                    public init(size: Int) { load() }
+                    private func load() {}
+                    public func put(_ number: Double) {}
+                    public func put(_ key: String, value: Int) { check(key) }
+                    public func put(all keys: [String]) {}
+                    private func check(_ key: String) { Log.note(key) }
+                    public func untouched() {}
+                }
+                enum Log {
+                    static func note(_ text: String) {}
+                }
+                public func watch(when: (@MainActor (Int, String) -> Bool)? = nil, _ change: @escaping (Int, String) -> Void, @Built body: () -> Int) -> (Int) -> Bool { { _ in true } }
+                public func pieces(of text: String, at mark: String = ",") -> [String] { [] }
+                public func a(f: String = ")", b: Int) {}
+                public func less(x: Bool = 1 < 2, y: Int = 0 /* ) */) -> Int { 0 }
+                public func link(to url: String = "https://x", // ) , (
+                                 then next: Int = 0) async throws -> [String: Int] { [:] }
+                public func scaled(_ scale: Double) -> Double { scale }
+                public func paired(_ pairs: [String: (Int, Int)] = [:], to other: Int) {}
+                public func flagged(_ a: Bool = 1 < 2, _ b: Int) {}
+                public func unread(_ made: Any = Dictionary<String, Int>(), to other: Int) {}
+                @resultBuilder public enum Listed<T> { public static func buildBlock(_ value: Int) -> Int { value } }
+                public func built(@Listed<Int> _ body: () -> Int) {}
+                public struct Sized { public init?(_ size: Int) { Log.note(\"\") }; public static func + (a: Sized, b: Sized) -> Sized { a } }
+                public func first() -> Int { 1 }; public func second<T: Sequence>(all: T) -> String where T.Element == Int { "" }
+                @resultBuilder public enum Built {
+                    public static func buildBlock(_ value: Int) -> Int { value }
+                }
+
+                """,
+            "Sources/Core/Store+Extra.swift": "extension Store {\n    public func sum() -> Int {\n        put(\"a\", value: 1)\n        return 1\n    }\n}\n",
+            "Sources/Kit/Lazy.swift": """
+                import Core
+                import Observation
+
+                @Observable final class Watched {
+                    var seen = 0
+                }
+                struct Lazy {
+                    var total: Int { Store(size: 2).sum() }
+                    static var shared: Int { _ = watch({ _, _ in }) { 2 }; return 1 }
+                    var behind: Int { helper() }
+                    private func helper() -> Int { Store(size: 3).sum() }
+                }
+                final class Ending {
+                    deinit { _ = Store(size: 4).sum() }
+                }
+                func touch(_ watched: Watched) { watched.seen += 1 }
+
+                """,
+            "Sources/Kit/Lazy+Watched.swift": """
+                extension Watched {
+                    func peek() { access(keyPath: \\.seen) }
+                }
+
+                """,
+            "Sources/Kit/Kit.swift": "import Core\n\npublic func run() {\n    let store = Store(size: 1)\n    store.put(\"x\", value: 2)\n    store.put(\"y\", value: 3)\n    store.put(all: [])\n    _ = store.sum()\n    _ = watch({ _, _ in }) { 1 }\n    _ = pieces(of: \"\")\n    a(b: 1)\n    _ = less()\n    Task { _ = try await link() }\n    _ = first()\n    _ = second(all: [1])\n    _ = scaled(1)\n    paired(to: 1)\n    flagged(true, 1)\n    unread(to: 1)\n    built { 1 }\n    if let one = Sized(1) { _ = one + one }\n}\n\nstruct Quiet {\n    var one = 1\n}\n",
+        ])
+        let scratch = folder.appendingPathComponent("index"), scan = folder.appendingPathComponent("scan.json")
+        let sdk = (try? String(contentsOfFile: "build/.sdk", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        @MainActor func scanner(_ script: String, _ arguments: [String]) throws {
+            let done = try run(URL(fileURLWithPath: python), ["-s", "-B", ingestSkill("scanners").appendingPathComponent(script).path] + arguments,
+                               environment: sdk.map { ["SDKROOT": $0] } ?? [:], timeout: 280)
+            expectEqual(done.status, 0, done.output + done.error)
+        }
+        try scanner("swift_analyze.py", [repo.path, scan.path])
+        try scanner("swift_index_build.py", [repo.path, scratch.path])
+        try scanner("swift_index_read.py", [scratch.appendingPathComponent("store").path, scan.path, repo.path])
+        let made = try json(scan)
+        let cards = made["cards"]?.arrayValue ?? []
+        let said = cards.map { card in
+            "\(card["file"]?.arrayValue?.compactMap(\.stringValue).joined(separator: "/") ?? "") \(card["title"]?.stringValue ?? "") \(card["kind"]?.stringValue ?? ""): "
+                + (card["rows"]?.arrayValue ?? []).compactMap { $0["line"]?.stringValue }.joined(separator: "; ")
+        }
+        expectEqual(said, [
+            "Core/Store+Extra.swift Store+Extra extension: sum() → Int",
+            "Core/Store.swift Log type: note(text)",
+            "Core/Store.swift Sized type: init(size); +(a, b) → Sized",
+            "Core/Store.swift Store type: put\u{200B}(key, value); put\u{200B}\u{200B}(all)",
+            "Core/Store.swift Store functions functions: watch(when, change, body) → (Int) -> Bool; pieces(of, at) → [String]; a(f, b); less(x, y) → Int; "
+                + "link(to, then) → [String: Int]; scaled(scale) → Double; paired(pairs, to); flagged(a, b); unread(_, to); built(body); first() → Int; second(all) → String",
+            "Kit/Kit.swift Kit functions functions: run()",
+            "Kit/Lazy.swift Ending type: ",
+            "Kit/Lazy.swift Lazy type: ",
+        ], "an initializer, a helper, a method nothing calls and a type with nothing to say have no row, nor has what a macro makes; a card with calls and no row has none")
+        expectEqual(cards.map { $0["name"] ?? .null }, ["Store", "Log", "Sized", "Store", .null, .null, "Ending", "Lazy"])
+        expectEqual(cards[3]["doc"], "Keeps things.")
+        expectEqual(cards[3]["line"], 2)
+        let calls = (made["calls"]?.arrayValue ?? []).map { call in
+            func end(_ end: JSON?) -> String {
+                let pair = end?.arrayValue ?? []
+                return "\(cards[pair.first?.intValue ?? 0]["title"]?.stringValue ?? "")" + (pair.last?.stringValue.map { ".\($0)" } ?? "")
+            }
+            return "\(end(call["from"])) > \(end(call["to"])) x\(call["count"]?.intValue ?? 0)"
+        }
+        expectEqual(calls, [
+            "Store+Extra.sum > Store.put\u{200B} x1",
+            "Sized.init > Log.note x1",
+            "Store.put\u{200B} > Log.note x1",
+            "Kit functions.run > Store+Extra.sum x1",
+            "Kit functions.run > Sized.+ x1",
+            "Kit functions.run > Store.put\u{200B} x2",
+            "Kit functions.run > Store.put\u{200B}\u{200B} x1",
+            "Kit functions.run > Store functions.a x1",
+            "Kit functions.run > Store functions.built x1",
+            "Kit functions.run > Store functions.first x1",
+            "Kit functions.run > Store functions.flagged x1",
+            "Kit functions.run > Store functions.less x1",
+            "Kit functions.run > Store functions.link x1",
+            "Kit functions.run > Store functions.paired x1",
+            "Kit functions.run > Store functions.pieces x1",
+            "Kit functions.run > Store functions.scaled x1",
+            "Kit functions.run > Store functions.second x1",
+            "Kit functions.run > Store functions.unread x1",
+            "Kit functions.run > Store functions.watch x1",
+            "Ending > Store+Extra.sum x1",
+            "Lazy > Store+Extra.sum x2",
+            "Lazy > Store functions.watch x1",
+        ], "a call made in a property or a deinit, or in a helper only those reach, is from the card")
+    },
+    test("the default lens on a scan with cards: files are frames of the type File holding their class cards, calls run from row to row, a use with no call is a quiet link, a module without cards keeps notes, a large module is in parts, and past the most a document may have files are notes") {
+        let folder = try scratchFolder("carded")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let repo = try makeRepository("repo", in: folder)
+        @MainActor func draw(_ name: String, modules: [(String, [String])], uses: [(String, String)], cards: [(String, String)], calls: [(Int, Int)]) throws -> (nodes: [JSON], edges: [JSON], said: String) {
+            func pair(_ path: String) -> JSON { .array(path.split(separator: "/", maxSplits: 1).map { .string(String($0)) }) }
+            let scan: JSON = .object([
+                "language": "swift",
+                "modules": .array(modules.map { name, deps in .object(["name": .string(name), "path": .string("Sources/\(name)"), "deps": .array(deps.map { .string($0) }), "test": false, "layer": .null, "doc": .null, "folders": [:]]) }),
+                "files": .array(Set(uses.flatMap { [$0.0, $0.1] } + cards.map(\.0)).sorted().map { path in
+                    let parts = path.split(separator: "/", maxSplits: 1).map(String.init)
+                    return .object(["module": .string(parts[0]), "rel": .string(parts[1]), "path": .string("Sources/\(path)"), "lines": 3, "doc": .null, "decls": []])
+                }),
+                "uses": .array(uses.map { .object(["from": pair($0.0), "to": pair($0.1), "names": ["x"]]) }),
+                "cards": .array(cards.map { .object(["file": pair($0.0), "name": .string($0.1), "title": .string($0.1), "kind": "type", "line": 1, "doc": .null,
+                                                     "rows": [["name": "go", "line": "go() → Int"]]]) }),
+                "calls": .array(calls.map { .object(["from": .array([.number(Double($0.0)), "go"]), "to": .array([.number(Double($0.1)), "go"]), "count": 1]) }),
+            ])
+            let scanFile = folder.appendingPathComponent("\(name).scan.json"), graph = folder.appendingPathComponent("\(name).graph.json")
+            try write(scan.compactText, to: scanFile)
+            let made = try lensRunner(repo, scan: scanFile, graph: graph)
+            expectEqual(made.status, 0, made.output + made.error)
+            let document = try json(graph)
+            return (document["nodes"]?.arrayValue ?? [], document["edges"]?.arrayValue ?? [], made.error)
+        }
+        let small = try draw("small", modules: [("App", ["Core"]), ("Core", []), ("Bare", [])],
+                             uses: [("App/Main.swift", "Core/Store.swift"), ("App/ui/Extra.swift", "Core/Store.swift"), ("App/Main.swift", "Bare/Const.swift"), ("Core/Empty.swift", "Core/Store.swift")],
+                             cards: [("App/Main.swift", "Main"), ("Core/Store.swift", "Store")], calls: [(0, 1)])
+        func node(_ key: String, _ nodes: [JSON]) -> JSON? { nodes.first { $0["key"] == .string(key) } }
+        let main = try require(node("file:Sources/App/Main.swift", small.nodes))
+        expectEqual(main["kind"], "frame")
+        expectEqual(main["layout"], ["stands": true])
+        expectEqual(main["props"], ["title": "Main.swift", "is": ["type:File"], "fieldValues": ["path": "Sources/App/Main.swift", "lines": 3]])
+        let card = try require(node("class:Sources/App/Main.swift#Main", small.nodes))
+        expectEqual(card["in"], main["key"])
+        expectEqual(card["kind"], "class")
+        expectEqual(card["props"], ["title": "Main", "methods": "go() → Int"])
+        expectEqual(node("file:Sources/Core/Empty.swift", small.nodes)?["kind"], "frame", "a file without a card is a frame all the same")
+        expectEqual(node("file:Sources/Bare/Const.swift", small.nodes)?["kind"], "sticky-note", "a module with no cards keeps notes")
+        expectEqual(node("file:Sources/App/ui/Extra.swift", small.nodes)?["in"], "module:App", "and files that are frames are in no folder frame")
+        let store: JSON = "file:Sources/Core/Store.swift", extra: JSON = "file:Sources/App/ui/Extra.swift"
+        expect(small.edges.contains(["from": "class:Sources/App/Main.swift#Main", "fromRow": "go", "to": "class:Sources/Core/Store.swift#Store", "toRow": "go", "props": ["channel": "calls"]]), "\(small.edges)")
+        expect(small.edges.contains(["from": extra, "to": store, "layout": ["quiet": true]]), "a use with no call: \(small.edges)")
+        expect(!small.edges.contains { $0["from"] == main["key"] && $0["to"] == store }, "a file that calls another has its calls and no link")
+        expect(small.edges.contains(["from": main["key"] ?? .null, "to": "file:Sources/Bare/Const.swift", "props": ["channel": "none"], "layout": ["weight": 1]]),
+               "a frame and a note share no channel: \(small.edges)")
+        expect(small.edges.contains(["from": "module:App", "to": "module:Core"]), "the modules' imports stay: \(small.edges)")
+
+        // parts: past 60 files, or 150 cards, below the one folder all are in; a file beside the folders is a part of its own
+        let many = (0..<76).map { ("Core/src/\($0 % 2 == 0 ? "a" : "b")/F\($0).swift", "T\($0)") } + [("Core/src/Loose.swift", "Loose"), ("Core/src/a.swift", "A")]
+        let parts = try draw("parts", modules: [("Core", [])], uses: [], cards: many + many.map { ($0.0, $0.1 + "2") }, calls: [])
+        let boards = parts.nodes.filter { $0["kind"] == "subboard" && $0["key"] != "board:Code types" }
+        expectEqual(boards.compactMap { $0["key"]?.stringValue }, ["module:Core", "module:Core/src/Loose", "module:Core/src/a", "module:Core/src/b"])
+        expectEqual(boards.compactMap { $0["props"]?["title"]?.stringValue }, ["Core", "Loose", "a", "b"])
+        expect(boards.dropFirst().allSatisfy { $0["in"] == "module:Core" }, "\(boards)")
+        expectEqual(node("file:Sources/Core/src/Loose.swift", parts.nodes)?["in"], "module:Core/src/Loose")
+        func said(_ key: String) -> String { boards.first { $0["key"] == .string(key) }?["props"]?["description"]?.stringValue ?? "" }
+        expect(said("module:Core/src/Loose").contains(": a file of "), said("module:Core/src/Loose"))
+        expect(said("module:Core/src/a").contains(": a folder of "), "a.swift beside a/ is one of what the board holds: \(said("module:Core/src/a"))")
+
+        // past the most a document may have: notes, and said
+        let over = try draw("over", modules: [("Core", [])], uses: [], cards: (0..<4000).map { ("Core/One.swift", "T\($0)") }, calls: [])
+        expect(!over.nodes.contains { $0["kind"] == "class" }, "no class cards")
+        expectEqual(node("file:Sources/Core/One.swift", over.nodes)?["kind"], "sticky-note")
+        expect(over.said.contains("files are drawn as notes, with no class cards"), over.said)
+    },
     test("the default lens makes the graph documents its fixtures hold, byte for byte: every fixture scan, and the overrides a spec.py once gave") {
         // The documents and what the lens said are checked in (Fixtures/ingest-lens, `<name>.graph.json` and `<name>.said`): the document the
         // runner writes for the scan (tiny, awkward, awkward with a big module) and for the overrides, and standard error. They are written
@@ -713,7 +907,7 @@ import TestKit
         try write(bigScan(modules: 2000, folders: 1, subfolders: 1, files: 15), to: scan)
         let made = try lensRunner(repo, scan: scan, graph: graph)
         expectEqual(made.status, 0, made.output + made.error)
-        expectEqual(try json(graph)["nodes"]?.arrayValue?.filter { $0["kind"] == "subboard" }.count, 2000, "a card for each module")
+        expectEqual(try json(graph)["nodes"]?.arrayValue?.filter { $0["kind"] == "subboard" && $0["key"] != "board:Code types" }.count, 2000, "a card for each module")
         let cpu = made.output.range(of: #"[0-9.]+(?= s of cpu)"#, options: .regularExpression).flatMap { Double(made.output[$0]) }
         expect((cpu ?? 1000) < 12, "the lens ran twice in \(cpu.map { "\($0)" } ?? "an unknown time") s of cpu (it took ten times that, a run, when each module looked through every file): \(made.output)")
     },

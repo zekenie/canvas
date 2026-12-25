@@ -57,7 +57,8 @@ In the guide, `docs/plugin-system.md`: [Context menus](../plugin-system.md#conte
   as with the key), and Select All on empty canvas while the board has shapes, running `.selectAll`.
   The menu is for the selection: a right-click on a selected shape, or on empty space inside the selection's bounds (Selection's `isInSelectionBounds`:
   a selected frame's empty inside too), is the selection's menu; a right-click on an unselected shape selects it, or the group it's in, whole,
-  as a click would (`editor.selectionUnit(of:)`, Selection's: [selection](selection.md)) (only if it has a menu),
+  as a click would (`editor.selectionUnit(at:)`, Selection's: [selection](selection.md)), and one on what is drawn for several shapes,
+  seen from afar (a line for twelve arrows), selects them all (only if it has a menu),
   and with several shapes an item shows when every one shows it (same group and id).
   A right-click is about what is under the pointer, so on a row of a shape that is no group's and not selected with others (an item: `editor.rowItem(at:of:)`,
   Selection's, while the shape is edited too, its rows where they're drawn then, what was typed kept as editing ends;

@@ -38,8 +38,8 @@ final class ArrowTargeting {
         // As the arrow is drawn among others sharing its path (its slot's bow, its fans), so what a drag or a key turns into stored
         // values (a bend, an end's place) starts from the line the person sees.
         let detail = editor.shapeContext.geometry(of: id)?.arrowDetail
-        return ArrowGeometry(arrow: arrow, strokeWidth: ArrowStyle.strokeWidth, markReach: detail?.markReach ?? (0, 0),
-                             spread: detail?.spread ?? ArrowSpread()) { connectables[$0] }
+        return ArrowGeometry(arrow: arrow, strokeWidth: ArrowStyle.strokeWidth, isThrough: detail?.isThrough ?? false,
+                             markReach: detail?.markReach ?? (0, 0), spread: detail?.spread ?? ArrowSpread()) { connectables[$0] }
     }
 
     func arrow(_ id: ShapeID) -> Arrow? { editor.document[id]?.typed(as: Arrow.self)?.props }
@@ -118,8 +118,9 @@ final class ArrowTargeting {
             // Arriving at a shape slowly means the user is aiming at a spot in it.
             precise = editor.pointerSpeed < ArrowStyle.slowPointerSpeed
         }
-        // On the line a shape has of its own, the end is at that line (an API's server: the API), wherever along it.
-        if target.line != nil { precise = false }
+        // On the line a shape has of its own, the end is at that line (an API's server: the API), wherever along it; on a shape that is
+        // one (a reference's pill), at the shape.
+        if target.line != nil || target.isMetLevel { precise = false }
         if !isPrecise, let opposite, opposite.shapeID == target.id, opposite.isPrecise {
             // Otherwise both ends could land on the same point.
             precise = true

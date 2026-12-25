@@ -78,6 +78,12 @@ enum CorePoints {
         static var owner: PluginID { .core }
     }
 
+    /// The shapes a plugin draws something on, so they are drawn as themselves whatever merges shapes (`registrar.marksShapes`).
+    enum Marks: ExtensionPoint {
+        typealias Contribution = @MainActor (CanvasEditor, ShapeID) -> Bool
+        static var owner: PluginID { .core }
+    }
+
     /// Which shapes can't change (`registrar.readOnlyShapes`): a shape is read-only when any rule
     /// says so.
     enum ReadOnlyRules: ExtensionPoint {
@@ -177,6 +183,14 @@ enum CorePoints {
         typealias Contribution = @MainActor (CanvasEditor, ResizeStart) -> (any ResizeAdjuster)?
         static var owner: PluginID { .core }
         static func uniqueKeys(of _: Contribution, for _: ShapeTarget) -> [AnyHashable] { ["the resize adjuster"] }
+    }
+
+    /// How the board's shapes are drawn for the distance they are seen from (`registrar.mergesShapes`). One plugin may claim it;
+    /// otherwise every shape is drawn as itself.
+    enum Merging: KeyedExtensionPoint {
+        typealias Contribution = @MainActor (CanvasEditor) -> (any ShapeMerging)?
+        static var owner: PluginID { .core }
+        static func uniqueKeys(of _: Contribution, for _: ShapeTarget) -> [AnyHashable] { ["how shapes are merged"] }
     }
 
     /// Where a shape Insert puts down goes (`registrar.insertionSpot`). One plugin may claim it;

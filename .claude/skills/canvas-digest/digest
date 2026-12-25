@@ -2,14 +2,14 @@
 # digest: lay out a large body of connected information as boards in Infinite Canvas.
 # The only file here that runs `canvas`; tool/ (JavaScript, run by the system jsc, else node) reads and writes files and never runs it.
 #
-#   digest check   GRAPH                      the graph document against its structure and the app's kinds (canvas kinds)
-#   digest measure GRAPH                      how big the app makes each shape and pill, and how alike each link's two notes are (canvas measure --tightness) -> OUT/measure.json
-#   digest plan    GRAPH [PLAN FLAGS]         group each container's shapes by how tightly their links hold them (measure's tightness) and cut the links between groups, decide the pills and lay out every board -> OUT/drawing.json, OUT/report.json; draws nothing; from where the drawing's
-#                                             shapes are now when --current says (a redraw keeps what is there and what a person moved, --changed)
-#                                             (measures first when there is no measurement, or the graph is newer than it)
-#   digest apply   [--dry-run]                canvas apply of OUT/drawing.json: the whole drawing in one step -> OUT/results/apply.json
-#   digest all     GRAPH                      check, measure, cluster, plan (from where the drawing is now, and what a person changed of it, when the file holds it), apply --dry-run, apply
-#   digest ready   [--on NAME]                whether a draw could start: canvas found, the app answering with a board open, canvas apply known
+#   digest check   GRAPH                the graph document against its structure and the app's kinds (canvas kinds)
+#   digest measure GRAPH [FROM] [PLAN]  which links are drawn on which board, and how (-> OUT/sided.json), and how large the app makes each shape and
+#                                       pill of that (canvas measure -> OUT/measure.json)
+#   digest plan    GRAPH [FROM] [PLAN]  measure, and where everything goes -> OUT/drawing.json, OUT/report.json; draws nothing
+#   digest apply   [--dry-run]          canvas apply of OUT/drawing.json: the whole drawing in one step -> OUT/results/apply.json
+#   digest all     GRAPH [PLAN]         check, plan, apply --dry-run, apply; a drawing the file holds is drawn again in place, from where its
+#                                       shapes are now and what a person changed of them
+#   digest ready   [--on NAME]          whether a draw could start: canvas found, the app answering with a board open, canvas apply known
 #
 #   GRAPH       the graph document (canvas-digest's reference/graph.md): nodes by key, edges, props the app reads, layout hints
 #   --out DIR   where the files go (default: GRAPH without .json, plus .out; apply and ready take it when GRAPH is left out)
@@ -17,12 +17,11 @@
 #               already holds is updated where it is
 #   --board ID  draw on an open board by its id (canvas boards)
 #   --dry-run   apply: answer what would be done, changing nothing
-#   PLAN FLAGS  --view WxH        the room the window has for a board fit to it, which every board is laid out for (with no view, one of
-#                                 1440x960 is assumed, and the plan says so)
-#               --ranks rows|columns   which way a document's ranked shapes run (left out: its layout.ranks, else whichever the view shows larger)
-#               --current FILE    plan from where the drawing's shapes are now (canvas query ':drawn-by("NAME")' --brief); all asks for it
-#               --changed FILE    what a person changed of those shapes (canvas query ':changed("NAME")' --brief), which a redraw holds where they put it; all asks
-#                                 for it too (an app that doesn't know :changed is said, and the plan goes on without it)
+#   FROM        --current FILE    the drawing's shapes as the file has them (canvas query ':drawn-by("NAME")' --brief), to draw it again in place
+#               --changed FILE    what a person changed of them (canvas query ':changed("NAME")' --brief)
+#   PLAN        --view WxH        the room the window has for a board fit to it, which every board is laid out for (left out: what canvas boards says of
+#                                 the board's window, and with none open, 1440x960)
+#               --ranks rows|columns   which way ranked shapes run (left out: the document's layout.ranks)
 #   --timeout S seconds canvas may take to answer one command (default 120)
 #
 # canvas is $CANVAS_CLI, else the one beside this driver (the app's, when it is in the app's Contents/Resources/agents; build/canvas, when it is in a
@@ -43,11 +42,12 @@ usage() { sed -n '2,/^set -eu/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//' >&3; exi
 
 abspath() { case $1 in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$PWD" "$1" ;; esac; }
 
-# The tool: jsc cannot take relative paths from another folder, so every path handed to it is absolute. Its answer is on standard output.
-# If it fails, what it said goes to the driver's standard error (jsc says an error on its standard output too, which is dropped) and the status is not 0.
+# The tool: jsc cannot take relative paths from another folder, so every path handed to it is absolute. Its answer is on standard output, kept in a
+# file until it is done ($TOOL_OUT: two at once take one each). If it fails, what it said goes to the driver's standard error (jsc says an error on
+# its standard output too, which is dropped) and the status is not 0.
 tool() {
   if [ -x "$JSC" ]; then
-    _tout=$OUT/.tool.out
+    _tout=${TOOL_OUT:-$OUT/.tool.out}
     if (cd "$TOOL" && "$JSC" main.js -- "$@") > "$_tout" 2>&3; then cat "$_tout"; else return 1; fi
   elif command -v node >/dev/null 2>&1; then
     node "$TOOL/main.js" "$@" 2>&3
@@ -116,10 +116,11 @@ canvas_try() {
   run_canvas "$@" > "$_out" 2> "$_out.err"
 }
 
-# What canvas complained of ($1.err), in the app's words: each refusal of a document by its key, else what it said as it said it. $2, a drawing.json,
-# names an edge by its ends (the app counts edges by that file's list, not the graph document's).
+# What canvas complained of ($1.err), in the app's words: each refusal of a document by its key, else what it said as it said it. $2, the document it
+# was given, names an edge by its ends (the app counts edges by that file's list, not the graph document's); $3, the drawing's rows in the file, a shape
+# the app names by its id, as that document has it no longer.
 say_refusal() {
-  if grep -q '"refusals"' "$1.err" 2>/dev/null && tool refusals "$1.err" ${2:+"$2"} >"$1.said" 2>/dev/null; then cat "$1.said" >&2; else cat "$1.err" >&2; fi
+  if grep -q '"refusals"' "$1.err" 2>/dev/null && tool refusals "$1.err" ${2:+"$2"} ${3:+"$3"} >"$1.said" 2>/dev/null; then cat "$1.said" >&2; else cat "$1.err" >&2; fi
 }
 
 # Run canvas, keeping its answer in $1 and its complaint in $1.err; on a failure, say what it said and stop.
@@ -141,7 +142,7 @@ case $CMD in check|measure|plan|all) [ $# -ge 1 ] || usage ;; apply|ready) ;; *)
 case ${1:-} in --*|'') ;; *) GRAPH=$1; shift ;; esac
 case $CMD in check|measure|plan|all) [ -n "$GRAPH" ] || usage; [ -f "$GRAPH" ] || die "no graph document at $GRAPH" ;; esac
 [ -z "$GRAPH" ] || GRAPH=$(abspath "$GRAPH")   # every path handed to the tool is absolute (apply and ready take the graph only to name the folder)
-ON=; BOARD=; OUT=; DRYRUN=0; TIMEOUT=120; CURRENT=; CHANGED=; PLANFLAGS=
+ON=; BOARD=; OUT=; DRYRUN=0; TIMEOUT=120; CURRENT=; CHANGED=; VIEW=; RANKS=; MEASURED=0
 while [ $# -gt 0 ]; do
   if [ "$1" = --dry-run ]; then DRYRUN=1; shift; continue; fi
   [ $# -ge 2 ] || { echo "digest: $1 takes a value" >&2; usage; }
@@ -152,7 +153,8 @@ while [ $# -gt 0 ]; do
     --timeout) TIMEOUT=$2 ;;
     --current) CURRENT=$(abspath "$2") ;;
     --changed) CHANGED=$(abspath "$2") ;;
-    --view|--ranks) PLANFLAGS="$PLANFLAGS $1 $2" ;;
+    --view) VIEW=$2 ;;
+    --ranks) RANKS=$2 ;;
     *) echo "digest: unknown option $1" >&2; usage ;;
   esac
   shift 2
@@ -169,7 +171,7 @@ find_canvas
 # ---- the steps -----------------------------------------------------------------------------------------------
 
 # What the app says of its kinds (canvas kinds), which the tool reads every node by: what each holds and the pills that can stand for it,
-# kept in $OUT/kinds.json. Asked once a run; a plan from a measurement, with no canvas to ask, reads the answer an earlier run kept.
+# kept in $OUT/kinds.json. Asked once a run.
 need_kinds() {
   [ "${_kinds_asked:-0}" = 0 ] || return 0
   _kinds_asked=1
@@ -184,67 +186,54 @@ step_check() {
   [ "$_errors" = 0 ] || { echo "digest: check found errors; fix the graph document and run it again" >&2; exit 1; }
 }
 
-# The graph as given, measured by the app (canvas measure): sizes by key, the width of each title over a frame, the pills, and the edges the
-# app would refuse. A document it can't read is refused there, by key.
+# Which links are drawn on which board, and how, then the app's measurement of that (canvas measure): sizes by key, the width of each title over a frame,
+# the pills, and the edges the app would refuse. Those are drawn more plainly, or left out, and measured again, until it refuses none.
 step_measure() {
   need_kinds
-  # measured from the board apply will draw on (--on), so a pill says where its shape is from there, as drawn. With --tightness, which asks the app's embedding model
-  # how alike each link's two notes are (with a key saved in Settings, the app sends every note's title and text to OpenAI; vectors it has are kept, so only new
-  # texts are sent): the clusters are by it. An app that lacks the flag, or that takes longer than --timeout, is said, and measures without it: clusters by the links alone.
-  if ! canvas_try "$OUT/measure.json" measure - --tightness ${BOARD:+--board "$BOARD"} ${ON:+--on "$ON"} < "$GRAPH"; then
-    if grep -q '"reason" *: *"timed_out"' "$OUT/measure.json.err" 2>/dev/null; then
-      echo "digest: measuring tightness took longer than --timeout, so the clusters are by the links alone. The vectors that landed are kept: run it again before anything is drawn to use them. Once the file holds the drawing, a redraw keeps what is drawn (it finds the groups again only to weigh the links), so to group it again from the tightness, draw it into a new file (a drawing is found by its name anywhere in the file)" >&2
-    elif grep -q 'has no option --tightness' "$OUT/measure.json.err" 2>/dev/null; then
-      echo "digest: this app's canvas measure doesn't measure tightness (an older one), so the clusters are by the links alone" >&2
-    else
+  # what is said at a board's sides, and where everything goes, is for the window it will be seen in: the room its board's window has (canvas boards' view),
+  # unless --view says, and no window, none
+  if [ -z "$VIEW" ] && canvas_try "$OUT/boards.json" boards; then VIEW=$(tool view "$OUT/boards.json" $BOARD) || VIEW=; fi
+  echo '{}' > "$OUT/refused.json"
+  while :; do
+    set -- sides "$GRAPH" "$OUT" --kinds "$OUT/kinds.json"
+    [ -z "$VIEW" ] || set -- "$@" --view "$VIEW"
+    [ -z "$CURRENT" ] || set -- "$@" --current "$CURRENT"
+    [ -z "$CHANGED" ] || set -- "$@" --changed "$CHANGED"
+    tool "$@" || exit 1
+    # measured on the board apply will draw on (--on), so a pill says where its shape is from there, as drawn
+    if ! canvas_try "$OUT/measure.json" measure - ${BOARD:+--board "$BOARD"} ${ON:+--on "$ON"} < "$OUT/sided.json"; then
       echo "digest: canvas measure failed:" >&2
-      say_refusal "$OUT/measure.json"
+      say_refusal "$OUT/measure.json" "$OUT/sided.json"
       exit 1
     fi
-    canvas_to "$OUT/measure.json" measure - ${BOARD:+--board "$BOARD"} ${ON:+--on "$ON"} < "$GRAPH"
-  fi
+    _more=$(tool refused "$OUT" --kinds "$OUT/kinds.json") || exit 1
+    [ "$_more" != 0 ] || break
+  done
+  MEASURED=1
   echo "measure: $(tool count nodes "$OUT/measure.json") nodes measured by canvas measure"
-  tool tightness "$OUT/measure.json" || exit 1
 }
 
+# The boards are laid out by several processes at once, as many as the machine has cores to spare: the result is the same however they are shared out.
 step_plan() {
-  need_kinds
-  if [ ! -s "$OUT/measure.json" ] || [ "$GRAPH" -nt "$OUT/measure.json" ]; then step_measure; fi
-  rm -f "$OUT/drawing.json" "$OUT/report.json" "$OUT/carried.json" "$OUT/measure.carried.json"
-  # each container's shapes in groups, by the tightness measure answered; the links between groups are cut before anything is placed, and come back as
-  # arrows where their line is clear. The groups add no shape (drawn again: a shape a person carried into another container is grouped where it is now)
-  set -- cluster "$GRAPH" "$OUT/measure.json" "$OUT" --kinds "$OUT/kinds.json"
-  if [ -n "$CURRENT" ]; then
-    set -- "$@" --current "$CURRENT"
-    if [ -n "$CHANGED" ]; then set -- "$@" --changed "$CHANGED"; fi
-  fi
-  _res=$(tool "$@") || exit 1
-  echo "$_res"
-  # a note a person carried into another container is in it for the groups, and a pill's width is measured from its note's container: measured again
-  # over the carried document (cluster wrote it), as the first was; the plan carries the shapes itself and plans with that measurement
-  _measure=$OUT/measure.json
-  if [ -s "$OUT/carried.json" ]; then
-    if ! canvas_try "$OUT/measure.carried.json" measure - ${BOARD:+--board "$BOARD"} ${ON:+--on "$ON"} < "$OUT/carried.json"; then
-      echo "digest: canvas measure failed on the shapes a person carried into another container:" >&2
-      say_refusal "$OUT/measure.carried.json"
-      exit 1
-    fi
-    _measure=$OUT/measure.carried.json
-  fi
-  set -- plan "$OUT/clustered.json" "$_measure" "$OUT" --kinds "$OUT/kinds.json"
-  # shellcheck disable=SC2086
-  set -- "$@" $PLANFLAGS
-  # Laid out for the window it will be seen in: the room its board's window has (canvas boards' view), unless --view says, and no window, none.
-  case " $PLANFLAGS " in
-    *" --view "*) ;;
-    *) if canvas_try "$OUT/boards.json" boards; then _view=$(tool view "$OUT/boards.json" $BOARD) && [ -n "$_view" ] && set -- "$@" --view "$_view"; fi ;;
-  esac
-  if [ -n "$CURRENT" ]; then
-    set -- "$@" --current "$CURRENT"
-    if [ -n "$CHANGED" ]; then set -- "$@" --changed "$CHANGED"; fi
-  fi
-  _res=$(tool "$@") || exit 1
-  echo "$_res"
+  [ "$MEASURED" = 1 ] || step_measure
+  rm -rf "$OUT/drawing.json" "$OUT/report.json" "$OUT/work"
+  mkdir -p "$OUT/work"
+  set -- plan "$OUT" --kinds "$OUT/kinds.json" --most $(($(getconf _NPROCESSORS_ONLN) - 2))
+  [ -z "$VIEW" ] || set -- "$@" --view "$VIEW"
+  [ -z "$RANKS" ] || set -- "$@" --ranks "$RANKS"
+  [ -z "$CURRENT" ] || set -- "$@" --current "$CURRENT"
+  [ -z "$CHANGED" ] || set -- "$@" --changed "$CHANGED"
+  _parts=$(tool "$@") || exit 1
+  set --; _pids=; _part=0
+  while [ "$_part" -lt "$_parts" ]; do
+    _part=$((_part + 1)); _work=$OUT/work/$_part
+    (TOOL_OUT=$_work.said tool lay "$_work.json" "$_work.laid") &
+    _pids="$_pids $!"; set -- "$@" "$_work.laid"
+  done
+  _failed=0
+  for _pid in $_pids; do wait "$_pid" || _failed=1; done
+  [ "$_failed" = 0 ] || die "a board could not be laid out"
+  tool draw "$OUT" --kinds "$OUT/kinds.json" "$@" || exit 1
 }
 
 # Where the drawing's shapes are now, when the file holds the drawing: written to $OUT/current.json (the rows with their boxes and the containers
@@ -307,7 +296,8 @@ step_apply() {
     else
       echo "digest: canvas apply failed:" >&2
     fi
-    say_refusal "$OUT/results/$_name.json" "$OUT/drawing.json"
+    _rows=; if [ -s "$OUT/current.json" ]; then _rows=$OUT/current.json; fi
+    say_refusal "$OUT/results/$_name.json" "$OUT/drawing.json" "$_rows"
     exit 1
   fi
   tool applied "$OUT/results/$_name.json" "$OUT/drawing.json"
@@ -332,7 +322,7 @@ case $CMD in
   plan)    step_plan ;;
   apply)   step_apply ;;
   all)
-    step_check; step_measure
+    step_check
     [ -n "$CURRENT" ] || step_current
     step_plan
     DRYRUN=1; step_apply; DRYRUN=0; step_apply ;;

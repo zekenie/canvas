@@ -111,6 +111,12 @@ extension SelectionState {
         return shapes.contains(id) ? shapes : [id]
     }
 
+    /// What a click on a hit selects, with the selection inside `focus`: what a click on its shape does, or on each of those that what
+    /// is there is drawn for.
+    func unit(of hit: SelectableHit, within focus: [AnyHashable]) -> [ShapeID] {
+        hit.merged.map { units(of: $0, mustContain: false, within: focus) } ?? unit(of: hit.id, within: focus)
+    }
+
     /// What a click on `id` selects once what `unit(of:within:)` gives is selected: the part of it
     /// under the pointer, one level in.
     func unit(inside id: ShapeID, within focus: [AnyHashable]) -> [ShapeID] {
@@ -171,14 +177,16 @@ extension SelectionState {
 
     /// The release of a press on empty canvas, or on empty space in the box around several, onto
     /// `hit` (tldraw's selectOnCanvasPointerUp): with ⇧ or ⌘, what a click on it selects is added to
-    /// the selection, or taken from it; otherwise it's selected, unless it is already.
-    func canvasRelease(on hit: ShapeID, additive: Bool) {
+    /// the selection, or taken from it; otherwise it's selected, unless it is already. On what is drawn
+    /// for several shapes, which a press never selects (`SelectTool.pointerDown`), they are selected
+    /// alone, as a shape clicked is.
+    func canvasRelease(on hit: SelectableHit, additive: Bool) {
         let unit = unit(of: hit, within: focus)
         let isSelected = unit.allSatisfy(selectedSet.contains)
         if additive {
             let gone = Set(unit)
             select(isSelected ? selectedIDs.filter { !gone.contains($0) } : selectedIDs + unit)
-        } else if !isSelected {
+        } else if !isSelected || hit.merged != nil {
             select(unit)
         }
     }

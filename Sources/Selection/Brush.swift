@@ -37,12 +37,15 @@ extension CanvasEditor {
     /// The selectable shapes a brush (a world rect) selects, back to front. Bounds strictly inside
     /// the brush always count; with `mustContain` (⌘) nothing else does; otherwise a shape whose
     /// bounds the brush overlaps or touches counts if its definition's `brushHitTest` (or the
-    /// default) says so. Shapes with no outline never count.
+    /// default) says so. Shapes with no outline never count, nor one left out with the camera where it
+    /// is: what is drawn for it and others (`MergedShapes`) brings them all, if the brush meets its way,
+    /// or holds the whole of it. One the brush has taken is selected, so drawn as itself, and counts while
+    /// the brush covers it, though the view has moved on since.
     func shapes(inBrush brush: CGRect, mustContain: Bool) -> [ShapeID] {
         guard let state = selectionState else { return [] }
         let context = shapeContext
         // Only shapes the brush reaches can count.
-        return paintOrder(in: brush).filter { record in
+        let shapes = paintOrder(in: brush).filter { record in
             guard state.isSelectable(record),
                   let geometry = context.geometry(of: record.id),
                   !geometry.outline.isEmpty, !geometry.bounds.isNull else { return false }
@@ -53,5 +56,7 @@ extension CanvasEditor {
             }
             return geometry.isHit(byBrush: brush)
         }.map(\.id)
+        let merged = mergedShapes(in: brush).filter { !mustContain || brush.containsStrictly($0.path.boundingBoxOfPath) }
+        return shapes + merged.flatMap(\.shapes).filter(state.isSelectable(id:))
     }
 }

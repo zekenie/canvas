@@ -33,6 +33,9 @@ public struct ShapeGeometry: Sendable {
     /// shape as a whole, as each row is its own. An end let go on it is at the shape, not a row, and a connector to the shape as a
     /// whole is aimed at it and drawn level, so it never comes in beside a row it says nothing of. Nil for a shape with none.
     public var line: CGRect?
+    /// A connector to the shape as a whole is drawn level whatever its other end, as one to a row is: a shape one line tall, which
+    /// stands in a column of its like (a reference's pill), where a straight line comes in from over or under, behind the others.
+    public var isMetLevel: Bool
     /// Drawn as part of another shape (an arrow bundled under its lead, which draws once for all of them): the canvas doesn't
     /// draw it, hit it or show it to VoiceOver, though it keeps its outline (an empty one would reach everywhere). False for
     /// every shape but those a plugin hides so.
@@ -40,7 +43,7 @@ public struct ShapeGeometry: Sendable {
 
     public init(outline: [CGPoint], bounds: CGRect? = nil, isClosed: Bool = true, label: CGRect? = nil, labelLead: CGRect? = nil,
                 detail: (any Sendable)? = nil, parts: PartFrames = PartFrames(), entries: [ShapeEntry] = [], line: CGRect? = nil,
-                isHidden: Bool = false) {
+                isMetLevel: Bool = false, isHidden: Bool = false) {
         self.outline = outline
         self.bounds = bounds ?? CGRect(enclosing: outline)
         self.isClosed = isClosed
@@ -50,6 +53,7 @@ public struct ShapeGeometry: Sendable {
         self.parts = parts
         self.entries = entries
         self.line = line
+        self.isMetLevel = isMetLevel
         self.isHidden = isHidden
     }
 }

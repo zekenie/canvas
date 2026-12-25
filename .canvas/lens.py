@@ -1,25 +1,20 @@
-"""Infinite Canvas drawn as its module graph and its files, with its plugin system in types.
+"""Infinite Canvas drawn as its module graph, its files and classes, with its plugin system in types.
 
-The root holds the graph's three rungs as bands stacked top to bottom (product, platform, core). The platform band holds
-a frame for each group Package.swift heads its platform modules with, and the core band is two rows, its libraries above its
-private modules. Every module's board is the default lens's: its files as notes in frames by folder, and which file uses which
-as an arrow or a pill. Every file's note is a note of the type File, its path and length its values, and every module's card is
-of the type Module, whose formulas work out from them how many files it has and how long they are (the default lens's types).
+The root holds the graph's three rungs as bands stacked top to bottom (product, platform, core). Every module's board is the
+default lens's: its files as frames, a class card for each type in them, a row a method, and an arrow for each call. Every file is
+of the type File, its path and length its values, and every module's card is of the type Module, whose formulas work out from
+them how many files it has and how long they are (the default lens's types).
 
 The plugin system is drawn in types, the guide's nouns (docs/plugin-system.md): every plugin, extension point, kind and added
 property is a note of its type, in the type's color, in a frame on the board that holds the note of the file it is declared
-in, with an arrow to that file's note. A plugin declares the extension points it owns, the kinds it defines and the properties
+in, with an arrow to that file. A plugin declares the extension points it owns, the kinds it defines and the properties
 it adds, and fills extension points; a kind holds properties: each an arrow of its relationship type, in that type's color.
-The types are a frame at the bottom of the root. Which plugin declares, fills and holds what is read from the registry's
+The types are on a board of their own, its card at the bottom of the root. Which plugin declares, fills and holds what is read from the registry's
 report in the guide, which ShippedTests holds to the registry as it is; what each thing is, from the Swift declarations.
 
 What its conventions don't read:
-- A platform module's group is the last heading comment above its line in Package.swift (`// Engines: ...`) that is one
-  of PLATFORM_GROUPS's. A platform module under no such heading stays loose in the platform band, and is warned.
 - A module's rung is its `// layer:` tag, as the scanner reads it. A module whose tag is none of RUNGS goes where the
   default lens puts a module the bands leave out (its tag's band, else "Other modules" at the bottom), and is warned.
-- A core module is private when its target's line in Package.swift tags it so (`// layer: core private`). A tag on a line
-  of its own is not read, and its module goes in the libraries' row.
 - A thing is found by how this code declares one: a plugin by its line in `let ships` and its type's `var id`, an extension
   point by a conformance to `ExtensionPoint` or `KeyedExtensionPoint`, a kind by its props' `static let kind`, a property by
   a conformance to `ShapeProperty` and its `static let key`. One declared another way (through a typealias, a macro, a
@@ -31,8 +26,9 @@ What its conventions don't read:
   `summary` (an interpolation in it matching anything), the core's words for its own points in Registry.swift, else its
   name. A line no point's words fit, or two points' fit as well, is warned and drawn nowhere.
 - A thing in a file the scan doesn't draw (a test module's) is warned and left out.
-- A folder the default lens draws as one note (past 4,000 files) is no file but a Folder, which holds its own files and
-  lines, so its module's values count it; a thing declared in one of its files has no arrow to its file.
+- Past the default lens's size (4,000 files and class cards) files are notes, and past 4,000 of those folders are: a
+  Folder holds its own files and lines, so its module's values count it; a thing declared in one of its files has no arrow
+  to its file.
 """
 import re
 
@@ -48,26 +44,10 @@ from lenskit.text import as_text
 # in .canvas/ingest.json.
 RUNGS = ("product", "platform", "core")
 
-# Rule "platform-in-groups": the platform band holds a frame for each group Package.swift heads its platform modules with,
-# titled as below. Why: platform is the biggest band (33 cards in one frame) and "would benefit from frames inside it"
-# (the owner, round 1). The groups are the code's own: the headings over the platform targets in Package.swift.
-PLATFORM = "platform"
-PLATFORM_GROUPS = (
-    ("Horizontals, in the window", "Horizontals: in the window"),
-    ("Horizontals, shape traits", "Horizontals: shape traits"),
-    ("Things you do", "Things you do"),
-    ("Engines", "Engines"),
-    ("For agents", "For agents"),
-)
-
-# Rule "core-in-rows": the core band's cards lie in two rows, each left to right by title: its libraries, then below them its
-# private modules (the window and the programs, whose `// layer:` tag says `private`). Why: "the core layer should be more
-# horizontal" (the owner, round 2): laid out by its few arrows, core came out a block of three by three in the middle of a
-# band as wide as platform's. Then the private modules joined the core (7696847f), and in one row of twelve their arrows to
-# the libraries ran along it, through the cards between: "private on bottom makes a lot more sense visually" (the owner,
-# round 5). Only core: the other bands' cards are the layout's to arrange, in a line or not ("abandoning the linear nature
-# of the sub-boards, they could have other configurations", the owner, round 3, who took back round 2's frame for each card).
-IN_ROWS = ("core",)
+# Rule "cards-on-the-front-page": each rung's band holds its module cards and nothing else, no frames by Package.swift's
+# headings and no rows. Why: the front page the owner said yes to (connected boards, December 2026) is a map, where a card is as
+# large as the share of the others that lean on it and arrows run downward; a frame or a row would place cards by something
+# other than those arrows.
 
 # Rule "plugin-system-in-types": the plugin system's things are notes of four types, Plugin, Extension point, Kind and
 # Property (the guide's nouns, a kind's definition among its values, and the added properties kinds opt into), and how
@@ -77,13 +57,13 @@ IN_ROWS = ("core",)
 
 # Rule "a-color-a-type": each type and relationship type has a color of its own, written in its schema (`$color`), which its
 # notes and its arrows are drawn in. Why: "types (with colors)" (the owner, round 4); which color is which is the lens's
-# pick, each kind of thing apart from the yellow of a file's note. The colors are TYPES' and RELATIONSHIPS' second members.
-# File has none (files-are-typed): its notes keep the yellow the others stand apart from.
+# pick, each kind of thing apart from the yellow of a file (the default lens's File). The colors are TYPES' and RELATIONSHIPS'
+# second members.
 
-# Rule "files-are-typed": every file's note is a note of the type File, its path and how many lines it has its values, and
-# its words its doc and what it declares (the length said once, as a value): the default lens's. A folder it draws as one note
-# is a Folder, which has its own files and lines. Why: "I'd like files to usually be typed as File, so queries and the Types tab treat them as
-# files" (the owner, round 5).
+# Rule "files-are-typed": every file is of the type File, its path and how many lines it has its values: the default lens's
+# frames of class cards (notes where a module has no cards, their words the file's doc and what it declares, the length said
+# once, as a value). A folder it draws as one note is a Folder, which has its own files and lines. Why: "I'd like files to
+# usually be typed as File, so queries and the Types tab treat them as files" (the owner, round 5).
 
 # Rule "modules-are-typed": every module's card is a card of the type Module, whose formulas say how many files are on its board
 # and how many lines they come to, and its description says neither: the default lens's. Why: the size is worked out from the
@@ -91,7 +71,7 @@ IN_ROWS = ("core",)
 # Its color, indigo, is the arrows' of declares, which run on the modules' boards and never among their cards.
 
 # Rule "things-in-their-files": each plugin, extension point, kind and property is declared in the file its declaration is
-# in: an arrow of the relationship type `declared in` from its note to that file's note, on the board both are on. Why: a
+# in: an arrow of the relationship type `declared in` from its note to that file, on the board both are on. Why: a
 # module's frame of things had no line to its files, so it read as an island beside them (round 5: the Arrows board, where
 # ArrowsPlugin has no line to ArrowDefinition.swift, which declares it).
 
@@ -116,11 +96,11 @@ HOLDING = "PropertyOptIns"
 # Rule "one-fills-a-point": a plugin fills a point with one arrow, however many lines of the report it has there, and the
 # lines are the arrow's values. Why: a plugin's eighteen shortcuts are one thing it does to Keyboard's point (round 4's plan).
 
-# Rule "things-where-they-are-declared": a thing's note is in a frame, THINGS_FRAME, on the board that holds the note of the
+# Rule "things-where-they-are-declared": a thing's note is in a frame, THINGS_FRAME, on the board that holds the
 # file it is declared in: a plugin's type, a point's type, a kind's props, a property's type; the core, which is no type, is
 # where its registry is (CORE_AT). A relationship to a thing on another board is a pill there, as a use of its file is. The
-# types, File's among them since round 5, are the default lens's frame at the bottom of the root (titled "Code types": the
-# module Types is called "Types"). Why: a module's board shows what the module adds to the registry, and the 210 things and
+# types, File's among them since round 5, are on the default lens's board of them (titled "Code types": the module Types is
+# called "Types"). Why: a module's board shows what the module adds to the registry, and the 210 things and
 # their 400 arrows on one
 # board of their own wouldn't read (round 4's plan).
 THINGS_FRAME = "Plugin system"
@@ -174,44 +154,10 @@ def schema(color, properties):
 # ---- the root ----------------------------------------------------------------------------------------------------------------
 
 PACKAGE = "Package.swift"
-HEADING = re.compile(r"^\s*//\s*([^:]+):")
-TARGET = re.compile(r'^\s*\.(?:executableTarget|target)\(name:\s*"([^"]+)"')
-PRIVATE = re.compile(r"//\s*layer:\s*\w+\s+private\b")
 
 
 def band_title(rung):
-    return f"{rung[0].upper()}{rung[1:]} layer"
-
-
-def private_modules(package):
-    """The targets whose `// layer:` tag marks them private (`core private`, `core private of InfiniteCanvas`), which the
-    scanner, reading a tag's first word, doesn't say."""
-    out = set()
-    for line in package.splitlines():
-        target = TARGET.match(line)
-        if target and PRIVATE.search(line):
-            out.add(target.group(1))
-    return out
-
-
-def headings(package):
-    """{module: heading} for each target line under one of PLATFORM_GROUPS's headings: the last such heading above it,
-    until a rung's own heading (`// PRODUCT: ...`, in capitals) ends it. Other comments (a module's own) change nothing."""
-    known = {heading for heading, _ in PLATFORM_GROUPS}
-    out, current = {}, None
-    for line in package.splitlines():
-        comment = HEADING.match(line)
-        if comment:
-            lead = comment.group(1).strip()
-            if lead in known:
-                current = lead
-            elif lead.isupper():
-                current = None
-            continue
-        target = TARGET.match(line)
-        if target and current:
-            out[target.group(1)] = current
-    return out
+    return rung[0].upper() + rung[1:]
 
 
 # ---- reading Swift -------------------------------------------------------------------------------------------------------------
@@ -713,37 +659,12 @@ def digest(scan, repo):
     layer = {m: scan.modules[m].get('layer') for m in scan.production}
     bands = [(band_title(rung), [m for m in scan.production if layer[m] == rung]) for rung in RUNGS]
     bands = [band for band in bands if band[1]]
-    d = default.build(scan, repo, bands=bands)       # unfinished: its nodes are moved and typed below
+    d = default.build(scan, repo, bands=bands)       # unfinished: the plugin system is added below
 
-    # each rung's band: the frame on the root the default lens keyed `band:<title>`, and the module cards in it (`module:<name>`)
-    band = {rung: d.get(f"band:{band_title(rung)}") for rung in RUNGS}
-    card = {m: d.get(f"module:{m}") for m in scan.production}
-
-    # platform-in-groups
-    if band.get(PLATFORM):
-        into = band[PLATFORM]
-        platform = [m for m in scan.production if layer[m] == PLATFORM and m in card]
-        group_of = headings(repo.read(PACKAGE))
-        frame = {h: d.node(f"group:{title}", "frame", {"title": title}, in_=into)
-                 for h, title in PLATFORM_GROUPS if any(group_of.get(m) == h for m in platform)}
-        for m in platform:
-            if m in group_of:
-                card[m]['in'] = frame[group_of[m]]['key']
-            else:
-                d.warn(f"{m} is under no heading of {PACKAGE} that names a group: it stays loose in {into['props']['title']}")
-
-    # core-in-rows
-    private = {f"module:{m}" for m in private_modules(repo.read(PACKAGE))}
-    for rung in IN_ROWS:
-        if band.get(rung):
-            for node in d.nodes:
-                if node.get('in') == band[rung]['key']:
-                    node.setdefault('layout', {})['rank'] = 1 if node['key'] in private else 0
-
-    # its types, with the default lens's File and Module, in the frame the default lens made. Without a registry report there is
+    # its types, with the default lens's File and Module, on the board the default lens made. Without a registry report there is
     # no plugin system to draw, and File and Module are all of them.
     system = System(scan, repo, d.warn)
-    types = d.get(default.TYPES_FRAME)
+    types = d.get(default.TYPES_BOARD)
     own = list(TYPES) + list(RELATIONSHIPS) if system.report else []
     made = ["File", "Module"] + own
     for t in own:
@@ -767,7 +688,7 @@ def plugin_system(d, system):
     fills and holds what (plugin-system-in-types), and of the file each is declared in (things-in-their-files)."""
 
     def file_node(path):
-        """The note that stands for a file: its own, else the note of the folder drawn as one note that holds it."""
+        """What stands for a file: its frame or note, else the note of the folder drawn as one note that holds it."""
         at = path
         node = d.get(f"file:{at}")
         while node is None and "/" in at:
@@ -776,7 +697,7 @@ def plugin_system(d, system):
         return node
 
     def board(path):
-        """The card of the board a file's note is on, however deep in frames."""
+        """The card of the board a file is on, however deep in frames."""
         node = file_node(path)
         while node is not None and node['kind'] != 'subboard':
             node = d.get(node['in']) if 'in' in node else None
@@ -827,8 +748,9 @@ def plugin_system(d, system):
     for kind, key, pid in system.holds:
         if drawn(("kind", kind), ("property", key)):
             d.edge(note[("kind", kind)], note[("property", key)], {"is": [type_key("holds")], "fieldValues": {"by": pid}})
-    # things-in-their-files: each thing to its file's note, when that note is a File (not a folder drawn as one note)
+    # things-in-their-files: each thing to its file, when that is a File (not a folder drawn as one note)
     for n in note.values():
         file_note = d.get(f"file:{declared_in[n['key']]}") if n is not None else None
         if file_note is not None and type_key("File") in file_note['props'].get('is', []):
-            d.edge(n, file_note, {"is": [type_key("declared in")]})
+            # a note and a file's frame share no channel, so this one is on none
+            d.edge(n, file_note, {"is": [type_key("declared in")], **({"channel": "none"} if file_note['kind'] == 'frame' else {})})

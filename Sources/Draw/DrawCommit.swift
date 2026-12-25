@@ -197,13 +197,13 @@ extension Drawing {
         // arrows, laid in, to give `room`).
         var edgeRows: [(EdgeItem, Connected)] = []
         if let edging, let edgeKind, !edges.isEmpty {
-            var drawn = Drawing.connections(in: transaction.document, kind: edgeKind, edging: edging, registry: registry)
-            let place = Dictionary(drawn.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var drawn = ConnectionsByEnd(Drawing.connections(in: transaction.document, kind: edgeKind, edging: edging, registry: registry))
+            let place = Dictionary(drawn.all.enumerated().map { ($1.record.id, $0) }, uniquingKeysWith: { first, _ in first })
             // The connections that join each pair, either way: the board's, then the run's own as it makes them
             // (Topology holds neither of the run's), so the second of a pair is made apart from the first. The same
             // list `provisionalConnections()` keeps (there by the arrows it lays out), so the arrow laid out is the
             // arrow drawn.
-            var pairs = Drawing.pairArrows(of: drawn)
+            var pairs = Drawing.pairArrows(of: drawn.all)
             for edge in edges {
                 if let line = edge.gathers {
                     guard edge.standIn != nil, let now = transaction.document[line.id] else { continue }
@@ -225,7 +225,7 @@ extension Drawing {
                 // a type is no longer the pair's plain arrow, so a second typed statement draws its own
                 // (`provisionalConnections()` does the same).
                 if row.did == .reconnected, let index = place[row.record.id], let ends = edging.ends(row.record, registry) {
-                    drawn[index] = BoardConnection(record: row.record, from: ends.from, to: ends.to)
+                    drawn.replace(at: index, with: BoardConnection(record: row.record, from: ends.from, to: ends.to))
                 }
             }
         }
@@ -243,6 +243,8 @@ extension Drawing {
             for index in order where items[index].implied && !items[index].shape.clauses.isEmpty && !registry.isContainer(items[index].record) {
                 columns[ColumnKey(items[index]), default: []].append(index)
             }
+            let people = options.exactly?.others(in: transaction.document, registry: registry) ?? []
+            let company = people.isEmpty ? [] : options.exactly?.company(in: transaction.document, registry: registry) ?? []
             for index in order.filter({ !registry.isContainer(items[$0].record) }) + holding {
                 let item = items[index]
                 if let existing = item.existing, !item.moves, item.record.box?.size == existing.box?.size { continue }
@@ -253,8 +255,28 @@ extension Drawing {
                     grownInPlace.append(item)
                     continue
                 }
+                // What a document places exactly is put in what holds it there, and nudged nowhere. A container still takes in
+                // and lets out what isn't the drawing's nor round what is, as it lands on it.
+                if let exactly = options.exactly, item.exact != nil || exactly.nodes.contains(item.record.id) {
+                    let id = item.record.id
+                    let written = exactly.nodes.contains(id) ? exactly.stated[id] : item.shape.container?.id.flatMap { try? shapeID($0, item.statement) }
+                    let stated = written.flatMap { transaction.document[$0].flatMap { registry.isContainer($0) ? $0.id : nil } }
+                    let container = exactly.container(of: id, stated: stated, among: people, in: transaction.document, registry: registry)
+                    // One that takes it no more (locked, or a place that judges what it takes) leaves it to the put-down
+                    // below, which refuses in its words.
+                    let isLocked = container != transaction.document[id]?.container && container.flatMap { transaction.document[$0] }.map(transaction.isReadOnly) == true
+                    if !isLocked { transaction.setContainer(id, to: container) }
+                    if !isLocked, transaction.document[id]?.container == container {
+                        if registry.isContainer(item.record) {
+                            for (shape, delta) in transaction.settle(container: id, leaving: exactly.drawn.union(company)) {
+                                nudges[shape] = (nudges[shape] ?? .zero) + delta
+                            }
+                        }
+                        continue
+                    }
+                }
                 var column: [ShapeItem] = []
-                if item.implied, let members = columns[ColumnKey(item)], members.count > 1 {
+                if item.implied, options.exactly == nil || item.exact == nil, let members = columns[ColumnKey(item)], members.count > 1 {
                     guard members[0] == index else { continue }
                     column = members.dropFirst().map { items[$0] }
                 }
@@ -681,14 +703,14 @@ extension Drawing {
     /// one drawn is any that's the edge: straight between its ends, or between one of them and a
     /// stand-in for the other (`edgeMatches`); the edge not drawn yet is made between its ends, or, if
     /// the run made a stand-in for it, between that and the end that stays.
-    private func connect(_ edge: EdgeItem, among drawn: [BoardConnection], beside pairs: [Set<ShapeID>: [ShapeID]], edging: DrawEdging,
+    private func connect(_ edge: EdgeItem, among drawn: ConnectionsByEnd, beside pairs: [Set<ShapeID>: [ShapeID]], edging: DrawEdging,
                          kind: ShapeKind, in transaction: inout Transaction) throws(DrawError) -> Connected {
         let statement = edge.statement, written = edge.name
         let document = transaction.document
         // The pair's arrows, and of them those the statement is about: all, if it writes no identity;
         // else those that hold what it writes, or, when none does, the pair's one plain arrow (which
         // takes it), or none (a new arrow).
-        let matches = addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn, in: document, identity: edge.identity,
+        let matches = addressedMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: drawn.at([edge.from, edge.to]), in: document, identity: edge.identity,
                                        apart: edge.apart, parts: (edge.fromPart, edge.toPart))
         let arrow = try connection(for: edge, matches: matches, beside: pairs, edging: edging, kind: kind, in: document, shapes: transaction.shapes)
         let made = arrow.record, ends = arrow.ends, match = matches.first
@@ -740,11 +762,11 @@ extension Drawing {
     /// edge named a host. A stand-in the run reused says so; for an edge drawn already (a run again) the
     /// stand-in it is drawn to is shared when an arrow from another shape runs to it too, and beside the
     /// host when the host's does.
-    private func sharing(of edge: EdgeItem, match: EdgeMatch?, among drawn: [BoardConnection]) -> (shared: Bool, with: String?) {
+    private func sharing(of edge: EdgeItem, match: EdgeMatch?, among drawn: ConnectionsByEnd) -> (shared: Bool, with: String?) {
         if let made = edge.standIn { return (made.shared, made.sharedWith) }
         guard let share = edge.edge.share, let match, let pill = match.standIn?.id else { return (false, nil) }
         let near = match.standIn?.place == .from ? edge.to : edge.from
-        let users = drawn.compactMap { connection -> ShapeID? in
+        let users = drawn.at([pill]).compactMap { connection -> ShapeID? in
             guard connection.record.id != match.connection.record.id, connection.from == pill || connection.to == pill else { return nil }
             return connection.from == pill ? connection.to : connection.from
         }

@@ -1,6 +1,6 @@
 """The bookshelf's lens: the default lens's picture of its packages and files, with its bands named.
 
-The root holds the packages as cards in two bands, the apps over the library they share, and the types at the bottom. A
+The root holds the packages as cards in two bands, the apps over the library they share, and the board of the types at the bottom. A
 package's board holds its files as notes in frames by folder, and which file uses which as arrows (a use of a file on another
 board is a pill). That much is the default lens's, given the bands, and so is its typing: each file's note (`file:<path>`) is a
 File, with its path and how many lines it has as values, so "which files have grown long?" and "what is under routes/?" are canvas

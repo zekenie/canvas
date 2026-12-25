@@ -36,34 +36,45 @@ extension ArrowDefinition: CustomSkeleton {
         }
         let cg = context.cg, color = context.colors(of: shape)?.solid ?? ArrowStyle.color.cgColor, arrow = shape.props
         let width = max(geometry.arrowDetail?.width ?? ArrowStyle.strokeWidth, ArrowStyle.skeletonLineWidth / context.zoom)
+        // Among many that lead out of the view (`ArrowCrowd`), it fades.
+        let fade = context.fade(of: shape.id)
+        cg.setStrokeColor(color)
+        cg.setFillColor(color)
+        cg.setLineWidth(width)
         if let drawing = geometry.arrowDetail?.drawing {
             // A level arrow, or one with a look: its kept curve, heads filled, and its marks once they are long enough to see.
             let skeleton = drawing.skeleton(atZoom: context.zoom)
-            cg.addPath(skeleton.body)
-            for mark in skeleton.marks { cg.addPath(mark) }
-            cg.setStrokeColor(color)
-            cg.setLineWidth(width)
-            cg.strokePath()
-            if !skeleton.triangles.isEmpty {
-                cg.addPath(skeleton.triangles)
-                cg.setFillColor(color)
-                cg.fillPath()
+            if let fade {
+                cg.stroke(skeleton.body, fading: fade, opacity: 1)
+                for mark in skeleton.marks { cg.draw(ends: mark, fading: fade, opacity: 1) }
+                cg.draw(ends: skeleton.triangles, fading: fade, opacity: 1, filled: true)
+            } else {
+                cg.addPath(skeleton.body)
+                for mark in skeleton.marks { cg.addPath(mark) }
+                cg.strokePath()
+                if !skeleton.triangles.isEmpty {
+                    cg.addPath(skeleton.triangles)
+                    cg.fillPath()
+                }
             }
-            drawLead(of: shape, at: geometry, in: context)
+        } else if let body = ArrowSkeleton(geometry, zoom: context.zoom) {
+            let (startHead, endHead) = ArrowDefinition.heads(of: arrow, in: geometry)
+            if let fade {
+                cg.stroke(body.path(), fading: fade, opacity: 1)
+                cg.draw(ends: body.heads(startHead: startHead, endHead: endHead, strokeWidth: ArrowStyle.strokeWidth), fading: fade, opacity: 1, filled: true)
+            } else {
+                body.add(to: cg)
+                cg.strokePath()
+                if startHead || endHead {
+                    if startHead { body.addHead(at: .start, strokeWidth: ArrowStyle.strokeWidth, to: cg) }
+                    if endHead { body.addHead(at: .end, strokeWidth: ArrowStyle.strokeWidth, to: cg) }
+                    cg.fillPath()
+                }
+            }
+        } else {
             return
         }
-        guard let body = ArrowSkeleton(geometry, zoom: context.zoom) else { return }
-        let (startHead, endHead) = ArrowDefinition.heads(of: arrow, in: geometry)
-        body.add(to: cg)
-        cg.setStrokeColor(color)
-        cg.setLineWidth(width)
-        cg.strokePath()
-        if startHead || endHead {
-            if startHead { body.addHead(at: .start, strokeWidth: ArrowStyle.strokeWidth, to: cg) }
-            if endHead { body.addHead(at: .end, strokeWidth: ArrowStyle.strokeWidth, to: cg) }
-            cg.setFillColor(color)
-            cg.fillPath()
-        }
+        if let fade, let lead = geometry.labelLead { cg.setAlpha(fade.strength(at: lead.center)) }
         drawLead(of: shape, at: geometry, in: context)
     }
 
@@ -165,6 +176,13 @@ struct ArrowSkeleton {
     /// The arrow's outline while skeletons are drawn: the body, and each head it has as the
     /// closed triangle it's filled as (`addHead`), so the outline shows which way it points.
     func outline(startHead: Bool, endHead: Bool, strokeWidth: CGFloat) -> CGPath {
+        let path = path()
+        path.addPath(heads(startHead: startHead, endHead: endHead, strokeWidth: strokeWidth))
+        return path
+    }
+
+    /// The body as a path.
+    func path() -> CGMutablePath {
         let path = CGMutablePath()
         path.move(to: start)
         if let arc {
@@ -172,6 +190,12 @@ struct ArrowSkeleton {
         } else {
             path.addLine(to: end)
         }
+        return path
+    }
+
+    /// The heads it has, each the closed triangle it's filled as.
+    func heads(startHead: Bool, endHead: Bool, strokeWidth: CGFloat) -> CGPath {
+        let path = CGMutablePath()
         if startHead { addHead(at: .start, strokeWidth: strokeWidth, to: path) }
         if endHead { addHead(at: .end, strokeWidth: strokeWidth, to: path) }
         return path

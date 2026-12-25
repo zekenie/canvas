@@ -388,9 +388,11 @@ public struct DrawTextContext {
     /// is also given the keys of the properties its statement writes, which its record, as the
     /// statement starts it, doesn't have yet (empty for a shape the script doesn't mention). A type
     /// the script draws with `schema:` is one, though its record has none until the statement is read.
-    public func shape(called name: String,
+    /// A caller that only asks whether there is one, and drops the refusal, says `suggesting: false`: its "did you mean"
+    /// reads every title in the file.
+    public func shape(called name: String, suggesting: Bool = true,
                       admitting admits: @MainActor (AnyShapeRecord, _ writing: Set<String>) -> String?) throws(DrawError) -> DrawTextShape {
-        try lookup.shape(called: name, admitting: admits)
+        try lookup.shape(called: name, suggesting: suggesting, admitting: admits)
     }
 }
 
@@ -885,9 +887,10 @@ extension Registry {
     var drawEdgeIdentityKeys: [String] { contributions(to: DrawEdgeIdentities.self).map(\.value.key) }
     var drawCheck: DrawCheck? { contributions(to: DrawChecks.self).first?.value }
 
-    /// What a shape with no title is called for a pill, if something says.
-    @MainActor func drawLabel(of record: AnyShapeRecord) -> String? {
-        contributions(to: DrawLabels.self).first?.value.label(record, self)
+    /// What a pill for a shape with no title is called: what Mentions would call it (a note by its words or its values), else its
+    /// kind's name.
+    @MainActor func drawLabel(of record: AnyShapeRecord) -> String {
+        contributions(to: DrawLabels.self).first?.value.label(record, self) ?? "Untitled " + label(of: record.kind).name
     }
 
     /// What groups shapes for `group` and `ungroup`, if something does.

@@ -78,8 +78,13 @@ public struct MirrorPlan {
     /// The scale a mirror is first made at: its original's own size, or less, so its body fits `ReferenceStyle.mirrorFirstFit`.
     public static func firstScale(for original: CGSize) -> CGFloat {
         let fit = ReferenceStyle.mirrorFirstFit
+        return scale(of: original, fitting: CGSize(width: min(fit.width, max(original.width, 0)), height: min(fit.height, max(original.height, 0))))
+    }
+
+    /// The scale at which a body `original` large fits `room`, in its own proportions, within the scales a mirror goes to.
+    public static func scale(of original: CGSize, fitting room: CGSize) -> CGFloat {
         guard original.width > 0, original.height > 0 else { return 1 }
-        let scale = min(1, fit.width / original.width, fit.height / original.height)
+        let scale = min(room.width / original.width, room.height / original.height)
         return min(max(scale, ReferenceStyle.mirrorScales.lowerBound), ReferenceStyle.mirrorScales.upperBound)
     }
 }

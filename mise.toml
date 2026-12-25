@@ -81,7 +81,7 @@ depends = ["guard"]
 run = '"${JSC:-/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc}" "$PWD/.claude/skills/canvas-digest/tool/test/run.js"'
 
 [tasks."test:digest-corpus"]
-description = "The canvas-digest tool's corpus check: the spike's data clustered and planned, the groups byte for byte and the counts exactly (JSC=1: under jsc)"
+description = "The canvas-digest tool's corpus check: 71 module boards of this repository planned, every link followable and nothing on anything (JSC=1: under jsc)"
 depends = ["guard"]
 run = "sh .claude/skills/canvas-digest/tool/test/corpus.sh"
 
@@ -372,7 +372,7 @@ raw_args = true
 run = 'common=$(git rev-parse --path-format=absolute --git-common-dir); main=${common%/.git}; CANVAS_CLI="${CANVAS_CLI:-$main/build/canvas}" "$main/.claude/skills/canvas-ingest/ingest" "$main"'
 
 [tasks.digest]
-description = "The canvas-digest driver, as its skill runs it: check, measure, plan, draw, verify, all, ready"
+description = "The canvas-digest driver, as its skill runs it: check, measure, plan, apply, all, ready"
 raw_args = true
 depends = ["guard"]
 run = ".claude/skills/canvas-digest/digest"

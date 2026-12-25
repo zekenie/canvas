@@ -477,6 +477,10 @@ public final class CanvasEditor {
     @ObservationIgnored let shapeShadows = ShapeShadows()
     /// The lists of shapes outlined, as sets, kept from frame to frame (`strokeOutlines`).
     @ObservationIgnored let outlineMembers = OutlineMembers()
+    /// What the frame being drawn leaves out (`ShapeMerging`), worked out once as it begins; nil between frames.
+    @ObservationIgnored var frameLeftOut: FrameLeftOut?
+    /// Whether the plugins are being asked what they outline: what is marked isn't known until they have said.
+    @ObservationIgnored var isAskingOutlines = false
     /// Below this zoom the canvas draws shapes as skeletons (`drawsSkeletons`, `CustomSkeleton`):
     /// 35% (`Style.skeletonZoom`) unless the host says otherwise. 0 draws every shape in full at
     /// every zoom (a test held to pictures drawn before skeletons were). Setting it redraws, and
@@ -1454,7 +1458,9 @@ public final class CanvasEditor {
     /// index, its camera where it's headed); another's is worked out afresh from the file, O(its
     /// shapes), with the camera it would be shown with (`showBoard`'s, a first visit's fit
     /// included). Nil for a board it can't show (`canShow`). Observed through `document`.
-    public func reading(of target: BoardID) -> BoardReading? {
+    /// `seen: false`, for work that puts every shape where it says, reads no view of another
+    /// board: no first visit's fit, which is every one of its shapes' bounds.
+    public func reading(of target: BoardID, seen: Bool = true) -> BoardReading? {
         if target == board {
             let clear = clearView, camera = cameraTarget
             return BoardReading(board: board, document: document, shapes: shapeContext, index: shapeIndex,
@@ -1463,11 +1469,11 @@ public final class CanvasEditor {
         }
         guard canShow(target) else { return nil }
         let contents = file[target]
-        let arrival = arrivalCamera(for: target) {
+        let arrival = !seen ? Camera() : arrivalCamera(for: target) {
             let index = ShapeIndex()
             return index.bounds(in: ShapeContext(document: contents, registry: registry, camera: Camera(), index: index, layout: layoutSource))
         }
-        let index = ShapeIndex(), clear = clearView(on: target)
+        let index = ShapeIndex(), clear = seen ? clearView(on: target) : ClearView(rect: .zero, covered: [])
         return BoardReading(board: target, document: contents,
                             shapes: ShapeContext(document: contents, registry: registry, camera: arrival, index: index, layout: layoutSource), index: index,
                             view: clear.rect.isEmpty ? nil : arrival.toWorld(clear.rect), covered: clear.covered.map { arrival.toWorld($0) },
@@ -1953,10 +1959,19 @@ public final class CanvasEditor {
     /// Back to front, the shapes that may show in a world rect: those whose geometry, or box,
     /// meets it, and any with no outline to go by. What drawing goes through, and overlays should
     /// too, so that a frame costs what's in view rather than what's on the board. Only those of
-    /// `drawnShapes`, when it says some.
+    /// `drawnShapes`, when it says some, and none that a plugin leaves out with the camera where it
+    /// is (`ShapeMerging`), but the marked ones (`isMarked`).
     public func paintOrder(in rect: CGRect) -> [AnyShapeRecord] {
         var shown: [AnyShapeRecord] = []
         forEachShape(in: rect) { record, _ in shown.append(record) }
+        return shown
+    }
+
+    /// `paintOrder(in:)`, those a plugin leaves out with the camera where it is among them: for what shows the board apart from the
+    /// canvas's own zoom (the minimap), and for the plugin that says which those are.
+    public func everyShape(in rect: CGRect) -> [AnyShapeRecord] {
+        var shown: [AnyShapeRecord] = []
+        forEachShape(in: rect, leavingOut: nil) { record, _ in shown.append(record) }
         return shown
     }
 
@@ -1975,6 +1990,11 @@ public final class CanvasEditor {
     /// `paintOrder(in:)`'s shapes, back to front, each with its kept extent (world units): the one rule for what
     /// may show in a rect, for what reads the extents too (VoiceOver's shapes in view, ranked by their middles).
     func forEachShape(in rect: CGRect, _ body: (AnyShapeRecord, CGRect) -> Void) {
+        forEachShape(in: rect, leavingOut: leftOut, body)
+    }
+
+    /// Those shapes, less the ones `leftOut` holds.
+    private func forEachShape(in rect: CGRect, leavingOut leftOut: LeftOutShapes?, _ body: (AnyShapeRecord, CGRect) -> Void) {
         let context = shapeContext
         // The shapes whose extent meets the rect, found in the cells it covers (`ShapeIndex.positions`), not by going
         // through every shape.
@@ -1991,6 +2011,7 @@ public final class CanvasEditor {
             if let only, !only.contains(record.id) { continue }
             // Drawn as part of another (`ShapeGeometry.isHidden`: an arrow bundled under its lead): never shown on its own.
             if !hidden.isEmpty, hidden.contains(record.id) { continue }
+            if let leftOut, leftOut.contains(record.id) { continue }
             if record.id == lifted {
                 held = (record, list.extents[position])
                 continue
@@ -2070,7 +2091,9 @@ public final class CanvasEditor {
     public var hiddenShapes: Set<ShapeID> { shapeIndex.hidden }
 
     /// The front-most shape under a world point, of those `include` accepts. Only shapes near the
-    /// point are asked (see `ShapeDefinition.hitMargin`).
+    /// point are asked (see `ShapeDefinition.hitMargin`). One a plugin leaves out with the camera where
+    /// it is (`ShapeMerging`) is hit only while it is marked, and after the rest though it may be painted
+    /// over them: lit by the card under the pointer, it would take the pointer from the card.
     public func shape(at point: CGPoint, where include: (AnyShapeRecord) -> Bool = { _ in true }) -> ShapeID? {
         let context = shapeContext
         // Front to back, those near enough to be asked (`ShapeIndex.mayHit`), found in the cells round the point.
@@ -2083,15 +2106,22 @@ public final class CanvasEditor {
            registry.definition(for: record.kind)?.erasedHitTest(point, on: record, in: context) == true {
             return lifted
         }
+        let leftOut = leftOut
+        var last: [AnyShapeRecord] = []
+        func isHit(_ record: AnyShapeRecord) -> Bool {
+            include(record) && registry.definition(for: record.kind)?.erasedHitTest(point, on: record, in: context) == true
+        }
         for position in positions {
             let record = shapes[list.order[position]]
             // A shape drawn as part of another is hit as that one (its lead), never itself.
             if !hidden.isEmpty, hidden.contains(record.id) { continue }
-            if include(record), registry.definition(for: record.kind)?.erasedHitTest(point, on: record, in: context) == true {
-                return record.id
+            if let leftOut, leftOut.merging.leavesOut(record.id) {
+                if leftOut.marks.contains(record.id) { last.append(record) }
+                continue
             }
+            if isHit(record) { return record.id }
         }
-        return nil
+        return last.first(where: isHit)?.id
     }
 }
 

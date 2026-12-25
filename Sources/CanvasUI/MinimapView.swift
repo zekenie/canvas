@@ -69,7 +69,7 @@ public final class MinimapView: NSView {
     /// counted as it's asked.
     public override func accessibilityValue() -> Any? {
         let view = editor.camera.toWorld(CGRect(origin: .zero, size: editor.viewportSize))
-        return MinimapStyle.accessibleValue(showing: editor.paintOrder(in: view).count, of: editor.document.shapes.count)
+        return MinimapStyle.accessibleValue(showing: editor.everyShape(in: view).count, of: editor.document.shapes.count)
     }
 
     /// Hidden while the board has nothing to show (no shape, or none with a place: `shapeBounds` is

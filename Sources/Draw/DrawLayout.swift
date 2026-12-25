@@ -44,7 +44,14 @@ extension Drawing {
             }
         }
         for (id, frame) in framesLosingRows() where context.solidBounds(of: id) != nil { resized[id] = frame }
-        let filed = ObstacleIndex(target.paintOrder(), document: document, context: context, excluding: excluded, resized: resized)
+        // Filed only where something asks: a run that puts every shape exactly where it says solves nothing.
+        var made: ObstacleIndex?
+        func filed() -> ObstacleIndex {
+            if let made { return made }
+            let index = ObstacleIndex(target.paintOrder(), document: document, context: context, excluding: excluded, resized: resized)
+            made = index
+            return index
+        }
         // The boxes that move, in script order; a container among them with what it holds, which
         // goes along with it (`carried`, by place in the document: what goes where those go).
         let kinds = registry.containingKinds
@@ -76,7 +83,7 @@ extension Drawing {
             || items.contains { $0.existing == nil && $0.shape.clauses.isEmpty && $0.exact == nil }
         // The board's shapes as they stay: what a container the script moves takes along isn't
         // where it is now, any more than the container is.
-        let boardBounds = needsBoard ? filed.bounds(excluding: carried) : nil
+        let boardBounds = needsBoard ? filed().bounds(excluding: carried) : nil
         func fixedShape(_ record: AnyShapeRecord, rect: CGRect, gap: Gap?) -> LayoutProblem.Ref {
             if let at = fixedShapes[record.id] { return .fixed(at) }
             let obstacle = context.solidBounds(of: record.id) != nil ? document.index(of: record.id) : nil
@@ -170,7 +177,7 @@ extension Drawing {
         let freeNames = free.map(\.name), names = fixedNames
         let naming = self.naming, boardNames = self.names
         let problem = LayoutProblem(
-            free: free, fixed: fixed, obstacles: { filed.obstacles(in: $0) }, boardBounds: boardBounds,
+            free: free, fixed: fixed, obstacles: { filed().obstacles(in: $0) }, boardBounds: boardBounds,
             viewMiddle: view.map { CGPoint(x: $0.midX, y: $0.midY) } ?? target.shapes.camera.toWorld(CGPoint.zero), view: view,
             name: { [drawing = self] ref in
                 switch ref {
@@ -331,6 +338,7 @@ extension Drawing {
                     let theirs = registry.container(of: other, in: document)
                     return theirs == existing.id || theirs == level
                 }
+                let filed = filed()
                 items[index].resizedOver = filed.entries(in: placed).map { filed.entries[$0] }.filter { other in
                     // What it sits in, or already held, it isn't over.
                     other.record.id != existing.id && Self.overlaps(other.rect, placed) && !other.rect.contains(placed)

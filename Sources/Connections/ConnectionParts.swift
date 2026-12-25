@@ -39,10 +39,8 @@ extension CanvasEditor {
             let carrier = edge.carrier
             // A bundle's lead selects its bundle whole, as a click on it does.
             let unit = selectionUnit(of: carrier)
-            let part = ShapePart(id: carrier, title: (count > 1 ? (leaves ? ConnectionsStyle.arrowsTo(count) : ConnectionsStyle.arrowsFrom(count))
-                                    : (leaves ? ConnectionsStyle.arrowTo : ConnectionsStyle.arrowFrom)) + name,
-                                 role: .connection, rect: near.insetBy(dx: -ConnectionsStyle.partPad / camera.zoom, dy: -ConnectionsStyle.partPad / camera.zoom),
-                                 lights: [carrier]) { editor in
+            let part = ShapePart(id: carrier, title: (leaves ? ConnectionsStyle.arrows(count, to: name) : ConnectionsStyle.arrows(count, from: name)),
+                                 role: .connection, rect: padded(near), lights: [carrier]) { editor in
                 editor.selectedShapeIDs = unit
             }
             let middle = other.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: near.midX, y: near.midY)
@@ -53,6 +51,14 @@ extension CanvasEditor {
         }
         return byPosition(outgoing) + byPosition(incoming)
     }
+
+    /// Where a line drawn for several connections is a part of the shape at one of its ends, as each of `connectionParts` is: `outline` is the
+    /// line's, `shape` that shape's box.
+    public func connectionPartRect(of outline: [CGPoint], from fromStart: Bool, around shape: CGRect?) -> CGRect {
+        padded(leavingSegment(of: outline, from: fromStart, around: shape))
+    }
+
+    private func padded(_ rect: CGRect) -> CGRect { rect.insetBy(dx: -ConnectionsStyle.partPad / camera.zoom, dy: -ConnectionsStyle.partPad / camera.zoom) }
 
     /// The stretch of `outline` just outside `shape` at the end the arrow leaves it from (its start when
     /// `fromStart`, else its end): where the outline crosses out of the shape's bounds, when it begins

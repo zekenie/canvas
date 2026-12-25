@@ -16,7 +16,7 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
 ## Architecture
 
 - **Vocabulary.**
-  The scan (`scan.json`, what a scanner writes: `reference/scan.md` has its format), a scanner (`scanners/`: Swift's three scripts, and SCIP's),
+  The scan (`scan.json`, what a scanner writes: `reference/scan.md` has its format), a scanner (`scanners/`: Swift's four scripts, and SCIP's),
   the lens (`<repo>/.canvas/lens.py`, a function `digest(scan, repo)` returning the graph document as a dict; without one, the default lens),
   lenskit (`lenskit/`, the library every lens imports), the runner (`runner/`, which runs a lens twice, isolated), the settings (`<repo>/.canvas/ingest.json`),
   the checkout (`<cache>/checkout`, the commit's code, where the scanners run).
@@ -36,10 +36,7 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   the commit (resolved once to a sha, below), the lock, what to scan with (refused before the app is asked anything), the scan (the commit's, kept or made;
   what a partial clone lacks of the commit fetched first, below), the graph document (`runner/run.py`),
   then `digest all GRAPH --out <run>/out [--on NAME] [--view WxH]`.
-  (`digest all` measures it with `--tightness`, groups each container's shapes by how tightly their links hold them and cuts the links between groups before the
-  plan, adding no frame and measuring once: [digest](digest.md); with an OpenAI key saved in Settings the app sends every note's title and text,
-  a repository's code, to OpenAI for that, only the texts it holds no vector for, and nothing asks first; without one, or on an older app,
-  the groups are by the links alone and `digest` says so) `ingest` asks the app nothing itself:
+  `ingest` asks the app nothing itself:
   an app that isn't running is said by `digest all` once the document is made (the scan is kept, so the next run costs the lens and the drawing only).
   It keeps no drawing record and has no take-back: the app keeps the record by the drawing's name (the settings' `drawing`, `--drawing`, else the lens's,
   else the repository's folder name, the same from every worktree), and `canvas apply` updates the drawing by key ([digest](digest.md)).
@@ -66,19 +63,18 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   The settings and the lens are read from the folder `ingest` is run in, the working tree,
   never from the commit drawn (so a commit from before the settings existed draws too).
   This repository's `.canvas/ingest.json` is `{"scanner": "swift", "window": [1322, 893], "ranks": "rows"}`,
-  so every run lays its boards out for that room and its bands as rows, and its `lens.py` lays the root out as `Package.swift` does the module graph (the rungs
-  stacked from product to core, the platform rung in a frame for each heading over its modules, the core rung in two rows,
-  its libraries above its private modules; scan.md says so), types every file's note File (its `path` and `lines` as values,
-  its words the doc and what it declares, `file_text(.., length=False)`; no `$color`, so files keep a note's yellow), and draws the plugin system in types:
+  so every run lays its boards out for that room and its bands as rows, and its `lens.py` puts each rung's module cards in a band of their own,
+  product over platform over core, with no frames or rows inside one (rule cards-on-the-front-page),
+  and draws the plugin system in types over the default lens's files and classes:
   every plugin (the core among them), extension point, kind and added property a note of its type (Plugin, Extension point, Kind, Property,
-  each with a `$color`) in a frame `Plugin system` on the board that holds the note of the file it is declared in,
+  each with a `$color`) in a frame `Plugin system` on the board that holds the file it is declared in,
   and arrows of four relationship types (a plugin declares the points it owns, the kinds it defines and the properties it adds, a plugin fills a point,
-  a kind holds a property, and each thing is `declared in` its file, an arrow to that file's note, which a File gets a row `defines` for: before it,
+  a kind holds a property, and each thing is `declared in` its file, an arrow to that file, which a File gets a row `defines` for: before it,
   the frame of things on a module's board had no line to its files), with the types, File's among them,
-  in a frame `Code types` at the bottom of the root (rules files-are-typed and things-in-their-files, round 5).
+  on a board `Code types`, its card at the bottom of the root (rules files-are-typed and things-in-their-files, round 5).
   Its things are keyed `plugin:<id>`, `extension-point:<Name>`, `kind:<kind>`, `property:<key>` and titled by their names (a plugin's type, a point's name),
-  its types `type:<Title>`, its frames `frame:Code types`, `frame:Plugin system:<card key>` and `group:<heading>`,
-  and a thing's board is found by following its file's note (`file:<path>`, else the `files:` note of a folder drawn as one) up to the card.
+  its types `type:<Title>`, their board `board:Code types` and its frames `frame:Plugin system:<card key>`,
+  and a thing's board is found by following its file (`file:<path>`, else the `files:` note of a folder drawn as one) up to the card.
   Who declares, fills and holds what is the registry report in `docs/plugin-system.md` (ShippedTests holds it to the registry),
   each line placed on the point whose `summary` words fit it best (or the core's words for its own points, in `Registry.swift`'s `RawContribution`);
   what a thing is (a plugin's id, a point's owner, keys and scope, a kind's props, definition and capabilities, a property's type,
@@ -164,7 +160,7 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
 - **Scans are kept by the commit's code and the scanner**: `<cache>/scans/<code>-<scanner>-<12 hex>.json`,
   `<code>` 40 hex digits of the sha256 of the lines of `git ls-tree <sha>` (the commit's top-level tree) but the `.canvas` entry (`code_key` in `ingest`),
   `<scanner>` `swift` or `scip` (also for `--scip INDEX`), and the 12 hex digits a hash of what made it: the scanner's own files (Swift's:
-  the three scripts and `reading.py`; SCIP's: `scip_read.py`, `scip.py`, `reading.py`) and, for SCIP, the `scip` command (or the index given by hand,
+  the four scripts and `reading.py`; SCIP's: `scip_read.py`, `scip.py`, `reading.py`) and, for SCIP, the `scip` command (or the index given by hand,
   by its bytes).
   **Why not the commit**: SKILL.md has an agent leave the lens in the working tree until the user is happy and then offer to commit it,
   and a commit that changes only `.canvas/` moves HEAD; keyed by the commit, every round of art direction would have rescanned (`npm ci` and indexing,
@@ -185,7 +181,7 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   No board says which commit it shows (the line that once ended the first board's About note, `runner/stamp.py`, went with the note on 2026-10-22);
   a run's folder in the cache has its `graph.json`, and the scan its commit's code.
 - **The codebase ingestion** is what the scanners, the lens and the driver make together; the board is what the code says.
-  The scanner reads the code into the scan (Swift's three scripts, or `scip_read.py` with the `scip` scanner or `--scip`, on the checkout;
+  The scanner reads the code into the scan (Swift's four scripts, or `scip_read.py` with the `scip` scanner or `--scip`, on the checkout;
   the scan is kept by the commit's code, above; Swift's index is kept from run to run, below; an indexer reads only the files its projects take in,
   so `scip_read.py` says, after its counts, how many of the commit's files of the kinds the index read (an ending five of its files have,
   or half the commit's files with it: one `.js` config a project takes in doesn't make every script a source), tests aside, the index lacks,
@@ -200,31 +196,43 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   a scanner also writes `name`, what the code calls itself (a lens may use it; the drawing's name is the repository's, not the scan's).
   **The Swift scanner is this repository's**: it relies on `// layer:` tags, `let ships` and `+ shipped`, and its own index build (`reference/scan.md` says so).
   The default lens (`lenskit/default.py`) makes the graph document: bands as ranked frames (`layout.rank`),
-  by the modules' layer tags ordered by how deep their imports go, else by import depth; modules, and the folders of a module of over 50 files,
-  as subboards of the type Module whose `description` is what the module is, and a folder's its module and the other folders it uses,
+  by the modules' layer tags ordered by how deep their imports go, else by import depth; modules, and the parts of a module in parts,
+  as subboards of the type Module whose `description` is what the module is, and a part's its holder and the other parts it uses,
   as mentions of their cards by key (the card's panel shows it, and the board has no About note; a module's imports are its arrows and never mentions,
-  which would crowd the card's mentions, a ⌃⌥ hover's, with what its arrows show); a board's folders as frames;
-  files as notes of the type File (`path` and `lines` values, the note's words what it declares); the types (File, Folder,
-  Module) in a frame `frame:Code types` under the bands, **a repository's totals being formulas of Module**:
+  which would crowd the card's mentions, a ⌃⌥ hover's, with what its arrows show).
+  **A module is in parts** past 60 files or 150 class cards (`derive.BIG_FILES`, `BIG_CARDS`, `folder_boards`): a part to each folder below the deepest one
+  all its files are in, and to each file beside those folders when they are at most `LOOSE_MOST` (20; more stay on the module's board),
+  a part as large in parts again, so the board of a module in parts holds cards alone, which is what digest lays out as a map.
+  **Where the scan has cards**, a module's files are frames of the type File (`path` and `lines` values, `layout.stands`), a class card for each card of
+  the file inside (`class:<path>#<type>`, `methods` a line a row), a file with none an empty frame, with no folder frames (a lens's own `groups` still frame);
+  each call is an edge from row to row (`fromRow`, `toRow`, `channel` `calls`), and a use of a file by one that never calls it a `quiet` edge between
+  their frames. A call is drawn once, however many places ask (`count` stays the scan's).
+  **Without cards** (a scanner that says none, a module that has none, a document past `NOTES_MOST` or `CALLS_MOST`), files are notes of the type File,
+  their words what they declare, in folder frames, and each use an edge weighted by the names used up to 4 (`layout.weight`).
+  Modules' imports are edges between the cards either way; the types (File, Folder, Module) are on a board of their own,
+  its card `board:Code types` under the bands (a frame of them there took a third of the window from the modules' cards, whose names were cut),
+  **a repository's totals being formulas of Module**:
   `files` is `count({:is-a('File'):inside(:scope)}) + sum({:is-a('Folder'):inside(:scope)}.files)` and `lines` the same over `.lines`,
   so a card's foot says them, no description or note says a size in words, and no script adds anything up (a file's `lines` stays the scan's fact;
-  a lens built on `default.build` adds its own types to the frame and changes none of these; `canvas measure` gives a card its own size, the foot inside it,
-  and a formula is text in `props` that `digest` never works out); imports and uses as edges, weighted by the names used up to 4 (`layout.weight`).
+  a lens built on `default.build` adds its own types to that board and changes none of these; `canvas measure` gives a card its own size, the foot inside it,
+  and a formula is text in `props` that `digest` never works out).
   Then `digest all <run>/graph.json --out <run>/out`, with `--on` and `--view` when set.
+  Which edges are drawn, and where, is [digest](digest.md)'s.
   A note's `@[` is written `\@[` (a run of backslashes before it doubled), so a doc that shows a mention reads as text,
   and a mention of a node escapes `]` and `\` in its key (`lenskit.text.mention`).
   **Every node is keyed by the code and titled by what the code calls it.**
-  The key is the same from commit to commit, which is how the app keeps the drawing: `module:<name>` (a folder board's `module:<module>/<folder>`),
-  `dir:<path>` for a folder's frame, `file:<path>`, `files:<path>` for a folder drawn as one note, `band:<title>`; a lens of its own adds `table:<name>`,
+  The key is the same from commit to commit, which is how the app keeps the drawing: `module:<name>` (a part's `module:<module>/<part>`),
+  `dir:<path>` for a folder's frame, `file:<path>`, `class:<path>#<type>`, `files:<path>` for a folder drawn as one note,
+  `band:<title>`; a lens of its own adds `table:<name>`,
   `workflow:<path>#<name>`, `type:<Title>` and so on.
-  A title is `props["title"]` and nothing makes it unique: two `index.ts` are two notes both titled `index.ts` and two boards each have a frame `src`,
+  A title is `props["title"]` and nothing makes it unique: two `index.ts` are two notes both titled `index.ts` and two boards may each have a frame `src`,
   and the lens renames, numbers and clips nothing (no `claim`, no ids, no naming report; those went with the app's own record of the drawing).
   A key two things come to gets `#2` after it (`_Build.free`); a name with half a character in it, a file's that isn't UTF-8,
   is given U+FFFD in a title and a key (`lenskit.text.whole`); a folder whose board would be named as a module is gets no board of its own (`derive.complete`).
   The builder (`lenskit.Graph`) holds no rule about kinds, attributes or titles and passes every field through; it refuses a duplicate key,
   an `in` or an end that names no node and an `in` in a circle, which are structure.
-  What a kind takes is the app's to say (`digest check` and `canvas apply` ask it), and `layout` (`rank`, `pill`, `direct`,
-  `weight`) is the render layer's hints, never placement.
+  What a kind takes is the app's to say (`digest check` and `canvas apply` ask it), and `layout` (`rank`, `pill`, `stands`, `weight`,
+  `quiet`) is the render layer's hints, never placement.
   No node carries a `source`: the key says what it was made from.
 - **The lens** is `<repo>/.canvas/lens.py` **in the checkout you run in, never read from the commit**:
   a function `digest(scan, repo)` returning the graph document as a dict (`{drawing?, layout?, nodes, edges}`; a `warnings` list, if it has one,
@@ -254,14 +262,15 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   else `--drawing-default`, the repository's) and `--ranks` in the top-level `layout`, over the lens's.
   **lenskit** (`lenskit/`, no module-level state; `/usr/bin/python3` 3.9): `Scan` (`scan.modules` by name, test modules too; `scan.production`,
   the drawn modules' names, whose `deps` are among them; `scan.files` by `(module, path)`, production modules' only; `scan.uses` `(from, to, names)`,
-  once a pair; `module()`, `file()`, `Scan.load`), `Repo(root, commit="HEAD")` (below; the folder is kept private, `_root`,
+  once a pair; `scan.cards`, the drawn files' class cards or None, and `scan.calls` between them; `module()`, `file()`, `Scan.load`),
+  `Repo(root, commit="HEAD")` (below; the folder is kept private, `_root`,
   so a lens isn't invited to read the working tree), `Graph` (`node(key, kind, props=None, *, in_=None, layout=None, **more)` for any kind,
-  `edge(source, target, props=None, *, key=None, layout=None, **more)` between nodes or keys, `get(key)`, `warn`, `finish()`,
+  `edge(source, target, props=None, *, from_row=None, to_row=None, key=None, layout=None, **more)` between nodes or keys, `get(key)`, `warn`, `finish()`,
   which checks the structure and gathers the warnings into the document; builder.py), `text` (`as_text`, `mention` (by key), `whole`,
   `file_text` (`length=False` leaves out the length, for a File that holds it as a value), `declares`, `words` per language),
   `default.digest(scan, repo=None, **overrides)` (and `default.build`, the same before `finish()`, for a lens that changes the document), `yaml` and `sql`.
   **The default lens's overrides** are spec.py's names as keyword arguments, taking the values those took: `drawing`, `bands` (`[(title, [module])]`),
-  `purposes` (`{module: text}`), `folder_purposes`, `folder_boards` (`{module: [folder]}`), `groups` (`{board: [(title, [file], [subgroup])]}`,
+  `purposes` (`{module: text}`), `folder_purposes`, `folder_boards` (`{module: [part]}`), `groups` (`{board: [(title, [file], [subgroup])]}`,
   a group optionally with a key as its fourth member), `by_module` (`[(module, file)]`), `layer_names`; any other keyword is a `TypeError` listing these.
   What they leave out is worked out and what they name that the code lacks is passed over and warned (`lens: bands name modules the code lacks...`),
   as spec.py's were.
@@ -285,11 +294,7 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   a name may hold any letters; `AFTER x` and `FIRST` end a type.
   Limits: `[x]` identifiers, nested block comments, and a type this reader has never heard of after such a word (it reads as a constraint) are not read.
 - **The boards hold the lens's boards and frames and no more.**
-  The groups `digest` finds of each container's notes (by how tightly their links hold them, or by the links alone) add no frame, board or shape:
-  they weigh the links and cut those between groups, so a path or an `inside` runs through the lens's own frames and a note is directly inside the frame the
-  lens put it in.
   A drawn shape is found as any other is, by its path; IngestTests and IngestExampleTests ask for them by path, with nothing filtered out of `inside`.
-  What the groups do is [digest](digest.md)'s.
 - **The skill an agent follows** (`SKILL.md`, rewritten whole for any agent that reads Agent Skills: it works through `ingest`, `canvas` and plain instructions,
   never one agent's own tools; under 500 lines and about 3,000 tokens, the detail in `reference/`).
   `ingest` is the script in the skill's folder, run by its path (`"$SKILL/ingest"`, `$SKILL` the folder SKILL.md is in),
@@ -299,7 +304,7 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   never the working tree).
   **Setting a repository up, round one**: survey (languages, package manager and workspaces, frameworks, the repository's conventions for what matters:
   Temporal, Lambdas, tables, controllers, jobs), recommend a picture, each part with its reason in the code (a count and evidence): the things,
-  which kinds get types, whether files appear and as what (usually notes of the type File, each thing joined to the file it is declared in;
+  which kinds get types, whether files appear and as what (usually files of the type File, each thing joined to the file it is declared in;
   otherwise only where the code says so, which `reference/lens.md` lists), which relationships matter, what to leave out;
   ask only where the code leaves a real choice open, one question at a time, and decide the rest, saying why;
   write `.canvas/ingest.json` (the scanner and its pinned command, `prepare`, and `window`, set once from `canvas boards`' `view`),
@@ -323,7 +328,8 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   `reference/lens.md` has lenskit's API as built (the scan, `repo`, `Graph`, the texts, `default.digest` and every argument,
   the YAML and SQL readers and their limits), types in a document (graph.md's format, how a lens writes a type, a type built on another,
   a note or a frame of it with values, a relationship type, its ends and a relationship; `is` a list of keys), files as a type (usually recommended,
-  and when not: past 4,000 files, a thing to a file, configuration or data; few fields, `path` and `lines`, each a row on every file's note; no color;
+  and when not: past 4,000 files, a thing to a file, configuration or data; few fields, `path` and `lines`, each a row on every file's note;
+  yellow, a note's own color, so a file's frame, note and pill look alike;
   the default lens's file notes (`file:<path>`) typed on `default.build`, a collapsed folder's note left plain; in a lens of its own,
   a frame of files and each thing `declared in` its file, without which a board holds two pictures nothing joins; uses left plain arrows),
   named rules (a comment and the constant the code names; one request one rule, the reason and the round, general, read before changing,
@@ -334,7 +340,7 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   so it is run on a scan when the report's lines or `PropertyOptIns` scopes take a new form (`runner/run.py . SCAN OUT --lens .canvas/lens.py` on a scan by
   `scanners/swift_analyze.py`, its `lens:` lines read).
   A module's card is of the type Module (the default lens's, whose formulas say its files and lines),
-  and the lens adds only its own types to the default lens's frame.
+  and the lens adds only its own types to the default lens's board of them.
 - **The worked examples**, both TypeScript monorepos of npm workspaces with a `scan.json` written for the example as scip-typescript and `scip_read.py` would
   make it (the README says so, and that a real repository's is made by `ingest`), no `package-lock.json` (said in the README),
   a `.canvas/ingest.json` (scanner `scip`, scip-typescript pinned at 0.4.0 over the projects, `prepare` `npm ci --ignore-scripts`, a `window`),
@@ -370,8 +376,7 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   lambdas-from-serverless, tables-from-migrations, tables-through-sql `STRING` and `TOUCH`, files-are-typed `FILES_FRAME`, things-in-their-files,
   every-activity-is-run, tables-on-the-root `ROOT_FRAMES`, workflows-on-top `SERVICE_FRAMES`, keys-are-the-code (`workflow:<path>#<name>`,
   `activity:<path>#<name>`, `lambda:<serverless.yml>#<name>`, `table:<name>`, `file:<path>`, `module:<service>`, `type:<Title>`;
-  a name two services share is the bare name in both, the keys telling them apart), collections-are-typed and runs-are-arrows from a second round:
-  a workflow's runs `direct` (`layout.direct`), since the first drawing fanned checkout's steps out as pills).
+  a name two services share is the bare name in both, the keys telling them apart) and collections-are-typed from a second round).
   **What a reviewer found, and the lens now does**: a table is taken only after a SELECT, INSERT, UPDATE or DELETE in the same string (`EXTRACT(.. FROM ..)`,
   `FOR UPDATE OF`, prose with `from`, a `WITH` name and `IS DISTINCT FROM` are no tables),
   `proxyActivities` is read as a namespace too (`const acts = proxyActivities(...)`, `acts.a()`), and through the SDK imported as one (`wf.proxyActivities`,
@@ -389,8 +394,9 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   The default lens does no board's work over every file or every module: files are grouped by module once (`derive.folder_boards`, `full_groups`,
   and `_Build`'s index of a folder's outgoing uses), and module levels (`derive.levels`) are Tarjan's with a stack of its own,
   so a chain of thousands of modules is no recursion (3,000 modules in 60,000 files took 27 s a run, and takes under 1).
-  One query lists at most 10,000 titles, and a monorepo has many thousands of files: past `NOTES_MOST` (4,000) file notes the default lens draws a folder's
-  files as one note (`default.collapse`).
+  One query lists at most 10,000 titles, and a monorepo has many thousands of files: a document has at most `NOTES_MOST` (4,000) files and class cards
+  and `CALLS_MOST` (40,000) calls, past which files are notes with no cards, and past 4,000 file notes the default lens draws a folder's files as one note
+  (`default.collapse`).
   It collapses folders (a folder's own files, not its subfolders'; one with two files or more) one at a time,
   the deepest first (a module's own files are depth 0), then the one with the most files, then by `(module, path)`, until at most 4,000 notes are left,
   and warns how many folders it collapsed and into how many notes (and when none are left to collapse and it is still over).
@@ -399,8 +405,7 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   300 files and then `+N more files`), sits in the frame of its first file that has one, and takes its files' edges: those inside the folder are dropped,
   the rest merged by pair of ends with their weights added up to the cap of 4.
   Under 4,000 files nothing changes.
-  That bounds the document, not a board: a board with a frame of more than 150 shapes is cut to planar and laid out once ([digest](digest.md), crowded boards),
-  and the default lens makes one of a folder of hundreds of files.
+  That bounds the document, not a board.
 - **Swift's index** (`scanners/swift_index_build.py`, `swift_index_read.py`): which file uses which comes from the compiler's index,
   which the ingestion makes itself, since nothing here builds with one: every module of `Package.swift` type-checked with debug flags (`-D DEBUG`,
   as test.sh builds, so a test's use of a DEBUG-only hook resolves), its interface first for the modules that import it (function bodies skipped,
@@ -424,9 +429,28 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   and one build of an index runs at a time (a lock in `index`).
   The SDK is chosen as build.sh chooses one, and the choice kept (`index/sdk`, for this compiler and this `SDKROOT`):
   asking the compiler about an SDK it rejects takes ten seconds.
-  The reader takes one store (Xcode's, `swift build`'s) or a folder of them and reads their records in name order,
-  so the scan is byte for byte what one store for every module gave.
+  The reader takes one store (Xcode's, `swift build`'s) or a folder of them and reads their records in name order, once,
+  so the scan is byte for byte the same from run to run (it sorts what it writes).
   `ingest` says how many modules were type-checked; deleting `index` starts over.
+- **Cards and calls** (`scanners/swift_classes.py`, fed by the reader): the store says each symbol's kind, parent and the property an accessor is of,
+  the type an extension extends, and which symbol each call, read or write is in.
+  A local is the member that holds it and an accessor its property (`member`).
+  **A card** is a member's outermost type in the file the member is written in, so an extension in another file is a card of its own
+  (`<type>+<file>`, `kind` `extension`), and a file's free functions are one card (`functions`).
+  **A row** is a member other cards can ask (a method or function, never an initializer) that another card calls; or one that nothing in its own card calls,
+  being a method, a view's `body` or an initializer (the system calls it), if it asks another card for something.
+  A card's helpers are no rows: **a call** is what a row ends up asking of another card's row through them (`asks`), at `count` places.
+  **No call is dropped:** one no row leads to (made in a computed or static property, an initializer or a `deinit`, or in a helper only those reach)
+  is said from its card itself (`from: [card, null]`), once a thing it calls, so a card may have calls and no row.
+  A type with no rows and no such call has no card.
+  Rows of one name are told apart by zero-width marks after it, in the order they are written, counted over all the card's methods of that name,
+  rows or not, so a row keeps its name when another of them becomes a row.
+  A row's labels are the symbol's name's, and for each `_` the parameter's own name (`unit(scale)`), read from the source's list where that reads
+  as the symbol's name has it (as many parameters, each label agreeing), else `_` stays; the return type is read from the source too.
+  A definition with the implicit role is no method (what a macro makes, as `access(keyPath:)` of `@Observable`); accessors stand for their property.
+  Test modules have no card and no call, and their uses are the scan's all the same.
+  For Infinite Canvas this is 2,255 cards, 7,359 rows and 19,305 calls, and reading takes some 4 s of CPU more than the uses alone did (10 s against 6 s).
+  A file that is a frame and one that is a note share no channel, so an edge between them is `"channel": "none"`.
 
 ## Testing
 
@@ -478,6 +502,11 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   every key unique (`File0.ts` is in every folder, in different keys), `check` finding nothing, and the processes' CPU time under a budget (the child's,
   never the wall clock); `default.collapse`'s order.
   The runner adds the drawing's name (`--drawing`, the lens's, `--drawing-default`) and `--ranks` after the comparison.
+  The default lens on a scan with cards, written in the test: file frames that are Files and stand, their class cards, calls from row to row,
+  a quiet link for a use with no call and none where there is one, a module without cards keeping notes, no folder frames,
+  a module in parts past the limits (the parts below its one folder, a file beside them a part of its own), and past 4,000 files and cards, notes, said.
+  The scanner's cards and calls, a package of two modules indexed by the real compiler: an extension in another file, free functions, two methods of one name,
+  an initializer, a private helper a call goes through, a method nothing calls, a type with nothing to say, and the calls' counts.
   A scan whose folders repeat names (three packages each with a `src`, an `index.ts` and a `util.ts`, two with a `Page.ts` in a folder of pages,
   one with a second `util.ts` in `test`) drawn by the default lens as it is: no title changed,
   `canvas query` finding the four `util.ts` and the three `src` by where each is.
@@ -485,7 +514,7 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   a node with neither props nor layout bare, two nodes of one title kept, a key twice or empty or not a string refused,
   an `in` or an end that names no node refused, an `in` in a circle refused, `get` by key or node, `mention`'s escapes.
   The lenses (`Scripts/lenses.py`): the default lens and both examples through the runner on their scans, well-formed, every file keyed and typed,
-  the ranks and the name added only by the runner, the default lens's three types (File, Folder, Module) in the frame `Code types` under the bands,
+  the ranks and the name added only by the runner, the default lens's three types (File, Folder, Module) on the board `Code types`, its card under the bands,
   no card saying a size in words, and a lens's change to a type's nodes leaving the next document's alone.
 - The worked examples (`IngestExampleTests.swift`, `ingestExampleTests` and `ingestExampleTests2`):
   each example copied (but its scan) into a scratch git repository and committed, drawn with `ingest --scan` its checked-in `scan.json` (its scip command never

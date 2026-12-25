@@ -25,7 +25,8 @@ Details: [docs/topics/drawings.md](../../docs/topics/drawings.md), 18k character
 - `layout` (anywhere) is the render layer's and read here by nothing.
 - The editor takes in what the rehearsal did as one step (`editor.adopt`); a file changed meanwhile is refused (`busy`), and a dry run takes nothing.
 - A document's `nodes` each have a `key`, unique and the same from run to run (`DrawDocument`).
-- At most one `DrawRecords` point (`registrar.drawRecords(read:write:names:isKeptAside:)`) keeps what a program drew (`DrawingRecord`); while it says the file's drawings are kept aside, `apply` and `draw --drawing` are refused (`drawings_unreadable`), since each run would draw them again beside themselves.
+- A record's edge keys are stored: rows only where an edge names them, so one without keeps its key.
+- At most one `DrawRecords` point keeps what a program drew (`DrawingRecord`); while it says the file's drawings are kept aside, `apply` and `draw --drawing` are refused (`drawings_unreadable`), since each run would draw them again beside themselves.
 - The words that read a drawing are Drawings' `DrawingQueriesPlugin` (id `drawing-queries`), and read the file alone.
 
 ## Sections

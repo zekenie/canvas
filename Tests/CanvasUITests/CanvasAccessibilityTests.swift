@@ -74,8 +74,8 @@ extension DuoDefinition: ShapeDefinition, Editable {
 }
 
 /// A canvas 800 × 600 in an unshown window, its editor with spots, the cards (editable), pockets (each
-/// owning a board) and the probe's selection, names and states.
-@MainActor func accessibleCanvas(_ probe: AccessibilityProbeState) throws -> (h: EditorHarness, window: NSWindow, canvas: CanvasView) {
+/// owning a board), the probe's selection, names and states, and `more`.
+@MainActor func accessibleCanvas(_ probe: AccessibilityProbeState, more: [any CanvasPlugin] = []) throws -> (h: EditorHarness, window: NSWindow, canvas: CanvasView) {
     let h = try EditorHarness(plugins: [FixturesPlugin(), CardsPlugin(), PocketsPlugin(), Contributor(id: "spots") { r in
         r.shape(DuoDefinition()) { duo in duo.label("Duo", systemImage: "square") }
         r.shape(SpotDefinition()) { spot in
@@ -94,7 +94,7 @@ extension DuoDefinition: ShapeDefinition, Editable {
                 probe.frozen.contains(record.id) ? AccessibleTraits(labelParts: ["Probe"], value: "held", states: ["frozen"], help: "Unlock to change") : nil
             }
         }
-    }])
+    }] + more)
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
     let canvas = CanvasView(editor: h.editor)
     window.contentView = canvas

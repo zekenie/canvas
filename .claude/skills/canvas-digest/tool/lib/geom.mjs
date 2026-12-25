@@ -53,8 +53,6 @@ export function arrowBetween(a, b) {
   return { x1, y1, x2, y2 };
 }
 
-export const segLength = (s) => len(s.x2 - s.x1, s.y2 - s.y1);
-
 /** The circle through three points: [ux, uy, r], or null when they are in a line. */
 function circle3(a, c, b) {
   const d = 2 * (a[0] * (c[1] - b[1]) + c[0] * (b[1] - a[1]) + b[0] * (a[1] - c[1]));
@@ -66,35 +64,6 @@ function circle3(a, c, b) {
 }
 
 const within = (p, b) => p[0] > b.x && p[0] < b.x + b.w && p[1] > b.y && p[1] < b.y + b.h;
-
-/** Whether `hub` is as good as on the line from `first` to `last` (points): under a quarter of a unit off it, or the two far ends are one point (the app's ArrowThrough.isStraight). */
-export function isStraightThrough(first, hub, last) {
-  const cx = last[0] - first[0], cy = last[1] - first[1], length = len(cx, cy);
-  if (!(length > 0)) return true;
-  return Math.abs(cx * (hub[1] - first[1]) - cy * (hub[0] - first[0])) / length < 0.25;
-}
-
-/**
- * The bend of an arrow from `start` to `end` (points) that makes it the part of the circle through `start`, `end` and `third` between them, on the
- * side of the chord away from `third` (the app's ArrowThrough.bend): how a relationship type's two ends are drawn as one arc through it. Zero where
- * the three are on a line.
- */
-export function throughBend(start, end, third) {
-  const cx = end[0] - start[0], cy = end[1] - start[1], length = len(cx, cy);
-  if (!(length > 0)) return 0;
-  const circle = circle3(start, third, end);
-  if (!circle) return 0;
-  const [ux, uy, r] = circle;
-  const mx = (start[0] + end[0]) / 2, my = (start[1] + end[1]) / 2;
-  const ax = -cy / length, ay = cx / length;   // the chord's perpendicular, as the app's (-y, x)
-  const tx = mx - ux, ty = my - uy, tl = len(tx, ty);
-  const dx = tl > 1e-9 ? tx / tl : ax, dy = tl > 1e-9 ? ty / tl : ay;
-  // the circle's points on the chord's perpendicular bisector are the middles of its two arcs between the ends: the one away from `third`
-  const cross = (px, py) => cx * (py - start[1]) - cy * (px - start[0]);
-  const side = cross(third[0], third[1]);
-  const point = cross(ux + dx * r, uy + dy * r) * side < 0 ? [ux + dx * r, uy + dy * r] : [ux - dx * r, uy - dy * r];
-  return (point[0] - mx) * ax + (point[1] - my) * ay;
-}
 
 /**
  * An arrow as the app draws it between two boxes, as points: straight between their centers, or (a `bend` of a unit or more) the arc through the
@@ -146,8 +115,6 @@ export function segHitsBox(s, b, inset = 1) {
   };
   return clip(-dx, s.x1 - xmin) && clip(dx, xmax - s.x1) && clip(-dy, s.y1 - ymin) && clip(dy, ymax - s.y1) && t1 - t0 > 1e-9;
 }
-
-export const inside = (x, y, b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 
 /** The cells of a grid of `cell` units that a segment passes through (each cell's key as `cellsOf` makes it). */
 export function cellsAlong(s, cell, fn) {

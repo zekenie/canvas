@@ -266,12 +266,12 @@ import Titles
         let cache = folder.appendingPathComponent("cache")
         let repo = try makeRepository("project", in: folder)
         let kept = try cacheFolder(of: repo, cache: cache)
-        // Top imports Level 1, so Level 1 is the band of the modules that import none; it has 60 files in two folders, so each folder has a
+        // Top imports Level 1, so Level 1 is the band of the modules that import none; it has 62 files in two folders, so each folder has a
         // board whose card's description mentions its module (`@[module:Level 1]`), from the module's board
         func q(_ s: String) -> String { "\"" + s + "\"" }
-        let rels = (0..<30).map { "a/f\($0).ts" } + (0..<30).map { "b/g\($0).ts" }
+        let rels = (0..<31).map { "a/f\($0).ts" } + (0..<31).map { "b/g\($0).ts" }
         let files = rels.map { #"{"module": "Level 1", "rel": \#(q($0)), "path": \#(q("src/L1/" + $0)), "lines": 10, "doc": "", "api": false, "decls": []}"# }
-        try putScan(#"{"language": "typescript", "name": "Same", "modules": [{"name": "Top", "path": "src/Top", "deps": ["Level 1"], "test": false, "layer": null, "files": ["main.ts"], "lines": 10, "doc": "", "folders": {}}, {"name": "Level 1", "path": "src/L1", "deps": [], "test": false, "layer": null, "files": [\#(rels.map(q).joined(separator: ", "))], "lines": 600, "doc": "", "folders": {}}], "files": [{"module": "Top", "rel": "main.ts", "path": "src/Top/main.ts", "lines": 10, "doc": "", "api": false, "decls": []}, \#(files.joined(separator: ", "))], "uses": []}"#, in: kept)
+        try putScan(#"{"language": "typescript", "name": "Same", "modules": [{"name": "Top", "path": "src/Top", "deps": ["Level 1"], "test": false, "layer": null, "files": ["main.ts"], "lines": 10, "doc": "", "folders": {}}, {"name": "Level 1", "path": "src/L1", "deps": [], "test": false, "layer": null, "files": [\#(rels.map(q).joined(separator: ", "))], "lines": 620, "doc": "", "folders": {}}], "files": [{"module": "Top", "rel": "main.ts", "path": "src/Top/main.ts", "lines": 10, "doc": "", "api": false, "decls": []}, \#(files.joined(separator: ", "))], "uses": []}"#, in: kept)
         let drawn = try ingest([repo.path, "--scan", handScan(kept)], environment: environment(cache: cache, server: server))
         expectEqual(drawn.status, 0, drawn.output + drawn.error)
         expect(drawn.output.contains("applied project: shapes"), drawn.output)
@@ -319,7 +319,7 @@ import Titles
         @MainActor func uses(store: String = "store") throws -> Set<String> {
             let analyzed = try scanner("swift_analyze.py", [repo.path, model.path])
             expectEqual(analyzed.status, 0, analyzed.output + analyzed.error)
-            let read = try scanner("swift_index_read.py", [scratch.appendingPathComponent(store).path, model.path])
+            let read = try scanner("swift_index_read.py", [scratch.appendingPathComponent(store).path, model.path, repo.path])
             expectEqual(read.status, 0, read.output + read.error)
             func file(_ end: JSON?) -> String { (end?.arrayValue ?? []).compactMap(\.stringValue).joined(separator: "/") }
             return Set((try json(model)["uses"]?.arrayValue ?? []).map { "\(file($0["from"])) > \(file($0["to"]))" })
@@ -391,13 +391,58 @@ import Titles
         let titles = Set(board.editor.document.shapes.compactMap { board.editor.registry.title(of: $0) })
         expect(titles.isSuperset(of: ["Core", "Kit"]), "the package as the drawing on the board in front: \(titles.sorted())")
         let edges = try json(lastRun(in: kept).appendingPathComponent("graph.json"))["edges"]?.arrayValue ?? []
-        expect(edges.contains { $0["from"] == "file:Sources/Kit/Kit.swift" && $0["to"] == "file:Sources/Core/Core.swift" }, "Kit.swift's use of Core.swift is an edge of the graph: \(edges)")
+        expect(edges.contains { $0["from"] == "class:Sources/Kit/Kit.swift#functions" && $0["fromRow"] == "kit" && $0["to"] == "class:Sources/Core/Core.swift#functions" && $0["toRow"] == "core" },
+               "kit()'s call of core() is an arrow of the graph: \(edges)")
         let scans = try FileManager.default.contentsOfDirectory(atPath: kept.appendingPathComponent("scans").path)
         expectEqual(scans.count, 1, "the scan is in the cache, by commit: \(scans)")
         let again = try ingest([repo.path, "--rescan"], environment: env)
         expectEqual(again.status, 0, again.output + again.error)
         expect(again.output.contains("ingest: no module changed: none of the 3 type-checked"), "the index is as the code is: \(again.output)")
         expect(!FileManager.default.fileExists(atPath: repo.appendingPathComponent(".index").path) && !FileManager.default.fileExists(atPath: repo.appendingPathComponent("model.json").path), "and nothing of ingest's is in the repository")
+    },
+])
+
+@MainActor let ingestCardedTests = Suite("canvas-ingest: a Swift package with class cards and a module without, as the app takes it", [
+    test("ingest draws a package whose data module has no class cards, its files notes that carded files' frames use, and calls made in a property from the card itself") {
+        let folder = try scratchFolder("channels")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = folder.appendingPathComponent("cache")
+        let repo = try makeRepository("repo", in: folder, files: [
+            "Package.swift": "// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: \"Carded\", targets: [\n    .target(name: \"Data\"),\n    .target(name: \"Core\"),\n    .target(name: \"Kit\", dependencies: [\"Core\", \"Data\"]),\n])\n",
+            "Sources/Data/Data.swift": "public struct Item {\n    public var size = 1\n}\n",
+            "Sources/Core/Core.swift": "public func core() -> Int { 1 }\n",
+            "Sources/Kit/Kit.swift": "import Core\nimport Data\n\npublic func kit(_ item: Item) -> Int { core() + item.size }\nstruct Lazy {\n    var total: Int { core() }\n}\n",
+        ])
+        let sdk = (try? String(contentsOfFile: "build/.sdk", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        try configureBoards(pasteboard: pasteboard)
+        let board = windowedBoard()
+        defer { board.close() }
+        let server = try startCommandServer(boards: [board], frontmost: board)
+        defer { server.stop() }
+        let env = environment(cache: cache, server: server, extra: sdk.map { ["SDKROOT": $0] } ?? [:])
+        let drawn = try ingest([repo.path], environment: env)
+        expectEqual(drawn.status, 0, drawn.output + drawn.error)
+        expect(drawn.output.contains("applied "), drawn.output)
+        let graph = try json(lastRun(in: try cacheFolder(of: repo, cache: cache)).appendingPathComponent("graph.json"))
+        let edges = graph["edges"]?.arrayValue ?? []
+        let use = try require(edges.first { $0["from"] == "file:Sources/Kit/Kit.swift" && $0["to"] == "file:Sources/Data/Data.swift" }, "\(edges)")
+        // the app's own word on it: the two files on one board, as a pill of the far one stands beside the near one, either way round
+        let ends = (graph["nodes"]?.arrayValue ?? []).filter { $0["key"] == use["from"] || $0["key"] == use["to"] }
+            .map { JSON.object(["key": $0["key"] ?? .null, "kind": $0["kind"] ?? .null, "props": ["title": $0["props"]?["title"] ?? .null]]) }
+        @MainActor func refused(_ props: JSON) throws -> [JSON] {
+            let ways: [JSON] = [["from": use["from"] ?? .null, "to": use["to"] ?? .null, "props": props],
+                                ["from": use["to"] ?? .null, "to": use["from"] ?? .null, "props": props]]
+            let document: JSON = .object(["nodes": .array(ends), "edges": .array(ways)])
+            let measured = try run(URL(fileURLWithPath: try require(env["CANVAS_CLI"])), ["measure", document.compactText], environment: env)
+            expectEqual(measured.status, 0, measured.output + measured.error)
+            let answer = try JSONDecoder().decode(JSON.self, from: Data(measured.output.utf8))
+            return answer["edges"]?.arrayValue ?? []
+        }
+        expectEqual(try refused(use["props"] ?? [:]), [], "as the lens said it")
+        expect(try !refused([:]).isEmpty, "and with no channel said, the app refuses it")
+        expect(edges.contains { $0["from"] == "class:Sources/Kit/Kit.swift#Lazy" && $0["fromRow"] == nil && $0["toRow"] == "core" }, "\(edges)")
     },
 ])
 
@@ -633,10 +678,6 @@ import Titles
             expect(done.output.contains("applied pkg: shapes"), done.output)
             return (done, try lastRun(in: kept))
         }
-        @MainActor func noteText(_ folder: URL, _ title: String) throws -> String? {
-            let graph = try json(folder.appendingPathComponent("graph.json"))
-            return (graph["nodes"]?.arrayValue ?? []).first { $0["props"]?["title"] == .string(title) }?["props"]?["text"]?.stringValue
-        }
         @MainActor func noteLines(_ folder: URL, _ title: String) throws -> Double? {
             let graph = try json(folder.appendingPathComponent("graph.json"))
             return (graph["nodes"]?.arrayValue ?? []).first { $0["props"]?["title"] == .string(title) }?["props"]?["fieldValues"]?["lines"]?.numberValue
@@ -653,13 +694,12 @@ import Titles
         let two = try draw(second)
         expect(two.process.output.contains("ingest: type-checked 1 of 3 modules"), two.process.output)
         expect(try String(contentsOf: two.run.appendingPathComponent("index.log"), encoding: .utf8).contains("indexes: made 1 of 3 (Kit)"), "Kit alone")
-        let twoKit = try noteText(two.run, "Kit.swift")
-        // ... drawn in the first commit's place: the same shapes, by key, and the note of the file that grew says so
+        // ... drawn in the first commit's place: the same shapes, by key, and the frame of the file that grew says so
         let kitID = try require(drawn(board, "pkg")["file:Sources/Kit/Kit.swift"], "Kit.swift is drawn")
-        expectEqual(kitID, oneIDs["file:Sources/Kit/Kit.swift"], "the same note")
-        expectEqual(board.editor.file.record(kitID)?.propertiesJSON?["text"]?.stringValue, twoKit, "and it says what the second commit says")
+        expectEqual(kitID, oneIDs["file:Sources/Kit/Kit.swift"], "the same frame")
         let (oneLines, twoLines) = (try noteLines(one.run, "Kit.swift") ?? 0, try noteLines(two.run, "Kit.swift") ?? 0)
-        expect(twoLines > oneLines, "Kit.swift is longer in the second commit, which its note says as a value: \(oneLines) / \(twoLines)")
+        expectEqual(board.editor.file.record(kitID)?.propertiesJSON?["fieldValues"]?["lines"]?.numberValue, twoLines, "and the shape says what the second commit says")
+        expect(twoLines > oneLines, "Kit.swift is longer in the second commit, which its frame says as a value: \(oneLines) / \(twoLines)")
         let twoFiles = try drawing(two.run)
         expect(twoFiles != oneFiles, "the graph differs between commits")
 

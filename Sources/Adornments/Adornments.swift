@@ -796,9 +796,10 @@ extension CanvasEditor {
 
     /// How much of `band` (world units: beside or above a shape, where a label of it may run), from its left, is free of other
     /// shapes, `spacing` short of the first (the room a title's pill runs on in, `AdornmentState.clearRun`); kept until a commit.
-    /// The whole band where no plugin places adornments.
-    public func adornmentRoom(of id: ShapeID, over band: CGRect) -> CGFloat {
-        adornmentState?.room(of: id, over: band) ?? band.width
+    /// The whole band where no plugin places adornments. `reach`: how far above its top another shape's label is, world units, where
+    /// the caller knows it to be less than a row (zoomed out, a name plate); a container's is always a row's, for its tab.
+    public func adornmentRoom(of id: ShapeID, over band: CGRect, reach: CGFloat = .infinity) -> CGFloat {
+        adornmentState?.room(of: id, over: band, reach: reach) ?? band.width
     }
 
     /// The rect a shape's adornment row is laid out against, in world units, at the zoom now: a closed

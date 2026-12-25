@@ -41,6 +41,10 @@ public struct KindSummary: Encodable {
     /// through one: each kind of pill whose plugin can make a new shape of this kind one it stands for,
     /// with what that takes, in the order pills are made (`registry.standIns`' makers). Nil for none.
     let via: [StandInSummary]?
+    /// On the kind edges are: the attributes that make an edge a statement about its two ends (`is`), and those that tell
+    /// the edges of one pair apart (`channel`). Nil on every other kind.
+    let identity: [String]?
+    let apart: [String]?
     let schema: JSONValue?
 }
 
@@ -114,6 +118,8 @@ public func kinds(named: String? = nil, schema: Bool = false, in registry: Regis
                            edges: sides.isEmpty ? nil : Dictionary(uniqueKeysWithValues: sides.map { ($0.key.rawValue, $0.value) }),
                            rows: rows.isEmpty ? nil : rows,
                            via: via.isEmpty ? nil : via,
+                           identity: kind == edgeKind && !registry.drawEdgeIdentityKeys.isEmpty ? registry.drawEdgeIdentityKeys : nil,
+                           apart: kind == edgeKind && !registry.drawEdgeApart.isEmpty ? registry.drawEdgeApart.keys.sorted() : nil,
                            schema: schema ? (registry.schema(for: kind)?.json).map(JSONValue.object) : nil)
     }
 }

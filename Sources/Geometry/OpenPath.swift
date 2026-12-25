@@ -37,7 +37,7 @@ extension CGPath {
     }
 
     /// Its pieces in order, each as a cubic (a straight one `CubicChain.line(from:to:)`), and whether it starts a subpath.
-    private func forEachPiece(_ body: (_ piece: Cubic, _ startsSubpath: Bool) -> Void) {
+    public func forEachPiece(_ body: (_ piece: Cubic, _ startsSubpath: Bool) -> Void) {
         var start = CGPoint.zero, at = CGPoint.zero, startsSubpath = true
         applyWithBlock { element in
             let points = element.pointee.points

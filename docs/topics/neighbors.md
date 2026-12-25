@@ -245,6 +245,11 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   Selection's, which says when it is on none: off the rows, on a column, on a prefix or an API's server line, zoomed out to skeletons), that row.
   So the subject is a `PartAddress`, and going from row to row in one shape is going from subject to subject: the next row's hop 1 at once,
   its rest and its pulse after 150 ms, the dim staying.
+  Where the pointer is on what is drawn for several shapes (a line for twelve arrows, seen from afar), they are the subject together,
+  named by the first (`editor.hoveredShapes`): what is lit is what any of them joins, none of them is lit itself, and the dim keeps them all at 1.
+  So are a container and all it holds where it is seen as them (`editor.shapesSeen(as:)`: a frame from afar, whose cards' arrows end at its border),
+  asked as the pointer comes to it, not as the camera moves; close up the container is its own subject, as any shape is.
+  NeighborsTests' `mergedHoverTests` hold it.
   All are read in one `withObservationTracking` (so a change of either tells it, not only the one that's used now),
   re-armed by every look (the tracking fires once): its `onChange`, told as the property is about to change (`willSet`),
   only schedules a look on `editor.scheduler` at zero delay (`hoverWillChange`, one at a time: `turn`), never reading or asking inside it.
@@ -264,8 +269,8 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   in `.resolved` and, where `topology.hasStandIns`, `.literal`, each shape once, the first view's first),
   which shows as hop 1 as soon as it lands (the walk costs some 9 µs a shape off the main actor, 180 ms for a reach of 20,000, so hop 1 can't wait for it);
   and each light's reach (`queries.reaches`, one `QueryReachRequest` a light from the subject, or,
-  where the subject is the line drawn for several connections (a closed prefix's calls), from each of them at once (`starts(of:)`,
-  by `editor.shapesDrawnByOthers`; the one hop asks each too): `light.query(":scope")`, `light.between?(":scope")`, `.resolved`,
+  where the subject is several shapes hovered as one, or the line drawn for several connections (a closed prefix's calls), from each of them at once
+  (`starts(of:)`, by `editor.shapesDrawnByOthers`; the one hop asks each too): `light.query(":scope")`, `light.between?(":scope")`, `.resolved`,
   `strength: ReachStyle.strength` so a pill or an arrow that leads to several shapes is at the strongest of them,
   the engine reading both views and adding a pill the reach goes into at what it stands for), which the rest and the pulse show (its hop 1 the same shapes).
   A new subject or another board cancels both.

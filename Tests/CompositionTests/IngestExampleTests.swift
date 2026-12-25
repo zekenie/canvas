@@ -252,7 +252,7 @@ private struct ReadmeQuery {
         }
         expectEqual(nodes.filter { $0["props"]?["schema"] != nil }.compactMap { $0["props"]?["title"]?.stringValue }, ["File", "Folder", "Module"], "the default lens's three types")
         // each package's card is a Module, and says how many files it has and how long they are by the type's formulas: what the files under it come to, as the app works it out
-        let cards = nodes.filter { $0["kind"] == "subboard" }
+        let cards = nodes.filter { $0["kind"] == "subboard" && $0["key"] != "board:Code types" }
         expectEqual(cards.count, 3)
         expect(cards.allSatisfy { $0["props"]?["is"] == ["type:Module"] && $0["props"]?["description"]?.stringValue?.contains(" lines") == false }, "a Module each, whose description says no size")
         expectEqual(Set(nodes.compactMap { $0["key"]?.stringValue }).count, nodes.count, "three index.ts are three notes of one title, told apart by their keys")

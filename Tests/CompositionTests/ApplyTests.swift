@@ -699,9 +699,9 @@ private func noteNode(_ key: String, _ title: String, at: [Double], in container
                     "the chip of the document's own type, as wide as it's drawn")
         guard let pill = recorded("pill inner -> top", in: "M", of: editor), let drawn = editor.file.record(pill)?.box else { return expect(false, "the pill drawn") }
         let pills = measured["pills"]?.arrayValue ?? []
-        let sized = pills.first { $0["for"] == "top" && $0["from"] == "card:d" }?["size"]?.arrayValue?.compactMap(\.numberValue)
+        let sized = pills.first { $0["target"] == "top" && $0["from"] == "card:d" }?["size"]?.arrayValue?.compactMap(\.numberValue)
         expectEqual(sized, [Double(drawn.width), Double(drawn.height)], "measured from Home's board, as drawn: \(measured["pills"]?.compactText ?? "")")
-        let fromRoot = (unseated["pills"]?.arrayValue ?? []).first { $0["for"] == "top" && $0["from"] == "card:d" }?["size"]?.arrayValue?.compactMap(\.numberValue)
+        let fromRoot = (unseated["pills"]?.arrayValue ?? []).first { $0["target"] == "top" && $0["from"] == "card:d" }?["size"]?.arrayValue?.compactMap(\.numberValue)
         expect(fromRoot != sized, "measured from the root, the place it says is another, and so is its width: \(fromRoot ?? []) and \(sized ?? [])")
     },
     test("a document says itself what goes through what: an edge between notes 3,000 apart is a line") {

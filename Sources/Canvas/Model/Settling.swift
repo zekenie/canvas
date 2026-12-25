@@ -166,9 +166,10 @@ extension Transaction {
     /// settles first (`settle(_:)`). A shape a place that judges what it takes refuses
     /// (`registrar.admission`, asked about each whose place would change, alone) stays as it is too,
     /// heard by no one, as one a read-only container would take does. Returns what it nudged, by how
-    /// far (world units), what they hold included. O(the board).
+    /// far (world units), what they hold included. A shape in `leaving` isn't judged: it stays where it is, in what it's in,
+    /// as one put where a program said does. O(the board).
     @discardableResult
-    public mutating func settle(container id: ShapeID) -> [ShapeID: CGPoint] {
+    public mutating func settle(container id: ShapeID, leaving: Set<ShapeID> = []) -> [ShapeID: CGPoint] {
         let kinds = registry.containingKinds
         guard let holder = document[id], registry.isContainer(holder), let edge = holder.box else { return [:] }
         let level = document.container(of: holder, containingKinds: kinds)
@@ -178,14 +179,14 @@ extension Transaction {
         do {
             let context = shapes
             for member in document.contents(of: id, containingKinds: kinds) {
-                if let record = document[member], let box = context.frame(of: record), !edge.contains(box), !holds(record) {
+                if let record = document[member], let box = context.frame(of: record), !edge.contains(box), !holds(record), !leaving.contains(member) {
                     judged.append(member)
                     sizes[member] = box.size
                 }
             }
             document.shapes.forEach { record in
                 guard record.id != id, let box = context.frame(of: record), ContainerRule.overlap(box, edge) > 0,
-                      document.container(of: record, containingKinds: kinds) == level, !holds(record) else { return }
+                      document.container(of: record, containingKinds: kinds) == level, !holds(record), !leaving.contains(record.id) else { return }
                 judged.append(record.id)
                 sizes[record.id] = box.size
             }

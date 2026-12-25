@@ -226,6 +226,7 @@ in any other text they are the line's own start and end.
   the original's own drawn parts aren't its parts, since their presses act on the board shown.
 - **A shape's arrows and a pill's go button** are parts too, its arrows after its own parts (principle 3's order: ⌥⇧Tab from a shape is its last arrow at once):
   Connections hands every shape its bound connections (read from Topology, titled "Arrow to / from <title>", Return selects the arrow),
+  Arrows a line drawn for several seen from afar to each thing it ends at ("12 arrows to Billing", Return selects them all),
   References its go button ([connections](connections.md), [references](references.md)).
 - **⌘L's picker** (P1, P5, P6, P8, P9, P10, P12). ⌘L on one shape opens a card under it with the keyboard in its field ("Connect to",
   the card "Connect from <name>"), also from a note's words (⌘L ends editing, its words kept, then opens it: the menu bar's key, Insert › Connect);
@@ -292,7 +293,8 @@ in any other text they are the line's own start and end.
   and Edit Colors… (last in Color ▸ and in `/color`'s list) opens a list of the file's colors Up and Down walk, Return renames,
   Delete removes and Change… recolors, so none of it waits on a right-click or on Keyboard navigation ([colors](colors.md); P1, P2, P5, P10).
 - **An arrow's handles** (P1, P9, P10). ⌥Tab on a selected arrow walks its start, bend, label and end (Arrows' `ArrowParts`);
-  the arrows move each as its drag does (an end a unit, ⇧ ten; ⌥⌘ binds an end to the nearest shape that way, as a quick drag released there does),
+  the arrows move each as its drag does (an end a unit, ⇧ ten, but one at a row, which steps to the next, or at a reference's pill, which stays;
+  ⌥⌘ binds an end to the nearest shape that way, as a quick drag released there does),
   one step while held; Return toggles an end's head, straightens the bend, edits the label; the Shape menu has Toggle Start Arrowhead and Toggle End Arrowhead;
   on an end its connection marks (a key's), Return and Space do nothing and the menu leaves its item out (`marked-end`: no head to toggle);
   VoiceOver reads "Arrow, from Checkout to Payment" ([arrows](arrows.md#an-arrow-by-the-keys)).

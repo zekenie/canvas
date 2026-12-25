@@ -36,7 +36,29 @@ extension ReferenceState {
             return []
         }
         notePath(of: reference, readFrom: Set(above).union(own))
-        return path
+        return Self.unrepeated(path, name: \.text, opensBoard: \.opensBoard) { ContainerName(title: $0.title, placeholder: $0.placeholder, opensBoard: true) }
+    }
+
+    /// The steps of a path less each container called exactly as the one it is directly in, which says nothing new
+    /// ("Types › Types" is "Types"): the one kept opens a board (`opening` makes it say so) where either did. The pill's place,
+    /// its row in the table of contents and a measure's all go through here.
+    static func unrepeated<Step>(_ steps: [Step], name: (Step) -> String, opensBoard: (Step) -> Bool, opening: (Step) -> Step) -> [Step] {
+        var said: [Step] = []
+        for step in steps {
+            guard let last = said.last, name(last) == name(step) else {
+                said.append(step)
+                continue
+            }
+            if opensBoard(step), !opensBoard(last) { said[said.count - 1] = opening(last) }
+        }
+        return said
+    }
+
+    /// The same of a pill's place.
+    static func unrepeated(_ steps: [PlaceStep]) -> [PlaceStep] {
+        unrepeated(steps, name: \.name, opensBoard: \.opensBoard) { step in
+            PlaceStep(name: step.name, opensBoard: true, isPlaceholder: step.isPlaceholder)
+        }
     }
 
     /// The containers of a shape (`above`, outermost first) that a viewer inside `own` is not inside too: what
@@ -60,14 +82,13 @@ extension ReferenceState {
             steps = state.placeSteps(of: target, seatedIn: container, on: board) + state.rowStep(of: reference)
         case .written(let shape, let seat, let opening, let root, let shared):
             guard let state = context.service(ReferenceState.self) else { return nil }
-            var names = Array(shape.dropFirst(shared ?? zip(shape, seat).prefix { $0 == $1 }.count))
-            var boards = opening
+            let dropped = shared ?? zip(shape, seat).prefix { $0 == $1 }.count
+            var said = shape.indices.dropFirst(dropped).map { PlaceStep(name: shape[$0], opensBoard: opening.shape.contains($0)) }
             // As in the file, a shape on another board than the pill, with no step that opens one, is led by its board: the
             // card that owns it (the last of its containers that opens a board), else the top board, by the file's name.
-            if !names.contains(where: opening.contains) {
-                /// The index of the container that owns the board a shape is on: none for the top board.
-                func owner(_ names: [String]) -> Int? { names.lastIndex(where: opening.contains) }
-                let there = owner(shape), here = owner(seat)
+            if !said.contains(where: \.opensBoard) {
+                // The containers that own the board each is on: none for the top board.
+                let there = opening.shape.max(), here = opening.seat.max()
                 // The same board is the same owner, which (once the writer says which are the same containers) is one the two
                 // share, else one called alike.
                 let sameBoard = shared.map { shared in there == here && there.map { $0 < shared } ?? true }
@@ -75,13 +96,12 @@ extension ReferenceState {
                 if !sameBoard {
                     // The top board by the open file's name, as the pill drawn there says it; "Board" as Boards says it with none.
                     let lead = there.map { shape[$0] } ?? (root.isEmpty ? state.editor.name(of: .root) : root)
-                    names.insert(lead, at: 0)
-                    boards.insert(lead)
+                    said.insert(PlaceStep(name: lead, opensBoard: true), at: 0)
                 }
             }
-            steps = names.map { PlaceStep(name: $0, opensBoard: boards.contains($0)) }
+            steps = said
         }
-        return steps.isEmpty ? nil : steps
+        return steps.isEmpty ? nil : unrepeated(steps)
     }
 
     /// What a pill that is picked to stand for `target` will say of where it is, from where it sits (a pick fits the pill to it).

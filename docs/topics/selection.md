@@ -544,6 +544,20 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   a fold that bundles a selected arrow) is selected with its plugin's unit (`holdingUnitsOfMembers`), as a press on its lead selects it,
   so the selection is never something nothing shows.
 
+- **What is drawn for several shapes** (the core's `MergedShapes`: a line for twelve arrows, seen from afar,
+  [drawing](drawing.md#shapes-drawn-for-the-distance)) is hit under every shape
+  (`selectableHit(at:)`, whose `merged` are the ones it stands for that can be selected),
+  and by a point on one of them drawn as itself along it, so the pointer going along a line it lights stays on the line.
+  Hovered, it is outlined faintly itself (`Outlines.faintMerged`); `editor.hovered` is the first of its shapes and `editor.hoveredShapes` all of them,
+  observed as `hovered` is: what a plugin that shows something of the hover goes by ([neighbors](neighbors.md)).
+  A click selects them all, each with its unit, as it is let go; ⇧ or ⌘ adds them, or takes them.
+  The press selects nothing, unlike one on a shape, since a drag from it brushes: moving arrows whole would take each off what it joins, unseen from there.
+  Only where the selection holds something else too does a drag inside its box move that.
+  `editor.selectionUnit(at:)` is what a click at a point would select, whichever is there: a right-click's menu is for that.
+  A marquee that meets its way takes them all, with ⌘ one that holds the whole of it, and never a shape left out on its own.
+  What it has taken is selected, so drawn as itself, and stays taken while the marquee covers it, though the view has scrolled on since.
+  SelectionTests' `mergedSelectionTests` hold it.
+
 ## Moving between shapes
 
 - Moving between shapes (Selection's, `Stepping.swift`; tldraw's `selectAdjacentShape`, `_getShapesInReadingOrder`, `getNearestAdjacentShape`,

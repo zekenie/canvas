@@ -276,18 +276,27 @@ final class PortState {
     /// on top), and that cover no value drawn there (a part of a chip: the dot of a color a formula
     /// gave), so what shows is what a press there presses. A shape lying on a bigger one shows its
     /// dots over it. Each dot looks only at what's between the middle of its side and its center,
-    /// where the shape itself is sure to be found, so it costs what's near the dot.
+    /// where the shape itself is sure to be found, so it costs what's near the dot. A connection to a
+    /// shape that is met level (a reference's pill) always leaves by the dot, so those of its own don't
+    /// cover it, as those at a row, painted beneath the cards, don't cover the row's: the next is drawn from
+    /// it. That is asked first: a pill many arrows run into has them all there, and reading what a record
+    /// binds costs far less than hitting its line.
     func liveDots(of id: ShapeID, part: PartID? = nil, on wanted: Set<PortDot>? = nil) -> [PlacedDot] {
-        let shapes = editor.shapeContext
+        let shapes = editor.shapeContext, isMetLevel = isMetLevel(id)
         return dots(of: id, part: part).filter { dot in
             guard wanted?.contains(dot.dot) ?? true else { return false }
             let near = CGRect(enclosing: [dot.edge, dot.center]).insetBy(dx: -1, dy: -1)
             let order = editor.paintOrder(in: near)                   // back to front
             if let position = order.firstIndex(where: { $0.id == id }),
-               order[(position + 1)...].contains(where: { shapes.hitTest(dot.center, shape: $0.id) && editor.isSelectable($0.id) }) { return false }
+               order[(position + 1)...].contains(where: { above in
+                   !(isMetLevel && above.boundShapes(in: shapes).contains(id)) && shapes.hitTest(dot.center, shape: above.id) && editor.isSelectable(above.id)
+               }) { return false }
             return editor.drawnPart(at: dot.center) == nil
         }
     }
+
+    /// Whether every connection to a shape is met level (`ShapeGeometry.isMetLevel`, a reference's pill), and so leaves by one of its dots.
+    private func isMetLevel(_ id: ShapeID) -> Bool { editor.shapeContext.geometry(of: id)?.isMetLevel ?? false }
 
     /// The dot under a view point, for the select tool (`CanvasButtons`): the nearest that shows
     /// within `PortStyle.hitRadius` of it, of the shape whose dots show, the shape under the point,
@@ -295,7 +304,8 @@ final class PortState {
     /// shape's, as data-canvas's halo does); but where the point is on a container (the core's: a
     /// frame's edge, or its tab), only on the dot's disc (`PortStyle.litRadius`), so the edge moves
     /// and resizes its frame right up to its own dots and those of what it holds, and the same where
-    /// it is on a value drawn for a shape (`drawnPart(at:)`), which is rested on and opened. Asked as the
+    /// it is on a value drawn for a shape (`drawnPart(at:)`), which is rested on and opened, or on a connection
+    /// that leaves by the dot (a reference's pill's), so one to a card close by can still be pressed. Asked as the
     /// pointer moves, it also settles whose dots show: the dot's shape, or the shape of the nearest
     /// within reach that a press there doesn't take (the dots stay as the pointer crosses an edge to
     /// one); else the shape under the pointer, if it has ports; else the one that showed them, while the
@@ -336,9 +346,12 @@ final class PortState {
             .sorted { $0.distance < $1.distance }
         // Whether a dot shows is worked out only for the few this near.
         let nearest = near.first { !liveDots(of: $0.dot.shape, part: $0.dot.part, on: [$0.dot]).isEmpty }
-        let onContainer = under.flatMap { editor.document[$0] }.map(editor.registry.isContainer) ?? false
+        let underRecord = under.flatMap { editor.document[$0] }, onContainer = underRecord.map(editor.registry.isContainer) ?? false
+        let onOwnLine = nearest.map { near in
+            isMetLevel(near.dot.shape) && underRecord?.boundShapes(in: editor.shapeContext).contains(near.dot.shape) == true
+        } ?? false
         let hit = nearest.flatMap { near in
-            near.distance <= PortStyle.litRadius || (!onContainer && editor.drawnPart(at: world) == nil) ? near.dot : nil
+            near.distance <= PortStyle.litRadius || (!onContainer && !onOwnLine && editor.drawnPart(at: world) == nil) ? near.dot : nil
         }
         // Of a kind's own handle (a selected arrow's end) and a dot, the nearer to the pointer is the one found, the handle where
         // they are as near: no shape is hovered there, so the press, the drag and the cursor are the handle's. A resize handle

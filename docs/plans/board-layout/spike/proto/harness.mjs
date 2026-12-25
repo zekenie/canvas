@@ -374,9 +374,9 @@ export function layoutFromDrawing(m, drawing, board) {
 
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
-/** The repository's vendored elkjs (0.12.0). Lay a compound graph out with 'elk.json.shapeCoords': 'ROOT' and 'elk.json.edgeCoords': 'ROOT' to get board coordinates. */
+/** elkjs, which the repository no longer carries: `ELKJS` is the path of `lib/elk.bundled.js` in npm's elkjs 0.12.0. Lay a compound graph out with 'elk.json.shapeCoords': 'ROOT' and 'elk.json.edgeCoords': 'ROOT' to get board coordinates. */
 export function newElk() {
-  const ELK = require(new URL('../../../../../.claude/skills/canvas-digest/tool/vendor/elk.bundled.js', import.meta.url).pathname);
+  const ELK = require(process.env.ELKJS);
   return new ELK();
 }
 

@@ -462,6 +462,8 @@ public final class ValidationEngine {
     private func refreshIfNeeded() {
         let document = editor.document
         askRules()
+        // Asked of each shape left out in view, each frame (`marksShapes`): nothing more where nothing waits.
+        if board?.unchecked.isEmpty == true, board?.moved.isEmpty == true { return }
         // Lookups in the document, and nothing else: rules see shapes only through `shape(_:)`.
         let shapes = ShapeContext(document: document, registry: editor.registry)
         guard var board else {
@@ -471,7 +473,6 @@ public final class ValidationEngine {
             self.board = fresh
             return
         }
-        guard !board.unchecked.isEmpty || !board.moved.isEmpty else { return }
         self.board = nil                                   // so `board` is the only copy, changed in place
         let unchecked = board.unchecked, moved = board.moved.subtracting(board.unchecked)
         board.unchecked = []
@@ -866,6 +867,8 @@ public struct ValidationPlugin: ListedPlugin {
     public func register(into registrar: inout PluginRegistrar) {
         registrar.service { ValidationEngine(editor: $0) }
         registrar.overlay(ValidationOverlay())
+        // The rings are a map of where the problems are, from as far as it is seen.
+        registrar.marksShapes { editor, shape in editor.validation?.results[shape]?.worst != nil }
         // Every shape has a schema, its kind's, so every shape is checked against it.
         registrar.forEveryShape { $0.validate(ignoringMoves: true, schemaIssues) }
         // VoiceOver says the issues that show, after what a shape is: "Checkout, Note, 1 error, 2 warnings".

@@ -6,7 +6,12 @@
           "board": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 6884",
           "shapes": {
             "any name": {
+              "gave": ["Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 1297"],
               "key": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 7543",
+              "said": {
+                "at": [85.5],
+                "in": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8426"
+              },
               "wrote": {
                 "added": {
                   "any name": 44
@@ -23,6 +28,9 @@
                       "n": 2.5
                     }
                   }
+                },
+                "rows": {
+                  "any name": ["Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 8572"]
                 },
                 "version": 62
               }
@@ -50,11 +58,35 @@
         "required": ["board", "shapes"],
         "type": "object"
       },
+      "draw.drawn-place": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "in": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "draw.drawn-shape": {
         "additionalProperties": false,
         "properties": {
+          "gave": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "key": {
             "type": "string"
+          },
+          "said": {
+            "$ref": "#/$defs/draw.drawn-place"
           },
           "wrote": {
             "$ref": "#/$defs/draw.drawn-state"
@@ -89,6 +121,15 @@
           },
           "props": {
             "additionalProperties": {},
+            "type": "object"
+          },
+          "rows": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "type": "object"
           },
           "version": {

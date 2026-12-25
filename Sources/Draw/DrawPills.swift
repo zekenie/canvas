@@ -174,7 +174,7 @@ extension Drawing {
             guard (atStart ? edge.from : edge.to) == start.id else { return nil }
             let row = (atStart ? edge.fromPart : edge.toPart).flatMap { start.rows.frame($0)?.rect }
             return ColumnPill.Arrow(from: row ?? start.bounds, isRow: row != nil, label: labelSize(of: edge, pill: pill, start: start.id))
-        } + (items[index].existing == nil ? [] : connectionsNow().filter { !deleted.contains($0.record.id) }.compactMap { arrow($0, at: pill.id, start) })
+        } + (items[index].existing == nil ? [] : connections(at: [pill.id]).filter { !deleted.contains($0.record.id) }.compactMap { arrow($0, at: pill.id, start) })
         let sideTop = items[index].room == items[index].size ? nil : items[index].size.height / 2 - items[index].roomOffset.y
         return ColumnPill(size: items[index].room, arrows: arrows, sideTop: sideTop, isShared: through.contains { ![nil, .own].contains(edges[$0].edge.share) })
     }
@@ -220,7 +220,7 @@ extension Drawing {
     private func standingPills(beside near: ShapeID, _ start: PillStart, excluding gone: Set<ShapeID>) -> [(rect: CGRect, pill: ColumnPill)] {
         guard target.document[near] != nil, !gone.contains(near) else { return [] }
         var found: [ShapeID: (rect: CGRect, pill: ColumnPill)] = [:], order: [ShapeID] = []
-        for connection in connectionsNow() where (connection.from == near || connection.to == near) && !deleted.contains(connection.record.id) {
+        for connection in connections(at: [near]) where (connection.from == near || connection.to == near) && !deleted.contains(connection.record.id) {
             let other = connection.from == near ? connection.to : connection.from
             guard !gone.contains(other), let rect = target.shapes.geometry(of: other)?.bounds, rect.isFinite, !rect.isNull,
                   StandInRoute.read(other, in: target.document, standIns) != nil, let arrow = arrow(connection, at: other, start) else { continue }
@@ -273,7 +273,7 @@ extension Drawing {
         guard let top = middles.min(), let bottom = middles.max(), (rect.minY...rect.maxY).contains((top + bottom) / 2) else { return false }
         let isRight = rect.minX >= start.bounds.maxX
         guard isRight || rect.maxX <= start.bounds.minX else { return false }
-        let drawn = connectionsNow().filter { $0.from == near && $0.to == near && !deleted.contains($0.record.id) }.compactMap { loop in
+        let drawn = connections(at: [near]).filter { $0.from == near && $0.to == near && !deleted.contains($0.record.id) }.compactMap { loop in
             target.shapes.geometry(of: loop.record.id).map { drawnLine(loop.record, $0, in: target.shapes) }
         }
         return !(ownLines(start).lines + drawn).joined().contains { isRight ? $0.x > start.bounds.maxX + 1 : $0.x < start.bounds.minX - 1 }
@@ -281,7 +281,7 @@ extension Drawing {
 
     /// Whether the board has an edge through a stand-in already, so it runs straight to neither of the shapes it names.
     private func isDrawnThrough(_ edge: EdgeItem) -> Bool {
-        edgeMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: connectionsNow().filter { !deleted.contains($0.record.id) }, in: target.document)
+        edgeMatches(from: edge.from, to: edge.to, bothHeads: edge.edge.bothHeads, among: connections(at: [edge.from, edge.to]).filter { !deleted.contains($0.record.id) }, in: target.document)
             .contains { $0.standIn != nil || gatheredLines.contains($0.connection.record.id) }
     }
 

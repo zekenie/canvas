@@ -1,6 +1,7 @@
 import AppKit
 import Canvas
 import CoreText
+import Geometry
 import Palette
 import Selection
 
@@ -602,9 +603,21 @@ struct AdornmentOverlay: CanvasOverlay {
             // Where the shape is drawn.
             let offset = context.worldDrawingOffset(of: record.id)
             let drawn = anchor.offsetBy(dx: offset.x, dy: offset.y)
-            // The board's dim, where it asks for them to go with their shape: a shape's chips in one layer, at its opacity.
-            let dimmed = context.dimmedOpacity(of: record.id)
+            /// Where a slot is, a label's lead where its shape's geometry put it (and is drawn, a shake included, where the shape is).
+            func place(of slot: AdornmentLayout.Slot) -> CGRect {
+                slot.lead == nil ? slot.worldRect(in: drawn, scale: scale) : slot.worldRect(in: anchor, scale: scale).offsetBy(dx: offset.x, dy: offset.y)
+            }
+            /// What it draws in.
+            func reach(of slot: AdornmentLayout.Slot) -> CGRect {
+                let margin = AdornmentLayout.slotMargin * slot.unit(scale)
+                return place(of: slot).insetBy(dx: -margin, dy: -margin)
+            }
+            // The board's dim, where it asks for them to go with their shape, and a shape that fades there: its chips in one layer, no bigger
+            // than they are, at its opacity.
+            let dimmed = context.dimmedOpacity(of: record.id) * context.opacity(of: record.id, at: anchor.center)
             if dimmed < 1 {
+                let room = slots.reduce(CGRect.null) { room, slot in slot.map { room.union(reach(of: $0)) } ?? room }
+                guard room.intersects(context.visibleRect) else { continue }
                 // A tab lies over the line of its shape's top edge, which would run through the words of a faint one.
                 for index in slots.indices where laidOut.shown[index].id.placement == .onTopEdge {
                     guard let slot = slots[index] else { continue }
@@ -612,17 +625,14 @@ struct AdornmentOverlay: CanvasOverlay {
                     context.fillGround(CGPath(roundedRect: slot.worldRect(in: drawn, scale: scale), cornerWidth: radius, cornerHeight: radius, transform: nil))
                 }
                 cg.saveGState()
+                cg.clip(to: room)
                 cg.setAlpha(dimmed)
                 cg.beginTransparencyLayer(auxiliaryInfo: nil)
             }
             for index in slots.indices {
-                guard let slot = slots[index] else { continue }
                 // A slot clear of the view draws nothing in it, and its text and symbol are what a frame spends here.
-                let unit = slot.unit(scale)
-                // A label's lead is where its shape's geometry put it (and is drawn, a shake included, where the shape is).
-                let placed = slot.lead == nil ? slot.worldRect(in: drawn, scale: scale) : slot.worldRect(in: anchor, scale: scale).offsetBy(dx: offset.x, dy: offset.y)
-                guard placed.insetBy(dx: -AdornmentLayout.slotMargin * unit, dy: -AdornmentLayout.slotMargin * unit)
-                    .intersects(context.visibleRect) else { continue }
+                guard let slot = slots[index], reach(of: slot).intersects(context.visibleRect) else { continue }
+                let unit = slot.unit(scale), placed = place(of: slot)
                 if let overflow, record.id != overflow.id, overflow.areas.contains(where: { $0.intersects(placed) }) { continue }
                 let adornment = laidOut.shown[index]
                 var look = AdornmentStyle.Look.normal

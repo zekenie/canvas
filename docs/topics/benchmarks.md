@@ -113,6 +113,9 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [jump to
   1.4 ms at 10,000 and at 100,000 shapes, release), beside what the other threads spend (117 and 1,245 ms) and what encoding the file on the main thread takes,
   which a save used to cost it (136 and 1,334 ms; `data(ofType:)` asked there).
   In a file of its own: with SwiftUI imported, Benchmarks.swift's long literals no longer type-check in a release build.
+  Beside it, what a record of every shape of the file (`DrawingsProperty`) adds to opening it (`Budget.recordOpen`, 450 ms):
+  229 ms for a record of 10,000 shapes, 6 MB, over the 224 the file takes without it (release, on a busy machine),
+  where reading it as JSON too took some 660 more.
 - Jump To's (JumpToBenchmarks.swift; [jump to](jump-to.md)), the thread's CPU, `./build.sh bench` holding them and `./test.sh` only reporting,
   what each holds said on its `Budget` constant: the keystrokes typed are the test's lists, on a board,
   ten boards deep (`generatedFile(root: 0, children: [10,000], depth: 10)`) and on `titledTree` (10,000 notes called "Checkout n" spread under three levels of
@@ -211,6 +214,21 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [jump to
   the rows board's frame with its APIs 6.0 to 6.9 ms at 100%, 7.3 to 8.2 at 70%, 1.9 to 2.3 at 30% and 4.4 to 5.6 at 10%, against the base's 7.1, 8.3,
   2.0 and 6.3 without them in the same hour.
   Never measured before.
+- Arrows from afar and in a crowd (`LevelBenchmarks.swift`; [arrows](arrows.md#arrows-seen-from-afar-and-in-a-crowd)):
+  1,500 keys behind 300 tables in 30 frames, in a view of 1,200 by 800, each figure a median of the thread's CPU, in release on 2026-12-24
+  (load average 16 to 21).
+  At 20% every key is in one of 108 lines, and a frame (`levelFrame`, a frame, 16 ms) is measured panned, with the pointer on a line,
+  and with one table dragged, whose own keys are drawn as they are: 9.3 to 11.8 ms, 0.02 of it the drag's event; it was 268 with every key drawn.
+  At 100% some 360 of the keys are in view, counted each frame and fading (`crowdFrame`, two frames, 32 ms): 19 to 26 ms, and 143 before,
+  when each key searched the index for the cards its faint stretches cross, where a frame lists the cards in view once now.
+  `crowdChips` (16 ms) is what a chip on each of them adds: under 1 ms, and 619 with a layer the size of the view for each that fades
+  ([adornments](adornments.md#architecture)).
+  `levelRegroup` (6 ms) is what a zoom that closes or opens frames adds to its frame, the lines worked out again: 2.1 to 3.4 ms, and 4.9 at a load
+  average of 40.
+  `levelCommit` (1 ms) is what a commit leaves to be worked out of the lines, all of them in view at 5% and the pointer off the canvas:
+  0.02 ms after an empty frame is added beside them, and 0.4 after a table with ten keys is made wider, at the same load average;
+  3.6 and 3.9 when every commit that added or resized a shape worked them all out again.
+  Reported, held to none: the first frame at 20% (55 ms), and one at 36%, where every key in view is drawn as itself (51 to 69 ms, and 269 before).
 - Room below (`RowBenchmarks.swift`'s `roomPush`, U3, `Budget.roomPush`, two keystrokes of a field, 2 ms, the thread's CPU,
   `./build.sh bench` holding it and `./test.sh` only reporting; [containers](containers.md)):
   a column added to the top of 50 five-row tables in a column in a database, beside the rows board's 4,000 shapes (a frame drawn first,

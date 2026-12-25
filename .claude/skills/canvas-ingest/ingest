@@ -318,7 +318,7 @@ quietly() {
 # What made a scan, as 12 hex digits: the scanner's own files, and for SCIP the command (or the index given by hand)
 made_by() {
   { case $1 in
-      swift) _files="swift_analyze.py swift_index_build.py swift_index_read.py reading.py" ;;
+      swift) _files="swift_analyze.py swift_index_build.py swift_index_read.py swift_classes.py reading.py" ;;
       *) _files="scip_read.py scip.py reading.py" ;;
     esac
     for _f in $_files; do cat "$HERE/scanners/$_f"; printf '\n--\n'; done
@@ -361,7 +361,7 @@ scan_commit() {
     run "$PY" "$HERE/scanners/swift_index_build.py" "$CHECKOUT" "$CACHE/index" > "$RUN/index.log" 2>&1 || { tail -30 "$RUN/index.log" >&2; die "the index build failed (all of it: $RUN/index.log)"; }
     echo "ingest: $(tail -1 "$RUN/index.log")"
     step "scanning which file uses which from the index"
-    run "$PY" "$HERE/scanners/swift_index_read.py" "$CACHE/index/store" "$NEW"
+    run "$PY" "$HERE/scanners/swift_index_read.py" "$CACHE/index/store" "$NEW" "$CHECKOUT"
   fi
   mv "$NEW" "$SCAN"
 }

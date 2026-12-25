@@ -58,12 +58,20 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
   Its size follows the shape's, not the title's, so equal shapes have equal titles (0.22 of the shorter side, 9 to 28 view points, to half points),
   made smaller only as far as the title needs: where it wouldn't fill the room (the room the shape less a 4-point inset,
   which gives way where the shape is short, so a shape 15 points tall still has one), where a line would be taller than it, and until the widest word,
-  as it's measured, fits a line, so a word is never broken (a word over 16 columns, or text with no spaces, breaks where the line does;
+  as it's measured, fits a line, so a word is never broken (a word over 16 columns with no joint, or text with no spaces, breaks where the line does;
   a word that doesn't fit at 9 points sets the title on one line, truncated); wrapped on whole words,
+  and a name out of code that would come out under 90% of its shape's size for that (`wholeWord`), cut, or broken anywhere, is broken at its joints instead
+  ("Slash" over "Commands", "Editor/" over "Model": `TitleCoverStyle.parted`, a zero-width space before the capital that starts a part and after a mark
+  between two, three characters at least on each side, so "iPhone" stays whole; `TitleCover.text` is the title as it's written),
+  and nowhere else: one whose parts don't fit at 9 points either is on one line, truncated, however long it is
+  (a part over 16 columns counts where it is a word, all cased letters; Japanese, or an id with digits in it, breaks anywhere, a mark in it or not);
   its last line truncated by AppKit with an "…" where the title goes on past the room (the string cut to 120 characters first, with an "…" of its own,
   so a title of thousands costs what one of a hundred does).
   A shape under 40 × 15 view points on screen, an untitled one, a kind with `pill: false` or a tab (below), and the shape being edited get none,
   and it goes where its shape is drawn (a shake).
+  A shape that shows another in its place (`ShowingShapes`: a mirror, [references](references.md)) has that one's cover, where it draws it
+  (`TitleCoverStyle.said(of:in:editor:)`, by `editor.shown(through:)`), so a card reads the same wherever it's shown;
+  `editor.hasTitleCover(_:)` says whether a shape has a cover without laying it out, for one that says a title another way where it has none.
   **A tab, for a kind that holds shapes**: `x.titleTab { shape, context in TitleTabLook(surface:edge:) }` (or `registrar.titleTab(K.self) { … }`;
   the `TitleTabs` point, one a kind, the report's `title tab → frame`) puts the title in `TitleTab`, Adornments' `onTopEdge` ([adornments](adornments.md),
   **The tab on the top edge**), in place of the pill (`.titlePill` leaves the kind out, `.titleTab` takes it: titled, not `pill: false`,
@@ -197,7 +205,8 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
   which a 14-point plate clears down to about 24%), its words in 10-point medium with 5 points of padding (`SkeletonNames`, the core's,
   which a reference's block writes its name with too: a line kept for each title, drawn after the batched fills with the context scaled, never the text matrix:
   that draws large glyphs at unscaled advances), as long as the words need and the board is free (Adornments' `adornmentRoom(of:over:)`,
-  the room a pill runs on in, kept for the shape until a commit, over the card too; whole where there is room, cut with "…" down to 30 view points; with less,
+  the room a pill runs on in, kept for the shape until a commit, over the card too, told that the shapes around have plates and not rows above them,
+  so a card of no rows has its name with another close under it; whole where there is room, cut with "…" down to 30 view points; with less,
   or below 20%, a bar), the ink of the look's tint or white; the bar is as long as its title's columns read at the pill's 11 points (a column 0.52 em,
   and the pill's padding and symbol), no wider than the shape (a shape under 8 view points wide has none, `TitleBar.narrowest`: a bar needs no room for words,
   so a table of usual width at 10% has its bar, below a cover's 40-point floor), 40% of the pill's height, in the pill's gray (lighter on the dark canvas)

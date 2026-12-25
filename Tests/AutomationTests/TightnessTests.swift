@@ -309,7 +309,7 @@ private func cosine(_ vectors: [[Float]], _ i: Int, _ j: Int) -> Double {
         for pair in found { expect(pair.tightness == cosine(vectors, places[pair.a]!, places[pair.b]!), "\(pair.a) \(pair.b): \(pair.tightness)") }
         expect(found.allSatisfy { $0.tightness > -1 && $0.tightness < 1 })
     },
-    test("the numbers equal the spike's arithmetic to the last bit: values worked out once in JavaScript (cluster.mjs: the mean built as v/n over the nodes in key order, each centred vector divided by its length, a dot in index order), for nodes written out of key order") {
+    test("the numbers equal the spike's arithmetic to the last bit: values worked out once in JavaScript (the mean built as v/n over the nodes in key order, each centred vector divided by its length, a dot in index order), for nodes written out of key order") {
         let model = ScriptedEmbeddingModel()
         let editor = try tightnessEditor(model)
         // Float32 vectors with wide magnitudes, so that a different order of summing is a different last bit (a-q's differs by one).
@@ -326,7 +326,7 @@ private func cosine(_ vectors: [[Float]], _ i: Int, _ j: Int) -> Double {
         let nodes = written.map { node($0, "word-memo", title: $0.uppercased()) }
         let links = [("m", "c"), ("x", "a"), ("q", "f"), ("c", "x"), ("a", "q"), ("f", "m")].map { edge($0.0, $0.1) }
         let found = pairs(try run(["measure", "-", "--tightness"], on: editor, input: document(nodes, links)).get())
-        // From cluster.mjs's arithmetic, printed with JavaScript's shortest round-trip form.
+        // Printed with JavaScript's shortest round-trip form.
         let expected: [String: Double] = [
             "cm": -0.7676703551834843, "ax": 0.7136724790477379, "fq": 0.9717297123900319,
             "cx": -0.986094695434604, "aq": -0.30045535314697885, "fm": -0.9120972124546602,

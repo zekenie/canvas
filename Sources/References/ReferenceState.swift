@@ -198,7 +198,7 @@ public final class ReferenceState {
     /// The place of `target` seen from the pill `pill`, folded in `room`; nil for the same place. On the root, nothing in the place
     /// opens a board but its lead, the file's name, which changes with no commit.
     private func makePlace(pill: ShapeID, target: ReferenceTarget, room: CGFloat) -> DrawnPlace? {
-        let steps = placeOfTarget(from: pill, target.id) + rowStep(of: target)
+        let steps = Self.unrepeated(placeOfTarget(from: pill, target.id) + rowStep(of: target))
         guard !steps.isEmpty else { return nil }
         let onRoot = editor.file.board(containing: target.id)?.isRoot == true && steps[0].opensBoard
         return DrawnPlace(steps: steps, line: ReferenceStyle.placeLine(steps, room: room), rootName: onRoot ? editor.rootName : nil)
@@ -680,7 +680,7 @@ public final class ReferenceState {
         default:
             return []
         }
-        let steps = placeOfPick(from: reference.id, target.id) + rowStep(of: target)
+        let steps = Self.unrepeated(placeOfPick(from: reference.id, target.id) + rowStep(of: target))
         guard !steps.isEmpty else { return [] }
         let line = ReferenceStyle.placeLine(steps, room: room)
         guard line.isShortened || line.isEmpty || !ReferenceStyle.showsPlace(atZoom: editor.camera.zoom) else { return [] }
@@ -737,7 +737,7 @@ public final class ReferenceState {
     private func pillTraits(of reference: ShapeRecord<Reference>) -> AccessibleTraits {
         let condition = state(of: reference.props, id: reference.id)
         func place(of target: ReferenceTarget) -> String? {
-            let steps = placeOfPick(from: reference.id, target.id) + rowStep(of: target)
+            let steps = Self.unrepeated(placeOfPick(from: reference.id, target.id) + rowStep(of: target))
             return steps.isEmpty ? nil : "in " + steps.map(\.name).joined(separator: PlaceFold.separator)
         }
         switch condition {
