@@ -17,10 +17,11 @@
                      those worked out from folders are keyed `dir:<path>`.
     by_module        files whose pills stand for modules, not files: none.
     drawing          what the drawing is called: the name its reader found (the package's own), else the repository's.
+    roles            [(title, words, color, [module])], what kind of module each is: none, and no module has a color of its own.
 
 These are overrides, never a list the code must match: a module `bands` leaves out goes in the band of its layer
-tag, else a band of its own at the bottom; one it names that the code lacks is passed over. Each is said through
-`warn`, and nothing stops the run. `layer_phrase`, the first line of a module's description, follows from the bands."""
+tag, else a band of its own at the bottom; one it names that the code lacks is passed over; a module in no role is
+colored for none. Each is said through `warn`, and nothing stops the run. `layer_phrase`, the first line of a module's description, follows from the bands."""
 import collections, os
 
 BIG_FILES, BIG_CARDS = 60, 150      # a board past either is in parts
@@ -62,6 +63,7 @@ def complete(given, scan, repo_name, warn):
         f"{m}/{folder}": (mods[m].get('folders') or {}).get(folder) or '' for m, fs in s.FOLDER_BOARDS.items() for folder in fs}
     s.GROUPS = given['groups'] if have('groups') else groups(prod, mods, files, s.FOLDER_BOARDS)
     s.BY_MODULE = {tuple(k) for k in given['by_module']} if have('by_module') else set()
+    s.ROLES = settle_roles(given['roles'], prod, warn) if have('roles') else []
     band_of = {m: t for t, ms in s.BANDS for m in ms}
     s.LAYER_PHRASE = {m: f"{s.LAYER_NAMES.get(mods[m]['layer'], mods[m]['layer'])} layer" if mods[m].get('layer')
                       else band_of[m][0].lower() + band_of[m][1:] for m in prod}
@@ -99,6 +101,29 @@ def settle_bands(given, prod, mods, names, warn):
         home[1].append(m)
         warn(f"bands leave out {m}: it goes in \"{home[0]}\"")
     return [b for b in out if b[1]]
+
+
+def settle_roles(given, prod, warn):
+    """The given roles with the modules the code has, each in one role, the first that names it; a role none of them has is
+    left out. What they name that the code lacks, and a module they leave out, are said."""
+    unknown = [m for *_, ms in given for m in ms if m not in prod]
+    if unknown:
+        warn(f"roles name modules the code lacks, passed over: {', '.join(unknown)}")
+    out, placed = [], {}
+    for title, words, color, ms in given:
+        mine = []
+        for m in ms:
+            if m in placed:
+                warn(f"roles give {m} two: it stays {placed[m]}, not {title}")
+            elif m in prod:
+                placed[m] = title
+                mine.append(m)
+        if mine:
+            out.append((title, words, color, mine))
+    left = [m for m in prod if m not in placed]
+    if left:
+        warn(f"roles leave out {', '.join(left)}: gray, of the type Module alone")
+    return out
 
 
 def folder_boards(prod, files, cards):

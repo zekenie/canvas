@@ -9,7 +9,7 @@ In the guide, `docs/plugin-system.md`: [Ports](../plugin-system.md#ports).
 
 ## Architecture
 
-- Connections (platform, a horizontal and a shape trait, on Draw, Mentions, Selection, TextEditing and Topology: `canvas draw`'s edges,
+- Connections (platform, a trait, on Draw, Mentions, Selection, TextEditing and Topology: `canvas draw`'s edges,
   Mentions' catalog for ⌘L's picker, the dots as Selection's canvas buttons, the channels' edge types) holds ports, channels and the connector's interface,
   in three plugin values (`PortsPlugin`, `PortEdgesPlugin` and `ConnectPickerPlugin`, below), and names no arrow.
   The connector is Arrows (product, a vertical: [arrows](arrows.md)), the shape a connection is drawn as, on Connections, Colors, Mentions, Neighbors, Palette,

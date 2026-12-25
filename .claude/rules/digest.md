@@ -19,7 +19,7 @@ Details: [docs/topics/digest.md](../../docs/topics/digest.md). Search it for the
 
 - A link is an arrow on every board it concerns, or another way there says it; none is dropped unsaid (`lost` is 0), and nothing stands on anything else. `tool/test/holds.mjs` holds it of any drawing, with none of the tool's code.
 - The driver (`digest`, sh) is the only thing that runs `canvas`; the tool (JavaScript, run by the system `jsc`, else node) reads and writes files, and gives the same bytes in both: no `Math.sin`, no `localeCompare` (`geom.mjs`, `util.mjs`).
-- The tool names no kind, attribute or channel (`test/names.js`, which `build.sh` runs): it asks `canvas kinds`; colors and titles are `tool/looks.json`'s.
+- The tool names no kind, attribute or channel (`test/names.js`, which `build.sh` runs): it asks `canvas kinds`; a color is the document's (`layout.look`), else the gray of `tool/looks.json`, which has the sides' titles too.
 - Drawn again, a shape moves only for a reason; what a person moved, resized or carried stays, and stays theirs (`place.held`), run after run.
 - Keys that begin `digest:` are the tool's, and the same from run to run.
 

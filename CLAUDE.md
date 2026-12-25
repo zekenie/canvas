@@ -21,7 +21,7 @@ Keep it that way: a change to a subsystem updates its text in the same commit, a
 Read `docs/plugin-system.md` first; it's the guide to the plugin system, with the examples.
 
 - `Canvas` (the core) knows no particular shape or concern (its one tool is Hand), and must stay that way. A concern like validity is declared by a plugin (an `ExtensionPoint` in its own module) and other plugins opt in; if the core seems to need to know about one, add a generic extension point instead.
-- `Package.swift` is the module graph, a target a line, each tagged `// layer:`, and the list of what ships (the plugins the product is made of, in order, each made by its name), and the audit refuses a cycle, an edge the layers don't allow, imports that aren't exactly a module's declared dependencies, and a module writing another module's kind, tool, plugin, property, channel or edge type id as a literal without depending on it. Modules sit on three rungs, each importing only from its own rung and those below it: core (the canvas and plain libraries: Geometry, Canvas, DrawScript, QueryLanguage, TextEditing, FuzzyMatching, Palette, Chrome and the wire, CanvasRPC; and its private modules, which no plugin may import: the window, the app and the command line, `// layer: core private`), platform (what every shape gets, whatever its kind: the horizontals, the interfaces verticals plug into, something a shape shows up on or has, as Titles and Locking are; things you do, as Jump To and Moving are; the engines any plugin may run, Queries and Draw among them; and what agents speak, `canvas draw` and `canvas query`) and product (the verticals, shapes that hold something of their own: arrows, notes, subboards, frames and the engineering kit; nothing imports one, so none knows another). Which way an edge between two platform modules goes is the meaning's, and the graph having no cycle holds it. An engine knows no meaning a horizontal owns: a word in a language is given by the module that owns its meaning, as a plugin value of its own, through the engine's points; when the owner sits below the engine, the engine's module gives it. No module joins two others, and none imports the plugins to list them: shipping a plugin is its line in `Package.swift`'s table. A large module is in parts, folders of its directory with a table of their own in `Package.swift` (Types: nine), and a part names only what is in the parts its line says it uses: the build type-checks each with those sources alone. Plugins can't import CanvasUI, and the app imports no plugin: what a host takes of a plugin's goes through [host slots](.claude/rules/host-slots.md). Read [build](.claude/rules/build.md) before adding a module or an import.
+- `Package.swift` is the module graph, a target a line, each tagged `// layer:`, and the list of what ships (the plugins the product is made of, in order, each made by its name), and the audit refuses a cycle, an edge the layers or the roles don't allow, imports that aren't exactly a module's declared dependencies, and a module writing another module's kind, tool, plugin, property, channel or edge type id as a literal without depending on it. Modules sit on three rungs, each importing only from its own rung and those below it: core (the canvas and plain libraries: Geometry, Canvas, DrawScript, QueryLanguage, TextEditing, FuzzyMatching, Palette, Chrome and the wire, CanvasRPC; and its private modules, which no plugin may import: the window, the app and the command line, `// layer: core private`), platform (what every shape gets, whatever its kind) and product (the verticals, shapes that hold something of their own: arrows, notes, subboards, frames and the engineering kit; nothing imports one, so none knows another). A platform line also says its module's [role](docs/plugin-system.md#roles) (`// layer: platform trait`), from the bottom up a surface (a part of the window that other modules add to: DetailPanel), an engine (work that other modules ask for: Queries, Draw), a trait (something any shape can have: Titles, Locking), an agent command (what answers an agent at the command line) or an action (something you do: Jump To, Moving): a module uses its own role and those below it, but that surfaces and engines use each other and only a product uses an action; within a role the graph having no cycle says which way an edge goes. An engine knows no meaning a trait owns: a word in a language is given by the module that owns its meaning, as a plugin value of its own, through the engine's points; when the owner sits below the engine, the engine's module gives it. No module joins two others, and none imports the plugins to list them: shipping a plugin is its line in `Package.swift`'s table. A large module is in parts, folders of its directory with a table of their own in `Package.swift` (Types: nine), and a part names only what is in the parts its line says it uses: the build type-checks each with those sources alone. Plugins can't import CanvasUI, and the app imports no plugin: what a host takes of a plugin's goes through [host slots](.claude/rules/host-slots.md). Read [build](.claude/rules/build.md) before adding a module or an import.
 - A plugin's face on kinds it doesn't define (an adornment, a mark, a section, a rule, a shape's menu item or slash command) says which kinds by their opt-in, as data: `registrar.forShapes(holding: P.self)` (the property its feature adds), `forShapes(adopting:)` (a capability), or `forEveryShape` for what every shape has by its nature, never a feature kinds opt into; the registry resolves the scope, names it in its report and refuses a face with none ([plugins and kinds](.claude/rules/plugins-and-kinds.md)).
 - Change documents only with `editor.transact`, and name the step a user would call it (`transact("Name")`, `undoHistory.group("Name")` around several). A body that throws commits nothing and opens no step, and the error comes out untyped. Tools see `Pointer` values, never `NSEvent`; timers go through `editor.scheduler`. Model positions are world units; overlay sizes (handles, outlines, hit margins) are view points, divided by `zoom` in world space.
 - Conform to `ShapeDefinition` (and capabilities), `Tool`, `Session`, `EditorService`, `MentionScope`, `TransformChannel` and any extension point that implements `check` or `summary` in an extension: only there does the compiler flag a near miss on a defaulted requirement ([plugins and kinds](.claude/rules/plugins-and-kinds.md)).
@@ -78,7 +78,7 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [fuzzy matching](.claude/rules/fuzzy-matching.md): `FuzzyMatcher`, the matcher every list ranks typed text with
 - [palette](.claude/rules/palette.md): the color math
 
-**Platform**, horizontals in the window (what a shape shows up on)
+**Platform**, surfaces (a part of the window that other modules add to)
 - [keyboard navigation](.claude/rules/keyboard-navigation.md): the principles every surface meets
 - [keyboard](.claude/rules/keyboard.md): shortcuts and chords, how a key reaches the canvas, the menu bar
 - [selection](.claude/rules/selection.md): the select tool, handles and resizing, opening, Back, faces
@@ -89,8 +89,19 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [slash commands](.claude/rules/slash-commands.md): commands typed on a line of a shape's text, and the command bar
 - [find](.claude/rules/find.md): ⌘F
 
-**Platform**, horizontals that are shape traits (what a shape has)
+**Platform**, engines (work that other modules ask for)
 - [topology](.claude/rules/topology.md): edges and edge types
+- [queries](.claude/rules/queries.md): the query language, what a query sees and where it runs
+- [formulas](.claude/rules/formulas.md): a value worked out from other shapes, as a spreadsheet works one out
+- [drawings](.claude/rules/drawings.md): what a program drew, kept by name in the file
+- [placing](.claude/rules/placing.md): where a box of shapes lands
+- [neighbors](.claude/rules/neighbors.md): hovering a shape lights what's a step away
+- [language models](.claude/rules/language-models.md): the model plugins ask, its two ways of signing in to Claude
+- [decision models](.claude/rules/decision-models.md): the model plugins ask yes-or-no questions of, with a probability each
+- [embedding models](.claude/rules/embedding-models.md): the model plugins turn text into vectors with
+- [prose maps](.claude/rules/prose-maps.md): which words of a text say which part of a lower-level text
+
+**Platform**, traits (something any shape can have)
 - [validation](.claude/rules/validation.md): rules and issues
 - [titles](.claude/rules/titles.md): named and derived titles, the pill and the looks other plugins give it
 - [locking](.claude/rules/locking.md): locked shapes, read-only, the chip, `/lock`
@@ -108,27 +119,18 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [line rows](.claude/rules/line-rows.md): rows written a line each, any kind's
 - [references](.claude/rules/references.md): a pill that stands for a public shape
 
-**Platform**, things you do (no kind opts in; only Clipboard is imported, by the plugins that read the pasteboard)
+**Platform**, agent commands (what answers an agent at the command line)
+- [command line](.claude/rules/command-line.md): `canvas`, the wire, `CommandServer`, Automation's commands
+- [checkpoints](.claude/rules/checkpoints.md): an agent going back to where a turn of its began
+
+**Platform**, actions (something you do; only a product uses one: Clipboard, to read the pasteboard)
 - [clipboard](.claude/rules/clipboard.md): cut, copy and paste
 - [jump to](.claude/rules/jump-to.md): ⌘K, a palette that goes to a shape by its title and where it is
 - [moving](.claude/rules/moving.md): `/move-to` and `/move-near`
 - [snapping](.claude/rules/snapping.md): what a drag, and a resize, snaps to, and its guides
 - Reordering (`Examples/`) has no file of its own: Arrange is in [context menus](.claude/rules/context-menus.md), its slash commands in [slash commands](.claude/rules/slash-commands.md).
 
-**Platform**, engines (what any plugin may run or ask)
-- [language models](.claude/rules/language-models.md): the model plugins ask, its two ways of signing in to Claude
-- [decision models](.claude/rules/decision-models.md): the model plugins ask yes-or-no questions of, with a probability each
-- [embedding models](.claude/rules/embedding-models.md): the model plugins turn text into vectors with
-- [prose maps](.claude/rules/prose-maps.md): which words of a text say which part of a lower-level text
-- [formulas](.claude/rules/formulas.md): a value worked out from other shapes, as a spreadsheet works one out
-- [placing](.claude/rules/placing.md): where a box of shapes lands
-- [neighbors](.claude/rules/neighbors.md): hovering a shape lights what's a step away
-
-**Platform**, for agents (what they read and write)
-- [command line](.claude/rules/command-line.md): `canvas`, the wire, `CommandServer`, Automation's commands
-- [checkpoints](.claude/rules/checkpoints.md): an agent going back to where a turn of its began
-- [queries](.claude/rules/queries.md): the query language, what a query sees and where it runs
-- [drawings](.claude/rules/drawings.md): what a program drew, kept by name in the file
+**Skills** the app carries for agents
 - [digest](.claude/rules/digest.md): the canvas-digest skill, the render layer
 - [ingest](.claude/rules/ingest.md): the canvas-ingest skill
 - [pull requests](.claude/rules/pull-requests.md): the canvas-pr skill, a pull request drawn as a diff of its contracts, and its eval

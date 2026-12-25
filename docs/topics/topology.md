@@ -12,7 +12,7 @@ In the guide, `docs/plugin-system.md`: [Topology](../plugin-system.md#topology).
 
 ## Architecture
 
-- Topology (platform, a horizontal and a shape trait, on the core alone; `docs/plugin-system.md`, "Topology") is what connects and contains what,
+- Topology (platform, an engine, on the core alone; `docs/plugin-system.md`, "Topology") is what connects and contains what,
   whatever is where: edges, a typed graph (an arrow bound at both ends, a mention), and containment,
   one tree of two kinds of link (the container a shape is in on its board, a frame, else the board it's on);
   spatial relations (a note within another shape's bounds) are geometry, not Topology's.

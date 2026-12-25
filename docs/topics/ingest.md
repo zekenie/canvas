@@ -66,8 +66,8 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   so every run lays its boards out for that room and its bands as rows, and its `lens.py` puts each rung's module cards in a band of their own,
   product over platform over core, with no frames or rows inside one (rule cards-on-the-front-page),
   and draws the plugin system in types over the default lens's files and classes:
-  every plugin (the core among them), extension point, kind and added property a note of its type (Plugin, Extension point, Kind, Property,
-  each with a `$color`) in a frame `Plugin system` on the board that holds the file it is declared in,
+  every plugin (the core among them), extension point, kind and added property a note of its type (Plugin, Extension point, Kind, Property)
+  in a frame `Plugin system` on the board that holds the file it is declared in,
   and arrows of four relationship types (a plugin declares the points it owns, the kinds it defines and the properties it adds, a plugin fills a point,
   a kind holds a property, and each thing is `declared in` its file, an arrow to that file, which a File gets a row `defines` for: before it,
   the frame of things on a module's board had no line to its files), with the types, File's among them,
@@ -75,6 +75,11 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   Its things are keyed `plugin:<id>`, `extension-point:<Name>`, `kind:<kind>`, `property:<key>` and titled by their names (a plugin's type, a point's name),
   its types `type:<Title>`, their board `board:Code types` and its frames `frame:Plugin system:<card key>`,
   and a thing's board is found by following its file (`file:<path>`, else the `files:` note of a folder drawn as one) up to the card.
+  **A color is a module's [role](build.md#layers)**, on every board (rules modules-by-role and a-color-is-a-role):
+  the lens gives the default lens its `roles` (below) by the modules' `// layer:` tags, and names no module.
+  The plugin system's notes are in their module's color, their types and the relationship types gray, and an arrow to a thing on another board
+  is in the color of what it goes to; so what is not gray, or a file's yellow, says a role wherever it is.
+  Until 2026-12-25 a color was a type's there and a group of arrows' on the front page, so nothing on a board said what its orange meant.
   Who declares, fills and holds what is the registry report in `docs/plugin-system.md` (ShippedTests holds it to the registry),
   each line placed on the point whose `summary` words fit it best (or the core's words for its own points, in `Registry.swift`'s `RawContribution`);
   what a thing is (a plugin's id, a point's owner, keys and scope, a kind's props, definition and capabilities, a property's type,
@@ -200,6 +205,14 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   as subboards of the type Module whose `description` is what the module is, and a part's its holder and the other parts it uses,
   as mentions of their cards by key (the card's panel shows it, and the board has no About note; a module's imports are its arrows and never mentions,
   which would crowd the card's mentions, a ⌃⌥ hover's, with what its arrows show).
+  **Given `roles`**, what kind of module each is (`[(title, words, color, [module])]`), each role is a type built on Module (`type:<Role>`, its color
+  the type's `$color`), so a query for Modules still finds every card, and a module's card is of its role's,
+  with the color as its `layout.look`: what is drawn for it, or for anything on its board, on another board is in that color ([digest](digest.md#looks)).
+  A part's card has the color as its own, since a part of a surface is no Surface.
+  A row of empty titled frames beside the types' card is the key to the colors (`legend:<n>:<Role>`, in the order given, none for a role no module has).
+  The built-in types but File are gray then: the app gives a type with no color one of its own, and Folder's came out as an engine's purple.
+  A module no role has is gray, of the type Module alone, and warned, as is a role's module the code lacks and one two roles have (it stays the first's).
+  With no roles nothing is colored by module, since a color that says nothing is worse than none.
   **A module is in parts** past 60 files or 150 class cards (`derive.BIG_FILES`, `BIG_CARDS`, `folder_boards`): a part to each folder below the deepest one
   all its files are in, and to each file beside those folders when they are at most `LOOSE_MOST` (20; more stay on the module's board),
   a part as large in parts again, so the board of a module in parts holds cards alone, which is what digest lays out as a map.
@@ -231,7 +244,7 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
   is given U+FFFD in a title and a key (`lenskit.text.whole`); a folder whose board would be named as a module is gets no board of its own (`derive.complete`).
   The builder (`lenskit.Graph`) holds no rule about kinds, attributes or titles and passes every field through; it refuses a duplicate key,
   an `in` or an end that names no node and an `in` in a circle, which are structure.
-  What a kind takes is the app's to say (`digest check` and `canvas apply` ask it), and `layout` (`rank`, `pill`, `stands`, `weight`,
+  What a kind takes is the app's to say (`digest check` and `canvas apply` ask it), and `layout` (`rank`, `pill`, `stands`, `look`, `weight`,
   `quiet`) is the render layer's hints, never placement.
   No node carries a `source`: the key says what it was made from.
 - **The lens** is `<repo>/.canvas/lens.py` **in the checkout you run in, never read from the commit**:
@@ -339,8 +352,9 @@ Related: [digest](digest.md) (the skill that measures, lays out and draws what `
 - **This repository's lens** (`.canvas/lens.py`; its rules, each with its why, are comments at its head) reads the registry report in the guide,
   so it is run on a scan when the report's lines or `PropertyOptIns` scopes take a new form (`runner/run.py . SCAN OUT --lens .canvas/lens.py` on a scan by
   `scanners/swift_analyze.py`, its `lens:` lines read).
-  A module's card is of the type Module (the default lens's, whose formulas say its files and lines),
+  A module's card is of its role's type, which the default lens builds on Module (whose formulas say its files and lines) from the `roles` this lens gives,
   and the lens adds only its own types to the default lens's board of them.
+  Its table of roles (`ROLES`: each one's name, words, color and tags) is held to the guide's and to `Package.swift`'s lines by `RolesTests` (SkillToolsTests).
 - **The worked examples**, both TypeScript monorepos of npm workspaces with a `scan.json` written for the example as scip-typescript and `scip_read.py` would
   make it (the README says so, and that a real repository's is made by `ingest`), no `package-lock.json` (said in the README),
   a `.canvas/ingest.json` (scanner `scip`, scip-typescript pinned at 0.4.0 over the projects, `prepare` `npm ci --ignore-scripts`, a `window`),

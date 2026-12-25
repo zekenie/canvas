@@ -406,9 +406,9 @@ and its label, a frame a region of the board, a subboard a board of its own. Sti
 subboards and frames are verticals, and they are the product: what the app is made of beyond what
 every shape gets.
 
-A **horizontal** plugin is an interface verticals plug into: something a shape has, or shows up
-on, whatever its kind. A horizontal declares an extension point (or a property), and any kind takes
-part by contributing to it. Validity is the canonical example: *a shape can be valid or invalid* is
+A **horizontal** plugin is an interface verticals plug into, whatever the shape's kind: a **trait**,
+something any shape can have, or a **surface**, a part of the window that other modules add to. A
+horizontal declares an extension point (or a property), and any kind takes part by contributing to it. Validity is the canonical example: *a shape can be valid or invalid* is
 horizontal; *a note whose schema isn't JSON is invalid* is one plugin opting in. Titles are
 another. The horizontal owns the contract, the engine, and whatever it draws. Shapes never know
 they're invalid; the validation plugin outlines them.
@@ -441,45 +441,47 @@ kind's text can hold mentions, while Mentions owns the stored form, the pills, t
 mentions each shape and what keeps them in step with the shapes they name. So are [slash commands](#slash-commands): any
 shape can offer a command typed on a line of its text, while SlashCommands owns what a shape offers,
 the list at the slash and running the line, the plugin that owns a meaning says what the command
-does (Titles' `/title`, Locking's `/lock`), and the text view that hosts it is where it's typed (Mentions'). So is what connects and contains what:
-[Topology](#topology) keeps the file's graph of edges (an arrow bound at both ends, a mention),
-typed by the plugins that own what each means and read out of the shapes that carry them, while
-Arrows and Mentions only say what their shapes carry. So is turning a shape into another kind:
+does (Titles' `/title`, Locking's `/lock`), and the text view that hosts it is where it's typed (Mentions'). So is turning a shape into another kind:
 [Transform](#transform) owns the channels, the menu item, the command and the turn itself, all or nothing,
 while one kind offers a channel and another takes it, so Frames and Subboards meet in one and neither
 names the other.
 
 Horizontals are part of the **platform**: what every shape gets, whatever its kind. The platform
-holds three more groups, which are not interfaces a kind plugs into but are still every shape's:
+holds three more kinds of module, which are not interfaces a kind plugs into but are still every shape's:
 
-- **Things you do**: a palette, a command or a gesture the person uses, that no kind opts into and
-  nothing builds on (but Clipboard, which plugins import to read the pasteboard: [the clipboard](#the-clipboard)). Jump To (⌘K) is a palette over every titled shape, Moving is two slash commands
+- **Actions**: something you do, a palette, a command or a gesture that no kind opts into and
+  nothing builds on (but a vertical may, and two use Clipboard, to read the pasteboard: [the clipboard](#the-clipboard)). Jump To (⌘K) is a palette over every titled shape, Moving is two slash commands
   and the table of contents' drops, Snapping is what a drag lines up with, the clipboard is cut, copy
   and paste, and [Reordering](#many-kinds-reordering) is the Arrange menu of the kinds painted in document order: each works on the
   shapes its rule covers (Snapping: those with a frame) and no kind opts in. Jump To reaches into
   Titles and Boards itself; it isn't an interface, and a point for it would have one contributor,
   Titles: a point made only to change a module's place is the wrong fix.
-- **Engines**: what any plugin may run or ask. The query engine ([Queries](#queries)), the draw
-  engine ([Draw](#draw)), the translation of English into a query (QueryTranslation), the language
+- **Engines**: work that other modules ask for. The query engine ([Queries](#queries)), the draw
+  engine ([Draw](#draw)), the file's graph of what connects and contains what ([Topology](#topology): an arrow
+  bound at both ends, a mention, typed by the plugins that own what each means and read out of the shapes
+  that carry them, while Arrows and Mentions only say what their shapes carry), the values worked out from other shapes
+  (Formulas), the translation of English into a query (QueryTranslation), the language
   model ([LanguageModels](#language-models)), the decision model ([DecisionModels](#decision-models)), the
   embedding model ([EmbeddingModels](#embedding-models)),
   prose maps (what words say of a lower-level text, [ProseMaps](#prose-maps)) and the lights a hovered
   shape shows ([Neighbors](#neighbors)). An engine
-  knows no meaning a horizontal owns: the words a horizontal gives it come from the horizontal's own
+  knows no meaning a trait owns: the words a trait gives it come from the trait's own
   module, through the engine's points. And an engine may declare no point at all and only lend
   something: LanguageModels lends every editor the model plugins ask, DecisionModels the model they
   ask yes-or-no questions of, EmbeddingModels the model that turns texts into vectors, and ProseMaps what a text's words say of a lower-level text, which it
   asks the language model.
-- **What agents speak**: the [command line](#the-command-line) (Automation: `draw`, `show`, `capture`,
-  `kinds` and `measure`) and `canvas query` (QueryCommands), whose words are the query language's and their
-  owners'. The engines that answer a draw and a query are engines, not these, since every plugin may
-  run them.
+- **Agent commands**: what answers an agent at the [command line](#the-command-line) (Automation: `draw`, `show`,
+  `capture`, `kinds` and `measure`; QueryCommands: `query`, whose words are the query language's and their
+  owners'; FormulaCommands, DecisionCommands and Checkpoints). The engines that answer a draw and a
+  query are engines, not these, since every plugin may run them.
 
 Below the platform is the **core**, the canvas and plain libraries, which knows no plugin. The
 window, the app and the command line are the core's private modules: no plugin imports them, and
 they take their plugins from the list of what ships and never import one. Those are the three rungs
 [the module graph](#the-module-graph) checks: a module imports only from its own rung or those below
 it, nothing imports a product, and only the core's private modules and tests import a private one.
+What kind of module each is, a vertical, an action, an agent command, a trait, an engine, a surface or
+the core's, is its [role](#roles), which its line in `Package.swift` says and the build holds it to.
 
 Opting in goes in one of four directions:
 
@@ -498,7 +500,7 @@ Opting in goes in one of four directions:
   board's name (`BoardContentsPlugin`, `BoardHeadingsPlugin`).
 - **A word in a language is given by the module that owns its meaning**, as a plugin value of its
   own, through the engine's points; when the owner sits below the engine, the engine's module
-  gives it. The query engine is an engine, not what agents speak, so [queries](#queries)' points are
+  gives it. The query engine is an engine, not an agent command, so [queries](#queries)' points are
   filled by the horizontals themselves: Titles' `TitleQueriesPlugin` gives queries shapes' names,
   Boards' `BoardQueriesPlugin` boards' names, Mentions' `MentionQueriesPlugin` `:mentions`,
   `:mentioned-by` and mention text as it reads, Validation's `ValidationQueriesPlugin` `:invalid`,
@@ -523,8 +525,9 @@ No module joins two others. There's no bridge, a module that imports two others 
 it isn't settled which should know the other (a `PatchTitles` bridge would give patches a title,
 though Patches has never heard of titles and Titles has never heard of patches): the meaning settles
 it, and Patches would import Titles and say `patch.title()`, as notes do. The rungs keep a product
-from being imported, and the graph having no cycle keeps an edge between two platform modules going
-one way once it's drawn (Titles imports Queries, so Queries can never import Titles). In each
+from being imported, the [roles](#roles) say which way an edge between two kinds of module goes
+(Titles is a trait and Queries an engine, so Queries can never import Titles), and between two of a kind
+the graph having no cycle keeps it going one way once it's drawn (Mentions imports Titles). In each
 direction the edge is visible in `Package.swift`, and the dependency always points from the
 vertical to the horizontal, or from a horizontal to the ones that show it, never back.
 
@@ -544,25 +547,26 @@ does), and `Package.swift` is the single place the dependencies between modules 
 own, with only its dependency closure on the include path.
 
 ```
-./build.sh graph      each module's layer, what it depends on, and what depends on it
+./build.sh graph      each module's layer and role, what it depends on, and what depends on it
+./build.sh list trait the modules of a role, or of a layer
 ./build.sh dot        the same, for Graphviz (./build.sh dot | dot -Tsvg > graph.svg)
 ./build.sh audit      check everything below without compiling
 ./build.sh api Canvas a module's public interface: its contract (public is the barrel)
 ```
 
-Each target is one line, with its layer:
+Each target is one line, with its layer, and on the platform its [role](#roles):
 
 ```swift
 .target(name: "StickyNotes", dependencies: ["Canvas", "Colors", "Connections", "DetailPanel", "Keyboard", "Mentions", "Palette", "Selection", "TableOfContents", "TextEditing", "Titles", "Types"]), // layer: product
-.target(name: "Titles", dependencies: ["Adornments", "Canvas", "DetailPanel", "Draw", "Find", "Queries", "SlashCommands", "TableOfContents"]), // layer: platform
+.target(name: "Titles", dependencies: ["Adornments", "Canvas", "DetailPanel", "Draw", "Find", "Queries", "SlashCommands", "TableOfContents"]), // layer: platform trait
 ```
 
 Modules sit on three rungs; each imports only from its own rung or those below it:
 
 | Rung | What it is | May depend on | Modules |
 |---|---|---|---|
-| product | The verticals, shapes that hold something of their own; nothing imports one, so no kind knows another | core, platform | Arrows, StickyNotes, Subboards, Frames |
-| platform | What every shape gets, whatever its kind; its modules build on one another, grouped under headings nothing checks | core, platform | Horizontals in the window: Keyboard, Selection, DetailPanel, ContextMenus, SlashCommands, TableOfContents, Adornments, Find. Horizontals that are shape traits: Topology, Validation, Titles, Locking, Connections, Mentions, Publishing, Boards, Transform, Colors, Types, References. Things you do: Clipboard, Snapping, JumpTo, Moving, Reordering. Engines: LanguageModels, DecisionModels, EmbeddingModels, ProseMaps, Queries, Draw, QueryTranslation, Neighbors, Formulas, FormulaWords, FormulaFaces. What agents speak: Automation, QueryCommands, FormulaCommands |
+| product | The verticals, shapes that hold something of their own; nothing imports one, so no kind knows another | core, platform | Arrows, StickyNotes, Subboards, Frames, Engineering |
+| platform | What every shape gets, whatever its kind; its modules build on one another as their [roles](#roles) say | core, platform | The surfaces, engines, traits, agent commands and actions: `./build.sh list platform` |
 | core | The canvas and plain libraries, which know no plugin | core | Geometry, Canvas (the core, which holds [what a window puts around its canvas](#host-slots), said by plugins and placed by the window, and so names SwiftUI's views and the wire's types for the commands the app's server runs), CanvasRPC (the wire: what the app and its [command line](#the-command-line) say to each other), and libraries beneath the plugins that know no plugin: DrawScript (the language [`canvas draw`](#draw) reads, its solver, and the grid its obstacles are filed in) and QueryLanguage (the language [`canvas query`](#query) reads), pure, TextEditing ([the text view and the caret list](#textediting) every editable text is built on), FuzzyMatching ([the matcher](#fuzzymatching) every list ranks typed text with, and Find and Jump To's) and Palette ([the color math](#palette): the roles one color is drawn in on the light canvas and the dark, and the one test for a dark appearance) |
 | core private | The window, the app and the command line: the core's own, which no plugin may import; only another private module and a test may | core | CanvasUI (the window: the AppKit view, the SwiftUI toolbar, the chrome around the canvas, `CanvasFocus`, the Settings window, and the command line's server), InfiniteCanvas (it names no plugin: its plugins are [the list's](#what-ships), linked in and made by name, `+ shipped`), CanvasQuickLook (`// layer: core private of InfiniteCanvas`: Quick Look's preview and thumbnail of a board file, [Boards on disk](#boards-on-disk), packaged into the app's bundle; `+ shipped`, as the app is) and CanvasCLI (`canvas`: it knows the wire, never the app) |
 | testsupport, test | What the tests stand on and the tests themselves, which see more of the graph than a plugin does; their tags say what kind of target a line is, not where it sits | (see Package.swift) | TestKit, CanvasTesting, ShippedTesting (the tests' way to the product's plugins), `*Tests` |
@@ -571,18 +575,57 @@ The rungs replaced twelve layers (wire, foundation, ui, surface, concern, featur
 vertical, app and cli, and the tests' two): too many to hold in mind, each layer's purpose and how
 it differed from the next. There were four, with the window and the programs on an app rung of
 their own; that rung imported only the core and was imported by nothing, so it became the core's
-private modules. Four rules those layers held are kept by naming their modules, below.
-What the others held, conventions hold now: a horizontal in the window importing no shape trait, an
-engine knowing no meaning a horizontal owns, nothing importing a thing you do, and only what agents
-speak importing the wire (it is core, so any plugin may).
+private modules. Four rules those layers held are kept by naming their modules, below. Of what the
+others held, the roles hold most: a surface or an engine importing no trait, and only a vertical importing an
+action. Only an agent command answering a request over the wire is a convention (the wire is core, so
+any plugin may import its types).
 
-What `./build.sh audit` enforces:
+### Roles
+
+A module's **role** is what kind of module it is. There are seven. From the top down:
+
+| Role | A module has it if it's… | Its line says | For example |
+|---|---|---|---|
+| **Vertical** | a shape that holds something of its own | `product` | StickyNotes, Arrows, Frames |
+| **Action** | something you do: a palette, a command or a gesture that no shape opts into | `platform action` | JumpTo, Clipboard, Snapping |
+| **Agent command** | what answers an agent at the command line | `platform agent` | Automation, QueryCommands |
+| **Trait** | something any shape can have | `platform trait` | Titles, Locking, Mentions |
+| **Engine** | work that other modules ask for | `platform engine` | Queries, Draw, Topology |
+| **Surface** | a part of the window that other modules add to | `platform surface` | DetailPanel, ContextMenus, Selection |
+| **Core** | code that knows no plugin | `core` | Canvas, Geometry |
+
+A module may use its own role and any below it, but for three things:
+
+- Nothing uses a vertical.
+- Only a vertical uses an action.
+- Engines and surfaces use each other: Queries answers for what is selected, Find goes by Topology's order.
+
+The three rungs are still the layers: a product is a vertical and a core module is Core, so those lines
+say no more than they did, and a platform line has to say which of the five it is. `./build.sh list
+trait` names the modules of a role, so none is listed here. The boards [ingest](topics/ingest.md) draws
+of this repository color each module by its role.
+
+When it could be two:
+
+- **It works something out, but it knows a trait**: it's a trait. LanguageRules asks a model whether a shape
+  keeps its type's rules, and FormulaFaces shows what an answer was worked out from: each knows types
+  and titles, and an engine knows no trait.
+- **It shows in the window, but what others give it is a question**: it's an engine. Neighbors lights what a
+  hovered shape is connected to, and what other modules add to it are the queries that say so.
+- **Traits build on it, but it's nothing a shape has**: it's an engine. Topology works out what connects
+  and contains what, across the file, from what each shape holds.
+
+### What the audit enforces
+
+What `./build.sh audit` refuses, and so every build:
 
 - **No cycles.** The graph is sorted topologically; a cycle is printed as a path. Between two
-  platform modules this is what holds the direction: the module that owns a meaning imports what it
+  modules of a role this is what holds the direction: the module that owns a meaning imports what it
   builds on and what shows it, and once one edge is drawn the other can't be.
 - **Rungs.** A module imports only from its own rung or those below it: the core knows no plugin,
   and nothing but a test imports a product, so a product never knows another.
+- **Roles.** A platform line says one of the five roles, no other line says any, and an edge between two
+  platform modules is one [the roles](#roles) allow.
 - **Private modules.** A core line that says `private` (`// layer: core private`) is imported only
   by the core's other private modules and by tests, so no plugin imports the window. An executable
   on the core is private, since nothing imports a program. A word in a language is given by the module that owns its meaning, as a plugin value of
@@ -653,15 +696,17 @@ app is compiled by `./test.sh`, even before anything depends on it.
 
 ### Placing a new module
 
-Ask in this order, and the first yes is the rung:
+Ask in this order, and the first yes is where it goes:
 
 1. Is it an executable, or the window? Then core private (or test).
 2. Does it know no plugin? Then core.
 3. Is it a shape that holds something of its own, which no other plugin need build on? Then product.
-4. Otherwise, platform: what every shape gets, whatever its kind. Under which heading: an interface
-   a kind plugs into, something a shape shows up on or has, is a horizontal; a palette, a command or
-   a gesture nothing builds on (but Clipboard, for its paste readers) is a thing you do; what any plugin runs or asks is an engine; what
-   speaks the wire to an agent is for agents.
+4. Otherwise it's platform, what every shape gets, whatever its kind, and its line says its [role](#roles):
+   1. Does it answer an agent at the command line? `agent`.
+   2. Is it something you do, that no shape opts into? `action`.
+   3. Is it something any shape can have, or does it need to know such a thing? `trait`.
+   4. Is it a part of the window that other modules add to? `surface`.
+   5. Is it work that other modules ask for? `engine`.
 
 A kind other plugins must build on is platform, as References is: a product can't be imported.
 A point declared only so a module can change its place, with one contributor, is the wrong fix;
@@ -1565,7 +1610,7 @@ splits and joins none of them. What a title brings:
   given one would be several paths alike, so for the shapes selected it is listed for one shape and
   never for two or more.
 
-So Titles builds on seven horizontals: it imports Adornments, DetailPanel, Draw, Find, Queries,
+So Titles builds on seven others, surfaces and engines: it imports Adornments, DetailPanel, Draw, Find, Queries,
 SlashCommands and TableOfContents, and a plugin list with a titled kind needs
 `TitlesPlugin`, `AdornmentsPlugin` (with Keyboard and Selection, which it builds on),
 `SlashCommandsPlugin` (for `/title`) and `TableOfContentsPlugin` (without one, `ownerNotInstalled`
@@ -5835,7 +5880,7 @@ Issues tab in `ValidationDetailsPlugin`.
 ### Many kinds: Reordering
 
 [`Examples/Reordering`](../Examples/Reordering/Reordering.swift) gives the shapes of many kinds an Arrange
-submenu, as in Keynote and tldraw, in a group of its own after the rest. It's a thing you do: no kind opts into
+submenu, as in Keynote and tldraw, in a group of its own after the rest. It's an action: no kind opts into
 it and nothing imports it. It picks kinds by
 capability, a [scope](#scopes) it states once (`.restackable`, "painted in document order"): one painted
 by anchor (an arrow, drawn just above the shapes it joins) is left out, since document order doesn't
@@ -7131,8 +7176,8 @@ one line, `note.flaggable()`, as `note.title()` does. What that gives:
 
 ## The clipboard
 
-Cut, copy and paste are a horizontal ([`Sources/Clipboard`](../Sources/Clipboard)) built on three
-others: Selection (what's copied, and what's selected after a paste), Keyboard (⌘X, ⌘C and ⌘V) and
+Cut, copy and paste are an action ([`Sources/Clipboard`](../Sources/Clipboard)) built on three
+surfaces: Selection (what's copied, and what's selected after a paste), Keyboard (⌘X, ⌘C and ⌘V) and
 ContextMenus (Cut, Copy and Paste in every context menu). The core has never heard of a clipboard. It
 lends four generic things: [commands](#commands), which may answer AppKit's Edit › Cut, Copy and Paste
 (`answering:`; the commands themselves, `.cut`, `.copy`, `.paste` and the rest, are Clipboard's), shape [metadata](#metadata), the `ShapeReferencing` [capability](#capabilities), and
@@ -10026,8 +10071,8 @@ it for text that matches what's typed, as a browser's ⌘F searches a page, high
 its shape draws it, and lists the shapes it's in, in the detail panel's place. Matching is
 [FuzzyMatching](#fuzzymatching)'s `TextSearch`: folded (case, diacritics, width), a phrase, every
 exact place first, then word-anchored places one typo off for words of four letters or more, at
-most 100 hits a text. Find is a horizontal in the window (on Canvas, DetailPanel, FuzzyMatching, Geometry, Keyboard,
-Selection and Topology) and knows no kind and no shape trait: what a shape shows as text, and where it
+most 100 hits a text. Find is a surface (on Canvas, DetailPanel, FuzzyMatching, Geometry, Keyboard,
+Selection and Topology) and knows no kind and no trait: what a shape shows as text, and where it
 draws it, the plugins that draw it say. Its plugin is `FindPlugin()`, id `find-in-boards` (never
 `find`, which is the command's name, `CanvasCommand.find`). It never transacts.
 
@@ -10208,7 +10253,7 @@ Topology ([`Sources/Topology`](../Sources/Topology)) is what connects and contai
 is where: edges, a typed graph (an arrow bound at both ends, a mention), and containment, a tree
 of two kinds of link (the [container](#containers) a shape is in on its board, a frame, else the
 board it's on, and so which shapes it's inside). Spatial relations (a note that happens to sit
-within another shape's bounds) aren't part of it; they're geometry. It's a horizontal
+within another shape's bounds) aren't part of it; they're geometry. It's an engine
 on the core alone: the plugins that own what a connection means (Ports, through its connector, and
 Mentions) say what their shapes carry, and any plugin asks what's connected to a shape, and how,
 without knowing arrows or mentions.
@@ -10710,10 +10755,10 @@ Queries ([`Sources/Queries`](../Sources/Queries)) finds the shapes of a file a q
 selector in a CSS-like language over every shape on every board the app can show, by kind, title,
 id, attributes typed by their kind's schema, text, Topology's containment and typed edges, and the
 words plugins add. It's an engine on Selection and Topology, over the core and QueryLanguage
-(FuzzyMatching lends it its "did you mean", `Suggestions`), knows no horizontal's meaning, and hears no
+(FuzzyMatching lends it its "did you mean", `Suggestions`), knows no trait's meaning, and hears no
 commit: the engine every plugin may run, where the language agents write is `canvas query` and the
 words their owners give it. Agents ask through [`canvas query`](#query); any plugin may ask too (a
-word for a horizontal's meaning comes from the horizontal's own module):
+word for a trait's meaning comes from the trait's own module):
 
 ```swift
 guard let queries = editor.queries else { return }                 // nil without QueriesPlugin
@@ -11320,7 +11365,7 @@ the edges ([stand-ins](#stand-ins-forwarding), Topology's). All are generic: not
 
 ### What plugins add
 
-Queries knows no horizontal's meaning: what shapes are called, what an untitled owner's board is called, words
+Queries knows no trait's meaning: what shapes are called, what an untitled owner's board is called, words
 beyond the language's, how text of a media type reads, and what's selected come through points
 Queries declares ([QueryPoints.swift](../Sources/Queries/QueryPoints.swift)), which the modules
 that own each meaning fill with this app's words, a plugin value for each (Queries' own for the
@@ -12886,7 +12931,7 @@ a frame, which owns no board for `move` to move onto (`move` would move nothing 
 Jump To ([`Sources/JumpTo`](../Sources/JumpTo)) is ⌘K, and Go › Jump To…: a palette that goes to a
 shape by what it's called and where it is, as VS Code's file switcher goes to a file. Name a
 subboard, skip one, name another two levels down, then the shape, and the list narrows. It looks at
-titles and the containment tree and never at contents (that's Find's). It's a thing you do (no kind opts into
+titles and the containment tree and never at contents (that's Find's). It's an action (no kind opts into
 it and nothing imports it, as with [Reordering](#many-kinds-reordering)): a shape is listed
 when its kind has a title ([Titles](#a-horizontal-plugin), named or derived), and that's all a kind
 does for it. It builds on Boards (a pick is `editor.follow`, below), Titles, Topology (the tree),
@@ -12966,7 +13011,7 @@ first of its four sides that's free, or, with none free, on the side that frees 
 shapes move as one block, kept where they are to each other. Both reach every board of the file the
 app can show, not only the one shown, and the shape each takes is a pill picked with `@` on its line,
 where the picker lists only what it takes (for `/move-to`, with nothing typed, every frame and
-subboard it takes, on every board, nearest first). It's a thing you do (no kind opts into it and nothing imports it, as with
+subboard it takes, on every board, nearest first). It's an action (no kind opts into it and nothing imports it, as with
 [Jump To](#jump-to) and [Reordering](#many-kinds-reordering)): on [slash
 commands](#slash-commands) for the commands, on the [table of contents](#dragging-rows) for its
 drops that move shapes (`ContentsMoves`), and on Draw for where a shape
@@ -13439,7 +13484,7 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   table of contents calls it (`ContentsState.name(of:)`: an untitled note's text on one line, "Empty
   Note", a pill by what it stands for), read once for an answer as the row is drawn, and for every row
   by a search's first keystroke; with no table of contents, its kind's name. So Neighbors imports
-  TableOfContents, a horizontal in the window, and no Titles.
+  TableOfContents, a surface, and no Titles, a trait, which no engine knows.
 - **Folding and searching.** Each list folds (by its place among the lists, kept while the editor
   lives, for every shape); a folded list is only counted, and unfolding one whose rows weren't read
   asks. Typed text keeps, in every list, folded or not, the rows whose names match, ranked as every
@@ -13827,23 +13872,23 @@ The modules, one job each:
 | Module | Layer | What it does |
 |---|---|---|
 | CanvasRPC | core (the wire) | What the app and `canvas` say to each other: JSON-RPC 2.0, a message a line, over a Unix-domain socket (`~/Library/Application Support/InfiniteCanvas/canvas.sock`, or `CANVAS_SOCKET`) only this user can reach; what a command is (`CommandSpec`, its params a JSON Schema) and how its params are spelled as arguments; the client, and the listener, which answers each request as a main-actor task of its own (one that waits holds up neither the main actor nor another connection), each connection's answers in the order its requests came, and cancels the requests still running (not notifications) once its client hangs up; while it answers a request, from its line to its answer, the process holds an activity for it, so macOS doesn't nap an app in the background while a client waits. Knows no canvas, plugin or AppKit. |
-| CanvasCLI | app | `canvas`: reads its own options, asks the app what it runs (`describe`), reads the rest as one of those commands, runs it, and prints what comes back. Knows only the wire. |
-| CanvasUI's `CommandServer` | app | The app's end: it listens, describes the app, and answers each request on the main actor. `status`, `boards` and `new` (a new board's file, saved as Save As saves one, `BoardDocument.newFile(at:)`, then opened) are its own; it runs the rest on the board a request names (`--board`: an id, a file or a name), or the one in front, on the board inside that file its window shows, each in a task kept against its board, and a board command's result, when it's an object, gains `board: {id, name, shows, showsPath}`, as `boards` lists it, read in the command's own job just before it runs, so an agent sees which board it worked on (a command that knows better says `shows` and `showsPath` in a `board` object of its own, which the server completes: a query's is the board shown as it took up the file). A client gone is answered `cancelled`, and a board closed (`BoardDocument.close()`) answers its running commands `board_closed`, at once, their tasks cancelled and what they return later dropped. |
-| Automation | platform | The commands plugins give the command line (`AutomationCommands`), its own nine, `draw`, `apply`, `rehearse`, `kinds` and `measure` (each resolving its board, calling the draw engine (Draw) and saying its `DrawError` or `DocumentError` as the wire's `AutomationError`; `apply` draws a program's document by key on every board in one step, drawn on a rehearsal of the editor and taken in with `editor.adopt`; `rehearse` draws several scripts in turn on a copy of the file, Draw's `Rehearsal`, a turn of the main actor each; `measure` takes a script or a document), `show` and `capture`, which borrow Draw's naming (`capture` draws with the core's `BoardPicture`), and `undo` and `redo`, the app's Undo and Redo run for an agent (`editor.undo(byAgent: true)`, refused while someone presses or types). The app's server takes them from [the host's slot for them](#host-slots) (`registry.hostCommands`, async), which this plugin fills. |
-| Checkpoints | platform | `checkpoint`, `checkpoints` and `rewind` ([Undo](#undo)): the file kept as an agent's turn begins (`CheckpointBook`, the editor's service: each a core `FileState`, the newest 50, in memory while the file is open, with what the person changed since), and put back as one undo step with `editor.restore`, refused while that would take back the person's changes, unless forced; on Automation, and Draw for shapes' names. It declares no point. |
-| Colors | platform | The color a shape of a kind that opted in holds ([Colors](#colors)): the property, the built-in names and a file's own, the book that says what every color looks like, the panel's row, `/color`, Color ▸, and the words draw and queries take; what a color looks like is [Palette](#palette)'s. |
-| Draw | platform | The engine of `canvas draw`, `apply`, `rehearse`, `measure` and `kinds` ([draw](#draw)), and the fourteen points it takes what it doesn't own from (`DrawNames`, `DrawLabels`, `DrawEdges`, `DrawEdgeIdentities`, `DrawChecks`, `DrawTextFormats`, `DrawValueWriters`, `DrawAttributes`, `DrawOrders`, `DrawReports`, `DrawLateReports`, `DrawGroups`, `DrawLines`, and `DrawRecords`, what keeps drawings), and `CrossingArrows`, the arrows a move of shapes to another board keeps through pills (Moving's): an engine, so any plugin may run it, and it knows no horizontal. Its placement for plugins is here too (`Surroundings`, `Landing`: where a box of shapes lands on a board, beside a shape, in a frame or anywhere, placed as `draw` places one ([Moving](#moving)); Moving's solver, for any plugin that puts shapes down). It checks a query a property holds with Queries, reads which kinds stand in for others with Topology, and how far a title row reaches with Adornments; its error, `DrawError`, is not a wire type (Automation says it as the wire's `AutomationError`), and its mark is `draw engine`. |
-| Drawings | platform | What a program drew, kept by name in the file (`DrawingsProperty`, Draw's `DrawingRecord`: the board its top went on and each shape it made by id, with the program's key and what it last wrote), through Draw's `DrawRecords`, which `canvas apply` and `canvas draw --drawing` write in the step that draws; nothing on the shapes. |
+| CanvasCLI | core private | `canvas`: reads its own options, asks the app what it runs (`describe`), reads the rest as one of those commands, runs it, and prints what comes back. Knows only the wire. |
+| CanvasUI's `CommandServer` | core private | The app's end: it listens, describes the app, and answers each request on the main actor. `status`, `boards` and `new` (a new board's file, saved as Save As saves one, `BoardDocument.newFile(at:)`, then opened) are its own; it runs the rest on the board a request names (`--board`: an id, a file or a name), or the one in front, on the board inside that file its window shows, each in a task kept against its board, and a board command's result, when it's an object, gains `board: {id, name, shows, showsPath}`, as `boards` lists it, read in the command's own job just before it runs, so an agent sees which board it worked on (a command that knows better says `shows` and `showsPath` in a `board` object of its own, which the server completes: a query's is the board shown as it took up the file). A client gone is answered `cancelled`, and a board closed (`BoardDocument.close()`) answers its running commands `board_closed`, at once, their tasks cancelled and what they return later dropped. |
+| Automation | platform agent | The commands plugins give the command line (`AutomationCommands`), its own nine, `draw`, `apply`, `rehearse`, `kinds` and `measure` (each resolving its board, calling the draw engine (Draw) and saying its `DrawError` or `DocumentError` as the wire's `AutomationError`; `apply` draws a program's document by key on every board in one step, drawn on a rehearsal of the editor and taken in with `editor.adopt`; `rehearse` draws several scripts in turn on a copy of the file, Draw's `Rehearsal`, a turn of the main actor each; `measure` takes a script or a document), `show` and `capture`, which borrow Draw's naming (`capture` draws with the core's `BoardPicture`), and `undo` and `redo`, the app's Undo and Redo run for an agent (`editor.undo(byAgent: true)`, refused while someone presses or types). The app's server takes them from [the host's slot for them](#host-slots) (`registry.hostCommands`, async), which this plugin fills. |
+| Checkpoints | platform agent | `checkpoint`, `checkpoints` and `rewind` ([Undo](#undo)): the file kept as an agent's turn begins (`CheckpointBook`, the editor's service: each a core `FileState`, the newest 50, in memory while the file is open, with what the person changed since), and put back as one undo step with `editor.restore`, refused while that would take back the person's changes, unless forced; on Automation, and Draw for shapes' names. It declares no point. |
+| Colors | platform trait | The color a shape of a kind that opted in holds ([Colors](#colors)): the property, the built-in names and a file's own, the book that says what every color looks like, the panel's row, `/color`, Color ▸, and the words draw and queries take; what a color looks like is [Palette](#palette)'s. |
+| Draw | platform engine | The engine of `canvas draw`, `apply`, `rehearse`, `measure` and `kinds` ([draw](#draw)), and the fourteen points it takes what it doesn't own from (`DrawNames`, `DrawLabels`, `DrawEdges`, `DrawEdgeIdentities`, `DrawChecks`, `DrawTextFormats`, `DrawValueWriters`, `DrawAttributes`, `DrawOrders`, `DrawReports`, `DrawLateReports`, `DrawGroups`, `DrawLines`, and `DrawRecords`, what keeps drawings), and `CrossingArrows`, the arrows a move of shapes to another board keeps through pills (Moving's): an engine, so any plugin may run it, and it knows no horizontal. Its placement for plugins is here too (`Surroundings`, `Landing`: where a box of shapes lands on a board, beside a shape, in a frame or anywhere, placed as `draw` places one ([Moving](#moving)); Moving's solver, for any plugin that puts shapes down). It checks a query a property holds with Queries, reads which kinds stand in for others with Topology, and how far a title row reaches with Adornments; its error, `DrawError`, is not a wire type (Automation says it as the wire's `AutomationError`), and its mark is `draw engine`. |
+| Drawings | platform engine | What a program drew, kept by name in the file (`DrawingsProperty`, Draw's `DrawingRecord`: the board its top went on and each shape it made by id, with the program's key and what it last wrote), through Draw's `DrawRecords`, which `canvas apply` and `canvas draw --drawing` write in the step that draws; nothing on the shapes. |
 | DrawScript | core | The language `draw` reads (`Script(parsing:)`), the solver that places what it says (`LayoutProblem.solve()`), and the grid its obstacles are filed in (`ObstacleGrid`: boxes only, which any plugin may use to place a shape among others): pure, it knows no canvas, registry, kind or plugin. |
 | FuzzyMatching | core | What's typed matched against text ([FuzzyMatching](#fuzzymatching)): `FuzzyMatcher` (every list's tiers), `TextSearch` (Find's, over folded texts) and `PathMatcher` (Jump To's, over containment paths): pure, it knows no canvas, registry or plugin. |
-| JumpTo | platform | Jump To (⌘K, [Jump To](#jump-to)): a palette that goes to a shape by its title and where it is, over Titles' titles and the containment tree; no kind opts into it, and nothing imports it. |
-| Moving | platform | `/move-to` and `/move-near` ([Moving](#moving)): the shapes typed for (a shape's text, or the shapes selected, as one block) moved into a frame, onto a subboard's board or beside a shape, on any board, placed with Draw's placement for plugins (DrawScript's solver, over `ObstacleGrid`) as `draw` places a shape, the arrows that cross to another board kept through reference pills (Draw's `CrossingArrows`); no kind opts into it, and nothing imports it. |
-| Neighbors | platform | Hover a shape and what it's connected to is outlined by how ([Neighbors](#neighbors)), and select one and its panel's Connections tab lists them by the same ways, then what it's inside and what it holds (`NeighborDetailsPlugin`, on DetailPanel, its search ranked by FuzzyMatching, a shape with no title called as TableOfContents calls it): its lights are titles, colors and the queries that find their shapes, each contributed by the plugin that owns the edges (Arrows' `ArrowLightsPlugin`, Mentions' `MentionLightsPlugin`, Types' `TypeLightsPlugin`), asked of Queries, placed on the board shown by the file's boards (`shape(on:holding:)`), hovered on the canvas or in the table of contents (Selection's `hovered` and `hoveredElsewhere`). |
+| JumpTo | platform action | Jump To (⌘K, [Jump To](#jump-to)): a palette that goes to a shape by its title and where it is, over Titles' titles and the containment tree; no kind opts into it, and nothing imports it. |
+| Moving | platform action | `/move-to` and `/move-near` ([Moving](#moving)): the shapes typed for (a shape's text, or the shapes selected, as one block) moved into a frame, onto a subboard's board or beside a shape, on any board, placed with Draw's placement for plugins (DrawScript's solver, over `ObstacleGrid`) as `draw` places a shape, the arrows that cross to another board kept through reference pills (Draw's `CrossingArrows`); no kind opts into it, and nothing imports it. |
+| Neighbors | platform engine | Hover a shape and what it's connected to is outlined by how ([Neighbors](#neighbors)), and select one and its panel's Connections tab lists them by the same ways, then what it's inside and what it holds (`NeighborDetailsPlugin`, on DetailPanel, its search ranked by FuzzyMatching, a shape with no title called as TableOfContents calls it): its lights are titles, colors and the queries that find their shapes, each contributed by the plugin that owns the edges (Arrows' `ArrowLightsPlugin`, Mentions' `MentionLightsPlugin`, Types' `TypeLightsPlugin`), asked of Queries, placed on the board shown by the file's boards (`shape(on:holding:)`), hovered on the canvas or in the table of contents (Selection's `hovered` and `hoveredElsewhere`). |
 | Palette | core | The color math ([Palette](#palette)): a color as sRGB and OKLCH (`RGB`, `OKLCH`), the seven roles one color is drawn in on the light canvas and the dark (`Swatch`, each a `Tone`), contrast, and the one test for a dark appearance: pure, it knows no canvas, registry, plugin or named color. |
-| QueryCommands | platform | `query` and `query-vocabulary`, and `--ask` as a call to QueryTranslation's translator, its errors said as the wire's (on Automation, Queries, QueryTranslation and the wire; it declares no point). |
+| QueryCommands | platform agent | `query` and `query-vocabulary`, and `--ask` as a call to QueryTranslation's translator, its errors said as the wire's (on Automation, Queries, QueryTranslation and the wire; it declares no point). |
 | QueryLanguage | core | The language `query` reads (`SelectorList(parsing:)`) and its canonical form: pure, it knows no canvas, registry or plugin. |
-| Queries | platform | The engine that answers a query about a file ([Queries](#queries)), and its points: an engine, so any plugin may run a query; it gives the selection's word itself (`SelectionQueriesPlugin`, `:selected`), as Selection is below it. |
-| QueryTranslation | platform | English into a query: `AskStyle`, `AskRequest`, `AskAnswer`, and the translator (`editor.queryTranslator`, `QueryTranslationPlugin(prompt:referenceRule:style:)`) that `--ask` and the app both ask, `ask` (run what it wrote) and `translate` (only check it, for a query stored to be run later); it declares no point (on Canvas, LanguageModels, Queries and QueryLanguage). |
+| Queries | platform engine | The engine that answers a query about a file ([Queries](#queries)), and its points: an engine, so any plugin may run a query; it gives the selection's word itself (`SelectionQueriesPlugin`, `:selected`), as Selection is below it. |
+| QueryTranslation | platform engine | English into a query: `AskStyle`, `AskRequest`, `AskAnswer`, and the translator (`editor.queryTranslator`, `QueryTranslationPlugin(prompt:referenceRule:style:)`) that `--ask` and the app both ask, `ask` (run what it wrote) and `translate` (only check it, for a query stored to be run later); it declares no point (on Canvas, LanguageModels, Queries and QueryLanguage). |
 
 **The commands are the app's, so `canvas` never changes for one.** It knows no command but `help`:
 each run asks the app to describe itself, and makes its commands, their arguments and their help
@@ -15993,7 +16038,7 @@ and where a color is picked the last item is `Formula…`. Who says why a shape 
 
 ## Language models
 
-LanguageModels ([`Sources/LanguageModels`](../Sources/LanguageModels)) is a horizontal that declares
+LanguageModels ([`Sources/LanguageModels`](../Sources/LanguageModels)) is an engine that declares
 no extension point: it lends every editor one language model, `editor.languageModel`, for any plugin
 to ask, and knows nothing of what they ask it for.
 
@@ -16531,7 +16576,7 @@ if let map = context.proseMaps?.map(Snippet.self, of: shape.id, prose: words, ta
 What a drag moves snaps to the shapes around it, as it does in Keynote and Freeform: its edges and
 its middle line up with theirs, and it keeps the spaces between them even, centered between two or
 as far from one as the space beside it, while guides show what lines up; and a box resized by a
-handle snaps the sides it moves to their edges and middles. It's a thing you do
+handle snaps the sides it moves to their edges and middles. It's an action
 ([`Sources/Snapping`](../Sources/Snapping)) with no extension point of its own: every kind with a
 frame takes part, and the core lends two hooks, the [translation
 adjuster](#the-cores-part-the-translation-adjuster) and the [resize

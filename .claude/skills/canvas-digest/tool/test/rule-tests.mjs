@@ -196,19 +196,11 @@ export async function ruleTests({ test, assert, eq, KINDS, LOOKS }) {
     eq([said(through, 'M'), counts(through, 'M')], [['[O] ~> q', 'p ~> [O]'], { links: 3, exact: 0, coarse: 2, band: 0, way: 1, refused: 0, unsaid: 0, lost: 0 }]);
   });
 
-  await test('a card\'s strong arrow goes to what it leans on most, the strong arrows make trees, and a tree of four has a color, on its arrows and its cards; beside one the cards of none are gray', async function () {
+  await test('a card\'s strong arrow, which the placer keeps shortest and clearest, goes to what it leans on most; what is drawn tells it from no other, and no card from another', async function () {
     const names = 'abcdefgh'.split(''), d = doc(names.map((k) => board(k, [note(k + k)])), [['a -> d', { weight: 5 }], ['b -> d', { weight: 5 }], ['c -> d', { weight: 5 }], ['e -> h', { weight: 2 }], ['f -> h', { weight: 2 }], ['a -> e', { weight: 1 }]]);
     const r = drawn(d), strong = r.sides.boards.root.map.strong.map((i) => r.graph.edges[i]).map((e) => `${e.from} -> ${e.to}`).sort();
     eq(strong, ['a -> d', 'b -> d', 'c -> d', 'e -> h', 'f -> h']);
-    const color = (k) => (r.graph.nodes.find((n) => n.key === k).props || {}).color, tree = LOOKS.map.trees[0];
-    // the tree of d holds four of the eight, more than a third of everything, so it is cut at its root, and its branches are too small for a color; h's three are too
-    eq(names.map(color), names.map(() => undefined));
-    const wide = drawn(doc([...names, ...'ijklmnop'.split('')].map((k) => board(k, [note(k + k)], k === 'p' ? { props: { color: '#112233' } } : {})), [['a -> d', { weight: 2 }], ['b -> d', null], ['c -> d', null], ['e -> h', null], ['a -> h', null], ...'ijkl'.split('').map((k) => [`${k} -> ${k === 'i' ? 'm' : 'i'}`, null])]));
-    const colorIn = (k) => (wide.graph.nodes.find((n) => n.key === k).props || {}).color;
-    eq(['a', 'b', 'c', 'd'].map(colorIn), Array(4).fill(LOOKS.map.trees[1].node.color), 'four of sixteen are one tree');
-    eq(['i', 'j', 'k', 'l', 'm'].map(colorIn), Array(5).fill(tree.node.color), 'and the larger one is colored first');
-    eq(['e', 'h', 'n', 'p'].map(colorIn), [...Array(3).fill(LOOKS.map.rest.node.color), '#112233'], 'two are none, and what the document says stays');
-    eq([edgeOf(wide, 'b -> d').props.color, edgeOf(wide, 'e -> h').props.color, edgeOf(wide, 'a -> h').props.color], [LOOKS.map.trees[1].edge.color, LOOKS.map.strong.edge.color, LOOKS.map.rest.edge.color], 'a strong arrow has its tree\'s, and any other one color');
+    eq([r.graph.edges.map((e) => e.props), r.graph.nodes.filter((n) => n.props)], [Array(6).fill(LOOKS.rest.edge), []]);
   });
 
   await test('a map\'s cards are as large as the share of the others that lean on them, whichever arrows are drawn', async function () {
@@ -237,7 +229,7 @@ export async function ruleTests({ test, assert, eq, KINDS, LOOKS }) {
     const r = drawn(doc([top(4), low], links(4)));
     eq(said(r, 'root').filter((x) => x.includes('lock')), ['Top ~> lock x4']);
     const inked = doc([top(4), low], links(4), { looks: { map: { band: { edge: { color: '#112233' } } } } });
-    eq([r, drawn(inked)].map((x) => [edgeOf(x, 'Top -> lock').props, edgeOf(x, 't0 -> w0').props]), [[{}, LOOKS.map.strong.edge], [{ color: '#112233' }, LOOKS.map.strong.edge]], 'it looks like no card\'s, plain as it comes');
+    eq([r, drawn(inked)].map((x) => [edgeOf(x, 'Top -> lock').props, edgeOf(x, 't0 -> w0').props]), [[{ color: null }, LOOKS.rest.edge], [{ color: '#112233' }, LOOKS.rest.edge]], 'it looks like no card\'s, plain as it comes');
     eq(counts(r, 'root'), { links: 8, exact: 0, coarse: 4, band: 4, way: 0, refused: 0, unsaid: 0, lost: 0 }, 'and each of the four can be followed along it');
     eq(said(drawn(doc([top(2), low], links(2))), 'root').filter((x) => x.includes('lock')), ['t0 ~> lock', 't1 ~> lock'], 'two are drawn as they are');
     const one = links(4).filter(([w]) => w !== 'tn3 -> ln' && !(Array.isArray(w) && w[0] === 'tn3 -> ln')).filter((l) => l !== 'tn3 -> ln');
@@ -254,6 +246,9 @@ export async function ruleTests({ test, assert, eq, KINDS, LOOKS }) {
     const r = drawn(doc([board('a', [note('a1')]), board('b', [note('b1')]), note('x'), note('y'), board('lone', [note('l1')])], ['a1 -> b1', 'x -> y']));
     const m = r.sides.boards.root.map;
     eq([m.bands.map((b) => b.things), m.apart], [[['a', 'b', 'lone']], ['x', 'y']], 'a card no link joins stands with the map\'s');
+    // but where its rank is something else's too: what shares a rank is one row
+    const ranked = (rank) => drawn(doc([frame('F', [board('a', [note('a1')]), board('b', [note('b1')])], { layout: { rank: 0 } }), board('lone', [note('l1')], { layout: { rank: 1 } }), frame('key', [note('k')], { layout: { rank } })], ['a1 -> b1'])).sides.boards.root.map;
+    eq([1, 2].map((rank) => [ranked(rank).bands.map((b) => b.things), ranked(rank).apart]), [[[['a', 'b']], ['key', 'lone']], [[['a', 'b'], ['lone']], ['key']]]);
     const joined = drawn(doc([board('a', [note('a1')]), board('b', [note('b1')]), note('x')], ['a1 -> b1', 'x -> b1']));
     eq([joined.sides.boards.root.map, said(joined, 'root')], [undefined, ['a ~> b', 'x ~> b']], 'a thing joined to one of the cards, and it is no map');
   });
@@ -284,10 +279,10 @@ export async function ruleTests({ test, assert, eq, KINDS, LOOKS }) {
   await test('what the looks say goes into props and never over the document\'s own; a document\'s layout.looks goes over the skill\'s, a member at a time', async function () {
     const kids = [board('A', [note('a'), note('c')]), board('B', [note('b')])], frameOn = (r, b) => r.graph.nodes.find((n) => n.key.startsWith('digest:') && n.in === b).props;
     const r = drawn(doc(kids, [['a -> b', null, { color: '#111111' }], 'c -> b'])), colors = (from) => r.graph.edges.filter((e) => e.from === from).map((e) => e.props.color);
-    eq([frameOn(r, 'A'), frameOn(r, 'B')], [{ title: '→ B', ...LOOKS.out.each[0].frame }, { title: 'A →', ...LOOKS.into.frame }], 'a frame is called what holds the pill\'s shape is called');
-    eq([colors('a'), colors('c')], [['#111111', '#111111'], [LOOKS.out.each[0].edge.color, LOOKS.into.edge.color]]);
-    const own = drawn(doc(kids, ['a -> b'], { looks: { into: { title: 'from {name}' }, out: { each: [], rest: { frame: { locked: true }, edge: {} } } } }));
-    eq([frameOn(own, 'A'), frameOn(own, 'B'), edgeOf(own, 'a -> b').props], [{ title: '→ B', locked: true }, { title: 'from A', ...LOOKS.into.frame }, {}]);
+    eq([frameOn(r, 'A'), frameOn(r, 'B')], [{ title: '→ B', ...LOOKS.rest.frame }, { title: 'A →', ...LOOKS.rest.frame }], 'a frame is called what holds the pill\'s shape is called');
+    eq([colors('a'), colors('c')], [['#111111', '#111111'], Array(2).fill(LOOKS.rest.edge.color)]);
+    const own = drawn(doc(kids, ['a -> b'], { looks: { into: { title: 'from {name}' }, rest: { frame: { locked: true } } } }));
+    eq([frameOn(own, 'A'), frameOn(own, 'B'), edgeOf(own, 'a -> b').props], [{ title: '→ B', locked: true }, { title: 'from A', locked: true }, LOOKS.rest.edge]);
   });
 
   await test('a side\'s frame is of the kind that takes what the looks write on it: the one the document has most, else the first', async function () {
@@ -302,13 +297,24 @@ export async function ruleTests({ test, assert, eq, KINDS, LOOKS }) {
     eq(check(kinds.filter((k) => !['box', 'zone'].includes(k.kind))), ["no kind that holds shapes takes color, which the looks write on the frames at a board's sides (canvas kinds lists plain)"]);
   });
 
-  await test('the boards most pointed at have a color each, the same on every board where it can be, and the rest have one for all', async function () {
-    const n = LOOKS.out.each.length + 1, boards = range(n, (i) => board('B' + i, [note('b' + i)])), from = (key) => board(key, [note('of ' + key)]);
-    const links = (key) => boards.flatMap((_, i) => range(n - i, () => `of ${key} -> b${i}`)).map((l, i) => [l, null, { text: String(i) }]);
-    const r = drawn(doc([...boards, from('X'), from('Y')], [...links('X'), ...links('Y')])), colorOf = (at, i) => r.graph.nodes.find((x) => x.in === at && x.props && x.props.title === `→ B${i}`).props.color;
-    eq(new Set(range(n - 1, (i) => colorOf('X', i))).size, n - 1, 'a color each');
-    eq(range(n, (i) => colorOf('X', i)), range(n, (i) => colorOf('Y', i)), 'the same on both');
-    eq(colorOf('X', n - 1), LOOKS.out.rest.frame.color);
+  const look = (name) => ({ layout: { look: { frame: { color: name }, edge: { color: name } } } }), gray = LOOKS.rest.edge.color;
+  await test('a thing\'s look (layout.look), or what holds it\'s, is on what is drawn for it on other boards: its lines, and the frame of its pills where all in that have the one', async function () {
+    const colors = (r, b) => { const [first, n] = r.sides.boards[b].edges; return r.graph.edges.slice(first, first + n).map((e) => `${e.from} -> ${e.to} ${e.props.color}`).sort(); };
+    const frames = (r, b) => Object.fromEntries(r.graph.nodes.filter((n) => isOwn(n.key) && n.in === b).map((n) => [n.props.title, n.props.color]).sort());
+    const d = doc([board('A', [note('a'), note('a2')], look('red')), board('B', [note('b'), board('BB', [note('bb')])], look('blue')), board('C', [note('c'), note('c2')])], ['a -> b', 'bb -> c', 'c -> a', 'a -> a2']), r = drawn(d);
+    eq([frames(r, 'A'), colors(r, 'A')], [{ 'C →': gray, '→ B': 'blue' }, ['a -> a2 undefined', 'a -> b blue', `c -> a ${gray}`]], 'at both sides a line has the color of what is outside, and one within the board none');
+    eq([frames(r, 'C'), colors(r, 'C')], [{ 'B/BB →': 'blue', '→ A': 'red' }, ['bb -> c blue', 'c -> a red']], 'a thing with none has that of the board it is on, or of one over that');
+    eq(colors(r, 'root'), ['A -> B red', 'B -> C blue', `C -> A ${gray}`], 'on a map, that of what it comes from');
+    // the cards of two boards in one frame (each says a quiet link's start): one look for both, and then two
+    const two = (other) => drawn(doc([board('A', [note('a')], look('red')), board('E', [note('e')], other), board('C', [note('c')])], [['a -> c', { quiet: true }], ['e -> c', { quiet: true }]]));
+    eq([two(look('red')), two(look('blue')), two()].map((x) => [frames(x, 'C'), colors(x, 'C')]), [[{ 't →': 'red' }, ['A -> c red', 'E -> c red']], [{ 't →': gray }, ['A -> c red', 'E -> c blue']], [{ 't →': gray }, ['A -> c red', `E -> c ${gray}`]]], 'a frame of several looks has none, and each line in it its own');
+    // a band's own arrow
+    const banded = (last) => drawn(doc([frame('Top', range(4, (i) => board('t' + i, [note('tn' + i)], i ? look('red') : last)), { layout: { rank: 1 } }), frame('Low', [board('lock', [note('ln')]), ...range(4, (i) => board('w' + i, [note('wn' + i)]))], { layout: { rank: 2 } })],
+      range(4, (i) => [`tn${i} -> wn${i}`, { weight: 9 }]).concat(range(4, (i) => `tn${i} -> ln`))));
+    eq([banded(look('red')), banded(look('blue'))].map((x) => edgeOf(x, 'Top -> lock').props), [{ color: 'red' }, { color: null }], 'that of all its cards, where they have one, else none, said so that a redraw takes off the one it had');
+    // what it says of one of the two alone, and the document's own words, and a statement's
+    const half = drawn(doc([board('A', [note('a')]), board('B', [note('b'), note('b2'), note('b3')], { layout: { look: { edge: { color: 'blue' } } } })], ['a -> b', ['a -> b2', null, { color: '#111111' }], ['a -> b3', null, is]]));
+    eq([frames(half, 'A'), colors(half, 'A')], [{ '→ B': LOOKS.rest.frame.color }, ['a -> b blue', 'a -> b2 #111111', 'a -> b3 undefined']]);
   });
 
   await test('a card at a side is in the frame of its own board where the side says more of that board, else in the frame of what holds it', async function () {

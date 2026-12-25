@@ -65,12 +65,15 @@ for file in ${(0)"$(git ls-files -co --exclude-standard -z)"}; do
     [[ $file == *.md && $file != (.claude/skills|Tests)/* ]] && docs+=$file || read+=$file
 done
 # The Markdown elsewhere is the docs, and only a test that names a file reads it (one test reads the
-# guide, which most commits change): each counts for the executables whose sources name it, or whose
-# test support's do (every test folder that isn't an executable's).
+# guide, which most commits change), or that names some at once ("docs/topics/*.md"): each counts for
+# the executables whose sources name it, or whose test support's do (every test folder that isn't an
+# executable's).
 typeset -A named  # by test folder: the docs its sources name, one a line
 for line in ${(f)"$(grep -roE '"[^"]+\.md"' --include='*.swift' Tests)"}; do
     folder=${${line#Tests/}%%/*} file=${${line#*:\"}%\"}
-    (( ${docs[(Ie)$file]} )) && named[$folder]+=$file$'\n'
+    if (( ${docs[(Ie)$file]} )); then named[$folder]+=$file$'\n'
+    elif [[ $file == *\** && $file != *[^A-Za-z0-9_./*-]* ]]; then named[$folder]+=${(F)${(M)docs:#${~file}}}$'\n'
+    fi
 done
 support=(Tests/*(/N:t)); support=(${support:|every})
 typeset -A doc_hash

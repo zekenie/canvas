@@ -10,7 +10,7 @@ In the guide, `docs/plugin-system.md`: [Keyboard shortcuts](../plugin-system.md#
 
 ## Architecture
 
-- Keyboard shortcuts (Keyboard, platform, a horizontal in the window, first in the shipped list): every key the canvas answers is registered with it,
+- Keyboard shortcuts (Keyboard, platform, a surface, first in the shipped list): every key the canvas answers is registered with it,
   one shortcut per chord (`KeyChord`: `"v"`, `KeyChord("a", .command)`, `.escape`), by the plugin that gives it its meaning:
   `x.tool(label:systemImage:shortcut:placing:)` and `registrar.tool(descriptor, shortcut:)` for a tool's key (`x.tool(label:systemImage:shortcut:placing:_:)`
   for a kind's tool of its own that still says what it places, the core's `ShapeRegistrar.tool(_:label:systemImage:placing:_:)`: the Frame tool, which draws,

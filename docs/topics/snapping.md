@@ -8,7 +8,7 @@ In the guide, `docs/plugin-system.md`: [Snapping](../plugin-system.md#snapping).
 
 ## Architecture
 
-- Snapping (platform, a thing you do, on the core alone; `docs/plugin-system.md`, "Snapping"): what a drag moves (a `TranslatingSession`: the selection dragged,
+- Snapping (platform, an action, on the core alone; `docs/plugin-system.md`, "Snapping"): what a drag moves (a `TranslatingSession`: the selection dragged,
   a shape just placed) snaps to the frames of the shapes in view, as one rect (the frames it moves, together, as the drag began), along each axis on its own,
   to the nearest within 8 view points (tldraw's `snapThreshold`) of: an edge or its middle onto another frame's (tldraw's corners and center);
   its middle onto the middle of the space between two neighbors, if it fits there; its far or near edge where the space between two neighbors would repeat

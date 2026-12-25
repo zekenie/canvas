@@ -14,7 +14,7 @@ In the guide, `docs/plugin-system.md`: [Colors](../plugin-system.md#colors).
 
 ## Architecture
 
-- Colors (platform, a horizontal and a shape trait, on Canvas, Palette, ContextMenus, DetailPanel, Draw, Queries, SlashCommands and Validation;
+- Colors (platform, a trait, on Canvas, Palette, ContextMenus, DetailPanel, Draw, Queries, SlashCommands and Validation;
   plugin id `colors`; loosely tldraw's color system: named colors, each drawn in roles per appearance, and a document's own colors) knows no kind.
   A shape of a kind that opted in has a color; every other shape has none.
   What a color looks like is [Palette](palette.md)'s `Swatch`, seven roles in the light appearance and the dark,

@@ -105,7 +105,7 @@ depends = ["guard"]
 run = "./build.sh audit"
 
 [tasks.graph]
-description = "Print each module's layer, dependencies and dependents, then what ships"
+description = "Print each module's layer and role, dependencies and dependents, then what ships"
 depends = ["guard"]
 run = "./build.sh graph"
 
@@ -115,8 +115,8 @@ depends = ["guard"]
 run = "./build.sh dot"
 
 [tasks."graph:list"]
-description = "Print the names of a layer's modules (test.sh asks it for the test executables)"
-usage = 'arg "[layer]" default="test" help="core, platform, product, testsupport or test"'
+description = "Print the names of a layer's modules, or a role's (test.sh asks it for the test executables)"
+usage = 'arg "[layer]" default="test" help="A layer (core, platform, product, testsupport or test) or a role (action, agent, trait, engine or surface)"'
 depends = ["guard"]
 run = './build.sh list "$usage_layer"'
 

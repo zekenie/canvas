@@ -129,7 +129,8 @@ In the guide, `docs/plugin-system.md`: [Testing plugins](../plugin-system.md#tes
   the scanners and lenskit's readers (`IngestTests.swift`, `IngestHelpers.swift` and the Python scripts in `Scripts/`; [digest](digest.md),
   [ingest](ingest.md)).
   SkillToolsTests holds the history skill's condenser too (`HistoryTests.swift`: a session's transcript the test writes into a home folder of its own,
-  so it reads none of this machine's sessions; [history](../../.claude/skills/history/SKILL.md)).
+  so it reads none of this machine's sessions; [history](../../.claude/skills/history/SKILL.md)), and what says the modules' roles beside `Package.swift`
+  (`RolesTests.swift`: the guide's table, the map in `CLAUDE.md` and the lens this repository is drawn by; [build](build.md)).
   What both use (the skills' folders, scratch git repositories, `ingest`, `lensRunner`, `namingReport`,
   the scans `tinyModel` and `awkwardModel`) is SkillTesting's (`Tests/SkillTesting`, test support that imports no plugin).
   The audit takes a quoted word that is a plugin's id for a use of that plugin, and these tests depend on none,

@@ -14,7 +14,7 @@ In the guide, `docs/plugin-system.md`: [A tab of status lines: Validation's Issu
 
 ## Architecture
 
-- Validation (platform, a horizontal and a shape trait) is ESLint's model: rules (`x.validate { shape, context in … }`, `registrar.validate(P.self)`,
+- Validation (platform, a trait) is ESLint's model: rules (`x.validate { shape, context in … }`, `registrar.validate(P.self)`,
   and `scope.validate` on the kinds a scope reaches: `registrar.forShapes(holding: ColorProperty.self) { $0.validate { … } }`,
   Colors' on the kinds that hold a color, and `forEveryShape` for the schema rule every shape has; `ValidationRules` takes scopes,
   so a rule for every kind with none is refused, [plugins and kinds](plugins-and-kinds.md)) find issues on a shape, each `.error`,

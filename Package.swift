@@ -6,6 +6,7 @@ import PackageDescription
 // parts a large module is split into, and what each uses, are a table of their own after that one.
 // build.sh reads it as a table, so every target stays on ONE line, in exactly this form:
 //     .target(name: "X", dependencies: ["A", "B"]),                          // layer: <layer>
+//     .target(name: "X", dependencies: ["A", "B"]),                          // layer: platform <role>
 //     .target(name: "X", dependencies: ["A"], path: "Examples/X"),          // layer: <layer>
 //     .executableTarget(name: "X", dependencies: ["A"], path: "Tests/X"),   // layer: <layer>
 //     .executableTarget(name: "X", dependencies: ["A"] + shipped),          // layer: <layer>
@@ -34,12 +35,10 @@ import PackageDescription
 //                                                        are); * names no plugin: its plugins are the
 //                                                        list's, made by name (`+ shipped`). * An
 //                                                        executable on the core is private
-//     platform     -> core, platform                     what every shape gets, whatever its kind:
-//                                                        horizontals (the interfaces verticals plug
-//                                                        into, something a shape shows up on in the
-//                                                        window or has as a trait), things you do,
-//                                                        engines, and what agents speak; a heading
-//                                                        over each group below, which nothing checks
+//     platform     -> core, platform                     what every shape gets, whatever its kind; * a
+//                                                        platform line says its module's role too, one
+//                                                        word more (`// layer: platform trait`), and
+//                                                        the roles say who may use whom (below)
 //     product      -> core, platform                     the verticals, shapes that hold something of
 //                                                        their own (a note's text, an arrow's ends
 //                                                        and label, a frame's region, a subboard's
@@ -50,6 +49,22 @@ import PackageDescription
 //     test         -> anything but an executable or a test; a test named <M>Tests may use only M, M's
 //                     dependencies, testsupport modules and the window, and so may one named after a
 //                     plugin of M that says so: `// layer: test of M` (TitleQueriesTests)
+//
+// Roles: what kind of module each is, seven in all, from the top down. A module uses its own role and
+// those below it (*), but for three things: nothing uses a vertical, only verticals use an action, and
+// engines and surfaces, side by side, use each other. A product is a vertical and a core module is
+// Core, which their layers say already, so only a platform line says its role, and * must:
+//     Vertical        product           a shape that holds something of its own
+//     Action          platform action   something you do: a palette, a command or a gesture that no
+//                                       shape opts into
+//     Agent command   platform agent    what answers an agent at the command line
+//     Trait           platform trait    something any shape can have
+//     Engine          platform engine   work that other modules ask for
+//     Surface         platform surface  a part of the window that other modules add to
+//     Core            core              code that knows no plugin
+// `./build.sh list trait` names the modules of a role, and docs/plugin-system.md ("Roles") tells them
+// with the examples. Traits and surfaces are the horizontals: the interfaces verticals plug into.
+//
 // Four rules hold of modules named, from layers there were before the rungs: the wire (CanvasRPC)
 // imports nothing, and the command line (CanvasCLI) only the wire, so `canvas` builds without the app;
 // the editor's host API is the window's and the tests' alone, and loading the list whole the app's and
@@ -62,18 +77,20 @@ import PackageDescription
 // depends on a library that says it says it too.
 //
 // So an edge between two platform modules goes from the module that owns a meaning to the one it
-// builds on or shows itself on (Mentions imports Titles, whose names its pills show), and the graph
-// having no cycle holds it that way: Titles imports Queries, so Queries can never import Titles. A
+// builds on or shows itself on (Mentions imports Titles, whose names its pills show). Between two roles
+// the roles hold it that way (Titles is a trait and Queries an engine, so Queries can never import
+// Titles), and within one the graph having no cycle does (Titles can never import Mentions). A
 // face a plugin list should be able to leave out (Validation's Issues tab) is a plugin value of its own
-// in its owner's module, and no module joins two others. An engine knows no meaning a horizontal
-// owns: a word in a language is given by the module that owns its meaning, as a plugin value of its
-// own, through the engine's points (Titles gives queries its names and `canvas draw` its titles,
+// in its owner's module, and no module joins two others. An engine knows no meaning a trait owns: a
+// word in a language is given by the module that owns its meaning, as a plugin value of its own,
+// through the engine's points (Titles gives queries its names and `canvas draw` its titles,
 // Boards queries its boards' names); when the owner sits below the engine, the engine's module gives
 // it (Queries gives `:selected`, Selection being below it).
 //
 // build.sh refuses to build when:
-//   - the graph has a cycle, or an edge the layers above forbid, or the wire or the command line
-//     imports more than the four rules above let it;
+//   - the graph has a cycle, or an edge the layers or the roles above forbid, or the wire or the
+//     command line imports more than the four rules above let it;
+//   - a platform line says no role, or one that isn't a role, or any other line says one;
 //   - the list names something that isn't a public struct of that module that can be made with no
 //     arguments (a ListedPlugin), names a plugin twice, or isn't in the form its comment says;
 //   - the app or its extension imports a module the list names;
@@ -375,46 +392,54 @@ let package = Package(
         .executableTarget(name: "CanvasQuickLook", dependencies: ["Canvas"] + shipped),                          // layer: core private of InfiniteCanvas
         .executableTarget(name: "CanvasCLI", dependencies: ["CanvasRPC"]),                                        // layer: core private
 
-        // PLATFORM: what every shape gets, whatever its kind.
-        // Horizontals, in the window: the interfaces verticals plug into that a shape shows up on.
-        .target(name: "Keyboard", dependencies: ["Canvas"]),                                  // layer: platform
-        .target(name: "Selection", dependencies: ["Canvas", "Geometry", "Keyboard", "Palette"]), // layer: platform
-        .target(name: "DetailPanel", dependencies: ["Canvas", "Chrome", "FuzzyMatching", "Keyboard", "Palette", "Selection", "TextEditing"]), // layer: platform
-        .target(name: "ContextMenus", dependencies: ["Canvas", "Keyboard", "Selection"]),                 // layer: platform
-        .target(name: "SlashCommands", dependencies: ["Canvas", "FuzzyMatching", "Geometry", "Keyboard", "Selection", "TextEditing"]), // layer: platform
-        .target(name: "TableOfContents", dependencies: ["Canvas", "Chrome", "Selection", "TextEditing"]), // layer: platform
-        .target(name: "Adornments", dependencies: ["Canvas", "Geometry", "Palette", "Selection"]),       // layer: platform
-        .target(name: "Find", dependencies: ["Canvas", "Chrome", "DetailPanel", "FuzzyMatching", "Geometry", "Keyboard", "Selection", "Topology"]), // layer: platform
-        // Horizontals, shape traits: the interfaces verticals plug into that a shape has.
-        .target(name: "Topology", dependencies: ["Canvas"]),                                  // layer: platform
-        .target(name: "Validation", dependencies: ["Canvas", "DetailPanel", "Draw", "Keyboard", "Palette", "Queries", "Selection", "TableOfContents", "Titles", "Topology"]), // layer: platform
-        .target(name: "Titles", dependencies: ["Adornments", "Canvas", "DetailPanel", "Draw", "Find", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing"]),  // layer: platform
-        .target(name: "Locking", dependencies: ["Adornments", "Canvas", "ContextMenus", "Keyboard", "SlashCommands", "TableOfContents"]), // layer: platform
-        .target(name: "Grouping", dependencies: ["Canvas", "ContextMenus", "Draw", "Keyboard", "Queries", "Selection"]), // layer: platform
-        .target(name: "Connections", dependencies: ["Adornments", "Canvas", "CanvasRPC", "ContextMenus", "Draw", "Geometry", "Keyboard", "Mentions", "Selection", "TextEditing", "Topology"]), // layer: platform
-        .target(name: "Mentions", dependencies: ["Boards", "Canvas", "CanvasRPC", "Chrome", "ContextMenus", "DetailPanel", "Draw", "Find", "FuzzyMatching", "Keyboard", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform
-        .target(name: "Publishing", dependencies: ["Adornments", "Canvas", "ContextMenus", "DetailPanel", "Neighbors", "Selection", "SlashCommands", "TableOfContents", "Topology"]), // layer: platform
-        .target(name: "Boards", dependencies: ["Canvas", "Chrome", "ContextMenus", "DetailPanel", "FuzzyMatching", "Keyboard", "Queries", "Selection", "TableOfContents", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform
-        .target(name: "Transform", dependencies: ["Canvas", "ContextMenus", "SlashCommands"]), // layer: platform
-        .target(name: "Colors", dependencies: ["Canvas", "CanvasRPC", "ContextMenus", "DetailPanel", "Draw", "Formulas", "FuzzyMatching", "Palette", "Queries", "SlashCommands", "TextEditing", "Validation"]), // layer: platform
-        .target(name: "Constraints", dependencies: ["Adornments", "Boards", "Canvas", "Chrome", "ContextMenus", "DetailPanel", "Draw", "Palette", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "SlashCommands", "Titles", "Topology", "Validation"]), // layer: platform
-        .target(name: "Types", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Colors", "Connections", "Constraints", "ContextMenus", "DetailPanel", "Draw", "Find", "Formulas", "LanguageModels", "Mentions", "Neighbors", "Palette", "ProseMaps", "Queries", "Selection", "SlashCommands", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform
-        // References: a pill that stands for any public shape, of a kind written after it too: what every shape gets, though it is a kind.
-        .target(name: "References", dependencies: ["Boards", "Canvas", "CanvasRPC", "Chrome", "Colors", "Connections", "ContextMenus", "DetailPanel", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Palette", "Publishing", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform
-        // Things you do: a palette, a command, a gesture, that no kind opts into and nothing builds on (but Clipboard, whose paste readers a plugin may import it for).
-        .target(name: "Clipboard", dependencies: ["Canvas", "ContextMenus", "Draw", "Geometry", "Grouping", "Keyboard", "LineRows", "Selection"]), // layer: platform
-        .target(name: "Snapping", dependencies: ["Canvas", "Geometry"]),                      // layer: platform
-        // Jump To (⌘K): it lists
-        // the titled shapes Titles names (each tinted as its kind is, the core's `registry.label(of:)`), goes to one as Boards' crumbs do (Boards'
-        // `follow`), and shows its list in TextEditing's caret list, its palette over the canvas in one of the host's slots.
-        .target(name: "JumpTo", dependencies: ["Boards", "Canvas", "Chrome", "FuzzyMatching", "Geometry", "Keyboard", "TextEditing", "Titles", "Topology"]), // layer: platform
-        // Moving (`/move-to`, `/move-near`): two slash
-        // commands that move a shape into a frame, onto a subboard's board or beside a shape, placed as `canvas draw` places one (Draw's
-        // placement for plugins, `Surroundings`),
-        // and the table of contents' drops that move shapes into a frame, onto a subboard's board or out of frames (`ContentsMoves`);
-        // each then goes where the shapes went, through Selection's going to shapes, one step back to where it began. A move keeps the
-        // arrows that would cross boards through reference pills (Draw's `CrossingArrows`; Mentions names the pill).
-        .target(name: "Moving", dependencies: ["Boards", "Canvas", "ContextMenus", "Draw", "Mentions", "Selection", "SlashCommands", "TableOfContents"]), // layer: platform
+        // PLATFORM: what every shape gets, whatever its kind. The lines stand by role, from the bottom up: each uses its own group's
+        // and those of the groups above it, but that surfaces and engines use each other, and only a product uses an action.
+        // Surfaces: a part of the window that other modules add to.
+        .target(name: "Keyboard", dependencies: ["Canvas"]),                                  // layer: platform surface
+        .target(name: "Selection", dependencies: ["Canvas", "Geometry", "Keyboard", "Palette"]), // layer: platform surface
+        .target(name: "DetailPanel", dependencies: ["Canvas", "Chrome", "FuzzyMatching", "Keyboard", "Palette", "Selection", "TextEditing"]), // layer: platform surface
+        .target(name: "ContextMenus", dependencies: ["Canvas", "Keyboard", "Selection"]),                 // layer: platform surface
+        .target(name: "SlashCommands", dependencies: ["Canvas", "FuzzyMatching", "Geometry", "Keyboard", "Selection", "TextEditing"]), // layer: platform surface
+        .target(name: "TableOfContents", dependencies: ["Canvas", "Chrome", "Selection", "TextEditing"]), // layer: platform surface
+        .target(name: "Adornments", dependencies: ["Canvas", "Geometry", "Palette", "Selection"]),       // layer: platform surface
+        .target(name: "Find", dependencies: ["Canvas", "Chrome", "DetailPanel", "FuzzyMatching", "Geometry", "Keyboard", "Selection", "Topology"]), // layer: platform surface
+        // Engines: work that other modules ask for.
+        // Topology: what connects and contains what, read out of the shapes that carry it, for every module that asks.
+        .target(name: "Topology", dependencies: ["Canvas"]),                                  // layer: platform engine
+        .target(name: "LanguageModels", dependencies: ["Canvas"]),                            // layer: platform engine
+        .target(name: "DecisionModels", dependencies: ["Canvas", "CanvasRPC", "LanguageModels"]), // layer: platform engine
+        .target(name: "EmbeddingModels", dependencies: ["Canvas", "LanguageModels"]),            // layer: platform engine
+        .target(name: "ProseMaps", dependencies: ["Canvas", "LanguageModels"]),               // layer: platform engine
+        .target(name: "Queries", dependencies: ["Canvas", "CanvasRPC", "FuzzyMatching", "QueryLanguage", "Selection", "Topology"]), // layer: platform engine
+        .target(name: "Formulas", dependencies: ["Canvas", "CanvasRPC", "Geometry", "Palette", "Queries", "QueryLanguage", "Topology"]), // layer: platform engine
+        // FormulaWords: a person's words made into a formula by the model `--ask` asks, told the shape's names and what they come to.
+        .target(name: "FormulaWords", dependencies: ["Canvas", "Formulas", "LanguageModels", "Queries", "QueryTranslation", "Topology"]), // layer: platform engine
+        .target(name: "Draw", dependencies: ["Adornments", "Canvas", "CanvasRPC", "DrawScript", "FuzzyMatching", "Geometry", "Queries", "QueryLanguage", "Topology"]), // layer: platform engine
+        .target(name: "Drawings", dependencies: ["Canvas", "CanvasRPC", "Draw", "Queries"]),                          // layer: platform engine
+        .target(name: "QueryTranslation", dependencies: ["Canvas", "DetailPanel", "LanguageModels", "Queries", "QueryLanguage", "Selection", "SlashCommands", "TextEditing"]), // layer: platform engine
+        // Neighbors: an engine an edge's owner shows its edges on. Hovering a shape, on the canvas or by its row in the table of contents
+        // (Selection's `hovered`, and `hoveredElsewhere` for a row of another board), outlines what its lights lead to, a hop at a time (the reach, `ReachState`), in a color for each
+        // way, through the core's tinted outlines, and a shape's panel lists what is one step away by the same ways, then what it's inside and what it holds
+        // (a tab of the detail panel's, its lists searched with FuzzyMatching's matcher, a shape with no title called what the table of
+        // contents calls it). What counts as connected is a light, a title, a color
+        // and a query, which the plugin that owns the edges contributes (Arrows' arrows, Mentions' mentions) and Queries answers; the file
+        // says where a shape on another board is drawn, and Topology when the edges change.
+        .target(name: "Neighbors", dependencies: ["Canvas", "Chrome", "DetailPanel", "FuzzyMatching", "Palette", "Queries", "Selection", "TableOfContents", "Topology"]), // layer: platform engine
+        // Traits: something any shape can have.
+        .target(name: "Validation", dependencies: ["Canvas", "DetailPanel", "Draw", "Keyboard", "Palette", "Queries", "Selection", "TableOfContents", "Titles", "Topology"]), // layer: platform trait
+        .target(name: "Titles", dependencies: ["Adornments", "Canvas", "DetailPanel", "Draw", "Find", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing"]),  // layer: platform trait
+        .target(name: "Locking", dependencies: ["Adornments", "Canvas", "ContextMenus", "Keyboard", "SlashCommands", "TableOfContents"]), // layer: platform trait
+        .target(name: "Grouping", dependencies: ["Canvas", "ContextMenus", "Draw", "Keyboard", "Queries", "Selection"]), // layer: platform trait
+        .target(name: "Connections", dependencies: ["Adornments", "Canvas", "CanvasRPC", "ContextMenus", "Draw", "Geometry", "Keyboard", "Mentions", "Selection", "TextEditing", "Topology"]), // layer: platform trait
+        .target(name: "Mentions", dependencies: ["Boards", "Canvas", "CanvasRPC", "Chrome", "ContextMenus", "DetailPanel", "Draw", "Find", "FuzzyMatching", "Keyboard", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform trait
+        .target(name: "Publishing", dependencies: ["Adornments", "Canvas", "ContextMenus", "DetailPanel", "Neighbors", "Selection", "SlashCommands", "TableOfContents", "Topology"]), // layer: platform trait
+        .target(name: "Boards", dependencies: ["Canvas", "Chrome", "ContextMenus", "DetailPanel", "FuzzyMatching", "Keyboard", "Queries", "Selection", "TableOfContents", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform trait
+        .target(name: "Transform", dependencies: ["Canvas", "ContextMenus", "SlashCommands"]), // layer: platform trait
+        .target(name: "Colors", dependencies: ["Canvas", "CanvasRPC", "ContextMenus", "DetailPanel", "Draw", "Formulas", "FuzzyMatching", "Palette", "Queries", "SlashCommands", "TextEditing", "Validation"]), // layer: platform trait
+        .target(name: "Constraints", dependencies: ["Adornments", "Boards", "Canvas", "Chrome", "ContextMenus", "DetailPanel", "Draw", "Palette", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "SlashCommands", "Titles", "Topology", "Validation"]), // layer: platform trait
+        .target(name: "Types", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Colors", "Connections", "Constraints", "ContextMenus", "DetailPanel", "Draw", "Find", "Formulas", "LanguageModels", "Mentions", "Neighbors", "Palette", "ProseMaps", "Queries", "Selection", "SlashCommands", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform trait
+        // LanguageRules: rules in English a shape is checked against, written on its type.
+        .target(name: "LanguageRules", dependencies: ["Adornments", "Canvas", "CanvasRPC", "ContextMenus", "DecisionModels", "DetailPanel", "Draw", "Formulas", "FormulaWords", "Mentions", "Palette", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "TextEditing", "Titles", "Topology", "Types", "Validation"]), // layer: platform trait
         // Rows written as lines (LineRows): a kind's rows typed a line each, one field moved to the row with the caret, a
         // grammar a role read and printed (TextEditing's caret list offering what fits, ranked by FuzzyMatching), each row
         // committed as the caret leaves it, one step the kind names; Titles' field for the title stop, Selection for Tab's
@@ -424,17 +449,7 @@ let package = Package(
         // menu, and Topology for the arrows a row starts, which a copy of it carries. Its parts: Field, the line and its
         // grammar; Folds, the lines a shape shows; Moves, rows moved as wholes and on the pasteboard; Session, the stops, keys
         // and commits; Card, a row's card.
-        .target(name: "LineRows", dependencies: ["Canvas", "Connections", "ContextMenus", "Find", "FuzzyMatching", "Geometry", "Keyboard", "Selection", "TextEditing", "Titles", "Topology"]), // layer: platform
-        // Examples: the smallest plugin for each pattern (see docs/plugin-system.md).
-        .target(name: "Reordering", dependencies: ["Canvas", "ContextMenus", "Keyboard", "SlashCommands"], path: "Examples/Reordering"), // layer: platform
-        // Engines: what any plugin may run or ask.
-        .target(name: "LanguageModels", dependencies: ["Canvas"]),                            // layer: platform
-        .target(name: "DecisionModels", dependencies: ["Canvas", "CanvasRPC", "LanguageModels"]), // layer: platform
-        .target(name: "EmbeddingModels", dependencies: ["Canvas", "LanguageModels"]),            // layer: platform
-        .target(name: "LanguageRules", dependencies: ["Adornments", "Canvas", "CanvasRPC", "ContextMenus", "DecisionModels", "DetailPanel", "Draw", "Formulas", "FormulaWords", "Mentions", "Palette", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "TextEditing", "Titles", "Topology", "Types", "Validation"]), // layer: platform
-        .target(name: "ProseMaps", dependencies: ["Canvas", "LanguageModels"]),               // layer: platform
-        .target(name: "Queries", dependencies: ["Canvas", "CanvasRPC", "FuzzyMatching", "QueryLanguage", "Selection", "Topology"]), // layer: platform
-        .target(name: "Formulas", dependencies: ["Canvas", "CanvasRPC", "Geometry", "Palette", "Queries", "QueryLanguage", "Topology"]), // layer: platform
+        .target(name: "LineRows", dependencies: ["Canvas", "Connections", "ContextMenus", "Find", "FuzzyMatching", "Geometry", "Keyboard", "Selection", "TextEditing", "Titles", "Topology"]), // layer: platform trait
         // FormulaFaces: resting on an answer (by the pointer or by keys) lights what led to it, the shapes, values and arrows each at the strength it
         // had, over the engine's workings (`FormulaReach`, pure), and says the formula in a pill after the giver's chip; what was read
         // out of view is counted at the window's edge; a slip, a shape's own trouble and a loop are issues (`FormulaIssuesPlugin`). It also
@@ -442,28 +457,33 @@ let package = Package(
         // is why it builds on Types, Keyboard and ContextMenus; Types never imports it. The list by that field (`Suggesting/`: whole formulas in
         // words, names with what they come to, mends, pointing at a value, words for the model) reads a query's words (QueryTranslation, Queries,
         // DetailPanel) and asks FormulaWords for a formula from words.
-        .target(name: "FormulaFaces", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Colors", "ContextMenus", "DetailPanel", "Formulas", "FormulaWords", "FuzzyMatching", "Geometry", "Keyboard", "Palette", "Queries", "QueryTranslation", "Selection", "SlashCommands", "TextEditing", "Titles", "Topology", "Types", "Validation"]), // layer: platform
-        // FormulaWords: a person's words made into a formula by the model `--ask` asks, told the shape's names and what they come to.
-        .target(name: "FormulaWords", dependencies: ["Canvas", "Formulas", "LanguageModels", "Queries", "QueryTranslation", "Topology"]), // layer: platform
-        .target(name: "Draw", dependencies: ["Adornments", "Canvas", "CanvasRPC", "DrawScript", "FuzzyMatching", "Geometry", "Queries", "QueryLanguage", "Topology"]), // layer: platform
-        .target(name: "Drawings", dependencies: ["Canvas", "CanvasRPC", "Draw", "Queries"]),                          // layer: platform
-        .target(name: "QueryTranslation", dependencies: ["Canvas", "DetailPanel", "LanguageModels", "Queries", "QueryLanguage", "Selection", "SlashCommands", "TextEditing"]), // layer: platform
-        // Neighbors: an engine an edge's owner shows its edges on. Hovering a shape, on the canvas or by its row in the table of contents
-        // (Selection's `hovered`, and `hoveredElsewhere` for a row of another board), outlines what its lights lead to, a hop at a time (the reach, `ReachState`), in a color for each
-        // way, through the core's tinted outlines, and a shape's panel lists what is one step away by the same ways, then what it's inside and what it holds
-        // (a tab of the detail panel's, its lists searched with FuzzyMatching's matcher, a shape with no title called what the table of
-        // contents calls it). What counts as connected is a light, a title, a color
-        // and a query, which the plugin that owns the edges contributes (Arrows' arrows, Mentions' mentions) and Queries answers; the file
-        // says where a shape on another board is drawn, and Topology when the edges change.
-        .target(name: "Neighbors", dependencies: ["Canvas", "Chrome", "DetailPanel", "FuzzyMatching", "Palette", "Queries", "Selection", "TableOfContents", "Topology"]), // layer: platform
-        // For agents: where an agent's request arrives over the wire and is answered.
-        .target(name: "Automation", dependencies: ["Canvas", "CanvasRPC", "Draw", "DrawScript", "EmbeddingModels", "QueryLanguage"]), // layer: platform
-        .target(name: "QueryCommands", dependencies: ["Automation", "Canvas", "CanvasRPC", "LanguageModels", "Queries", "QueryLanguage", "QueryTranslation"]), // layer: platform
-        .target(name: "DecisionCommands", dependencies: ["Automation", "Canvas", "CanvasRPC", "DecisionModels", "LanguageRules", "Queries", "QueryLanguage"]), // layer: platform
+        .target(name: "FormulaFaces", dependencies: ["Adornments", "Canvas", "CanvasRPC", "Colors", "ContextMenus", "DetailPanel", "Formulas", "FormulaWords", "FuzzyMatching", "Geometry", "Keyboard", "Palette", "Queries", "QueryTranslation", "Selection", "SlashCommands", "TextEditing", "Titles", "Topology", "Types", "Validation"]), // layer: platform trait
+        // References: a pill that stands for any public shape, of a kind written after it too: what every shape gets, though it is a kind.
+        .target(name: "References", dependencies: ["Boards", "Canvas", "CanvasRPC", "Chrome", "Colors", "Connections", "ContextMenus", "DetailPanel", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Palette", "Publishing", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform trait
+        // Agent commands: what answers an agent at the command line; its request arrives over the wire.
+        .target(name: "Automation", dependencies: ["Canvas", "CanvasRPC", "Draw", "DrawScript", "EmbeddingModels", "QueryLanguage"]), // layer: platform agent
+        .target(name: "QueryCommands", dependencies: ["Automation", "Canvas", "CanvasRPC", "LanguageModels", "Queries", "QueryLanguage", "QueryTranslation"]), // layer: platform agent
+        .target(name: "DecisionCommands", dependencies: ["Automation", "Canvas", "CanvasRPC", "DecisionModels", "LanguageRules", "Queries", "QueryLanguage"]), // layer: platform agent
         // `canvas calculate`: a formula worked out for the shapes a query finds, and what it was read from.
-        .target(name: "FormulaCommands", dependencies: ["Automation", "Canvas", "CanvasRPC", "Formulas", "Queries", "QueryLanguage", "Topology"]), // layer: platform
+        .target(name: "FormulaCommands", dependencies: ["Automation", "Canvas", "CanvasRPC", "Formulas", "Queries", "QueryLanguage", "Topology"]), // layer: platform agent
         // `canvas checkpoint`, `checkpoints` and `rewind`: an agent going back to where a turn of its began.
-        .target(name: "Checkpoints", dependencies: ["Automation", "Canvas", "CanvasRPC", "Draw"]), // layer: platform
+        .target(name: "Checkpoints", dependencies: ["Automation", "Canvas", "CanvasRPC", "Draw"]), // layer: platform agent
+        // Actions: something you do, a palette, a command or a gesture that no shape opts into (a product uses Clipboard, for its paste readers).
+        .target(name: "Clipboard", dependencies: ["Canvas", "ContextMenus", "Draw", "Geometry", "Grouping", "Keyboard", "LineRows", "Selection"]), // layer: platform action
+        .target(name: "Snapping", dependencies: ["Canvas", "Geometry"]),                      // layer: platform action
+        // Jump To (⌘K): it lists
+        // the titled shapes Titles names (each tinted as its kind is, the core's `registry.label(of:)`), goes to one as Boards' crumbs do (Boards'
+        // `follow`), and shows its list in TextEditing's caret list, its palette over the canvas in one of the host's slots.
+        .target(name: "JumpTo", dependencies: ["Boards", "Canvas", "Chrome", "FuzzyMatching", "Geometry", "Keyboard", "TextEditing", "Titles", "Topology"]), // layer: platform action
+        // Moving (`/move-to`, `/move-near`): two slash
+        // commands that move a shape into a frame, onto a subboard's board or beside a shape, placed as `canvas draw` places one (Draw's
+        // placement for plugins, `Surroundings`),
+        // and the table of contents' drops that move shapes into a frame, onto a subboard's board or out of frames (`ContentsMoves`);
+        // each then goes where the shapes went, through Selection's going to shapes, one step back to where it began. A move keeps the
+        // arrows that would cross boards through reference pills (Draw's `CrossingArrows`; Mentions names the pill).
+        .target(name: "Moving", dependencies: ["Boards", "Canvas", "ContextMenus", "Draw", "Mentions", "Selection", "SlashCommands", "TableOfContents"]), // layer: platform action
+        // Reordering: an example, the smallest plugin that gives every kind with a capability a menu (docs/plugin-system.md), and it ships.
+        .target(name: "Reordering", dependencies: ["Canvas", "ContextMenus", "Keyboard", "SlashCommands"], path: "Examples/Reordering"), // layer: platform action
 
         // PRODUCT: the verticals, shapes that hold something of their own.
         // Arrows: tldraw's arc arrows, a kind like any other, and the connector that makes them what ports draw.

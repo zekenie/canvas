@@ -300,7 +300,7 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
 - `formulas:` in `canvas draw` (on a type, on any one shape, on an edge), `:typed-over`, `computed` in the rows of a draw and a query,
   and a query's test that reads an answer are Types' `AgentFormulasPlugin` ([types](types.md#agents)),
   over points Draw and Queries own that know no formula ([command line](command-line.md), [queries](queries.md)).
-- `canvas calculate` (FormulaCommands, platform, for agents: [command line](command-line.md)) works a formula out for every shape a query finds, or for none,
+- `canvas calculate` (FormulaCommands, platform, an agent command: [command line](command-line.md)) works a formula out for every shape a query finds, or for none,
   over the same engine (`FormulaIndex.workings(_:)`: what is asked is a `FormulaAsk`, which says whether several things may be the answer and whether what was
   read is wanted; all asked at once are told in one run of the graph, which stops between any two of them for a change;
   what isn't explained takes a part that reads nothing of the shape from where it is kept, worked out once) and says what each came to,
@@ -334,7 +334,7 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
 
 ## Resting on one
 
-- **FormulaFaces** (platform, on Formulas, Selection, Adornments, Titles, Topology, Validation and Types, which never imports it;
+- **FormulaFaces** (platform, a trait, on Formulas, Selection, Adornments, Titles, Topology, Validation and Types, which never imports it;
   imports no product) lights what an answer was worked out from and says the formula: `FormulaFacesPlugin`, one service for an editor (`editor.formulaFaces`,
   `FormulaLooking`), its overlays, the core's outlines, canvas buttons and spots, and Go ▸ Bring What Was Read Into View (`.showWhatWasRead`,
   enabled while an answer is looked at and something it read is out of view).
@@ -603,7 +603,7 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
 
 ## Words
 
-- **FormulaWords** (platform, on Formulas, QueryTranslation, LanguageModels, Queries and Topology; no UI) makes a person's words into a formula:
+- **FormulaWords** (platform, an engine, on Formulas, QueryTranslation, LanguageModels, Queries and Topology; no UI) makes a person's words into a formula:
   `editor.formulaWords` (`FormulaTranslator`, `FormulaWordsPlugin`, which lists after Formulas, the queries' translator and Types),
   `ask(_:for:filling:on:)` with the names of the shape's types (`FormulaNamesKey`), the slot to fill (a value's key, `$` and a property's name,
   or `""` for a value with no name yet) and a sample shape to try it on.

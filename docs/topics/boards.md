@@ -13,7 +13,7 @@ In the guide, `docs/plugin-system.md`: [Boards](../plugin-system.md#boards), [Th
 
 ## Architecture
 
-- Boards (platform, a horizontal and a shape trait, `docs/plugin-system.md` "Boards"): getting around a file's boards, whatever kind owns them.
+- Boards (platform, a trait, `docs/plugin-system.md` "Boards"): getting around a file's boards, whatever kind owns them.
   A `BoardOwning` kind opts in with `x.opensBoard(placeholder:systemImage:)` (`registrar.opensBoard(P.self, …)` for another plugin's kind;
   the `BoardKinds` point, one per kind, which takes one kind at a time (`PointScope.kinds`:
   every kind or a scope is refused) and whose `check` refuses a kind that isn't `BoardOwning`),

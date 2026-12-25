@@ -15,7 +15,7 @@ The design, with its frames: the doc "Language rules" (its Plan tab).
 
 ## Architecture
 
-- LanguageRules (platform, a shape trait: on Adornments (its chip), Canvas, CanvasRPC, ContextMenus, DecisionModels, DetailPanel, Draw, Formulas, FormulaWords,
+- LanguageRules (platform, a trait: on Adornments (its chip), Canvas, CanvasRPC, ContextMenus, DecisionModels, DetailPanel, Draw, Formulas, FormulaWords,
   Mentions, Palette, Queries, QueryLanguage, QueryTranslation, Selection, TextEditing, Titles, Topology, Types and Validation) knows no kind.
   `LanguageRulesPlugin` declares `ignoredRules` (`IgnoredRulesProperty`, `[String]`, the sentences a shape ignores, `unlisted()`: no language lists it;
   `Fixtures/added/ignoredRules.v0.json`), holds `$rules` in a type's schema (`registrar.typeDirective("rules")`, [types](types.md)),

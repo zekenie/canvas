@@ -66,7 +66,7 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   `[a.b=""]` when none does, `!=` the `:not` of `=`); text reads through its media type's format (mention text as plain text, live names);
   a row's `inside` names the shapes it's inside, outermost first: boards as Boards names them, containers by their names, else their kinds' labels.
   Its points, each filled by the module that owns the meaning (Titles, Boards, Mentions and Validation, and Queries itself for the selection,
-  Selection being below it; Queries knows no shape trait; QueriesTests fill them with words of their own):
+  Selection being below it; Queries knows no trait; QueriesTests fill them with words of their own):
   `QueryNames` (`registrar.queryNames(attribute:source:named:derived:fold:)`, at most one: `TitleQueriesPlugin`, `.derived` for a kind both named and derived,
   `named` read off the record anywhere), `QueryBoardNames` (`queryBoardNames(placeholder:)`, at most one: `BoardQueriesPlugin`,
   `registry.boardPlaceholder(of:)`), `QueryPartNames` (`queryPartNames(of: kind, _:)`, contributed for that kind, one plugin a kind,

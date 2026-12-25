@@ -10,7 +10,7 @@ In the guide, `docs/plugin-system.md`: [Context menus](../plugin-system.md#conte
 
 ## Architecture
 
-- Context menus (ContextMenus, platform, a horizontal in the window) follow the same pattern:
+- Context menus (ContextMenus, platform, a surface) follow the same pattern:
   `x.contextMenu { MenuItem("…", in: SomeGroup.self, when: { … }) { $0.field = … } }`, `registrar.contextMenu(P.self)` for another plugin's kind,
   `x.contextMenu(of: P.self) { … }` over an added property's value (on `PluginRegistrar`, the shapes of every kind that holds it: its scope, `.holding`),
   and a scope's, over the record: `registrar.forShapes(adopting: .restackable) { $0.contextMenu { … } }` (or `forShapes(holding:)`, `forEveryShape`:

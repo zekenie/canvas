@@ -13,7 +13,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
 - **Why**: told "not like that, try again like this", an agent has to take its last turn back, and a turn is several runs, each an undo step,
   with the person's steps among them and background commits after them.
   `canvas undo` walks the history a step at a time; a checkpoint names a moment instead, and a rewind is to that moment, whatever came between.
-- **The module** (`Sources/Checkpoints`, platform, for agents; on Automation, Canvas, CanvasRPC and Draw; `CheckpointsPlugin`, id `checkpoints`,
+- **The module** (`Sources/Checkpoints`, platform, an agent command; on Automation, Canvas, CanvasRPC and Draw; `CheckpointsPlugin`, id `checkpoints`,
   shipped after `FormulaCommandsPlugin`): a service and three commands; it declares no point, and knows no shipped kind.
 - **The book** (`CheckpointBook`, the editor's service, `editor.checkpoints`): the file's checkpoints, oldest first, the newest 50 (`CheckpointStyle.kept`),
   each an id, a name, when it was made and a `FileState` (the core's: [undo](undo.md)), which costs what the file changes after it.

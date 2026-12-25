@@ -1,6 +1,6 @@
 # Ingest script with software engineering shapes
 
-Claude Code session `97eb0d4c-8477-48aa-9468-b8306cc7207f`, 2026-12-24 02:44 to 2026-12-25 16:58 UTC, on `claude/admiring-engelbart-0ca7e0`.
+Claude Code session `97eb0d4c-8477-48aa-9468-b8306cc7207f`, 2026-12-24 02:44 to 2026-12-25 21:29 UTC, on `claude/admiring-engelbart-0ca7e0`, `main`, `module-roles`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -3299,3 +3299,623 @@ I'm landing it as one commit, with this session's record in it.
 
 [2026-12-25 16:58] GIT:
 W=/Users/zekenie/code/native-canvas/.claude/worktrees/admiring-engelbart-0ca7e0; cd $W; echo "branch: $(git rev-parse --short HEAD) $(git branch --show-current)"; git status --short | head; echo "main: $(git log --oneline -1 main | cut -c1-120)"; git merge-base --is-ancestor main HEAD && echo "main is in the branch"; echo "ahead: $(git rev-list --count main..HEAD)"; git remote -v; git fetch --dry-run 2>&1 | head -5; echo "origin/main: $(git log --oneline -1 origin/main 2>/dev/null | cut -c1-120)"; git worktree list; echo "--- main checkout"; git -C /Users/zekenie/code/native-canvas status --short | head; git -C /Users/zekenie/code/native-canvas branch --show-current; echo "--- running apps"; ps -axo pid,etime,command | grep "InfiniteCanvas.app/Contents/MacOS" | grep -v grep | cut -c1-200; echo "--- memory"; cat /Users/zekenie/.claude/projects/-Users-zekenie-code-native-canvas/memory/work-in-worktree.md
+
+[2026-12-25 16:58] ASSISTANT:
+Nothing private turns up in the searches. The repository is public, so I'm also reading the record itself before it goes in.
+
+[2026-12-25 16:58] ASSISTANT:
+The prose is clean: nothing in it but this repository's own work. I'm checking the command part the same way.
+
+[2026-12-25 16:59] ASSISTANT:
+The record is clean, so it goes in as written. Now the squash.
+
+[2026-12-25 16:59] GIT:
+W=/Users/zekenie/code/native-canvas/.claude/worktrees/admiring-engelbart-0ca7e0; R=/private/tmp/claude-501/s/118074900256/scratchpad/real; REC=history/sessions/2026-12-24-ingest-script-with-software-engineering-shapes-97eb0d4c; cd $W
+python3 - "$REC" <<'EOF'
+import sys
+p='/private/tmp/claude-501/s/118074900256/scratchpad/real/LANDING.md'; s=open(p).read(); rec=sys.argv[1]
+i=s.index("What it costs, against main"); j=s.index("Review before landing took each piece apart")
+s=s[:i]+"""What it costs, against main on the same quiet Mac: 1,226 figures of `./build.sh bench` at a median of 0.98 of main's. This fails 12 of its
+budgets there and main 15; each of the 12 fails on main too. A file with a drawing opens faster than it did, as its own values are read once.
+
+"""+s[j:]
+assert s.count("history/sessions/<record>/")==1
+s=s.replace("history/sessions/<record>/",rec+"/").rstrip()+"\n"
+assert "[numbers" not in s and "[what" not in s
+open(p,'w').write(s)
+print([(n,len(l)) for n,l in enumerate(s.split('\n'),1) if len(l)>142]); print(s[-1500:])
+EOF
+git rev-parse main; git fetch -q origin 2>/dev/null; echo "origin/main $(git rev-parse --short origin/main)"
+OLD=$(git rev-parse HEAD); git reset -q --soft main && git add "$REC" && echo "--- staged: $(git diff --cached --shortstat)"
+echo "--- private things in what is staged"; git diff --cached | grep -E "^\+" | grep -nE "sk-ant-|ghp_|AKIA[0-9A-Z]{16}|[A-Za-z0-9._%+-]+@(gmail|icloud|yahoo|outlook)\.|TYPESAFE_API_KEY=|Rooms/pr-boards" | cut -c1-160 | head
+git commit -q -F $R/LANDING.md && git log --oneline -1 | cut -c1-170; echo "--- against the tested tree"; git diff --stat $OLD HEAD | cat; echo "commits over main: $(git rev-list --count main..HEAD)"; git status --short | head -3
+
+[2026-12-25 17:00] ASSISTANT:
+The squashed commit holds exactly the tested code plus the session's record. Merging it into main now.
+
+[2026-12-25 17:00] ASSISTANT:
+It's on main. Before I remove the worktree, I'm checking that nothing on main points into it and that the app in the main checkout can be built from here on.
+
+[2026-12-25 17:00] ASSISTANT:
+One line on main points at the prototype's notes, which live only in this worktree and would go with it. Reading it before I remove anything.
+
+[2026-12-25 17:02] ASSISTANT:
+Nothing on main depends on this worktree, and nothing is running from it. Removing it and its branch.
+
+[2026-12-25 17:02] ASSISTANT:
+It's on main as `87fb2454`: one commit, with this session's record in it. The worktree and its branch are gone, so the open command I gave you before no longer works. This one builds main's app and opens the same drawing:
+
+```bash
+cd /Users/zekenie/code/native-canvas && ./build.sh && open -a "$PWD/build/InfiniteCanvas.app" "/private/tmp/claude-501/s/118074900256/scratchpad/Codebase connected.canvasboard"
+```
+
+That drawing is in a temporary folder, so copy it somewhere if you want to keep it. When you run the ingest yourself, use a new file the first time. I haven't tried it over a board the old version drew.
+
+My test copies still take up about 56 GB, which is as much as your disk has free. A safety check stopped me from deleting leftovers like these earlier, so this is yours to run. It leaves your boards alone:
+
+```bash
+rm -rf /private/tmp/claude-501/s/118074900256/scratchpad/{real,islands,digest,big,spike,place,cache}
+```
+
+Main is now one commit ahead of GitHub.
+
+Should I push main to GitHub?
+
+[2026-12-25 18:22] USER:
+push to gh and open up a build with this in it, i want to move around
+
+[2026-12-25 18:22] ASSISTANT:
+Pushing now, and building main's app at the same time.
+
+[2026-12-25 18:22] GIT:
+cd /Users/zekenie/code/native-canvas; git fetch -q origin; echo "main $(git rev-parse --short main), on $(git branch --show-current); GitHub has $(git rev-parse --short origin/main); behind it by $(git rev-list --count main..origin/main)"; echo "to push:"; git log --oneline origin/main..main | cut -c1-120; if [[ "$(git rev-list origin/main..main)" == "$(git rev-parse 87fb2454)" ]]; then git push origin main 2>&1 | tail -4; git fetch -q origin; echo "GitHub now has $(git rev-parse --short origin/main)"; else echo "more than this session's commit, so not pushed yet"; fi
+
+[2026-12-25 18:25] ASSISTANT:
+Pushed, and the build is ready. Opening it on the new drawing.
+
+[2026-12-25 18:25] ASSISTANT:
+It's open. A quick look at exactly what you see in that window, since a new one starts small.
+
+[2026-12-25 18:25] ASSISTANT:
+The front page is right. The window is small, though, so most module names don't fit; I'm checking the key that fits the board to a bigger one before I tell you.
+
+[2026-12-25 18:26] ASSISTANT:
+It's pushed: GitHub's main is now `87fb2454`. The app is built from it and open in front of you, in one window with the new drawing of this repository.
+
+The window opened small, so most module names on the front page don't fit. Make it bigger and press ⇧1 to fit the board to it.
+
+- **Go in and out:** double-click a module to open its board, and press ⌘↑ to come back up.
+- **See what a file is joined to:** rest the pointer on it while zoomed out. IssueList.swift in Validation is a good one to try.
+- **See the exact calls:** zoom in on that same file until its methods are readable.
+- **Jump anywhere:** press ⌘K and type a name.
+
+For the hardest cases, look at Selection and Draw. They're the densest boards, so they'll show you best where this still falls short.
+
+[2026-12-25 19:31] USER:
+/compact
+
+[2026-12-25 19:32] COMPACTED:
+(the context was summarized here)
+
+[2026-12-25 19:34] USER:
+[image attached]
+
+[2026-12-25 19:34] USER:
+ok i'm playiing with the board. i love it. one q: what do the colors mean!? why is this orange? 
+
+another observation, when i hover over detail panel many nodes light up, the things that it depends on. when i hold down option, it's dependencies light up. Canvas is in both!! this shouldn't be possible. it's either a bug or an actual dep cycle, either way i want to figure it out, likely in another session. so i'm ust looking for diagnostics here
+
+[2026-12-25 19:34] ASSISTANT:
+I'll look up both: where the colors come from, and what joins DetailPanel and Canvas in each direction. I'm only reading, nothing gets changed.
+
+[2026-12-25 19:35] ASSISTANT:
+The colors are clear now: they're the map's "trees". Next I'll ask the open board what actually joins the two cards in each direction.
+
+[2026-12-25 19:36] USER (sent mid-turn):
+<!-- reply 1 -->
+> The colors are clear now: they're the map's "trees". Next I'll ask the open board what actually joins the two cards in each direction.
+
+this is the fartherest thing from 'clear'. what the fuck are you talking about
+
+[2026-12-25 19:37] ASSISTANT:
+The hover half is settled: every module DetailPanel depends on wrongly lights with ⌥ too, not only Canvas. One last check, so that what I say about the colors is exact.
+
+[2026-12-25 19:38] ASSISTANT:
+**Fix ⌥ hover: it also lights what a shape uses**
+This puts up a card for a separate session to fix the wrong ⌥ lighting, with everything I found in it. Nothing starts until you click it.
+
+[2026-12-25 19:39] STARTED SESSION:
+{"initiation": "own_initiative", "title": "Fix ⌥ hover: it also lights what a shape uses", "name": "option-hover-fix", "context": "fresh", "use_worktree": true, "source_branch": "main", "branch_name": "option-hover-fix", "prompt": "Fix the ⌥ hover in Infinite Canvas (the Neighbors plugin). With ⌥ held, hovering a shape must light only what points to it. Today it also lights every card whose board merely holds a reference pill for that shape, even when that pill is only the start of arrows.\n\nHow it showed up: on the boards canvas-ingest draws of this repository, each module's board has pills for its callers down the left, with arrows running out of them. The owner hovered the DetailPanel card and Canvas lit (right: DetailPanel uses Canvas). They held ⌥ and Canvas lit again (wrong: Canvas does not use DetailPanel).\n\nAlready established, no need to redo it:\n- It is not a dependency cycle. `Package.swift` has Canvas depending on CanvasRPC, Geometry and Palette only, and no arrow on the board runs from anything in Canvas to DetailPanel or to anything in it.\n- With ⌥, 51 module cards are reached from DetailPanel. By arrows alone it is 27, the right ones. The other 24 are reached only because of a pill. Among them are all 9 modules DetailPanel leads to (Canvas, CanvasRPC, Chrome, FuzzyMatching, Geometry, Keyboard, Palette, Selection, TextEditing), so every one of those lights both ways. By arrows alone none does. Five of them (Canvas, Chrome, Palette, Selection, TextEditing) l […3483 more chars]
+
+[2026-12-25 19:39] ASSISTANT:
+Orange means DetailPanel is built on TextEditing. Canvas lighting up both ways is a bug in the hover, not a dependency cycle.
+
+**Colors**
+
+A module's color shows what it's built on. DetailPanel is orange because, of the arrows drawn out of it, the one to TextEditing carries the most calls, and TextEditing sits on Chrome and Palette.
+
+| Color | Built on | Modules |
+|---|---|---|
+| Blue | Keyboard, Selection | 18 |
+| Green | Topology, Queries | 15 |
+| Orange | Palette, Chrome, TextEditing | 10 |
+| Purple | FuzzyMatching, DrawScript, Draw | 8 |
+| Pink | LanguageModels | 4 |
+| Gray | no group; includes Canvas, which nearly everything is built on | 9 |
+
+The biggest group gets blue, the next green, and so on; the colors mean nothing beyond that.
+
+The little picture inside the card has its own colors. Blue lines are calls coming in, and each other color is one thing DetailPanel calls. Orange in there is Canvas's Plugins folder, unrelated to the orange border. The bright green is your hover. The board doesn't explain any of this, so you had no way to tell.
+
+**Canvas in both**
+
+- **No cycle:** Canvas never imports DetailPanel, and no arrow runs from anything in Canvas to it.
+- **The bug:** Canvas's own board shows a small DetailPanel card on its left, as one of its callers. ⌥ wrongly counts that small card as something pointing at DetailPanel, so Canvas lights up just for having it on its board.
+- **How far it goes:** all 9 modules DetailPanel depends on are affected. You should see TextEditing, Selection, Chrome and Palette light both ways too. ⌥ finds 51 modules here, and only 27 really lead to DetailPanel.
+
+Don't trust ⌥ on these boards for now. The plain hover is right for DetailPanel, the only module I checked. I've set up a separate session for the fix with all of this in it; it starts when you click it.
+
+[2026-12-25 19:45] USER:
+<!-- reply 1 -->
+> Colors just mark which modules share a main link: DetailPanel's goes to TextEditing, so that group is orange, and the color carries no meaning beyond that.
+
+huh?? i like using color for somethign. this doesnt make sense to me. if you can make it make sense, and you think it's a good idea, fine. but otherwise we gotta rip it out
+
+[2026-12-25 19:46] ASSISTANT:
+Agreed: as it stands, the color tells you nothing you'd want to know. I have one idea that might earn its place: color by what kind of module it is. I'll try that on a copy of the front page, next to a version with no color, and tell you which I'd keep.
+
+[2026-12-25 19:48] ASSISTANT:
+Understood: I'll run independent parts at the same time from here. Now I'll look at the pictures.
+
+[2026-12-25 19:50] ASSISTANT:
+Core in its own teal reads best inside a board. The mustard I gave the product modules clashes with the yellow of the files, though, and the legend is too loud. One last round with both fixed.
+
+[2026-12-25 19:51] ASSISTANT:
+That one works, and I'd stand behind it. I'll take sharp pictures for you and close my test copy.
+
+[2026-12-25 19:51] ASSISTANT:
+The current colors go either way: they don't tell you anything useful. I think color is worth keeping if it means one thing, which is **what kind of module this is**.
+
+You already have the kinds: they're the headings in `Package.swift`. DetailPanel would be blue, "In the window", along with Selection, Keyboard and Find. Engines are purple, shape traits green, and so on.
+
+- **Front page:** each card has its kind's color, and each line has the color of the module it comes out of. A row at the bottom says which color is which.
+- **Up close:** the tag above a card says its kind in words, like "Queries · Engine", where it now just says "Module".
+- **Inside a module's board:** the same colors mean the same things, so you can see at a glance what kinds of modules call it and what kinds it uses.
+- **Other codebases:** no color at all, unless the repo says what kinds of modules it has.
+
+It already shows something real. LanguageRules is listed under Engines in `Package.swift`, but it sits near the top of the map, above Types, and your `CLAUDE.md` lists it as a shape trait.
+
+There's one loss: inside a board, lines to different parts of Canvas are all teal, where today each part has its own color.
+
+The pictures are a mock-up painted on a copy, so your board and the code haven't changed.
+
+Want me to build this on a branch, replacing the current colors in the script that draws the codebase?
+
+[2026-12-25 19:52] USER:
+so what does each color mean
+
+[2026-12-25 19:52] ASSISTANT:
+In the pictures I just sent, each color is one kind of module:
+
+| Color | What the module is | Examples |
+|---|---|---|
+| Pink | A shape you put on a board | Arrows, StickyNotes, Frames |
+| Blue | A part of the window | Selection, DetailPanel, Find |
+| Green | Something any shape can have | Titles, Locking, Types |
+| Orange | Something you do | Clipboard, JumpTo, Moving |
+| Purple | An engine other modules run | Queries, Formulas, Draw |
+| Olive | Commands for agents | Automation, Checkpoints |
+| Teal | The core everything is built on | Canvas, Geometry, TextEditing |
+
+A line has the color of the module it comes out of. Inside a module's board, yellow boxes are its files and gray lines are calls between them.
+
+I was wrong to say the colors mean the same thing everywhere. The notes in a board's "Plugin system" box, and the small labels that stand for them on other boards, still have their own colors: blue for a plugin, orange for an extension point, green for a kind of shape and purple for a property. That clashes with the table above, so I'd need to fix it as part of building this.
+
+The board you have open still has the old colors.
+
+[2026-12-25 19:53] USER:
+[image attached]
+
+[2026-12-25 19:53] USER:
+are there formal names for these
+
+[2026-12-25 19:53] ASSISTANT:
+Mostly, yes. Your plugin guide names them in [Horizontal and vertical](docs/plugin-system.md:401), though a few are more description than name. The last column is what I'd put on the cards:
+
+| Color | In the guide | Short name |
+|---|---|---|
+| Pink | Vertical | Vertical |
+| Blue | Horizontal, in the window | Surface |
+| Green | Horizontal, shape trait | Trait |
+| Orange | "Things you do" | Action |
+| Purple | Engine | Engine |
+| Olive | "What agents speak" | Agent command |
+| Teal | Core | Core |
+
+Surface, Action and Agent command are my suggestions, since the guide has no single word for those three. The mock-up's cards use looser words like "Shape" and "Thing you do", and I'd switch them to these.
+
+The build only knows three bigger groups: **product** (the verticals), **platform** (blue through olive) and **core**. The five groups inside platform are just headings in `Package.swift`, and nothing checks that a module is under the right one.
+
+[2026-12-25 19:54] USER:
+i like this a lot but if we are going to do this we need to formalize this concept
+
+[2026-12-25 19:54] ASSISTANT:
+That means the build should know these kinds, with a definition and a rule for each, so a color can't quietly be wrong. Before I propose anything, I'll check what the modules really do today and what you decided last time you simplified the layers.
+
+[2026-12-25 19:55] ASSISTANT:
+The structure is much cleaner than I expected. I'm going to test one theory: that if a few misfiled modules move, every kind only ever uses kinds below it, with no exceptions.
+
+[2026-12-25 19:56] COMPACTED:
+(the context was summarized here)
+
+[2026-12-25 19:56] ASSISTANT:
+The theory holds: with four modules moved, nothing breaks the rule. One last check, to see what else reads those labels, so I don't call this cheap when it isn't.
+
+[2026-12-25 19:56] ASSISTANT:
+I agree, and it's cheaper than I expected: your modules already follow a strict order, except for four that are filed in the wrong group.
+
+I'd call this a module's **role**, since "kind" already means a kind of shape. From top to bottom:
+
+| Role | A module has this role if it's… | Modules |
+|---|---|---|
+| Vertical | a shape that holds something of its own | 5 |
+| Action | something you do | 5 |
+| Agent command | what answers an agent at the command line | 5 |
+| Trait | something any shape can have | 16 |
+| Engine | work that other modules ask for | 12 |
+| Surface | a part of the window that other modules add to | 8 |
+| Core | code that knows no plugins | 13 |
+
+**The rule:** a module can use its own role and anything below it. There are three special cases:
+- Nothing uses a vertical, which the build already enforces.
+- Only verticals use actions.
+- Engines and surfaces can use each other.
+
+**The four moves:** Topology becomes an engine, because five engines and Find are built on it. LanguageRules, FormulaFaces and LineRows become traits. Only their labels change, not their code. Today 17 dependencies break the rule; after the moves, all 482 follow it.
+
+**What makes it formal:**
+- Each platform module states its role on its line in `Package.swift`. The build refuses a missing role, or a dependency that breaks the rule.
+- The guide defines the roles once, and the map takes its colors from the same labels. Right now the guide's list leaves out seven modules, and `CLAUDE.md` disagrees with `Package.swift` on four.
+
+In October you cut twelve layers to three because twelve were too many to keep in mind. This keeps those three, and only names and checks the groups you already have inside platform.
+
+Want me to build this on a branch, with the roles and their build check first and then the colors on the map?
+
+[2026-12-25 20:00] USER:
+ok, we need to compact, we're at 90% context window, can you compose a prompt i can paste to compact before we execute on the above
+
+[2026-12-25 20:00] ASSISTANT:
+I'll save the plan's exact details to a file first, so the compaction can't lose them.
+
+[2026-12-25 20:01] ASSISTANT:
+Paste this, and send "go" once it's done:
+
+```text
+/compact We're about to build the module roles plan. I've approved it: start on it when I say go.
+
+Keep:
+
+1. The plan. It's written out in full at /private/tmp/claude-501/s/118074900256/scratchpad/plans/module-roles-plan.md, so read that first. In case it's gone:
+- Each module has a role. Top to bottom: Vertical, Action, Agent command, Trait, Engine, Surface, Core. A module can use its own role and anything below it, except that nothing uses a vertical, only verticals use actions, and engines and surfaces can use each other.
+- Topology becomes an engine. LanguageRules, FormulaFaces and LineRows become traits. Only their labels change, and then all 482 dependencies follow the rule.
+- First, the roles: each platform module states its role on its line in Package.swift. build.sh refuses a missing role or a dependency that breaks the rule. The guide, CLAUDE.md and the build docs use the same names.
+- Then the colors: take out the current map colors. A card gets its role's color, a line gets the color of the module it comes out of, and there's a legend. A repository whose lens names no roles gets no color.
+- Still open, yours to decide: the one-word tag for Agent command, and what to do about the "Plugin system" notes, whose colors clash with the roles.
+
+2. Where things stand. Main is at 87fb2454 and pushed. None of this is built and there's no branch yet. The uncommitted .canvas/ingest.json and dogfood/model/ aren't yours, so leave them. Session local_24e56e90-1cca-4f6c-92e0-9fc7fb6d80af is fixing the ⌥ hover bug: stay out of Neighbors and ArrowLights.swift, and check its work before telling me it's done. Keep how to run the windowless test copy and take pictures with it.
+
+3. Every working rule from the last summary, with the quoted instructions word for word. Above all: work in a new worktree, land only when I say so and after a code review, open no test app windows, don't write to my open boards, and talk to me plainly and briefly.
+
+Drop how the connected boards were built, the color mock-up rounds, and the details of the hover bug.
+```
+
+The plan file also has each module's role, the exact colors, and the places in the code to change. It's in a temporary folder that a restart could clear, so the prompt repeats the essentials.
+
+[2026-12-25 20:04] USER:
+hm, seems like we autocompacted, ok let's proceed anyway
+
+[2026-12-25 20:04] ASSISTANT:
+Starting now: the roles and their build check first, then the colors. I'll work on a new branch, not in your main checkout.
+
+[2026-12-25 20:06] ASSISTANT:
+Still on the first part: I've read how the build checks modules, and I'm about to give each platform module its role in `Package.swift` and teach the build the rule.
+
+[2026-12-25 20:07] ASSISTANT:
+Now the build itself: it reads the role from each line and refuses what breaks the rule.
+
+[2026-12-25 20:08] ASSISTANT:
+The audit passes with every module in its role. Now I'll check that it refuses what it should: 15 deliberately broken copies, all at once.
+
+[2026-12-25 20:09] ASSISTANT:
+All 19 broken copies were refused, each with a message naming the module and the rule. Next: the guide and the docs, so there's one definition instead of three lists.
+
+[2026-12-25 20:09] GIT:
+git add -A && git commit -qm "WIP roles: Package.swift and the audit" && python3 - <<'EOF'
+p='docs/plugin-system.md'
+s=open(p).read()
+def sub(a,b):
+    global s
+    assert s.count(a)==1,(s.count(a),a[:120]); s=s.replace(a,b)
+
+# --- Horizontal and vertical
+sub('''A **horizontal** plugin is an interface verticals plug into: something a shape has, or shows up
+on, whatever its kind. A horizontal declares an extension point (or a property), and any kind takes
+part by contributing to it.''','''A **horizontal** plugin is an interface verticals plug into, whatever the shape's kind: a **trait**,
+something any shape can have, or a **surface**, a part of the window that other modules add to. A
+horizontal declares an extension point (or a property), and any kind takes part by contributing to it.''')
+sub('''does (Titles' `/title`, Locking's `/lock`), and the text view that hosts it is where it's typed (Mentions'). So is what connects and contains what:
+[Topology](#topology) keeps the file's graph of edges (an arrow bound at both ends, a mention),
+typed by the plugins that own what each means and read out of the shapes that carry them, while
+Arrows and Mentions only say what their shapes carry. So is turning a shape into another kind:
+''','''does (Titles' `/title`, Locking's `/lock`), and the text view that hosts it is where it's typed (Mentions'). So is turning a shape into another kind:
+''')
+sub('''Horizontals are part of the **platform**: what every shape gets, whatever its kind. The platform
+holds three more groups, which are not interfaces a kind plugs into but are still every shape's:
+
+- **Things you do**: a palette, a command or a gesture the person uses, that no kind opts into and
+  nothing builds on (but Clipboard, which plugins import to read the pasteboard: [the clipboard](#the-clipboard)). Jump To (⌘K)''','''Horizontals are part of the **platform**: what every shape gets, whatever its kind. The platform
+holds three more kinds of module, which are not interfaces a kind plugs into but are still every shape's:
+
+- **Actions**: something you do, a palette, a command or a gesture that no kind opts into and
+  nothing builds on (but a vertical may, and two use Clipboard, to read the pasteboard: [the clipboard](#the-clipboard)). Jump To (⌘K)''')
+sub('''- **Engines**: what any plugin may run or ask. The query engine ([Queries](#queries)), the draw
+  engine ([Draw](#draw)), the translation of English into a query (QueryTranslation), the language
+  model''','''- **Engines**: work that other modules ask for. The query engine ([Queries](#queries)), the draw
+  engine ([Draw](#draw)), the file's graph of what connects and contains what ([Topology](#topology): an arrow
+  bound at both ends, a mention, typed by the plugins that own what each means and read out of the shapes
+  that carry them, while Arrows and Mentions only say what their shapes carry), the values worked out from other shapes
+  (Formulas), the translation of English into a query (QueryTranslation), the language
+  model''')
+sub('''  shape shows ([Neighbors](#neighbors)). An engine
+  knows no meaning a horizontal owns: the words a horizontal gives it come from the horizontal's own
+  module, through the engine's points.''','''  shape shows ([Neighbors](#neighbors)). An engine
+  knows no meaning a trait owns: the words a trait gives it come from the trait's own
+  module, through the engine's points.''')
+sub('''- **What agents speak**: the [command line](#the-command-line) (Automation: `draw`, `show`, `capture`,
+  `kinds` and `measure`) and `canvas query` (QueryCommands), whose words are the query language's and their
+  owners'. The engines that answer a draw and a query are engines, not these, since every plugin may
+  run them.
+''','''- **Agent commands**: what answers an agent at the [command line](#the-command-line) (Automation: `draw`, `show`,
+  `capture`, `kinds` and `measure`; QueryCommands: `query`, whose words are the query language's and their
+  owners'; FormulaCommands, DecisionCommands and Checkpoints). The engines that answer a draw and a
+  query are engines, not these, since every plugin may run them.
+''')
+sub('''they take their plugins from the list of what ships and never import one. Those are the three rungs
+[the module graph](#the-module-graph) checks: a module imports only from its own rung or those below
+it, nothing imports a product, and only the core's private modules and tests import a private one.
+''','''they take their plugins from the list of what ships and never import one. Those are the three rungs
+[the module graph](#the-module-graph) checks: a module imports only from its own rung or those below
+it, nothing imports a product, and only the core's private modules and tests import a private one.
+What kind of module each is, a vertical, an action, an agent command, a trait, an engine, a surface or
+the core's, is its [role](#roles), which its line in `Package.swift` says and the build holds it to.
+''')
+sub('''  gives it. The query engine is an engine, not what agents speak, so [queries](#queries)' points are
+''','''  gives it. The query engine is an engine, not an agent command, so [queries](#queries)' points are
+''')
+sub('''it, and Patches would import Titles and say `patch.title()`, as notes do. The rungs keep a product
+from being imported, and the graph having no cycle keeps an edge between two platform modules going
+one way once it's drawn (Titles imports Queries, so Queries can never import Titles). In each
+''','''it, and Patches would import Titles and say `patch.title()`, as notes do. The rungs keep a product
+from being imported, the [roles](#roles) say which way an edge between two kinds of module goes
+(Titles is a trait and Queries an engine, so Queries can never import Titles), and between two of a kind
+the graph having no cycle keeps it going one way once it's drawn (Mentions imports Titles). In each
+''')
+
+# --- The module graph
+sub('''./build.sh graph      each module's layer, what it depends on, and what depen […6696 more chars]
+
+[2026-12-25 20:11] GIT:
+git add -A && git commit -qm "WIP roles: the guide, the topics, CLAUDE.md and the README" ; ls Tests/SkillTesting Tests/SkillToolsTests; grep -n "public " Tests/SkillTesting/*.swift | cut -c1-200 | head -40; grep -n "SkillToolsTests\|SkillTesting" Package.swift | cut -c1-260; sed -n 1,40p Tests/SkillToolsTests/HistoryTests.swift
+
+[2026-12-25 20:13] COMPACTED:
+(the context was summarized here)
+
+[2026-12-25 20:15] ASSISTANT:
+The build now checks roles and the docs use the new names. I'm on the colors now: taking out the old group colors, then coloring each card and line by its module's role.
+
+[2026-12-25 20:21] COMPACTED:
+(the context was summarized here)
+
+[2026-12-25 20:24] ASSISTANT:
+The drawing tool's new color rule is in, and nothing it places has moved. Next I'm trying the row at the bottom that says which color is which role, in a hidden copy of the app.
+
+[2026-12-25 20:25] ASSISTANT:
+The app won't take a pill in that bottom row, so it stays plain titled frames, as in the picture you liked. Now I'm giving each module its role's color.
+
+[2026-12-25 20:25] GIT:
+git add -A .claude/skills/canvas-digest && git commit -q -m "WIP roles: a node says its look, and what is drawn for it elsewhere has it; the old map colors are gone" && git log --oneline -1; grep -rn "layer" .claude/skills/canvas-ingest --include='*.py' --include='*.md' | grep -v "render layer\|default lens" | cut -c1-210 | head -40
+
+[2026-12-25 20:27] ASSISTANT:
+The roles and their colors are written into this repository's drawing. Now I'm scanning the code with it and drawing the boards in the hidden app copy, to see them for real.
+
+[2026-12-25 20:27] GIT:
+S=/private/tmp/claude-501/s/118074900256/scratchpad; cat $S/real/ingest-yellow2.log | tail -20; ls -la $S/real/cache $S/real/cache/* | head -40; git add -A .canvas .claude/skills/canvas-ingest && git commit -q -m "WIP roles: the default lens takes roles, and this repository's lens gives them" && git log --oneline -1; df -h / | tail -1
+
+[2026-12-25 20:30] ASSISTANT:
+The scan found one module left without a color (CanvasQuickLook), now fixed. The boards are going into the hidden copy; pictures next.
+
+[2026-12-25 20:33] ASSISTANT:
+The colors come out right, but the row of role names at the bottom is made of big empty boxes. I'm making a frame with nothing in it only as large as its name.
+
+[2026-12-25 20:35] COMPACTED:
+(the context was summarized here)
+
+[2026-12-25 20:35] ASSISTANT:
+The front page now lays out as in the picture you liked, with the role names in one row under the map. Running the drawing tool's tests, then drawing the whole codebase again.
+
+[2026-12-25 20:37] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/module-roles; S=/private/tmp/claude-501/s/118074900256/scratchpad; git add -A && git commit -q -m "WIP roles: what nothing joins stands in rows by rank, an empty frame as large as its name; the lens reads an extension's tag" && ($S/roles/draw.sh $S/roles/try2.canvasboard > /dev/null 2>&1; true); echo; ls $S/roles
+
+[2026-12-25 20:37] ASSISTANT:
+The boards are being drawn again with the fixed bottom row. Meanwhile I'm testing the two layout rules it needed.
+
+[2026-12-25 20:38] ASSISTANT:
+The bottom row works and its two layout rules are tested. Next I'm updating the docs while the codebase is drawn again.
+
+[2026-12-25 20:38] ASSISTANT:
+Writing up the color rule in the docs now; the drawing is still being placed in the background.
+
+[2026-12-25 20:39] ASSISTANT:
+Still on the docs: the lens guide and the two skill pages now get the roles and what a color means.
+
+[2026-12-25 20:39] ASSISTANT:
+The clean drawing is done. Taking its pictures now: the front page, inside a few modules, and the types board.
+
+[2026-12-25 20:40] ASSISTANT:
+The colors and the bottom row are right now. One flaw: "Agent command" is cut off in the row of role names, because those boxes are sized before the page's zoom is known. Fixing that.
+
+[2026-12-25 20:41] ASSISTANT:
+Inside a module it reads well: each group at the sides has its module's color. Now the cut-off name.
+
+[2026-12-25 20:43] ASSISTANT:
+Both the Types and Canvas boards read well: you can see at a glance which kinds of module lean on Canvas. One more look, at a busier module.
+
+[2026-12-25 20:44] ASSISTANT:
+The Validation board shows the point well: only green modules (traits) use it, and it uses engines, surfaces and the core. Tool tests pass in both engines (119). Saving, then the Swift tests.
+
+[2026-12-25 20:44] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/module-roles; git add -A; git commit -q -m "WIP roles: names whole where the board is seen whole; the topics, the skills' pages and the cards say what a color means"; git log --oneline | head -3; sed -n 560,640p Tests/SkillToolsTests/IngestTests.swift | cut -c1-330; grep -n '"layer"\|layer:' Tests/SkillToolsTests/*.swift | cut -c1-260 | head -20
+
+[2026-12-25 20:45] ASSISTANT:
+Writing the tests now: one for the default lens's roles, and one that keeps the guide, the map in CLAUDE.md and the drawing's color table in step with `Package.swift`.
+
+[2026-12-25 20:46] COMPACTED:
+(the context was summarized here)
+
+[2026-12-25 20:47] ASSISTANT:
+Those pass. A quick check that the new test really catches a mismatch, on a scratch copy of the docs:
+
+[2026-12-25 20:47] ASSISTANT:
+The new test catches three of the four breaks. The fourth copy passed, so I'm checking whether my break missed or the test did.
+
+[2026-12-25 20:48] ASSISTANT:
+The fourth one was my break, not the test: it had changed a comment. Broken properly, the test catches it too. Now the rest of the docs.
+
+[2026-12-25 20:49] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/module-roles; git log --oneline -4 main; git merge-base HEAD main; git log --oneline HEAD..main | head; git diff --name-only $(git merge-base HEAD main) | wc -l; git show main:.claude/rules/build.md | wc -m; diff <(git show main:.claude/rules/build.md) .claude/rules/build.md
+
+[2026-12-25 20:49] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/module-roles; git diff --name-only $(git merge-base HEAD main); git diff $(git merge-base HEAD main) --stat | tail -1
+
+[2026-12-25 20:50] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/module-roles; python3 - <<'E'
+def sub(path,pairs):
+    s=open(path).read()
+    for a,b in pairs:
+        assert s.count(a)==1,(path,s.count(a),a[:140]); s=s.replace(a,b)
+    open(path,'w').write(s); print(path,len(s))
+sub('.claude/rules/build.md',[
+("The repository's commands as tasks (`mise.toml`); how `build.sh` builds and runs, and which app","Commands as tasks (`mise.toml`); how `build.sh` builds and runs, and which app"),
+("the parts a large module is split into; and what the audit refuses.","a large module's parts; and what the audit refuses."),
+("- The product's text files (`Shipped/*.txt`) hold what the product says in a file, not in a module.","- What the product says in a file is in `Shipped/*.txt`, not in a module."),
+])
+E
+git add -A && git commit -qm "WIP roles: the ingest's docs say what a color means; tests hold the guide, the map and the lens to the roles" && git log --oneline -1
+S=/private/tmp/claude-501/s/118074900256/scratchpad; cat $S/roles/draw.sh; echo ------; sed -n 1,60p $S/real/app.sh; ls -la $S/roles/*.canvasboard; pgrep -fl "clones/whole/build" | cut -c1-200
+
+[2026-12-25 20:50] ASSISTANT:
+Docs are done and saved. Next is a clean final drawing for the pictures, straight from this branch's own commit, while the tests run beside it.
+
+[2026-12-25 20:51] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/module-roles; B=$(git merge-base HEAD main); git diff $B -- Package.swift build.sh mise.toml test.sh | cut -c1-400
+
+[2026-12-25 20:51] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/module-roles; tail -3 /private/tmp/claude-501/s/118074900256/scratchpad/roles/st3.log | cut -c1-300; tail -3 /private/tmp/claude-501/s/118074900256/scratchpad/roles/draw-final.log | cut -c1-300; git ls-files '*.md' | grep -v '^[A-Za-z0-9_./-]*$' | head; B=$(git merge-base HEAD main); git diff $B -- .claude/skills/canvas-digest/tool/lib | cut -c1-260 | wc -l
+
+[2026-12-25 20:51] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/module-roles; B=$(git merge-base HEAD main); git diff $B -- .claude/skills/canvas-digest/tool/lib .claude/skills/canvas-digest/tool/looks.json | cut -c1-330 | sed -n 1,420p
+
+[2026-12-25 20:51] GIT:
+F=/Users/zekenie/.claude/projects/-Users-zekenie-code-native-canvas--claude-worktrees-module-roles/97eb0d4c-8477-48aa-9468-b8306cc7207f/tool-results/btdpyke6x.txt; sed -n 230,430p $F; cd /Users/zekenie/code/native-canvas/.claude/worktrees/module-roles; B=$(git merge-base HEAD main); git diff $B -- .claude/skills/canvas-digest/tool/lib .claude/skills/canvas-digest/tool/looks.json | cut -c1-330 | sed -n '420,600p'
+
+[2026-12-25 20:51] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/module-roles; tail -3 /private/tmp/claude-501/s/118074900256/scratchpad/roles/st3.log | cut -c1-200; tail -4 /private/tmp/claude-501/s/118074900256/scratchpad/roles/draw-final.log | cut -c1-200; B=$(git merge-base HEAD main); git diff $B -- .canvas/lens.py .claude/skills/canvas-ingest/lenskit .claude/skills/canvas-ingest/scanners | grep '^[-+]' | cut -c1-260
+
+[2026-12-25 20:51] ASSISTANT:
+All 41 of the skills' Swift tests pass. The final drawing is still running. Meanwhile I'm tidying one thing in the test script, then starting the tests that draw into the app.
+
+[2026-12-25 20:51] GIT:
+cd /Users/zekenie/code/native-canvas/.claude/worktrees/module-roles; git add -A && git commit -qm "WIP roles: test.sh takes a test that names a folder of docs to read them" && git log --oneline -1; date; tail -2 /private/tmp/claude-501/s/118074900256/scratchpad/roles/draw-final.log | cut -c1-200; uptime; ps -axo pid,pcpu,etime,command | sort -k2 -rn | head -5 | cut -c1-140
+
+[2026-12-25 20:52] ASSISTANT:
+Reading the target, which is checked out here at `69576491`: first the hunks I haven't reread, and who else reads what this change alters.
+
+[2026-12-25 20:53] ASSISTANT:
+Going through the same change a second time, starting with the files the first list doesn't touch.
+
+[2026-12-25 20:54] COMPACTED:
+(the context was summarized here)
+
+[2026-12-25 20:55] ASSISTANT:
+The review leaves one thing to fix: a redraw can leave an old role color on a band's arrow. I'm looking at how a redraw treats arrows, then fixing it.
+
+[2026-12-25 20:59] ASSISTANT:
+The fix is in: a band's arrow now says outright when it has no color. I'm running the app tests with it, including a new one that redraws over an old board, and taking the final pictures meanwhile.
+
+[2026-12-25 20:59] ASSISTANT:
+The pictures look right: every card and line has its role's color, and the key's names are whole. The app tests are still running, so I'm checking the build's own rules and committing the fix.
+
+[2026-12-25 20:59] GIT:
+awk 'length($0)>160' docs/topics/digest.md | head -3 | cut -c1-80; git diff --stat; git commit -qam "WIP roles: a band's arrow, and a plugin arrow within one board, say they have no color, so a redraw takes the old one off" && git log --oneline -1; ./build.sh audit 2>&1 | tail -2 | cut -c1-250
+
+[2026-12-25 21:05] ASSISTANT:
+The color on the codebase boards now means one thing everywhere: what kind of module something is. It's built and tested on its branch, and nothing is on main yet.
+
+- **The kinds are formal now.** There are seven: vertical, action, agent command, trait, engine, surface and core. Each platform module's line in `Package.swift` says which one it is, and the build refuses a dependency that breaks the rule. Four modules had the wrong label and moved.
+- **Front page:** each card has its kind's color, and each line has the color of the module it comes out of. A key runs along the bottom.
+- **Inside a module:** the groups at the sides and their lines have the color of the module they stand for. Groups that mix kinds are gray, and files stay yellow.
+- **My pick:** the "Plugin system" notes take their module's color too, so a color never means two things. They used to be colored by type.
+- **What you lose:** lines to different parts of Canvas are now all the same teal.
+
+The code review found one real bug, now fixed. When you redrew over an existing board, an arrow from a whole band could keep an old color that was no longer true. All the tests pass, including a new one for that.
+
+If you land it, the board you have open keeps its old colors until you run the ingestion again.
+
+Should I land this on main as one commit?
+
+[2026-12-25 21:05] NOTICE:
+no session this one started is working now
+
+[2026-12-25 21:06] ASSISTANT:
+The hover fix is back. Before I tell you it's done, I'm checking its commit myself, and whether it fits with this branch.
+
+[2026-12-25 21:06] GIT:
+git log --oneline -3 373d67f3; echo; git merge-base main 373d67f3; git rev-parse main module-roles claude/agitated-burnell-18fec8; echo; git show --stat --format='%an %ad%n%B' 373d67f3 | cut -c1-200
+
+[2026-12-25 21:06] GIT:
+git diff --name-only main...module-roles | sort > /private/tmp/claude-501/s/118074900256/scratchpad/roles/mine.txt; git diff --name-only main...373d67f3 | sort > /private/tmp/claude-501/s/118074900256/scratchpad/roles/theirs.txt; echo "both touch:"; comm -12 /private/tmp/claude-501/s/118074900256/scratchpad/roles/mine.txt /private/tmp/claude-501/s/118074900256/scratchpad/roles/theirs.txt; echo; git merge-tree --write-tree --name-only module-roles 373d67f3 | tail -20 | cut -c1-240
+
+[2026-12-25 21:07] ASSISTANT:
+The numbers match: from `Package.swift` alone, exactly 27 modules lead to DetailPanel, and no module leads both ways. Now what the query engine remembers between the two ways of reading.
+
+[2026-12-25 21:10] ASSISTANT:
+It built in under two minutes. Now the question you asked, put to the app: for each module card, what does it point to and what points to it, under the old rule and the new one?
+
+[2026-12-25 21:11] GIT:
+git merge-tree --write-tree module-roles 373d67f3 >/dev/null; echo "both together, exit $? (0: no conflict)"; T=$(git merge-tree --write-tree module-roles 373d67f3 | head -1); for f in docs/plugin-system.md docs/topics/topology.md docs/topics/queries.md docs/topics/publishing.md docs/topics/references.md docs/topics/connections.md; do printf "%s: " $f; git diff --numstat 373d67f3 $T -- $f | cut -f1,2 | tr '\t' '/'; done; git grep -n "as-drawn" $T -- docs/plugin-system.md | head -3 | cut -c42-200; git grep -c "### Roles" $T -- docs/plugin-system.md; git status --short; git log --oneline -1
+
+[2026-12-25 21:11] ASSISTANT:
+The ⌥ hover bug is fixed: Canvas no longer lights both ways from DetailPanel. It was a bug, not a dependency cycle. The fix isn't on main yet; it's in [Fix ⌥ hover: it also lights what a shape uses](#local_24e56e90-1cca-4f6c-92e0-9fc7fb6d80af), on the branch `claude/agitated-burnell-18fec8`.
+
+- **What I checked:** I built that commit and asked it about a copy of your board. Before the fix, 58 of the 64 module cards lit some other card both ways. Now none do. I haven't seen it on screen, and I didn't rerun its tests, which that session says pass.
+- **What you may notice:** that session says some far-off callers no longer get a ring when you hold ⌥.
+
+Checking this also turned up one odd arrow on the new role-colored front page: Arrows points to Engineering, though the rule says nothing uses a vertical. It isn't an import. Arrows can carry the `diff` mark that Engineering adds, and it's the only link on the board that goes against the rule.
+
+The hover fix and the roles change don't conflict. Once they land, you'll need a new build of the app for the hover fix, and to run the ingestion again for the colors.
+
+Should I land both on main, as two commits: the roles and colors first, then the hover fix?
+
+[2026-12-25 21:11] NOTICE:
+no session this one started is working now
+
+[2026-12-25 21:11] ASSISTANT:
+Nothing has changed since my last message. [The hover session](#local_24e56e90-1cca-4f6c-92e0-9fc7fb6d80af) only explained its fix, and that matches what I checked: a reference pill now counts as pointing to a shape only if an arrow comes into it, or if it has no arrows at all. Its commit is still the one I tested, and neither the hover fix nor the roles change is on main.
+
+Should I land both on main, as two commits: the roles and colors first, then the hover fix?
+
+[2026-12-25 21:28] USER:
+i told the sub-agent to handle it's own landing. you can land this one
+
+[2026-12-25 21:29] ASSISTANT:
+Landing the roles change now; the hover session lands its own.

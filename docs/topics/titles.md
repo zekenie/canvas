@@ -15,7 +15,7 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
 
 ## Architecture
 
-- Titles (platform, a horizontal and a shape trait) is what a shape is called, a trait a kind opts into.
+- Titles (platform, a trait) is what a shape is called; a kind opts into it.
   A title someone names is Titles' to keep: `x.title()` opts the kind into `TitleProperty` (key `title`, nil until named),
   so the kind's schema has it with its bounds, 1 to 80 characters (`TitleProperty.maxLength`),
   and a longer title is kept and warned about (Validation's schema rule).

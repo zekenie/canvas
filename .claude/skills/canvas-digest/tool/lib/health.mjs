@@ -54,7 +54,7 @@ export function laidOut(problem, answer) {
   return out;
 }
 
-/** {behind, on, pieces, size, zoom}: how many arrows run behind something, what stands on what ([two keys], a few), the pieces, [w, h], and the zoom, 1 at most. */
+/** {behind, on, pieces, size, zoom}: how many arrows run behind something, what stands on what ([two keys], a few), the pieces (of what lines join: what stands alone is none), [w, h], and the zoom, 1 at most. */
 export function healthOf(problem, answer) {
   const at = laidOut(problem, answer), keys = [...at.keys()], cells = new Map(), on = [];
   const room = (s) => ({ x: s.x, y: s.y - s.above, w: s.w, h: s.h + s.above }), meet = (a, b) => a.x < b.x + b.w - HEALTH.overlap && b.x < a.x + a.w - HEALTH.overlap && a.y < b.y + b.h - HEALTH.overlap && b.y < a.y + a.h - HEALTH.overlap;
@@ -91,5 +91,5 @@ export function healthOf(problem, answer) {
   for (const s of at.values()) { x0 = Math.min(x0, s.x); y0 = Math.min(y0, s.y - s.above); x1 = Math.max(x1, s.x + s.w); y1 = Math.max(y1, s.y + s.h); }
   const w = keys.length ? x1 - x0 : 0, h = keys.length ? y1 - y0 : 0, { view } = problem;
   const zoom = w > 0 ? Math.min(1, (view.w - 2 * HEALTH.margin) / w, (view.h - 2 * HEALTH.margin) / h) : 1;
-  return { behind, on: on.slice(0, HEALTH.examples), onAll: on.length, pieces: new Set(keys.filter((k) => !at.get(k).up.length).map(find)).size, size: [w, h], zoom: Math.round(zoom * 1000) / 1000 };
+  return { behind, on: on.slice(0, HEALTH.examples), onAll: on.length, pieces: new Set(lines.map((l) => find(top(l.from.key)))).size, size: [w, h], zoom: Math.round(zoom * 1000) / 1000 };
 }

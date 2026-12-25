@@ -14,7 +14,7 @@ In the guide, `docs/plugin-system.md`: [The detail panel](../plugin-system.md#th
 
 ## Architecture
 
-- The detail panel (DetailPanel, platform, a horizontal in the window) lays out a header, tabs, sections and a footer;
+- The detail panel (DetailPanel, platform, a surface) lays out a header, tabs, sections and a footer;
   plugins fill them with `x.details { DetailSection("…", in: SomeTab.self) { $x in … } }` and `scope.detailStatus` (on the kinds a scope reaches:
   [plugins and kinds](plugins-and-kinds.md)): status lines, the shape's state rather than its settings, in the footer,
   or with `in: SomeTab.self` in a tab that shows only while the shape has lines there (Validation's Issues tab, `ValidationDetailsPlugin`),

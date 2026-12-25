@@ -2,19 +2,21 @@
 
 The root holds the graph's three rungs as bands stacked top to bottom (product, platform, core). Every module's board is the
 default lens's: its files as frames, a class card for each type in them, a row a method, and an arrow for each call. Every file is
-of the type File, its path and length its values, and every module's card is of the type Module, whose formulas work out from
-them how many files it has and how long they are (the default lens's types).
+of the type File, its path and length its values, and every module's card is of its role's type (ROLES), each built on the type
+Module, whose formulas work out from the files how many there are and how long they are (the default lens's types). A color is a
+module's role, on every board; a row of frames at the bottom of the root says which is which.
 
 The plugin system is drawn in types, the guide's nouns (docs/plugin-system.md): every plugin, extension point, kind and added
-property is a note of its type, in the type's color, in a frame on the board that holds the note of the file it is declared
-in, with an arrow to that file. A plugin declares the extension points it owns, the kinds it defines and the properties
-it adds, and fills extension points; a kind holds properties: each an arrow of its relationship type, in that type's color.
+property is a note of its type, in a frame on the board that holds the note of the file it is declared in, with an arrow to that
+file. A plugin declares the extension points it owns, the kinds it defines and the properties it adds, and fills extension
+points; a kind holds properties: each an arrow of its relationship type.
 The types are on a board of their own, its card at the bottom of the root. Which plugin declares, fills and holds what is read from the registry's
 report in the guide, which ShippedTests holds to the registry as it is; what each thing is, from the Swift declarations.
 
 What its conventions don't read:
 - A module's rung is its `// layer:` tag, as the scanner reads it. A module whose tag is none of RUNGS goes where the
   default lens puts a module the bands leave out (its tag's band, else "Other modules" at the bottom), and is warned.
+- A module's role is the whole of that tag. One whose tag is no role's (a commit's from before the roles) is gray, and warned.
 - A thing is found by how this code declares one: a plugin by its line in `let ships` and its type's `var id`, an extension
   point by a conformance to `ExtensionPoint` or `KeyedExtensionPoint`, a kind by its props' `static let kind`, a property by
   a conformance to `ShapeProperty` and its `static let key`. One declared another way (through a typealias, a macro, a
@@ -49,26 +51,45 @@ RUNGS = ("product", "platform", "core")
 # large as the share of the others that lean on it and arrows run downward; a frame or a row would place cards by something
 # other than those arrows.
 
+# Rule "modules-by-role": a module's card is of the type its role is, the role its line in Package.swift says (the guide's Roles):
+# each a type built on the default lens's Module. Why: the owner liked a card that says what kind of module it is, "but if we
+# are going to do this we need to formalize this concept" (December 2026), so the lens reads the roles the build holds, and
+# has no list of modules. ROLES has them as the guide's table does, from the top down: (what its type is called, what a module
+# of it is, its color, the tags that say it). Core's type is called Core module: the band under the others is called Core.
+ROLES = [
+    ("Vertical", "A shape that holds something of its own.", "#BE1E6A", ("product",)),
+    ("Action", "Something you do: a palette, a command or a gesture that no shape opts into.", "#C2570C", ("platform action",)),
+    ("Agent command", "What answers an agent at the command line.", "#7A8B2A", ("platform agent",)),
+    ("Trait", "Something any shape can have.", "#15803D", ("platform trait",)),
+    ("Engine", "Work that other modules ask for.", "#7C3AED", ("platform engine",)),
+    ("Surface", "A part of the window that other modules add to.", "#2563C9", ("platform surface",)),
+    ("Core module", "Code that knows no plugin.", "#2A8CA8", ("core", "core private")),
+]
+
+# Rule "a-color-is-a-role": a color says one thing on every board, the role of the module a thing is in: on a module's card and its
+# parts', the lines that come out of it on the front page, what stands for it at another board's sides and the lines there
+# (the default lens's `roles`), and on the plugin system's notes and the arrows from one to a thing on another board, which are in
+# the color of what they go to. What is within one board is gray, and a file is yellow, as in every repository. Why: "i like
+# using color for something" (the owner, December 2026): the colors before were a type's here and a cluster of arrows' there,
+# so none could be learned. NEUTRAL is a type's that no role colors.
+NEUTRAL = "gray"
+
 # Rule "plugin-system-in-types": the plugin system's things are notes of four types, Plugin, Extension point, Kind and
 # Property (the guide's nouns, a kind's definition among its values, and the added properties kinds opt into), and how
 # they connect is arrows of three relationship types: a plugin declares (an extension point it owns, a kind it defines, a
 # property it adds), a plugin fills (an extension point), a kind holds (a property). Why: "make use of types (with colors)
-# to describe things and the relationship between them" (the owner, round 4). The types are TYPES, RELATIONSHIPS and ENDS.
-
-# Rule "a-color-a-type": each type and relationship type has a color of its own, written in its schema (`$color`), which its
-# notes and its arrows are drawn in. Why: "types (with colors)" (the owner, round 4); which color is which is the lens's
-# pick, each kind of thing apart from the yellow of a file (the default lens's File). The colors are TYPES' and RELATIONSHIPS'
-# second members.
+# to describe things and the relationship between them" (the owner, round 4); the colors went to the roles since
+# (a-color-is-a-role), and a note's type is said on it. The types are TYPES, RELATIONSHIPS and ENDS.
 
 # Rule "files-are-typed": every file is of the type File, its path and how many lines it has its values: the default lens's
 # frames of class cards (notes where a module has no cards, their words the file's doc and what it declares, the length said
 # once, as a value). A folder it draws as one note is a Folder, which has its own files and lines. Why: "I'd like files to
 # usually be typed as File, so queries and the Types tab treat them as files" (the owner, round 5).
 
-# Rule "modules-are-typed": every module's card is a card of the type Module, whose formulas say how many files are on its board
-# and how many lines they come to, and its description says neither: the default lens's. Why: the size is worked out from the
-# files' own values, on the card and in queries, where the description said it in words only its panel shows.
-# Its color, indigo, is the arrows' of declares, which run on the modules' boards and never among their cards.
+# Rule "modules-are-typed": every module's card is a Module, its role's type being built on that one, whose formulas say how many
+# files are on its board and how many lines they come to, and its description says neither: the default lens's. Why: the size
+# is worked out from the files' own values, on the card and in queries, where the description said it in words only its panel
+# shows.
 
 # Rule "things-in-their-files": each plugin, extension point, kind and property is declared in the file its declaration is
 # in: an arrow of the relationship type `declared in` from its note to that file, on the board both are on. Why: a
@@ -114,22 +135,21 @@ DOC_MOST = 160
 STRING = {"type": "string"}
 STRINGS = {"type": "array", "items": STRING}
 TYPES = {
-    "Plugin": ("A plugin: a value that says what it adds when it registers. Its id is what the registry calls it.",
-               "blue", {"id": STRING}),
+    "Plugin": ("A plugin: a value that says what it adds when it registers. Its id is what the registry calls it.", {"id": STRING}),
     "Extension point": ("An extension point: a typed slot one plugin declares and others fill. Keyed when no two contributions "
                         "may claim one thing; its scope says which shapes its contributions may be for.",
-                        "orange", {"keyed": {"type": "boolean"}, "scope": {"enum": ["anything", "scoped", "kinds"]}}),
+                        {"keyed": {"type": "boolean"}, "scope": {"enum": ["anything", "scoped", "kinds"]}}),
     "Kind": ("A kind of shape: its props, named once, the definition that says how its shapes draw and behave, its version on a "
              "board, and the capabilities its definition adopts.",
-             "green", {"props": STRING, "definition": STRING, "version": {"type": "integer"}, "capabilities": STRINGS}),
+             {"props": STRING, "definition": STRING, "version": {"type": "integer"}, "capabilities": STRINGS}),
     "Property": ("An added property: a value the shapes of a kind hold once a plugin opts the kind in. Its type is the Swift type "
-                 "that declares it.", "purple", {"type": STRING}),
+                 "that declares it.", {"type": STRING}),
 }
 RELATIONSHIPS = {
-    "declares": ("A plugin declares an extension point it owns, a kind it defines, or a property it adds.", "indigo", {}),
-    "fills": ("A plugin fills an extension point: what it adds there, as the registry's report says it.", "teal", {"adds": STRINGS}),
-    "holds": ("A kind holds an added property, opted in by a plugin: its id.", "pink", {"by": STRING}),
-    "declared in": ("A plugin, an extension point, a kind or a property is declared in a file.", "gray", {}),
+    "declares": ("A plugin declares an extension point it owns, a kind it defines, or a property it adds.", {}),
+    "fills": ("A plugin fills an extension point: what it adds there, as the registry's report says it.", {"adds": STRINGS}),
+    "holds": ("A kind holds an added property, opted in by a plugin: its id.", {"by": STRING}),
+    "declared in": ("A plugin, an extension point, a kind or a property is declared in a file.", {}),
 }
 # Each end: (from, to, the row it gives the notes at its far side, its rule)
 ENDS = [("Plugin", "declares", "declares", None),
@@ -147,8 +167,8 @@ ENDS = [("Plugin", "declares", "declares", None),
         ("declared in", "File", "defines", None)]
 
 
-def schema(color, properties):
-    return {"type": "object", "properties": {**({"$color": {"const": color}} if color else {}), **properties}}
+def schema(properties):
+    return {"type": "object", "properties": {"$color": {"const": NEUTRAL}, **properties}}
 
 
 # ---- the root ----------------------------------------------------------------------------------------------------------------
@@ -659,28 +679,27 @@ def digest(scan, repo):
     layer = {m: scan.modules[m].get('layer') for m in scan.production}
     bands = [(band_title(rung), [m for m in scan.production if layer[m] == rung]) for rung in RUNGS]
     bands = [band for band in bands if band[1]]
-    d = default.build(scan, repo, bands=bands)       # unfinished: the plugin system is added below
+    # a module's role: its tag, but for what an extension's says of the app that carries it (`core private of InfiniteCanvas`)
+    role = {m: (scan.modules[m].get('tag') or '').partition(' of ')[0] for m in scan.production}
+    roles = [(title, words, color, [m for m in scan.production if role[m] in tags]) for title, words, color, tags in ROLES]
+    d = default.build(scan, repo, bands=bands, roles=roles)       # unfinished: the plugin system is added below
 
-    # its types, with the default lens's File and Module, on the board the default lens made. Without a registry report there is
-    # no plugin system to draw, and File and Module are all of them.
+    # its types, with the default lens's File and Module and the roles, on the board the default lens made. Without a registry report
+    # there is no plugin system to draw, and those are all of them.
     system = System(scan, repo, d.warn)
     types = d.get(default.TYPES_BOARD)
     own = list(TYPES) + list(RELATIONSHIPS) if system.report else []
     made = ["File", "Module"] + own
     for t in own:
-        words, color, properties = TYPES.get(t) or RELATIONSHIPS[t]
-        d.node(type_key(t), "sticky-note", {"title": t, "text": words, "schema": schema(color, properties), **({"relationship": True} if t in RELATIONSHIPS else {})}, in_=types)
+        words, properties = TYPES.get(t) or RELATIONSHIPS[t]
+        d.node(default.type_key(t), "sticky-note", {"title": t, "text": words, "schema": schema(properties), **({"relationship": True} if t in RELATIONSHIPS else {})}, in_=types)
     for a, b, row, rule in ENDS:
         if a in made and b in made:
-            d.edge(type_key(a), type_key(b), text=row, **({"endRule": rule} if rule else {}))
+            d.edge(default.type_key(a), default.type_key(b), text=row, **({"endRule": rule} if rule else {}))
 
     if system.report:
         plugin_system(d, system)
     return d.finish()
-
-
-def type_key(title):
-    return f"type:{title}"
 
 
 def plugin_system(d, system):
@@ -703,6 +722,12 @@ def plugin_system(d, system):
             node = d.get(node['in']) if 'in' in node else None
         return node
 
+    def color(node):
+        """The color of the role of the module a node is in, which the default lens says on the module's card; None where it has none."""
+        while node is not None and 'look' not in node.get('layout', {}):
+            node = d.get(node['in']) if 'in' in node else None
+        return node['layout']['look']['edge']['color'] if node is not None else None
+
     frame_on = {}                         # a board's card (by key): its frame of things
 
     def frame(card):
@@ -715,9 +740,11 @@ def plugin_system(d, system):
         if card is None:
             d.warn(f"{title} is declared in {path}, which no board of the drawing holds: left out")
             return None
-        props = {"title": title, "is": [type_key(kind)], "fieldValues": {k: v for k, v in values.items() if v not in (None, "", [])}}
+        props = {"title": title, "is": [default.type_key(kind)], "fieldValues": {k: v for k, v in values.items() if v not in (None, "", [])}}
         if doc:
             props["text"] = as_text(doc)
+        if color(card):
+            props["color"] = color(card)
         node = d.node(key, "sticky-note", props, in_=frame(card))
         declared_in[key] = path
         return node
@@ -736,21 +763,23 @@ def plugin_system(d, system):
     for key, p in sorted(system.properties.items()):
         note[("property", key)] = thing(f"property:{key}", key, p["path"], p["doc"], "Property", {"type": p["type"]})
 
-    def drawn(*keys):
-        return all(note.get(k) is not None for k in keys)
+    def join(start, end, relationship, **values):
+        """An arrow of a relationship type between two things that are drawn, in the color of the one it goes to where that is on another board,
+        else said to have none: a redraw leaves an arrow what a document stops saying."""
+        a, b = note.get(start), note.get(end)
+        if a is not None and b is not None:
+            there = color(b) if a['in'] != b['in'] else None
+            d.edge(a, b, {"is": [default.type_key(relationship)], **({"fieldValues": values} if values else {}), "color": there})
 
     for pid, what, key in system.declares:
-        if drawn(("plugin", pid), (what, key)):
-            d.edge(note[("plugin", pid)], note[(what, key)], {"is": [type_key("declares")]})
+        join(("plugin", pid), (what, key), "declares")
     for (pid, point), lines in system.fills.items():
-        if drawn(("plugin", pid), ("point", point)):
-            d.edge(note[("plugin", pid)], note[("point", point)], {"is": [type_key("fills")], "fieldValues": {"adds": lines}})
+        join(("plugin", pid), ("point", point), "fills", adds=lines)
     for kind, key, pid in system.holds:
-        if drawn(("kind", kind), ("property", key)):
-            d.edge(note[("kind", kind)], note[("property", key)], {"is": [type_key("holds")], "fieldValues": {"by": pid}})
+        join(("kind", kind), ("property", key), "holds", by=pid)
     # things-in-their-files: each thing to its file, when that is a File (not a folder drawn as one note)
     for n in note.values():
         file_note = d.get(f"file:{declared_in[n['key']]}") if n is not None else None
-        if file_note is not None and type_key("File") in file_note['props'].get('is', []):
+        if file_note is not None and default.type_key("File") in file_note['props'].get('is', []):
             # a note and a file's frame share no channel, so this one is on none
-            d.edge(n, file_note, {"is": [type_key("declared in")], **({"channel": "none"} if file_note['kind'] == 'frame' else {})})
+            d.edge(n, file_note, {"is": [default.type_key("declared in")], **({"channel": "none"} if file_note['kind'] == 'frame' else {})})

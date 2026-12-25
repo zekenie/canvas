@@ -7,10 +7,10 @@ const NAMED = { frame: 134, card: 66, no: 40 };   // the room over a frame for i
 export const roomOver = (t) => (!t.above ? NAMED.no : t.frame ? NAMED.frame : NAMED.card);
 
 /**
- * Where `items` ({w, h, up}, `up` the room over each for its name) go side by side in their order, under what is `over` them ({w, h}) if anything is, as many in a row as show all of it
- * largest in the window `view`: {at: [{x, y}], w, h}, from the least corner of it all. The shapes of a row are level at their tops, `beside` apart.
+ * Where `items` ({w, h, up}, `up` the room over each for its name) go side by side in their order, under what is `over` them ({w, h}) if anything is, as many in a row as show all of it,
+ * and what stands `by` it at a side ({w, h}), largest in the window `view`: {at: [{x, y}], w, h}, from the least corner of it all. The shapes of a row are level at their tops, `beside` apart.
  */
-export function inRows(items, view, beside, over = null) {
+export function inRows(items, view, beside, over = null, by = { w: 0, h: 0 }) {
   const widest = Math.max(...items.map((t) => t.w)), rows = (width) => {
     const at = [];
     let x = 0, w = over ? over.w : 0, h = over ? over.h : 0;
@@ -26,7 +26,7 @@ export function inRows(items, view, beside, over = null) {
   let best = null, width = -beside;
   for (const t of items) {
     width += t.w + beside;
-    const r = rows(Math.max(width, widest)), shown = Math.min(view.w / r.w, view.h / r.h);
+    const r = rows(Math.max(width, widest)), shown = Math.min(view.w / (by.w + r.w), view.h / Math.max(by.h, r.h));
     if (!best || shown >= best.shown) best = { r, shown };
   }
   return best.r;

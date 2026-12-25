@@ -1,13 +1,11 @@
-// A map: a board where all that links join are cards with boards of their own. Only the arrows needed are drawn, one of each card's strong; the strong
-// ones make trees. A card is as large as the share of the others that lean on it, and the cards run in bands, arrows downward. A pure function of
-// the model: the places are bands.mjs's.
+// A map: a board where all that links join are cards with boards of their own. Only the arrows needed are drawn, one of each card's strong: the placer
+// keeps those the shortest and clearest, and nothing else tells them apart. A card is as large as the share of the others that lean on it, and the cards
+// run in bands, arrows downward. A pure function of the model: the places are bands.mjs's.
 import { holdsBoard, holdsShapes, ownKey } from './model.mjs';
 import { byTitle } from './util.mjs';
 import { common, isOver } from './seen.mjs';
 
 export const MAP = {
-  colored: 4,      // a tree of this many cards has a color
-  share: 1 / 3,    // one with more than this share of everything is cut at its root, and its branches are trees of their own
   said: 3,         // an arrow from a band takes the place of this many, or isn't drawn
   sizes: [[3 / 5, 620, 290], [1 / 3, 360, 230], [3 / 20, 290, 190], [0, 240, 160]],   // a card by the share of the others that lean on it
 };
@@ -61,20 +59,6 @@ export function pickStrong(pairs, users, up) {
     next.set(p.from, p.to);
     p.strong = true;
   }
-  return next;
-}
-
-/** The trees the strong arrows make, the largest first: {root, all}. One that holds more than `share` of everything is cut at its root. */
-export function trees(keys, strong, share = MAP.share) {
-  const kids = new Map();
-  for (const [from, to] of strong) { if (!kids.has(to)) kids.set(to, []); kids.get(to).push(from); }
-  const tree = (r) => { const all = [r]; for (let i = 0; i < all.length; i++) all.push(...(kids.get(all[i]) || [])); return all; };
-  const todo = keys.filter((k) => !strong.has(k)), out = [];
-  while (todo.length) {
-    const root = todo.pop(), all = tree(root);
-    if (all.length > 1 && all.length > share * keys.length) todo.push(...kids.get(root)); else out.push({ root, all });
-  }
-  return out.sort((p, q) => q.all.length - p.all.length || byTitle(p.root, q.root));
 }
 
 /** How large a card is drawn that `users` of the `others` lean on. */
@@ -96,11 +80,10 @@ export function isBand(model, key) {
  * What a map says of `seen` (its links, as the board shows them; seen.mjs), over what stands on the board (`children`). `gone(from, to)`: whether the app
  * refuses every arrow between the two, so no way goes along it.
  *
- * `pairs`: {from, to, seen, loud, quiet, fixed, needed, strong, band (the band whose own arrow says it), tree (the place of its color, or null)}, one for
- * each two things some link joins; `bandArrows`: {from, to, pairs}; `outside`: the keys of what is off the board (the card that holds an end, or the end
- * itself: a statement's, or one on a board over this one); `sizes`: each card's [w, h] by the share that leans on it, whichever links are drawn; `colors`: a
- * Map from a card to the place of its tree's color; `bands`: [{key, side (`into`, `own`, `out`, or null for the document's own), bare (no frame), things}], or null
- * where frames hold frames and no band fits.
+ * `pairs`: {from, to, seen, loud, quiet, fixed, needed, strong, band (the band whose own arrow says it)}, one for each two things some link joins;
+ * `bandArrows`: {from, to, pairs}; `outside`: the keys of what is off the board (the card that holds an end, or the end itself: a statement's, or one on a
+ * board over this one); `sizes`: each card's [w, h] by the share that leans on it, whichever links are drawn; `bands`: [{key, side (`into`, `own`, `out`, or
+ * null for the document's own), bare (no frame), things}], or null where frames hold frames and no band fits.
  */
 export function mapOf(model, board, seen, children, gone = () => false) {
   const outside = new Set(), byPair = new Map();
@@ -113,7 +96,7 @@ export function mapOf(model, board, seen, children, gone = () => false) {
   for (const s of seen) {
     const from = s.a ? s.a.key : far(s, s.link.a), to = s.b ? s.b.key : far(s, s.link.b);
     const k = pairOf(from, to) + (s.statement ? '\u0001' + s.link.index : '');
-    if (!byPair.has(k)) byPair.set(k, { from, to, seen: [], loud: 0, quiet: 0, fixed: s.statement, needed: false, strong: false, band: null, tree: null, gone: !s.statement && gone(from, to) });
+    if (!byPair.has(k)) byPair.set(k, { from, to, seen: [], loud: 0, quiet: 0, fixed: s.statement, needed: false, strong: false, band: null, gone: !s.statement && gone(from, to) });
     const p = byPair.get(k);
     p.seen.push(s);
     p[s.link.quiet ? 'quiet' : 'loud'] += s.link.weight;
@@ -150,10 +133,7 @@ export function mapOf(model, board, seen, children, gone = () => false) {
   if (bands) bands.forEach((b, i) => { for (const k of b.things) level.set(k, i); });
 
   const next = keepNeeded(drawn);
-  const strong = pickStrong(drawn, lean, (p) => level.get(p.from) > level.get(p.to));
-  const colors = new Map();
-  trees(things, strong).filter((t) => t.all.length >= MAP.colored).forEach((t, i) => { for (const k of t.all) colors.set(k, i); });
-  for (const p of drawn) if (p.strong && colors.has(p.from)) p.tree = colors.get(p.from);
+  pickStrong(drawn, lean, (p) => level.get(p.from) > level.get(p.to));
 
   // one arrow from a band of the document's, where everything in it leans on a thing outside it and enough of the arrows that aren't strong would say so
   const bandArrows = [];
@@ -168,5 +148,5 @@ export function mapOf(model, board, seen, children, gone = () => false) {
       bandArrows.push({ from: b.key, to, pairs: said });
     }
   }
-  return { pairs, bandArrows, outside, sizes, colors, bands, sides: { into, out }, things };
+  return { pairs, bandArrows, outside, sizes, bands, sides: { into, out }, things };
 }

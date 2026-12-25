@@ -304,6 +304,31 @@ export async function planTests({ test, assert, eq, KINDS, LOOKS, read, record }
     assert(zoomOf(r) >= 0.95 * zoomOf(left), `the whole board is seen at ${zoomOf(r)}, and the map alone, in the room the card leaves, at ${zoomOf(left)}`);
   });
 
+  await test('a frame with nothing in it is as large as its name, and as wide as the widest beside it, in whatever way it is laid out', async function () {
+    const sizes = (d, keys, r = draw(d)) => { holds(d, r); return keys.map((k) => placeOf(r, k).size); }, names = ['a', 'a longer name than those', 'of three'], frames = (more) => names.map((k) => frame(k, [], more)), wide = Math.ceil(27 + 7.6 * names[1].length) / 0.35;
+    const same = Array(3).fill([Math.round(wide), 110]);
+    eq(sizes(doc(frames()), names), same, 'in rows');
+    eq(sizes(doc([frame('F', frames({ layout: { rank: 1 } }))]), names), same, 'by rank, in a frame');
+    eq(sizes(doc([...frames(), note('n'), note('m')], ['n -> m']), names), same, 'under what is joined');
+    eq(sizes(doc([...frames(), frame('F', [note('n')])], ['a -> n', 'n -> of three']), names), [[260, 110], same[1], [260, 110]], 'and by itself, where its links put it');
+  });
+
+  await test('things with a rank that nothing joins are a list: each rank in rows of its own, in the order of the keys, and under a map as many in one as are no wider', async function () {
+    const tops = (r, keys) => keys.map((k) => placeOf(r, k).at[1]), lefts = (r, keys) => keys.map((k) => placeOf(r, k).at[0]), rises = (list) => list.every((v, i) => !i || v > list[i - 1]);
+    const low = ['n3', 'n4', 'n5'], d = doc([frame('F', [...low.map((k) => note(k, { layout: { rank: 1 } })), note('n6', { layout: { rank: 0 } })])]), r = draw(d);
+    holds(d, r);
+    assert(tops(r, low).every((y) => y >= placeOf(r, 'n6').at[1] + placeOf(r, 'n6').size[1]), 'the lower rank first');
+    // a map's key: a card and the names of its colors, all of one rank
+    const map = [frame('Top', range(9, (i) => board('t' + i, [note('in t' + i)])), { layout: { rank: 0 } }), frame('Low', range(9, (i) => board('l' + i, [note('in l' + i)])), { layout: { rank: 1 } })], links = range(9, (i) => `in t${i} -> in l${i}`);
+    const keys = ['key', 'key 1', 'key 2', 'key 3'], key = doc([...map, board('key', [note('about')], { layout: { rank: 2 } }), ...keys.slice(1).map((k) => frame(k, [], { layout: { rank: 2 } })).reverse()], links);
+    const down = draw(key), across = draw(key, { ranks: 'columns' }), end = (x, i) => Math.max(...['Top', 'Low'].map((k) => placeOf(x, k).at[i] + placeOf(x, k).size[i]));
+    for (const x of [down, across]) { holds(key, x); eq(stirred(x, draw(key, { file: inFile(x.drawing), ranks: x === across ? 'columns' : null })), [], 'and there it stays'); }
+    assert(new Set(tops(down, keys)).size === 1 && rises(lefts(down, keys)) && tops(down, keys)[0] > end(down, 1), `one row, under the map: ${JSON.stringify([lefts(down, keys), tops(down, keys)])}`);
+    assert(lefts(across, keys).every((x) => x > end(across, 0)), 'at its right where the bands run across');
+    const long = 'a color with a long name', far = draw({ ...key, nodes: key.nodes.map((n) => (n.key === 'key 2' ? { ...n, props: { title: long } } : n)) });
+    for (const k of keys.slice(1)) assert(placeOf(far, k).size[0] * far.report.boards.root.zoom >= 27 + 7.6 * long.length, `room for the longest name where the window shows all of it, at ${far.report.boards.root.zoom}: ${placeOf(far, k).size}`);
+  });
+
   await test('a map runs in its bands, and a card that is outside has the room the app shows it in', async function () {
     const cards = range(7, (i) => 'C' + i), d = doc([board('M', cards.map((k) => board(k, [note('in ' + k)]))), board('O', [note('o')]), board('P', [note('p')])], [...range(6, (i) => `in C${i} -> in C${i + 1}`), 'in C0 -> o', 'p -> in C6']);
     const r = draw(d), said = r.sides.boards.M, frames = said.map.bands.map((b) => placeOf(r, b.key));
@@ -709,7 +734,8 @@ export async function planTests({ test, assert, eq, KINDS, LOOKS, read, record }
     const thing = (key) => ({ key, w: 100, h: 100, above: 20, minW: 60 }), line = (a, b, e) => ({ from: { key: a }, to: { key: b }, n: 1, e });
     const problem = { view: { w: 1064, h: 564 }, things: ['a', 'b', 'c', 'd', 'e'].map(thing), sides: { left: [], right: [] }, lines: [line('a', 'c', 0), line('a', 'b', 1)], map: null }, at = (x, y) => ({ x, y, w: 100, h: 100 });
     const h = healthOf(problem, { boxes: { a: at(0, 0), b: at(400, 0), c: at(800, 0), d: at(0, 500), e: at(50, 580) }, pills: {}, bends: {} });
-    eq([h.behind, h.on, h.onAll, h.pieces, h.size], [1, [['d', 'e']], 1, 3, [900, 700]], 'a -> c runs behind b; d and e on each other, in two pieces beside the three that are joined');
+    eq([h.behind, h.on, h.onAll, h.pieces, h.size], [1, [['d', 'e']], 1, 1, [900, 700]], 'a -> c runs behind b; d and e, on each other, are joined to nothing, and so no pieces of it');
+    eq(healthOf({ ...problem, lines: [line('a', 'b', 0), line('c', 'd', 1)] }, { boxes: { a: at(0, 0), b: at(400, 0), c: at(800, 0), d: at(0, 500), e: at(200, 500) }, pills: {}, bends: {} }).pieces, 2);
     eq(h.zoom, 0.714, '500 of the window\'s height for 700');
     eq(healthOf(problem, { boxes: { a: at(0, 0), b: at(400, 0), c: at(800, 0), d: at(0, 500), e: at(200, 500) }, pills: {}, bends: { 0: 160 } }).behind, 0, 'bent, it runs past b');
     const through = (key) => healthOf({ ...problem, lines: [line('a', 'b', 0), line('b', 'c', 1)].map((l) => ({ ...l, through: key })) }, { boxes: { a: at(0, 300), b: at(400, 0), c: at(800, 300), d: at(110, 110), e: at(200, 580) }, pills: {}, bends: {} }).behind;

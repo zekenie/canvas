@@ -14,7 +14,7 @@ In the guide, `docs/plugin-system.md`: [The table of contents](../plugin-system.
 
 ## Architecture
 
-- The table of contents (TableOfContents, platform, a horizontal in the window) is AppKit's outline in the window's sidebar (`ContentsList`, below),
+- The table of contents (TableOfContents, platform, a surface) is AppKit's outline in the window's sidebar (`ContentsList`, below),
   with data-canvas's TOC contract: `x.contentsRow(when:nestedUnder:) { ContentsLabel(title, placeholder:, systemImage:, color:, badge:, standsIn:, path:) }`,
   and `registrar.contentsRow(P.self)` for another plugin's kind.
   The list owns the row's chrome; a row reads only its own shape (unless it names what else it reads, below;

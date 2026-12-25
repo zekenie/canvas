@@ -47,7 +47,7 @@ A lens imports `lenskit`, which is in the skill's folder (`ingest` puts it on th
 |---|---|
 | `scan.language` | `"swift"`, `"typescript"`, ...: the words a note uses |
 | `scan.name` | what the code calls itself (a Swift package's name, else the repository's), or None |
-| `scan.modules` | `{name: module}`, test modules too. A module is a dict: `name`, `path` (its folder), `deps` (the drawn modules it imports), `test`, `layer`, `files`, `lines`, `doc`, `folders` (`{folder: doc}`) |
+| `scan.modules` | `{name: module}`, test modules too. A module is a dict: `name`, `path` (its folder), `deps` (the drawn modules it imports), `test`, `layer` and `tag` (the first word of its tag, and the whole of it), `files`, `lines`, `doc`, `folders` (`{folder: doc}`) |
 | `scan.production` | the names of the drawn modules (not tests), in the scan's order |
 | `scan.files` | `{(module, rel): file}`, production modules' files only. A file is a dict: `module`, `rel` (its path in its module), `path` (in the repository), `lines`, `doc`, `api`, `decls` |
 | a file's `decls` | `[{name, kind, visibility, line}]`: its top-level declarations. `kind` is `type`, `function`, `extension`, `value` or `other`; `visibility` `public`, `internal` or `private`; `line` from 1 |
@@ -105,7 +105,7 @@ return g.finish()
 
 **`props`** is for the app: any attribute `canvas kinds` lists for the kind, as JSON, with the value `canvas draw` takes (a string, number, boolean, null, list or object: `"is": ["type:File"]`, `"fieldValues": {...}`, `"color": "green"`, `"private": true` (keeps a shape from being stood for, so its `layout` says `pill: false` too), `"schema": {...}`; a text attribute given an object or list takes its JSON text). A new attribute a plugin adds works the day the app has it, with no change to lenskit. A value that names another shape names it **by key**: `"is": ["type:File"]`, a mention `@[table:orders]` in a text (`lenskit.text.mention`). A note's words are `text`, a subboard's `description`; a frame has neither.
 
-**`layout`** is for the render layer, never the app: on a node `rank` (a number: rows with the lowest on top, or columns), `pill` (`false`: nothing stands for the node), `stands` (on a node that holds shapes: seen from another board, what points out of it is it); on an edge `weight` and `quiet`. Place nothing: no coordinates, no sizes.
+**`layout`** is for the render layer, never the app: on a node `rank` (a number: rows with the lowest on top, or columns), `pill` (`false`: nothing stands for the node), `stands` (on a node that holds shapes: seen from another board, what points out of it is it), `look` (the color of what is drawn for it on other boards: [Colors](#colors)); on an edge `weight` and `quiet`. Place nothing: no coordinates, no sizes.
 
 A document's limits are canvas-digest's: about 15 shapes a frame, about 150 a board (`digest check` warns past them). One `canvas query` lists at most 10,000 titles, so keep a document well under that.
 
@@ -132,6 +132,7 @@ A document's limits are canvas-digest's: about 15 shapes a frame, about 150 a bo
 | `groups` | `{board: [(title, [file], [subgroup])]}`: a board's frames, files by their path in the board's folder. A group may add a key as its fourth member (else `group:<board>/<titles>`) | where files are notes, frames by folder, two deep, keyed `dir:<path>`; where they are frames of class cards, none. A file left out of given groups goes in a frame of the board's own folder |
 | `by_module` | `[(module, file)]`: files whose arrows point at modules, not files | none |
 | `layer_names` | `{tag: name}` | the tags as written |
+| `roles` | `[(title, words, color, [module])]`: what kind of module each is, in the order the key under the bands says them ([Colors](#colors)). A module in none is gray, and warned | no module has a color of its own |
 
 Any other keyword is a `TypeError` listing these. Past 4,000 files and class cards, or 40,000 calls, files are notes with no cards; past 4,000 file notes it draws a folder's files as one note, the deepest folders first. It warns of both.
 
@@ -146,12 +147,29 @@ Any other keyword is a `TypeError` listing these. Past 4,000 files and class car
 | a file's frame, or its note | `file:<path>` | the file name |
 | a class card | `class:<path>#<type>`, a file's free functions `class:<path>#functions` | the type, `<type>+<file>` where another file extends it |
 | a collapsed folder's note | `files:<path>` | the folder's name and `/` |
-| a type | `type:File`, `type:Folder`, `type:Module` | File, Folder, Module |
+| a type | `type:File`, `type:Folder`, `type:Module`, with `roles` `type:<Role>` (`default.type_key(title)`) | File, Folder, Module, the role's title |
+| a role's name in its color, a frame under every band | `legend:<n>:<Role>` | the role's title |
 | the board of the types | `board:Code types` (`default.TYPES_BOARD`), its card under every band | Code types |
 
 A key two things come to gets `#2` after it. A card's description mentions other cards by key (`@[module:Core]`).
 
 To change the picture (move a card into a frame of the lens's own, add types and things of its own) use `lenskit.default.build(scan, repo, **arguments)`, which returns the `Graph` before `finish()`: find a node with `g.get(key)`, change its `props` or its `in`, add nodes, and call `g.finish()` yourself.
+
+## Colors
+
+A color says one thing in a drawing, and a reader learns it once. Left alone the default lens gives none a meaning: its cards and files are the app's own colors, and every line is gray.
+
+**`roles`** makes a color the kind of module a thing is in, for a repository whose modules are of a few kinds people have names for (services, libraries, tools):
+
+```python
+ROLES = [("Service", "Runs by itself and answers over HTTP.", "#7C3AED"), ("Library", "Code that services share.", "#15803D")]
+roles = [(title, words, color, [m for m in scan.production if kind_of(scan.modules[m]) == title]) for title, words, color in ROLES]
+g = default.build(scan, repo, roles=roles)
+```
+
+Each role is a type built on Module, so `:is-a("Library")` finds its modules and `:is-a("Module")` all of them. Its color is on the module's card and its parts', on the lines that come out of it on the root, and on its frame and its lines at the sides of every other board; a row of titled frames under the bands is the key. Lines within a module stay gray, files yellow, and what no role has is gray. Read a role from what the repository itself says (a folder, a tag, a field of its manifest), never from a list of names in the lens, and use at most seven: past that nobody tells them apart.
+
+A lens of its own says the same with `layout=default.look(color)` on what holds a thing's shapes, and `"color"` in that node's props. What it adds to the default lens's boards then has its module's color or gray: a second meaning for the same colors undoes the first.
 
 ## Reading YAML
 
@@ -240,9 +258,9 @@ Then: `canvas query ':is-a("Table")'` lists the tables, `arrow:is-a("writes")` t
 
 Most repositories type their files File, and setup recommends it ([SKILL.md](../SKILL.md), round one): `:is-a("File")` lists them, a file's panel shows it as one, and its values answer queries (`:is-a("File")[fieldValues.lines>500]`, `:is-a("File")[fieldValues.path^="src/api/"]`). The default lens draws them so (frames of class cards, or notes where there are none), and its module cards as Modules, on a board of the types, its card at the bottom of the root (`board:Code types`, keys `type:File`, `type:Folder` and `type:Module`).
 
-**Few fields.** Each is a row on a file's note, so each makes every note taller. `path` and `lines` are the usual two, and the note's words are its doc and what it declares, `file_text(f, language, length=False)`, which leaves out the length the note holds as a value. File's color is yellow, the one a note has anyway, so a file looks the same as a frame, as a note and as a pill on another board; give the types you add other colors.
+**Few fields.** Each is a row on a file's note, so each makes every note taller. `path` and `lines` are the usual two, and the note's words are its doc and what it declares, `file_text(f, language, length=False)`, which leaves out the length the note holds as a value. File's color is yellow, the one a note has anyway, so a file looks the same as a frame, as a note and as a pill on another board; give the types you add other colors, unless a color is a module's role ([Colors](#colors)): then theirs is gray.
 
-**The default lens's totals.** A card of the type Module says `files` and `lines` by two formulas that count and add up the Files under it, at any depth, and the Folders drawn as one note (past 4,000 files; its own `files` and `lines` are values, since no File is inside). A lens built on the default lens changes none of it, and adds its own types to the same board (`g.get(default.TYPES_BOARD)`). One that makes `type:File`, `type:Folder`, `type:Module` or the board itself is refused (`two nodes have the key 'type:File'`). To say something of its own (a color, another value), it changes the nodes of `type:Module` (`g.get("type:Module")`) before it finishes. Each package says how many of its files are long, beside its `files` and `lines`:
+**The default lens's totals.** A card of the type Module says `files` and `lines` by two formulas that count and add up the Files under it, at any depth, and the Folders drawn as one note (past 4,000 files; its own `files` and `lines` are values, since no File is inside). A lens built on the default lens changes none of it, and adds its own types to the same board (`g.get(default.TYPES_BOARD)`). One that makes `type:File`, `type:Folder`, `type:Module` or the board itself is refused (`two nodes have the key 'type:File'`). To say something of its own (another value), it changes the nodes of `type:Module` (`g.get("type:Module")`) before it finishes. Each package says how many of its files are long, beside its `files` and `lines`:
 
 ```python
 from lenskit import default

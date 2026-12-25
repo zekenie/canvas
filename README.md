@@ -139,8 +139,8 @@ or another subboard, and the link is an arrow (`ArrowPortsPlugin`) that keeps to
 ## Layout
 
 ```
-Package.swift           the module graph: one line per module, with its rung (core, platform, product or
-                        app)
+Package.swift           the module graph: one line per module, with its rung (core, platform or product) and,
+                        on the platform, its role: a surface, an engine, a trait, an agent command or an action
 Sources/
   Geometry/             vector math, arcs, Camera
   Canvas/               the core: model, plugin registry, editor, the hand tool, drawing
@@ -150,59 +150,59 @@ Sources/
   TextEditing/          the text view and the caret list under every editable text, beneath the plugins
   CanvasUI/             the AppKit view, the SwiftUI toolbar, CanvasFocus, and the command line's server
   CanvasCLI/            canvas, the command line
-  Keyboard/             the keyboard horizontal: every shortcut, registered by the plugin whose key it is
-  Selection/            the selection horizontal: the select tool, marquee, handles, Delete and ⌘A, the shake of a refused change
+  Keyboard/             a surface: every shortcut, registered by the plugin whose key it is
+  Selection/            a surface: the select tool, marquee, handles, Delete and ⌘A, the shake of a refused change
   StickyNotes/          sticky notes, with in-place editing
   Subboards/            subboards: a card that holds a board of its own, entered with a double-click
   Frames/               frames: a region of a board that holds shapes, which move and lock with it
   References/           references: a pill that stands for a public shape, so an arrow into it counts as an arrow
                         into the shape (the Reference tool, R)
-  Moving/               a thing you do, /move-to and /move-near: the shape typed in moved into a frame, onto a subboard's board or
+  Moving/               an action, /move-to and /move-near: the shape typed in moved into a frame, onto a subboard's board or
                         beside a shape, on any board, placed as canvas draw places a shape; and the table of
                         contents' rows dropped into a frame, onto a subboard's board or out of frames
-  Validation/           the validation horizontal: rules, engine, outline, the Issues tab and the rows' dots, and
+  Validation/           a trait: rules, engine, outline, the Issues tab and the rows' dots, and
                         queries' :invalid and :warned
-  DetailPanel/          the detail panel horizontal: tabs, sections, bindings, the inspector view
-  ContextMenus/         the context menu horizontal: right-click items, groups, the selection's menu
-  SlashCommands/        a horizontal: commands a shape offers, typed as /name on a line of its text (the list
+  DetailPanel/          a surface: tabs, sections, bindings, the inspector view
+  ContextMenus/         a surface: right-click items, groups, the selection's menu
+  SlashCommands/        a surface: commands a shape offers, typed as /name on a line of its text (the list
                         at a slash, Return runs the line)
-  TableOfContents/      the table of contents horizontal: a row per shape, front to back, in the detail panel;
+  TableOfContents/      a surface: a row per shape, front to back, in the detail panel;
                         rows dragged to restack shapes, or dropped on a frame's or a subboard's row
-  Adornments/           a horizontal: what's shown on a shape (a title's pill, a lock chip), placed by
+  Adornments/           a surface: what's shown on a shape (a title's pill, a lock chip), placed by
                         any plugin, laid out so none overlap, drawn in one overlay
-  Clipboard/            the clipboard horizontal: cut, copy and paste, which kinds may opt out of
-  Titles/               a horizontal any kind opts into: a title, a property it adds (or derived), in a pill
+  Clipboard/            an action: cut, copy and paste, which kinds may opt out of
+  Titles/               a trait any kind opts into: a title, a property it adds (or derived), in a pill
                         and the table of contents, and a header, or /title, that renames it; queries' names
-  Locking/              a horizontal every kind is in: a lock from the context menu or /lock, and its chip
-  Publishing/           a horizontal: which shapes are public (another shape may stand for one), its chip and
+  Locking/              a trait every kind is in: a lock from the context menu or /lock, and its chip
+  Publishing/           a trait: which shapes are public (another shape may stand for one), its chip and
                         count, /public and /private, and the Referenced In tab
-  Connections/          a horizontal: ports (dots beside a shape's sides that a drag connects from), channels that
+  Connections/          a trait: ports (dots beside a shape's sides that a drag connects from), channels that
                         say what may connect to what, and the connector that draws a connection
   Arrows/               arrows (a port of tldraw's arrow geometry and binding), the connector: what a drag from
                         a dot draws, bound only where its channel goes
-  Mentions/             a horizontal: text that mentions shapes, each mention a live pill, with the @ picker and
+  Mentions/             a trait: text that mentions shapes, each mention a live pill, with the @ picker and
                         a Mentioned In tab, and queries' :mentions and :mentioned-by
-  Boards/               a horizontal: getting around a file's boards (opening one, ⌘↑, the path over the canvas),
+  Boards/               a trait: getting around a file's boards (opening one, ⌘↑, the path over the canvas),
                         queries' boards' names, and a shape's path (its containers, then its title), with a
                         warning on a path two shapes share
-  Topology/             a horizontal: what connects and contains what across the file (arrows, mentions, frames
+  Topology/             an engine: what connects and contains what across the file (arrows, mentions, frames
                         and boards), read from the shapes that carry it
-  Draw/                 a horizontal: the engine of canvas draw (and measure, kinds), which any plugin may run
-  Automation/           the command line's horizontal: every command canvas runs, over Draw for draw, kinds and measure
-  Queries/              a horizontal: the engine that answers canvas query about the whole file, and :selected
-  QueryTranslation/     a horizontal: English into a query (Claude writes it), for the command line and the app
-  QueryCommands/        canvas query, query-vocabulary, and --ask (a call to the translator)
-  LanguageModels/       a horizontal that lends every editor a language model (Claude Haiku), its key in Settings
-  Snapping/             a thing you do: what a drag moves snaps to the shapes in view (edges, middles, even
+  Draw/                 the engine of canvas draw (and measure, kinds), which any plugin may run
+  Automation/           agent commands: every command canvas runs itself, over Draw for draw, kinds and measure
+  Queries/              the engine that answers canvas query about the whole file, and :selected
+  QueryTranslation/     an engine: English into a query (Claude writes it), for the command line and the app
+  QueryCommands/        agent commands: canvas query, query-vocabulary, and --ask (a call to the translator)
+  LanguageModels/       an engine that lends every editor a language model (Claude Haiku), its key in Settings
+  Snapping/             an action: what a drag moves snaps to the shapes in view (edges, middles, even
                         spaces), with guides
-  Transform/            a horizontal: turning a shape into another kind through channels (a frame into a
+  Transform/            a trait: turning a shape into another kind through channels (a frame into a
                         subboard: one kind offers a channel, another takes it), from its menu or /turn-into-…
-  Types/                a horizontal: a note that holds a JSON Schema is a type, named by its title (/type), its words
+  Types/                a trait: a note that holds a JSON Schema is a type, named by its title (/type), its words
                         and its schema kept in step by Claude, its words highlighted where they say a part of it;
                         in nine parts, a folder each, which the build holds apart (Package.swift's table of parts)
   InfiniteCanvas/       the SwiftUI app
 Examples/               the smallest plugin for each pattern
-  Reordering/           a thing you do, menu items for every kind with a capability: the Arrange submenu
+  Reordering/           an action, menu items for every kind with a capability: the Arrange submenu
 Tests/                  test executables (the core, each plugin with logic of its own, the examples,
                         the shipped app) and their support libraries, on a small macro-free kit
 scripts/                re-records the proof of concept's behavior, which the tests hold the app to; schema-prompts/

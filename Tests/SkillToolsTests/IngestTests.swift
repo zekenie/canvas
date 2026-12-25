@@ -733,7 +733,51 @@ import TestKit
         expectEqual(typo.status, 1, typo.output)
         expect(typo.error.contains("colour") && typo.error.contains("bands, purposes"), typo.error)
     },
-    test("this repository's lens: a module's card is a Module, whose formulas count the File notes under it and so say what the files are, no card says it in words, and a plugin is found by an id kept on its own type") {
+    test("the default lens told what kind of module each is: a type built on Module for each role, its color on the module's card, its parts' and what is drawn for it elsewhere, a row of names under the bands, and gray for what has no role") {
+        let folder = try scratchFolder("told")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let repo = try makeRepository("told", in: folder, files: [".canvas/lens.py": """
+            from lenskit import default
+
+            def digest(scan, repo):
+                return default.digest(scan, repo, folder_boards={"Core": ["Store"]}, roles=[
+                    ("Shell", "What starts.", "#C2570C", ["App", "Ghost"]), ("Library", "What others use.", "#7C3AED", ["Core", "App"]), ("Nobody", "None.", "#000000", ["Ghost"])])
+            """])
+        let scan = folder.appendingPathComponent("scan.json"), graph = folder.appendingPathComponent("graph.json")
+        try write(tinyModel.replacingOccurrences(of: "{\"name\": \"Core\"", with: "{\"name\": \"Loose\", \"path\": \"Sources/Loose\", \"deps\": [], \"test\": false, \"layer\": null, \"files\": [], \"lines\": 0, \"doc\": null, \"folders\": {}},\n  {\"name\": \"Core\""), to: scan)
+        let made = try lensRunner(repo, scan: scan, graph: graph, lens: repo.appendingPathComponent(".canvas/lens.py"))
+        expectEqual(made.status, 0, made.output + made.error)
+        for said in ["roles name modules the code lacks, passed over: Ghost, Ghost", "roles give App two: it stays Shell, not Library", "roles leave out Loose: gray, of the type Module alone"] {
+            expect(made.error.contains(said), "\(said)\n\(made.error)")
+        }
+        let nodes = try json(graph)["nodes"]?.arrayValue ?? []
+        @MainActor func node(_ key: String) throws -> JSON { try require(nodes.first { $0["key"] == .string(key) }, "no \(key): \(nodes.compactMap { $0["key"]?.stringValue })") }
+        func look(_ color: String) -> JSON { ["look": ["frame": ["color": .string(color)], "edge": ["color": .string(color)]]] }
+        for (module, type, color) in [("App", "Shell", "#C2570C"), ("Core", "Library", "#7C3AED")] {
+            let card = try node("module:\(module)")
+            expectEqual(card["props"]?["is"], .array([.string("type:\(type)")]))
+            expectEqual(card["layout"], look(color), "what is drawn for \(module) on other boards")
+            expectEqual(card["props"]?["color"], nil, "its type says it")
+            let note = try node("type:\(type)")
+            expectEqual(note["in"], "board:Code types")
+            expectEqual(note["props"]?["is"], ["type:Module"], "so it has Module's formulas, and a query for Modules finds the card")
+            expectEqual(note["props"]?["schema"], ["type": "object", "properties": ["$color": ["const": .string(color)]]])
+        }
+        let part = try node("module:Core/Store"), loose = try node("module:Loose")
+        expectEqual(part["props"]?["is"], ["type:Module"], "a part of a Library isn't one")
+        expectEqual(part["props"]?["color"], "#7C3AED")
+        expectEqual(part["layout"], nil, "it has its module's look by being in it")
+        expectEqual(loose["props"]?["is"], ["type:Module"])
+        expectEqual(loose["layout"], nil)
+        for key in ["type:Module", "type:Folder"] { expectEqual(try node(key)["props"]?["schema"]?["properties"]?["$color"], ["const": "gray"], key) }
+        expectEqual(try node("type:File")["props"]?["schema"]?["properties"]?["$color"], ["const": "yellow"])
+        let types = try node("board:Code types"), names = nodes.filter { $0["key"]?.stringValue?.hasPrefix("legend:") == true }
+        expectEqual(types["props"]?["color"], "gray")
+        expectEqual(names, [("00:Shell", "Shell", "#C2570C"), ("01:Library", "Library", "#7C3AED")].map { key, title, color in
+            ["key": .string("legend:\(key)"), "kind": "frame", "props": ["title": .string(title), "color": .string(color)], "layout": types["layout"] ?? .null]
+        }, "a frame each, in the types' card's row, and none for a role no module has")
+    },
+    test("this repository's lens: a module's card is of its role's type, built on Module, whose formulas count the File notes under it and so say what the files are, no card says it in words, one with no role is a Module and said, and a plugin is found by an id kept on its own type") {
         let folder = try scratchFolder("ours")
         defer { try? FileManager.default.removeItem(at: folder) }
         let here = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
@@ -744,7 +788,7 @@ import TestKit
                     "Kit.KitFacesPlugin",
                 ]
                 let package = Package(name: "Ours", targets: [
-                    .target(name: "Canvas"),                         // layer: core
+                    .target(name: "Canvas"),                         // layer: core private of Ours
                     .target(name: "Kit", dependencies: ["Canvas"]),  // layer: platform
                 ])
 
@@ -767,9 +811,12 @@ import TestKit
         func holders(_ node: JSON) -> [JSON] { nodes.first { $0["key"] == node["in"] && node["in"] != nil }.map { [$0] + holders($0) } ?? [] }
         let module = try require(titled("Module").first), files = nodes.filter { $0["props"]?["fieldValues"]?["path"] != nil }
         expectEqual(module["props"]?["formulas"], ["files": "count({:is-a('File'):inside(:scope)}) + sum({:is-a('Folder'):inside(:scope)}.files)", "lines": "sum({:is-a('File'):inside(:scope)}.lines) + sum({:is-a('Folder'):inside(:scope)}.lines)"])
-        for (name, count, lines) in [("Canvas", 2, 4), ("Kit", 2, 9)] {
+        expectEqual(try json(scan)["modules"]?.arrayValue?.map { [$0["layer"] ?? .null, $0["tag"] ?? .null] }, [["core", "core private of Ours"], ["platform", "platform"]], "the scan has a tag's first word and the whole of it")
+        expect(made.error.contains("roles leave out Kit"), made.error)
+        expectEqual(titled("Core module").first?["props"]?["is"], .array([module["key"] ?? .null]))
+        for (name, type, count, lines) in [("Canvas", "type:Core module", 2, 4), ("Kit", "type:Module", 2, 9)] {
             let card = try require(nodes.first { $0["kind"] == "subboard" && $0["props"]?["title"] == .string(name) }, made.error), under = files.filter { holders($0).contains(card) }
-            expectEqual(card["props"]?["is"], .array([module["key"] ?? .null]))
+            expectEqual(card["props"]?["is"], .array([.string(type)]))
             expectEqual(under.count, count, name)
             expectEqual(under.reduce(0) { $0 + ($1["props"]?["fieldValues"]?["lines"]?.numberValue ?? 0) }, Double(lines), name)
             expect(card["props"]?["description"]?.stringValue?.contains(" lines") == false, card.compactText)

@@ -418,6 +418,35 @@ private func places(_ drawing: JSON) -> [String: JSON] {
         }
     },
 
+    test("a whole band's arrow has the color its cards share, and loses it when one of them has another") {
+        try withScene("band") { scene in
+            // every card of Top leans on Lock, and more on a card of its own
+            @MainActor func bandColor(_ last: String, run: String) throws -> JSONValue? {
+                var top: JSON = holder("Top", "frame"), low: JSON = holder("Low", "frame")
+                top["layout"] = ["rank": 1]
+                low["layout"] = ["rank": 2]
+                var nodes: [JSON] = [top, low, holder("Lock", "subboard", in: "Low"), note("In Lock", in: "Lock")], edges: [JSON] = []
+                for i in 0..<4 {
+                    var card = holder("T\(i)", "subboard", in: "Top")
+                    let color: JSON = ["color": .string(i == 3 ? last : "red")]
+                    card["layout"] = ["look": ["frame": color, "edge": color]]
+                    nodes += [card, note("In T\(i)", in: "T\(i)"), holder("W\(i)", "subboard", in: "Low"), note("In W\(i)", in: "W\(i)")]
+                    edges += [["from": .string("In T\(i)"), "to": .string("In W\(i)"), "layout": ["weight": 9]], ["from": .string("In T\(i)"), "to": "In Lock"]]
+                }
+                let graph: JSON = ["drawing": "band", "nodes": .array(nodes), "edges": .array(edges)]
+                let ids = try expectDrawn(try digest(try graphFile(run, graph, in: scene), in: scene, run: run), in: scene, run)
+                let band = try require(ids["Top"]), lock = try require(ids["Lock"])
+                let context = ShapeContext(document: scene.editor.file[scene.top], registry: scene.editor.registry)
+                let arrows = scene.editor.file[scene.top].shapes.filter { $0.kind == "arrow" && Set($0.boundShapes(in: context)) == [band, lock] }
+                expectEqual(arrows.count, 1, "\(run): one arrow from the band to Lock")
+                return arrows.first?.propertiesJSON?["color"]
+            }
+            expectEqual(try bandColor("red", run: "one"), "red")
+            expectEqual(try bandColor("blue", run: "two"), nil, "drawn again over the first")
+            expectEqual(try bandColor("red", run: "three"), "red")
+        }
+    },
+
     test("a note a person put on another stays where they put it, the note it covers gets out of its way and nothing else moves; drawn again after, nothing changes") {
         try withScene("moved") { scene in
             let editor = scene.editor, ids = try expectDrawn(try digest(fixture("tree"), in: scene, run: "one"), in: scene, "first")

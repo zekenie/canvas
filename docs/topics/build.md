@@ -184,7 +184,7 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
 
 ## The module graph and the audit
 
-- `Package.swift` is the module graph: one target per line, each tagged `// layer:`.
+- `Package.swift` is the module graph: one target per line, each tagged `// layer:`, and a platform module's with its role too (`// layer: platform trait`).
   Its header lists the rungs and what each may use (core, platform and product, below in Layers, and the core's private modules; and testsupport and test,
   which say what kind of target a line is): the app, a private module of the core, uses the core (the window, CanvasUI, among it) and names no plugin,
   and so does an executable the app carries, an app extension macOS runs on its own (`// layer: core private of InfiniteCanvas`: CanvasQuickLook, Quick Look's).
@@ -197,7 +197,8 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   What it reads of each module is kept in `build/audit` and read again only for a module that changed, and a pass is kept by every input's name, size and mtime,
   so auditing what already passed costs one stat; after an edit, every check is one pass over all the modules' code (the shipped plugins' declarations are found
   in one read, and an id's uses by the pieces between quotes of each line, looked up), a few seconds.
-  It fails on a cycle or a forbidden layer edge, on a module that is neither private nor a test importing a private one, `private` off the core,
+  It fails on a cycle, on an edge the layers or the roles forbid, on a platform line with no role or a word that is none, or a role on any other line,
+  on a module that is neither private nor a test importing a private one, `private` off the core,
   or an executable on the core that isn't private, or on the wire importing anything or the command line anything but the wire (by name: `WIRE_MODULE`,
   `CLI_MODULE`); on any difference between that table and SwiftPM's own evaluation of `Package.swift`; on a module whose imports, as the compiler parses them,
   aren't exactly its declared dependencies (what `+ shipped` adds to a line is linked, not imported: the app and its extension may import none of it,
@@ -222,7 +223,8 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   the id check keeps any module from writing another module's kind, tool, plugin, property, channel or edge type id as a literal.
   The editor's host API (input, cursor, drawing, delegate) is `@_spi(Host)`, and only the window (CanvasUI), testsupport and test modules may import it;
   loading the list of what ships whole is `@_spi(Product)`, and only the app and its extension may.
-- `./build.sh graph`, `dot`, and `api <Module>` (a module's public interface) are for reading the graph: each line's own dependencies (` + shipped` said,
+- `./build.sh graph`, `dot`, `list <name>` (the modules of a layer, or of a role: `list trait`) and `api <Module>` (a module's public interface)
+  are for reading the graph: each line's own dependencies (` + shipped` said,
   never spelled out), and `graph` prints the list of what ships after the modules, since what ships is membership in the product,
   not a module depending on another.
 - **The product's text files** (`Shipped/*.txt`, with a README): what the product says in a file, not in a module.
@@ -358,16 +360,7 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
     `floatingSurface`: [host slots](host-slots.md#the-windows-look)), and the fold every address is said by (`PlaceFold`, pure),
     which the window and the plugins that draw such a surface or say a place read (CanvasUI, TableOfContents, DetailPanel, Boards, JumpTo, Find, TextEditing,
     References).
-  - **Platform** (`platform`): what every shape gets, whatever its kind; its modules build on one another.
-    `Package.swift` and the docs group them under headings, which nothing checks.
-    Horizontals are the interfaces verticals plug into, something a shape shows up on in the window (Keyboard, Selection, DetailPanel, ContextMenus,
-    SlashCommands, TableOfContents, Adornments, Find) or has as a trait (Topology, Validation, Titles, Locking, Grouping, Connections, Mentions, Publishing,
-    Boards, Transform, Colors, Types, References).
-    Things you do are a palette, a command or a gesture that no kind opts into and nothing builds on (Clipboard, Snapping, JumpTo, Moving, Reordering).
-    Engines are what any plugin may run or ask (LanguageModels, DecisionModels, EmbeddingModels, ProseMaps, Queries, Draw, QueryTranslation, Neighbors,
-    Formulas, FormulaWords, FormulaFaces).
-    LanguageRules is a trait, rules in English a shape is checked against.
-    And what agents speak is where their request arrives over the wire and is answered (Automation, QueryCommands, DecisionCommands, FormulaCommands).
+  - **Platform** (`platform`): what every shape gets, whatever its kind; its modules build on one another, by their roles (next).
     References is platform though it is a kind, the one platform module that declares a `ShapeKind`: any public shape can be stood for,
     a kind written after it too, and a pill holds nothing of its own, only another shape shown in a second place.
   - **Product** (`product`): the verticals, shapes that hold something of their own (a note's text, an arrow's ends and label, a frame's region,
@@ -380,16 +373,30 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
     They import only the core, and the app gets its plugins from the list of what ships, never by import.
     An executable on the core is private, since nothing imports a program (`PRIVATE_LAYER` in build.sh, `PRIVATE` a module's mark).
   - Test targets keep their two tags, `testsupport` and `test`, which say what kind of target a line is, not where it sits.
+- **Roles.**
+  A module's role is what kind of module it is, one of seven, from the top down: vertical, action, agent command, trait, engine, surface, core.
+  The guide's [Roles](../plugin-system.md#roles) defines them, with what to ask when a module could be two; `./build.sh list trait` names a role's modules.
+  A module uses its own role and those below it, but that nothing uses a vertical, only a vertical uses an action,
+  and engines and surfaces use each other (`ROLE_MAY_USE` in build.sh).
+  A product is a vertical and a core module is Core, so only a platform line says its role, in one word: `action`, `agent`, `trait`, `engine` or `surface`.
+  They came on 2026-12-25, for the codebase's own boards ([ingest](ingest.md)): the owner wanted color there to mean something, liked it meaning
+  what kind of module each is, and asked for that to be made formal first.
+  Until then the five were headings over the platform's lines, which nothing checked, and the guide, `CLAUDE.md` and `Package.swift` each kept a list:
+  the guide's left out seven modules, and `CLAUDE.md`'s disagreed with `Package.swift`'s on four.
+  Counted by those headings, 17 of the 482 dependencies between modules broke the rule; four modules had the wrong heading, and with them moved none did.
+  Topology is an engine, no trait: five engines and Find are built on it. LanguageRules and FormulaFaces are traits, no engines: each knows Types and Titles.
+  LineRows is a trait a kind opts into, no action, and Clipboard uses it.
+  They are no rungs: twelve layers were too many (above), and these name and check the groups the three already held.
 - **Four rules by name**, from layers there were before the rungs (`build.sh`'s `WIRE_MODULE`, `CLI_MODULE`, `WINDOW_MODULE` and `APP_MODULE`):
   the wire imports nothing, and the command line only the wire, so `canvas` builds without the app; `@_spi(Host)`, the editor's host API,
   may be imported only by the window, testsupport and test modules; `@_spi(Product)`, loading the list whole, only by the app and its extension;
   and a plugin that ships is in a platform or a product module.
-- **Which way an edge between two platform modules goes** is the meaning's: the module that owns a meaning imports what it builds on and what shows it,
-  and the graph having no cycle holds the direction once an edge is drawn (Titles imports Queries, so Queries can never import Titles).
+- **Which way an edge between two platform modules goes** is the meaning's: the module that owns a meaning imports what it builds on and what shows it.
+  Between two roles the roles hold it (Titles is a trait and Queries an engine, so Queries can never import Titles), and within one the graph having no cycle,
+  once an edge is drawn (Mentions imports Titles).
   The rest, which layers held before, conventions hold, and a review.
-  Among them: the wire is core, so any plugin may import its types, where once only what agents speak (Automation, QueryCommands) could; still,
-  only those answer a request over it.
-  - An engine knows no meaning a horizontal owns.
+  Among them: the wire is core, so any plugin may import its types, where once only the agent commands could; still, only those answer a request over it.
+  - An engine knows no meaning a trait owns.
     A word in a language is given by the module that owns its meaning, as a plugin value of its own, through the engine's points;
     when the owner sits below the engine, the engine's module gives it.
     The draw engine (Draw; Automation is the command line over it) takes what shapes are called, what an edge is, what's wrong with a shape drawn,

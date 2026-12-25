@@ -5,7 +5,7 @@ import { byTitle } from './util.mjs';
 import { boardOf, holdersOf, isOver, linksOn, nameFrom, namesAt, partsOf } from './seen.mjs';
 import { fold, outside, spoken, standsFor, tallest } from './leaf.mjs';
 import { mapOf, isBand } from './maps.mjs';
-import { dress, frameWords, looksOf, titled } from './looks.mjs';
+import { dress, frameWords, looksOf, oneLook, titled } from './looks.mjs';
 import { DEFAULT_VIEW } from './health.mjs';
 
 const NUL = '\u0000', pairOf = (a, b) => a + NUL + b;
@@ -106,7 +106,7 @@ function mapBoard(model, board, seen, children, ctx) {
     }
   }
   const made = arrowsFrom(model, board, items, ctx.refused);
-  for (const a of made.arrows) { const p = strong.get(pairOf(a.from, a.to)); a.strong = p.strong; a.tree = p.tree; }
+  for (const a of made.arrows) a.strong = strong.get(pairOf(a.from, a.to)).strong;
   for (const b of map.bandArrows) {
     const seenBy = b.pairs.flatMap((p) => p.seen), props = shared(model, seenBy), a = { from: b.from, fromRow: null, to: b.to, toRow: null };
     made.arrows.push(Object.assign(a, { side: map.outside.has(b.to) ? 'right' : null, link: null, seen: seenBy, props: ctx.refused.has(signature(board, a, props)) ? {} : props, band: true, folded: false }));
@@ -128,8 +128,9 @@ function boardsOf(model, ctx) {
     const parts = partsOf(model, board, on.get(board).filter((s) => !isMute(s)));
     const isMap = (p) => p.seen.length > 0 && p.joined.every((k) => model.node(k).holds === 'board');
     const maps = parts.filter(isMap), rest = parts.filter((p) => !isMap(p));
-    // a card no link joins stands among the map's own, and so does a frame of them
-    const beside = maps.length ? rest.filter((p) => !p.seen.length && p.children.every((c) => isBand(model, c))) : [];
+    // a card no link joins stands among the map's own, and so does a frame of them, but for one whose rank is something else's too: what shares a rank is one row
+    const alone = maps.length ? rest.filter((p) => !p.seen.length && p.children.every((c) => isBand(model, c))) : [], rankOf = (k) => model.node(k).rank;
+    const ranks = new Set(rest.filter((p) => !alone.includes(p)).flatMap((p) => p.children.map(rankOf)).filter((r) => r != null)), beside = alone.filter((p) => !p.children.some((k) => ranks.has(rankOf(k))));
     const said = { arrows: [], refused: [], unsaid: on.get(board).filter(isMute), way: [], band: [], sides: null, map: null, seen: on.get(board), apart: [] };
     const add = (r) => { for (const k of ['arrows', 'refused', 'way', 'band']) if (r[k]) said[k].push(...r[k]); };
     if (maps.length) { const r = mapBoard(model, board, maps.flatMap((p) => p.seen), maps.concat(beside).flatMap((p) => p.children).sort(byTitle), ctx); add(r); said.map = r.map; }
@@ -144,37 +145,6 @@ function boardsOf(model, ctx) {
 function groupsOf(model, said) {
   const banded = new Set(said.map ? said.map.things : []), at = (side, far) => holdersOf(model, new Set(said.arrows.filter((a) => a.side === side && !banded.has(far(a))).map(far)));
   return { left: at('left', (a) => a.from), right: at('right', (a) => a.to) };
-}
-
-/**
- * The colors of what boards point at: on each board, of the frames at its right the ones most arrows go to, as many as there are looks for; what is most
- * often among them chooses first, each the color it meets least, so it has the same one on every board where it can. Returns a Map from a board to a Map
- * from a frame's holder to the place of its look.
- */
-function colorsOf(model, boards, count) {
-  const most = new Map(), often = new Map(), beside = new Map(), add = (map, k) => map.set(k, (map.get(k) || 0) + 1);
-  const byCount = (map) => [...map].sort((p, q) => q[1] - p[1] || byTitle(p[0], q[0])).map((e) => e[0]);
-  const met = (p, q) => (p < q ? pairOf(p, q) : pairOf(q, p));
-  for (const [board, said] of boards) {
-    const n = new Map();
-    for (const a of said.arrows) if (a.side === 'right' && !a.folded && said.groups.right.has(a.to)) add(n, said.groups.right.get(a.to));
-    const list = byCount(n).slice(0, count);
-    most.set(board, list);
-    list.forEach((h, i) => { add(often, h); for (const k of list.slice(i + 1)) add(beside, met(h, k)); });
-  }
-  const order = byCount(often), own = new Map(), looks = Array.from({ length: count }, (_, i) => i);
-  for (const h of order) {
-    const cost = looks.map((i) => { let c = 0; for (const [k, v] of own) if (v === i) c += beside.get(met(h, k)) || 0; return c; });
-    own.set(h, cost.indexOf(Math.min(...cost)));
-  }
-  const out = new Map();
-  for (const [board, list] of most) {
-    const mine = order.filter((h) => list.includes(h)), got = new Map(), used = new Set();
-    for (const h of mine) if (!used.has(own.get(h))) { got.set(h, own.get(h)); used.add(own.get(h)); }
-    for (const h of mine) if (!got.has(h)) { const i = looks.find((x) => !used.has(x)); got.set(h, i); used.add(i); }
-    out.set(board, got);
-  }
-  return out;
 }
 
 /**
@@ -229,19 +199,18 @@ export function sidesOf(document, kinds, opts = {}) {
 
 function write(model, document, boards, looks, isBeside, sized, turnOf) {
   for (const said of boards.values()) said.groups = groupsOf(model, said);
-  const kind = sideKind(model.kinds, document.nodes, frameWords(looks)), colors = colorsOf(model, boards, (looks.out.each || []).length);
-  const holder = new Map(), dressed = new Map(), large = new Map(), frames = [], edges = [], sides = { drawing: document.drawing, boards: {}, edges: [], weights: [] };
-  const inOf = (board) => (board === 'root' ? {} : { in: board });
+  const kind = sideKind(model.kinds, document.nodes, frameWords(looks, document.nodes));
+  const holder = new Map(), large = new Map(), frames = [], edges = [], sides = { drawing: document.drawing, boards: {}, edges: [], weights: [] };
+  const inOf = (board) => (board === 'root' ? {} : { in: board }), worn = (look) => Object.assign({}, looks.rest, look);
   const linkBest = new Map(), better = (link, how) => { const was = linkBest.get(link.index); if (was == null || RANK[how] < RANK[was]) linkBest.set(link.index, how); };
   const RANK = { exact: 0, coarse: 1, band: 2, way: 3, refused: 4, unsaid: 5, lost: 6 };
   for (const [board, said] of boards) {
     const { map } = said, made = new Map(), count = { links: said.seen.length, exact: 0, coarse: 0, band: 0, way: 0, refused: 0, unsaid: 0, lost: 0 };
     const frame = (key, title, look) => { if (!made.has(key)) { made.set(key, { key, kind, ...inOf(board), props: dress({}, Object.assign({ title }, look)) }); frames.push(made.get(key)); } return key; };
-    // a map's bands of the tool's own, and its cards' colors
+    // a map's bands of the tool's own, and how large its cards are
     const bandOf = new Map(), sizes = map && new Map([...map.sizes].filter(([k]) => holdsBoard(model.node(k))).map(([k, size]) => [k, sized.get(k) || size]));
     if (map) {
-      const trees = looks.map.trees || [], colored = [...map.colors.values()].some((i) => trees[i]);   // where no tree has a color, none is told apart
-      for (const [k, size] of sizes) if (model.node(k).board === board) { large.set(k, size); if (colored) dressed.set(k, (trees[map.colors.get(k)] || looks.map.rest).node); }
+      for (const [k, size] of sizes) if (model.node(k).board === board) large.set(k, size);
       for (const b of map.bands || []) {
         if (b.side) b.title = titled(looks.map[b.side], nameFrom(model, board, 'b:' + board));
         if (b.side && !b.bare) frame(b.key, b.title);
@@ -249,21 +218,21 @@ function write(model, document, boards, looks, isBeside, sized, turnOf) {
       }
       if (!map.bands) for (const [side, list] of Object.entries(map.sides)) for (const k of list) bandOf.set(k, frame(ownKey('band', board, side), titled(looks.map[side], '')));
     }
-    // the frame each pill is in, which is there once a pill is made in it, and its look
+    // the frame each pill is in, which is there once a pill is made in it, and has the look all its pills' things have
     const names = Object.fromEntries(['left', 'right'].map((s) => [s, namesAt(model, board, [...new Set(said.groups[s].values())])]));
-    const hues = colors.get(board), frameFor = (a) => {
+    const frameFor = (a) => {
       const far = a.side === 'left' ? a.from : a.to;
-      if (bandOf.has(far)) return { key: bandOf.get(far), look: null, put: () => {} };
-      const h = said.groups[a.side].get(far), left = a.side === 'left', look = left ? looks.into : hues.has(h) ? looks.out.each[hues.get(h)] : looks.out.rest;
-      const key = ownKey(a.side, board, h);
-      return { key, look, put: () => frame(key, titled(left ? looks.into.title : looks.out.title, names[a.side].get(h)), look.frame) };
+      if (bandOf.has(far)) return { key: bandOf.get(far), put: () => {} };
+      const group = said.groups[a.side], h = group.get(far), key = ownKey(a.side, board, h), own = () => [...group].filter(([, at]) => at === h).map(([k]) => model.node(k));
+      return { key, put: () => made.has(key) || frame(key, titled(looks[a.side === 'left' ? 'into' : 'out'].title, names[a.side].get(h)), worn(oneLook(own())).frame) };
     };
-    const lookOf = (a, side) => {
+    // an arrow of a map has the look of what it comes from; one to or from a board's side, of what is outside; a statement says all of its own
+    const lookOf = (a, far) => {
       if (a.link && a.link.statement) return null;
-      if (a.band) return looks.map.band;
-      if (a.strong != null) return a.strong ? (looks.map.trees || [])[a.tree] || looks.map.strong : looks.map.rest;
-      if (a.seen.every((s) => s.link.quiet)) return looks.quiet;
-      return side && side.look;
+      if (a.band) { const own = oneLook(model.kids.get('f:' + a.from).map((k) => model.node(k))); return own ? worn(own) : looks.map.band; }
+      if (a.strong != null) return worn(model.node(a.from).look);
+      if (far != null) return worn(model.node(far).look);
+      return a.seen.every((s) => s.link.quiet) ? looks.quiet : null;
     };
     // what an arrow of the tool's own is known by: its two ends, and for a link's own words again what tells it from another between them
     const keyOf = (a) => ownKey('link', board, a.from, a.fromRow || '', a.to, a.toRow || '', ...(a.again ? Object.entries(shared(model, a.seen.slice(0, 1))).flat() : []));
@@ -284,7 +253,7 @@ function write(model, document, boards, looks, isBeside, sized, turnOf) {
     const n = { first: [], then: [] };
     for (const o of order) {
       const { a } = o, weight = a.seen.reduce((t, s) => t + s.link.weight, 0), raw = o.key == null ? a.link.raw : { key: o.key, from: a.from, to: a.to, ...(a.fromRow && { fromRow: a.fromRow }), ...(a.toRow && { toRow: a.toRow }) };
-      const e = Object.assign({}, raw, { props: dress(a.props, (lookOf(a, o.side) || {}).edge) });
+      const e = Object.assign({}, raw, { props: dress(a.props, (lookOf(a, o.far) || {}).edge) });
       if (o.pill) e.place = { pill: Object.assign(o.pill, o.far === e.to ? {} : { for: o.far }) };
       (o.pill && o.pill.share != null ? n.then : n.first).push({ e, a, weight });
       for (const s of a.seen) { const how = a.band ? 'band' : a.link === s.link ? 'exact' : 'coarse'; count[how]++; better(s.link, how); }
@@ -306,8 +275,8 @@ function write(model, document, boards, looks, isBeside, sized, turnOf) {
   sides.links = links;
   const nodes = document.nodes.map((n) => {
     // a card a person gave a size is measured at that size: one that is as tall as what it holds says how tall it is now
-    const look = dressed.get(n.key), up = holder.get(n.key), size = large.get(n.key) || (holdsShapes(model.node(n.key)) ? null : sized.get(n.key));
-    return Object.assign({}, n, up && { in: up }, look && { props: dress(n.props, look) }, size && { place: { size } });
+    const up = holder.get(n.key), size = large.get(n.key) || (holdsShapes(model.node(n.key)) ? null : sized.get(n.key));
+    return Object.assign({}, n, up && { in: up }, size && { place: { size } });
   });
   sides.warnings = model.warnings;
   return { graph: Object.assign({}, document, { nodes: nodes.concat(frames), edges }), sides, model };

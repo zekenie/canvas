@@ -27,7 +27,8 @@ The tool therefore **names no kind, attribute or channel**.
 It reads `canvas kinds`: what a kind holds (`shapes` or `board`), whether a document can draw it, the pills that can stand for it (`via`), and, of an arrow,
 the attributes that make a link a statement about its two ends (`identity`: `is`) and those that tell a pair's arrows apart (`apart`: `channel`).
 It checks no value, and of `props` reads those attributes, and a node's title, to name a board's sides.
-What it writes on shapes and arrows of its own accord (a side's color, a tree's) is data, `tool/looks.json`, with the document's `layout.looks` over it.
+What it writes on shapes and arrows of its own accord is data: the look the document gave the thing they are for (`layout.look`: Looks, below), or, for one
+without, `tool/looks.json`'s, with the document's `layout.looks` over it.
 `tool/test/names.js` (`names-lib.mjs`, and a test in `check-tests.mjs`) fails if any name `canvas kinds` lists is a quoted string literal in `tool/lib/*.mjs`;
 `build.sh` runs it before it copies the skills into the app, so a slip stops the build.
 The tool's own words are passed over by name, and no other: how ranks run, `rows` or `columns` (`OWN_WORDS`), which the engineering kit spells an attribute as.
@@ -68,11 +69,11 @@ In `tool/lib`, each a set of functions that take values and give values:
 
 - `model.mjs`: reads the document (`readGraph`, every refusal of `check`) and models it (`buildModel`: nodes by key with the board, the frames and the container
   each is in, the boards outer before inner, the links).
-- `looks.mjs`: the looks, and putting one into `props`, never over the document's own.
+- `looks.mjs`: the looks, whether some things have one between them, and putting one into `props`, never over the document's own.
 - `seen.mjs`: how each end of a link is seen on each board, the parts of a board that have nothing to do with each other, what a side's things are grouped
   under, and what a container is called from a board.
 - `leaf.mjs`: a board of things: what says an end that is outside, a side folded, which quiet links are drawn.
-- `maps.mjs`: a map: the arrows that are needed, the strong ones, the trees, the sizes, the bands, a band's own arrow.
+- `maps.mjs`: a map: the arrows that are needed, the strong ones, the sizes, the bands, a band's own arrow.
 - `sides.mjs`: the rule put together (`sidesOf`): the document that is drawn, and what became of each link (`sides.json`).
 - `sizes.mjs`: what is read of `canvas measure`, and what the app refused.
 - `current.mjs`: what the file has of the drawing, and what a person changed.
@@ -92,8 +93,8 @@ Nothing sorts by locale (`byTitle` goes by code unit), and the placers' chance c
 
 `check` refuses what the layout can't read, naming keys: a key twice, missing, or beginning `digest:` (the tool's own shapes' keys), `root` on a node that
 holds a board, a kind the app doesn't list or can't draw, an `in` that names no node, one whose kind holds nothing, or a circle of them,
-an edge's end that names no node, a hint of the wrong type, `stands` on what holds no shapes, looks whose frames no kind takes, and the hints that are gone
-(`layout.clustered`, `cut`, `direct`, `pill: true`), each with what took its place.
+an edge's end that names no node, a hint of the wrong type, a `look` that isn't a frame's props and an edge's, `stands` on what holds no shapes, looks whose
+frames no kind takes, and the hints that are gone (`layout.clustered`, `cut`, `direct`, `pill: true`), each with what took its place.
 A refusal the app has (a title, a value, a type, a channel) comes from the app, when it measures or applies.
 
 ## The rule
@@ -109,7 +110,7 @@ An arrow is *exact* when its two ends are the link's own, and says all the docum
 An exact one is the document's edge on the start's board (where that is over the end's, on the end's), and on the end's one of the tool's that says the same.
 
 A link with a value under an `identity` attribute is a **statement** about its two ends.
-On its start's board it is said as it is, with all it says: never coarse, never folded, its pill for its very end, and no color of its side.
+On its start's board it is said as it is, with all it says: never coarse, never folded, its pill for its very end, and no look of what is there.
 On the boards over that one, up to the first that holds both ends, it is a link like any other: coarse, without what it says, folded, weighed, left out alike.
 On the boards down to its end's it isn't said, since the app lists it on the thing at its end.
 
@@ -147,15 +148,12 @@ On the boards down to its end's it isn't said, since the app lists it on the thi
 - **Only the arrows needed** (`keepNeeded`): the links are taken the weakest first, and each is left out where its end can be reached without it.
   For links without a circle that is the one answer there is; with one, the strong links are what is left.
 - **One strong arrow a card** (`pickStrong`), to what it leans on most, that runs down the bands and closes no circle of strong ones.
-- **Trees** (`trees`): what the strong arrows make; one with more than a third of everything is cut at its root, and one of four or more has a color, on its
-  arrows and its cards.
-  Where one has, a card in no such tree is gray: the app's own color for a card reads as a tree's.
+  The placer keeps those the shortest and the clearest, and nothing else tells them from the rest.
 - **Sizes** (`sizeFor`, `MAP.sizes`): a card is as large as the share of the others that lean on it, whichever arrows are drawn, and no smaller than its name.
 - **Bands**: the document's (its frames, and what it ranked), else what points in (*Used by*), the board's own, what it points at (*Uses*).
   Where frames hold frames no band fits, and the cards go where things do.
-- **A band's own arrow**: where everything in a band of the document's leans on one thing, directly or through others, and three gray arrows or more would
-  say it, one arrow from the band's frame does. A link said so can be followed from each thing in the band.
-  It has a look of its own, `map.band`, which says nothing: gray, it would read as one of the band's cards' own, cut off where it comes out under a card.
+- **A band's own arrow**: where everything in a band of the document's leans on one thing, directly or through others, and three arrows or more would say it,
+  the strong ones aside, one arrow from the band's frame does. A link said so can be followed from each thing in the band.
 - **What is outside** is its card, shown there (`place.pill.size`), in the room `canvas measure` says that takes: one card, whichever way arrows run, so a
   way may go through it.
 
@@ -164,18 +162,35 @@ A board's parts that no link joins are ruled each by itself, so a map can stand 
 ### The tool's own arrows and shapes
 
 Links that become one arrow add their weights.
-A coarse arrow has the values its links share under `apart` attributes, what the looks say, and nothing else.
+A coarse arrow has the values its links share under `apart` attributes, its look, and nothing else.
 One the app refuses is drawn from the thing as a whole, then without those values, and if it is refused still its links are left out and counted
 (`arrowsFrom`, by `signature`); an edge of the document's own that is refused is left out with the app's words, on every board.
-One that says a link again on its end's board (`again`) has all the document says of it, over what the looks say.
+One that says a link again on its end's board (`again`) has all the document says of it, over its look.
 
-The kind of a side's frame is, of those that hold shapes and take every attribute the looks write on one, the one the document has most, else the first
-(`sideKind`).
+The kind of a side's frame is, of those that hold shapes and take every attribute a look writes on one (`frameWords`), the one the document has most, else
+the first (`sideKind`).
 The keys of what the tool adds begin with `digest:` and say what the shape or the arrow is for (`ownKey`), so they are the same from run to run whatever else a
 document gains, and can't be a producer's.
 
-On a board the seven places its right side's arrows go to most have a color each (`colorsOf`): what is most often among them chooses first, the color it meets
-least, so a board has one color wherever it can.
+### Looks
+
+A color means what the document says it does, or nothing: the tool picks none of its own.
+A node says its look once (`layout.look`: the props of a frame, of an arrow), what it holds has it too unless that says its own, and it is written on what is
+drawn for the node on other boards, so one color is one sort of thing on every board of the drawing.
+The node itself is the document's to color, in its `props` or by its type.
+
+- **An arrow of a map** has the look of what it comes from: read down, all that leaves a card is that card's.
+- **An arrow to or from a board's side** has the look of what is outside, and so has the frame there, where all that its pills stand for have one between them
+  (`oneLook`); where they don't, the frame has `rest`'s, and each arrow is still its own thing's.
+- **A band's own arrow** has the look its cards have between them, else `map.band`'s, a color of `null`, so the arrow is in the app's own ink:
+  in `rest`'s gray it would read as one of the cards' own, cut off where it comes out under a card.
+  It is said, not left out: `canvas apply` leaves an arrow what a document stops saying, so a band whose cards stopped sharing a color kept the old one.
+- **An arrow within a board** has none, or `quiet`'s where it says quiet links alone.
+- **A statement** has what the document says of it and no look: a producer that wants one colored colors it.
+
+What has no look has `rest`'s, a gray, so a document that gives none is drawn in one gray, its cards and frames as the app colors them.
+Coloring what the strong arrows made one tree of, and the seven places a board's arrows went to most, was here before and told nobody anything: which cards came
+out in one color followed from the counts, and a color was another thing on every board.
 
 ### Nothing is dropped unsaid
 
@@ -201,9 +216,11 @@ A size it lacks is an error naming the key.
 A board is then a problem of numbers (`problemOf`): its things as a tree, its two sides, its lines, and a map's bands.
 Boards have nothing to do with each other, so `shareOut` gives the longest first, each to the process with the least to do.
 
-`solve.mjs` lays out what each container holds, inner frames first, one of four ways (`wayOf`):
+`solve.mjs` lays out what each container holds, inner frames first, one of five ways (`wayOf`):
 
-- **Bands**, where something in it has a rank: each rank a band, the lowest first, down or, with `layout.ranks` `columns`, across.
+- **A list**, where something in it has a rank and nothing in it holds anything or is joined to anything: each rank in rows of its own, the lowest first.
+  So are the things on a map's board that nothing joins, a map's key among them: a card for the types and an empty frame for each color stand in one row.
+- **Bands**, where something else has a rank: each rank a band, the lowest first, down or, with `layout.ranks` `columns`, across.
   A frame alone at its rank is the band, but one that has a way of its own stands in it as one shape: it asked for rows, or its things are joined, and to each
   other alone.
 - **A flow**, where all that joins what it holds goes from one whole thing of it to another, in circles or not: an org, a plan, a board of types.
@@ -216,6 +233,9 @@ Boards have nothing to do with each other, so `shareOut` gives the longest first
 - **Free**, all the rest: `placeBoard` for the whole board at once, the things in the middle and a side's frames in a column at each side.
   A frame laid out by itself, no line going into it, is one shape to it.
 
+A frame that holds nothing says only its name, so it is as wide as shows that whole where the board is seen whole, and flat (`blank`); in rows, a list or bands
+as wide as the widest such name of its rank beside it, so they stand as a row of equals. One the file has keeps its size.
+
 A map's bands are `placeBands`'s.
 How far an arrow in bands or in a flow bows follows from where everything ended up and nothing else (`bow`), so a board drawn again as it was has the same.
 Two arrows that `lines` says are one are laid out as the one the app draws: part of a circle, by the middles of the two things and of what is between them.
@@ -226,8 +246,8 @@ Each end of it that has a height for that says so, as `y`: the row's, the pill's
 Half of one line through, at a pill or a thing as a whole, has none: the app draws the arc to the middle.
 At a thing with no place for one (a note, a frame) a level arrow goes by the middle of the side that the way from its middle to the other end crosses, so
 upright out of the top of a frame whose pill is far above it, and the search and the report reckon it so (`level` in `curves.mjs`, `levelPath` in `health.mjs`).
-What no card of the map is joined to stands under it, and the map is laid out again for what of the window that leaves, so that the board fills it and not the
-map alone.
+What no card of the map is joined to stands under it, or at its right where its bands run across, as many in a row as show the board largest, the map with it.
+The map is then laid out again for what of the window that leaves, so that the board fills it and not the map alone.
 The two placers are pure functions over numbers that name nothing of a document; each file says at its top what it goes by.
 
 `drawing.json` is `sided.json` with `place` on every node and edge (`emit.mjs`), the makers of pills before those that share them.
@@ -402,7 +422,8 @@ A pill's row is keyed `pill <its edge's key>` and an arrow's `edge <its key>`, w
 ## What a plan says of itself
 
 `healthOf` measures each finished board on its places, the arrows as the app shapes them: how many run `behind` a card, what stands `on` another (its name
-over it included), how many `pieces` with nothing to do with each other it is in, its `size`, and the `zoom` a window shows it whole at.
+over it included), how many `pieces` with nothing to do with each other its arrows make of it (what no arrow meets is no piece: a map's key, a loose note), its
+`size`, and the `zoom` a window shows it whole at.
 `report.json` has that for each board beside what became of its links, its pills, its sides (`height`, `whole`: things not said by row, `folded`: boards said by
 their cards), `redraw` (`kept`, or the keys that are `new`, `moved`, `held`) and the milliseconds; and the totals.
 The summary is those in a few lines, with the boards seen whole at under 20% by name, and the first five warnings.

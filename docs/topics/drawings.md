@@ -182,7 +182,7 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
   and the values `DrawingRecord` (its `board`, `root` or the owner's id, and `shapes` by id) and `DrawnState` (a shape as the drawing last wrote it: `kind`,
   `props` (its own and added values, as `record.propertiesJSON` holds them, less where it is), `board`, `container`, `box`;
   `changes(from:)` says how one differs: `kind`, `board`, `frame`, `moved`, `resized`, then each property by name)).
-  Drawings (platform, `Sources/Drawings`, on Canvas and Draw) fills it: `DrawingsPlugin` declares the file value `DrawingsProperty` (key `drawings`,
+  Drawings (platform, an engine, `Sources/Drawings`, on Canvas and Draw) fills it: `DrawingsPlugin` declares the file value `DrawingsProperty` (key `drawings`,
   `DrawingRecords`, every drawing by name), shipped after the draw engine's words.
   Nothing is kept on a shape, so a copy of a drawn shape isn't the drawing's; a shape the file no longer holds stays in the record (what the drawing made that
   is gone).

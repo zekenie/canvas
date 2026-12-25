@@ -14,10 +14,10 @@
 #                           a Claude Code plugin marketplace holding them; compiles and audits nothing
 #   ./build.sh bench        build BenchmarkTests (release) and run it: the performance budgets
 #   ./build.sh audit        check the graph and every import, compile nothing
-#   ./build.sh graph        print each module's layer, dependencies and dependents
+#   ./build.sh graph        print each module's layer and role, dependencies and dependents
 #   ./build.sh dot          print the graph for Graphviz
 #   ./build.sh api MODULE   print a module's public interface (its contract)
-#   ./build.sh list LAYER   print the names of a layer's modules (default: test)
+#   ./build.sh list NAME    print the names of the modules of a layer, or of a role (default: test)
 set -euo pipefail
 SELF=${0:A}
 cd "${SELF:h}"
@@ -131,9 +131,9 @@ fi
 
 # Which layers each layer may depend on (Package.swift's header says the same in prose). Three rungs,
 # each importing its own and those below it: core, platform (what every shape gets, whatever its
-# kind) and product (the verticals, which nothing imports: no layer but test lists it); the
-# no-cycle check holds which way an edge between two modules of one rung goes. Tests and their
-# support say what kind of target a line is, not where it sits.
+# kind) and product (the verticals, which nothing imports: no layer but test lists it); between two
+# modules of the platform the roles below hold which way an edge goes, and within a role the no-cycle
+# check. Tests and their support say what kind of target a line is, not where it sits.
 typeset -A MAY_USE=(
     core        "core"
     platform    "core platform"
@@ -141,12 +141,26 @@ typeset -A MAY_USE=(
     testsupport "core testsupport"
     test        "core platform product testsupport"
 )
+# A platform module's role, the word after its layer (`// layer: platform trait`): what kind of module it
+# is, and which platform modules it may use, those of its own role and of the roles below it. Package.swift's header
+# defines them. Top to bottom they are action, agent, trait, engine and surface, but that no role lists
+# action (only a product uses one) and that engines and surfaces list each other. The other two roles
+# are layers' own: a product is a vertical, and a core module is Core.
+ROLE_LAYER=platform
+typeset -A ROLE_MAY_USE=(
+    action  "agent trait engine surface"
+    agent   "agent trait engine surface"
+    trait   "trait engine surface"
+    engine  "engine surface"
+    surface "surface engine"
+)
+ROLES="action, agent, trait, engine or surface"
 # The core's private modules (`// layer: core private`): the window and the programs, which only
 # another private module and tests may import. They are the core's own, below every plugin, and no
 # plugin reaches them.
 PRIVATE_LAYER=core
-# A module's layer as its line writes it: `core private` for one of those.
-layer_tag() { print -rn -- "$LAYER[$1]${PRIVATE[$1]:+ private}" }
+# A module's layer as its line writes it: `core private` for one of those, `platform trait` for a trait.
+layer_tag() { print -rn -- "$LAYER[$1]${PRIVATE[$1]:+ private}${ROLE[$1]:+ $ROLE[$1]}" }
 # The layers whose targets are executables; the core holds both (the programs are its private
 # modules), and every other is libraries.
 typeset -A EXECUTABLE_LAYER=(test 1)
@@ -197,7 +211,7 @@ MANIFEST_READ=$(stat -f '%Fm %z %N' -- Package.swift)
 
 # --- 1. Read the manifest's target table --------------------------------------------------------
 typeset -a NAMES
-typeset -A DEPS KIND DIR LAYER PATH_ARG SUBJECT PRIVATE
+typeset -A DEPS KIND DIR LAYER ROLE PATH_ARG SUBJECT PRIVATE
 # A target's dependencies as its line writes them (LITERAL), and whether it ends `+ shipped`
 # (SHIPS): its DEPS are then those and every module the list names.
 typeset -A LITERAL SHIPS
@@ -213,7 +227,7 @@ typeset -A PARTS PART_USES PART_AT
 integer in_parts=0 parts_read=0
 PARTS_OPEN='let parts: KeyValuePairs<String, [String]> = ['
 PARTS_ROW_RE='^[[:space:]]*"([A-Za-z][A-Za-z0-9]*)/([A-Za-z][A-Za-z0-9]*)": \[(("[A-Za-z][A-Za-z0-9]*"(, "[A-Za-z][A-Za-z0-9]*")*)?)\],[[:space:]]*$'
-TARGET_RE='^[[:space:]]*\.(target|executableTarget)\(name: "([A-Za-z][A-Za-z0-9]*)", dependencies: \[(("[A-Za-z][A-Za-z0-9]*"(, "[A-Za-z][A-Za-z0-9]*")*)?)\]( \+ shipped)?(, path: "([^"]+)")?\),[[:space:]]*// layer: ([a-z]+)( private)?( of ([A-Za-z][A-Za-z0-9]*))?[[:space:]]*$'
+TARGET_RE='^[[:space:]]*\.(target|executableTarget)\(name: "([A-Za-z][A-Za-z0-9]*)", dependencies: \[(("[A-Za-z][A-Za-z0-9]*"(, "[A-Za-z][A-Za-z0-9]*")*)?)\]( \+ shipped)?(, path: "([^"]+)")?\),[[:space:]]*// layer: ([a-z]+)( private)?( [a-z]+)?( of ([A-Za-z][A-Za-z0-9]*))?[[:space:]]*$'
 SHIPS_ROW_RE='^[[:space:]]*("[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*",[[:space:]]*)+$'
 while IFS= read -r line || [[ -n $line ]]; do
     lineno+=1
@@ -260,11 +274,18 @@ while IFS= read -r line || [[ -n $line ]]; do
         DIR[$name]=${match[8]:-Sources/$name}
         LAYER[$name]=$match[9]
         [[ -n $match[10] ]] && PRIVATE[$name]=1
-        [[ -n $match[12] ]] && SUBJECT[$name]=$match[12]
+        [[ -n $match[11] ]] && ROLE[$name]=${match[11]# }
+        [[ -n $match[13] ]] && SUBJECT[$name]=$match[13]
         DEPS[$name]=$LITERAL[$name]
         (( ${+MAY_USE[$LAYER[$name]]} )) || die "Package.swift:$lineno: unknown layer '$LAYER[$name]' (layers: ${(k)MAY_USE})"
         (( ! ${+PRIVATE[$name]} )) || [[ $LAYER[$name] == $PRIVATE_LAYER ]] ||
             die "Package.swift:$lineno: $name is $LAYER[$name] private, but only the core has private modules"
+        if [[ $LAYER[$name] == $ROLE_LAYER ]]; then
+            (( ${+ROLE[$name]} )) || die "Package.swift:$lineno: $name says no role: // layer: $ROLE_LAYER <role>, one of $ROLES (the file's header defines them)"
+            (( ${+ROLE_MAY_USE[$ROLE[$name]]} )) || die "Package.swift:$lineno: $name: unknown role '$ROLE[$name]' (a role is $ROLES)"
+        elif (( ${+ROLE[$name]} )); then
+            die "Package.swift:$lineno: $name is // layer: $LAYER[$name] $ROLE[$name], but only a $ROLE_LAYER line says a role"
+        fi
     elif [[ $line =~ '\.[A-Za-z]+\([[:space:]]*name:' || $line == *[Tt]arget\(* ]]; then
         die "Package.swift:$lineno: this target doesn't match the one-line form at the top of the file:\n    $line"
     elif [[ $line == *'ships = '* ]]; then
@@ -336,6 +357,8 @@ for name in $NAMES; do
         [[ $KIND[$dep] == target ]] || die "$name depends on $dep, an executable"
         (( ${${(A)=MAY_USE[$layer]}[(Ie)$LAYER[$dep]]} )) ||
             die "$name ($layer) may not depend on $dep ($LAYER[$dep]); $layer may use: $MAY_USE[$layer]"
+        [[ $layer != $ROLE_LAYER || $LAYER[$dep] != $ROLE_LAYER ]] || (( ${${(A)=ROLE_MAY_USE[$ROLE[$name]]}[(Ie)$ROLE[$dep]]} )) ||
+            die "$name ($(layer_tag $name)) may not depend on $dep ($(layer_tag $dep)); of the roles, $ROLE[$name] may use: $ROLE_MAY_USE[$ROLE[$name]]"
         (( ! ${+PRIVATE[$dep]} || ${+PRIVATE[$name]} )) || [[ $layer == test ]] ||
             die "$name ($layer) may not depend on $dep: it is private to the core, so only the core's other private modules and tests import it"
     done
@@ -856,14 +879,14 @@ fi
 # --- 6. Read-only modes ---------------------------------------------------------------------------
 MODE=${1:-app}
 case $MODE in
-audit) print "audit passed: ${#NAMES} modules, acyclic, layers respected, SwiftPM agrees, imports and ids match Package.swift, the render layer names no kind, ${#SHIPPED_PLUGINS} plugins ship${PARTED:+ (the parts of ${(j:, :)PARTED} are checked by a build, not here)}"; exit 0 ;;
+audit) print "audit passed: ${#NAMES} modules, acyclic, layers and roles respected, SwiftPM agrees, imports and ids match Package.swift, the render layer names no kind, ${#SHIPPED_PLUGINS} plugins ship${PARTED:+ (the parts of ${(j:, :)PARTED} are checked by a build, not here)}"; exit 0 ;;
 graph)
     # A line's own dependencies; what + shipped links is the product's membership, not a design
     # dependency, so it's said once, as the list, after the modules.
     for name in $ORDER; do
         typeset -a users=()
         for other in $ORDER; do (( ${${(A)=LITERAL[$other]}[(Ie)$name]} )) && users+=$other; done
-        print "${(r:12:)$(layer_tag $name)} ${(r:17:)name} -> ${${LITERAL[$name]:-(nothing)}// /, }${SHIPS[$name]:+ + shipped}    <- ${${(j:, :)users}:-(nothing)}"
+        print "${(r:16:)$(layer_tag $name)} ${(r:17:)name} -> ${${LITERAL[$name]:-(nothing)}// /, }${SHIPS[$name]:+ + shipped}    <- ${${(j:, :)users}:-(nothing)}"
     done
     print "\nshipped (${#SHIPPED_PLUGINS} plugins, in order): ${(j:, :)SHIPPED_PLUGINS}"
     for module in $PARTED; do
@@ -879,7 +902,7 @@ dot)
     done
     print "}"; exit 0 ;;
 list)
-    for name in $ORDER; do [[ $LAYER[$name] == ${2:-test} ]] && print $name; done; exit 0 ;;
+    for name in $ORDER; do [[ $LAYER[$name] == ${2:-test} || ${ROLE[$name]:-} == ${2:-test} ]] && print $name; done; exit 0 ;;
 app|tests|api|bench) ;;
 *) die "unknown mode '$MODE'" ;;
 esac

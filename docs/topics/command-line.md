@@ -58,7 +58,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   so a command's change is an undo step on that board; each command runs in a task kept against its board, and a client gone is answered `cancelled`,
   a board closed (`BoardDocument.close()`) `board_closed`, at once, the task cancelled and what it returns later dropped (every command, `draw` included,
   runs a main-actor hop after its request, so one cancelled before it starts never runs).
-  Every other command is Automation's (platform, for agents, which the app's server reaches through the host's slot for commands, [host slots](host-slots.md):
+  Every other command is Automation's (platform, agent commands, which the app's server reaches through the host's slot for commands, [host slots](host-slots.md):
   `AutomationPlugin` fills it, `registrar.hostCommands`, with `automationCommands` and `runAutomationCommand`,
   and the app starts its server on `CommandServer.Commands(registry:)`, `registry.hostCommands`, async, as `Registry.runAutomationCommand` is):
   `registrar.automationCommand("name", "summary", params: P.self, positionals:, examples:) { params, context in … }`,
@@ -216,7 +216,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   left out for a kind none can; on the kind arrows are, `identity`, the attributes that make a link a statement about its two ends
   (`registry.drawEdgeIdentityKeys`, `is`), and `apart`, those that tell the arrows of a pair apart (`drawEdgeApart`, `channel`), so a tool that draws
   one arrow for many links keeps what they share; `--schema`).
-  `query` and `query-vocabulary` are QueryCommands' (platform, for agents, on Automation, Queries, QueryTranslation and the wire, which declares no point:
+  `query` and `query-vocabulary` are QueryCommands' (platform, an agent command, on Automation, Queries, QueryTranslation and the wire, which declares no point:
   `QueryCommandsPlugin()`, and `--ask` is a call to `editor.queryTranslator` whose `QueryTranslationError` it says as an `AutomationError`, reasons,
   messages and hints unchanged): `canvas query <query>|- [--ask <question>|-] [--limit <number>] [--count] [--brief] [--fields <attribute>]…` is a board command
   (`runAsync:`) answered about the whole file, taking exactly one of a query and `--ask` (up to 2,000 characters, `x-timeout` 60),
@@ -240,7 +240,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   words or edge types, or the prompt changes the skill too.
   After a timeout `canvas` hangs up, which cancels what looks for it (a query, `--ask`); the app may still have run what it was sent (`timed_out`'s hint says
   check first).
-- **`canvas decide`** (DecisionCommands, platform, for agents, on Automation, Queries, DecisionModels and LanguageRules; `DecisionCommandsPlugin`,
+- **`canvas decide`** (DecisionCommands, platform, an agent command, on Automation, Queries, DecisionModels and LanguageRules; `DecisionCommandsPlugin`,
   shipped after `QueryCommandsPlugin`; `canvas decide <query>|- "<question>" [--limit <number>]`, a board command, `runAsync:`, `x-timeout` 120):
   one yes-or-no question of every shape a query finds (`queries.run`, settling as `canvas query` does, at most `--limit`, 50, at most 500,
   the first in file order; a `limited` warning when it found more), each asked on its own by `editor.decisions` (so what it asked today is answered from memory)
@@ -254,7 +254,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   or no LanguageRules to build a state with), and the model's first failure (`no_key` and `key_rejected` with where to save a key,
   `model_failed` with `details.transient`, `cancelled`), every other call cancelled.
   The canvas skill teaches it (SKILL.md, "One question of many shapes").
-- **`canvas calculate`** (FormulaCommands, platform, for agents, on Automation, Queries, Formulas and Topology; `FormulaCommandsPlugin`,
+- **`canvas calculate`** (FormulaCommands, platform, an agent command, on Automation, Queries, Formulas and Topology; `FormulaCommandsPlugin`,
   shipped after `DecisionCommandsPlugin`; `canvas calculate [<query>|-] <formula>|- [--limit <number>] [--why]`, a board command, `runAsync:`):
   a formula worked out for every shape a query finds, or for none, and what it came to; nothing is drawn, kept or asked of a model, and no step opens.
   One word is the formula (an optional positional before a required one takes a word only when there is one to spare: CanvasRPC's `CommandSpec.params(from:)`);
@@ -286,7 +286,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   `FormulaFunctionTable(registry:)`).
   Refusals: the query's own (`AutomationError(_:in:)`), a blank formula `invalid_params`, `no_queries`, `no_formulas`.
   The canvas skill teaches it (SKILL.md "One question of many shapes", `reference/formulas.md` "Asking without drawing").
-- **`canvas checkpoint`, `checkpoints` and `rewind`** (Checkpoints, platform, for agents, on Automation, the core's file states and Draw's names;
+- **`canvas checkpoint`, `checkpoints` and `rewind`** (Checkpoints, platform, an agent command, on Automation, the core's file states and Draw's names;
   `CheckpointsPlugin`, shipped after `FormulaCommandsPlugin`): the file kept as an agent's turn begins, and put back as one undo step:
   [checkpoints](checkpoints.md).
 - **`canvas changes apply|discard`** (Engineering's `EngineeringCommandsPlugin`, the one product module with a command;
@@ -407,7 +407,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   At most `Drawing.broughtLimit` (20) shapes are said, in the order of their names, then one warning with no line that counts the rest and says how to list them
   (`and 31 more shapes now have issues: ask canvas query ":invalid, :warned, :incomplete"`: the command is the check's `rest`, Validation's words, never Draw's,
   and lists an error, a warning or what a shape still needs).
-  Draw knows no rule and no shape trait: with no `DrawChecks`, or one given no `touched`, a run says what it said; a run that writes nothing asks nothing,
+  Draw knows no rule and no trait: with no `DrawChecks`, or one given no `touched`, a run says what it said; a run that writes nothing asks nothing,
   one that reaches nothing asks once.
   Types' report (`drawReports`) stays as it was and warns of nothing this does: a row's `problems` are the row's own (a restated note's included),
   its warnings are about what the statement wrote (a member no field names), and an issue of a shape is a warning by exactly one of the two paths above,

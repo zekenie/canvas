@@ -2,6 +2,7 @@
 // (by what `canvas kinds` says of it) and its `layout`; of `props` it reads a name, to say it over a side, and whether a link has a value under the
 // attributes `canvas kinds` calls `identity` and `apart`.
 import { byTitle } from './util.mjs';
+import { isLook } from './looks.mjs';
 
 const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -119,6 +120,7 @@ export function readGraph(graph, kinds, opts = {}) {
       else if (l.pill != null && l.pill !== false) errors.push(`"${n.key}": layout.pill is false, or left out, not ${JSON.stringify(l.pill)}`);
       if (l.stands != null && typeof l.stands !== 'boolean') errors.push(`"${n.key}": layout.stands is true or false, not ${JSON.stringify(l.stands)}`);
       else if (l.stands === true && k && k.holds !== 'shapes') errors.push(`"${n.key}": layout.stands is for a node that holds shapes, and the kind ${n.kind} holds ${k.holds ? 'a board' : 'none'}`);
+      if (l.look != null && !isLook(l.look)) errors.push(`"${n.key}": layout.look is an object of a frame's props and an edge's (reference/graph.md, Looks), not ${JSON.stringify(l.look)}`);
       placed(l, `"${n.key}": `);
     }
     const held = isPlain(n.place) ? n.place.held : null;
@@ -186,8 +188,8 @@ const isSaid = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
 
 /**
  * The model of a document over the app's kinds: `nodes` by key (each with the `board` it is on, `root` for the drawing's own, the `frames` that hold
- * it there, outermost first, and its `container`, `f:<frame>` or `b:<board>`), `boards` (outer before inner), `path` (a board's boards from the
- * drawing's own down to it), `kids` (each container's nodes, by key) and `links`, one for each edge of the document but those in `dropped`, a Map from an
+ * it there, outermost first, its `container`, `f:<frame>` or `b:<board>`, and its `look`, its own or its holder's), `boards` (outer before inner), `path` (a
+ * board's boards from the drawing's own down to it), `kids` (each container's nodes, by key) and `links`, one for each edge of the document but those in `dropped`, a Map from an
  * edge's place in the list to why: `refused`, by the app (`opts.refused`: a Map from the place to {reason, message, hint}), or `unsaid`, where the edge
  * comes from another board to a node nothing may stand for. Each is said in a warning. Throws the first refusal of `readGraph`.
  */
@@ -201,15 +203,16 @@ export function buildModel(graph, kinds, opts = {}) {
     const n = it.raw, k = table.get(n.kind), h = hints(n);
     nodes.set(it.key, {
       key: it.key, index: it.index, kind: n.kind, holds: k.holds, parent: it.parent ? it.parent.key : null, name: nameOf(n), hints: h,
-      never: h.pill === false || !k.via.length, stands: h.stands === true, rank: typeof h.rank === 'number' ? h.rank : null, rows: h.placement === PLACEMENT,
+      never: h.pill === false || !k.via.length, stands: h.stands === true, rank: typeof h.rank === 'number' ? h.rank : null, rows: h.placement === PLACEMENT, look: h.look || null,
     });
   }
-  // which board, which frames, which container
+  // which board, which frames, which container; and the look: its own, else that of what holds it
   const place = (n) => {
     if (n.board) return;
     if (!n.parent) { n.board = 'root'; n.frames = []; n.container = 'b:root'; return; }
     const p = nodes.get(n.parent);
     place(p);
+    n.look = n.look || p.look;
     if (holdsBoard(p)) { n.board = p.key; n.frames = []; n.container = 'b:' + p.key; }
     else { n.board = p.board; n.frames = p.frames.concat([p.key]); n.container = 'f:' + p.key; }
   };

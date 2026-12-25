@@ -11,7 +11,7 @@ In the guide, `docs/plugin-system.md`: [Grouping](../plugin-system.md#grouping),
 
 ## Architecture
 
-- Grouping (platform, a horizontal and a shape trait, on ContextMenus, Keyboard, Queries and Selection; `GroupingPlugin`, id `grouping`,
+- Grouping (platform, a trait, on ContextMenus, Keyboard, Queries and Selection; `GroupingPlugin`, id `grouping`,
   shipped after Selection's points' owners and before Clipboard and Locking, so Group and Ungroup come before Lock in a shape's menu):
   shapes grouped are selected as one until they're ungrouped (tldraw's and Keynote's).
   A group is something its shapes have, as a lock is, not a shape (the owner's choice over a container kind, 2026-10-18: no row in the table of contents,

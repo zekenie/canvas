@@ -19,7 +19,7 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
 
 ## The selection, opening, resizing and Back
 
-- Selection (platform, a horizontal in the window, after Keyboard in the shipped list) is built on those hooks alone: the selection state (a service,
+- Selection (platform, a surface, after Keyboard in the shipped list) is built on those hooks alone: the selection state (a service,
   read as `editor.selectedShapeIDs` and `editor.selection`, the only selected shape, as tldraw's onlySelectedShape), the Select tool (the default) and marquee,
   handles (a kind's own, `HandleProviding`, and a resizable kind's, below), Delete/Return/⌘A/Back (Selection's own commands, each declared once with its key:
   `.delete` and `.selectAll`, which answer AppKit's Edit › Delete and Select All, `.goBack`, `.goForward` (`placed: .after(.goBack)`) and `.openSelection`,

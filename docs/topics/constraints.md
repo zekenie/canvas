@@ -21,7 +21,7 @@ In the guide, `docs/plugin-system.md`: [Constraints](../plugin-system.md#constra
 
 ## Architecture
 
-- Constraints (platform, a horizontal and a shape trait: on Canvas, DetailPanel, Draw, Palette, Queries, QueryLanguage, Selection, Titles,
+- Constraints (platform, a trait: on Canvas, DetailPanel, Draw, Palette, Queries, QueryLanguage, Selection, Titles,
   Topology and Validation; plugin id `constraints`) knows no kind and imports no Types.
   `ConstraintsPlugin` declares the property and the file value, makes the index (`ConstraintIndex`,
   `editor.constraintIndex`) and the writer (`ConstraintWriter`, `editor.constraintWriter`), and answers the core's `admission` and `placementFit`;

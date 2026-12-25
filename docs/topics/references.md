@@ -12,7 +12,7 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
 
 ## Architecture
 
-- References (platform, a horizontal and a shape trait, not a vertical: any public shape can be stood for, a kind written after it too,
+- References (platform, a trait, not a vertical: any public shape can be stood for, a kind written after it too,
   and a pill holds nothing of its own, only another shape shown in a second place; it declares its `ShapeKind` all the same, the one platform module that does;
   what it imports and why are [build](build.md)'s Who builds on whom, and a plugin list with it needs their plugins (but `BoardsPlugin`:
   Boards is only for what a container is called in its row's path, `registry.containerName(of:)`), `PortsPlugin` and `ValidationPlugin` among them:

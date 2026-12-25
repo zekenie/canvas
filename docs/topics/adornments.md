@@ -10,7 +10,7 @@ In the guide, `docs/plugin-system.md`: [Adornments](../plugin-system.md#adornmen
 
 ## Architecture
 
-- Adornments (platform, a horizontal in the window, on Selection) lays out and draws the small things shown on a shape, just outside it or on its corner,
+- Adornments (platform, a surface, on Selection) lays out and draws the small things shown on a shape, just outside it or on its corner,
   from what the shape knows: Titles' pill (`TitlePill`) and Locking's lock (`LockChip`) are adornments.
   An adornment is a type (`Adornment`: its `placement` and its `order`, an `Order` as a tab's is ([plugins and kinds](plugins-and-kinds.md)):
   where it first appears in its place by default, a kind's own first, then every kind's in plugin order; `.last` for a state that comes and goes, farthest out,

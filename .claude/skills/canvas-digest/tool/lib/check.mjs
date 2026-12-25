@@ -11,7 +11,7 @@ export function checkGraph(graph, opts) {
   const kinds = kindsTable(opts.kinds), read = readGraph(graph, kinds);
   if (read.errors.length) return { errors: read.errors, warnings: [] };
   try {
-    sideKind(kinds, graph.nodes, frameWords(looksOf(opts.looks, (graph.layout || {}).looks)));
+    sideKind(kinds, graph.nodes, frameWords(looksOf(opts.looks, (graph.layout || {}).looks), graph.nodes));
     return { errors: [], warnings: buildModel(graph, kinds).warnings };
   } catch (e) { return { errors: [e.message], warnings: [] }; }
 }

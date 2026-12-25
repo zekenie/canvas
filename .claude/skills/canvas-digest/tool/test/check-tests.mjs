@@ -42,6 +42,7 @@ export async function checkTests({ test, assert, eq, KINDS, LOOKS, read, list })
     says(after((d) => { d.layout = { placement: 'grid' }; }), 'layout.placement is rows, or left out, not "grid"');
     says(after((d) => { d.layout = { looks: 'blue' }; }), 'layout.looks is an object');
     says(after((d, n) => { n.B.layout = { rank: 'high' }; }), '"B": layout.rank is a number, not "high"');
+    for (const look of ['blue', { color: 'blue' }, { node: {} }, { edge: 'blue' }]) says(after((d, n) => { n.B.layout = { look }; }), `"B": layout.look is an object of a frame's props and an edge's (reference/graph.md, Looks), not ${JSON.stringify(look)}`);
     says(after((d, n) => { n.B.layout = { placement: 'stars' }; }), '"B": layout.placement is rows, or left out, not "stars"');
     says(after((d, n) => { n.Fr.layout = { stands: 'yes' }; }), '"Fr": layout.stands is true or false');
     says(after((d, n) => { n.B.layout = { stands: true }; }), '"B": layout.stands is for a node that holds shapes, and the kind sticky-note holds none');
@@ -54,7 +55,7 @@ export async function checkTests({ test, assert, eq, KINDS, LOOKS, read, list })
     says(after((d) => { d.edges[0].layout = { direct: true }; }), 'layout.direct is gone');
     for (const held of [['at', 'color'], 'at', [['at']], true]) says(after((d, n) => { n.B.place = { held }; }), `"B": place.held is a list of any of "at", "size", "in", not ${JSON.stringify(held)}`);
     for (const held of [['in', 'at'], [], null]) eq(after((d, n) => { n.B.place = { at: [0, 0], held }; }), [], 'what the drawing says a person decided');
-    eq(after((d, n) => { d.layout = { ranks: 'columns', placement: 'rows', looks: {} }; n.B.layout = { rank: 2, pill: false, placement: 'rows' }; n.Fr.layout = { stands: true }; d.edges[0].layout = { weight: 3, quiet: true }; }), [], 'all that is left');
+    eq(after((d, n) => { d.layout = { ranks: 'columns', placement: 'rows', looks: {} }; n.B.layout = { rank: 2, pill: false, placement: 'rows', look: { edge: { color: 'blue' } } }; n.Fr.layout = { stands: true }; d.edges[0].layout = { weight: 3, quiet: true }; }), [], 'all that is left');
   });
 
   await test('check refuses nothing that is the app\'s to refuse: titles may repeat, props are not read, an edge may repeat', async function () {

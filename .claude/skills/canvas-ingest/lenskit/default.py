@@ -15,13 +15,19 @@ and never calls it has a `quiet` link to it. Without cards (a scanner that says 
 NOTES_MOST or CALLS_MOST), files are notes in frames (`groups`, else by folder), and which file uses which is an edge, as heavy
 as the names it uses (`layout.weight`).
 
+Where `roles` say what kind of module each is, each role is a type built on Module and a color. A module's card is of its role's type, so
+in its color, and what is drawn for the module, or for anything in it, on another board has the color too (`layout.look`): the lines
+that come out of its card on the root, and, at the sides of a board that has to do with it, its frame and its lines. The root says which
+color is which in a row of titled frames under the bands. What has no role is gray, and with no roles given nothing is colored by module.
+
 Every node is keyed by the code, the same from commit to commit, and titled by what the code calls it:
 
     module:<name>            a module's card              module:<module>/<part>     a part's card (`folder_boards`)
     dir:<path>               a folder's frame             file:<path>                a file's frame, or its note
     class:<path>#<type>      a class card                 class:<path>#functions     the card of a file's free functions
     files:<path>             a folder drawn as one note   band:<title>               a band of the root
-    type:<Title>             File, Folder and Module      board:Code types           the board that holds them
+    type:<Title>             File, Folder, Module, a role board:Code types           the board that holds them
+    legend:<n>:<Role>        a role's name in its color, under the bands
 
 Two `index.ts` in two folders are both titled `index.ts`. The overrides are the arguments:
 
@@ -33,6 +39,7 @@ Two `index.ts` in two folders are both titled `index.ts`. The overrides are the 
     groups           a board's frames                                           {board: [(title, [file], [subgroup])]}
     by_module        files whose arrows point at modules, not files             [(module, file)]
     layer_names      how a layer tag reads                                      {tag: name}
+    roles            what kind of module each is                                [(title, words, color, [module])]
 
 Whatever they leave out, or name that the code lacks, is worked out (derive.py) and said in the document's `warnings`; none stops
 the run. A document of over NOTES_MOST file notes draws a folder's files as one note, the deepest folders first (see `collapse`).
@@ -46,7 +53,7 @@ from .text import as_text, declares, file_text, mention, whole
 SUBBOARD, FRAME, NOTE, CLASS = 'subboard', 'frame', 'sticky-note', 'class'
 TYPES_BOARD = "board:Code types"
 FILE, FOLDER, MODULE = "type:File", "type:Folder", "type:Module"
-ARGUMENTS = ('drawing', 'bands', 'purposes', 'folder_purposes', 'folder_boards', 'groups', 'by_module', 'layer_names')
+ARGUMENTS = ('drawing', 'bands', 'purposes', 'folder_purposes', 'folder_boards', 'groups', 'by_module', 'layer_names', 'roles')
 
 MAX_WEIGHT = 4          # an edge's weight is the names its file uses of the other, up to this
 # what a document may have, past which files are notes and, past NOTES_MOST of those, folders are: one query lists at most
@@ -54,6 +61,8 @@ MAX_WEIGHT = 4          # an edge's weight is the names its file uses of the oth
 NOTES_MOST = 4000       # files and class cards together
 CALLS_MOST = 40000
 LISTED_MOST = 300       # files a collapsed folder's note lists
+
+NEUTRAL = "gray"        # what no role colors, where roles color the rest: the app's own color for a card would read as a role's
 
 INTEGER = {"type": "integer"}
 STRING = {"type": "string"}
@@ -84,6 +93,21 @@ def build(scan, repo=None, **overrides):
         raise TypeError(f"default.digest() has no argument {', '.join(unknown)}: its arguments are {', '.join(ARGUMENTS)}")
     name = getattr(repo, 'name', None) or (os.path.basename(os.path.abspath(repo)) if isinstance(repo, str) else None)
     return _Build(scan, name, overrides).build()
+
+
+def type_key(title):
+    """The key of a type's note."""
+    return f"type:{title}"
+
+
+def colored(color):
+    """What a schema says so its type's shapes are that color: nothing for none."""
+    return {'$color': {'const': color}} if color else {}
+
+
+def look(color):
+    """The hint that what is drawn for a node, and for all it holds, on other boards is that color: None for none."""
+    return {'look': {'frame': {'color': color}, 'edge': {'color': color}}} if color else None
 
 
 def collapse(files, most=NOTES_MOST):
@@ -250,14 +274,16 @@ class _Build:
         # says what the module is), the folders' cards, then the frames and the notes
         card = {}                                              # a board's name: its card's node
         key = {board: f"module:{whole(board)}" for board in BOARDS}      # a board's name: its card's key (a module's name is its own; a folder board's is "<module>/<folder>")
+        role = {m: (type_key(title), color) for title, _, color, mods in spec.ROLES for m in mods}      # a module: its role's type and color
         for rank, (band, mods) in enumerate(spec.BANDS):
             frame = g.node(self.free(f"band:{whole(band)}"), FRAME, {'title': whole(band)}, layout={'rank': rank})
             for m in mods:
-                card[m] = g.node(key[m], SUBBOARD, {'title': whole(m), 'description': self.about_text(m, key), 'is': [MODULE]}, in_=frame)
+                kind, color = role.get(m, (MODULE, None))
+                card[m] = g.node(key[m], SUBBOARD, {'title': whole(m), 'description': self.about_text(m, key), 'is': [kind]}, in_=frame, layout=look(color))
         for board, (m, folder) in BOARDS.items():
-            if folder:
-                card[board] = g.node(key[board], SUBBOARD, {'title': whole(folder.rpartition('/')[2]), 'description': self.about_text(board, key), 'is': [MODULE]},
-                                     in_=card[self.holder(board)])
+            if folder:                                         # a part has its module's color, and isn't one of its role
+                props = {'title': whole(folder.rpartition('/')[2]), 'description': self.about_text(board, key), 'is': [MODULE], **({'color': role[m][1]} if m in role else {})}
+                card[board] = g.node(key[board], SUBBOARD, props, in_=card[self.holder(board)])
 
         frame_of = {}                                          # a file's frame
         said = []                                              # what is said of a frame once all are made
@@ -327,11 +353,16 @@ class _Build:
         # the types, on a board of their own, its card under every band (an "Other modules" too): notes among the bands would leave the
         # modules' cards, which the root is for, less of the window
         below = 1 + max((n.get('layout', {}).get('rank', -1) for n in g.nodes if n['kind'] == FRAME and 'in' not in n), default=-1)
-        types = g.node(TYPES_BOARD, SUBBOARD, {'title': 'Code types', 'description': 'The types of everything drawn here.'}, layout={'rank': below})
-        for type_key, (title, words, color, fields, formulas) in TYPES.items():
-            schema = {'type': 'object', 'properties': {**({'$color': {'const': color}} if color else {}), **fields}}
+        types = g.node(TYPES_BOARD, SUBBOARD, {'title': 'Code types', 'description': 'The types of everything drawn here.', **({'color': NEUTRAL} if spec.ROLES else {})},
+                       layout={'rank': below})
+        for kind, (title, words, color, fields, formulas) in TYPES.items():
+            schema = {'type': 'object', 'properties': {**colored(NEUTRAL if kind != FILE and spec.ROLES else color), **fields}}
             props = {'title': title, 'text': words, 'schema': schema, **({'formulas': formulas} if formulas else {})}
-            g.node(type_key, NOTE, copy.deepcopy(props), in_=types)        # a copy: a lens that changes a type's nodes leaves TYPES as it was
+            g.node(kind, NOTE, copy.deepcopy(props), in_=types)            # a copy: a lens that changes a type's nodes leaves TYPES as it was
+        # the roles: each a type of Module, and its name in its color beside the types' card (what nothing joins stands in the order of its key)
+        for i, (title, words, color, _) in enumerate(spec.ROLES):
+            g.node(type_key(title), NOTE, {'title': title, 'text': words, 'is': [MODULE], 'schema': {'type': 'object', 'properties': colored(color)}}, in_=types)
+            g.node(f"legend:{i:02}:{title}", FRAME, {'title': title, 'color': color}, layout={'rank': below})
 
         # the edges: a module's imports on the root, the calls between class cards, and which file uses which (a BY_MODULE file's
         # calls and uses point at the modules); the edges of the files of a collapsed folder are the folder note's, their weights

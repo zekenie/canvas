@@ -18,7 +18,7 @@ In the guide, `docs/plugin-system.md`: [Publishing](../plugin-system.md#publishi
   `canvas apply` and the digest made public what their pills stood for.
   Now nothing makes a shape public or private on its own: a person does, from the chip, the menu or a slash command,
   and `canvas draw` and `canvas apply` refuse a pill for a private shape rather than make it public ([command line](command-line.md), [drawings](drawings.md)).
-- Publishing (platform, a horizontal and a shape trait, on Adornments, ContextMenus, DetailPanel, Neighbors, Selection, SlashCommands,
+- Publishing (platform, a trait, on Adornments, ContextMenus, DetailPanel, Neighbors, Selection, SlashCommands,
   TableOfContents and Topology; Arrows builds on it, its arrow adopting `NeverPublic`) says which shapes another shape may stand for,
   so what many shapes point at needs no arrow from each: a stand-in (Topology's `standsIn`, no kind in Publishing) takes theirs.
   It writes the ids `private` (property), `publishing` (plugin), `PublishMenuGroup` and `PrivateChip`,

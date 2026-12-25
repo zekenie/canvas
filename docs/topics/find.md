@@ -11,10 +11,10 @@ In the guide, `docs/plugin-system.md`: [Find](../plugin-system.md#find).
 
 ## Architecture
 
-- Find (platform, a horizontal in the window, on Canvas, DetailPanel, FuzzyMatching, Geometry, Keyboard, Selection and Topology; `FindPlugin`,
+- Find (platform, a surface, on Canvas, DetailPanel, FuzzyMatching, Geometry, Keyboard, Selection and Topology; `FindPlugin`,
   id `find-in-boards`, never `find`, the command's name) searches the board shown and every board under it for text matching what's typed (FuzzyMatching's
   `TextSearch`: folded, a phrase, exact hits then word-anchored one-typo ones, at most 100 a text), as a browser's ⌘F searches a page.
-  It knows no kind and no shape trait: what a shape shows as text, and where it draws it, comes through the `FindableTexts` point (keyed by kind, or every kind,
+  It knows no kind and no trait: what a shape shows as text, and where it draws it, comes through the `FindableTexts` point (keyed by kind, or every kind,
   and a name: `scope.findableTexts(_:look:followsZoom:affected:zoomedOut:texts:rects:)` for every shape of the kinds a scope reaches
   (`registrar.forShapes(adopting: .titled) { $0.findableTexts("title", …) }`: [plugins and kinds](plugins-and-kinds.md); `FindableTexts` takes scopes);
   `registrar.findableTexts(_:of:…)` for another plugin's kind; `x.findableTexts(_:…)` on a kind's own registrar; a blank name refused;

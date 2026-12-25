@@ -9,7 +9,7 @@ In the guide, `docs/plugin-system.md`: [Locking](../plugin-system.md#locking).
 
 ## Architecture
 
-- Locking (platform, a horizontal and a shape trait, on Adornments, ContextMenus, Keyboard, SlashCommands and TableOfContents): any shape can be locked,
+- Locking (platform, a trait, on Adornments, ContextMenus, Keyboard, SlashCommands and TableOfContents): any shape can be locked,
   from the context menu (Lock, or Unlock once every shape the menu is for is locked, as tldraw's toggle; items for the canvas in Locking's scope,
   so in a menu whose every shape holds `locked` (every kind does), in `StateMenuGroup` (ContextMenus', right before Delete, where Types' Is a ▸ sits too,
   with no line between); they are `MenuItem(command: .lock …)` and `MenuItem(command: .unlock …)`, two commands, each shown by its rule over the menu's shapes,

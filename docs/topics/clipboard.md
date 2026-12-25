@@ -9,7 +9,7 @@ In the guide, `docs/plugin-system.md`: [The clipboard](../plugin-system.md#the-c
 
 ## Architecture
 
-- The clipboard (Clipboard, platform, a thing you do): Clipboard's own commands `.cut`, `.copy`, `.paste` and `.duplicate`, each declared once with its key (⌘X,
+- The clipboard (Clipboard, platform, an action): Clipboard's own commands `.cut`, `.copy`, `.paste` and `.duplicate`, each declared once with its key (⌘X,
   ⌘C, ⌘V and ⌘D, Keyboard's) and one rule over the shapes it's given (some can be copied; Duplicate's, and the board takes shapes; Paste's,
   the pasteboard holds shapes it can read and the board takes them), which every surface runs: Edit › Cut, Copy and Paste, AppKit's own items,
   which the first three answer on the board (`answering: .cut`…), Edit › Duplicate (in `EditMenu.CutCopyPaste`, `placed: .after(.pasteAtPointer)`, `.whenIdle`),

@@ -407,7 +407,7 @@ def main(index_path, repo, out, called=None):
         fs = by_module[m]
         sub = sorted(set(f['rel'].split('/')[0] for f in fs if '/' in f['rel']))
         doc = folder_doc(module_path[m]) or (readme(repo) if m in by_pkg else None)
-        modules.append(dict(name=m, path=module_path[m], deps=sorted(deps[m]), test=False, layer=None,
+        modules.append(dict(name=m, path=module_path[m], deps=sorted(deps[m]), test=False, layer=None, tag=None,
                             files=[f['rel'] for f in fs], lines=sum(f['lines'] for f in fs), doc=doc,
                             folders={x: folder_doc(os.path.join(module_path[m], x)) for x in sub}))
     json.dump(dict(language=lang, name=called, modules=modules, files=files, uses=edges), open(out, 'w'), indent=1)

@@ -10,7 +10,7 @@ In the guide, `docs/plugin-system.md`: [Jump To](../plugin-system.md#jump-to).
 
 ## Architecture
 
-- Jump To (JumpTo, platform, a thing you do: no kind opts into it and nothing imports it, as with `Examples/Reordering`; plugin id `jump-to`,
+- Jump To (JumpTo, platform, an action: no kind opts into it and nothing imports it, as with `Examples/Reordering`; plugin id `jump-to`,
   the command's string `jumpTo` being its own `.jumpTo`) is VS Code's file switcher: name a subboard, skip one, name another two levels down, then the shape,
   and the list narrows.
   It looks at titles and the containment tree and never at contents (Find's job).

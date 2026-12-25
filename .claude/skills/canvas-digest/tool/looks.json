@@ -1,33 +1,7 @@
 {
-  "into": {"title": "{name} →", "frame": {"color": "#2F6FDE"}, "edge": {"color": "#2F6FDE"}},
-  "out": {
-    "title": "→ {name}",
-    "each": [
-      {"frame": {"color": "#C4622D"}, "edge": {"color": "#C4622D"}},
-      {"frame": {"color": "#2B8A78"}, "edge": {"color": "#2B8A78"}},
-      {"frame": {"color": "#8B5CB8"}, "edge": {"color": "#8B5CB8"}},
-      {"frame": {"color": "#7A8B2A"}, "edge": {"color": "#7A8B2A"}},
-      {"frame": {"color": "#C24D74"}, "edge": {"color": "#C24D74"}},
-      {"frame": {"color": "#2A8CA8"}, "edge": {"color": "#2A8CA8"}},
-      {"frame": {"color": "#A77A16"}, "edge": {"color": "#A77A16"}}
-    ],
-    "rest": {"frame": {"color": "#8A93A6"}, "edge": {"color": "#8A93A6"}}
-  },
+  "into": {"title": "{name} →"},
+  "out": {"title": "→ {name}"},
+  "rest": {"frame": {"color": "#8A93A6"}, "edge": {"color": "#8A93A6"}},
   "quiet": {"edge": {"color": "#8A93A6"}},
-  "map": {
-    "into": "Used by",
-    "own": "{name}",
-    "out": "Uses",
-    "trees": [
-      {"edge": {"color": "#2563C9"}, "node": {"color": "#2563C9"}},
-      {"edge": {"color": "#15803D"}, "node": {"color": "#15803D"}},
-      {"edge": {"color": "#C2570C"}, "node": {"color": "#C2570C"}},
-      {"edge": {"color": "#7C3AED"}, "node": {"color": "#7C3AED"}},
-      {"edge": {"color": "#BE1E6A"}, "node": {"color": "#BE1E6A"}},
-      {"edge": {"color": "#0E7C86"}, "node": {"color": "#0E7C86"}}
-    ],
-    "strong": {"edge": {"color": "#4B5563"}},
-    "band": {},
-    "rest": {"edge": {"color": "#8A93A6"}, "node": {"color": "#6B7280"}}
-  }
+  "map": {"into": "Used by", "own": "{name}", "out": "Uses", "band": {"edge": {"color": null}}}
 }

@@ -4,12 +4,13 @@ import { BETWEEN, EDGE, FOOT, grown, lay, pack } from './pack.mjs';
 import { halves } from './curves.mjs';
 import { settle, stack } from './settle.mjs';
 
-const WINDOW_EDGE = 32;                                                // what the app leaves round a board it fits in the window
+export const WINDOW_EDGE = 32;                                         // what the app leaves round a board it fits in the window
 const PILL_LEFT = 40, PILL_TOP = 40, PILL_EDGE = 20, PILL_FOOT = 16;   // room in a side's frame round its pills
-const WIDEST = 1000, NAMED = 0.35;                                     // how wide a frame is made for its name's sake, and down to which zoom
+const WIDEST = 1000;                                                   // how wide a frame is made for its name's sake, at the most
+export const NAMED = 0.35;                                             // and the zoom its name shows whole down to, where the board is seen larger
 const SHOWN = 0.8;                                                     // how much of its name a frame that has its size must show
 const NONE = { w: 0, h: 0 };                                           // the size of a frame that has none
-const ROOMY = 0.98;                                                    // how much smaller than aimed at the board may come out before its names need more
+export const ROOMY = 0.98;                                             // how much smaller than aimed at the board may come out before its names need more
 // how much of the middle its things fill: more than the first only where the board would else be seen at less than this, under which the app writes no names on cards
 const FILL = [0.6, 0.84], LEGIBLE = 0.207;
 const GAP = [320, 420], GAP_A_LINE = 0.7;                              // between a side and the middle: the first, and more for each line up to the second
@@ -193,6 +194,9 @@ const nameRoom = (n, zoom) => (!n.above ? 40 : n.side ? clamp(9 / zoom + 10, 30,
  */
 const isShort = (n, zoom) => !n.at || (!(n.t.sized && n.w <= n.t.w + 1 && n.h <= n.t.h + 1) && (n.t.w || 0) < SHOWN * (n.t.minW || 0) / Math.min(zoom, NAMED));
 
+/** The size of a frame that holds nothing, seen at `zoom`: it has only its name to say, so it is as wide as shows that whole, and flat. */
+export const blank = (name, zoom = NAMED) => ({ w: Math.round(clamp(name / Math.min(zoom, NAMED), 260, WIDEST)), h: 110 });
+
 /**
  * What a frame holds put in place, and its size: by which way its lines leave, in each number of columns, for the search to choose from; or (`known`), by where
  * they go now that everything stands, near what it is.
@@ -202,7 +206,7 @@ function inside(T, n, zoom, known) {
   if (!n.frame) return;
   for (const k of n.kids) inside(T, k, zoom, known);
   n.wide = isShort(n, zoom) ? Math.min(WIDEST, (n.t.minW || 0) / Math.min(zoom, NAMED)) : 0;
-  if (!n.kids.length) { n.w = Math.round(clamp(n.wide, 260, WIDEST)); n.h = 110; return; }
+  if (!n.kids.length) { Object.assign(n, blank(n.wide ? n.t.minW : 0, zoom)); return; }
   const { lines, rays } = ends(n, known), way = (how) => pack(boxes(n), lines, rays, n.wide, how);
   if (known) n.ways = n.ways.map((p, i) => (i === n.way ? way({ from: p.columns, box: [n.w, n.h] }) : p));
   else if (n.ways) n.ways = n.ways.map((p) => way({ from: p.columns, still: true }));

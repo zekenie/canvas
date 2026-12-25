@@ -45,7 +45,7 @@ The sections below follow them.
 A shape that holds `schema` is a type: its words say what the notes of that type have, and its JSON is the same thing written out.
 This section is the type itself; what a shape is of a type, and what it holds for the type's fields, follow.
 
-- Types (platform, a horizontal and a shape trait; what it imports and why: [build](build.md), Who builds on whom) knows no kind.
+- Types (platform, a trait; what it imports and why: [build](build.md), Who builds on whom) knows no kind.
   A kind opts in with sugar its plugin calls: `typeWords(_:drawnIn:fitting:)` hands Types its words (a key path to its `MentionText`,
   the placement its render draws them in, and what a write of them changes besides: a note's height), a contribution to the `TypeWords` point (one per kind,
   its `words`, `placement` and `write`, the last a transaction's update that fits the shape as the kind fits it),

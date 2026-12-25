@@ -35,7 +35,7 @@ That one edge is three arrows: on the front board from Billing to Mail; on Billi
 | `drawing` | the drawing's name. Required. The app keeps a record by it: drawing again with the same name updates the shapes by key. |
 | `layout.ranks` | `"rows"` (left out) or `"columns"`: which way what has a rank runs. `--ranks` on the command wins. |
 | `layout.placement` | `"rows"`: every container in plain rows, in the order of the keys, whatever its links. |
-| `layout.looks` | what is written on the sides, the trees and the arrows that say the rule, over the skill's own a member at a time (Looks, below). |
+| `layout.looks` | what is written on the sides and the arrows of what has no look of its own, over the skill's own a member at a time (Looks, below). |
 
 ## Nodes
 
@@ -51,8 +51,9 @@ A flat list. A node says which node holds it with `in`.
 
 | `layout.` | meaning |
 |---|---|
-| `rank` | a number. What has one runs as rows (the lowest on top) or as columns (the lowest at the left), whatever the arrows ask, and what has none goes after. On a map a frame with a rank is a band. |
+| `rank` | a number. What has one runs as rows (the lowest on top) or as columns (the lowest at the left), whatever the arrows ask, and what has none goes after. On a map a frame with a rank is a band. Where nothing with a rank holds anything or is joined to anything, each rank stands in plain rows, in the order of the keys: so a map's key, an empty frame for each color, is a row under it. |
 | `stands` | `true`, on a node that holds shapes: seen from another board, who points out of what it holds is it (a file, for the methods in it), and a way to anything in it is a way to it. Without one, each start has a pill of its own on every board it points into. |
+| `look` | `{"frame": {...}, "edge": {...}}`, either left out: the props of what is drawn for it and all it holds on other boards (Looks, below). |
 | `pill` | `false`: nothing stands for it on another board, so a link to it from there isn't drawn, which the summary says, and who points in from it is the card of its board. A node the document makes private (`props.private: true`) wants it: the app refuses a pill for one. |
 | `placement` | `"rows"`, on what holds shapes or a board: what it holds stands in plain rows, in the order of the keys, whatever its links. |
 
@@ -90,17 +91,26 @@ SKILL.md has the rule. What each end is, seen from a board:
 
 ## Looks
 
-What a color or a title is called is the app's to know and yours to say, so the tool writes what the looks file (`tool/looks.json`, or `layout.looks`) says, into `props`, never over what the document says:
+A color says something only where you say what: give a node a `layout.look`, and what is drawn for it on other boards has it. `{"frame": {"color": "#15803D"}, "edge": {"color": "#15803D"}}` on every module of one sort makes that color mean that sort wherever one is seen. What a node holds has its look too, unless that says its own.
+
+- **On a map** an arrow has the look (`edge`) of what it comes from, and a whole band's own arrow that of its cards, where they have one between them.
+- **At a board's sides** an arrow has the look of what is outside, and so does the frame round the pills (`frame`), where all that is in it has the one.
+- **A node itself** is drawn as its own `props` say. Give a card its color there, or by its type.
+- **A statement** (it has an `is`) has what you said of it, and no look.
+
+What has none has the skill's (`tool/looks.json`), with your `layout.looks` over it a member at a time:
 
 ```json
-{"into":  {"title": "{name} →", "frame": {"color": "#2F6FDE"}, "edge": {"color": "#2F6FDE"}},
- "out":   {"title": "→ {name}", "each": [{"frame": {"color": "#C4622D"}, "edge": {"color": "#C4622D"}}], "rest": {"frame": {"color": "#8A93A6"}, "edge": {"color": "#8A93A6"}}},
+{"into":  {"title": "{name} →"},
+ "out":   {"title": "→ {name}"},
+ "rest":  {"frame": {"color": "#8A93A6"}, "edge": {"color": "#8A93A6"}},
  "quiet": {"edge": {"color": "#8A93A6"}},
- "map":   {"into": "Used by", "own": "{name}", "out": "Uses", "trees": [{"edge": {"color": "#2563C9"}, "node": {"color": "#2563C9"}}],
-           "strong": {"edge": {"color": "#4B5563"}}, "band": {}, "rest": {"edge": {"color": "#8A93A6"}, "node": {"color": "#6B7280"}}}}
+ "map":   {"into": "Used by", "own": "{name}", "out": "Uses", "band": {"edge": {"color": null}}}}
 ```
 
-`into` is a board's left, `out` its right: the boards most arrows go to have one of `each`, the same on every board where it can be, and the others `rest`. `quiet` is an arrow that says quiet links alone. On a map, `trees` are the colors of its trees, the largest first (`node`: its cards), `strong` a strong arrow in no such tree, `band` a whole band's own arrow (nothing here, so in the app's own ink, and no arrow of a card's), and `rest` the other arrows and, where some tree has a color, the cards in none. A side's frame is of the kind your own frames have most, of those that hold shapes and take every attribute the looks write on a frame.
+`into` and `out` are what a board's left and right are called, `into`, `own` and `out` of `map` a map's bands. `rest` is what has no look, `quiet` an arrow within a board that says quiet links alone, and `band` a whole band's own arrow where its cards have no look between them (`null`, which takes a color away: the app's own ink, and no arrow of a card's, also where it had a color the last time it was drawn).
+
+What a look says goes into `props`, never over what the document says there. The names are the app's to know and yours to say: a side's frame is of the kind your own frames have most, of those that hold shapes and take every attribute the looks write on a frame.
 
 ## What `digest` writes
 

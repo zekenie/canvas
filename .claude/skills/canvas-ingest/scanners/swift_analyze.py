@@ -73,8 +73,8 @@ def shipped_modules(code):
     return out
 
 def parse_package(repo):
-    """Every target in Package.swift: name, deps (targets and products, by name), path, kind, and its layer tag,
-    a `// layer: <name>` comment after it, as this repo writes (its first word: `<layer> private of X` reads as <layer>). A target written twice
+    """Every target in Package.swift: name, deps (targets and products, by name), path, kind, and its tag, a `// layer:
+    <layer> ...` comment after it, as this repo writes: `tag` the whole of it (`platform trait`), `layer` its first word. A target written twice
     (in #if branches) is read once; dependencies that aren't a literal list are left out, and said.
 
     `deps` is what a target's line writes: what its design depends on, and what the board draws its arrows from.
@@ -113,6 +113,7 @@ def parse_package(repo):
         layer = tag.group(1).split()[0] if tag else None
         kind = m.group(1)
         out.append(dict(name=name.group(1), deps=deps, links=deps + [m for m in shipped if ships and m not in deps], kind=kind, layer=layer,
+                        tag=tag.group(1) if tag else None,
                         path=path.group(1) if path else ('Tests/' if kind == 'testTarget' else 'Sources/') + name.group(1),
                         test=kind == 'testTarget' or layer in ('test', 'testsupport')))
     return out
@@ -280,7 +281,7 @@ def main(repo, out, name=None):
             """A folder's README, else the doc of the file named like it."""
             f = own.get(f"{folder}/{name}.swift" if folder else f"{name}.swift")
             return readme(os.path.join(root, folder or '')) or (f['doc'] if f else None)
-        model['modules'].append(dict(name=t['name'], path=t['path'], deps=t['deps'], test=t['test'], layer=t['layer'],
+        model['modules'].append(dict(name=t['name'], path=t['path'], deps=t['deps'], test=t['test'], layer=t['layer'], tag=t['tag'],
                                      files=[f['rel'] for f in fl], lines=sum(f['lines'] for f in fl),
                                      doc=doc_of(None, t['name']), folders={d: doc_of(d, d) for d in folders}))
         model['files'].extend(fl)

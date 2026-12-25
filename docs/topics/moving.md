@@ -13,7 +13,7 @@ In the guide, `docs/plugin-system.md`: [Moving](../plugin-system.md#moving).
 
 ## Architecture
 
-- Moving (platform, a thing you do: no kind opts into it and nothing imports it, as with Jump To and `Examples/Reordering`;
+- Moving (platform, an action: no kind opts into it and nothing imports it, as with Jump To and `Examples/Reordering`;
   plugin id `moving`) is two slash commands on the kinds with a box ([slash commands](slash-commands.md)), and the table of contents' `ContentsMoves` (below),
   on SlashCommands, ContextMenus, TableOfContents, Draw, Boards (Move To's paths), Selection (going where the shapes went) and Canvas:
   `MovingPlugin` (its only public type) registers them in `registrar.forShapes(adopting: .box) { $0.slashCommands { … } }`,

@@ -12,7 +12,7 @@ In the guide, `docs/plugin-system.md`: [Slash commands](../plugin-system.md#slas
 
 ## Architecture
 
-- Slash commands (SlashCommands, platform, a horizontal in the window, on FuzzyMatching, Geometry, Keyboard, Selection (the bar's) and TextEditing;
+- Slash commands (SlashCommands, platform, a surface, on FuzzyMatching, Geometry, Keyboard, Selection (the bar's) and TextEditing;
   `docs/plugin-system.md`, "Slash commands") let a line of a shape's text run a command the shape offers: a `/` typed on an empty line lists them,
   and a line that is `/name` and what the command takes, entered with Return, runs the command and goes from the text, leaving only what the command did.
   A command is contributed as a context menu item is (the `ShapeSlashCommands` point, keyed by target and name):

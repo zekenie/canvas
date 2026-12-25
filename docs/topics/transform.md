@@ -11,7 +11,7 @@ In the guide, `docs/plugin-system.md`: [Transform](../plugin-system.md#transform
 
 ## Architecture
 
-- Transform (platform, a horizontal and a shape trait, on ContextMenus and SlashCommands; `docs/plugin-system.md`, "Transform"):
+- Transform (platform, a trait, on ContextMenus and SlashCommands; `docs/plugin-system.md`, "Transform"):
   which kinds turn into which is a graph, and its edges are channels, so that a kind that offers one and a kind that takes it never name each other (a product
   module imports no other: the audit refuses even the string `"subboard"` in Frames).
   A `TransformChannel` (conform in an extension: `admits` has a default) has a `Source`, a `name` (the report's word: "container"),

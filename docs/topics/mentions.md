@@ -14,7 +14,7 @@ In the guide, `docs/plugin-system.md`: [Mentions](../plugin-system.md#mentions),
 
 ## Architecture
 
-- Mentions (platform, a horizontal and a shape trait; what it imports and why: [build](build.md), Who builds on whom) lets text mention shapes,
+- Mentions (platform, a trait; what it imports and why: [build](build.md), Who builds on whom) lets text mention shapes,
   each mention an inline pill: the kind's symbol and the shape's name, no "@" (monochrome on a shape's surface, tinted on a neutral one, `MentionSurface`).
   A kind opts into being mentioned with `x.mentionable(label:untitled:symbol:detail:tint:following:)` (`registrar.mentionable(K.self, …)` for another plugin's
   kind, `mentionableEveryShape(where:)`; the `ShapeMentions` point): its name is `label`, else its title (Titles' `registry.title(of:)`, named or derived),
