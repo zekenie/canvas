@@ -32,7 +32,8 @@ In the guide, `docs/plugin-system.md`: [A tab of status lines: Validation's Issu
   and outside the rings of tinted outlines the core draws round it (Neighbors' lights: `OverlayContext.tintedOutset(of:)`,
   4 view points for each ring past the first, counting a selected shape's tint a ring further out and none for an open shape,
   so a shape two lights outline has its ring 7 + 4 = 11 out, and the overlay grows what it culls by `greatestTintedOutset`),
-  and an open shape's (an arrow's) is on its line, so its ring is 3 out of it (its kind's `indicatorPath`,
+  and an open shape's (an arrow's) is on its line, so its ring is 3 out of it, both sides of the line and once round what is closed in it
+  (the box its pill or its words are in: no second ring inside that one, over the pill's padding) (its kind's `indicatorPath`,
   read through the core's `registry.indicatorPath(of:in:)`, grown by `CGPath.grownOutward(by:isClosed:)`, the core's path arithmetic,
   which also stands any outline that isn't a rect off its shape, and kept per shape until the shape or its outline changes, or the zoom by more than a tenth,
   or the standoff, or the tinted outset, `ValidationRings`), and is a rounded rect around the bounds, grown the same, for a shape under 32 points on screen;

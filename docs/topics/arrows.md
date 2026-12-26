@@ -569,7 +569,9 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   which is a dot: "drop the value, then a dot", never wider than the line, still the pill (a click opens the card as ever).
   `Laid` says the frame, the lead's rect within it and the words' frame (`text`: the frame from the pill's right edge).
   The cut is the whole frame (the body, heads and all, is cut where the label is: `render` clips around `laid.frame`;
-  `indicatorPath` and the outline cut and outline it, so a red ring of a misfit goes round the pill and its padding);
+  `indicatorPath` and the outline cut and outline it, so a red ring of a misfit goes round the pill and its padding, once:
+  the cut's outline is a closed piece of an open path, and `CGPath.grownOutward(by:isClosed:)` takes the inside of such a piece with the band along the line,
+  for a label of words as for a pill);
   `geometry` holds `labelLead` beside `label` (and the bounds hold the label), so Adornments finds it (and `ShapeGeometry.labelLead` is all it reads of an
   arrow); the words are drawn in `text` (`drawMentionText`, Mentions' placement and Find's: `ArrowLabels.textFrame(of:)`),
   the pill by Adornments over the canvas, where it is pressed and hovered.

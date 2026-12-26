@@ -12,12 +12,46 @@ import Geometry
 extension CGPath {
     /// This path grown outward by `distance`: everything within `distance` of it, and for a closed
     /// one its inside too, so the edge of the result is the path's outline moved out that far, its
-    /// corners round; for an open one, a band around it. Path arithmetic, so it costs far more than
+    /// corners round; for an open one, a band around it, and the inside of any piece of it that is
+    /// closed (the box an arrow's words are in, its line cut for it), so the edge goes once round
+    /// that piece rather than along both sides of it. Path arithmetic, so it costs far more than
     /// building a rect: callers keep what they grow (Validation's rings), or grow a rect or a rounded
     /// rect directly, as the core does for the outline of a box.
     public func grownOutward(by distance: CGFloat, isClosed: Bool) -> CGPath {
         let band = copy(strokingWithWidth: distance * 2, lineCap: .round, lineJoin: .round, miterLimit: 10)
-        return isClosed ? union(band) : band.normalized()
+        let inside = isClosed ? self : closedPieces
+        return inside.isEmpty ? band.normalized() : inside.union(band)
+    }
+
+    /// Its subpaths that are closed, as they are; empty if none is. A line that only ends where it
+    /// began isn't: it is still a line, with two sides.
+    private var closedPieces: CGPath {
+        let closed = CGMutablePath()
+        var piece = CGMutablePath()
+        applyWithBlock { element in
+            let points = element.pointee.points
+            switch element.pointee.type {
+            case .moveToPoint:
+                piece = CGMutablePath()
+                piece.move(to: points[0])
+            case .addLineToPoint:
+                piece.addLine(to: points[0])
+            case .addQuadCurveToPoint:
+                piece.addQuadCurve(to: points[1], control: points[0])
+            case .addCurveToPoint:
+                piece.addCurve(to: points[2], control1: points[0], control2: points[1])
+            case .closeSubpath:
+                piece.closeSubpath()
+                closed.addPath(piece)
+                // What goes on with no move starts where the closed piece did.
+                let start = piece.currentPoint
+                piece = CGMutablePath()
+                piece.move(to: start)
+            @unknown default:
+                break
+            }
+        }
+        return closed
     }
 }
 

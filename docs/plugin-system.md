@@ -1700,7 +1700,9 @@ into view is drawn. The ring is the outline the core strokes for its kind
 (`registry.indicatorPath(of:in:)`, on the edge, which any overlay that decorates a shape along it
 reads) grown by the standoff, the padding and the tinted outset
 (`CGPath.grownOutward(by:isClosed:)`, which the core uses for any outline that isn't a rect), so a
-card's ring keeps its rounded corners and an arrow's hugs its line. Growing an outline is path
+card's ring keeps its rounded corners and an arrow's hugs its line, once round the box its pill or
+its words are in (a closed piece of an open outline has an inside, which the ring goes round and
+never into). Growing an outline is path
 arithmetic, so each shape's ring is kept until the shape or its outline changes, or the zoom by
 more than a tenth (a pinch grows it once a tenth, not every frame), or the standoff, or the tinted
 outset, and a shape under 32 points on screen gets a rounded rect around its bounds, grown the

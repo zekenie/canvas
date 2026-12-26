@@ -508,7 +508,8 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   clear of the outline's line, 3 out of an open shape's, and following the standoff, and outside the tinted rings (4 further out for a shape in two lights or
   selected and lit, 3 + 4 out of the frame zoomed out, an open shape's where it was, grown again when the tint changes and a ring just out of view reaching in);
   CompositionTests' ShippedTests the same ring on a note, and `outlinesShippedTests` every shipped box kind in the app's own editors (4 off the edge,
-  corners concentric with each kind's radius, none grown by arithmetic, an arrow's on its line).
+  corners concentric with each kind's radius, none grown by arithmetic, an arrow's on its line), and an arrow's ring once round a pill, words or both in its
+  line, red and orange, at 30%, 100% and 200% (CanvasTests' Outlines hold the growing: once round a closed piece of an open path, both sides of a loop of line).
   ParityTests set `outlineStandoff = 0` beside `skeletonZoom`.
 - For the grid, CanvasTests' SpatialIndexTests drive editors over seeded random boards (boxes, discs, wires hit within a margin, tags with no outline,
   links and markers that follow other shapes, boxes wider than any cell, boxes of no size,

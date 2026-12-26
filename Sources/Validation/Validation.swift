@@ -794,7 +794,8 @@ final class ValidationRings {
         if min(bounds.width, bounds.height) * zoom >= ValidationStyle.outlineMinSide,
            let outline = shapes.registry.indicatorPath(of: record, in: shapes), !outline.isEmpty {
             // Everything within the padding of the outline (and of what it stands off by), and inside
-            // it for a closed shape: its edge is the outline grown by that.
+            // it for a closed shape, or inside what is closed in an open one (the box an arrow's pill
+            // or words are in): its edge is the outline grown by that, once round each.
             path = outline.grownOutward(by: pad, isClosed: geometry.isClosed)
             #if DEBUG
             grown += 1

@@ -216,6 +216,31 @@ private let outlineCanvas = CGSize(width: 320, height: 240)
         expectEqual(h.editor.outlinesGrownByArithmetic, 1, "a diamond isn't a rect: grown by path arithmetic, once for the frame")
         #endif
     },
+    test("an open path grown outward goes once round a closed piece of it, a label's box in a line, and both sides of the line, a loop of it too") {
+        // A line cut for a box, 90 by 26, and the box's edge: an arrow's outline with a label.
+        let box = CGRect(x: 150, y: 37, width: 90, height: 26)
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: 20, y: 50))
+        path.addLine(to: CGPoint(x: 150, y: 50))
+        path.move(to: CGPoint(x: 240, y: 50))
+        path.addLine(to: CGPoint(x: 400, y: 50))
+        path.addPath(CGPath(roundedRect: box, cornerWidth: 3.5, cornerHeight: 3.5, transform: nil))
+        /// Where the edge of `path` crosses the column at `x`, from y = 0 to 100, to a tenth of a point.
+        func edges(of path: CGPath, x: CGFloat) -> [CGFloat] {
+            let inside = (0...1000).map { path.contains(CGPoint(x: x, y: (CGFloat($0) + 0.5) / 10)) }
+            return (1...1000).filter { inside[$0] != inside[$0 - 1] }.map { CGFloat($0) / 10 }
+        }
+        for distance: CGFloat in [1.5, 3, 10] {
+            let grown = path.grownOutward(by: distance, isClosed: false)
+            expectEqual(edges(of: grown, x: box.midX), [box.minY - distance, box.maxY + distance], "once round the box, \(distance) out, and no edge inside it")
+            expectEqual(edges(of: grown, x: 80), [50 - distance, 50 + distance], "and the line's two sides")
+        }
+        // A line that comes round to where it began is still a line: what it goes round isn't its inside.
+        let loop = CGMutablePath()
+        loop.move(to: CGPoint(x: 50, y: 20))
+        for corner in [CGPoint(x: 110, y: 20), CGPoint(x: 110, y: 80), CGPoint(x: 50, y: 80), CGPoint(x: 50, y: 20)] { loop.addLine(to: corner) }
+        expectEqual(edges(of: loop.grownOutward(by: 3, isClosed: false), x: 80), [17, 23, 77, 83], "a loop of line, a band all the way round")
+    },
     test("an open shape has no inside to stand off from: its outline is stroked on its own path") {
         requireShippedStandoff()
         let outlined = Outlined()
