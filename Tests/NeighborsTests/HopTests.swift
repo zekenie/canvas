@@ -150,6 +150,75 @@ private func grid(_ ids: [ShapeID], across: Int) -> [AnyShapeRecord] {
         h.land()
         expectEqual(h.editor.selectedShapeIDs, [star.b])
     },
+    test("a hop brings its shape to the middle, in view already or not: at the zoom there is where it reads, closer from too far out, farther out for one too big; ⌘[ gives back the view") {
+        let hub = ShapeID(), near = ShapeID(), big = ShapeID()
+        let h = try hopHarness([box(hub, at: CGPoint(x: 100, y: 100)), box(near, at: CGPoint(x: 700, y: 100)),
+                                AnyShapeRecord(ShapeRecord(id: big, Box(CGRect(x: 100, y: 400, width: 3000, height: 400)))), link(ShapeID(), hub, near), link(ShapeID(), near, big)])
+        @MainActor func middle() throws -> CGPoint {
+            let shown = h.editor.camera.toView(try require(h.editor.selectionBounds))
+            return CGPoint(x: shown.midX.rounded(), y: shown.midY.rounded())
+        }
+        let center = CGPoint(x: view.width / 2, y: view.height / 2)
+        h.editor.selectedShapeIDs = [hub]
+        h.showNumbers()
+        let before = h.editor.camera
+        h.digit(1)
+        h.wait(250)
+        expectEqual(h.editor.selectedShapeIDs, [near])
+        expectEqual(try middle(), center, "in view already, and brought to the middle")
+        expectEqual(h.editor.camera.zoom, 1, "by a pan alone")
+        expect(h.key("["))
+        h.land()
+        h.wait(250)
+        expectEqual(h.editor.camera, before)
+        for (zoom, lands) in [(1.5, 1.5), (0.8, 0.8), (0.2, 1)] as [(CGFloat, CGFloat)] {
+            h.letGo()
+            h.editor.selectedShapeIDs = [hub]
+            h.editor.camera = Camera(origin: .zero, zoom: zoom)
+            h.showNumbers()
+            h.digit(1)
+            h.wait(250)
+            expectEqual(try middle(), center, "from \(zoom)")
+            expect(abs(h.editor.camera.zoom - lands) < 0.001, "from \(zoom) to \(h.editor.camera.zoom)")
+            expectEqual(h.numbered, [[hub], [big]], "a zoom of the hop's own puts no number away")
+        }
+        h.digit(2)
+        h.wait(250)
+        expectEqual(h.editor.selectedShapeIDs, [big])
+        let shown = h.editor.camera.toView(try require(h.editor.selectionBounds))
+        expect(CGRect(origin: .zero, size: view).contains(shown) && h.editor.camera.zoom < 0.4, "all of it: \(shown)")
+        // The inspector sliding in fits it again, which is no zoom by hand.
+        h.editor.viewportDidResize(to: CGSize(width: 700, height: 700))
+        h.land()
+        h.wait(250)
+        expectEqual(h.numbered, [[near]])
+        h.digit(1)
+        h.wait(250)
+        expectEqual(h.editor.camera.zoom, 1, "and back to where a small one reads")
+    },
+    test("while the view glides to a hop, the numbers of what's beside it ride with their shapes, and the pills at the edge wait for it to stop") {
+        let a = ShapeID(), b = ShapeID(), c = ShapeID(), far = ShapeID()
+        let h = try hopHarness([box(a, at: CGPoint(x: 100, y: 300)), box(b, at: CGPoint(x: 600, y: 300)), box(c, at: CGPoint(x: 800, y: 500)),
+                                box(far, at: CGPoint(x: 5000, y: 300)), link(ShapeID(), a, b), link(ShapeID(), b, c), link(ShapeID(), b, far)])
+        h.editor.selectedShapeIDs = [a]
+        h.showNumbers()
+        expect(h.key("1"))
+        h.land()
+        h.wait(50)
+        expect(h.editor.camera != h.editor.cameraTarget, "on its way")
+        @MainActor func offsets() throws -> [CGPoint] {
+            try h.hops.marks.filter { !$0.isDocked }.map { mark in
+                let shape = h.editor.camera.toView(try require(h.editor.shapeContext.bounds(of: mark.hop.shapes)))
+                return CGPoint(x: (mark.rect.minX - shape.minX).rounded(), y: (mark.rect.minY - shape.minY).rounded())
+            }
+        }
+        let riding = try offsets()
+        expectEqual(riding.count, 2)
+        expectEqual(h.hops.marks.count, 2, "no pill yet")
+        h.wait(250)
+        expectEqual(try offsets(), riding, "each where it was on its shape")
+        expectEqual(h.hops.marks.filter(\.isDocked).map(\.hop.shapes), [[far]])
+    },
     test("a shape joined to nothing has what's nearest: the nearest each way, then the nearest in view, up to nine, and none of what's only quoted") {
         let ids = (0..<12).map { _ in ShapeID() }
         let h = try hopHarness(grid(ids, across: 4))

@@ -1,6 +1,6 @@
 # Cmd-held number hotkeys for node hopping
 
-Claude Code session `aace9671-eab3-46c7-afc5-8d6be3e48133`, 2026-12-25 21:30 to 2026-12-26 00:42 UTC, on `claude/nifty-curie-410f38`.
+Claude Code session `aace9671-eab3-46c7-afc5-8d6be3e48133`, 2026-12-25 21:30 to 2026-12-26 02:15 UTC, on `claude/nifty-curie-410f38`, `main`, `hop-follows`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -217,3 +217,175 @@ The audit passes on the merged code. While the build and the tests this merge to
 
 [2026-12-26 00:42] GIT:
 git commit -qm "Merge main" ; S=/private/tmp/claude-501/s/311266659210/scratchpad; ./test.sh NeighborsTests ArrowPortsTests ReferencesTests KeyboardTests SkillToolsTests CompositionTests > $S/mt.txt 2>&1; echo "tests exit $?"; grep -n 'error:\|^FAIL\|passed,' -A2 $S/mt.txt | cut -c1-260 | grep -v WARNING; ./build.sh > $S/mb.txt 2>&1; echo "build exit $?"; tail -1 $S/mb.txt | cut -c1-200
+
+[2026-12-26 00:43] ASSISTANT:
+The record is clean: it has no keys and nothing from a user's report. I'll write the commit message while the tests finish.
+
+[2026-12-26 00:43] COMMIT MESSAGE FILE msg.txt:
+Hold ⌘ and what's beside the selected shape has a number, 1 to 9, and the digit goes there; ⌘↓ on a reference goes to the real thing
+
+The owner wanted to hop around a board without a mouse. The idea is the Claude app's: hold ⌘ there and the threads in its sidebar show numbers,
+and a digit goes to one. "When you hold down cmd the neighbors of your current node should light up with a 1-9", and with no neighbors by
+arrows, "neighbors by proximity in xy space". They asked for a mock first, approved it ("this is amazing"), and added one thing: from a
+reference reached that way, one more key to the shape it stands for.
+
+What it is:
+- ⌘ held alone for 250 ms numbers the shapes an arrow joins to the selected one, both ways at once, in the colors a hover lights them. The digit
+  selects one and what's beside that is numbered at once, ⌘ still down, so a run of digits walks the board. Each hop is a step back: ⌘[ and ⌘] go
+  over them one at a time. ⌘5 pressed quickly goes with no number shown, and ⌘C or ⌘Z flashes none.
+- Joined to nothing, the nearest are numbered instead, in white: the nearest each of the four ways first (what ⌥⌘ and an arrow select), so no
+  cluster is a trap, then the nearest in view. With nothing selected, the nine nearest the middle of the view.
+- A shape with any arrows numbers only what they join it to; a near shape joined to nothing would be noise beside them.
+- Nine at most, the nearest nine, in reading order, so a board's numbers are the same each time. The rest are lit with no number.
+- One out of view has its number, its name and the way to it at the view's edge. One joined on another board alone comes last, with its board's name.
+- ⌘↓ on a reference is Go to Original, on whichever board, and ⌘[ comes back to the pill. With nowhere to go it opens the pill, as Return always
+  does. ⌘↓ means "into a thing's content" everywhere, and a pill's content is its original: a named exception in the key table.
+
+How it's built, for whoever changes it:
+- It lives in Neighbors (`HopState`, `editor.hops`), which already asks what is joined to what. A light says what it numbers with a query of its
+  own, `hops`: Arrows' two do, for arrows alone. A pill is numbered as the pill it is, never as what it stands for, since ⌘↓ is the key for that.
+- Selection lends `editor.nearestStops` and `editor.inReadingOrder`, so nearest and reading order are the ones Tab and ⌥⌘ go by.
+- Keyboard lends `editor.holdKeys` and `passHeldKeys`. A digit waits for the engine's answer, and ⌘3 then ⌘↓ typed fast acted on the shape being
+  left; keys pressed behind a waiting digit now wait their turn. A key held for what it does (Space) never waits.
+- While ⌘ is up, only the keys held are observed: the selection moving asks nothing.
+- The Keyboard Shortcuts window writes nine such keys as one, "⌘1–9".
+
+Not built: numbers for rows (an endpoint, a column), for mentions or types, and past nine.
+
+The review before landing found, and tests now hold: a badge under the minimap moves along its shape's edge to where it shows, a pill at the edge
+keeps clear of the badges, and a quick hop leaves the next ⌘ its 250 ms.
+
+What holds it: NeighborsTests' `hopTests` and `hopLayoutTests`, ReferencesTests' `goingTests`, and CompositionTests' `hopShippedTests`, which sends
+real keys to a board's window: a note, the pill its arrow goes into, its original on another board, and back.
+
+Session: history/sessions/2026-12-25-cmd-held-number-hotkeys-for-node-hopping-aace9671/
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+[2026-12-26 00:43] ASSISTANT:
+The commit message and session record are ready. I'm waiting on the tests and build of the merged code, and I'll land it once they pass.
+
+[2026-12-26 00:48] NOTICE:
+background task completed: Background command "Test and build the merged result" completed (exit code 0)
+
+[2026-12-26 00:48] ASSISTANT:
+Everything passes on the merged code, and main hasn't moved. The main checkout has two uncommitted items that aren't mine and that this commit doesn't touch, so they'll stay as they are.
+
+[2026-12-26 00:48] GIT:
+set -e
+T=$(git rev-parse HEAD^{tree})
+git reset -q --soft main && git add history/sessions/2026-12-25-cmd-held-number-hotkeys-for-node-hopping-aace9671
+git commit -qF /private/tmp/claude-501/s/311266659210/scratchpad/msg.txt
+git diff --stat $T HEAD | tail -2
+git diff --name-only main HEAD | grep -E '^(\.canvas|dogfood)' || echo "no overlap with main checkout's changes"
+git -C /Users/zekenie/code/native-canvas merge --ff-only claude/nifty-curie-410f38 | tail -2
+git log -2 --format='%h %an %s' main | cut -c1-150; git rev-parse HEAD main
+git -C /Users/zekenie/code/native-canvas status --short
+echo "-- worktree leftovers:"; git status --short --ignored
+
+[2026-12-26 00:48] ASSISTANT:
+It's on main. The worktree holds only build output now, so I'll clean it up along with its branch, as you've asked for after every merge.
+
+[2026-12-26 00:48] ASSISTANT:
+It's on main as `33c91bd0`: ⌘ and a number to hop between shapes, and ⌘↓ to go from a reference to the real thing.
+
+After merging with main's two new commits, I ran the test suites this touches and the app build, and everything passed. It isn't pushed, so main is one commit ahead of GitHub.
+
+I removed the worktree and its branch, so the app path I gave you earlier no longer exists. To try it, build from the main checkout:
+
+```bash
+cd /Users/zekenie/code/native-canvas && ./build.sh && open build/InfiniteCanvas.app
+```
+
+Your main checkout still has the uncommitted change to `.canvas/ingest.json` and the untracked `dogfood/model/` folder. Neither is from this work, so I left them alone.
+
+[2026-12-26 01:02] USER:
+push it
+
+[2026-12-26 01:02] GIT:
+git fetch origin && echo "to push:" && git log --oneline origin/main..main | cut -c1-120 && echo "behind:" && git log --oneline main..origin/main && git push origin main 2>&1 | tail -4; git fetch origin; git rev-parse --short main origin/main; git status -sb | head -1
+
+[2026-12-26 01:02] ASSISTANT:
+It's pushed: `33c91bd0` is on GitHub, and your local main matches it. That was the only commit to go up.
+
+[2026-12-26 01:38] USER:
+ok this is awesome one small additional req, it needs to pan/zoom to the new selected thing and it doesnt
+
+[2026-12-26 01:38] ASSISTANT:
+I'll look at how the view moves on a hop today. It only pans when the shape is off screen, and by the least that shows it, which would look like nothing happening.
+
+[2026-12-26 01:38] ASSISTANT:
+That's the cause: a hop to a shape already on screen moves nothing, even when you're too far out to read it. I'll start a fresh worktree off main and read the rest of the reveal code there.
+
+[2026-12-26 01:41] ASSISTANT:
+All 129 pass. Now the docs, a check that the new test really catches the inspector case, and the before/after renders.
+
+[2026-12-26 01:41] GIT:
+python3 - <<'E'
+def sub(p, pairs):
+    s=open(p).read()
+    for a,b in pairs:
+        assert s.count(a)==1,(p,s.count(a),a[:90])
+        s=s.replace(a,b)
+    open(p,'w').write(s)
+sub('docs/topics/neighbors.md',[
+('''back and forward a hop at a time, where the view goes and at what zoom, the numbers as it glides, the nearest''','''back and forward a hop at a time, where the view goes and at what zoom,
+  the numbers as it glides, the nearest''')])
+E
+sed -n 3133,3142p docs/plugin-system.md
+git add -A && git commit -qm "WIP: a hop brings its shape to the middle"
+S=/private/tmp/claude-501/s/311266659210/scratchpad; cd $S/clone && git fetch -q /Users/zekenie/code/native-canvas/.claude/worktrees/hop-follows hop-follows && cp Tests/CompositionTests/GalleryHops.swift $S/GalleryHops.swift && git checkout -qf FETCH_HEAD 2>&1 | tail -3; git status --short | head -5; git log --oneline -1
+python3 - <<'E'
+p='Tests/CompositionTests/GalleryTypesLook.swift'
+s=open(p).read(); a=' + paperStates\n'; assert s.count(a)==1
+open(p,'w').write(s.replace(a,' + paperStates + hopStates\n'))
+p='Tests/CompositionTests/GalleryHops.swift'
+s=open(p).read()
+i=s.rindex(']')
+s=s[:i]+'''    hop("hop-8-far", "far out, before", at: CGPoint(x: -300, y: -300), zoom: 0.3) { stage in
+        stage.editor.selection = try named("orders", stage.editor)
+        stage.editor.modifiersChanged(held: .command)
+    },
+    hop("hop-9-far-hopped", "far out, a digit", at: CGPoint(x: -300, y: -300), zoom: 0.3) { stage in
+        stage.editor.selection = try named("orders", stage.editor)
+        stage.editor.modifiersChanged(held: .command)
+        settle(stage)
+        press("\\(stage.editor.hops!.shown.first { $0.name == "Nightly report" }!.number)", stage)
+    },
+]
+'''
+open(p,'w').write(s)
+E
+mkdir -p $S/follow; ./test.sh CompositionTests > $S/clone.txt 2>&1 & 
+wait; grep -n "error:" -A5 $S/clone.txt | head -20
+HOP_SCRIPT=$S/board.draw GALLERY_DIR=$S/follow TEST_FILTER=hop- build/debug/CompositionTests/CompositionTests 2>&1 | cut -c1-300 | tail -14; ls $S/follow
+
+[2026-12-26 01:52] ASSISTANT:
+The review found no important issues. The full test suite is still running; I'll report when it finishes.
+
+[2026-12-26 01:57] NOTICE:
+background task completed: Background command "Run the full test suite in the worktree" completed (exit code 0)
+
+[2026-12-26 01:59] ASSISTANT:
+Every hop now takes the view with it: the shape you jump to glides to the middle of the screen. Before, the view only moved if the shape was off screen, so most hops looked like nothing happened.
+
+- **Zoom:** it stays where you have it as long as the shape is readable. If you're zoomed too far out to read it, the view comes in to 100%. If the shape is too big for the view, it zooms out to fit.
+- **Numbers:** they ride along with their shapes during the glide, so you can keep pressing digits.
+- **Going back:** ⌘[ returns you to the exact view you had before the hop.
+
+⌘↓ from a reference works as before: it moves the view only when the original isn't already on screen at a readable size.
+
+The full test suite passes, the code review found no important issues, and the app builds. I checked the before and after in renders, but not by hand in the app on screen.
+
+To try it:
+
+```bash
+open /Users/zekenie/code/native-canvas/.claude/worktrees/hop-follows/build/InfiniteCanvas.app
+```
+
+It's on its own branch, `hop-follows`, and main hasn't moved since.
+
+Want me to land this on main and push it to GitHub?
+
+[2026-12-26 02:14] USER:
+Land and push
+Squash to one commit on main, push to GitHub, and remove the worktree

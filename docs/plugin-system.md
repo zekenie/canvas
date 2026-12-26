@@ -13469,7 +13469,8 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   edges made while an answer was out. A reach that fails shows the one hop in its place; a pill
   hovered has its own arrows' far ends at hop 1. Every number is `ReachStyle`'s.
 - **The numbers.** ⌘ held alone for 250 ms numbers what's beside the shape selected last, and the digit
-  selects it, one step back, brought into view by the least pan; what's beside that is numbered at once,
+  selects it, one step back, and brings it to the middle of the view (`editor.goTo(_:centering:)`: the zoom
+  stays where the shape reads at it, and comes closer from too far out); what's beside that is numbered at once,
   so with ⌘ down the board is walked by digits, and ⌘[ and ⌘] go back and forward a hop at a time. A digit
   pressed sooner goes too, with no number shown. `HopState` (`editor.hops`; `shown`, `marks`, `hop(to:)`)
   asks the lights' `hops`: the shapes an arrow joins it to, both ways, each in its light's color; joined

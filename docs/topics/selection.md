@@ -378,6 +378,9 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   The shapes may be on any board of the file: it goes to the board of the first of them on a board it can show, and to those of them there,
   showing that board and selecting them as one Back step (`showBoard(_:selecting:)`), then revealing them.
   `reveal` is the board shown's alone.
+  With `centering`, `goTo` brings them to the middle whether or not they are in view (`editor.revealCentered(_:)`: at the zoom the camera has
+  where they read at it, else to 100% or what their kind reads at, and farther out only where they don't fit): a hop by number's
+  ([neighbors](neighbors.md#the-numbers)), where one follows another and the zoom should hold.
   Nothing mid-gesture, or when none of the shapes is on a board it can show.
   `editor.goInto(id)` is following a link into what it names (a mention of a subboard): `goTo`, then `open` there (`canOpen`),
   as one Back step to where it was followed from, whatever boards it went through (`SelectionState.asOneStep`: nothing inside records a step of its own);

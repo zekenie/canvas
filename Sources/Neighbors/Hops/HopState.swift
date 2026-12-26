@@ -95,15 +95,23 @@ public final class HopState {
     public var shown: [Hop] { isShowing ? landing?.hops ?? [] : [] }
 
     /// Where each of `shown` is drawn, in view points, in the same order (`HopLayout`); one whose shape is gone, until what's beside the
-    /// selection is asked again, left out. None while the camera is on its way somewhere: they are where their shapes are once it is there.
+    /// selection is asked again, left out. While the camera is on its way somewhere, they are laid out for where it's headed, and each
+    /// shape's number rides with it there; the pills at the edge, which stand still, come once it has arrived.
     public var marks: [HopMark] {
-        guard editor.camera == editor.cameraTarget else { return [] }
-        let context = editor.shapeContext
+        let context = editor.shapeContext, camera = editor.camera, target = editor.cameraTarget
         let items = shown.compactMap { hop -> HopLayout.Item? in
-            let shape = hop.isElsewhere ? nil : context.bounds(of: hop.shapes).map { editor.camera.toView($0) }
+            let shape = hop.isElsewhere ? nil : context.bounds(of: hop.shapes).map { target.toView($0) }
             return hop.isElsewhere || shape != nil ? HopLayout.Item(hop: hop, shape: shape, dock: HopOverlay.dockSize(of: hop)) : nil
         }
-        return HopLayout.marks(items, in: editor.clearView)
+        let marks = HopLayout.marks(items, in: editor.clearView)
+        guard camera != target else { return marks }
+        return zip(items, marks).compactMap { item, mark in
+            guard !mark.isDocked, let shape = item.shape else { return nil }
+            let now = camera.toView(target.toWorld(shape))
+            var mark = mark
+            mark.rect = mark.rect.offsetBy(dx: now.minX - shape.minX, dy: now.minY - shape.minY)
+            return mark
+        }
     }
 
     /// Whether an answer is on its way, or a look or an ask is due: what a test waits out.
@@ -148,16 +156,10 @@ public final class HopState {
     }
 
     private func go(to hop: Hop) {
-        if hop.isElsewhere {
-            editor.goTo(hop.shapes)
-        } else {
-            let shapes = hop.shapes.filter(editor.isSelectable)
-            guard !shapes.isEmpty else { return }
-            editor.navigate { [editor] in
-                editor.selectedShapeIDs = shapes
-                editor.revealIfOffscreen(shapes)
-            }
-        }
+        guard hop.isElsewhere || hop.shapes.contains(where: editor.isSelectable) else { return }
+        // To the middle of the view, in view already or not: what's beside it is then round it, and a board seen from too far out to
+        // read comes close enough.
+        editor.goTo(hop.shapes, centering: true)
         // With ⌘ let go already, the next hold waits its moment as any does.
         isReady = seen.isHeld
         // What's gone to by a number is no way around by hand: the look it brings takes it as it is.
@@ -429,6 +431,11 @@ extension HopState: EditorService {
             self?.settling = nil
             self?.ask()
         }
+    }
+
+    /// The view narrowed as a hop's shape was fitted in it (the inspector sliding in), and the core fitted it again: no zoom by hand.
+    public func viewWasKept(from old: Camera, to new: Camera, in editor: CanvasEditor) {
+        if seen.isHeld { seen.zoom = editor.zoomPercentage }
     }
 
     /// Another board: the look the switch brings asks about there, and nothing is kept for the one left.

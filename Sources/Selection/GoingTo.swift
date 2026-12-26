@@ -78,6 +78,19 @@ extension CanvasEditor {
         settleIfSelected(ids)
     }
 
+    /// Brings the shapes to the middle of what the host leaves clear of the view, in view already or not, over 200 ms, at the zoom the
+    /// camera has where they read at it: so one after another, each moves the board under a zoom that stays. Too far out to read them
+    /// (`readableZoom(of:)`), it zooms in, to 100% (`SelectionStyle.readableFitMaxZoom`) or what they read at, if that is closer; and
+    /// shapes that don't fit with `reveal`'s margin are fitted, farther out. What going from shape to shape by number does
+    /// (Neighbors' ⌘ and a digit, `goTo(_:centering:)`). Kept while the view settles, as `reveal` is; nothing where `reveal` does nothing.
+    public func revealCentered(_ ids: [ShapeID]) {
+        guard let bounds = shapeContext.bounds(of: ids) else { return }
+        let zoom = cameraTarget.zoom, readable = closestReadableZoom(of: ids)
+        animateCamera(toFit: bounds, inset: SelectionStyle.revealInset, maxZoom: zoom >= readable ? zoom : max(SelectionStyle.readableFitMaxZoom, readable),
+                      duration: SelectionStyle.revealDuration)
+        settleIfSelected(ids)
+    }
+
     /// The person is where bringing `ids` into view took them, as Back judges it (`settle`), when what
     /// it brought is selected: shapes revealed that aren't (a Find hit) move the camera alone, as a pan.
     private func settleIfSelected(_ ids: [ShapeID]) {
@@ -219,8 +232,9 @@ extension CanvasEditor {
     /// selection), then brings them into view from the camera the board was left with (or its
     /// first visit's). Does nothing mid-gesture, or when none of the shapes is on a board it can
     /// show. Without the Selection plugin, nothing is selectable: it ends editing, shows their
-    /// board, and brings them into view.
-    public func goTo(_ ids: [ShapeID]) {
+    /// board, and brings them into view. With `centering`, they are brought to the middle of the view, in view already or not
+    /// (`revealCentered`).
+    public func goTo(_ ids: [ShapeID], centering: Bool = false) {
         let file = file
         guard session == nil, let target = ids.lazy.compactMap({ file.board(containing: $0) }).first(where: canShow) else { return }
         let here = ids.filter { file.board(containing: $0) == target }
@@ -232,7 +246,7 @@ extension CanvasEditor {
             } else {
                 guard showBoard(target, selecting: here) else { return }
             }
-            if !isReadablyInView(here) { reveal(here) }
+            if centering { revealCentered(here) } else if !isReadablyInView(here) { reveal(here) }
         }
     }
 
@@ -311,8 +325,12 @@ extension CanvasEditor {
         guard let bounds = shapeContext.bounds(of: ids), let fitted = revealCamera(fitting: bounds) else { return false }
         let camera = cameraTarget
         let visible = camera.toWorld(unobscuredViewport)
-        let readable = ids.compactMap { document[$0] }.map(readableZoom(of:)).max() ?? SelectionStyle.readableZoom
-        return visible.contains(bounds) && camera.zoom >= min(readable, fitted.zoom)
+        return visible.contains(bounds) && camera.zoom >= min(closestReadableZoom(of: ids), fitted.zoom)
+    }
+
+    /// The closest any of the shapes' kinds reads at.
+    private func closestReadableZoom(of ids: [ShapeID]) -> CGFloat {
+        ids.compactMap { document[$0] }.map(readableZoom(of:)).max() ?? SelectionStyle.readableZoom
     }
 
     /// The zoom a shape reads at: its kind's (`ReadableZoom`), else 70%, where a note's 16-point

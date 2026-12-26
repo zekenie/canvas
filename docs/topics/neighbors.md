@@ -430,7 +430,12 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   While ⌘ is up only the keys held are observed: the selection moving asks nothing.
 - **Going.**
   Each is a step back of its own (`editor.navigate`), even to a shape in view, where Tab's is none: a hop is a jump, and ⌘[ is how it's undone.
-  The view pans by the least that shows it (`revealIfOffscreen`), and no number is drawn while the camera is on its way.
+  The view goes with it (the owner's ask on using it: "it needs to pan/zoom to the new selected thing"): the shape comes to the middle, in view
+  already or not (`editor.goTo(_:centering:)`, [selection](selection.md)), at the zoom there is where it reads, so a walk doesn't zoom at each hop;
+  from too far out to read it, to 100%; one too big for the view is fitted.
+  At first it moved only for a shape out of view, by the least pan, which on a board seen from far out looked like nothing.
+  Neither that zoom nor the core's fitting the shape again as the inspector slides in (`viewWasKept`) is one by hand, which would put the numbers away.
+  While the view glides the numbers ride with their shapes, laid out for where it's headed; the pills at the edge come once it stops.
 - **The look.**
   A 24-point badge at the shape's top left corner, standing off it, so it covers neither the title's pill nor the first row (`HopStyle.badgeOut`).
   A shape out of view, or with less than 30 points of it in, has a pill at the edge it's past: its number, its name and an arrow the way to it.
@@ -443,7 +448,8 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
 ## Testing
 
 - The numbers (HopTests.swift, keys alone: `h.holdCommand()`, `h.showNumbers()`, `h.digit(1)`, `h.numbered`): both ways and the delay,
-  a digit before any answer and two in turn, back and forward a hop at a time, the nearest and the four ways, nothing selected, more than nine,
+  a digit before any answer and two in turn, back and forward a hop at a time, where the view goes and at what zoom,
+  the numbers as it glides, the nearest and the four ways, nothing selected, more than nine,
   a stand-in and another board, a container, what puts them away, a commit under ⌘, the hover giving way, VoiceOver, the shortcuts window's rows,
   10,000 shapes; and where they're drawn, from `editor.hops.marks`.
   HopShippedTests (CompositionTests) sends the real keys to a board's window: a note, the pill its arrow goes into, ⌘↓ to the original on another board,

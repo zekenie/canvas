@@ -5,7 +5,7 @@ import CoreGraphics
 public struct HopMark: Equatable, Sendable {
     public let hop: Hop
     /// In view points: the badge's, or the pill's.
-    public let rect: CGRect
+    public internal(set) var rect: CGRect
     /// Whether it's a pill with its name at the view's edge, its shape being out of view or on another board.
     public let isDocked: Bool
     /// The way from the middle of the view to a docked shape, in radians, clockwise from the right; nil for one with no way to it here.
