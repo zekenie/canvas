@@ -122,10 +122,12 @@ let relationStates: [GalleryState] = [
         }
         return canvas(stage)
     },
-    GalleryState("relations-pills", "a Feature note related to six Layer notes: two pills that fit, in name order, and `+4`", size: single) { stage in
+    GalleryState("relations-pills", "a Feature note widened to 320 and related to six Layer notes: two pills that fit, in name order, and `+4`", size: single) { stage in
         let editor = stage.editor
         editor.drawnEnds()
         let feature = editor.instance(of: [featureType.id], words: "Sign in", ["purpose": "sign in with no password"], at: CGPoint(x: 40, y: 40))
+        // A note's rows never widen it, and at a new note's 260 one of these pills fits.
+        editor.transact("Resize") { $0.update(feature, as: StickyNote.self) { $0.props.frame.size.width = 320 } }
         for (place, name) in ["Foundation", "Presentation", "Persistence", "Integration", "Messaging", "Observability"].enumerated() {
             let layer = editor.instance(of: [layerType.id], words: name, at: CGPoint(x: away.x + 500 + 220 * CGFloat(place), y: away.y + 400))
             editor.galleryArrow(feature, layer, of: relationshipID)

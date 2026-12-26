@@ -8,6 +8,7 @@ import CoreGraphics
 import Foundation
 import Geometry
 import Mentions
+import Publishing
 import References
 import Selection
 import StickyNotes
@@ -321,6 +322,7 @@ let arrowCardStates: [GalleryState] = arrowStates() + [slantState()] + pillState
                  size: CGSize(width: 1_000, height: 460)) { stage in
         let editor = stage.editor
         let board = jobBoard(stage, length: 229, values: [:])
+        editor.transact("Private") { $0.update(board.acme) { $0[PrivateProperty.self] = true } }
         let pill = editor.galleryPill(for: board.acme, label: "Acme", at: CGPoint(x: 40 + 320 + 229 + 40, y: 330))
         editor.transact("Re-aim") { $0.update(board.arrow, as: Arrow.self) { $0.props.end = .bound(ArrowBinding(shapeID: pill, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false)) } }
         guard let chip = editor.adornmentFrames(of: board.arrow).first(where: { $0.adornment == .of(RelationshipPill.self) }), !chip.label.isWrong else { throw GalleryFailure("the pill is plain") }
