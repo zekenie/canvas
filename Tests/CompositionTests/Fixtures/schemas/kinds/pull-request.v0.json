@@ -1,0 +1,81 @@
+{
+  "examples": [
+    {
+      "drawn": "9c1d2ef",
+      "frame": [[89.5, 90.5], [46.5, 45.5]],
+      "headline": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2793",
+      "pull": "acme/shop#431",
+      "says": "#440 already used migration 0142",
+      "saysAbout": "451@9c1d2ef;9217"
+    }
+  ],
+  "schema": {
+    "$defs": {
+      "core.point": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "core.rect": {
+        "items": false,
+        "prefixItems": [
+          {
+            "$ref": "#/$defs/core.point"
+          },
+          {
+            "$ref": "#/$defs/core.size"
+          }
+        ],
+        "type": "array"
+      },
+      "core.size": {
+        "items": false,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "drawn": {
+        "examples": ["9c1d2ef"],
+        "type": "string"
+      },
+      "frame": {
+        "$ref": "#/$defs/core.rect"
+      },
+      "headline": {
+        "default": "",
+        "type": "string"
+      },
+      "pull": {
+        "examples": ["acme/shop#431"],
+        "type": "string"
+      },
+      "says": {
+        "examples": ["#440 already used migration 0142"],
+        "type": "string"
+      },
+      "saysAbout": {
+        "examples": ["451@9c1d2ef;9217"],
+        "type": "string"
+      }
+    },
+    "required": ["frame"],
+    "type": "object"
+  },
+  "steps": []
+}

@@ -593,3 +593,10 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [jump to
   on 1,000 shapes and on 10,000 alike, where the same board took 21 to 22 before Constraints, e7c62ce0; the judge works out each arrival's places on its own,
   some 8 ms here, left so since nobody feels it).
   Run alone: `BENCH_SUITE=33 ./build.sh bench` (its place in `main.swift`'s list).
+- The GitHub kit (`GitHubBenchmarks.swift`, the last suite, 45; `Budget.gitHubFrame`, a frame's 16 ms, `gitHubCommit`, 2, and `gitHubChange`, 10;
+  [github](github.md)):
+  1,000 pull requests' cards among 10,000 shapes, every one's facts known, the thread's CPU, release, 2026-12-25.
+  A frame at 100% (some 24 cards whole) 7.9 ms, and at 12%, all of them as bars, 6.2.
+  At 40% over a hundred are in view, whole: 29.6 ms, told and not held, nearly all of it each one's shadow and pill, as any titled kind's.
+  It was four times that while a card's three marks were drawn as symbols, which AppKit works out again at every draw (`CardSymbols.draw` keeps them as pixels).
+  A commit that moves a card costs what a note's does; one pull request changing on GitHub costs 5.2 ms, once, out of any frame.

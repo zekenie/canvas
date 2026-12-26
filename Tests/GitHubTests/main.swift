@@ -1,0 +1,7 @@
+import TestKit
+
+runTests([nameTests, clientTests, clientDecodingTests, clientTransportTests, turnOwnTests, turnOthersTests, turnStackTests, turnChainTests,
+          faceTests, faceStackTests, faceRepositoryTests, verdictTests, verdictRerunTests, saysTests, hubScheduleTests, hubStackTests,
+          hubTroubleTests, hubFileTests, answersTests, boardTests, cardDrawingTests, cardMakingTests, cardOpeningTests, cardKeyTests,
+          stackDrawingTests, stackMakingTests, stackRowTests, stackKeyTests, repositoryTests, groupTests, removedTests, clearTests, groupKeyTests,
+          readTests, readBoardTests, allowTests, allowMenuTests, watchingTests])

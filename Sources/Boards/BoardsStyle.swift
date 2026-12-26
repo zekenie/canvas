@@ -21,6 +21,7 @@ enum BoardsStyle {
     static let enclosingBoard = "Enclosing Board"
     static let enclosingGroup = "Enclosing Group"
     static let enclosing = "Enclosing "
+    static let openBoard = "Open Board"
     /// The lock after the name of the crumb where the read-only part of the path starts: its symbol,
     /// how far it is from the name, and what it's called (its tooltip, and to assistive apps).
     static let readOnlySymbol = "lock.fill"

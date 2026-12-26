@@ -1,0 +1,104 @@
+import AppKit
+import Automation
+import Canvas
+import Foundation
+import SwiftUI
+
+/// The GitHub kit: File ▸ Kits ▸ GitHub.
+public enum GitHubKit {}
+
+extension GitHubKit: Kit {
+    public static let id: KitID = "github"
+    public static var title: String { "GitHub" }
+}
+
+extension PluginID {
+    public static let gitHub: PluginID = "github"
+    public static let gitHubPullRequests: PluginID = "github-pull-requests"
+    public static let gitHubStacks: PluginID = "github-stacks"
+    public static let gitHubRepositories: PluginID = "github-repositories"
+}
+
+/// The kit's pull requests: the kind and its looks, the P tool and `/pr`. The tool and the command go with the kit; a card on a board stays drawn,
+/// and whole, with it off.
+public struct GitHubPullRequestsPlugin: ListedPlugin {
+    let faces: CardFaces
+
+    public init() { self.init(faces: .known) }
+    /// `faces`: what each card says, in place of what GitHub does.
+    public init(faces: CardFaces) { self.faces = faces }
+    public var id: PluginID { .gitHubPullRequests }
+
+    public func register(into registrar: inout PluginRegistrar) {
+        registrar.join(GitHubKit.self)
+        registrar.pullRequests(saying: faces)
+    }
+}
+
+/// The kit's stacks: the kind and its looks, the K tool and `/stack`, and Show Its Stack on a pull request's card.
+public struct GitHubStacksPlugin: ListedPlugin {
+    let faces: CardFaces
+
+    public init() { self.init(faces: .known) }
+    /// `faces`: what each card says, in place of what GitHub does.
+    public init(faces: CardFaces) { self.faces = faces }
+    public var id: PluginID { .gitHubStacks }
+
+    public func register(into registrar: inout PluginRegistrar) {
+        registrar.join(GitHubKit.self)
+        registrar.stacks(saying: faces)
+    }
+}
+
+/// The kit's repositories: the kind and its looks, the G tool and `/repo`.
+public struct GitHubRepositoriesPlugin: ListedPlugin {
+    let faces: CardFaces
+
+    public init() { self.init(faces: .known) }
+    /// `faces`: what each card says, in place of what GitHub does.
+    public init(faces: CardFaces) { self.faces = faces }
+    public var id: PluginID { .gitHubRepositories }
+
+    public func register(into registrar: inout PluginRegistrar) {
+        registrar.join(GitHubKit.self)
+        registrar.repositories(saying: faces)
+    }
+}
+
+/// What knows GitHub, for every board, whatever kits are on in it: one hub for the whole app, which each editor reads (`editor.gitHub`); how a card
+/// opens, and Open on GitHub; links pasted as cards; the `canvas github` commands, what the person lets an agent do and whether one is watching;
+/// and the Settings pane. Made from nothing it asks the person's own `gh` and opens their browser, so anything but the app hands over its own
+/// client and opener.
+public struct GitHubPlugin: OutwardPlugin {
+    let hub: GitHubHub
+    let open: PageOpener
+
+    public init() { self.init(client: GHClient(), folder: GitHubHub.standardFolder()) }
+
+    /// `folder`: where what's known is kept between launches, nil for memory only. `open`: what opens a web page.
+    public init(client: any GitHubClient, folder: URL? = nil, open: @escaping PageOpener = { NSWorkspace.shared.open($0) }) {
+        self.init(hub: GitHubHub(client: client, folder: folder), open: open)
+    }
+
+    public init(hub: GitHubHub, open: @escaping PageOpener) {
+        self.hub = hub
+        self.open = open
+    }
+
+    public var id: PluginID { .gitHub }
+
+    public func register(into registrar: inout PluginRegistrar) {
+        let hub = hub
+        GitHubBoard.register(hub, into: &registrar)
+        registrar.groups()
+        registrar.openingPages(with: open)
+        registrar.cardOpens(PullRequestCard.self, placeholder: PullStyle.label, systemImage: PullStyle.symbol, with: open)
+        registrar.cardOpens(StackCard.self, with: open)
+        registrar.cardOpens(RepositoryCard.self, with: open)
+        registrar.linkPaste()
+        registrar.gitHubCommands()
+        registrar.personsAnswers()
+        registrar.watchingPills()
+        registrar.settingsPane(GitHubKit.title) { GitHubSettingsView(hub: hub) }
+    }
+}

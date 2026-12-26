@@ -178,6 +178,15 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   Refused `busy` while a press is held or a session runs, and while a shape is edited (`editingShapeID`), since ending the editing would close the typing
   as the newest step, which the undo would take back; `nothing_to_undo` and `nothing_to_redo` with none.
   AutomationTests' `undoCommandTests`.
+  A kind whose name is which thing it stands for (`DrawNaming.isOneOnBoard`: Titles' `title(writtenTo:)`) has one shape of a name on a board
+  (`DrawOneOfAName.swift`): a statement naming it again, in any container, against any anchor or by a path, updates it where it is,
+  and warns where it put it elsewhere (`"…" is on the board already, so it stays where it is, not in "Later"`, or the placement that doesn't hold);
+  by `#id` it is placed as any shape is. One on another board is no obstacle: a statement's `in` or placements say the board.
+  Its name matches without case in statements, `in`, edges, anchors, deletes, groups and paths (`Drawing.respelled` writes the script's names
+  as the file spells them, before anything looks one up; a name another shape has exactly is left), there is no near-title warning,
+  a statement that writes less than its kind calls the shape (a stack's name without ` stack`) is written in full,
+  a statement with no name is refused (saying what the property's description says), and two of one name (a person's ⌘D) are
+  `ambiguous_title` unless `in` names a frame holding just one.
   What it doesn't own comes from Draw's points (seven here; three more, for a property's values, a run's reports and the lines a measure says,
   are under Types in draw, below), at most one contribution each (`DrawTextFormats`, one for each media type),
   filled by the plugins that own each meaning (AutomationTests fill them with fixtures of their own): `DrawNames` (`registrar.drawNames`: `TitleNamesPlugin`),

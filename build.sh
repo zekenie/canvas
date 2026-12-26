@@ -30,7 +30,7 @@ die() { print -u2 "build.sh: $*"; exit 1 }
 # agents read skills from, and Claude Code gets them as a plugin of the marketplace that folder is
 # (it may keep a versioned copy: the build id is the plugin's version). Adding a skill to this list is shipping it. A skill
 # listed that isn't there stops the build.
-AGENT_SKILLS=(canvas canvas-digest canvas-ingest canvas-pr)
+AGENT_SKILLS=(canvas canvas-digest canvas-github canvas-ingest canvas-pr)
 # What stays out of the copy, as paths in .claude/skills: tests. (Dotfiles and Python's caches always do, but for
 # canvas-ingest/examples/*/.canvas: an example repository keeps its settings and lens there, as every repository does.)
 AGENT_SKILL_LEFT_OUT=(canvas-digest/tool/test)
@@ -758,12 +758,12 @@ audit_sources() {
     # And one that is a word of the data any test or message may hold, as Colors' `color` is (a field
     # called color, the text "color" searched for). And one that is an English word a label says, as
     # References' plugin is spelled (a column's card's line, "references"). And one that is a word of every answer about a shape's
-    # problems (`"class": "wrong"`) and of the query language's own refusals, as the kit's `class` is, and so is `state`, a word any message or test's data may hold.
+    # problems (`"class": "wrong"`) and of the query language's own refusals, as the kit's `class` is, and so are `state`, and GitHub's `stack`, `repository` and `asks`, words any message or test's data may hold.
     #
     # The forms a module declares an id in are written once, here: the regex below takes the id's types
     # (`id_declaration`), and the product check, after, reads the same form for ShapeKind, through
     # `declarations`.
-    ORDINARY_IDS=(class color frame is references schema state)
+    ORDINARY_IDS=(asks class color frame is references repository schema stack state)
     # The tests of what agents run outside the app, the skills' tools, and their support, speak those
     # tools' formats: a digest's kinds and keys and a scan's visibility, whose words are the shipped
     # kinds' and properties' ids as a file writes them. They link no plugin, so that no edit to one

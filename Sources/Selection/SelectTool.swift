@@ -134,6 +134,8 @@ extension SelectTool: Tool {
             doubleClick(face.face, editor)
             return
         }
+        // On an item of a kind that opens its items so (`opensByDoubleClick`), the double-click is the item's.
+        if isDoubleClick, hit.isOnShape, editor.doubleClickItem(at: pointer.world, of: id) { return }
         // A double-click opens the shape, selected alone: its kind's opener (a board-owning kind's
         // shows its board), else editing, for an `Editable` kind, from where it's pressed, which the
         // view reads as it reads any press (a point on what's drawn for the shape outside it, a

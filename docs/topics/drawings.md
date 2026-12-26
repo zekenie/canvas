@@ -189,6 +189,10 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
   A state says the version its kind's properties are at (`version`, and `added` for an added value's, if it isn't 0),
   since a later build may read it: where one differs from the shape now, `changes(since:of:reading:)` reads it as that build's board would be
   (`BoardCodec.decodeRecord(properties:…)`) and compares again, so a member added since, or renamed, is no one's change.
+- **One shape, asked from outside** (`editor.drawing(of:)`, Drawings' `ShapeDrawing`): the drawing that made a shape, its record,
+  and how the shape differs from what was written (`changes`, `isAsDrawn`), for a module that must know before it takes a shape away.
+  Nil for a shape no drawing made, one this build can't read, and while the file's drawings are kept aside;
+  of two drawings that wrote one shape, the one it differs from least.
 - **The words that read a drawing** (Drawings' `DrawingQueriesPlugin`, id `drawing-queries`, after Queries' selection words in the shipped list;
   both take the drawing's name and read the file alone, `reads: .file`): `:drawn-by("NAME")`, the shapes the drawing made that the file holds,
   each row with `key` (its key in the drawing, `#<id>` for what a draw run joined) and `in` (the key of the drawing's shape that holds it: its frame,
@@ -220,6 +224,8 @@ Related: [command line](command-line.md) (`canvas draw`, `measure`, `rehearse`),
   a key twice, a kind with no tool, `in` a shape that holds none, a ring, no drawing name); a draw refusal by key; `no_drawings`;
   `draw --drawing` (kept by id in the run's step, a dry run keeping nothing), and what it joined to a program's drawing kept through that program's next apply;
   `measure` of a document by key.
+- DrawingsTests' `shapeDrawingTests` (`editor.drawing(of:)`, over fixtures and `DrawingsPlugin`): as drawn, moved, a copy, a person's,
+  one gone, and two drawings of one shape.
 - CanvasTests' `adoptTests` (RehearsalTests.swift): what a rehearsal did on every board and to the file's values as one commit and one step,
   undone and redone whole; a board it made coming and going whole; another board shown; a file changed since, another editor's rehearsal, none at all;
   a rehearsal that did nothing.

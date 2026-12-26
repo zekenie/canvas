@@ -1,0 +1,8 @@
+{
+  "examples": ["reviews for zed", "mine for zed"],
+  "schema": {
+    "examples": ["reviews for zed", "mine for zed"],
+    "type": "string"
+  },
+  "steps": []
+}

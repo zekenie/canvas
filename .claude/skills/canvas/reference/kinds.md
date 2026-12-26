@@ -86,6 +86,7 @@ Called Database, placed by the Database tool
 
 | attribute | takes |
 |---|---|
+| `asks` | text |
 | `locked` | true\|false |
 | `private` | true\|false |
 
@@ -104,6 +105,7 @@ Called Frame, placed by the Frame tool
 
 | attribute | takes |
 |---|---|
+| `asks` | text |
 | `color` | text (a color's name or #RRGGBB) |
 | `fieldValues` | JSON {…} |
 | `formulas` | JSON {…} (a formula for each value; on a type, for every shape of it) |
@@ -116,6 +118,26 @@ Called Frame, placed by the Frame tool
 | right | `frame-link`, `calls` |
 | bottom | `frame-link`, `calls` |
 | left | `frame-link`, `calls` |
+
+**via**: `reference` (needs `public`) can stand for it
+
+## `pull-request`
+
+Called Pull Request, placed by the Pull Request tool
+
+- **size**: `360x121`
+- **holds**: `board`; `in "X"` names it
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `drawn` | text |
+| `locked` | true\|false |
+| `private` | true\|false |
+| `says` | text (≤ 48) |
+| `saysAbout` | text |
+
+**edges**: none
 
 **via**: `reference` (needs `public`) can stand for it
 
@@ -135,6 +157,44 @@ Called Reference, placed by the Reference tool
 | `scale` | number 0.1…4 |
 
 **edges**: none
+
+## `repository`
+
+Called Repository, placed by the Repository tool
+
+- **size**: `360x90`
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `locked` | true\|false |
+| `private` | true\|false |
+| `says` | text (≤ 48) |
+| `saysAbout` | text |
+
+**edges**: none
+
+**via**: `reference` (needs `public`) can stand for it
+
+## `stack`
+
+Called Stack, placed by the Stack tool
+
+- **size**: `360x243`
+- **smallest**: `240x173`; a `size:` under it is refused
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `heading` | text |
+| `locked` | true\|false |
+| `private` | true\|false |
+| `says` | text (≤ 48) |
+| `saysAbout` | text |
+
+**edges**: none
+
+**via**: `reference` (needs `public`) can stand for it
 
 ## `state`
 

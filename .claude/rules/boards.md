@@ -11,7 +11,7 @@ paths:
 
 # Boards
 
-Getting around a file's boards: opening a board, Enclosing Board, a board's name (the root's, the file's, which the editor holds) and where it heads other plugins' lists, the path's crumbs and their menus; and a shape's path (`ShapePath`, `ShapePaths`), what tells it apart from the others, and the warning of a path two shapes share (`PathValidationPlugin`, `PathIndex`).
+Getting around a file's boards: opening, Enclosing Board, a board's name and where it heads other plugins' lists, the path's crumbs and their menus; a shape's path (`ShapePath`, `ShapePaths`), what tells it apart from the others, and the warning of a path two shapes share (`PathIndex`).
 
 Related: [boards in a file](boards-in-a-file.md), [subboards](subboards.md), [selection](selection.md), [table of contents](table-of-contents.md), [find](find.md), [editor](editor.md), [titles](titles.md), [keyboard](keyboard.md), [queries](queries.md), [validation](validation.md), [topology](topology.md), [jump to](jump-to.md) ([every topic](../../CLAUDE.md#map)).
 
@@ -24,7 +24,8 @@ Details: [docs/topics/boards.md](../../docs/topics/boards.md), 35k characters. S
 - A menu showing or closing redraws only `CrumbMenuLayer`, never the pill.
 - A shape the commit only moved (`ChangeSet.moved`) is passed over: a frame dragged with its contents changes no path; a shape dropped into a frame is changed.
 - The path's keys are read through `KeyMeaning` (`PathKey.init`), so Caps Lock changes none.
-- Run the command with `editor.perform(.boardPath)`: BoardsTests has no menu bar; CompositionTests' `boardWindowTests` press ⌥⌘P through the real menus.
+- Run the command with `editor.perform(.boardPath)`: BoardsTests has no menu bar, CompositionTests has.
+- `opensBoard(…whenEmpty:)` may open a web page: only opening runs it, never `follow`, a crumb or a mention.
 
 ## Sections
 

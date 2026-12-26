@@ -104,7 +104,7 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   The folder is a Claude Code plugin marketplace: `.claude-plugin/marketplace.json` (name `infinite-canvas`, an owner, one plugin, `canvas`, at `./canvas`),
   `canvas/.claude-plugin/plugin.json` (it and the marketplace's entry say the build id as `version`: Claude Code may keep a versioned cache of a plugin,
   so each build must be another version), and `canvas/skills/<skill>/` for each skill in `AGENT_SKILLS` (build.sh, near its top: `canvas`,
-  `canvas-digest`, `canvas-ingest` and `canvas-pr`; a listed skill whose `.claude/skills/<name>/SKILL.md` is missing stops the build, saying which).
+  `canvas-digest`, `canvas-github`, `canvas-ingest` and `canvas-pr`; a listed skill whose `.claude/skills/<name>/SKILL.md` is missing stops the build, saying which).
   Each is a copy of its folder in `.claude/skills` without the paths in `AGENT_SKILL_LEFT_OUT` (canvas-digest's `tool/test`),
   without dotfiles and Python's caches (`canvas-ingest/examples/*/.canvas` stays, one folder under an example and no deeper:
   an example repository keeps its settings and lens there as every repository does, [ingest](ingest.md);
@@ -218,7 +218,8 @@ In the guide, `docs/plugin-system.md`: [The module graph](../plugin-system.md#th
   which Types' property is spelled as, and `is`, an English word every message uses, which Types' property is spelled as, and `color`,
   a word any test's or message's data may hold (a field called color), which Colors' property is spelled as, and `references`,
   an English word a label says (a column's card's line), which References' plugin is spelled as, and `state`,
-  a word any message or test's data may hold, which the engineering kit's kind is spelled as, are ordinary words that no module owns, `ORDINARY_IDS`).
+  a word any message or test's data may hold, which the engineering kit's kind is spelled as, and `stack`, `repository` and `asks`,
+  words of the same sort, which GitHub's kinds and property are spelled as, are ordinary words that no module owns, `ORDINARY_IDS`).
   The graph (the `-I` closure plus MemberImportVisibility) keeps the core from referencing plugin types;
   the id check keeps any module from writing another module's kind, tool, plugin, property, channel or edge type id as a literal.
   The editor's host API (input, cursor, drawing, delegate) is `@_spi(Host)`, and only the window (CanvasUI), testsupport and test modules may import it;

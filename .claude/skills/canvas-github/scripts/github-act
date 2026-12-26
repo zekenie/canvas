@@ -1,0 +1,368 @@
+#!/usr/bin/python3 -I
+# github-act: the only way the canvas-github skill merges or re-runs, so the only write to GitHub worth allowing without asking.
+#
+#   github-act land  --card ID [--board B]           merge the card's next pull request
+#   github-act rerun --card ID --job J [--board B]   run one failed job of the card's again
+#
+# It takes ids, nothing else. What it sends comes from the app's verdict (`canvas github --card ID`); anything there but exactly a yes is a
+# no. It acts only if `gh` acts as the account the app reads GitHub as, makes one call that writes, and never makes it twice. Nothing is
+# ever handed to a shell. canvas is $CANVAS_CLI, else the one on PATH; gh is the one on PATH.
+#
+# Exit status: 0 done, said in one line; 1 not done, and why on standard error; 2 it can't tell what happened: read the card again.
+
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+USAGE = "usage: github-act land --card ID [--board B] | github-act rerun --card ID --job J [--board B]"
+
+OWNER = r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}"
+PULL = re.compile(r"(" + OWNER + r")/([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,8})")
+LOGIN = re.compile(OWNER)
+SHA = re.compile(r"[0-9a-f]{40}")
+CARD = re.compile(r"#?[0-9A-Fa-f][0-9A-Fa-f-]{3,39}")
+JOB = re.compile(r"[1-9][0-9]{0,17}")
+REQUEST = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,99}")
+METHODS = ("merge", "squash", "rebase")
+
+# How long a merge GitHub runs in the background is waited for, and how often it's asked about, in seconds. GITHUB_ACT_WAIT can only
+# shorten the wait.
+LONGEST_WAIT = 60.0
+BETWEEN = 2.0
+# The longest one call of `gh` or `canvas` is given.
+CALL = 30.0
+
+
+class Stop(Exception):
+    """Why it ends without having done what it was asked: status 1, nothing was done; status 2, it may have been."""
+
+    def __init__(self, status, why):
+        super().__init__(why)
+        self.status, self.why = status, why
+
+
+class CutOff(BaseException):
+    """A signal to stop, as when whoever runs it gives up waiting."""
+
+
+def no(why):
+    return Stop(1, why)
+
+
+def unknown(why):
+    return Stop(2, why)
+
+
+def plain(words):
+    """What someone else wrote (a check's name, GitHub's message), as one short line of printable letters."""
+    return "".join(letter for letter in " ".join(str(words).split()) if letter.isprintable())[:200]
+
+
+def run(command, seconds=CALL, **extra):
+    """Runs a program with its words as they are, no shell, and nothing on its standard input."""
+    return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=seconds, **extra)
+
+
+def parsed(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
+# The arguments ------------------------------------------------------------------------------------------------------
+
+def arguments(words):
+    """The command and its ids; None where the words aren't exactly one of the two commands."""
+    if not words or words[0] not in ("land", "rerun"):
+        return None
+    wanted = {"--card", "--board"} | ({"--job"} if words[0] == "rerun" else set())
+    given = {}
+    for name, value in zip(words[1::2], words[2::2]):
+        if name not in wanted or name in given:
+            return None
+        given[name] = value
+    if len(words) != 1 + 2 * len(given) or "--card" not in given or (words[0] == "rerun" and "--job" not in given):
+        return None
+    if not CARD.fullmatch(given["--card"]) or ("--job" in given and not JOB.fullmatch(given["--job"])):
+        return None
+    board = given.get("--board")
+    if board is not None and (not board or board.startswith("-") or not board.isprintable()):
+        return None
+    return words[0], given["--card"], int(given.get("--job", "0")), board
+
+
+# The app's verdict --------------------------------------------------------------------------------------------------
+
+def program(name, found):
+    if not found:
+        raise no(name + " isn't on the PATH")
+    return found
+
+
+def read(card, board):
+    """`canvas github --card ID`: whose account the app reads GitHub as, and the card."""
+    canvas = program("canvas", os.environ.get("CANVAS_CLI") or shutil.which("canvas"))
+    command = [canvas, "github", "--card", card] + (["--board", board] if board else [])
+    try:
+        done = run(command, env=dict(os.environ, CANVAS_FORMAT="json"))
+    except (OSError, subprocess.TimeoutExpired):
+        raise no("canvas didn't answer")
+    if done.returncode != 0:
+        refusal = parsed(done.stderr)
+        error = refusal.get("error") if isinstance(refusal, dict) else None
+        words = error.get("message") if isinstance(error, dict) else done.stderr
+        raise no("canvas: " + plain(words or "it ended with " + str(done.returncode)))
+    answer = parsed(done.stdout)
+    if not isinstance(answer, dict):
+        raise no("canvas answered something that isn't the read")
+    cards = answer.get("cards")
+    wanted = card.lstrip("#").lower()
+    found = [one for one in cards if isinstance(one, dict) and str(one.get("id", "")).lstrip("#").lower() == wanted] \
+        if isinstance(cards, list) else []
+    if len(found) != 1:
+        raise no("the board has no card " + card)
+    if found[0].get("trouble"):
+        raise no("the card says: " + plain(found[0]["trouble"]))
+    if answer.get("stale") is not False:
+        raise no("what the app knows isn't fresh" + (": " + plain(answer["trouble"]) if answer.get("trouble") else ""))
+    viewer = answer.get("viewer")
+    if not isinstance(viewer, str) or not LOGIN.fullmatch(viewer):
+        raise no("the app doesn't say whose account it reads GitHub as")
+    return viewer, found[0]
+
+
+def rows(card):
+    """The pull requests a card is of: itself, or a stack's rows."""
+    if card.get("kind") == "pull-request":
+        return [card]
+    if card.get("kind") == "stack" and isinstance(card.get("rows"), list):
+        return [row for row in card["rows"] if isinstance(row, dict)]
+    return []
+
+
+def named(row):
+    """A row's repository and number, where its name is one."""
+    name = row.get("name")
+    match = PULL.fullmatch(name) if isinstance(name, str) else None
+    if not match or match.group(2) in (".", ".."):
+        return None
+    return match.group(1) + "/" + match.group(2), int(match.group(3))
+
+
+def refusal(verdict):
+    """The words of a `no`: one reason, or every one."""
+    reasons = verdict.get("no") if isinstance(verdict, dict) else None
+    if isinstance(reasons, list):
+        return "; ".join(plain(reason) for reason in reasons) or "the app says no"
+    return plain(reasons) if reasons else "the app gives no yes"
+
+
+def whole(number):
+    return type(number) is int and 0 < number < 10 ** 18
+
+
+def landing(card):
+    """The one merge a card's verdict allows: repository, number, commit, method, and whether it's in a stack."""
+    pulls = rows(card)
+    if not pulls:
+        raise no("that card has nothing to land")
+    verdict = card.get("land")
+    if not isinstance(verdict, dict) or set(verdict) != {"number", "sha", "method", "inStack"}:
+        raise no(refusal(verdict))
+    number, sha, method, in_stack = (verdict[key] for key in ("number", "sha", "method", "inStack"))
+    if not (whole(number) and isinstance(sha, str) and SHA.fullmatch(sha) and method in METHODS and type(in_stack) is bool):
+        raise no("the verdict isn't one this can act on")
+    found = [named(row) for row in pulls]
+    matching = [name for name in found if name and name[1] == number]
+    if len(matching) != 1 or (in_stack and card.get("kind") != "stack"):
+        raise no("the verdict isn't about this card")
+    return matching[0][0], number, sha, method, in_stack
+
+
+def rerunning(card, job):
+    """The one job a card's read lets be run again: repository, the check's name, and its pull request."""
+    pulls = rows(card)
+    failed = []
+    for row in pulls if pulls else [card]:
+        checks = row.get("checks")
+        listed = (checks.get("failed") if isinstance(checks, dict) else None) if pulls else row.get("failed")
+        failed += [(row, check) for check in listed or [] if isinstance(check, dict) and whole(check.get("job")) and check["job"] == job]
+    if not failed:
+        raise no("job " + str(job) + " isn't a failed check on this card")
+    row, check = failed[0]
+    if len(failed) != 1 or check.get("rerun") is not True:
+        raise no(refusal(check.get("rerun")))
+    name = named(row) if pulls else None
+    if not name:
+        raise no("only a pull request's own checks are re-run")
+    head = row.get("head")
+    at = " at " + head[:7] if isinstance(head, str) and SHA.fullmatch(head) else ""
+    return name[0], plain(check.get("name") or "a check"), name[0] + "#" + str(name[1]) + at
+
+
+# GitHub -------------------------------------------------------------------------------------------------------------
+
+def check_account(gh, viewer):
+    try:
+        done = run([gh, "api", "--hostname", "github.com", "user"])
+    except (OSError, subprocess.TimeoutExpired):
+        raise no("gh can't say whose account it acts as")
+    answer = parsed(done.stdout)
+    login = answer.get("login") if done.returncode == 0 and isinstance(answer, dict) else None
+    if not isinstance(login, str):
+        raise no("gh can't say whose account it acts as: " + plain(done.stderr))
+    if login.lower() != viewer.lower():
+        token = [name for name in ("GH_TOKEN", "GITHUB_TOKEN") if os.environ.get(name)]
+        raise no("gh acts as " + plain(login) + (" (" + token[0] + " is set)" if token else "")
+                 + ", and the app reads GitHub as " + viewer)
+
+
+def answered(done):
+    """What `gh api --include` printed: the status GitHub answered with (None where it never answered), its body, and the words about it."""
+    head, _, body = done.stdout.partition("\n\n")
+    status = re.match(r"HTTP/\S+ (\d{3})", head)
+    if not status:
+        return None, {}, plain(done.stderr) or "no answer"
+    body = parsed(body)
+    body = body if isinstance(body, dict) else {}
+    details = body.get("details")
+    words = (details.get("message") if isinstance(details, dict) else None) or body.get("message") or done.stderr
+    return int(status.group(1)), body, plain(words)
+
+
+def said_back(status, words):
+    """An answer that doesn't say what was done."""
+    if status is None:
+        return "GitHub didn't answer (" + words + ")"
+    return "GitHub answered " + str(status) + (": " + words if words else "")
+
+
+def refused(status):
+    """A status that says GitHub did nothing: a refusal of the request. A timeout or a fault of its own says nothing."""
+    return status is not None and 400 <= status < 500 and status != 408
+
+
+class GitHub:
+    def __init__(self, gh):
+        self.gh = gh
+        self.asked = False
+
+    def write(self, method, path, fields):
+        """The one call that writes."""
+        command = [self.gh, "api", "--hostname", "github.com", "--include", "--method", method, path]
+        for name, value in fields:
+            command += ["-f", name + "=" + value]
+        self.asked = True
+        try:
+            done = run(command)
+        except subprocess.TimeoutExpired:
+            raise unknown("GitHub didn't answer in time")
+        except OSError:
+            self.asked = False
+            raise no("gh couldn't be run")
+        return answered(done)
+
+    def land(self, repo, number, sha, method, in_stack):
+        what = repo + "#" + str(number)
+        said = "landed " + what + " at " + sha[:7] + " (" + method + ")"
+        path = "repos/" + repo + "/pulls/" + str(number) + ("/merge-async" if in_stack else "/merge")
+        fields = [("sha", sha), ("merge_method", method)] + ([("merge_action", "default")] if in_stack else [])
+        status, body, words = self.write("PUT", path, fields)
+        if in_stack and status == 409:
+            raise unknown("GitHub already has a merge of " + what + " waiting")
+        if refused(status):
+            raise no("GitHub refused (" + str(status) + "): " + words)
+        if not in_stack:
+            if status == 200 and body.get("merged") is True:
+                return said
+            raise unknown(said_back(status, words))
+        if status not in (200, 202):
+            raise unknown(said_back(status, words))
+        details = body.get("details") if isinstance(body.get("details"), dict) else {}
+        request = details.get("uuid")
+        try:
+            limit = min(LONGEST_WAIT, max(0.0, float(os.environ.get("GITHUB_ACT_WAIT") or LONGEST_WAIT)))
+        except ValueError:
+            limit = LONGEST_WAIT
+        until = time.monotonic() + limit
+        while True:
+            state = body.get("status")
+            if state == "merged":
+                return said
+            if state == "enqueued":
+                return "queued " + what + " at " + sha[:7] + " (" + method + "): it's in the merge queue, not merged yet"
+            if state == "failed":
+                raise no("GitHub didn't merge " + what + ": " + words)
+            if state != "pending" or not isinstance(request, str) or not REQUEST.fullmatch(request):
+                raise unknown("GitHub took the request for " + what + " and doesn't say what became of it")
+            if time.monotonic() >= until:
+                raise unknown("GitHub is still merging " + what)
+            time.sleep(min(BETWEEN, max(limit / 4, 0.05)))
+            try:
+                done = run([self.gh, "api", "--hostname", "github.com", "--include", path + "/" + request],
+                           max(1.0, min(CALL, until - time.monotonic())))
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            status, polled, message = answered(done)
+            if status == 200:
+                body, words = polled, message
+            elif status == 404:
+                raise unknown("GitHub no longer has the request to merge " + what)
+
+    def rerun(self, repo, job, check, pull):
+        status, _, words = self.write("POST", "repos/" + repo + "/actions/jobs/" + str(job) + "/rerun", [])
+        if refused(status):
+            raise no("GitHub refused (" + str(status) + "): " + words)
+        if status is None or not 200 <= status < 300:
+            raise unknown(said_back(status, words))
+        return "re-running " + check + " on " + pull
+
+
+# The command --------------------------------------------------------------------------------------------------------
+
+def cut_off(*_):
+    raise CutOff()
+
+
+def main(words):
+    given = arguments(words)
+    if not given:
+        print(USAGE, file=sys.stderr)
+        return 1
+    command, card, job, board = given
+    for one in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(one, cut_off)
+    github = None
+    try:
+        host = os.environ.get("GH_HOST")
+        if host and host.lower() != "github.com":
+            raise no("GH_HOST is " + plain(host) + ": this acts on github.com alone")
+        viewer, found = read(card, board)
+        action = landing(found) if command == "land" else rerunning(found, job)
+        gh = program("gh", shutil.which("gh"))
+        check_account(gh, viewer)
+        github = GitHub(gh)
+        print(github.land(*action) if command == "land" else github.rerun(action[0], job, action[1], action[2]))
+        return 0
+    except Stop as stop:
+        status, why = stop.status, stop.why
+    except CutOff:
+        status, why = (2, "cut off after asking GitHub") if github and github.asked else (1, "cut off, and nothing was sent")
+    except Exception as error:
+        status, why = 2 if github and github.asked else 1, plain(type(error).__name__ + ": " + str(error))
+    deed, doubt = ("landed", "whether it landed") if command == "land" else ("re-run", "whether it re-ran")
+    if status == 1:
+        print("github-act: not " + deed + ": " + why, file=sys.stderr)
+    else:
+        print("github-act: can't tell " + doubt + ": " + why + ". Read the card again; don't send it again.", file=sys.stderr)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

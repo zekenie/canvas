@@ -12,6 +12,7 @@ import DetailPanel
 import Draw
 import EmbeddingModels
 import Geometry
+import GitHub
 import LanguageModels
 import Mentions
 import Neighbors
@@ -36,28 +37,33 @@ import Validation
         expectEqual(Set(names).count, names.count, "each once")
         let plugins = try ShippedList.plugins(supplying: [ClipboardPlugin(pasteboard: ShippedPlugins.pasteboard), LanguageModelsPlugin(model: ScriptedLanguageModel()),
                                                           DecisionModelsPlugin(model: ScriptedDecisionModel()),
-                                                          EmbeddingModelsPlugin(model: ScriptedEmbeddingModel.hashing()), NeighborsPlugin(reach: ReachSettings(reducesMotion: { false }))])
+                                                          EmbeddingModelsPlugin(model: ScriptedEmbeddingModel.hashing()), GitHubPlugin(client: ScriptedGitHub(), open: { _ in }),
+                                                          NeighborsPlugin(reach: ReachSettings(reducesMotion: { false }))])
         expectEqual(plugins.map { String(reflecting: type(of: $0)) }, names, "every line a plugin of that type, in the list's order")
         expectEqual(ShippedPlugins.plugins(model: ScriptedLanguageModel()).map(\.id), plugins.map(\.id), "which is what every test here is given")
         _ = try Registry(plugins: plugins)
     },
-    test("nothing but the app is made of the plugins that reach outside the process: the list won't load without a pasteboard's and three models' of the caller's own") {
+    test("nothing but the app is made of the plugins that reach outside the process: the list won't load without a pasteboard's, three models' and GitHub's of the caller's own") {
         let outward = ["Clipboard.ClipboardPlugin", "LanguageModels.LanguageModelsPlugin", "DecisionModels.DecisionModelsPlugin",
-                       "EmbeddingModels.EmbeddingModelsPlugin"]
+                       "EmbeddingModels.EmbeddingModelsPlugin", "GitHub.GitHubPlugin"]
         let clipboard = ClipboardPlugin(pasteboard: ShippedPlugins.pasteboard)
         expectThrows(ShippedListError.notSupplied(outward)) { _ = try ShippedList.plugins(supplying: []) }
         expectThrows(ShippedListError.notSupplied(Array(outward[1...]))) { _ = try ShippedList.plugins(supplying: [clipboard]) }
-        expectThrows(ShippedListError.notSupplied([outward[0], outward[2], outward[3]])) { _ = try ShippedList.plugins(supplying: [LanguageModelsPlugin(model: ScriptedLanguageModel())]) }
+        expectThrows(ShippedListError.notSupplied([outward[0]] + outward[2...])) { _ = try ShippedList.plugins(supplying: [LanguageModelsPlugin(model: ScriptedLanguageModel())]) }
         expectThrows(ShippedListError.notSupplied(Array(outward[2...]))) { _ = try ShippedList.plugins(supplying: [clipboard, LanguageModelsPlugin(model: ScriptedLanguageModel())]) }
-        expectThrows(ShippedListError.notSupplied([outward[3]])) {
+        expectThrows(ShippedListError.notSupplied(Array(outward[3...]))) {
             _ = try ShippedList.plugins(supplying: [clipboard, LanguageModelsPlugin(model: ScriptedLanguageModel()), DecisionModelsPlugin(model: ScriptedDecisionModel())])
+        }
+        expectThrows(ShippedListError.notSupplied([outward[4]])) {
+            _ = try ShippedList.plugins(supplying: [clipboard, LanguageModelsPlugin(model: ScriptedLanguageModel()), DecisionModelsPlugin(model: ScriptedDecisionModel()),
+                                                    EmbeddingModelsPlugin(model: ScriptedEmbeddingModel.hashing())])
         }
         // The models handed over are the ones the editor asks: never the app's.
         let model = ScriptedLanguageModel()
         let decisions = ScriptedDecisionModel()
         let embeddings = ScriptedEmbeddingModel.hashing()
         let plugins = try ShippedList.plugins(supplying: [clipboard, LanguageModelsPlugin(model: model), DecisionModelsPlugin(model: decisions),
-                                                          EmbeddingModelsPlugin(model: embeddings),
+                                                          EmbeddingModelsPlugin(model: embeddings), GitHubPlugin(client: ScriptedGitHub(), open: { _ in }),
                                                           NeighborsPlugin(reach: ReachSettings(reducesMotion: { false }))])
         let editor = CanvasEditor(registry: try Registry(plugins: plugins), document: CanvasDocument(), scheduler: ManualScheduler())
         expect(editor.languageModel as? ScriptedLanguageModel === model)
@@ -66,11 +72,13 @@ import Validation
         // Any other listed plugin can be handed over too, and takes its place; one the list hasn't is refused.
         let asked = QueryTranslationPlugin(prompt: "Ask.", referenceRule: "")
         let swapped = try ShippedList.plugins(supplying: [clipboard, LanguageModelsPlugin(model: model), DecisionModelsPlugin(model: decisions),
-                                                        EmbeddingModelsPlugin(model: embeddings), asked, NeighborsPlugin(reach: ReachSettings(reducesMotion: { false }))])
+                                                        EmbeddingModelsPlugin(model: embeddings), GitHubPlugin(client: ScriptedGitHub(), open: { _ in }), asked,
+                                                        NeighborsPlugin(reach: ReachSettings(reducesMotion: { false }))])
         expectEqual(swapped.map(\.id), plugins.map(\.id))
         expectThrows(ShippedListError.notInList(["CanvasTesting.Contributor"])) {
             _ = try ShippedList.plugins(supplying: [clipboard, LanguageModelsPlugin(model: model), DecisionModelsPlugin(model: decisions),
-                                                    EmbeddingModelsPlugin(model: embeddings), Contributor(id: "more") { _ in }])
+                                                    EmbeddingModelsPlugin(model: embeddings), GitHubPlugin(client: ScriptedGitHub(), open: { _ in }),
+                                                    Contributor(id: "more") { _ in }])
         }
     },
     test("a test that names no pasteboard copies to one of its own, never the user's: its editors share it, and it goes as the test ends") {
@@ -94,12 +102,14 @@ import Validation
         expectEqual(pasteboard.types ?? [], [], "released as its test ended")
         expect(ShippedPlugins.pasteboard !== pasteboard, "the next test's is another")
     },
-    test("the toolbar is Select V, Hand H, Note N, Subboard B, Frame F, Reference R: arrows are drawn from ports; the engineering kit's, after them while it's on, are Table T, API A, Class C, State S, Database D, Type Y") {
+    test("the toolbar is Select V, Hand H, Note N, Subboard B, Frame F, Reference R: arrows are drawn from ports; the engineering kit's, after them while it's on, are Table T, API A, Class C, State S, Database D, Type Y; GitHub's, Pull Request P, Stack K, Repository G") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
         expectEqual(registry.tools.filter { registry.kit(ofTool: $0.id) == nil }.map { registry.toolTip(for: $0) },
                     ["Select (V)", "Hand (H)", "Note (N)", "Subboard (B)", "Frame (F)", "Reference (R)"])
         expectEqual(registry.tools.filter { registry.kit(ofTool: $0.id) == EngineeringKit.id }.map { registry.toolTip(for: $0) },
                     ["Table (T)", "API (A)", "Class (C)", "State (S)", "Database (D)", "Type (Y)"])
+        expectEqual(registry.tools.filter { registry.kit(ofTool: $0.id) == GitHubKit.id }.map { registry.toolTip(for: $0) },
+                    ["Pull Request (P)", "Stack (K)", "Repository (G)"])
     },
     test("what the window puts around the canvas is the plugins': the path, then the palette over it, then the board's funnel, the panel as the inspector, the board's name as the subtitle, and the key's pane in Settings") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
@@ -113,13 +123,14 @@ import Validation
         expectEqual(registry.windowSubtitle(for: editor), nil, "the root is the window's title's to name")
         expect(editor.showBoard(nest.sBoard))
         expectEqual(registry.windowSubtitle(for: editor), "Plans", "Boards' name for the board shown")
-        expectEqual(registry.settingsPanes.count, 0, "scripted models sign in to nothing")
+        expectEqual(registry.settingsPanes.map(\.title), ["GitHub"], "whose account it is; scripted models sign in to nothing")
         // The app's models bring their panes, the sign-in's first (made only when Settings opens: nothing reads a key or runs claude here).
         expectEqual(try Registry(plugins: [LanguageModelsPlugin(), DecisionModelsPlugin(), EmbeddingModelsPlugin()]).settingsPanes.map(\.title), ["Claude", "TypeSafe", "OpenAI"])
     },
     test("and what the app takes besides is the plugins' too: every plugin's command for its server") {
         let registry = try ShippedPlugins.registry(model: ScriptedLanguageModel())
-        expectEqual(registry.hostCommands.specs.map(\.name), ["draw", "apply", "rehearse", "undo", "redo", "show", "capture", "kinds", "measure", "query", "query-vocabulary", "decide", "calculate", "checkpoint", "checkpoints", "rewind", "changes"])
+        expectEqual(registry.hostCommands.specs.map(\.name), ["draw", "apply", "rehearse", "undo", "redo", "show", "capture", "kinds", "measure", "query", "query-vocabulary", "decide", "calculate", "checkpoint", "checkpoints", "rewind", "changes",
+                                                                      "github", "github add", "github clear", "github allow rerun", "github allow land", "github unwatch"])
         // measure takes a document's tightness, and waits as long as the embedding model may: its flag waits 120 s.
         let measure = try require(registry.hostCommands.specs.first { $0.name == "measure" })
         expectEqual(measure.params["properties"]?["tightness"]?["type"], "boolean")
@@ -187,7 +198,7 @@ import Validation
     },
     test("the registry report: who contributes what") {
         expectEqual(try ShippedPlugins.registry(model: ScriptedLanguageModel()).report, """
-        core                   tool hand · command undo · command redo · command insertBeside first in InsertMenu.Shapes · command zoomIn in ViewMenu.Zoom · command zoomOut in ViewMenu.Zoom · command zoomToActualSize in ViewMenu.Zoom · command zoomToFit in ViewMenu.Zoom · command pageUp · command pageDown · command scrollToStart · command scrollToEnd · file property kits · command kit:engineering in FileMenu.KitList
+        core                   tool hand · command undo · command redo · command insertBeside first in InsertMenu.Shapes · command zoomIn in ViewMenu.Zoom · command zoomOut in ViewMenu.Zoom · command zoomToActualSize in ViewMenu.Zoom · command zoomToFit in ViewMenu.Zoom · command pageUp · command pageDown · command scrollToStart · command scrollToEnd · file property kits · command kit:engineering in FileMenu.KitList · command kit:github in FileMenu.KitList
         keyboard               service KeyboardState · tool tips · menu keys · keyboard help · key strokes · key releases · shortcut H → tool hand · shortcut Space → Pan · shortcut ⎋ → Cancel · shortcut ⌘. → Cancel · shortcut ⌘Z → command undo · shortcut ⇧⌘Z → command redo · shortcut Q → Tool Lock · shortcut ⇧↩ → command insertBeside · shortcut ⌘= → command zoomIn · shortcut ⌘- → command zoomOut · shortcut = → command zoomIn · shortcut - → command zoomOut · shortcut ⌘0 → command zoomToActualSize · shortcut ⇧0 → command zoomToActualSize · shortcut ⇧1 → command zoomToFit · shortcut ⇞ → command pageUp · shortcut ⇟ → command pageDown · shortcut ↖ → command scrollToStart · shortcut ↘ → command scrollToEnd · key hint ⇧ Drag Move Along One Axis · key hint ⌘ Scroll Zoom
         selection              service SelectionState · service RefusalShake · tool select · shortcut V → tool select · default tool select · outlines · overlay GroupFocusOverlay · overlay HandlesOverlay · overlay PartFocusOverlay · overlay ItemsOverlay · key hint ⇧ or ⌘ Click Add or Remove From Selection · key hint ⌘ Drag Select Shapes Wholly in the Box · key hint ⌥ Drag Drag a Copy · key hint ⇧ Resize Keep Proportions · key hint ⌥ Resize Resize From the Center · command shapes · accessible order · accessible parts · command delete · shortcut ⌫ → command delete · shortcut ⌦ → command delete · acts on items: delete · command selectAll · shortcut ⌘A → command selectAll · command goBack in NavigationSection · shortcut ⌘[ → command goBack · shortcut ⌃- → command goBack · command goForward after goBack in NavigationSection · shortcut ⌘] → command goForward · shortcut ⌃_ → command goForward · command openSelection in NavigationSection · shortcut ⌘↓ → command openSelection · shortcut ↩ → Open Selection · shortcut ⌤ → Open Selection · shortcut ⌥↩ → Open Selection · press focused · command zoomToSelection in ViewMenu.Zoom · shortcut ⇧2 → command zoomToSelection · command smartMagnify · shortcut ← → Nudge, Pan or Step Rows · shortcut ⇧← → Nudge, Pan or Step Rows · shortcut → → Nudge, Pan or Step Rows · shortcut ⇧→ → Nudge, Pan or Step Rows · shortcut ↑ → Nudge, Pan or Step Rows · shortcut ⇧↑ → Nudge, Pan or Step Rows · shortcut ↓ → Nudge, Pan or Step Rows · shortcut ⇧↓ → Nudge, Pan or Step Rows · shortcut ⌥← → Resize or Move Rows · shortcut ⌥⇧← → Resize or Move Rows · shortcut ⌥→ → Resize or Move Rows · shortcut ⌥⇧→ → Resize or Move Rows · shortcut ⌥↑ → Resize or Move Rows · shortcut ⌥⇧↑ → Resize or Move Rows · shortcut ⌥↓ → Resize or Move Rows · shortcut ⌥⇧↓ → Resize or Move Rows · shortcut ⌥⇥ → Next Part · shortcut ⌥⇧⇥ → Previous Part · shortcut ⇥ → Next Shape · shortcut ⇧⇥ → Previous Shape · shortcut ⌥⌘← → Select Nearest Shape · shortcut ⌥⇧⌘← → Add Nearest Shape to Selection · shortcut ⌥⌘→ → Select Nearest Shape · shortcut ⌥⇧⌘→ → Add Nearest Shape to Selection · shortcut ⌥⌘↑ → Select Nearest Shape · shortcut ⌥⇧⌘↑ → Add Nearest Shape to Selection · shortcut ⌥⌘↓ → Select Nearest Shape · shortcut ⌥⇧⌘↓ → Add Nearest Shape to Selection
         topology               service TopologyIndex · edge type stands-for · stand-in lookup
@@ -206,7 +217,7 @@ import Validation
         titles                 property title · adornment TitlePill → every shape with a title pill · adornment TitleTab → every shape with a title tab · /title → every shape holding title · overlay TitleCoverOverlay · accessibility → every shape with a title · row zoomed out → every shape with a title pill
         mentions               service MentionState · key hint @ Mention a Shape · edge type mention · edges → every shape naming shapes · overlay MentionFrames · ShapeFaces · CanvasContextMenu in MentionsMenuGroup after ShapeMenuGroup · command goToMention in NavigationSection · shortcut ⌥⌘↩ → command goToMention · command showWhatMentionsOfPill in NavigationSection · command removeMention after selectAll in EditMenu.CutCopyPaste · parts mentions → every shape with mention text
         mention-slash-bar      slash bar field
-        board-navigation       service BoardCrumbs · command enclosingBoard after goForward in NavigationSection · shortcut ⌘↑ → command enclosingBoard · command goUpBoard · command boardPath in PathSection · shortcut ⌥⌘P → command boardPath · host overlay · window subtitle
+        board-navigation       service BoardCrumbs · command enclosingBoard after goForward in NavigationSection · shortcut ⌘↑ → command enclosingBoard · command goUpBoard · command openBoard · command boardPath in PathSection · shortcut ⌥⌘P → command boardPath · host overlay · window subtitle
         board-contents         contents heading
         board-headings         board heading
         find-in-boards         service FindState · overlay FindOverlay · marks shapes · command find in FindSection · shortcut ⌘F → command find · command findNext in FindSection · shortcut ⌘G → command findNext · command findPrevious in FindSection · shortcut ⇧⌘G → command findPrevious
@@ -306,6 +317,10 @@ import Validation
         engineering-agents     query word :route("…") members routes · query part names of table · query part names of api · query part names of endpoint · query part names of class · ask fact tables · ask fact apis · ask fact classes
         engineering-commands   command line changes
         engineering-types      kit engineering · key hint ⌘↓ in a Field Show the Field's Details · shape data-type · label Type → data-type · property diff → data-type · keeps in step → data-type · always a type → data-type · property schema → data-type · keeps in step → data-type · keeps in step → data-type · property is → data-type · property color → data-type · colorable → data-type · tool data-type · command insert:data-type in KitShapes<EngineeringKit> · shortcut Y → tool data-type · tint → data-type · property title → data-type · ShapeTitles → data-type · ContentsTitles → data-type · mentionable → data-type · ShapeResizing → data-type · parts resize handles → data-type · ContentsRows → data-type · ShapeDetails → data-type · accessibility → data-type · line rows (fields) → data-type · row moves (fields) → data-type · items rows → data-type · ports joining anything → data-type · connect makings → data-type · RowDetails in Field first → data-type · /type → the command bar's target · draw value fields · findable rows → data-type · query part names of data-type
+        github-pull-requests   kit github · service CardKeeper<PullRequestCard> · shape pull-request · label Pull Request → pull-request · tool pull-request · command insert:pull-request in KitShapes<GitHubKit> · shortcut P → tool pull-request · ShapeTitles → pull-request · mentionable → pull-request · ports joining anything → pull-request · ContentsRows → pull-request · ShapeDetails in Pull Request first → pull-request · accessibility → pull-request · title pill look → every shape of kind pull-request · service DrawnCards · adornment DrawnPill → every shape of kind pull-request · parts DrawnPill → every shape of kind pull-request · /pr → the command bar's target
+        github-stacks          kit github · service CardKeeper<StackCard> · service StackRowsWatch · shape stack · label Stack → stack · tool stack · command insert:stack in KitShapes<GitHubKit> · shortcut K → tool stack · ShapeResizing → stack · parts resize handles → stack · ShapeTitles → stack · mentionable → stack · ports joining anything → stack · ContentsRows → stack · items pull requests → stack · ShapeDetails in Stack first → stack · accessibility → stack · title pill look → every shape of kind stack · /stack → the command bar's target · command showItsStack · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → pull-request
+        github-repositories    kit github · service CardKeeper<RepositoryCard> · shape repository · label Repository → repository · tool repository · command insert:repository in KitShapes<GitHubKit> · shortcut G → tool repository · ShapeTitles → repository · mentionable → repository · ports joining anything → repository · ContentsRows → repository · ShapeDetails in Repository first → repository · accessibility → repository · title pill look → every shape of kind repository · /repo → the command bar's target
+        github                 file property github-board · service GitHubBoard · property asks · property asks → every shape · file property github-removed · service GitHubGroups · willDelete · adornment GroupMoreChip → every shape holding asks · parts GroupMoreChip → every shape holding asks · ShapeDetails in GitHub → every shape holding asks · command add-from-github · command clear-finished after selectAll in EditMenu.CutCopyPaste · CanvasContextMenu in GroupMenuGroup · service CardOpener · command openOnGitHub after openSelection in NavigationSection · shortcut ⇧⌘O → command openOnGitHub · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → pull-request · board → pull-request "Pull Request" · ShapeOpening → pull-request · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → pull-request · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → stack · ShapeOpening → stack · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → repository · ShapeOpening → repository · paste reader GitHub Links · command line github · command line github add · command line github clear · command line github allow rerun · command line github allow land · command line github unwatch · CanvasContextMenu in AgentMenuGroup after ShapeMenuGroup → every shape of the GitHub kit's cards · ShapeDetails in Agent → every shape of the GitHub kit's cards · adornment WatchingPill last → every shape of the GitHub kit's cards · parts WatchingPill → every shape of the GitHub kit's cards · settings pane GitHub
         """)
     },
     test("the guide shows the registry report as it is") {

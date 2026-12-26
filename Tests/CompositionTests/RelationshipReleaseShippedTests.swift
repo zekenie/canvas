@@ -7,6 +7,7 @@ import CanvasUI
 import Foundation
 import Frames
 import Geometry
+import GitHub
 import LanguageModels
 import Locking
 import Mentions
@@ -38,12 +39,13 @@ final class Minute {
     let canvas: CanvasView
     let feature = ShapeID(), layer = ShapeID(), featureNote = ShapeID(), layerNote = ShapeID()
 
-    /// `extra`: plugins after the shipped list.
-    init(featureAt: CGPoint = CGPoint(x: 40, y: 40), layerAt: CGPoint = CGPoint(x: 1000, y: 40), extra: [any CanvasPlugin] = []) throws {
+    /// `extra`: plugins after the shipped list. `gitHub`: what its GitHub has, nothing unless said.
+    init(featureAt: CGPoint = CGPoint(x: 40, y: 40), layerAt: CGPoint = CGPoint(x: 1000, y: 40), extra: [any CanvasPlugin] = [],
+         gitHub: (any GitHubClient)? = nil) throws {
         let pasteboard = self.pasteboard, model = self.model
         h = try EditorHarness { scheduler in
-            guard !extra.isEmpty else { return ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: scheduler, pasteboard: pasteboard, model: model) }
-            return CanvasEditor(registry: try Registry(plugins: ShippedPlugins.plugins(pasteboard: pasteboard, model: model) + extra),
+            guard !extra.isEmpty else { return ShippedPlugins.makeEditor(document: CanvasDocument(), scheduler: scheduler, pasteboard: pasteboard, model: model, gitHub: gitHub) }
+            return CanvasEditor(registry: try Registry(plugins: ShippedPlugins.plugins(pasteboard: pasteboard, model: model, gitHub: gitHub) + extra),
                                 document: CanvasDocument(), scheduler: scheduler)
         }
         editor = h.editor

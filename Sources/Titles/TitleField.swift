@@ -32,6 +32,10 @@ public final class TitleField: NSView, NSTextViewDelegate {
     public var began: (() -> Void)?
     /// ↓, for a host with stops under the title (a table's rows): true takes it. Unset, ↓ is the text's.
     public var onDown: (() -> Bool)?
+    /// What's typed can't be used, for a host that takes only some words (a link): its ring is red, until the next change.
+    public var isWrong = false {
+        didSet { if isWrong != oldValue { needsDisplay = true } }
+    }
     /// The pill as it's drawn with no text: its symbol and tint.
     private let chip: AdornmentLabel
     /// The pill as it's drawn while nothing is typed: its placeholder, dimmed, where the kind gives one.
@@ -122,12 +126,12 @@ public final class TitleField: NSView, NSTextViewDelegate {
             chip.drawChip(width: width, at: .zero, scale: scale, as: place, in: cg)
         }
         // The ring a field that has the keys shows, round the chip: a host that moves the keys to a row under it shows none.
-        guard hasKeys else { return }
+        guard hasKeys || isWrong else { return }
         let reach = TitleFieldStyle.ringWidth * scale / 2
         let ring = CGRect(x: 0, y: 0, width: width * scale, height: bounds.height).insetBy(dx: -reach, dy: -reach)
         let radius = place == .onTopEdge ? AdornmentLayout.tabRadius * scale + reach : ring.height / 2
         cg.addPath(CGPath(roundedRect: ring, cornerWidth: radius, cornerHeight: radius, transform: nil))
-        cg.setStrokeColor(TitleFieldStyle.ring.cgColor)
+        cg.setStrokeColor((isWrong ? TitleFieldStyle.wrongRing : TitleFieldStyle.ring).cgColor)
         cg.setLineWidth(TitleFieldStyle.ringWidth * scale)
         cg.strokePath()
     }
@@ -143,6 +147,7 @@ public final class TitleField: NSView, NSTextViewDelegate {
     }
 
     public func textDidChange(_ notification: Notification) {
+        isWrong = false
         needsLayout = true
         needsDisplay = true
         typed?(field.string)
@@ -251,6 +256,7 @@ enum TitleFieldStyle {
     /// The ring round the chip while it has the keys: the system's focus ring.
     static let ringWidth: CGFloat = 2
     static var ring: NSColor { .keyboardFocusIndicatorColor }
+    static let wrongRing = NSColor.systemRed
     /// How far past the shape's right edge the row a title is typed in reaches.
     static let reach: CGFloat = 200
 }

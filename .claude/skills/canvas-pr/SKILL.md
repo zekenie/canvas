@@ -41,7 +41,7 @@ Leave out, however many lines they take: how a method works inside where its cal
 
 3. **Count its cards**, all of them, before you leave any off: a table, an API, a class and a job are one each, however small (callers that all gain the same thing are one). Ten go well on one board, and twelve is the most. More than that is [a big pull request](#a-big-pull-request), and goes on several boards. It isn't cut down to fit on one.
 
-4. **Draw what was there**, in one script: the cards the change touches that existed before it, with the rows it changes or removes as they were, each table's real key (one drawn with no columns is given `id uuid pk`), and only the other rows that an arrow of the change lands on. Then **draw the change over it**, in a second script (a script says each card once). Draw on the board the user names; with none named, on a new one (`canvas new ~/Boards/shop-123.canvasboard`, in a folder that's there, then `--board` with the id it answers). If their board already draws these cards, the first script is done.
+4. **Look for its card first** (`canvas github --board 3`): with one on the board, this draws [inside it](#a-pull-request-with-a-card), and no new board is made. **Draw what was there**, in one script: the cards the change touches that existed before it, with the rows it changes or removes as they were, each table's real key (one drawn with no columns is given `id uuid pk`), and only the other rows that an arrow of the change lands on. Then **draw the change over it**, in a second script (a script says each card once). Draw on the board the user names; with none named, on a new one (`canvas new ~/Boards/shop-123.canvasboard`, in a folder that's there, then `--board` with the id it answers). If their board already draws these cards, the first script is done.
 
 5. **Look at it.** `canvas capture pr.png --board 3 --scale 2` (with `--in "Appointments"`, a subboard's board), and look at the picture. No arrow should run over a card, no name be cut off, no word sit on another. Move a card, or drop an arrow that says little, and look again. Then hold the board against your list: every line is on it, with its sign. With subboards, look at each one's board too: for each arrow that leaves the subboard on top there's one inside, from the card that does it.
 
@@ -159,8 +159,20 @@ Short: two hundred words at most. The board has the what, so the reply doesn't l
 - What the board leaves out, in a line. If you're about to name a new table, endpoint, class, job or command here, draw it instead.
 - **Then read it back.** Open each line you point to once more, with what's around it. And an "only", an "always", an "until" or a number ("only the nightly job sets it now", "two things change for clients") says you looked for another case and there's none: look for one, or take the word out.
 
+## A pull request with a card
+
+A board of GitHub work ([canvas-github](../canvas-github/SKILL.md)) has a card for a pull request, and what it changes goes inside that card, where it opens.
+
+- **Every name is a path through the card**, in `edge` ends and `in` too, since another card may hold an "orders" of its own: `table "acme/shop#431" > "orders" columns: "- refund_note"`, `edge "acme/shop#431" > "OrdersService".cancel -> "acme/shop#431" > "orders" channel: writes`. Nothing else in the steps changes.
+- **Each script takes `--drawing "acme/shop#431"`**, the card's name, so the next pass knows what it drew and what the person changed.
+- **Then stamp the card with the commit you drew**, the head's, in a run of its own with no `--drawing`: `pull-request "acme/shop#431" drawn: "9c1d2ef"`. The card says from it when the drawing is from before a push.
+- **Look at it** with `--in "acme/shop#431"`.
+- **Only a row of a stack's card**, with no card of its own: give it one beside the stack first, `canvas github add acme/shop#450 --to "Returns"` (the group the stack is `in`).
+- **A big pull request's** subboards go `in "acme/shop#431"`: the card's board is the one on top.
+- With no contract changed, draw nothing and stamp nothing, and say so.
+
 ## When it changes
 
-- **New commits**: draw the difference onto the same board. A row the pull request adds stays `+` however it's edited (a `~` would say it was there before), and one it no longer adds is deleted: `delete "orders".gift_note`. A line written with no sign has no mark.
+- **New commits**: draw the difference onto the same board (a card whose `drawing.behind` is true wants that, and the new stamp). A row the pull request adds stays `+` however it's edited (a `~` would say it was there before), and one it no longer adds is deleted: `delete "orders".gift_note`. A line written with no sign has no mark.
 - **Merged**: `canvas changes apply` makes the board say it's done (what's removed goes, every mark comes off), and `canvas changes discard` takes the change back out (an endpoint marked deprecated stays deprecated). Each is of the whole file, or with `--shape "PR 123"` of what's in that. Run either only when asked.
-- **Several pull requests in one file**: a subboard each, its cards named by path (`"PR 123" > "orders"`), since a title alone means the shape that's already called that.
+- **Several pull requests in one file**: a subboard each (a pull request with a card has it for that), its cards named by path (`"PR 123" > "orders"`), since a title alone means the shape that's already called that.

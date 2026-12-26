@@ -71,6 +71,10 @@ struct ShapeItem {
     var notes: [String: [String]] = [:]
     /// A board shape whose title is nearly this new one's.
     var nearMiss: String?
+    /// Said again by the name a board has one of (`DrawNaming.isOneOnBoard`): it stays where it is.
+    var stays = false
+    /// Where the statement put a shape that stays: `in "X"`, or a placement as written.
+    var staysThough: String?
     /// The board shapes it sits on as zones where it's placed, in paint order: each wholly holds
     /// the shape where it is now, a shape it's placed against, the shape where it lands and others
     /// too, or the view it's placed against or drawn in, and it paints above them.
@@ -1148,8 +1152,10 @@ struct Drawing {
                             hint: "say everything about one shape in one statement")
         }
         var existing: AnyShapeRecord?
-        var nearMiss: String?
+        var nearMiss: String?, staysThough: String?
         var holderID: ShapeID?
+        var stays = false
+        let isOne = !measuring && byID == nil && isOneOnBoard(kind)
         if let byID {
             existing = byID
             if byID.kind != kind {
@@ -1158,7 +1164,12 @@ struct Drawing {
                                 hint: "to change its kind, delete it and draw a new one in the same script")
             }
         } else if let title {
-            if let byPath {
+            var one = isOne ? byPath?.existing : nil
+            if isOne, one == nil { one = try oneShape(called: title, of: kind, in: shape.container, statement) }
+            if let found = one {
+                if let container = shape.container, !isAlready(found, in: container) { staysThough = "in \(container.written)" }
+                (existing, stays, shape.container) = (found, true, nil)
+            } else if let byPath {
                 (existing, holderID) = (byPath.existing, byPath.holder)
             } else if pathKey == nil {
                 // `in "X"`: the title is found inside X first, then lying on X's board in no container (restated and moved in), else
@@ -1192,12 +1203,18 @@ struct Drawing {
                     guard let one = shape.container?.title, let other = other?.title else { return shape.container == other }
                     return fold(one) == fold(other)
                 }
-                if let earlier = (itemsByTitle[title] ?? []).first(where: { items[$0].existing == nil && items[$0].holderID == holderID && items[$0].pathKey == pathKey && sameContainer(items[$0].shape.container) }) {
+                if let earlier = (itemsByTitle[title] ?? []).first(where: { items[$0].existing == nil && (isOne && items[$0].kind == kind || items[$0].holderID == holderID && items[$0].pathKey == pathKey && sameContainer(items[$0].shape.container)) }) {
                     throw DrawError(statement, .duplicate, "\(quoted(title)) is written twice, here and on line \(items[earlier].statement.line)",
                                     hint: "say everything about one shape in one statement")
                 }
-                nearMiss = names.nearMiss(of: title) { $0 != title && isOnBoard($0) }
+                // Another name is another thing.
+                if !isOne { nearMiss = names.nearMiss(of: title) { $0 != title && isOnBoard($0) } }
             }
+        }
+        if isOne, existing == nil, title == nil, madeAs == nil, shape.newTitle == nil, let property = vocabulary.namingProperty {
+            let description = vocabulary.properties[property].flatMap { vocabulary.schema.resolved($0)["description"]?.stringValue }
+            throw DrawError(statement, .invalidValue, "\(indefinite(kind)) needs a title, which is its \(property)",
+                            hint: "write \(shape.word) \"…\"" + (description.map { ". \($0)" } ?? ""))
         }
         let placement = registry.placement(for: kind)!
         let base = existing ?? madeAs.map { placement.shape(at: .zero).copy(as: $0) } ?? placement.shape(at: .zero)
@@ -1221,6 +1238,7 @@ struct Drawing {
                              room: size, nearMiss: nearMiss, idWritten: idWritten)
         item.exact = options.places[statement.line]
         item.holderID = holderID
+        (item.stays, item.staysThough) = (stays, staysThough)
         item.pathKey = pathKey
         items.append(item)
     }
@@ -1479,6 +1497,7 @@ struct Drawing {
 
         // Where it goes: what each placement names.
         try resolveTargets(index)
+        if items[index].stays { stay(index) }
     }
 
     /// How wide a shape left where it is can be made for `box`, where it is to be that size. Where the run makes room
@@ -1657,7 +1676,9 @@ struct Drawing {
                 do throws(ShapePropertiesError) {
                     _ = try registry.shape(base, setting: [key: settings[key]!])
                 } catch {
-                    let written = item.shape.attributes.first { $0.key == key }?.value.written ?? "\(LanguageKey.title.rawValue)"
+                    // The title, where it's what the property is written from.
+                    let title = key == vocabulary.namingProperty ? (item.rename ?? item.title).map(quoted) : nil
+                    let written = item.shape.attributes.first { $0.key == key }?.value.written ?? title ?? "\(LanguageKey.title.rawValue)"
                     throw DrawError(item.statement, .invalidValue, "\(subject(of: item)): \(key): \(written) can't be read: \(error)",
                                     hint: "\(key): takes \(vocabulary.compactType(of: key))")
                 }

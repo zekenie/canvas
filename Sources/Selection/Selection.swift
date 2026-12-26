@@ -268,7 +268,7 @@ public struct SelectionPlugin: ListedPlugin {
         // there's somewhere to go, and ⌘] (and ⌃⇧-, which types ⌃_) and Go › Forward undo it, the menu bar
         // answering each key wherever ⌘[ works, and the window a mouse's Back and Forward buttons; ⌘↓ opens
         // the only selected shape, when it can be opened and isn't being
-        // edited (⌘↓ is then the text's), and Return (and Enter) does too, but always takes the
+        // edited (⌘↓ is then the text's; with an item selected that opens by a double-click, it's the item's), and Return (and Enter) does too, but always takes the
         // key, as it did when it only edited; a group selected whole, or a container that is neither
         // opened nor edited (a frame), is gone into instead, selecting its first part, or the first
         // shape in it, in reading order; ⇧2 and View › Zoom to Selection bring the shapes
@@ -298,7 +298,10 @@ public struct SelectionPlugin: ListedPlugin {
         // the Keyboard Shortcuts window lists them in its row.
         let openSelection = "Open Selection"
         registrar.command(.openSelection, title: openSelection, in: NavigationSection.self, shortcut: KeyChord(KeyChord.downArrow.key, .command),
-                          runs: .whenIdle, isEnabled: { $0.editor.canOpenSelection($0.shapes) }) { $0.editor.openSelection($0.shapes) }
+                          runs: .whenIdle, isEnabled: { $0.editor.opensSelectedItem(for: $0.shapes) || $0.editor.canOpenSelection($0.shapes) }) {
+            // With an item selected that opens so (`opensByDoubleClick`), it's the item's.
+            if $0.editor.opensSelectedItem(for: $0.shapes) { _ = $0.editor.openSelectedItem() } else { $0.editor.openSelection($0.shapes) }
+        }
         // With a part of the shape focused (⌥Tab), they press it instead, as Space does (`pressFocused`); with a
         // tool picked that places a shape (N, F), they put its shape down at the pointer, or the view's middle, and
         // edit it (`placeAtKeyboard`), as a click with the tool does.

@@ -337,6 +337,7 @@ class Run:
                 shutil.copytree(skills, making)
                 if arm == "without":
                     shutil.rmtree(making / f"canvas/skills/{SKILL}")
+                    shutil.rmtree(making / "canvas/skills/canvas-github", ignore_errors=True)   # its description sends there too
                     for page in making.rglob("*.md"):   # and no page sends anyone to it
                         page.write_text("".join(line for line in page.read_text().splitlines(True) if SKILL not in line))
                 making.rename(own)

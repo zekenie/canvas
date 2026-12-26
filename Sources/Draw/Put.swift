@@ -413,7 +413,7 @@ private struct Putting {
         // The shapes of the file the statements so far found: another statement's name never finds one of them again, so two
         // names that both fall back to one title (`auth.users` and `users`) are two shapes, the next nearest or a new one.
         var claimed: Set<ShapeID> = []
-        for statement in block.script.statements {
+        for statement in Drawing.respelled(block.script, in: editor).statements {
             guard case .shape(var shape) = statement.body else {
                 planned.append(Planned(statement: statement, board: shown, id: nil, isNew: false, original: statement.line))
                 continue

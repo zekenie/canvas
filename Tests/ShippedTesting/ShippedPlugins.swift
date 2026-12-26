@@ -5,6 +5,7 @@ import DecisionModels
 import EmbeddingModels
 import FormulaFaces
 import Formulas
+import GitHub
 import LanguageModels
 import Neighbors
 import StickyNotes
@@ -12,9 +13,9 @@ import TestKit
 
 /// The product's plugins, for the tests of what ships: the list the app is made of (`ShippedList`,
 /// Package.swift's table, which the build puts in a test executable whose line ends `+ shipped`),
-/// each plugin made by its name, with a pasteboard and three models of the test's own in place of
-/// the four that reach outside the process (`OutwardPlugin`: the clipboard's, the language model's,
-/// the decision model's and the embedding model's), and Neighbors and FormulaFaces with settings of the
+/// each plugin made by its name, with a pasteboard, three models and a GitHub of the test's own in place of
+/// the five that reach outside the process (`OutwardPlugin`: the clipboard's, the language model's,
+/// the decision model's, the embedding model's and GitHub's), and Neighbors and FormulaFaces with settings of the
 /// test's own in place of the system's Reduce Motion (`reach`, and what an answer lights fading in and
 /// out), and one day for the formulas that read `today` (`today`). So a test checks exactly what ships,
 /// comes out the same on any day, and reaches neither the network nor the user's pasteboard, files or
@@ -25,8 +26,10 @@ import TestKit
 /// unless a test passes its own (`decisionModel:`), so every call site that has no use for one
 /// reads as before and none reaches TypeSafe; the embedding model is a hashing
 /// `ScriptedEmbeddingModel` unless a test passes its own (`embeddingModel:`), its vectors kept in
-/// memory only, so none reaches OpenAI or the vector file. The list itself refuses to load without
-/// all four plugins (`ShippedListError.notSupplied`), and only the app and its extension may load
+/// memory only, so none reaches OpenAI or the vector file; GitHub is an empty `ScriptedGitHub` unless a
+/// test passes its own (`gitHub:`), whose pages open nowhere, so none runs `gh`, opens a browser or keeps
+/// a file. The list itself refuses to load without
+/// all five plugins (`ShippedListError.notSupplied`), and only the app and its extension may load
 /// it whole.
 @MainActor
 public enum ShippedPlugins {
@@ -55,15 +58,17 @@ public enum ShippedPlugins {
     public static let today = FormulaDay(year: 2026, month: 12, day: 12)
 
     /// The shipped list, its clipboard on `pasteboard`, its language model `model`, its decision
-    /// model `decisionModel`, its embedding model `embeddingModel` and its reach's settings `reach`.
+    /// model `decisionModel`, its embedding model `embeddingModel`, its GitHub `gitHub` and its reach's settings `reach`.
     public static func plugins(pasteboard: NSPasteboard = ShippedPlugins.pasteboard, model: any LanguageModel,
                                decisionModel: any DecisionModel = ScriptedDecisionModel(),
                                embeddingModel: any EmbeddingModel = ScriptedEmbeddingModel.hashing(),
+                               gitHub: (any GitHubClient)? = nil,
                                reach: ReachSettings = ShippedPlugins.reach) -> [any CanvasPlugin] {
         do {
             return try ShippedList.plugins(supplying: [ClipboardPlugin(pasteboard: pasteboard), LanguageModelsPlugin(model: model),
                                                        DecisionModelsPlugin(model: decisionModel),
-                                                       EmbeddingModelsPlugin(model: embeddingModel), NeighborsPlugin(reach: reach),
+                                                       EmbeddingModelsPlugin(model: embeddingModel), GitHubPlugin(client: gitHub ?? ScriptedGitHub(), open: { _ in }),
+                                                       NeighborsPlugin(reach: reach),
                                                        FormulasPlugin(today: { today }), FormulaFacesPlugin(reducesMotion: { false })])
         } catch {
             fatalError("The shipped plugins don't load: \(error)")   // ShippedTests' first test says why
@@ -73,18 +78,20 @@ public enum ShippedPlugins {
     public static func registry(pasteboard: NSPasteboard = ShippedPlugins.pasteboard, model: any LanguageModel,
                                 decisionModel: any DecisionModel = ScriptedDecisionModel(),
                                 embeddingModel: any EmbeddingModel = ScriptedEmbeddingModel.hashing(),
+                                gitHub: (any GitHubClient)? = nil,
                                 reach: ReachSettings = ShippedPlugins.reach) throws(RegistryError) -> Registry {
-        try Registry(plugins: plugins(pasteboard: pasteboard, model: model, decisionModel: decisionModel, embeddingModel: embeddingModel, reach: reach))
+        try Registry(plugins: plugins(pasteboard: pasteboard, model: model, decisionModel: decisionModel, embeddingModel: embeddingModel, gitHub: gitHub, reach: reach))
     }
 
     /// An editor of the shipped plugins, on the sample board (`SampleBoard`) unless `document` says.
     public static func makeEditor(document: CanvasDocument = SampleBoard.document(), scheduler: any Scheduler = TaskScheduler(),
                                   pasteboard: NSPasteboard = ShippedPlugins.pasteboard, model: any LanguageModel,
                                   decisionModel: any DecisionModel = ScriptedDecisionModel(),
-                                  embeddingModel: any EmbeddingModel = ScriptedEmbeddingModel.hashing()) -> CanvasEditor {
+                                  embeddingModel: any EmbeddingModel = ScriptedEmbeddingModel.hashing(),
+                                  gitHub: (any GitHubClient)? = nil) -> CanvasEditor {
         do {
             return CanvasEditor(registry: try registry(pasteboard: pasteboard, model: model, decisionModel: decisionModel,
-                                                       embeddingModel: embeddingModel),
+                                                       embeddingModel: embeddingModel, gitHub: gitHub),
                                 document: document, scheduler: scheduler)
         } catch {
             fatalError("The shipped plugins don't register: \(error)")   // ShippedTests catches this first

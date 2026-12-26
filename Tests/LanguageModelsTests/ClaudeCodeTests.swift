@@ -242,18 +242,6 @@ import TestKit
             expectEqual(status, .signedOut)
         }
     },
-    test("the login shell's answer is the line after the marker, among whatever its start-up files print") {
-        try withTemporaryAccount { _, claude in
-            let link = claude.directory.appending(path: "shim", directoryHint: .notDirectory)
-            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: claude.executable)
-            let said = "Welcome!\nnvm: using node 24\n\(ClaudeCodeLocator.marker)\(link.path)\n"
-            expectEqual(ClaudeCodeLocator.path(fromShellOutput: Data(said.utf8))?.path,
-                        claude.directory.resolvingSymlinksInPath().appending(path: "shim").path, "its directory's links followed, not its own")
-            expectEqual(ClaudeCodeLocator.path(fromShellOutput: Data("\(ClaudeCodeLocator.marker)\n".utf8)), nil, "not found")
-            expectEqual(ClaudeCodeLocator.path(fromShellOutput: Data("\(ClaudeCodeLocator.marker)claude\n".utf8)), nil, "an alias, not a path")
-            expectEqual(ClaudeCodeLocator.path(fromShellOutput: Data("\(ClaudeCodeLocator.marker)/nonexistent/claude\n".utf8)), nil)
-        }
-    },
 ])
 
 @MainActor let signedInModelTests = Suite("The signed-in model", [
@@ -597,8 +585,10 @@ private func signInChanges(_ body: () throws -> Void) rethrows -> Int {
             try claude.hang(.print)
             defer { claude.endAll(.print) }
             let model = ClaudeCodeModel(model: AnthropicModel.haiku, claudeCode: claude.claudeCode, timeout: 60, turns: ClaudeCodeTurns(limit: 2))
-            let calls = (0..<4).map { _ in Call(model) }
+            // The first two have the turns before the others ask: nothing says which of four at once would.
+            var calls = (0..<2).map { _ in Call(model) }
             runsFor({ claude.started(.print) == 2 })
+            calls += (0..<2).map { _ in Call(model) }
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))   // time for a third to start, were it let
             expectEqual(claude.started(.print), 2, "two turns, two runs")
             calls[3].task?.cancel()

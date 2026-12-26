@@ -1,6 +1,6 @@
 # Pull requests as boards
 
-The eval of the [canvas-pr](../../.claude/skills/canvas-pr/SKILL.md) skill. An agent is handed a real pull request and asked to show it on an empty board as a high-level diff; what it draws and says is marked against what the pull request really changes. Each is done twice, by an agent with the skills the app carries (`with`) and by one with canvas-pr taken out of them (`without`), so the numbers say what the skill adds, not what the model can do anyway.
+The eval of the [canvas-pr](../../.claude/skills/canvas-pr/SKILL.md) skill. An agent is handed a real pull request and asked to show it on an empty board as a high-level diff; what it draws and says is marked against what the pull request really changes. Each is done twice, by an agent with the skills the app carries (`with`) and by one with canvas-pr taken out of them, and canvas-github, which sends to it (`without`), so the numbers say what the skill adds, not what the model can do anyway.
 
 ```
 python3 prs.py run   --app build/InfiniteCanvas.app        # drawn, read, judged, marked, and sent to OTel Desktop Viewer

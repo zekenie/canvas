@@ -292,6 +292,11 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   the only one selected, opens it from where it was released (a row edited there; a locked shape's only selected, as a click on a locked note isn't a try);
   past the threshold a press on a selected item drags them (`drag`, else the shape moves); a press anywhere else on the shape (its title pill,
   below its rows) or off it drops them, and a double-click is the shape's as ever (a row edited where it's pressed).
+- A kind whose items open by leaving the shape opts in with `ShapeItemActions.opensByDoubleClick` (false for every kind that edits its items in place).
+  A double-click on an item then selects it and runs `open` (`doubleClickItem`, on a shape selected or not, after a face's double-click);
+  a click only ever selects, the only selected item too (`opensByClick`), so nothing opens twice;
+  and ⌘↓ (`.openSelection`, from a menu too) is the selected item's (`opensSelectedItem(for:)`), as Return is for every kind.
+  Opening isn't a change, so a read-only shape's items open too: the kind's `open` refuses what it must.
   A lead is pressed before faces, on the shape selected or not (`PointingLeadSession`: released, its click,
   told whether the shape was the only one selected before the press; dragged, its item selected and dragged at once).
   Faces still come first.

@@ -1,0 +1,33 @@
+{
+  "examples": [
+    [
+      {
+        "at": "2026-01-02T03:04:05Z",
+        "id": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 5748",
+        "name": "Odd \"text\" \\ in @[a name](shape:DCFE3753-2D53-4758-8E4E-700E1E79EBC4), 2714"
+      }
+    ]
+  ],
+  "schema": {
+    "items": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "default": "",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": ["at", "name"],
+      "type": "object"
+    },
+    "type": "array"
+  },
+  "steps": []
+}

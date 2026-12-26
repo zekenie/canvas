@@ -1,0 +1,237 @@
+# The GitHub kit
+
+The GitHub kit (`Sources/GitHub`, product): pull requests, stacks and repositories as cards that keep themselves right.
+The module and its parts, the two sorts of plugin, what a file keeps of a card, how GitHub is asked (the person's own `gh`), the hub and its pace,
+whose turn it is, a card's words and looks, opening, links pasted as cards, what a person answered an agent, and how all of it is tried without GitHub.
+
+Related: [kits](kits.md), [titles](titles.md), [boards](boards.md), [subboards](subboards.md), [clipboard](clipboard.md), [drawings](drawings.md),
+[selection](selection.md), [command line](command-line.md), [pull requests](pull-requests.md), [language models](language-models.md) (`Programs`,
+which runs `gh` too) ([every topic](../../CLAUDE.md#map)).
+
+The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfWRqC6PYYTxhf).
+
+## Architecture
+
+- **What it's for**: an agent keeps a board of what's on a person's plate, and the cards say by themselves whose turn it is.
+  So the app asks GitHub and never writes to it, and an agent writes which cards are there and never what GitHub says of them.
+- **The module** is one product, in parts (`Package.swift`'s table): `Names` (what a thing on GitHub is called, the three kinds' props, a line's token,
+  a group's question), `Facts` (what GitHub says, as plain values), `Client` (asking it), `Turn` (whose turn, a card's words, the verdicts: all pure),
+  `Hub` (when to ask, what's known, an editor's reading of it), `Cards` (what every card shares), a part a kind (`PullRequests`, `Stacks`, `Repositories`),
+  `Groups` (what a group is missing, adding, clearing) and `Agents` (the commands, what a person lets an agent do, watching).
+- **Two sorts of plugin** (`GitHubPlugins.swift`).
+  A kind's plugin holds the shape, its title, its looks, its tool and its command, and joins the kit (`GitHubKit`, File ▸ Kits ▸ GitHub, `github`):
+  a kit that's off hides everything its plugins give a switched point, and leaves the shapes drawn.
+  `GitHubPlugin` is in no kit: the hub, each editor's `GitHubBoard` and `GitHubGroups`, how a card opens, Open on GitHub, links pasted, groups and clearing,
+  the agent's commands and the Settings pane, so a card on a board has its whole menu with the kit off.
+  Pasting a link doesn't turn the kit on.
+- `GitHubPlugin` is an `OutwardPlugin`: made from nothing it runs `gh`, keeps a folder and opens the browser, so a test hands it a client and an opener
+  (`ShippedPlugins(gitHub:)`: an empty `ScriptedGitHub` unless it passes one).
+  Making the plugin does nothing outside: the hub reads its folder and asks for the first time when an editor wants something.
+
+### Names and what a file keeps
+
+- **A card's name is its identity**: `acme/shop#431`, `acme/shop#447 stack`, `acme/shop` (`PullName`, `StackName`, `RepoName`).
+  The pill says it, a script writes it, `in "acme/shop#431"` finds it: Titles' `title(writtenTo:)`, a derived title a script writes to a property.
+  Names compare without case, in the kit and in Draw's matching, and keep the letters they were given.
+  `GitHubLink` reads a link or a name, github.com only; anything else isn't one, and a link to a page of github.com's own (`orgs`, `settings`) isn't.
+- A script that names a card that's on the board already updates that one where it is and warns: one of a name on a board (Draw's `isOneOnBoard`).
+  One on another board is no obstacle.
+  A stack said without ` stack` is the same stack; a card of the pull request keeps that name for whatever else the script places against it.
+  ⌘C, ⌘V and ⌘D still copy, and copies get the app's same-title warning.
+- **What's kept** is which one it is and what an agent says of it: `pull`, `headline`, `says`, `saysAbout`, `drawn`.
+  No fact is ever written to a file: no state, count, date or check.
+  `headline` is the title as it was last seen, for Quick Look, the contents, Find and a Mac without `gh`; a script can't write it,
+  and the app writes it only in the step of a change somebody else made (`GitHubBoard.documentDidSettle`), so what's learned from GitHub dirties no file.
+- **An agent's line** (`says`, 48 characters at most) comes with what it's about (`saysAbout`, `AboutToken`): `451@9c1d2ef;9217`, a pull request, the commit
+  it was at
+  and the failed jobs it speaks of, up to three of them.
+  A line that names `main@` has its repository asked for, with or without a card of that repository.
+  `Says.shows` is whether it's still so, and a card draws the line only then: it goes by itself once somebody pushes or the check passes, and nothing is
+  written.
+  A job that was run again is another job, so what each check's failed job was is remembered per commit (`Noticed.failedHere`),
+  and a line about it stays while the new run hasn't answered.
+
+### Asking GitHub
+
+- `GHClient` asks in GraphQL only, through `GHTransport`, which runs `gh api --hostname github.com --include` (`Programs`: the login shell's lookup, a process,
+  what it printed).
+  **The app never holds a token**: `gh` uses its own.
+  It's given none of the app's environment but who and where the person is and `gh`'s own configuration (`configurationVariables`), so no key of the app's
+  reaches it,
+  and what it prints is never logged.
+  A value goes in a variable, on standard input, never in the document's text or an argument.
+- Four runs at once at most, 20 seconds each; a run stopped by the clock was too much at once (`GitHubTrouble.tooMuch`), and its batch is halved.
+- What's still too much asked for by itself (a pull request's id or facts, a repository, a branch, a chain's open ones) is left alone five minutes,
+  and its own card says "GitHub didn't answer"; the plate is asked again in a minute, and the read is `stale` till then.
+  The rest of the round goes on, unless three in a row got no answer: GitHub is slow for everything then, and the round stops.
+  It's asked for again last and by itself (`HubRounds`, `again`), and only by what wants it, so that waiting for it holds back nothing else of its round.
+  A pulse isn't marked, as the next one asks again.
+- `CANVAS_GH` runs another program in place of `gh`, and `CANVAS_GITHUB_FOLDER` keeps what's known elsewhere (`GitHubHub.standardFolder`):
+  how the app is tried against a pretend GitHub, in any build, as there's no debug build of the app.
+- `GitHubTrouble` is every way asking fails, each with a card's words: `gh` isn't there, nobody's signed in, offline, a limit used up (until when), a server's
+  error.
+- Asking says what's asked of the merge state apart (`merging:`): `mergeStateStatus` makes GitHub work, so it's asked only of open pull requests that need it.
+
+### The hub
+
+- **One hub for the app** (`GitHubHub`, held by the plugin's value), so two boards with one card ask once.
+  An editor takes a lease with what it shows (`GitHubWants`), and the hub asks for the union, and for nothing with no lease.
+  An editor that answers at once (`answersAtOnce`: a picture, a rehearsal) never leases.
+- **The pace** (`Pace`): a pulse a minute (a small print of each open one, `PullPulse`), every 20 seconds for five minutes while checks run, every five with
+  no window seen
+  or few of the hour's asks left; whole facts only for what a pulse says moved, and once in 15 minutes for the rest; a merged one never again.
+  Whether it merges is worked out by GitHub after a push, so an unknown answer is asked again after 2, 6 and 15 seconds.
+  Opening the app, waking, and its window coming to the front ask at once.
+  The plate is a list that dates no check, so each time it's asked those on it that haven't moved are pulsed, on a board or not.
+  No network and a server's error stay said until a whole round gets through, and the wait before each try grows from 15 seconds to 5 minutes.
+  That nobody's signed in, there's no `gh` or the limit is used up is over as soon as GitHub says whose account it is.
+- What's confirmed is dated by when it was asked for, not when it landed: an answer already under way is none to a read that asks after.
+- **What's known** has an age (`Known`: not asked yet, facts and as of when, missing, or trouble).
+  Offline, the last facts stay with "as of 18:10" where the age was, and facts not confirmed for ten minutes say it too.
+  A closed one, which has no pulse and is asked each quarter hour, says it only after sixteen; a merged one, and a stack all merged, never do.
+  A stack of GitHub's is confirmed by the pulses of its rows too, as the pull request that names it may have merged.
+- `facts.json` in Application Support/InfiniteCanvas/github (0600 in a 0700 folder) keeps facts between launches, no comment's text among them, and forgets
+  what no board has shown for long.
+- **A stack** is GitHub's own where it says so with the pull request (`stack.isGitHubs`), else a chain made by hand, each based on the one below
+  (`StackFacts.chain`), worked out from the repository's open pull requests; those that merged are kept as this Mac saw them.
+- `GitHubBoard` (`editor.gitHub`) is an editor's reading of it: the kit's cards over every board of the file, redone for the shapes a commit names,
+  which card shows which pull request, and each card's `CardFace`, kept until its facts, its record or its minute changes.
+  A tick a minute redraws ages, only in a window, and asks nothing.
+
+### Whose turn
+
+- `TurnRule.turn(of:viewer:noticed:in:)` is the one answer, pure, first match wins: the card's first line, a group's count and an agent's read are all it.
+  On your own: changes asked for, a check failed, conflicts, behind, a teammate's comment nobody answered; then what it waits for; then ready to merge.
+  On somebody else's: they answered you, they pushed since your review, you're asked; then who holds it.
+- **What counts as asked of you** is a teammate's (an owner, a member, a collaborator, or somebody asked to review it or who has): a stranger's comment is
+  counted and told
+  an agent as `outsider`, and never makes it your turn.
+  Automations never count: one asked to review is left out as GitHub's answer is read.
+- **Checks are running** while a run is under way with none of its jobs listed as running (`Checks.unlisted`), as GitHub lists a job only once it starts.
+  An app's suite with no run is nothing: it can stay queued for good.
+- When a lower one of a GitHub stack merges, GitHub pushes the ones above itself, as whoever merged: `onlyGitHubPushed` tells that from a person's push,
+  so a review isn't asked for again.
+  It's one push for all that had merged below by then, within a minute of the merge: the next one by whoever merged is their own.
+  A chain made by hand has no such pushes.
+- Since when is dated from the thing itself; what GitHub doesn't date (a conflict, falling behind) from when this Mac first saw it (`Noticed`).
+
+### A card
+
+- **Nothing changes size when facts arrive**: a card's form is all its size comes from (`CardForm`), so a board doesn't move when GitHub answers.
+- `Faces` turns facts into a `CardFace`: the title, the lines, each with its tone and its age, whether it's bright, what a pill says, and what VoiceOver hears.
+  Bright is the person's turn, dim anything else.
+  `CardDrawing` draws a face and knows nothing of GitHub; every state has words, and before the first answer there's the name, the kept title and grey bars.
+- **The words go last to first**: the age is never cut, the who and which gives way, a title ends in "…".
+- Zoomed out, a card is its outline, its title as a bar and its first line's tone, readable at 20%.
+- **Opening**: Return, ⌘↓ and a double-click go into what's drawn inside the card, or, with nothing drawn, to its page (Boards' `whenEmpty`);
+  going to a card by ⌘K, a crumb or a mention never opens the browser.
+  Open on GitHub (⇧⌘O) and Open Board are both in its menu.
+- The pill "What it changes" is there when a drawing's record made what's inside, and says "Before the last push" once the head isn't the commit it was drawn
+  at (`drawn`).
+- **Links**: ⌘V of a text whose every line is a link to GitHub makes a card of each, or selects the one that's there ("Paste GitHub Links").
+  P, and `/pr`, put a card down with a field that says "Paste a link"; what it can't read stays in the field, and Escape takes the card away.
+
+### A stack and a repository
+
+- **A stack's card** (K, `/stack`) is a heading typed in place, its turn, and a row a pull request on a rail, the last to merge on top, with the branch they go
+  into at the foot.
+  With no heading, how much of it is merged ("2 of 4 merged") stands in its place, not at the row's end.
+  An agent's line takes the foot's place.
+  `StackForm` says which rows show and where each is, for the drawing, the items and VoiceOver alike: the next to merge always shows, and "+N ›" says how
+  many don't.
+  It's made at the height of its rows, six at most, and three while they aren't known; it's resizable, no smaller than one row, "+N ›" and a line.
+- **Its rows are items**: a click or an arrow selects one, and Return, ⌘↓ and a double-click open it: into the drawing of the card that is that pull
+  request,
+  where the file has one, else its page.
+  They can't be moved or deleted.
+  "+N ›" is reached as a row is, and opens the next one's page, where GitHub shows the whole stack.
+- A stack is named by its lowest pull request, whichever one was typed (`editor.naming`), and there's one card of it in a file:
+  asked for by any of its rows, the one there is selected, on another board too (`editor.card(of:)`).
+  Show Its Stack, on a pull request's card, goes to its stack's card or makes it: offered for a GitHub stack, or a chain already known from a stack card.
+- **A repository's card** (G, `/repo`, a link pasted) says its main branch's checks, its last release and how many are open.
+  It's bright only when a check of the main branch has failed, and its page then is that check's, where it's GitHub Actions';
+  another service's leaves it the repository's page.
+- `/repo` isn't found by "repository": Engineering's `/class` is, and no two commands share a word.
+
+### Groups
+
+- A group is any shape that holds others.
+  One with a question (`asks`, `GroupAsks`: `reviews for zed`, `mine for zed`) knows which of those pull requests the file hasn't:
+  `GitHubGroups.missing(from:)`, judged by `TurnRule`, longest waiting first, and nil, never a guess, while the plate or a stack's rows aren't known.
+  The question is for the account it names: signed in as somebody else, the group says nothing.
+- The chip on its corner says "2 more", and a press adds them; the panel's row says what it asks and stops it.
+- **One add** (`GitHubGroups.add`) is behind the chip, the group's menu and `canvas github add`: ten at most, in one step, in the first hole that fits with
+  the cards' own spacing (`GroupLayout`), else below, the group growing.
+  What the file has already is left where it is and told.
+  A pull request asked for with the stack that holds it is that one card, and so is a stack asked for by two of its rows.
+- **What's taken off is remembered** (`github-removed`, a file value, in the deleting step), so no group asks for it again and an agent reads it as
+  `removedByYou`.
+  Clearing isn't taking off, and adding by name forgets it.
+- **Clear Finished** takes the cards that merged or closed before today, and keeps any that something of the person's is on: an arrow (by one end or
+  both), a mention, a shape over it,
+  words written inside it, a heading, a lock (`clearing(of:)` says which).
+  It's in the board's and a group's menu where there's something to clear, and in Edit, as with nothing selected no key opens the board's menu.
+  Add from GitHub is in a group's own menu alone: the menu bar is every file's.
+
+### What an agent may do
+
+- **What a person answered** is a small file each on this Mac (`Answers`, under `allowed/`), read when asked and never held: for an account, a board file
+  (`github-board`, a file property made with the first answer) and a card or a repository.
+  Not in the board file: ⌘Z would bring a withdrawn yes back, and a board somebody sends would carry one.
+- A yes to landing covers the commits it was said of (`LandYes`), and what GitHub itself pushes onto them as a lower one merges,
+  and only into the branch they were to go into then.
+- **Verdicts** (`Verdicts.land`, `Verdicts.rerun`) are the app's, pure and tested, and an agent does nothing without one.
+  Landing: allowed, the lowest unmerged, ready by the turn rule, clean by GitHub, at least one check passed here and none running, no check that
+  passed on the commit before still to come, the base branch isn't failing, everything fresh;
+  and one in no stack goes into its repository's main branch, as any other may be a pull
+  request's below it.
+  A no says every reason.
+  A check that passed on the commit before and isn't on this one is waited for while a run is under way, and for 15 minutes after the last of three things:
+  the commit got there, this Mac first saw it (`Noticed.headSeenAt`, as GitHub may date it long before it was pushed), or a check of it ended.
+  Past that it's taken for a job that was renamed, or that doesn't run for this commit.
+  Re-running: allowed, a first try whose run has ended, of a `pull_request` run on the head of an open one; never the main branch's, a release's or a deploy's.
+- **`canvas github`** is the read an agent goes by (`GitHubRead`): every card with its turn, its line and since when as the card says them, its checks and
+  their jobs, what was asked, a verdict on landing, on each job's re-run and on clearing, the groups with what they miss, and with `--plate` what's on the
+  person's plate.
+  It waits eight seconds for fresh facts and says `stale` where any it asked for aren't.
+  Landing and re-running are a yes only where all that card's verdict goes by was confirmed since the read asked, though it's a minute old
+  (`GitHubRead.asked`, `GitHubHub.isWhole`): one that GitHub never answers for says nothing of the others.
+  `--card` and `--watching` ask for those cards alone, not the plate or what their lines are about, and `stale` is said of them alone;
+  `github-act` reads that way.
+  `add`, `clear`, `allow land`, `allow rerun` and `unwatch` are its few ways of changing anything, none of them GitHub.
+  `add` and `clear` are refused as `busy` while somebody presses or drags on the board, as they'd be part of that step.
+- `allow land --at` takes each open row's token, so a yes covers what the person was told of: one that has moved refuses with `changed_since`.
+  Somebody else's pull request is refused too, as an agent lands only the person's own.
+  An answer is written on every card of the same stack, and a no or a pause on any of them counts for all.
+- **Land When Green and Re-run Flaky Checks** are the same answers from a person's own hand, in a card's menu and its panel's Agent tab.
+  Land When Green is checked while a yes stands that would still land the next one, and choosing it then takes the yes back.
+  "New Commits" is on it while any open one has moved since: a push to the next one unchecks it, a push above that doesn't.
+  An agent's pause unchecks either ("Paused").
+  Settings ▸ GitHub lists every standing answer, each with Take Back.
+- **Watching**: `--watching ID --every 5` marks a visit and answers `{"nothing new": true}` while nothing about the card has changed.
+  A yes to landing is told at every visit until it's used, as the merge the last one tried may not have gone through.
+  Three visits late, a pill at the card's right says "Nobody watching since 10:04"; a press takes it away.
+  Beside "What it changes" it's its symbol alone.
+- **The skill** is canvas-github (`.claude/skills/canvas-github`): what goes on the board, what to say, and when to ask.
+  `scripts/github-act` is the one way an agent merges or re-runs: it reads the verdict again, checks that `gh` acts as the account the app reads as,
+  makes one call, pinned to the commit, and says what it did.
+  It has no way round a no.
+- A program on this Mac can write what `canvas` writes, so a yes isn't proof of a person: the app says what it knows, and the skill says when to ask.
+
+## Testing
+
+- `GitHubTests` has made-up facts only (`Acme.swift`: acme/shop, zed, priya, sam, lena, maya, at `acmeNow`), nothing recorded from GitHub.
+- `ScriptedGitHub` is GitHub for the hub and the boards: what's there is what a test puts there, every call is kept, and it can hold, fail and refuse a batch
+  that's too big.
+  `HubWorld.swift` has a hub on it with a clock of its own, and boards.
+- `AnsweringTransport` (`ClientSupport.swift`) answers `GHClient` with bodies written by hand; `FakeGH` is a small script in place of `gh`,
+  for what `GHTransport` gives it and reads back.
+- `CardSupport.swift`, `GroupSupport.swift` and `ReadSupport.swift` are the three desks: a card's looks and keys, groups on a file of boards, and the commands
+  run as the app's server runs them.
+- As shipped: `GitHubShippedTests` (CompositionTests), and the reach census has the three cards, a group that misses one and a card drawn in
+  (`everyFaceOfGitHub()`), so a new face without a key fails there.
+- `github-act` is tried by SkillToolsTests on stand-ins for `gh` and `canvas`; it has merged nothing on GitHub.
+- The skill's eval is `scripts/github-boards` (`mise run eval:github-boards`, real Claude sessions against a pretend GitHub and canvas;
+  `eval:github-boards:test` runs its world without a model).
+- No test runs `gh`, reaches the network, opens a page or writes to Application Support: the client and the opener are handed in, and with no folder nothing
+  is kept.

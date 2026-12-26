@@ -1,3 +1,3 @@
 import TestKit
 
-runTests([titleNamesTests])
+runTests([titleNamesTests, writtenTitleTests])

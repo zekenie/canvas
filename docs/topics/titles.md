@@ -27,6 +27,9 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
   `registrar.title(K.self)`) and puts `TitleHeader` in its detail header (`x.details(header: …)`,
   or for another plugin's kind `registrar.details(K.self, header: Self.header) {}`, a function, since a closure needs SwiftUI's `ViewBuilder`),
   so a person renames or clears a name a script gave.
+- A title can also be which thing the shape stands for, kept in a property of the kind's own: `x.title(writtenTo: "repo") { … }`,
+  which `registry.titleProperty(kind)` names. `TitleNamesPlugin` has `canvas draw` write a statement's title there,
+  and says the kind has one shape of a name on a board (`isOneOnBoard`, [command line](command-line.md)).
   Any shape may have none, and whatever shows or matches a title folds it as `TitleProperty.folded` does (one line; nil for what `isNone` calls none;
   an ASCII title that reads as written already, checked a byte at a time, comes back as it is, so a query reading every title splits none).
   A titled shape shows a pill just outside its top-left corner (`TitlePill`, an adornment Titles places on the kinds whose title shows one,

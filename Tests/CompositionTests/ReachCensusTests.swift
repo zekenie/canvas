@@ -2,6 +2,7 @@ import Adornments
 import AppKit
 import Arrows
 @_spi(Host) import Canvas
+import CanvasRPC
 import CanvasTesting
 @_spi(Host) import CanvasUI
 import Connections
@@ -9,6 +10,7 @@ import Constraints
 import Engineering
 import Frames
 import Geometry
+import GitHub
 import Keyboard
 import Locking
 import Mentions
@@ -37,7 +39,8 @@ private let censusFields = #"{"type": "object", "properties": {"role": {"type": 
 /// A board with a shape of every shipped kind in a window, the first minute's types and notes among them (`Minute`):
 /// two types with typed notes, a relationship type with fields, a relating arrow, a locked note, a private note that
 /// mentions it, an arrow between those two, a reference standing for the locked note, a frame, a subboard, and the engineering kit's table,
-/// database, API and class, with the kit on so its ways in are swept too.
+/// database, API and class and the GitHub kit's three cards (one drawn in, in a group that says one is missing, and a stack with more than it
+/// shows), with both kits on so their ways in are swept too.
 @MainActor
 final class CensusBoard {
     let m: Minute
@@ -54,7 +57,7 @@ final class CensusBoard {
 
     /// `extra`: plugins after the shipped list.
     init(extra: [any CanvasPlugin] = []) throws {
-        m = try Minute(extra: extra)
+        m = try Minute(extra: extra, gitHub: everyFaceOfGitHub())
         let editor = m.editor
         m.window.setContentSize(CGSize(width: 2400, height: 1600))
         editor.viewportDidResize(to: CGSize(width: 2400, height: 1600))
@@ -100,6 +103,13 @@ final class CensusBoard {
         var money = ShapeRecord(TypeCard(frame: CGRect(x: 2800, y: 1240, width: 260, height: 78), fields: FieldGrammar.read(lines: "cents int ≥ 0\ncurrency \"eur\" | \"usd\"")))
         money[TitleProperty.self] = "Money"
         editor.turn(EngineeringKit.self, on: true)
+        editor.turn(GitHubKit.self, on: true)
+        var reviews = ShapeRecord(Frame(frame: CGRect(x: 40, y: 1190, width: 440, height: 340)))
+        reviews[TitleProperty.self] = "To review"
+        reviews[GroupAsks.self] = GroupQuestion("reviews for zed")
+        let pull = ShapeRecord(PullRequestCard(frame: CGRect(x: 80, y: 1260, width: 360, height: 121), pull: PullName("acme/shop#431"), drawn: "9c1d2ef"))
+        let stack = ShapeRecord(StackCard(frame: CGRect(x: 560, y: 1230, width: 360, height: 210), of: StackName("acme/shop#447"), heading: "Login"))
+        let repository = ShapeRecord(RepositoryCard(frame: CGRect(x: 1000, y: 1230, width: 360, height: 90), repo: RepoName("acme/shop")))
         // A note of more types than its chips have room for: a "+N" chip.
         let account = editor.addTypeNote(#"{"type": "object", "properties": {}}"#, title: "Customer Account",
                                          frame: CGRect(x: 1900, y: 40, width: 200, height: 200))
@@ -126,14 +136,28 @@ final class CensusBoard {
             t.insert(money)
             t.insert(arrow)
             t.insert(gig)
+            t.insert(reviews)
+            t.insert(pull)
+            t.insert(stack)
+            t.insert(repository)
         }
         editor.put([tucked.id], in: frame.id)
+        editor.put([pull.id], in: reviews.id)
+        // Kept as a drawing of its own, as canvas-pr's is.
+        let commands = editor.registry.hostCommands
+        _ = try awaitResult { try await commands.run("draw", ["script": #"sticky-note "refunds" in "acme/shop#431""#, "drawing": "acme/shop#431"], editor) }
+        // What GitHub has is in before the board is swept.
+        for _ in 0..<50 where editor.gitHubGroups?.missing(from: reviews.id)?.isEmpty != false || editor.gitHub?.face(of: AnyShapeRecord(stack))?.rows.isEmpty != false {
+            m.h.scheduler.advance(by: .seconds(1))
+            settleRunLoop()
+        }
         editor.makePrivate([ask.id])
         editor.lock([budget.id])
         var names = [m.feature: "Feature", m.layer: "Layer", m.featureNote: "the Feature note", m.layerNote: "the Layer note", made: "in",
                  budget.id: "Budget", ask.id: "Ask", pill.id: "the reference", frame.id: "Plans", subboard.id: "Ship", tucked.id: "Tucked",
                      account: "Customer Account", gig.id: "Gig", table.id: "orders",
-                     database.id: "shop", api.id: "orders API", endpoint.id: "cancelOrder", service.id: "RefundsService", state.id: "paid"]
+                     database.id: "shop", api.id: "orders API", endpoint.id: "cancelOrder", service.id: "RefundsService", state.id: "paid",
+                     reviews.id: "To review", pull.id: "acme/shop#431", stack.id: "the stack", repository.id: "acme/shop"]
         for arrow in m.arrows {
             let from = arrow.props.start.binding.flatMap { names[$0.shapeID] } ?? "?", to = arrow.props.end.binding.flatMap { names[$0.shapeID] } ?? "?"
             names[arrow.id] = "the arrow from \(from) to \(to)"
@@ -207,7 +231,10 @@ final class CensusBoard {
     /// What has changed since the last `reset`, as a click's or a key's effect is compared.
     func effect() -> CensusEffect {
         settle()
-        return CensusEffect(document: editor.document == start ? nil : editor.document, selection: editor.selectedShapeIDs.map(name),
+        let shapes = editor.document.shapes, isNew = { [start] (record: AnyShapeRecord) in start[record.id] == nil }
+        // A shape made has an id of its own each time it's made: it's told by what it is, what it's called and where.
+        let made = shapes.filter(isNew).map { "\($0.kind) “\(editor.registry.title(of: $0) ?? "")” at \($0.box ?? .null)" }
+        return CensusEffect(shapes: editor.document == start ? nil : shapes.filter { !isNew($0) }, made: made, selection: editor.selectedShapeIDs.map(name),
                             editing: editor.editingShapeID.map(name), board: editor.board == .root ? nil : "\(editor.board)",
                             card: editor.card.map(Self.said(of:)), menu: popped.last?.outline,
                             tool: editor.currentToolID == startTool ? nil : "\(editor.currentToolID)",
@@ -250,7 +277,9 @@ final class CensusBoard {
 
 /// What a click or a key did, from the board as the census starts each look.
 struct CensusEffect: Equatable, CustomStringConvertible {
-    var document: CanvasDocument?
+    /// Every shape that was there, where any changed.
+    var shapes: [AnyShapeRecord]?
+    var made: [String]
     var selection: [String]
     var editing: String?
     var board: String?
@@ -261,7 +290,8 @@ struct CensusEffect: Equatable, CustomStringConvertible {
 
     var description: String {
         var said: [String] = []
-        if document != nil { said.append("changed the board") }
+        if shapes != nil { said.append("changed the board") }
+        if !made.isEmpty { said.append("made \(made.joined(separator: ", "))") }
         said.append("selected \(selection.isEmpty ? "nothing" : selection.joined(separator: ", "))")
         if let editing { said.append("edited \(editing)") }
         if let board { said.append("showed \(board)") }
@@ -644,7 +674,7 @@ private struct PlantedFacePlugin: CanvasPlugin {
         b.walk.expectGaps(report.gaps)
         // What the board holds to be a census of: each of these found and reached.
         for thing in ["LockChip button", "PrivateChip", "TypeChips “+", "RelationshipPill", "GoButton button", "MentionFace face",
-                      "DefinitionFace face", "RowFace face", "ResizeHandle handle", "ArrowHandle handle"] {
+                      "DefinitionFace face", "RowFace face", "ResizeHandle handle", "ArrowHandle handle", "GroupMoreChip", "DrawnPill"] {
             expect(report.reached.contains { $0.hasPrefix(thing) }, "the census found no \(thing): \(report.reached)")
         }
         if ProcessInfo.processInfo.environment["CENSUS"] == "1" { print(report.reached.joined(separator: "\n")) }

@@ -9,6 +9,7 @@ import Engineering
 import Find
 import Foundation
 import Geometry
+import GitHub
 import Grouping
 import JumpTo
 import LineRows
@@ -449,11 +450,11 @@ let boardType = "com.example.InfiniteCanvas.board"
         expectEqual(recent.items.map { $0.action.map(NSStringFromSelector) }, ["clearRecentDocuments:"])
         let file = try require(menus.main.item(withTitle: "File")?.submenu)
         expectEqual(file.items.map(\.title), ["New", "Open…", "Open Recent", "", "Close", "Save…", "Save As…", "Revert to Saved", "", "Kits"])
-        // File ▸ Kits: the core's item for each kit, Engineering, which turns it on or off.
+        // File ▸ Kits: the core's item for each kit, which turns it on or off.
         let kits = try require(file.item(withTitle: "Kits")?.submenu)
-        expectEqual(kits.items.map(\.title), ["Engineering"])
-        expectEqual(kits.items.map { $0.action.map(NSStringFromSelector) }, ["runCommand:"])
-        expectEqual(kits.items.compactMap(BoardMenus.command(of:)), [.kit(EngineeringKit.id)])
+        expectEqual(kits.items.map(\.title), ["Engineering", "GitHub"])
+        expectEqual(kits.items.map { $0.action.map(NSStringFromSelector) }, ["runCommand:", "runCommand:"])
+        expectEqual(kits.items.compactMap(BoardMenus.command(of:)), [.kit(EngineeringKit.id), .kit(GitHubKit.id)])
         // AppKit's own items, which text answers first, carrying the command that answers each on the board.
         try check("Edit", "Undo", "undo:", "z", runs: .undo)
         try check("Edit", "Redo", "redo:", "z", [.command, .shift], runs: .redo)
@@ -468,21 +469,22 @@ let boardType = "com.example.InfiniteCanvas.board"
         try command("Edit", "Duplicate", .duplicate, "d")
         let edit = try require(menus.main.item(withTitle: "Edit")?.submenu)
         expectEqual(edit.items.map(\.title), ["Undo", "Redo", "", "Cut", "Copy", "Copy as Image", "Paste", "Paste at Pointer", "Paste as Note", "Duplicate", "Delete",
-                                              "Select All", "Remove Mention", "", "Apply Changes", "Discard Changes", "", "Find", "Spelling and Grammar"],
+                                              "Select All", "Remove Mention", "Clear Finished", "", "Apply Changes", "Discard Changes", "", "Find", "Spelling and Grammar"],
                     "the window's own items and Clipboard's, the kit's and Find's, each at its order")
         // Insert: New Shape Beside first, with ⇧Return, then an item for each tool that places a shape, in the toolbar's order.
         try command("Insert", "New Shape Beside", .insertBeside, "\r", .shift)
         try command("Insert", "Note", .insert(ToolID(placing: StickyNote.kind)))
         let insert = try require(menus.main.item(withTitle: "Insert")?.submenu)
-        expectEqual(insert.items.map(\.title), ["New Shape Beside", "Note", "Subboard", "Frame", "Reference", "Engineering", "", "Connect"], "and the engineering kit's tools in a submenu named for it, then Connect (⌘L) in a section of its own")
+        expectEqual(insert.items.map(\.title), ["New Shape Beside", "Note", "Subboard", "Frame", "Reference", "Engineering", "GitHub", "", "Connect"], "and each kit's tools in a submenu named for it, then Connect (⌘L) in a section of its own")
         expectEqual(try require(insert.item(withTitle: "Engineering")?.submenu).items.map(\.title), ["Table", "API", "Class", "State", "Database", "Type"])
+        expectEqual(try require(insert.item(withTitle: "GitHub")?.submenu).items.map(\.title), ["Pull Request", "Stack", "Repository"])
         let find = try require(edit.item(withTitle: "Find")?.submenu)
         expectEqual(find.items.map(\.title), ["Find…", "Find Next", "Find Previous"])
         expectEqual(find.items.compactMap(BoardMenus.command(of:)), [.find, .findNext, .findPrevious], "never an AppKit find action, which a text view answers")
         expectEqual(find.items.map(\.keyEquivalent), ["f", "g", "g"])
         expectEqual(find.items.map(\.keyEquivalentModifierMask), [.command, .command, [.command, .shift]])
         let go = try require(menus.main.item(withTitle: "Go")?.submenu)
-        expectEqual(go.items.filter { !$0.isHidden }.map(\.title), ["Back", "Forward", "Enclosing Board", "Open Selection", "Go to Mention", "Show What Mentions", "", "Next Issue", "Previous Issue", "Issue List", "Ignore Issue", "End Issue Walk", "", "Bring What Was Read Into View", "", "Jump To…", "Board Path"],
+        expectEqual(go.items.filter { !$0.isHidden }.map(\.title), ["Back", "Forward", "Enclosing Board", "Open Selection", "Open on GitHub", "Go to Mention", "Show What Mentions", "", "Next Issue", "Previous Issue", "Issue List", "Ignore Issue", "End Issue Walk", "", "Bring What Was Read Into View", "", "Jump To…", "Board Path"],
                      "the issue walk's section follows Navigation's, what an answer read follows it, Jump To follows after a separator, and Board Path follows Jump To")
         try command("Go", "Next Issue", .nextIssue, "'")
         try command("Go", "Previous Issue", .previousIssue, "\"")

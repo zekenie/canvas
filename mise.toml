@@ -279,6 +279,17 @@ run = 'eval "set -- ${usage_args:-}"; python3 scripts/pr-boards/prs.py judge "$@
 description = "The graders of eval:pr-boards on an invented pull request (no model)"
 run = "python3 scripts/pr-boards/test_grading.py"
 
+[tasks."eval:github-boards"]
+description = "Calls Claude: an agent with the canvas-github skill lives six stories against a pretend GitHub, and what it did is marked"
+usage = 'arg "[args]..." help="Passed to boards.py run: stories, --name, --model, --effort (scripts/github-boards/README.md)"'
+confirm = "This runs Claude Code sessions over the network, which costs tokens. Run it?"
+depends = ["guard"]
+run = 'eval "set -- ${usage_args:-}"; python3 scripts/github-boards/boards.py run "$@"'
+
+[tasks."eval:github-boards:test"]
+description = "The pretend GitHub of eval:github-boards, its stories and its marks, with the real github-act (no model)"
+run = "python3 scripts/github-boards/test_boards.py"
+
 [tasks."eval:rules"]
 description = "Calls Jev and Claude: a prototype board's rules asked each way, a row each in results.tsv (scripts/language-rules)"
 usage = 'arg "[args]..." help="Passed to evals.py (scripts/language-rules/README.md)"'

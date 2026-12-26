@@ -24,6 +24,14 @@ In the guide, `docs/plugin-system.md`: [Boards](../plugin-system.md#boards), [Th
   goes into a group of them selected whole as ⌘↓ does, and is left out for several (the owner's call; it once opened the first),
   and the Shape menu leaves it out, since Go › Open Selection runs the same command; and nothing in its panel (an opened board changes nothing of the shape,
   and the canvas, the menu and ⌘↓ open it: a subboard's tabs are the ones every shape has); so a list with it needs Selection and ContextMenus.
+  A kind that stands for something outside the file (a pull request) passes `whenEmpty` too
+  (`x.opensBoard(placeholder:systemImage:whenEmpty:)`, `BoardKind.whenEmpty`): what opening one does while its board has nothing on it,
+  in place of showing it.
+  With something on it, opening shows the board as any other's.
+  Such a kind's menu has Open Board (`.openBoard`, `editor.openBoard(of:)`) in Open's place, which shows the board empty or not, for one shape,
+  since Open would not say which of the two it does.
+  Following one whose board is empty goes to it (`goTo`) and never runs `whenEmpty`, so ⌘K and a crumb open nothing outside the app;
+  a mention's click goes to its shape already.
   `BoardsPlugin` (id `board-navigation`: `boards` is the file's and the command line's word) declares `.enclosingBoard` on ⌘↑,
   its item in Go (in Selection's `NavigationSection`, `placed: .after(.goForward)`, right after Forward; `.whenIdle`) ([below](#stepping-out-then-up):
   one step out of a group or a container, else up) and `.goUpBoard`, the board step alone (off the root, with no session and nothing being edited),
@@ -103,6 +111,7 @@ In the guide, `docs/plugin-system.md`: [Boards](../plugin-system.md#boards), [Th
   `pointerEnteredMenu()`, `pointerExitedMenu()` and `closeMenu()`, through `editor.scheduler`); `pick(_:)`, a row's click, closes it and follows the shape,
   `editor.follow(id)`: into a shape whose kind opens its board (`goInto`), else to the shape (`goTo`), one step back (the rule is `follow`'s, written once,
   which Jump To's picks call too).
+  A shape whose kind has a `whenEmpty` is gone to while its board is empty.
   A menu showing or closing redraws only `CrumbMenuLayer`, never the pill.
 
 ## A shape's path, and the warning of one two shapes share
@@ -268,6 +277,7 @@ In the guide, `docs/plugin-system.md`: [Boards](../plugin-system.md#boards), [Th
   `SubboardFileTests` hold saving, reopening on the board left, the view memory, revert and Delete Hidden Shapes to files of subboards.
 - `follow(_:)` is BoardsTests' `followTests`: into a drawer or a pocket (a kind that opens its board, from its own line or another plugin's),
   to any other shape on any board, one Back step each, nothing for a shape that isn't in the file, and the crumbs' `pick` as a follow.
+  `whenEmptyTests` open, follow and right-click a kiosk (a local kind with a `whenEmpty`), its board empty and not.
 - BoardsTests' `headingTests` (`HeadingTests.swift`) hold what Boards calls a board for others: `name(of:)` for the root ("Board", then what `nameRoot` said),
   the path's root crumb following a rename (redrawn once, not for the same name), `BoardContentsPlugin`'s heading read as `editor.tableOfContents?.heading` (the
   root's, heard when the file's renamed; a drawer's crumb with the way up and its key), `BoardHeadingsPlugin`'s as `editor.boardHeading(of:)` (the root's,

@@ -1,4 +1,5 @@
 import Foundation
+import Programs
 
 /// Claude, asked through the person's own Claude Code, signed in in the app's folder (`ClaudeCode`):
 /// each call is one `claude -p` run with no tools, no MCP servers, no skills or commands and no
@@ -33,8 +34,8 @@ public struct ClaudeCodeModel: LanguageModel {
         if Task.isCancelled { throw .cancelled }
         guard !claudeCode.isKnownSignedOut, let executable = await claudeCode.executable() else { throw .notSignedIn }
         guard await turns.take() else { throw .cancelled }
-        let output: ProcessOutput
-        do throws(ProcessFailure) {
+        let output: ProgramOutput
+        do throws(ProgramFailure) {
             defer { Task { await turns.done() } }
             output = try await claudeCode.run(executable, arguments(for: request), input: Data(Self.prompt(for: request.messages).utf8),
                                               extra: Self.variables(for: request), timeout: timeout(for: request))
@@ -123,7 +124,7 @@ public struct ClaudeCodeModel: LanguageModel {
     /// answer cut off, as a key's would be. Input tokens count what was read from and written to
     /// Claude Code's cache too. Output that isn't its JSON is a failure in the last words it wrote
     /// to standard error.
-    static func decode(_ output: ProcessOutput) throws(LanguageModelError) -> ModelResponse {
+    static func decode(_ output: ProgramOutput) throws(LanguageModelError) -> ModelResponse {
         guard let reply = try? decoder.decode(Reply.self, from: output.stdout), reply.type == "result" else {
             let said = String(decoding: output.stderr, as: UTF8.self).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
                 .last { !$0.isEmpty && !$0.hasPrefix("[claude-code:") }

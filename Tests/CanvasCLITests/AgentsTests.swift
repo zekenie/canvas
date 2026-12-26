@@ -62,13 +62,15 @@ private func files(under folder: URL) -> [String] {
         expectEqual(plugins.first?["version"]?.stringValue, id, "so does the marketplace's entry")
 
         let skills = try FileManager.default.contentsOfDirectory(atPath: agents.appendingPathComponent("canvas/skills").path).sorted()
-        for shipped in ["canvas", "canvas-digest"] { expect(skills.contains(shipped), "\(shipped) is carried: \(skills)") }
+        for shipped in ["canvas", "canvas-digest", "canvas-github"] { expect(skills.contains(shipped), "\(shipped) is carried: \(skills)") }
         for skill in skills { expect(exists(agents.appendingPathComponent("canvas/skills/\(skill)/SKILL.md")), "\(skill) has a SKILL.md") }
 
         let all = files(under: agents.appendingPathComponent("canvas/skills"))
         expect(!all.contains { $0.contains("tool/test/") }, "canvas-digest's tests stay out")
         expect(all.contains("canvas-digest/digest") && all.contains("canvas-digest/tool/main.js"), "the driver and the tool are there")
         expect(FileManager.default.isExecutableFile(atPath: agents.appendingPathComponent("canvas/skills/canvas-digest/digest").path), "the driver is still a program")
+        expect(FileManager.default.isExecutableFile(atPath: agents.appendingPathComponent("canvas/skills/canvas-github/scripts/github-act").path),
+               "and so is what canvas-github merges and re-runs with")
         expect(!all.contains { path in
             path.split(separator: "/").contains { $0.hasPrefix(".") && !(path.hasPrefix("canvas-ingest/examples/") && $0 == ".canvas") }
         }, "no dotfiles: \(all.filter { $0.contains("/.") })")
@@ -132,7 +134,7 @@ private func files(under folder: URL) -> [String] {
         let repository = folder.appendingPathComponent("repository")
         try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: root.appendingPathComponent("build.sh"), to: repository.appendingPathComponent("build.sh"))
-        for skill in ["canvas", "canvas-digest", "canvas-ingest", "canvas-pr"] {
+        for skill in ["canvas", "canvas-digest", "canvas-github", "canvas-ingest", "canvas-pr"] {
             try write("---\nname: \(skill)\ndescription: x\n---\n", to: repository.appendingPathComponent(".claude/skills/\(skill)/SKILL.md"))
         }
         @MainActor func git(_ arguments: String...) throws {
@@ -167,7 +169,7 @@ private func files(under folder: URL) -> [String] {
         let repository = folder.appendingPathComponent("repository")
         try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: root.appendingPathComponent("build.sh"), to: repository.appendingPathComponent("build.sh"))
-        for skill in ["canvas", "canvas-digest", "canvas-ingest", "canvas-pr"] {
+        for skill in ["canvas", "canvas-digest", "canvas-github", "canvas-ingest", "canvas-pr"] {
             try write("---\nname: \(skill)\ndescription: x\n---\n", to: repository.appendingPathComponent(".claude/skills/\(skill)/SKILL.md"))
         }
         let skills = repository.appendingPathComponent(".claude/skills")

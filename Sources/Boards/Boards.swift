@@ -24,6 +24,9 @@ extension CanvasCommand {
     /// Up to the board above the one shown, whatever is selected: what a list's header button runs
     /// (the table of contents'), where ⌘↑ may step out of a group or a container first.
     public static let goUpBoard: CanvasCommand = "goUpBoard"
+    /// Open Board: shows the board of the one shape it's given, empty or not. In the menu of a kind whose empty boards open
+    /// something else (`opensBoard(…whenEmpty:)`), in place of Open.
+    public static let openBoard: CanvasCommand = "openBoard"
     /// Go › Board Path (⌥⌘P): the keyboard goes to the path over the canvas, on its last crumb.
     public static let boardPath: CanvasCommand = "boardPath"
 }
@@ -61,10 +64,22 @@ extension BoardKinds: KeyedExtensionPoint {
 }
 
 /// What `BoardKinds` stores for a kind: what its boards are called while their owners have no title
-/// ("Untitled Subboard"), and their symbol. Only the sugar makes one.
+/// ("Untitled Subboard"), their symbol, and what opening one does while its board is empty. Only the sugar makes one.
 public struct BoardKind: Sendable {
     public let placeholder: String
     public let systemImage: String
+    /// What opening one of its shapes does while the board has nothing on it (a pull request's page on GitHub), in place of
+    /// showing the board; nil for a kind whose empty boards are shown, to be drawn on.
+    public let whenEmpty: WhenEmpty?
+
+    /// Given the shape, on the board shown.
+    public typealias WhenEmpty = @MainActor @Sendable (ShapeID, CanvasEditor) -> Void
+
+    public init(placeholder: String, systemImage: String, whenEmpty: WhenEmpty? = nil) {
+        self.placeholder = placeholder
+        self.systemImage = systemImage
+        self.whenEmpty = whenEmpty
+    }
 }
 
 /// Open, first in the menu of a shape that owns a board, as Finder's is: before a kind's own items.
@@ -91,6 +106,9 @@ public struct BoardsPlugin: ListedPlugin {
         // Up to the board above whatever is selected: the table of contents' header button.
         registrar.command(.goUpBoard, title: BoardsStyle.enclosingBoard, runs: .whenIdle,
                           isEnabled: { !$0.editor.board.isRoot }) { $0.editor.goToEnclosingBoard() }
+        // The board of a shape that opens as something else while it's empty: what its menu runs.
+        registrar.command(.openBoard, title: BoardsStyle.openBoard, runs: .whenIdle,
+                          isEnabled: { $0.shapes.count == 1 && $0.editor.canOpenBoard(of: $0.shapes[0]) }) { $0.editor.openBoard(of: $0.shapes[0]) }
         // Go › Board Path: the keyboard to the path's pill (Left and Right walk the crumbs, Return goes up
         // to one, Down shows its menu, Escape comes back); nothing on the root, where there is no pill.
         registrar.command(.boardPath, title: BoardsStyle.boardPath, in: PathSection.self,
@@ -146,15 +164,34 @@ extension CanvasEditor {
 
     /// Follows a shape wherever it is in the file, as the crumbs' menus and Jump To pick one: into it
     /// if its kind opens its board (`opensBoard`: `goInto`, which shows the board), else to it
-    /// (`goTo`: its board shown, the shape selected and in view); either is one step back. Nothing
+    /// (`goTo`: its board shown, the shape selected and in view); either is one step back. A shape that would open
+    /// something else while its board is empty (`whenEmpty`) is gone to, so following one never leaves the file. Nothing
     /// for a shape that isn't in the file, or mid-gesture.
     public func follow(_ id: ShapeID) {
         guard let record = file.record(id) else { return }
-        if registry.boardKind(of: record.kind) == nil {
-            goTo([id])
-        } else {
+        if let kind = registry.boardKind(of: record.kind), kind.whenEmpty == nil || !isBoardEmpty(of: id) {
             goInto(id)
+        } else {
+            goTo([id])
         }
+    }
+
+    /// Whether the board a shape owns has nothing on it: none was ever made, or nothing was left on it.
+    public func isBoardEmpty(of id: ShapeID) -> Bool { file[BoardID(owner: id)].shapes.isEmpty }
+
+    /// Opens a shape of `kind` as its kind says: its board, or, while that is empty, what the kind does instead.
+    func openBoard(of id: ShapeID, as kind: BoardKind) {
+        if let whenEmpty = kind.whenEmpty, isBoardEmpty(of: id) { whenEmpty(id, self) } else { showBoard(BoardID(owner: id)) }
+    }
+
+    /// Whether a shape on the board shown has a board of its own to show.
+    func canOpenBoard(of id: ShapeID) -> Bool {
+        document[id].map { !$0.isOpaque && registry.boardKind(of: $0.kind) != nil } ?? false
+    }
+
+    /// Shows the board of a shape on the board shown, empty or not: what Open Board does.
+    public func openBoard(of id: ShapeID) {
+        if canOpenBoard(of: id) { showBoard(BoardID(owner: id)) }
     }
 
     /// What a board is called, the root by the file's name, as the host has it (the core's

@@ -64,7 +64,8 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   which an app started from one has, `CLAUDE_CODE_SIMPLE` among them, which is `--bare` and reads no sign-in), and a `PATH` of `claude`'s directory,
   the one it resolves to, then `standardPath`.
   `claude` is found once (`ClaudeCode.standard`, `ClaudeCodeLocator`): `command -v claude` in the person's interactive login shell (a terminal's `PATH`,
-  which an app opened from the Finder lacks; the answer after `marker`, its directory's links followed but not its own, `steady`,
+  which an app opened from the Finder lacks; written to a file, the shell killed after `shellTimeout`;
+  the answer after `marker`, its directory's links followed but not its own, `steady`,
   so a version manager's per-shell directory becomes the version's, which stays, with `node` beside it for a Claude Code that runs on Node),
   looked for on a GCD thread, never one Swift's tasks run on (`executable(lookingAgain:)`: a login shell may take seconds), else `knownPaths` (the installers'),
   one lookup at a time (calls that come meanwhile wait for it), looked for again when it's gone,

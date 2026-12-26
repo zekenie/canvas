@@ -358,6 +358,10 @@ extension Drawing {
                 warnings.append(DrawWarning(line: item.statement.line,
                                             "created \(said(item) ?? quoted(title)); the board has \(quoted(nearMiss)) — to change that one, write its title exactly"))
             }
+            if let place = item.staysThough, let title = item.title {
+                warnings.append(DrawWarning(line: item.statement.line,
+                                            "\(said(item) ?? quoted(title)) is on the board already, so it stays where it is, not \(place)"))
+            }
             if let view, let at {
                 row.inView = view.intersects(at)
                 row.landed = item.free != nil && row.did != .unchanged

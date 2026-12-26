@@ -28,6 +28,8 @@ import TestKit
     var listed = true
     var led: [String] = []
     var hasLead = false
+    /// Whether the kind opens its items by a double-click, rather than by a click on the only selected one.
+    var opensByDoubleClick = false
 }
 
 /// The session the fixture's drag of its items runs: logs that it ran.
@@ -74,7 +76,8 @@ import TestKit
                 selectedWords: { _, _, items in
                     log.said.append(items.count)
                     return "\(items.count) rows selected"
-                }))
+                },
+                opensByDoubleClick: log.opensByDoubleClick))
         }
     }
 }
@@ -90,7 +93,8 @@ import TestKit
     let a: ShapeID
     let b: ShapeID
 
-    init(resizable: Bool = false) throws {
+    init(resizable: Bool = false, opensByDoubleClick: Bool = false) throws {
+        log.opensByDoubleClick = opensByDoubleClick
         h = try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), FixturesPlugin()] + (resizable ? [resizableBoxes()] : []) + [fourRows(log), threeParts(parts)])
         canvas = CanvasView(editor: h.editor)
         canvas.frame = CGRect(x: 0, y: 0, width: 800, height: 500)
@@ -150,6 +154,47 @@ import TestKit
         w.h.click(at: w.h.view(CGPoint(x: 450, y: 150)))
         expectEqual(w.items, [], "another shape: gone")
         expectEqual(w.editor.selectedShapeIDs, [w.b])
+    },
+    test("Items that open by a double-click: a click selects and never opens, however often; a double-click opens once, on a shape selected or not") {
+        let w = try ItemsWindow(opensByDoubleClick: true)
+        w.h.click(at: w.row(1))
+        w.h.wait(600)
+        w.h.click(at: w.row(1))
+        expectEqual(w.items, ["r1"])
+        w.h.wait(600)
+        w.h.click(at: w.row(1))
+        expectEqual(w.log.opened.map(\.0), [], "a second click later opens nothing")
+        expectEqual(w.items, ["r1"])
+        w.h.wait(600)
+        w.h.click(at: w.row(2))
+        w.h.click(at: w.row(2), clickCount: 2)
+        expectEqual(w.log.opened.map(\.0), ["r2"])
+        expectEqual(w.items, ["r2"])
+        w.editor.selectedShapeIDs = [w.b]
+        w.h.wait(600)
+        w.h.click(at: w.row(0))
+        w.h.click(at: w.row(0), clickCount: 2)
+        expectEqual(w.log.opened.map(\.0), ["r2", "r0"])
+        expectEqual(w.editor.selectedShapeIDs, [w.a])
+        expectEqual(w.items, ["r0"])
+    },
+    test("Items that open by a double-click open with Return and ⌘↓ too; a kind without it leaves a double-click and ⌘↓ to the shape") {
+        let w = try ItemsWindow(opensByDoubleClick: true)
+        let walk = w.walk()
+        w.editor.selectItems(["r1"], of: w.a)
+        walk.press(.return)
+        walk.press(Chord(Key.down, .command))
+        expectEqual(w.log.opened.map(\.0), ["r1", "r1"])
+        expectEqual(w.items, ["r1"], "the items stay selected")
+        walk.expectEscapeLadder(["canvas/A", "canvas"])
+
+        let plain = try ItemsWindow()
+        plain.editor.selectItems(["r1"], of: plain.a)
+        plain.walk().press(Chord(Key.down, .command))
+        plain.editor.selectedShapeIDs = [plain.a]
+        plain.h.wait(600)
+        plain.h.click(at: plain.row(1), clickCount: 2)
+        expectEqual(plain.log.opened.map(\.0), [])
     },
     test("Keys on items, each with its exact way back: ↑ ↓ step, ⇧↑ ⇧↓ draw the run, ⌥↑ ⌥↓ ask the kind to move them, → ← open and close, ⌘A all, Return opens; Escape: items, the shape, nothing") {
         let w = try ItemsWindow()

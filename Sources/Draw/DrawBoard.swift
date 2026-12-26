@@ -70,17 +70,7 @@ public struct FileNames {
         DrawPlugin.fileNamesRead += 1
         #endif
         var tables = Tables()
-        let file = editor.file
-        // The board shown, then the rest in file order: each owner's board right after the board
-        // it's on, so a message lists boards alike every time.
-        var ordered: [BoardID] = [], pending: [BoardID] = [.root], seen: Set<BoardID> = []
-        while let board = pending.popLast() {
-            guard seen.insert(board).inserted else { continue }
-            ordered.append(board)
-            pending.append(contentsOf: file[board].shapes.reversed().compactMap { file.children[$0.id] != nil ? BoardID(owner: $0.id) : nil })
-        }
-        let boards = [editor.board] + ordered.filter { $0 != editor.board && editor.canShow($0) }
-        for board in boards {
+        for board in boards() {
             let named = named(on: board)
             for (name, id) in named {
                 if tables.places[name] == nil { tables.titles.append(name) }
@@ -90,6 +80,19 @@ public struct FileNames {
         }
         read.tables = tables
         return tables
+    }
+
+    /// The boards the app can show: the board shown, then the rest in file order, each owner's board right after the board
+    /// it's on, so a message lists boards alike every time.
+    func boards() -> [BoardID] {
+        let file = editor.file
+        var ordered: [BoardID] = [], pending: [BoardID] = [.root], seen: Set<BoardID> = []
+        while let board = pending.popLast() {
+            guard seen.insert(board).inserted else { continue }
+            ordered.append(board)
+            pending.append(contentsOf: file[board].shapes.reversed().compactMap { file.children[$0.id] != nil ? BoardID(owner: $0.id) : nil })
+        }
+        return [editor.board] + ordered.filter { $0 != editor.board && editor.canShow($0) }
     }
 
     /// A board, as a message names it: by the shape that holds it (without names, by its kind).
@@ -586,7 +589,10 @@ extension Drawing {
             switch statement.body {
             case .shape(let shape):
                 // Its own name is the board `in` names, if it says one.
-                if shape.container == nil, let name = shape.name { book.claim(name, statement) }
+                // One-on-board kinds' placed statements are about the board they're placed on: the name on another claims nothing.
+                if shape.container == nil, let name = shape.name, shape.clauses.isEmpty || !naming.isOneOnBoard(ShapeKind(rawValue: shape.word), editor.registry) {
+                    book.claim(name, statement)
+                }
                 claimPlace(shape.container, shape.clauses, statement)
             case .edge(let edge):
                 book.claimEdge(edge.from, edge.to, via: edge.viaKind != nil, bothHeads: edge.bothHeads, statement)

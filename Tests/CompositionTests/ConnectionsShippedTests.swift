@@ -15,6 +15,7 @@ import References
 import Selection
 import ShippedTesting
 import Engineering
+import GitHub
 import StickyNotes
 import Subboards
 import TestKit
@@ -141,17 +142,21 @@ extension ConnectionGroup {
         let codeClass = editor.add(CodeClass(frame: CGRect(x: 2700, y: 300, width: 260, height: 54), methods: [ClassMethod(name: "create")]))
         let state = editor.add(MachineState(frame: CGRect(x: 3100, y: 300, width: 100, height: 39)))
         let dataType = editor.add(TypeCard(frame: CGRect(x: 3300, y: 300, width: 260, height: 54), fields: [TypeField(name: "total")]))
+        let pull = editor.add(PullRequestCard(frame: CGRect(x: 0, y: 700, width: 360, height: 121), pull: PullName("acme/shop#431")))
+        let stack = editor.add(StackCard(frame: CGRect(x: 400, y: 700, width: 360, height: 219), of: StackName("acme/shop#447")))
+        let repository = editor.add(RepositoryCard(frame: CGRect(x: 800, y: 700, width: 360, height: 90), repo: RepoName("acme/shop")))
         let panel = try require(editor.detailPanel)
         var kinds: Set<ShapeKind> = []
         var tabs: [[String]] = []
-        for id in [note, subboard, frame, arrow, reference, type, table, database, api, endpoint, codeClass, state, dataType] {
+        for id in [note, subboard, frame, arrow, reference, type, table, database, api, endpoint, codeClass, state, dataType, pull, stack, repository] {
             let record = try require(editor.document[id])
             kinds.insert(record.kind)
             tabs.append(panel.layout(for: record).tabs.map(\.title))
         }
         expectEqual(kinds, Set(editor.registry.kinds), "every kind there is")
         expectEqual(tabs, [["Connections", "Style"], ["Description", "Connections", "Style"], ["Connections", "Style"], ["Connections", "Style"], ["Connections"],
-                           ["Connections", "Schema", "Rules", "Style"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections", "Schema", "Rules", "Style"]])
+                           ["Connections", "Schema", "Rules", "Style"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections", "Schema", "Rules", "Style"],
+                           ["Pull Request", "Connections", "Agent"], ["Stack", "Connections", "Agent"], ["Repository", "Connections", "Agent"]])
     },
 
     test("a note with an arrow out and an arrow in lists the notes at the other ends under Points To and Pointed To By, and no arrow, with a count each") {

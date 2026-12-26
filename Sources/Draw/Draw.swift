@@ -456,6 +456,7 @@ func draw(script text: String, dryRun: Bool, reveal shouldReveal: Bool, program:
 @MainActor
 func draw(parsed script: Script, dryRun: Bool, reveal shouldReveal: Bool, program: String, options: DrawOptions,
           in editor: CanvasEditor) throws(DrawError) -> DrawResult {
+    let script = Drawing.respelled(script, in: editor)
     // A program that says which board its run is on (a document's) means it: the same link drawn on another board, through a
     // pill there, is no reason to draw this one there.
     func target() throws(DrawError) -> (BoardID, FileNames?) {

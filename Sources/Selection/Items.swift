@@ -136,7 +136,8 @@ public struct ShapeItemActions {
     public var delete: @MainActor (CanvasEditor, ShapeID, [AnyHashable]) -> Void
     /// ⌥↑ (-1) ⌥↓ (+1): the items moved a place, one step a held key.
     public var move: @MainActor (CanvasEditor, ShapeID, [AnyHashable], Int) -> Void
-    /// Return, and a click on the only selected item: the item opened (a row edited), from a point if a click gave one.
+    /// Return, and a click on the only selected item: the item opened (a row edited), from a point if a click gave one. With
+    /// `opensByDoubleClick`, Return, ⌘↓ and a double-click.
     public var open: @MainActor (CanvasEditor, ShapeID, AnyHashable, CGPoint?) -> Void
     /// ← → and Space on an item that hides others: opened (true) or closed.
     public var setOpen: (@MainActor (CanvasEditor, ShapeID, AnyHashable, Bool) -> Void)?
@@ -160,6 +161,11 @@ public struct ShapeItemActions {
     /// What the items given are called, for the items of a menu that acts on them: the first word of "Delete 3 Methods". Nil: the
     /// menu's items keep their words.
     public var noun: (@MainActor (CanvasEditor, AnyShapeRecord, [AnyHashable]) -> ItemNoun)?
+    /// For items whose opening leaves the shape (a link to somewhere else), rather than editing the item where it is: a
+    /// double-click opens one, as Return and ⌘↓ do, and a click only ever selects it, so nothing opens twice. Opening isn't a
+    /// change, so a read-only shape's items open too: `open` refuses what it must. False: a click on the only selected item
+    /// opens it, and ⌘↓ and a double-click are the shape's.
+    public var opensByDoubleClick: Bool
 
     public init(delete: @escaping @MainActor (CanvasEditor, ShapeID, [AnyHashable]) -> Void,
                 move: @escaping @MainActor (CanvasEditor, ShapeID, [AnyHashable], Int) -> Void,
@@ -171,7 +177,9 @@ public struct ShapeItemActions {
                 pressLead: (@MainActor (CanvasEditor, ShapeID, AnyHashable) -> Bool)? = nil,
                 leadTitles: (@MainActor (CanvasEditor, AnyShapeRecord) -> [AnyHashable: String])? = nil,
                 pressWhole: (@MainActor (CanvasEditor, ShapeID) -> Bool)? = nil,
-                noun: (@MainActor (CanvasEditor, AnyShapeRecord, [AnyHashable]) -> ItemNoun)? = nil) {
+                noun: (@MainActor (CanvasEditor, AnyShapeRecord, [AnyHashable]) -> ItemNoun)? = nil,
+                opensByDoubleClick: Bool = false) {
+        self.opensByDoubleClick = opensByDoubleClick
         self.noun = noun
         self.pressWhole = pressWhole
         self.selectedWords = selectedWords
@@ -461,6 +469,27 @@ extension CanvasEditor {
         return true
     }
 
+    /// Whether a click on the only selected item of `shape` opens it.
+    func opensByClick(_ shape: ShapeID) -> Bool {
+        document[shape].flatMap { itemSource(of: $0.kind) }?.actions.opensByDoubleClick != true
+    }
+
+    /// Whether ⌘↓ (and `.openSelection` from a menu) on `shapes` is the selected item's: one of a kind that opens its items so
+    /// (`ShapeItemActions.opensByDoubleClick`), in the shape the command is about.
+    func opensSelectedItem(for shapes: [ShapeID]) -> Bool {
+        guard let selection = selectedItems, shapes == [selection.shape], let (_, source) = itemActionContext() else { return false }
+        return source.actions.opensByDoubleClick
+    }
+
+    /// A double-click at `point` on an item of a kind that opens its items so: the item selected and opened. Whether it was one.
+    func doubleClickItem(at point: CGPoint, of id: ShapeID) -> Bool {
+        guard let item = item(at: point, of: id), let record = document[id], let source = itemSource(of: record.kind),
+              source.actions.opensByDoubleClick else { return false }
+        selectItems([item], of: id)
+        source.actions.open(self, id, item, point)
+        return true
+    }
+
     /// Space with one shape selected whole and no item: what a shape that is its one item does for it (`ShapeItemActions.pressWhole`).
     private func pressWholeShape() -> Bool {
         guard session == nil, editingShapeID == nil, selectedItems == nil, selectedShapeIDs.count == 1, let id = selectedShapeIDs.first,
@@ -552,7 +581,7 @@ extension PointingItemSession: Session {
             let ids = selected.ids.contains(item) ? selected.ids.filter { $0 != item } : selected.ids + [item]
             if ids.isEmpty { state.clearItems() } else { state.setItems(ids, of: shape, anchor: selected.anchor) }
             editor.announceItems(from: selected.ids.count)
-        } else if selected?.ids == [item] {
+        } else if selected?.ids == [item], editor.opensByClick(shape) {
             // A click on the only selected item opens it there (a row edited from the click), as a click on the only
             // selected note edits it; a locked shape's is only selected, as a click on a locked note isn't a try.
             guard !editor.isReadOnly(shape), let record = editor.document[shape], let source = editor.itemSource(of: record.kind) else { return }
