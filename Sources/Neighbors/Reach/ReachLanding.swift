@@ -75,6 +75,8 @@ struct ReachLanding: Sendable {
     let matched: Set<ShapeID>
     /// The shapes on the board shown a match is drawn as where it isn't on it, and the subject's.
     let cards: Set<ShapeID>
+    /// The keys whose lights found something that isn't the subject, on any board, drawn on the one shown or not.
+    let found: Set<Modifiers>
     /// What shows for each set of keys some light is shown with.
     let shown: [Modifiers: Shown]
     /// Whether it was worked out on the main thread, which it never should be.
@@ -175,8 +177,12 @@ struct ReachLanding: Sendable {
             let lights = keys.indices.filter { keys[$0] == set }
             shown[set] = Self.shown(lights, lit: lit, order: order, rows: rows, spared: spared, subjects: subjectsDrawn)
         }
-        return ReachLanding(subject: subject, subjectsDrawn: subjectsDrawn, matched: matched, cards: Set(holders.values.compactMap { $0 }), shown: shown,
-                            madeOnMainThread: Thread.isMainThread)
+        let finding = keys.indices.filter { index in
+            guard let light = found[index] else { return false }
+            return light.ids.contains { !subjects.contains($0) } || (subject.part != nil && light.parts.contains { $0 != subject })
+        }
+        return ReachLanding(subject: subject, subjectsDrawn: subjectsDrawn, matched: matched, cards: Set(holders.values.compactMap { $0 }),
+                            found: Set(finding.map { keys[$0] }), shown: shown, madeOnMainThread: Thread.isMainThread)
     }
 
     /// The groups and the pulse's focus for the lights shown together, in light order: a shape's

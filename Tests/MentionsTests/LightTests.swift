@@ -24,7 +24,8 @@ import TestKit
         let registry = try Registry(plugins: [KeyboardPlugin(), NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), MentionLightsPlugin()])
         expectEqual(registry.neighborLights.map(\.keys), [[.control, .option], [.control, .option]])
         let without = try Registry(plugins: [KeyboardPlugin(), NeighborsPlugin(reach: ReachSettings(reducesMotion: { false }))]).keyboardHelp
-        expectEqual(registry.keyboardHelp.filter { !without.contains($0) }, [KeyboardHelpRow(keys: ["⌃⌥ Hover"], title: "Show Mentions", place: .pointer)])
+        expectEqual(registry.keyboardHelp.filter { !without.contains($0) }, [KeyboardHelpRow(keys: ["⌃⌥X"], title: "Pin Mentions", place: .canvas),
+                                                                                 KeyboardHelpRow(keys: ["⌃⌥ Hover"], title: "Show Mentions", place: .pointer)])
     },
     test("what mentions a shape is listed under the mentioner's text around its mention, the names as they show now") {
         let h = try mentionHarness([NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), MentionLightsPlugin()])

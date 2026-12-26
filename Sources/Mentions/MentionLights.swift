@@ -25,6 +25,7 @@ public struct MentionLightsPlugin: ListedPlugin {
                                 query: { ":edge-to(\($0), \(mention))" },
                                 caption: { editor, subject, mentioner in editor.mentions?.quote(of: mentioner, around: subject) })
         registrar.keyHint("⌃⌥ Hover", "Show Mentions", while: .pointer)
+        registrar.pinsLights(with: [.control, .option], "Pin Mentions")
     }
 }
 

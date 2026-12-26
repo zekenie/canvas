@@ -51,6 +51,7 @@ public struct ArrowLightsPlugin: ListedPlugin {
             ":edge-to(\($0), \(arrow)), :start-of(\($0), \(arrow))"
         })
         registrar.keyHint("⌥ Hover", "Show What Points to It", while: .pointer)
+        registrar.pinsLights(with: .option, "Pin What Points to It")
     }
 }
 

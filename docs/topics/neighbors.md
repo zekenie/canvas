@@ -4,6 +4,7 @@ Neighbors: hover a shape, on the canvas or by its row in the table of contents, 
 how: downstream on a plain hover, upstream with ⌥ (what points to it), its mentions both ways with ⌃⌥, each shape fading with its hop and its share,
 and the rest of the board dimmed once the pointer rests, the reach coming in a hop at a time (the hover is the whole reach, [The hover](#the-hover) below);
 hover one row of a shape whose rows stand alone (an API's endpoint) and only its own chain lights, row to row.
+X keeps what's lit lit while the pointer goes elsewhere, and a pill at the view's edge leads back to it ([The pin](#the-pin)).
 Hold ⌘ and what's beside the selected shape has a number, 1 to 9, whose digit goes there ([The numbers](#the-numbers)).
 Select one, and its panel's Connections tab lists what's one step away by the same ways, then what it's inside and what it holds; the lights (a title, a color,
 the keys that show it and a query), the keys held, the subject, asking and asking again, where what's matched is drawn,
@@ -21,19 +22,22 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
 
 - Neighbors (platform, an engine: what an edge's owner shows its edges on; plugin id `neighbors`) is on Canvas, Chrome, DetailPanel, FuzzyMatching, Geometry,
   Keyboard, Palette, Queries, Selection, TableOfContents and Topology, and knows no kind, edge type or concern.
-  It shows a shape's edges three ways, from the same lights: outlined on the canvas for the shape hovered (`NeighborsPlugin`, The hover, below),
+  It shows a shape's edges three ways, from the same lights: outlined on the canvas for the shape hovered (`NeighborsPlugin`, The hover, below)
+  or pinned (`NeighborPinPlugin`, a plugin value of its own: The pin, below),
   numbered there for the shape selected while ⌘ is held (`HopState`, The numbers, below),
   and listed in the panel for the shape selected (`NeighborDetailsPlugin`, a plugin value of its own: The lists, below).
   `NeighborsPlugin()` (with `NeighborLight`, its point `NeighborLights`, `registrar.neighborLight(_:color:keys:query:between:caption:hops:)`,
   `registry.neighborLights`) registers a service, `ReachState` (`editor.reach`, a `@MainActor` class and an `EditorService` in an extension,
   made with the registry's lights and its settings, `ReachState(editor:lights:settings:)`), which follows the hover,
   asks the engine and hands the core its outlines, a second, `HopState` (`editor.hops`), with its overlay and its nine keys,
-  and `registrar.outlines { $0.hops?.outlines ?? $0.reach?.outlines ?? Outlines() }`,
-  between `query-commands` and the lights' three (`arrow-lights`, `mention-lights` and `type-lights`, each `neighbor light · neighbor light` and its key hint),
+  and one `registrar.outlines` for both: the numbers' in the hover's place while they show, but the reach's while it is held (a pin's),
+  between `query-commands` and `neighbor-pin`, then the lights' three (`arrow-lights`, `mention-lights` and `type-lights`,
+  each `neighbor light · neighbor light` and its key hint, and the first two the key that pins what theirs shows),
   since it comes right after the query plugins in the shipped list.
   The report's line is `neighbors service ReachState · service HopState · outlines · overlay HopOverlay`, its nine shortcuts and its key hint.
   Its keys are Keyboard's to register, so a list with it needs `KeyboardPlugin()`.
-  It contributes to no other point whose owner a list might lack, so a list without Queries, Topology or Selection isn't refused:
+  It contributes to no other point whose owner a list might lack (the pin does, to Selection's buttons, which is why it is a plugin value of its own),
+  so a list without Queries, Topology or Selection isn't refused:
   it lights nothing (no engine or no Topology, nothing is asked; no Selection, nothing is hovered; no light, nothing to ask).
 - **The point** (`NeighborLights`, an `ExtensionPoint` in an extension, owner `neighbors`, its `summary` "neighbor light"):
   a plugin that owns a kind of edge gives a light with `registrar.neighborLight(_:color:keys:query:between:caption:hops:)`,
@@ -323,7 +327,7 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   A drag's moves ask nothing.
   A change lists the ends of the edges it changed, never the arrow that carries one, so an arrow hovered is asked about again by its ends:
   the end it's re-aimed away from, or the pill a provide re-points at its end.
-  `boardDidChange` lets go of everything (`subject = nil`, `stop()`), keeping nothing per board.
+  `boardDidChange` lets go of everything (`subject = nil`, `stop()`), keeping nothing per board, but for what the reach is held on, asked again there (The pin).
 - **What shows** (`compose()`): from what landed for the shape: its reach once it has rested, at the pulse's step, else its hop 1, whichever answer landed.
   The dim is drawn while the board dims, and only when something is lit (a shape that reaches nothing leaves the board as it is).
   What each answer draws is worked out when it lands, off the main actor (the landing above),
@@ -377,12 +381,13 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   Other keys on the same shape (⌥ held or let go) show the other pole's hop 1 at once and its pulse after a new rest, asking nothing (every light was asked).
   With nothing hovered the dim and the lights stay 150 ms (`release`), then go (`stop()`); the shape left, hovered again meanwhile,
   keeps what it showed and asks nothing.
-  A drag hides everything (`outlines` is empty while `editor.session` is set, and the core hides a dim then), and what was shown comes back with the drag's end.
+  A drag hides everything (`outlines` is empty while `editor.session` is set, and the core hides a dim then), and what was shown comes back with the drag's end;
+  held, it stays through one (The pin).
   While the camera moves (a pan, a pinch, a slide, an animation) the core leaves the dim out and draws the board as the hover alone does,
   the rings and every other outline as ever, and draws it again 150 ms after the camera last changed (`Style.dimCameraRest`, the core's, [drawing](drawing.md)):
   ReachState keeps offering its dim the whole while and knows nothing of the camera; the dim's transparency layers had a pan on a reach under 60 frames a second
   on screen (about 41 around a card with ⌥ held).
-  Another board lets go of everything.
+  Another board lets go of everything but a pin.
 - **What it costs.**
   The main actor's part of a hover is reading the subject, building the two batches and swapping each landing in;
   the engine's batches and the landing run off it; a pulse step is O(groups), a few hundred at most.
@@ -398,13 +403,74 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   While that light holds, the rest of its shape is a part too (`LitShape`), so nothing is asked or lit here until the pointer is on another shape,
   whose hop 1 shows at once and whose dim comes after its rest, as the answer's light, let go after 150 ms, begins to fade.
 
+## The pin
+
+- **What it is** (the owner's ask, 2026-12: something lights up the minimap, "and I'd like to go see what else is being activated, but I can't because when I
+  navigate, I move my mouse away"; "it should be subtle. It should probably be keyboard first").
+  X while something is lit keeps it lit, so the pointer is free; X again, or Escape, lets go.
+  The owner tried it as a mock first and approved that; the ring, the pill and the keys are the mock's.
+  It lives in `Sources/Neighbors/Pin`: `PinState` (`editor.pin`: what X does, Escape, the way back), `PinOverlay`, `PinStyle`, and `Pins.swift`,
+  the plugin (`NeighborPinPlugin`, id `neighbor-pin`) with its two commands; the lights themselves stay `ReachState`'s.
+- **One reach, held.**
+  A pin is the reach held on a subject and its keys (`ReachState.Held`, `hold(_:)`, `letGo()`): the held subject stands where the hovered one would,
+  so what shows, asking again and the pulse are the hover's own code, and `held` is the only record of what's pinned (`editor.pin?.pinned` reads it).
+  Pinning what's shown asks nothing.
+  What's hovered meanwhile is only outlined faintly, as Selection does; it asks nothing.
+- **What X pins** (`pinnable(with:)`).
+  What's lit: the shape hovered, the row, or several hovered as one, also in the 150 ms its lights stay after the pointer leaves.
+  Where that is known to lead nowhere, or nothing is hovered, the selection: a row that stands alone selected as an item, else the shapes selected, as one.
+  So with no mouse: Tab, X, then ⌘ and digits with the lights staying (The numbers' badges come over them, and their outlines give way).
+  While nothing can be pinned the key goes on.
+- **The keys.**
+  X pins a plain hover's lights.
+  A light's keys with X pin that light's: ⌥X what points to it, ⌃⌥X mentions, each registered once by the plugin that says those keys' hint
+  (`registrar.pinsLights(with:_:)`: `ArrowLightsPlugin`, `MentionLightsPlugin`), so this module names no light.
+  With a pin, X alone or the pin's own keys let go, and other keys turn the pin to theirs, unless they'd show nothing:
+  pressed before an answer says so, the pin goes back to the keys it was turned from (`turnedFrom`).
+  Keys held with no X show their lights on what's pinned for as long as they're held, but not with ⌘ too (⌥⌘ and an arrow is Selection's).
+  The commands are `.pinConnections` (View › Pin Connections, titled Unpin Connections while there is one)
+  and `.goToPinned` (Go › Go to Pinned Shape, ⇧X).
+- **A pin always lights something.**
+  `ReachLanding.found` is the keys whose lights found anything on any board, and `finds(_:)` reads it, nil until an answer says.
+  A pin found to light nothing (pinned before its answer, its last arrow deleted, its row gone) is let go of,
+  since nothing hovered lights while there is one and it would look like hovering had stopped working.
+  Lit on another board alone it stays, with nothing dimmed here.
+  Its shape deleted, it goes (`documentDidSettle`), and an undo doesn't bring it back; it is in no file and no step.
+  One of several pinned as one deleted, the rest stay pinned.
+- **What it stays through.**
+  Presses, marquees, pans, the Hand, other tools, zooms.
+  While a drag changes the board (a commit with a session under way, `changing`) or a shape is edited only the dim waits,
+  so what's dragged, what it's dropped on and what's typed in are seen as they are.
+  A formula being written (`editor.isHoverHeld`) is the only light, and hides it.
+- **Another board.**
+  `boardDidChange` keeps the held subject and drops every answer; it is asked for once every service has settled (`boardDidSettle`)
+  and comes in whole, at rest and dimmed, with no pulse: the person asked nothing new.
+- **Escape** (`cancelWasPressed`) lets go of the pin before the selection, and after what is nearer: a session, a tool that isn't the default,
+  a part with the keyboard, a row selected.
+- **The look.**
+  What's pinned has a ring in the accent, as wide as the strongest light's (`ReachStyle.pinned`), and its row is marked the same;
+  it is the last tinted group, so the minimap has it in the accent among the lights.
+  What's hovered meanwhile keeps its light outline, 60%, not the 85% of a shape the lights are of (`Outlines.outlinesSubject`),
+  so the two blues are told apart.
+  One on a board under the board shown is ringed as its card there.
+- **The way back** (`PinState.mark`).
+  Nothing while it's in view.
+  With less than 30 points of it in, a pill at the edge it's past: a pin, its name (a row's, `accessibleName`), an arrow the way to it.
+  One held on a board below is pointed to where its card is, and one on a board this one isn't over is named with its board, bottom middle, with no arrow.
+  While the view glides it isn't drawn, as the numbers' aren't.
+  A click on it, a canvas button with help, or ⇧X goes there: selected (a row as an item), in the middle, one step back.
+  The click waits a turn, since `editor.goTo` does nothing in the middle of a press.
+  Its shape, place and drawing are the numbers' pills' too (`Sources/Neighbors/Edge`: `EdgePill`, `EdgeLayout`, `EdgeStyle`), and theirs keep clear of it.
+- **VoiceOver** hears "Pinned" and the name once it's known to light something, "Unpinned", or "No Connections".
+- **Not built**: several pins at once, a pin kept in the file, and pinning from a row of the table of contents by keys (hovered, its row pins as a shape does).
+
 ## The numbers
 
 - **What it is** (the owner's ask, 2026-12: the numbers the Claude app shows beside its threads while ⌘ is held, "to hop around the board without a mouse").
   ⌘ held alone numbers what's beside the selected shape, 1 to 9, and the digit selects it; what's beside that is numbered at once, ⌘ still held,
   so a chain of digits walks the board, ⌘[ goes back along it a hop at a time and ⌘] forward.
   It lives in `Sources/Neighbors/Hops`: `HopState` (what's numbered and when), `HopLayout` (where each number is drawn, pure),
-  `HopOverlay` (its look) and `HopStyle`.
+  `HopOverlay` (its look) and `HopStyle`; the pills at the edge are the pin's too (`Sources/Neighbors/Edge`).
 - **What's numbered.**
   What the lights with `hops` find one step from the shape selected last (each shape of a group selected whole), both ways at once, each in its first light's
   color, with what runs between lit as a hover lights it.
@@ -441,12 +507,17 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   A shape out of view, or with less than 30 points of it in, has a pill at the edge it's past: its number, its name and an arrow the way to it.
   Those keep clear of one another, of the badges and of the corners the host covers (`editor.clearView`);
   a badge under such a corner is moved along its shape's edge to where it shows; another board's are at the bottom middle, with no arrow.
-  The numbers' outlines are drawn in place of a hover's, so two sets of lights are never on together, and nothing dims.
+  The numbers' outlines are drawn in place of a hover's, so two sets of lights are never on together, and nothing dims;
+  with a pin its lights stay, and only the numbers come over them.
 - **VoiceOver** is told them as they show, at low priority, "1 customers, 2 orders", and again as a hop brings others; the same again isn't said.
 - **Not built**: rows (a number for an endpoint or a column), mentions' and types' hops, and a number beyond nine.
 
 ## Testing
 
+- The pin (PinTests.swift: `h.rest(on:)`, `h.leave()`, `h.pressX()`, and `h.pinRing`, `h.pinnedRows` and `h.litShapes`; the harness adds
+  `NeighborPinPlugin()` and the keyed lights' `pinsLights`): kept and let go, ⌥ held and ⌥X, what leads nowhere, the keys alone, several as one,
+  what it stays through, Escape's order, edges and the shape going, a row, the pill at each edge and its click, other boards, a card, the numbers beside it.
+  PinShippedTests sends the real keys to a board's window, RequestPathShippedTests pins an endpoint, and the gallery has `reach-6` to `reach-8`.
 - The numbers (HopTests.swift, keys alone: `h.holdCommand()`, `h.showNumbers()`, `h.digit(1)`, `h.numbered`): both ways and the delay,
   a digit before any answer and two in turn, back and forward a hop at a time, where the view goes and at what zoom,
   the numbers as it glides, the nearest and the four ways, nothing selected, more than nine,

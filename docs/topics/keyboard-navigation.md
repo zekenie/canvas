@@ -101,6 +101,8 @@ in any other text they are the line's own start and end.
   arrows are not Tab stops (landed 2026-10-18).
   ⌘ held numbers what the selected shape is joined to (or, joined to nothing, what's nearest), and ⌘1 to ⌘9 go there, each one step back
   ([neighbors](neighbors.md#the-numbers)).
+  X keeps the connections of what's hovered, or of what's selected, lit, and ⇧X is the pill that leads back to it ([neighbors](neighbors.md#the-pin));
+  Escape lets go of that a level before the selection.
 - **A note being edited** is walked words, each row, then the next note: Tab in the words goes to the first row,
   Tab off the last row edits the next note at its words (`RowsHost.tabbedOut`), ⇧Tab from a note's words begins the previous note at its last row
   (`NoteHops.startsAtLastRow`), and with no other note the walk comes round inside the note.

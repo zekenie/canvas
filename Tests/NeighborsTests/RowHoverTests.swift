@@ -15,7 +15,7 @@ import Topology
 // and going from row to row is going from subject to subject. Dockets, rosters and boxes joined by straps, wired at rows.
 
 /// Straps as wires, bound at rows, and which of a shape's rows stand alone, off the main actor: a docket's all do, a roster's none.
-@MainActor private func rowWires() -> [any CanvasPlugin] {
+@MainActor func rowWires() -> [any CanvasPlugin] {
     [DocketsPlugin(), RostersPlugin(), StrapsPlugin(), Contributor(id: "row-wires") { registrar in
         registrar.edges(Strap.self) { record, _, sink in
             guard let strap = record.typed(as: Strap.self)?.props, let from = strap.from, let to = strap.to else { return }
@@ -31,9 +31,11 @@ private let a = RosterRow(name: "a"), b = RosterRow(name: "b"), c = RosterRow(na
 /// A request's board, as a shop's API and a payment service's are: docket `shop`, whose row a asks `bank`'s row b and fills roster
 /// `refunds`, and whose row b reads roster `orders`; `refunds`, whose row b is a key to `orders`; box `page`, which asks `shop`'s
 /// row a; and `far`, which nothing reaches.
-private struct Request {
+struct Request {
     let shop = ShapeID(), bank = ShapeID(), refunds = ShapeID(), orders = ShapeID(), page = ShapeID(), far = ShapeID()
     let asks = ShapeID(), fills = ShapeID(), reads = ShapeID(), key = ShapeID(), opens = ShapeID()
+    /// The rows of the dockets and the rosters alike.
+    var rows: [RosterRow] { [a, b, c] }
 
     func frame(_ shape: ShapeID) -> CGRect {
         switch shape {

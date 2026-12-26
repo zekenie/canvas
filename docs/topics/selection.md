@@ -219,7 +219,8 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   SelectionTests' HoverElsewhereTests hold it.
   Neighbors watches both, to outline what's connected to the shape ([neighbors](neighbors.md)).
   `editor.isHovered(id)` is observed per shape (a key path per shape), so a view of one shape hears only that shape's hover change.
-  Its outline is faint: wider and lighter than the selection's (2.5 points, the accent at 60%, at 85% while any tinted outline is drawn, Neighbors' lights,
+  Its outline is faint: wider and lighter than the selection's (2.5 points, the accent at 60%, at 85% while any tinted outline is drawn,
+  Neighbors' lights but a pin's,
   so the shape they're about reads above them), unlike tldraw's, which strokes a hover like the selection,
   and stands off a closed shape's edge as the selection's does (`outlineStandoff`), so the two are one line in one place.
   As the canvas starts or stops drawing skeletons (`drawsSkeletonsDidChange`), Selection looks again where a still pointer rests,

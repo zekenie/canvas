@@ -10,6 +10,7 @@ import Neighbors
 import Selection
 import ShippedTesting
 import StickyNotes
+import Subboards
 import TestKit
 import Titles
 
@@ -19,7 +20,7 @@ import Titles
 // one, four hops deep, a cycle back into it, and what leads into it for ⌥.
 
 @MainActor private struct Orders {
-    let orders: ShapeID, pricing: ShapeID
+    let orders: ShapeID, pricing: ShapeID, billing: ShapeID
     /// What the reach lights going down: the notes by hop.
     let downstream: [Set<ShapeID>]
 
@@ -40,7 +41,7 @@ import Titles
         let ledger = note("Ledger", 4, 1.2), warehouse = note("Warehouse", 4, 3.5)
         let reports = note("Reports", 5, 1.2), pick = note("Pick list", 5, 3.5)
         let archive = note("Archive", 6, 0.2)
-        _ = note("Billing", 0, 4.5)
+        billing = note("Billing", 0, 4.5)
         pricing = price
         for (from, to) in [(web, intake), (mobile, intake), (intake, orders), (partner, orders),
                            (orders, validate), (orders, price), (orders, stock),
@@ -135,9 +136,48 @@ private extension GalleryStage {
             expect(lit.shapes == 1 && lit.dim, "Pricing's hop 1 alone under the kept dim: \(lit)")
         }
     },
+    GalleryState("reach-6-pinned", "Orders pinned with X, the pointer on Billing: Orders ringed in the accent, its lights as they were, Billing outlined faintly and lit no way of its own", size: CGSize(width: 1_080, height: 560)) { stage in
+        try stage.reachPicture { scene in
+            stage.pin(scene.orders)
+            stage.hover(scene.billing)
+            stage.settle()
+            let lit = Lit(stage)
+            expect(lit.shapes == 9 && lit.dim, "the eight downstream and Orders: \(lit)")
+            expect(stage.editor.pin?.mark == nil, "in view, no way back to say")
+        }
+    },
+    GalleryState("reach-7-pinned-away", "Orders pinned and the board panned to the far end of what it reaches: the way back, a pill at the left edge with a pin, its name and an arrow to it, and Orders in the accent on the minimap among what it lights", size: CGSize(width: 1_080, height: 560)) { stage in
+        try stage.reachPicture { scene in
+            stage.canvas.showsMinimap = true
+            stage.pin(scene.orders)
+            stage.look(at: CGPoint(x: 640, y: -180), zoom: 1)
+            stage.settle()
+            expect(stage.editor.pin?.mark?.angle != nil, "a pill, with the way")
+        }
+    },
+    GalleryState("reach-8-pinned-far-board", "Orders pinned and a subboard opened: the pill at the bottom says the board it's on, with no way to point, and nothing here is lit or dimmed", size: CGSize(width: 1_080, height: 560)) { stage in
+        try stage.reachPicture { scene in
+            let plans = stage.editor.add(Subboard(frame: CGRect(x: 0, y: 700, width: 240, height: 160)), title: "Plans")
+            stage.pin(scene.orders)
+            expect(stage.editor.showBoard(BoardID(owner: plans)), "the subboard's board")
+            stage.editor.add(StickyNote(frame: CGRect(x: 100, y: 100, width: 200, height: 120), text: "Plans"), title: "First")
+            stage.spin(0.05)
+            stage.settle()
+            expect(stage.editor.pin?.mark?.angle == nil && stage.editor.pin?.mark != nil, "a pill, with no way")
+        }
+    },
 ]
 
 private extension GalleryStage {
+    /// `id` hovered and rested, then X, and the pointer off it.
+    func pin(_ id: ShapeID) {
+        hover(id)
+        settle()
+        editor.pin?.press()
+        editor.hovered = nil
+        settle()
+    }
+
     /// Orders hovered and rested, `ms` into the pulse.
     func pulse(_ scene: Orders, after ms: Int) {
         hover(scene.orders)

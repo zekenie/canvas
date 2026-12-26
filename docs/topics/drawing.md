@@ -495,6 +495,7 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   a tinted group's line in its color 2 points wide, 4 off the edge at 100% and 200% with a second ring 4 further out (corners concentric,
   a gap of 2 whole pixels), under the selection's and a hover's line, a selected shape's tint a ring further out (8 off, the hint too, a hover not,
   with a few selected and many, zoomed out too), a hover's faint outline stronger beside tints (0.85, and 0.6 once there are none),
+  and as faint as alone beside tints that ring what they're about themselves (`Outlines.outlinesSubject`),
   a skeleton's ring and its grown second one, an open shape on its path whatever the ring and, of a kind drawn as a line (CanvasTesting's `Cable`, 6 wide),
   covered at 50%, 100% and 200% (as many view points of tint across it as the line and one more, none of the line left,
   round past its end) and the plain 2 points zoomed out, the selection's and a hover's as thin as ever,

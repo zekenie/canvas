@@ -55,11 +55,15 @@ struct OutsetProbeOverlay: CanvasOverlay {
 /// Boxes, links, cables (lines drawn 6 wide), diamonds (a closed outline that isn't a rect) and
 /// plaques (rounded rects), with a plugin that outlines what `outlined` says (PictureTests'), and the
 /// standoff the app ships (or `standoff`).
-@MainActor func outlineHarness(_ outlined: Outlined, standoff: CGFloat = Style.outlineStandoff, probe: OutsetProbe? = nil) throws -> EditorHarness {
+@MainActor func outlineHarness(_ outlined: Outlined..., standoff: CGFloat = Style.outlineStandoff, probe: OutsetProbe? = nil) throws -> EditorHarness {
     let h = try EditorHarness(plugins: [FixturesPlugin(), LinksPlugin(), CablesPlugin(), Contributor(id: "outliner") { r in
         r.shape(DiamondDefinition())
         r.shape(PlaqueDefinition())
-        r.outlines { _ in Outlines(shapes: outlined.shapes, rects: outlined.rects, faintShapes: outlined.faint, tinted: outlined.tinted) }
+        for outlined in outlined {
+            r.outlines { _ in
+                Outlines(shapes: outlined.shapes, rects: outlined.rects, faintShapes: outlined.faint, tinted: outlined.tinted, outlinesSubject: outlined.outlinesSubject)
+            }
+        }
         if let probe { r.overlay(OutsetProbeOverlay(probe: probe)) }
     }])
     h.editor.outlineStandoff = standoff
@@ -529,6 +533,19 @@ private let outlineCanvas = CGSize(width: 320, height: 240)
         let ratio = Double(ink(beside)) / Double(ink(alone))
         expect(abs(ratio - 0.85 / 0.6) < 0.05, "85% beside the tint, 60% alone: \(ratio) times as strong")
         expectEqual(ink(after), ink(alone), "as it was once nothing is tinted")
+    },
+    test("beside tinted outlines that outline what they're about themselves, a hover's is as faint as alone, whichever plugin's say so") {
+        requireShippedStandoff()
+        let outlined = Outlined(), pinned = Outlined()
+        let h = try outlineHarness(outlined, pinned)
+        let hovered = h.add(Box(CGRect(x: 40, y: 40, width: 80, height: 40)))
+        let lit = h.add(Box(CGRect(x: 200, y: 40, width: 80, height: 40)))
+        outlined.faint = [hovered]
+        let alone = pixel(renderBitmap(h.editor, size: outlineCanvas), at: CGPoint(x: 123, y: 60))
+        pinned.tinted = [TintedOutlines(color: tintRed, shapes: [lit])]
+        expect(pixel(renderBitmap(h.editor, size: outlineCanvas), at: CGPoint(x: 123, y: 60)) != alone)
+        pinned.outlinesSubject = true
+        expectEqual(pixel(renderBitmap(h.editor, size: outlineCanvas), at: CGPoint(x: 123, y: 60)), alone)
     },
     test("a tinted open shape of a kind drawn as a line is covered, as wide on screen as its line and a point more at 50%, 100% and 200%, so it doesn't stripe; zoomed out, where it's a skeleton, 2 wide") {
         let outlined = Outlined()

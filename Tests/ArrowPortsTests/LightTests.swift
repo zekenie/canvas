@@ -22,7 +22,8 @@ private let pointedToBy = ":edge-to(#x, arrow), :edge-to(#x, stands-for):as-draw
         let registry = try Registry(plugins: [KeyboardPlugin(), NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), ArrowLightsPlugin()])
         expectEqual(registry.neighborLights.map(\.keys), [[], .option])
         let without = try Registry(plugins: [KeyboardPlugin(), NeighborsPlugin(reach: ReachSettings(reducesMotion: { false }))]).keyboardHelp
-        expectEqual(registry.keyboardHelp.filter { !without.contains($0) }, [KeyboardHelpRow(keys: ["⌥ Hover"], title: "Show What Points to It", place: .pointer)])
+        expectEqual(registry.keyboardHelp.filter { !without.contains($0) }, [KeyboardHelpRow(keys: ["⌥X"], title: "Pin What Points to It", place: .canvas),
+                                                                                 KeyboardHelpRow(keys: ["⌥ Hover"], title: "Show What Points to It", place: .pointer)])
     },
     test("each light's arrows run between, lit with its shapes and never listed: the arrows an arrow starts or ends") {
         let lights = try Registry(plugins: [KeyboardPlugin(), NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), ArrowLightsPlugin()]).neighborLights

@@ -13,7 +13,7 @@ public enum OverlaySpace: Sendable {
 /// world rects. The core strokes every plugin's outlines and the hint in one pass, in the accent
 /// color (or the one they name, `color`) at a constant screen width, just above the shapes. `faintShapes` are stroked first, wider
 /// and lighter (a hover beside a selection; stronger beside `tinted` groups, where it's the shape
-/// they're about); a shape outlined in full too is stroked only in full. `tinted` groups are
+/// they're about, unless they outline that themselves, `outlinesSubject`); a shape outlined in full too is stroked only in full. `tinted` groups are
 /// stroked before those, in colors of their own. A closed shape's outline is
 /// stroked standing off its edge, the same distance for every kind (`CanvasEditor.outlinePath(of:)`,
 /// `outlineGap`: 4 view points), and so is a rect, which holds the shapes' own; an open shape's is
@@ -30,6 +30,9 @@ public struct Outlines: Equatable {
     public var faintMerged: [MergedShapes]
     /// Shapes outlined in colors of their own, each group stroked under every other outline.
     public var tinted: [TintedOutlines]
+    /// Whether one of the `tinted` groups is what the others are about (a pin's ring): a faint outline beside them is then only a hover, as
+    /// light as with none.
+    public var outlinesSubject: Bool
     /// The color `shapes` and `rects` are stroked in, nil for the accent (the selection's, quieter while the
     /// canvas hasn't the keyboard). Every plugin's are stroked in one pass, in the color they name when every
     /// plugin that outlines any names that one, else in the accent; the hint goes with them.
@@ -38,12 +41,13 @@ public struct Outlines: Equatable {
     /// to recede asks for. Every plugin's are joined (`Dimming`), and a session that hides outlines hides it too.
     public var dim: Dimming?
     public init(shapes: [ShapeID] = [], rects: [CGRect] = [], faintShapes: [ShapeID] = [], faintMerged: [MergedShapes] = [],
-                tinted: [TintedOutlines] = [], color: NSColor? = nil, dim: Dimming? = nil) {
+                tinted: [TintedOutlines] = [], outlinesSubject: Bool = false, color: NSColor? = nil, dim: Dimming? = nil) {
         self.shapes = shapes
         self.rects = rects
         self.faintShapes = faintShapes
         self.faintMerged = faintMerged
         self.tinted = tinted
+        self.outlinesSubject = outlinesSubject
         self.color = color
         self.dim = dim
     }

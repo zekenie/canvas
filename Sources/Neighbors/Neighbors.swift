@@ -160,7 +160,11 @@ public struct NeighborsPlugin: ListedPlugin {
         // Hovering asks about a shape: the lights that serve rows alone aren't asked.
         registrar.service { ReachState(editor: $0, lights: $0.registry.neighborLights.filter { $0.serves != .rows }, settings: own ?? .app) }
         registrar.service { HopState(editor: $0, lights: $0.registry.neighborLights.filter { $0.hops != nil }) }
-        registrar.outlines { $0.hops?.outlines ?? $0.reach?.outlines ?? Outlines() }
+        // Pinned, the lights stay under the numbers, which are in their own lights' colors.
+        registrar.outlines { editor in
+            guard let reach = editor.reach else { return Outlines() }
+            return reach.held == nil ? editor.hops?.outlines ?? reach.outlines : reach.outlines
+        }
         registrar.overlay(HopOverlay())
         // The digit is the number row's key whatever the layout types there, and the keypad's.
         for number in 1...HopStyle.most {

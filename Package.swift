@@ -277,7 +277,8 @@ let ships = [
     // tab, with what the shape is inside and what it holds: after the detail panel, whose tab it is.
     // Then the engineering kit's, a row's alone (an endpoint's Calls It, Writes and Reads; a column's Keys To and Keyed By), which a
     // selected row's Connections tab lists before what mentions it, as E6 draws them; hovering asks none of them.
-    "Neighbors.NeighborsPlugin", "Arrows.ArrowLightsPlugin", "Mentions.MentionLightsPlugin", "Types.TypeLightsPlugin", "Engineering.EngineeringLightsPlugin",
+    // The pin keeps what a hover lights lit (X), and is right after it: each light's plugin gives the key that pins its own.
+    "Neighbors.NeighborsPlugin", "Neighbors.NeighborPinPlugin", "Arrows.ArrowLightsPlugin", "Mentions.MentionLightsPlugin", "Types.TypeLightsPlugin", "Engineering.EngineeringLightsPlugin",
     "Neighbors.NeighborDetailsPlugin",
     // `/move-to` and `/move-near`: a shape moved into a frame, onto a subboard's board or beside a shape, on any board,
     // placed as `canvas draw` places one. After every plugin whose every-shape commands a note lists before them.

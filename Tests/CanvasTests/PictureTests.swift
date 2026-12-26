@@ -31,6 +31,7 @@ extension StampDefinition: ShapeDefinition {
     var rects: [CGRect] = []
     var faint: [ShapeID] = []
     var tinted: [TintedOutlines] = []
+    var outlinesSubject = false
 }
 
 @MainActor private func pictureEditor(log: IndexLog = IndexLog(), outlined: Outlined = Outlined()) throws -> EditorHarness {

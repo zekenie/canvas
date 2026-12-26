@@ -19,6 +19,9 @@ enum ReachStyle {
     /// How opaque a row's mark is at no strength, from which it goes to 1: more than a ring keeps, since it is a thin line on a shape
     /// the dim fades with it, and a path is followed by its rows however far it goes.
     nonisolated static let rowFaintest: CGFloat = 0.5
+    /// The ring round what the reach is held on (`ReachState.hold`), as wide as the strongest light's: the accent, a hover's and the
+    /// selection's color, which no light is in.
+    static let pinned = NSColor.controlAccentColor
     /// The strengths a shape kept by the dim is drawn at, past hop 1 (which is always 1): the nearest of
     /// these. People tell three or four ordered steps apart, and each step the core draws is a layer.
     nonisolated static let fadeSteps: [CGFloat] = [0.65, 0.35, 0.12]

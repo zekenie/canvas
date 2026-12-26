@@ -302,8 +302,9 @@ import Validation
         type-constraints       type directive $constraints · service TypeConstraints · constraint holder → every shape holding schema · ShapeDetails in Rules before Style → every shape holding schema · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape holding schema · inherited constraints → every shape holding is
         query-slash            /query → the command bar's target
         neighbors              service ReachState · service HopState · outlines · overlay HopOverlay · shortcut ⌘1 → Go to Neighbor · shortcut ⌘2 → Go to Neighbor · shortcut ⌘3 → Go to Neighbor · shortcut ⌘4 → Go to Neighbor · shortcut ⌘5 → Go to Neighbor · shortcut ⌘6 → Go to Neighbor · shortcut ⌘7 → Go to Neighbor · shortcut ⌘8 → Go to Neighbor · shortcut ⌘9 → Go to Neighbor · key hint Hold ⌘ Number the Neighbors
-        arrow-lights           neighbor light · neighbor light · key hint ⌥ Hover Show What Points to It
-        mention-lights         neighbor light · neighbor light · key hint ⌃⌥ Hover Show Mentions
+        neighbor-pin           service PinState · overlay PinOverlay · CanvasButtons · command pinConnections in PinSection after ViewMenu.Zoom · shortcut X → command pinConnections · command goToPinned in NavigationSection · shortcut ⇧X → command goToPinned
+        arrow-lights           neighbor light · neighbor light · key hint ⌥ Hover Show What Points to It · shortcut ⌥X → Pin What Points to It
+        mention-lights         neighbor light · neighbor light · key hint ⌃⌥ Hover Show Mentions · shortcut ⌃⌥X → Pin Mentions
         type-lights            neighbor light · neighbor light · key hint ⌥ Hover a Type Show Its Instances and Subtypes
         engineering-lights     neighbor light · neighbor light · neighbor light · neighbor light · neighbor light · neighbor light
         neighbor-details       service NeighborList · ShapeDetails in Connections → every shape · RowDetails in Connections → every shape with parts

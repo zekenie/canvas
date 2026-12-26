@@ -14,10 +14,12 @@ enum NeighborStyle {
     /// What a path puts between the names of the containers a shape is inside (Boards' `ShapePath.separator`, which this
     /// module doesn't import).
     nonisolated static let pathSeparator = " › "
+    /// Between a shape's name and its board's, where it's on another.
+    nonisolated static let boardSeparator = " · "
     /// A row's symbol, for a kind with none.
     nonisolated static let fallbackSymbol = "square.dashed"
 
-    static let empty = "No Connections"
+    nonisolated static let empty = "No Connections"
     static let noMatches = "No Matches"
     static let searchPrompt = "Search"
     /// The lists get a search field once they hold this many shapes in all: more than a panel shows

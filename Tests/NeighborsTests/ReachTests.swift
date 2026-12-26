@@ -62,10 +62,10 @@ struct Mark: Equatable {
 }
 
 extension EditorHarness {
-    /// What the canvas rings now, groups of one light, ring and strength joined.
+    /// What the canvas rings now, groups of one light, ring and strength joined; not what's pinned (`pinRing`), which is in no light.
     var rings: Set<Ring> {
         var joined: [Ring: Set<ShapeID>] = [:]
-        for group in editor.outlines.tinted where !group.shapes.isEmpty {
+        for group in editor.outlines.tinted where !group.shapes.isEmpty && group.color != .controlAccentColor {
             let key = Ring(Self.light(of: group.color), group.ring, Self.strength(of: group), [])
             joined[key, default: []].formUnion(group.shapes)
         }
@@ -76,7 +76,7 @@ extension EditorHarness {
     /// half at none, all of it at 1.
     var marks: [PartAddress: Mark] {
         var found: [PartAddress: Mark] = [:]
-        for group in editor.outlines.tinted where !group.parts.isEmpty {
+        for group in editor.outlines.tinted where !group.parts.isEmpty && group.color != .controlAccentColor {
             var alpha: CGFloat = 0
             NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance { alpha = group.color.usingColorSpace(.sRGB)!.alphaComponent }
             for row in group.parts { found[row] = Mark(Self.light(of: group.color), Double(((alpha * 2 - 1) * 40).rounded() / 40)) }

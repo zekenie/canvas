@@ -176,6 +176,54 @@ private struct Path: Equatable, CustomStringConvertible {
                                                     arrows: ["refunds → orders": 1, "Shop API → orders": 1, "Shop API → refunds": 0.6, "Refund page → Shop API": 0.35],
                                                     rows: ["Shop API GET /orders": 1, "Shop API POST /refunds": 0.6]))
     },
+    test("X keeps an endpoint's chain lit while the board is looked over, and by the keys an endpoint selected is pinned as its row; the pill away from it is named by it, and ⇧X selects the row again") {
+        let board = try RequestBoard()
+        let h = board.h, editor = board.editor, pin = try require(editor.pin), refund = try board.part("POST /refunds", of: "Shop API")
+        let lit = try board.hover("Shop API", "POST /refunds")
+        expect(h.key("x"))
+        expectEqual(pin.pinned, refund)
+        // What's shown besides the pin's own ring and row.
+        @MainActor func shown() -> Path {
+            var path = board.shown
+            path.shapes["Shop API"] = nil
+            path.rows["Shop API POST /refunds"] = nil
+            return path
+        }
+        expectEqual(shown(), lit)
+        _ = try board.hover("Shop API", "GET /orders")
+        expectEqual(shown(), lit, "another row of the same API lights nothing of its own")
+        _ = try board.hover("orders")
+        expectEqual(shown(), lit)
+        h.escape()
+        expectEqual(pin.pinned, nil)
+        h.wait(400)
+
+        h.move(to: CGPoint(x: 2990, y: 1990))
+        h.wait(400)
+        editor.selectedShapeIDs = [refund.shape]
+        editor.selectItems([AnyHashable(try require(refund.part))], of: refund.shape)
+        expect(h.key("x"))
+        _ = board.rest()
+        expectEqual(pin.pinned, refund)
+        expectEqual(shown(), lit)
+        editor.selectedShapeIDs = []
+        editor.camera.origin.x += 1500
+        let mark = try require(pin.mark)
+        expectEqual(mark.name, try require(editor.accessibleName(of: refund)))
+        expect(mark.name.contains("POST /refunds"), mark.name)
+        h.hold(.shift)
+        expect(h.key("x"))
+        h.hold([])
+        h.wait(600)
+        expectEqual(editor.selectedItems?.ids, [AnyHashable(try require(refund.part))])
+        expectEqual(pin.mark, nil)
+        h.escape()
+        expectEqual(editor.selectedItems, nil, "the row first")
+        expectEqual(pin.pinned, refund)
+        h.escape()
+        expectEqual(pin.pinned, nil)
+        expectEqual(editor.selectedShapeIDs, [refund.shape])
+    },
     test("the words follow a request as the hover does") {
         let board = try RequestBoard()
         let queries = try require(board.editor.queries)

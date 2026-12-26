@@ -779,7 +779,8 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   the menu bar's commands and keys and what the registry refuses of their sections and places, and `RegistryTests` the menu title.
 - **Escape goes to the services first** (`EditorService.cancelWasPressed(in:)`, in `editor.cancel()`, before the session and the tool are asked):
   a service that shows something only while the pointer rests (the light an answer's rest brings,
-  [formulas](formulas.md#resting-on-one)) lets it go and answers true, which uses the key up; every other answers false, as by default.
+  [formulas](formulas.md#resting-on-one)), or keeps something shown over the board (a pin, [neighbors](neighbors.md#the-pin)), lets it go and answers true,
+  which uses the key up; every other answers false, as by default.
 - **The part being edited** (`editor.editingPart`, a `PartID?`, observed): while a shape is edited, the part of it the keys are on,
   as its editing view says (LineRows' session: the row with the caret, or the one row selected whole; nil on the title, the fixed line, the waiting line,
   or several rows), cleared as editing ends and refused while nothing is edited.

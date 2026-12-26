@@ -350,6 +350,7 @@ extension CanvasEditor {
             if !more.faintMerged.isEmpty { outlines.faintMerged += more.faintMerged }
             if !more.rects.isEmpty { outlines.rects += more.rects }
             if !more.tinted.isEmpty { outlines.tinted += more.tinted }
+            if more.outlinesSubject { outlines.outlinesSubject = true }
             // The first plugin's dim is taken as it is (a long one isn't copied); another's is joined to it.
             if let dim = more.dim { outlines.dim = outlines.dim.map { $0.joined(with: dim) } ?? dim }
         }
@@ -532,7 +533,8 @@ extension CanvasEditor {
     /// for each ring it's past the first, so a shape in two groups shows both, and a shape outlined
     /// in full too has its tint one ring further out, clear of the selection's line, and the rows a
     /// group lights are drawn inside their shapes (`TintedOutlines.parts`), where those are drawn in
-    /// full. The faint ones are the shape the groups are about, and are stronger beside them.
+    /// full. The faint ones are the shape the groups are about, and are stronger beside them, unless a
+    /// group outlines that (`Outlines.outlinesSubject`).
     /// Only what meets `area` (world units, what the shapes were drawn for, and in full grown by what
     /// an outline stands off by) is asked for its path and stroked: a shape outlined out of view costs
     /// nothing, however it's outlined, when many shapes are and few are in view (`strokeOutlines`), else a
@@ -547,7 +549,7 @@ extension CanvasEditor {
                            linesAlone: group.linesAlone || group.dashed)
             drawParts(group.parts, in: group.color, around: area, context: context, shapes: shapes)
         }
-        let faint = outlines.tinted.isEmpty ? Style.faintIndicatorOpacity : Style.tintedFaintIndicatorOpacity
+        let faint = outlines.tinted.isEmpty || outlines.outlinesSubject ? Style.faintIndicatorOpacity : Style.tintedFaintIndicatorOpacity
         strokeOutlines(of: outlines.faintShapes, rects: [], merged: outlines.faintMerged, in: Style.accent.withAlphaComponent(faint),
                        width: Style.faintIndicatorWidth, around: area, skeletonPixel: skeletonPixel, context: context, shapes: shapes)
         strokeOutlines(of: outlines.shapes, plus: hint, rects: outlines.rects, in: outlines.color ?? Style.accent, width: Style.indicatorWidth,

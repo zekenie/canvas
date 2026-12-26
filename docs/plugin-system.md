@@ -378,6 +378,7 @@ Once one plugin works, the question is which piece the next feature needs.
 | Keep the shapes some queries match (what a plugin that stores answers asks, many at once, ids only), or check a query's titles before keeping it | `await editor.queries?.matches([QueryMatchRequest(text, edges: .recorded, limit: 50) { admit($0) }])`, `checkNames(plan)` | [Many at once](#many-at-once-edge-views-and-waiting) |
 | Outline what the hovered shape leads to, a hop at a time and fading with each hop, in a color for each way (a light: a title, a color and a query), on the canvas and in the minimap | `NeighborsPlugin()`, and a light from each plugin that owns a kind of edge, `registrar.neighborLight(_:color:query:between:caption:)`: Neighbors asks the engine, places what's on another board on its card, and hands the core tinted outlines | [Neighbors](#neighbors) |
 | Have what one row of a kind's shapes leads to followed by itself, row to row (a hover on an endpoint, `:downstream-of(#<shape>::part(<row>))`) | `PartName.standsAlone` in the kind's `PartedShape.parts(of:)`, and the same said off the main actor, `registrar.queryPartNames(of:standAlone:_:)` | [A walk goes row to row](#a-walk-goes-row-to-row) |
+| Let a person keep what your light shows lit, with the keys that show it | `NeighborPinPlugin()`, and `registrar.pinsLights(with: keys, "Pin …")` beside the light's key hint | [Neighbors](#neighbors) |
 | List what's connected to the selected shape, by the same ways, in its panel (each list folding and searchable, a light's caption under its rows), with what the shape is inside and what it holds | `NeighborDetailsPlugin()`: the Connections tab (`NeighborsTab`), on every shape, always; `NeighborList` (`editor.neighborList`) | [Neighbors](#neighbors) |
 | Know which shape the pointer is on where the canvas doesn't show it (a row of another board's shapes), outline the card that holds it, or say it from a view of your own | `editor.hoveredElsewhere`, observed and settable (Selection's; the table of contents' rows set it) | [Selection](#selection) |
 | Show a value worked out from other shapes, let a property be given by a formula, or add a function formulas may call | `editor.formulas?.answers(of:)` and its `onChange`; `$0.takesFormula(…)`; `registrar.formulaFunction(…)` | [Formulas](#formulas) |
@@ -4094,6 +4095,8 @@ What the shipped app's keys do:
 | ⇥, ⇧⇥ | Selects the next and the previous shape in reading order, round the selection's siblings, bringing it into view if it is not (again and again while held; while nothing's under way or edited) | Selection |
 | ⌥⌘ and ← → ↑ ↓ (⇧ too) | Selects the nearest shape that way, from the one selected last; with ⇧ adds it to the selection (again and again while held; while nothing's under way or edited) | Selection |
 | ⌘1 to ⌘9 | Selects the neighbor with that number, which ⌘ held shows ([Neighbors](#neighbors)): a shape an arrow joins the selected one to, or, joined to nothing, one of the nearest; a step back each (while nothing's under way or edited) | Neighbors |
+| X | Keeps the connections lit for what's hovered (or, with nothing lit, what's selected) lit until X again or Escape, as View › Pin Connections does; ⌥X keeps what points to it (Arrows), ⌃⌥X its mentions (Mentions) | Neighbors |
+| ⇧X | Goes to what's pinned, on whichever board, as the pill at the view's edge does; a step back | Neighbors |
 | ⌘↓ on a reference | Goes to the shape it stands for, on whichever board, as Go to Original does; with nowhere to go, opens the pill as ⌘↓ opens anything | References, joined to Selection's |
 | ⌥⇥, ⌥⇧⇥ | Focuses the only selected shape's first or last part in reading order (its chips, pills, buttons, handles: [parts of a shape](#parts-of-a-shape)), then the next or previous, round inside the shape, bringing it into view if it is not; ↩ and Space press it, ← → ↑ ↓ adjust one that moves (else nudge the shape), ⎋ goes back to the shape (while one shape is selected and nothing's under way or edited) | Selection |
 | ⌘L | Connects two selected shapes, from the one selected first to the other, or one shape to itself (a loop), as `canvas draw` makes an edge (`registry.drawConnection`: the channel both take; where none does, or the maker refuses, nothing, and both shake), one step, Connect; Connect in a right-click on two shapes and in the Shape menu runs it too | Connections (`PortsPlugin`; the item, `ConnectMenuPlugin`) |
@@ -12002,7 +12005,7 @@ arrows are tinted outlines. The formula is said in a pill after the chip of the 
 type, though it only shows once a shape is worked out), a loop and a shape's own trouble are issues
 (`FormulaIssuesPlugin`). Escape is offered to services before the
 session and the tool (`EditorService.cancelWasPressed`), so a light the pointer's rest brought lets go
-with it. How it is held is in [formulas](topics/formulas.md#resting-on-one).
+with it (a pin does too, [Neighbors](#neighbors)). How it is held is in [formulas](topics/formulas.md#resting-on-one).
 
 ### Words
 
@@ -13223,8 +13226,8 @@ the board dims and the reach comes in a hop at a time. Hover one row of a shape 
 (an API's endpoint) and only its own chain lights, row to row, the rows it comes in at marked. The
 minimap fills the same shapes in the same colors, so what's connected off screen shows there (the rest
 of it dims while anything is lit, and a shape in two lights shows both, one inside the other), and a
-connected shape on another board (inside a subboard) lights the card that holds it. Hold ⌘ and what's beside
-the selected shape is numbered, 1 to 9, and the digit goes there. Select a shape and its panel's Connections tab lists what's one
+connected shape on another board (inside a subboard) lights the card that holds it. X keeps all of that lit
+while the pointer goes to see it. Hold ⌘ and what's beside the selected shape is numbered, 1 to 9, and the digit goes there. Select a shape and its panel's Connections tab lists what's one
 step away by the same ways, then what it's inside and what it holds. It's an engine: what an edge's
 owner shows its edges on. It builds on Queries (which finds the shapes), Selection (the hover, and the
 one a list sets for a shape the canvas doesn't show), Topology (when a shape's edges change), the file
@@ -13287,6 +13290,7 @@ registrar.neighborLight(ArrowStyle.pointedToBy, color: ArrowStyle.pointedToByLig
     ":edge-to(\($0), \(arrow)), :start-of(\($0), \(arrow))"
 })
 registrar.keyHint("⌥ Hover", "Show What Points to It", while: .pointer)
+registrar.pinsLights(with: .option, "Pin What Points to It")      // ⌥X keeps them lit; once for the keys, as the hint
 
 // Mentions (MentionLightsPlugin, id `mention-lights`):
 let mention = MentionEdge.id.rawValue, keys: Modifiers = [.control, .option]
@@ -13475,6 +13479,15 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   once commits have stopped for 100 ms, keeping the pulse where it is, and so does any change to the
   edges made while an answer was out. A reach that fails shows the one hop in its place; a pill
   hovered has its own arrows' far ends at hop 1. Every number is `ReachStyle`'s.
+- **The pin.** `NeighborPinPlugin()` (id `neighbor-pin`, after Neighbors and Selection), `editor.pin`: X while
+  something is lit keeps it lit, through presses, pans, tools and other boards, until X again or Escape; nothing
+  else hovered lights meanwhile. With nothing lit it pins the selection, so the keys do it alone. X with a light's
+  keys pins that light's shapes, a key the plugin that owns the keys gives (`registrar.pinsLights(with:_:)`: ⌥X
+  is Arrows', ⌃⌥X Mentions'), and those keys held on a pin show theirs meanwhile. What's pinned has a ring in the
+  accent, on the minimap too; out of view, a pill at the edge names it and points to it, and a click on it or ⇧X
+  goes there. A pin is `ReachState` held on a subject in the hover's place, kept in no file, and let go of once it
+  lights nothing. It's View › Pin Connections and Go › Go to Pinned Shape. More in
+  [neighbors](topics/neighbors.md#the-pin).
 - **The numbers.** ⌘ held alone for 250 ms numbers what's beside the shape selected last, and the digit
   selects it, one step back, and brings it to the middle of the view (`editor.goTo(_:centering:)`: the zoom
   stays where the shape reads at it, and comes closer from too far out); what's beside that is numbered at once,
@@ -17141,7 +17154,8 @@ shape's outline off its edge rather than on it, whatever its kind.
   out to skeletons, and nothing in the minimap. A row lies on its shape, whose paper may be light on
   the dark canvas, so a light that fades gives its rows a translucent color and not one mixed toward
   the canvas (Neighbors marks the rows a path comes in at so). A hover's faint outline beside
-  tinted ones is the shape they're about, and is stronger, 85% where it's 60% alone. A group costs
+  tinted ones is the shape they're about, and is stronger, 85% where it's 60% alone, unless a group is
+  that shape's own ring (`Outlines.outlinesSubject`, a pin's). A group costs
   what any outline does: a look at each shape's kept extent, and only those in view stroked: the
   closed shapes' together in one path, and each open shape's line (and its cover) in a path of its
   own, stroked one after another, since Core Graphics goes super-linear on thousands of round-capped
@@ -18701,8 +18715,9 @@ constraint-faces       service ConstraintBoxes · service ConstraintBoard · hos
 type-constraints       type directive $constraints · service TypeConstraints · constraint holder → every shape holding schema · ShapeDetails in Rules before Style → every shape holding schema · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape holding schema · inherited constraints → every shape holding is
 query-slash            /query → the command bar's target
 neighbors              service ReachState · service HopState · outlines · overlay HopOverlay · shortcut ⌘1 → Go to Neighbor · shortcut ⌘2 → Go to Neighbor · shortcut ⌘3 → Go to Neighbor · shortcut ⌘4 → Go to Neighbor · shortcut ⌘5 → Go to Neighbor · shortcut ⌘6 → Go to Neighbor · shortcut ⌘7 → Go to Neighbor · shortcut ⌘8 → Go to Neighbor · shortcut ⌘9 → Go to Neighbor · key hint Hold ⌘ Number the Neighbors
-arrow-lights           neighbor light · neighbor light · key hint ⌥ Hover Show What Points to It
-mention-lights         neighbor light · neighbor light · key hint ⌃⌥ Hover Show Mentions
+neighbor-pin           service PinState · overlay PinOverlay · CanvasButtons · command pinConnections in PinSection after ViewMenu.Zoom · shortcut X → command pinConnections · command goToPinned in NavigationSection · shortcut ⇧X → command goToPinned
+arrow-lights           neighbor light · neighbor light · key hint ⌥ Hover Show What Points to It · shortcut ⌥X → Pin What Points to It
+mention-lights         neighbor light · neighbor light · key hint ⌃⌥ Hover Show Mentions · shortcut ⌃⌥X → Pin Mentions
 type-lights            neighbor light · neighbor light · key hint ⌥ Hover a Type Show Its Instances and Subtypes
 engineering-lights     neighbor light · neighbor light · neighbor light · neighbor light · neighbor light · neighbor light
 neighbor-details       service NeighborList · ShapeDetails in Connections → every shape · RowDetails in Connections → every shape with parts

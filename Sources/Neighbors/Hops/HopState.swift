@@ -103,7 +103,10 @@ public final class HopState {
             let shape = hop.isElsewhere ? nil : context.bounds(of: hop.shapes).map { target.toView($0) }
             return hop.isElsewhere || shape != nil ? HopLayout.Item(hop: hop, shape: shape, dock: HopOverlay.dockSize(of: hop)) : nil
         }
-        let marks = HopLayout.marks(items, in: editor.clearView)
+        // The way back to what's pinned keeps its place.
+        var view = editor.clearView
+        if let pin = editor.pin?.mark { view.covered.append(pin.rect) }
+        let marks = HopLayout.marks(items, in: view)
         guard camera != target else { return marks }
         return zip(items, marks).compactMap { item, mark in
             guard !mark.isDocked, let shape = item.shape else { return nil }
@@ -327,12 +330,11 @@ public final class HopState {
         let color = Dictionary(local.map { ($0.id, lights[$0.lights[0]].color) }, uniquingKeysWith: { first, _ in first })
         var hops: [Hop] = []
         for shapes in editor.inReadingOrder(near, shapes: { $0 }) {
-            hops.append(Hop(number: hops.count + 1, shapes: shapes, name: name(of: shapes), isElsewhere: false,
+            hops.append(Hop(number: hops.count + 1, shapes: shapes, name: editor.neighborName(of: shapes), isElsewhere: false,
                             color: shapes.first.flatMap { color[$0] } ?? HopStyle.nearest))
         }
         for shape in elsewhere.prefix(HopStyle.most - hops.count) {
-            let name = [name(of: [shape.id]), boardName(of: shape.id)].compactMap { $0 }.joined(separator: HopStyle.boardSeparator)
-            hops.append(Hop(number: hops.count + 1, shapes: [shape.id], name: name, isElsewhere: true, color: lights[shape.lights[0]].color))
+            hops.append(Hop(number: hops.count + 1, shapes: [shape.id], name: editor.neighborNameWithBoard(of: [shape.id]), isElsewhere: true, color: lights[shape.lights[0]].color))
         }
         landing = Landing(place: place, hops: hops, outlines: outlines(of: local, between: found.between, nearest: local.isEmpty ? near : []))
         editor.setNeedsDisplay()
@@ -403,22 +405,6 @@ public final class HopState {
         }
         if !nearest.isEmpty { tinted.append(TintedOutlines(color: HopStyle.nearest, shapes: nearest.flatMap { $0 }, width: HopStyle.nearestRing)) }
         return Outlines(tinted: tinted)
-    }
-
-    // MARK: Names
-
-    /// What the table of contents calls the first of them, with how many more there are.
-    private func name(of shapes: [ShapeID]) -> String {
-        guard let first = shapes.first, let record = editor.shape(inFile: first) else { return "" }
-        let name = editor.tableOfContents?.name(of: record) ?? editor.registry.label(of: record.kind).name
-        return shapes.count > 1 ? "\(name) + \(shapes.count - 1)" : name
-    }
-
-    /// What the board a shape is on is called: its owner's name, or the file's.
-    private func boardName(of id: ShapeID) -> String? {
-        guard let board = editor.file.board(containing: id) else { return nil }
-        guard let owner = editor.owner(of: board) else { return editor.rootName.isEmpty ? NeighborStyle.rootName : editor.rootName }
-        return name(of: [owner.id])
     }
 }
 
