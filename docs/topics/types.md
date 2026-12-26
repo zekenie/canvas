@@ -2835,7 +2835,7 @@ the shipped list's tests (CompositionTests) hold what needs StickyNotes, Clipboa
   Employee's own `$title` warning once Person renames the field it names and clearing when it is put back.
 - The gallery's `arrowCardStates` (`GalleryArrows.swift`, appended to `relationStates`): frames 3.4 to 3.7 at arrow lengths of 349, 229 and 123 (edge to edge),
   at 100% and 50%: the arrow's card (`Rel3-p4-card-L…-z…`) and the chip saying how many fields, with nothing else of the values on the board (`Rel3-p5-chip-…`,
-  now the pill in the line's cut, the name and the first value, the name alone on the shortest); the pill's other states (`Rel3-p7-dashed`,
+  now the pill in the line's cut, the name and the first value, a dot on the shortest); the pill's other states (`Rel3-p7-dashed`,
   the dashed pill on a selected plain arrow, and `-gone`; `Rel3-p8-zoomed-out`, the capsule at 30%; `Rel3-p9-short`, the name and value, the name alone, a dot;
   `Rel3-p9-long-name`, cut at 240); `Rel3-p6-slant` is the pill on slanted arrows; frame 4.3 (`Rel4-p3-row-card`, a click on the `›` of Ann's `friends` row:
   three friends and the blank line, Dana's empty needed `since` amber); and the check's states an earlier slice left undrawn:

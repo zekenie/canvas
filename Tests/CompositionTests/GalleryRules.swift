@@ -12,13 +12,13 @@ import Types
 import Validation
 
 // The gallery's states for Needed and Only one (slice 5b), appended to `relationStates`: a type's note with a Needed row (the
-// amber dot after the row's name), a note with an empty Needed row (`add layer` in amber, no ring), a note that breaks Only one
+// amber dot after the row's name), a note with an empty Needed row (`add in` in amber, no ring), a note that breaks Only one
 // (the row's pills red with the wave, the ring, and the Issues sentence), and the end arrow's menu with its two items (as its
 // outline, a text file: a menu is not drawn offscreen).
 
 private let ruleStage = CGSize(width: 860, height: 640)
 private let noteStage = CGSize(width: 860, height: 420)
-private let tallStage = CGSize(width: 860, height: 760)
+private let tallStage = CGSize(width: 860, height: 560)
 
 /// The arrow from Feature into the relationship type: the end at Feature.
 @MainActor
@@ -37,7 +37,7 @@ private func issues(_ stage: GalleryStage, _ id: ShapeID) -> [String] {
 @MainActor
 let ruleStates: [GalleryState] = [
     GalleryState("Rel2-p6-needed-type-row", answers: "Board 2, frame 4.6",
-                 "the Feature type with its end marked Needed: the amber dot after the name of its `layer` row, as a required field has one; the Layer type's `feature` row has none",
+                 "the Feature type with its end marked Needed: the amber dot after the name of its `in` row, as a required field has one; the Layer type's `feature` row has none",
                  size: ruleStage) { stage in
         let editor = stage.editor
         editor.put(featureType, at: CGPoint(x: 40, y: 40))
@@ -51,7 +51,7 @@ let ruleStates: [GalleryState] = [
         return canvas(stage)
     },
     GalleryState("Rel2-p6-needed-empty-row", answers: "Board 2, frame 4.6",
-                 "a Feature note with nothing in its Needed row: `add layer` in amber under the dashed line, no ring and nothing red",
+                 "a Feature note with nothing in its Needed row: `add in` in amber under the dashed line, no ring and nothing red",
                  size: noteStage) { stage in
         let editor = stage.editor
         editor.drawnEnds()
@@ -68,13 +68,13 @@ let ruleStates: [GalleryState] = [
         return canvas(stage)
     },
     GalleryState("Rel2-p6-only-one-broken", answers: "Board 2, frame 4.6",
-                 "a Feature note whose `layer` row is Only one and holds two Layer notes: both pills red with the wave, and the red ring round the note",
+                 "a Feature note whose `in` row is Only one and holds two Layer notes: both pills red with the wave, and the red ring round the note",
                  size: tallStage) { stage in
         let editor = stage.editor
         editor.drawnEnds()
         let feature = editor.instance(of: [featureType.id], words: "", ["purpose": "sign in with no password"], at: CGPoint(x: 40, y: 40))
         let foundation = editor.instance(of: [layerType.id], words: "Foundation", at: CGPoint(x: 460, y: 40))
-        let roof = editor.instance(of: [layerType.id], words: "Roof", at: CGPoint(x: 460, y: 500))
+        let roof = editor.instance(of: [layerType.id], words: "Roof", at: CGPoint(x: 460, y: 300))
         guard editor.setEndRule([try featureEnd(editor)], onlyOne: true) else { throw GalleryFailure("Only one is set") }
         editor.galleryArrow(feature, foundation, of: rulesRelationshipID)
         editor.galleryArrow(feature, roof, of: rulesRelationshipID)

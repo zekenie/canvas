@@ -36,6 +36,9 @@ private let friendshipSchema = #"{"type": "object", "properties": {"since": {"ty
 
 private let farAway = CGPoint(x: 4_000, y: 4_000)
 
+/// How wide the notes are (`instance(of:)`): what the scenes place their second note by, and their stages are sized for.
+private let noteWidth = StickyNote.defaultSize.width
+
 /// A Person, a Company and Employment, a relationship type that holds a role, dates and hours, with its two ends, off the stage.
 @MainActor
 private func employmentTypes(_ stage: GalleryStage) {
@@ -56,8 +59,7 @@ private func jobBoard(_ stage: GalleryStage, length: CGFloat, values: JSONObject
     let editor = stage.editor
     employmentTypes(stage)
     let ann = editor.instance(of: [person.id], words: "", ["name": "Ann Lee"], at: CGPoint(x: 40, y: 80))
-    let width = (editor.shapeContext.frame(of: ann)?.width ?? 320)
-    let acme = editor.instance(of: [company.id], words: "", ["name": "Acme"], at: CGPoint(x: 40 + width + length, y: 80))
+    let acme = editor.instance(of: [company.id], words: "", ["name": "Acme"], at: CGPoint(x: 40 + noteWidth + length, y: 80))
     let arrow = editor.galleryArrow(ann, acme, of: employmentID)
     for (key, value) in values { editor.fieldWriter?.set(value, at: FieldPath(field: key), of: arrow) }
     editor.selection = nil
@@ -76,7 +78,7 @@ private func pillReading(_ stage: GalleryStage, _ arrow: ShapeID) -> (note: Stri
 
 /// Where the states of one arrow length and zoom are written: the stage is as wide as the board at that zoom.
 private func armSize(length: CGFloat, zoom: CGFloat) -> CGSize {
-    CGSize(width: ((40 + 320 + length + 320 + 40) * zoom).rounded(.up), height: (zoom == 1 ? 460 : 340))
+    CGSize(width: ((40 + noteWidth + length + noteWidth + 40) * zoom).rounded(.up), height: (zoom == 1 ? 460 : 340))
 }
 
 private let lengths: [CGFloat] = [349, 229, 123]
@@ -89,7 +91,7 @@ private func arrowStates() -> [GalleryState] {
             let size = armSize(length: length, zoom: zoom)
             let name = "L\(Int(length))-\(tag)"
             states.append(GalleryState("Rel3-p5-chip-\(name)", answers: "Board 3, frames 3.5 and 3.7",
-                                       "the arrow \(Int(length)) long between two notes at \(Int(zoom * 100))%, holding four values: the `Employment` pill in the line's cut saying `engineer`, the first, and nothing else of the values on the board; on the shortest line the name alone",
+                                       "the arrow \(Int(length)) long between two notes at \(Int(zoom * 100))%, holding four values: the `Employment` pill in the line's cut saying `engineer`, the first, and nothing else of the values on the board; on the shortest line a dot",
                                        size: size) { stage in
                 let board = jobBoard(stage, length: length, values: employmentValues)
                 stage.look(at: .zero, zoom: zoom)
@@ -204,8 +206,7 @@ private func pillStates() -> [GalleryState] {
             let editor = stage.editor
             employmentTypes(stage)
             let ann = editor.instance(of: [person.id], words: "", ["name": "Ann Lee"], at: CGPoint(x: 40, y: 80))
-            let width = editor.shapeContext.frame(of: ann)?.width ?? 320
-            let acme = editor.instance(of: [company.id], words: "", ["name": "Acme"], at: CGPoint(x: 40 + width + 349, y: 80))
+            let acme = editor.instance(of: [company.id], words: "", ["name": "Acme"], at: CGPoint(x: 40 + noteWidth + 349, y: 80))
             let arrow = editor.galleryArrow(ann, acme)
             editor.selection = arrow
             stage.look(at: .zero)
@@ -220,8 +221,7 @@ private func pillStates() -> [GalleryState] {
             let editor = stage.editor
             employmentTypes(stage)
             let ann = editor.instance(of: [person.id], words: "", ["name": "Ann Lee"], at: CGPoint(x: 40, y: 80))
-            let width = editor.shapeContext.frame(of: ann)?.width ?? 320
-            let acme = editor.instance(of: [company.id], words: "", ["name": "Acme"], at: CGPoint(x: 40 + width + 349, y: 80))
+            let acme = editor.instance(of: [company.id], words: "", ["name": "Acme"], at: CGPoint(x: 40 + noteWidth + 349, y: 80))
             let arrow = editor.galleryArrow(ann, acme)
             editor.selection = arrow
             editor.selection = ann
@@ -245,8 +245,7 @@ private func pillStates() -> [GalleryState] {
             var made: [ShapeID] = []
             for (row, length) in [349, 215, 50].enumerated() {
                 let ann = editor.instance(of: [person.id], words: "", ["name": "Ann Lee"], at: CGPoint(x: 40, y: 40 + CGFloat(row) * 340))
-                let width = editor.shapeContext.frame(of: ann)?.width ?? 320
-                let acme = editor.instance(of: [company.id], words: "", ["name": "Acme"], at: CGPoint(x: 40 + width + CGFloat(length), y: 40 + CGFloat(row) * 340))
+                let acme = editor.instance(of: [company.id], words: "", ["name": "Acme"], at: CGPoint(x: 40 + noteWidth + CGFloat(length), y: 40 + CGFloat(row) * 340))
                 let arrow = editor.galleryArrow(ann, acme, of: employmentID)
                 for (key, value) in employmentValues { editor.fieldWriter?.set(value, at: FieldPath(field: key), of: arrow) }
                 made.append(arrow)
@@ -278,7 +277,7 @@ private func pillStates() -> [GalleryState] {
 let arrowCardStates: [GalleryState] = arrowStates() + [slantState()] + pillStates() + [
     GalleryState("Rel4-p3-row-card", answers: "Board 4, frame 4.3",
                  "a click on the `›` of Ann's `friends` row: a card under it, a line for each friendship, the friend as a pill and the relationship's own field, `since`; Dana's is empty and needed, so it says `add since` in amber; the blank line last",
-                 size: CGSize(width: 1_000, height: 560)) { stage in
+                 size: CGSize(width: 1_160, height: 620)) { stage in
         let board = try friendsBoard(stage)
         guard let row = stage.editor.rowBook?.rows(of: board.ann).first(where: { $0.name == "friends" }),
               let chevron = stage.editor.rowBook?.chevronRect(of: row) else { throw GalleryFailure("Ann's `friends` row holds her three friends and ends in ›") }
@@ -299,10 +298,10 @@ let arrowCardStates: [GalleryState] = arrowStates() + [slantState()] + pillState
     },
     GalleryState("Rel5-p1-misfit", answers: "Edges 5, frame 5.1",
                  "an Employment arrow re-aimed from a Company to a Layer note: the ring round the arrow and its pill red with a wave; nothing refused",
-                 size: CGSize(width: 1_000, height: 900)) { stage in
+                 size: CGSize(width: 1_000, height: 640)) { stage in
         let editor = stage.editor
         let board = jobBoard(stage, length: 229, values: [:])
-        let layer = editor.instance(of: [layerOfThree.id], words: "", ["order": 1, "title": "foundation"], at: CGPoint(x: 40 + 320 + 229, y: 520))
+        let layer = editor.instance(of: [layerOfThree.id], words: "", ["order": "1", "title": "foundation"], at: CGPoint(x: 40 + noteWidth + 229, y: 380))
         editor.transact("Re-aim") { $0.update(board.arrow, as: Arrow.self) { $0.props.end = .bound(ArrowBinding(shapeID: layer, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false)) } }
         guard let chip = editor.adornmentFrames(of: board.arrow).first(where: { $0.adornment == .of(RelationshipPill.self) }), chip.label.isWrong,
               editor.validation?.result(for: board.arrow)?.isValid == false else { throw GalleryFailure("the pill is red and the arrow rings") }
@@ -311,7 +310,7 @@ let arrowCardStates: [GalleryState] = arrowStates() + [slantState()] + pillState
     GalleryState("Rel5-p1-misfit-issues", answers: "Edges 5, frame 5.1", "the Issues sentence of that arrow, naming the end", size: CGSize(width: 1_000, height: 460), isText: true) { stage in
         let editor = stage.editor
         let board = jobBoard(stage, length: 229, values: [:])
-        let layer = editor.instance(of: [layerOfThree.id], words: "", ["order": 1, "title": "foundation"], at: CGPoint(x: 40 + 320 + 229, y: 520))
+        let layer = editor.instance(of: [layerOfThree.id], words: "", ["order": "1", "title": "foundation"], at: CGPoint(x: 40 + noteWidth + 229, y: 380))
         editor.transact("Re-aim") { $0.update(board.arrow, as: Arrow.self) { $0.props.end = .bound(ArrowBinding(shapeID: layer, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false)) } }
         let said = issues(stage, board.arrow)
         guard said.count == 1, said[0].hasPrefix("Employment runs to a Company.") else { throw GalleryFailure("one sentence naming the end: \(said)") }
@@ -323,7 +322,7 @@ let arrowCardStates: [GalleryState] = arrowStates() + [slantState()] + pillState
         let editor = stage.editor
         let board = jobBoard(stage, length: 229, values: [:])
         editor.transact("Private") { $0.update(board.acme) { $0[PrivateProperty.self] = true } }
-        let pill = editor.galleryPill(for: board.acme, label: "Acme", at: CGPoint(x: 40 + 320 + 229 + 40, y: 330))
+        let pill = editor.galleryPill(for: board.acme, label: "Acme", at: CGPoint(x: 40 + noteWidth + 229 + 40, y: 330))
         editor.transact("Re-aim") { $0.update(board.arrow, as: Arrow.self) { $0.props.end = .bound(ArrowBinding(shapeID: pill, normalizedAnchor: CGPoint(x: 0.5, y: 0.5), isPrecise: false, isExact: false)) } }
         guard let chip = editor.adornmentFrames(of: board.arrow).first(where: { $0.adornment == .of(RelationshipPill.self) }), !chip.label.isWrong else { throw GalleryFailure("the pill is plain") }
         guard issues(stage, board.arrow).first?.contains("isn’t public") == true else { throw GalleryFailure("an unread end is one warning: \(issues(stage, board.arrow))") }

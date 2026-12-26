@@ -44,11 +44,11 @@ private let personWithPhone: FieldFixtures.TypeText = (FieldFixtures.personID, "
                                                        fieldsSchema(["name", "email", "birthday", "phone"], required: ["name"]))
 
 extension CanvasEditor {
-    /// A note that is each of the types, 200 x 200 at `origin`, saying `words` and holding `values`.
+    /// A note that is each of the types, a new note's size at `origin`, saying `words` and holding `values`.
     @discardableResult
     func instance(of types: [ShapeID], words: String = "", _ values: JSONObject = [:], at origin: CGPoint = CGPoint(x: 100, y: 60),
                   id: ShapeID = ShapeID()) -> ShapeID {
-        var note = ShapeRecord(id: id, StickyNote(frame: CGRect(origin: origin, size: CGSize(width: 200, height: 200)), text: MentionText(plain: words)))
+        var note = ShapeRecord(id: id, StickyNote(frame: CGRect(origin: origin, size: StickyNote.defaultSize), text: MentionText(plain: words)))
         note[IsAProperty.self] = types.map(TypeLink.init)
         if !values.isEmpty { note[FieldValuesProperty.self] = FieldValues(values) }
         transact { $0.insert(AnyShapeRecord(note)) }
@@ -137,7 +137,7 @@ let valueStates: [GalleryState] = [
         stage.editor.transact { $0.update(FieldFixtures.personID) { $0[TypeSchemaProperty.self] = SchemaText(personWithPhone.schema) } }
         return canvas(stage)
     },
-    GalleryState("Flow4-p4-type-gone", answers: "Flow4 p4", "the Person type deleted: the note keeps its values and shows the type's dashed chip, no rows", size: single) { stage in
+    GalleryState("Flow4-p4-type-gone", answers: "Flow4 p4", "the Person type deleted: the note shows the type's dashed chip and keeps its name, a row of its own now; the empty rows are gone", size: single) { stage in
         stage.editor.offstage([personThree])
         stage.editor.instance(of: [FieldFixtures.personID], words: "Ann Lee, staff engineer since 2021.", ["name": "Ann Lee"])
         stage.editor.transact("Delete") { $0.delete([FieldFixtures.personID]) }
@@ -175,7 +175,7 @@ let valueStates: [GalleryState] = [
         stage.editor.instance(of: [FieldFixtures.employeeID], words: "Bo Park.", ["role": "designer", "name": "Bo Park"], at: CGPoint(x: 480, y: 30))
         return canvas(stage)
     },
-    GalleryState("values-long", "a long value is cut with an ellipsis at the column; a long list is cut and counted: `gift, mugs +2 ›`", size: single) { stage in
+    GalleryState("values-long", "a long value is cut with an ellipsis at the column; a long list is cut and counted: `gift, mugs +7 ›`", size: single) { stage in
         stage.editor.offstage([FieldFixtures.everyKind.a, FieldFixtures.address])
         stage.editor.instance(of: [FieldFixtures.kindsAID], words: "Long values.", [
             "name": "A name that goes on and on past the end of the value column and keeps going",
@@ -183,7 +183,7 @@ let valueStates: [GalleryState] = [
         ], at: CGPoint(x: 100, y: 40))
         return canvas(stage)
     },
-    GalleryState("values-focused-more", answers: "Flow5 p4", "a row with more in it focused: outlined, no card (the card is the form's)", size: single) { stage in
+    GalleryState("values-focused-more", answers: "Flow5 p4", "a press on a row with more in it: the row outlined, its card open under it", size: single) { stage in
         stage.editor.offstage([FieldFixtures.everyKind.a, FieldFixtures.address])
         let id = stage.editor.instance(of: [FieldFixtures.kindsAID], words: "A note.", ["tags": ["gift", "mugs"], "venue": ["name": "The Loft", "city": "Leeds"]], at: CGPoint(x: 100, y: 40))
         try type(into: stage, id, "tags")
