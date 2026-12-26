@@ -1,6 +1,7 @@
 import AppKit
 import Canvas
 import CanvasTesting
+import Keyboard
 import Mentions
 import Neighbors
 import TestKit
@@ -12,7 +13,7 @@ import TestKit
 
 @MainActor let mentionLightTests = Suite("Mentions' lights for Neighbors", [
     test("two lights, in order: what the hovered shape mentions, then what mentions it; titled for the panel, with no arrow between") {
-        let lights = try Registry(plugins: [NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), MentionLightsPlugin()]).neighborLights
+        let lights = try Registry(plugins: [KeyboardPlugin(), NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), MentionLightsPlugin()]).neighborLights
         expectEqual(lights.map { $0.query("#x") }, [":edge-from(#x, mention)", ":edge-to(#x, mention)"])
         expect(lights.count == 2 && lights[0].color != lights[1].color, "a color each")
         expectEqual(lights.map(\.title), ["Mentions", "Mentioned By"])
@@ -20,9 +21,10 @@ import TestKit
         expect(lights[0].caption == nil, "what it mentions gets no line under its name")
     },
     test("both are shown with ⌃⌥ held, which the Keyboard Shortcuts window says once") {
-        let registry = try Registry(plugins: [NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), MentionLightsPlugin()])
+        let registry = try Registry(plugins: [KeyboardPlugin(), NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), MentionLightsPlugin()])
         expectEqual(registry.neighborLights.map(\.keys), [[.control, .option], [.control, .option]])
-        expectEqual(registry.keyboardHelp, [KeyboardHelpRow(keys: ["⌃⌥ Hover"], title: "Show Mentions", place: .pointer)])
+        let without = try Registry(plugins: [KeyboardPlugin(), NeighborsPlugin(reach: ReachSettings(reducesMotion: { false }))]).keyboardHelp
+        expectEqual(registry.keyboardHelp.filter { !without.contains($0) }, [KeyboardHelpRow(keys: ["⌃⌥ Hover"], title: "Show Mentions", place: .pointer)])
     },
     test("what mentions a shape is listed under the mentioner's text around its mention, the names as they show now") {
         let h = try mentionHarness([NeighborsPlugin(reach: ReachSettings(reducesMotion: { false })), MentionLightsPlugin()])

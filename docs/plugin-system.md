@@ -3709,6 +3709,10 @@ registrar.shortcut(KeyChord(arrow.key, [.option, .command]), "Select Nearest Sha
   so far out it draws skeletons, zoomed in to fit them, no closer than 100%. One in view
   leaves it alone. Escape and ⌘↑ to a group or a container move nothing while any of it is in view, and
   otherwise pan to it, never zooming out (`revealEnclosure`).
+- **Several at once.** `editor.nearestStops(9)` is the stops nearest the selection (the nearest each way,
+  as ⌥⌘ and an arrow go, then the nearest in view; with nothing selected, those nearest the view's middle),
+  and `editor.inReadingOrder(items, shapes:)` sorts what names shapes as Tab reads them: [Neighbors](#neighbors)
+  numbers with both.
 - **For a plugin.** `editor.shape(.next, from: id, among: { record in … })` (`.previous` too) is the
   same reading order over the shapes `among` takes in `id`'s container (the board's own, in none),
   each a stop of its own, wrapping, nil when no other is taken: it selects nothing. A note's editor
@@ -4082,6 +4086,8 @@ What the shipped app's keys do:
 | ← → ↑ ↓ (⇧ too) | Nudges the selection a world unit, ten with ⇧, again and again while held, one undo step (while something's selected and nothing's under way or edited; a locked shape stays and shakes) | Selection |
 | ⇥, ⇧⇥ | Selects the next and the previous shape in reading order, round the selection's siblings, bringing it into view if it is not (again and again while held; while nothing's under way or edited) | Selection |
 | ⌥⌘ and ← → ↑ ↓ (⇧ too) | Selects the nearest shape that way, from the one selected last; with ⇧ adds it to the selection (again and again while held; while nothing's under way or edited) | Selection |
+| ⌘1 to ⌘9 | Selects the neighbor with that number, which ⌘ held shows ([Neighbors](#neighbors)): a shape an arrow joins the selected one to, or, joined to nothing, one of the nearest; a step back each (while nothing's under way or edited) | Neighbors |
+| ⌘↓ on a reference | Goes to the shape it stands for, on whichever board, as Go to Original does; with nowhere to go, opens the pill as ⌘↓ opens anything | References, joined to Selection's |
 | ⌥⇥, ⌥⇧⇥ | Focuses the only selected shape's first or last part in reading order (its chips, pills, buttons, handles: [parts of a shape](#parts-of-a-shape)), then the next or previous, round inside the shape, bringing it into view if it is not; ↩ and Space press it, ← → ↑ ↓ adjust one that moves (else nudge the shape), ⎋ goes back to the shape (while one shape is selected and nothing's under way or edited) | Selection |
 | ⌘L | Connects two selected shapes, from the one selected first to the other, or one shape to itself (a loop), as `canvas draw` makes an edge (`registry.drawConnection`: the channel both take; where none does, or the maker refuses, nothing, and both shake), one step, Connect; Connect in a right-click on two shapes and in the Shape menu runs it too | Connections (`PortsPlugin`; the item, `ConnectMenuPlugin`) |
 | ⇧↩ | Puts a shape of the selection's kind down beside it, as Insert › New (kind) Beside does; a note for nothing selected, an arrow or mixed kinds (the claimed tool); one step, Add (kind) | Keyboard, for the core's `.insertBeside`; StickyNotes claims the Note |
@@ -4189,7 +4195,8 @@ What the shipped app's keys do:
   (`registrar.keyboardHelp { registry, kits in registry.keyboardHelpRows(kitsOn: kits) }`, an off
   kit's left out: [Kits](#kits)): a row for each thing they do, named as the
   tool's label, the command's title or the shortcut's own title says, keys under one name in one
-  row (⌘↓, ↩ and ⌤ open the selection), the four arrows held alike written as one ("⇧←↑→↓"). A key
+  row (⌘↓, ↩ and ⌤ open the selection), the four arrows held alike written as one ("⇧←↑→↓"), and the
+  digits 1 to 9 ("⌘1–9"). A key
   no shortcut has is said beside the code that reads it, with the core's `registrar.keyHint` (no
   import of Keyboard): `registrar.keyHint("⌥ Drag", "Drag a Copy", while: .pointer)` in Selection,
   `registrar.keyHint("@", "Mention a Shape", while: .text)` in Mentions; Keyboard says the core's
@@ -13209,7 +13216,8 @@ the board dims and the reach comes in a hop at a time. Hover one row of a shape 
 (an API's endpoint) and only its own chain lights, row to row, the rows it comes in at marked. The
 minimap fills the same shapes in the same colors, so what's connected off screen shows there (the rest
 of it dims while anything is lit, and a shape in two lights shows both, one inside the other), and a
-connected shape on another board (inside a subboard) lights the card that holds it. Select a shape and its panel's Connections tab lists what's one
+connected shape on another board (inside a subboard) lights the card that holds it. Hold ⌘ and what's beside
+the selected shape is numbered, 1 to 9, and the digit goes there. Select a shape and its panel's Connections tab lists what's one
 step away by the same ways, then what it's inside and what it holds. It's an engine: what an edge's
 owner shows its edges on. It builds on Queries (which finds the shapes), Selection (the hover, and the
 one a list sets for a shape the canvas doesn't show), Topology (when a shape's edges change), the file
@@ -13260,12 +13268,16 @@ registrar.neighborLight(ArrowStyle.pointsTo, color: ArrowStyle.pointsToLight, qu
     ":edge-from(\($0), \(arrow)|\(standing)), :end-of(\($0), \(arrow))"
 }, between: {
     ":starts-at(\($0), \(arrow))"
+}, hops: {
+    ":edge-from(\($0), \(arrow)), :end-of(\($0), \(arrow))"      // what ⌘ numbers: the arrows alone
 })
 // A reference points to what it stands for when an arrow comes into it, or when it has none; never when arrows only leave it.
 registrar.neighborLight(ArrowStyle.pointedToBy, color: ArrowStyle.pointedToByLight, keys: .option, query: {
     ":edge-to(\($0), \(arrow)), :edge-to(\($0), \(standing)):as-drawn(:edge-from(*, \(arrow)), :not(:edge-to(*, \(arrow)))), :start-of(\($0), \(arrow))"
 }, between: {
     ":ends-at(\($0), \(arrow))"
+}, hops: {
+    ":edge-to(\($0), \(arrow)), :start-of(\($0), \(arrow))"
 })
 registrar.keyHint("⌥ Hover", "Show What Points to It", while: .pointer)
 
@@ -13292,14 +13304,15 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   appearance; its point `NeighborLights`, filled with `registrar.neighborLight` and read as
   `registry.neighborLights`) registers the service that is the hover, `ReachState` (`editor.reach`, nil
   without it), made with the lights and the settings (`ReachSettings.app`, or a caller's through
-  `NeighborsPlugin(reach:)`), and `registrar.outlines { $0.reach?.outlines ?? Outlines() }`; the report's
-  line is `neighbors service ReachState · outlines`, and each face's `neighbor light · neighbor light` and
+  `NeighborsPlugin(reach:)`), the numbers' (`HopState`, `editor.hops`), their overlay and keys, and
+  `registrar.outlines { $0.hops?.outlines ?? $0.reach?.outlines ?? Outlines() }`; it needs `KeyboardPlugin()`.
+  The report has them on its line, and each face's `neighbor light · neighbor light` and
   its key hint. It's after the query plugins in the shipped list, and the lights' plugins are after it,
   and the tab's after theirs. It lights nothing without `QueriesPlugin()` and `TopologyPlugin()` (a hover
   asks nothing then), has nothing to hover without `SelectionPlugin()`, and nothing to light without a
-  light; none of them is refused, since it contributes to none of their points. A light in a list
+  light; none of those three is refused, since it contributes to none of their points. A light in a list
   without Neighbors is refused, as any contribution whose point's owner isn't installed is.
-- **A light is a title, a color, its keys and a question.** `registrar.neighborLight(_:color:keys:query:between:caption:)`
+- **A light is a title, a color, its keys and a question.** `registrar.neighborLight(_:color:keys:query:between:caption:hops:)`
   contributes a `NeighborLight` to the `NeighborLights` point (owner `neighbors`): `title` is what the
   panel heads the light's list with, `keys` the keys held while hovering that show it (none by
   default, a plain hover; the panel lists every light whatever is held), and `query` is given the selector that names the shape hovered
@@ -13310,6 +13323,7 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   from the editor, the shape the list is of and the listed one, asked of the rows in view as each is
   drawn, so it reads what's kept, never a board (Mentions': a mentioner's text around its mention; the
   engineering kit's: the rows of the shape listed that the arrows are at, "POST /orders" under "orders API").
+  `hops`, if given, is the query for what ⌘ numbers in the light's color; without it the light numbers nothing.
   `serves` says what it's asked about: shapes (the default; hovering asks only these), rows (a row of a
   table, an API or a class selected as the panel's subject, its selector `#S::part(R)`: the engineering kit's
   Calls It, Calls, Writes, Reads, Keys To and Keyed By), or both (Mentions' Mentioned By). A row's
@@ -13454,6 +13468,18 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   once commits have stopped for 100 ms, keeping the pulse where it is, and so does any change to the
   edges made while an answer was out. A reach that fails shows the one hop in its place; a pill
   hovered has its own arrows' far ends at hop 1. Every number is `ReachStyle`'s.
+- **The numbers.** ⌘ held alone for 250 ms numbers what's beside the shape selected last, and the digit
+  selects it, one step back, brought into view by the least pan; what's beside that is numbered at once,
+  so with ⌘ down the board is walked by digits, and ⌘[ and ⌘] go back and forward a hop at a time. A digit
+  pressed sooner goes too, with no number shown. `HopState` (`editor.hops`; `shown`, `marks`, `hop(to:)`)
+  asks the lights' `hops`: the shapes an arrow joins it to, both ways, each in its light's color; joined
+  to nothing, the nearest instead, in white (`editor.nearestStops`, what ⌥⌘ and an arrow go to always
+  among them); with nothing selected, those in view nearest its middle. Nine at most, the nearest, in
+  reading order. A [reference](#references) is gone to as the pill it is (⌘↓ then goes to what it stands
+  for), and a shape joined on another board alone comes last, named with its board. One out of view has
+  its number, its name and the way to it at the edge it's past. They show only while the canvas has the
+  keyboard with nothing edited, go with a press or a zoom by hand until ⌘ is held again, stand in for a
+  hover's lights, and VoiceOver is told them. `HopStyle` has the numbers and the look.
 - **The lists.** `NeighborList` (`editor.neighborList`, a service `NeighborDetailsPlugin` registers)
   holds what's connected to the shape a panel shows, in lists: one for each light, in the lights'
   order, each its light's `query` (not `between`: the arrows aren't listed), then two it gives itself
@@ -13764,8 +13790,10 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
   kept for each reference until its edges change, never worked out per frame).
 - **Going to the original**: the leading symbol is a [canvas button](#canvas-buttons) (hovered, an accent
   arrow; a click goes as following a mention does, one step back, the pill not selected first), and the
-  same command is the context menu's first item and the panel's plain "Go to Original" button, which work
-  on a locked reference too. A dynamic one's symbol goes to what it stands for, and its menu has Show
+  same command is the context menu's first item, the panel's plain "Go to Original" button and ⌘↓, which
+  work on a locked reference too. ⌘↓ is Open Selection's key, joined
+  (`registrar.shortcut(chord, title, joining: [.goToOriginal])`): with nowhere to go it opens the pill, as
+  Return always does, and ⌘[ comes back from the original to the pill. A dynamic one's symbol goes to what it stands for, and its menu has Show
   Matches (every match its header counts, selected: a first-match one, given eight, asks its query for
   every one first) and Match All or Match First.
 - **The panel of a dynamic reference**: the header's line says how many it found ("First of 7", "12
@@ -18564,7 +18592,7 @@ arrows                 key hint ⌥ Drag an Arrow's End Bind It Exactly · key h
 sticky-notes           key hint ⌘↩ or ⎋ Finish Editing · key hint ⇧↩ in a Note New Note Beside It · key hint ⇥ or ⇧⇥ in a Note Next or Previous Note · service NoteHops · insert beside by default sticky-note · shape sticky-note v4 · tool sticky-note · command insert:sticky-note in InsertMenu.Shapes · shortcut N → tool sticky-note · placement fit → sticky-note · made beside → sticky-note · property color → sticky-note · colorable (yellow) → sticky-note · property ignoredRules → sticky-note · tint → sticky-note · DoubleClickPlacement → sticky-note · ShapeResizing → sticky-note · parts resize handles → sticky-note · property title → sticky-note · ShapeTitles → sticky-note · ContentsTitles → sticky-note · title pill look → sticky-note · title cover surface → sticky-note · ShapeDetails in Schema after Connections → sticky-note · ContentsRows → sticky-note · ports note-link → sticky-note · mention text → sticky-note · mention layout → sticky-note · mentionable → sticky-note · made by a mention → sticky-note · type words → sticky-note · property schema → sticky-note · keeps in step → sticky-note · keeps in step → sticky-note · property relationship → sticky-note · definition walk → sticky-note · property is → sticky-note · property fieldValues → sticky-note · property fieldOrder → sticky-note · property autofill → sticky-note · type rows → sticky-note · accessibility → sticky-note · channel note-link · edge type note-link · paste reader Note · /bulk-create → the command bar's target · key hint ⌥ Click or ⌥↩ Place Notes in a Row
 subboards              shape subboard v1 · tool subboard · command insert:subboard in InsertMenu.Shapes · shortcut B → tool subboard · tint → subboard · property title → subboard · ShapeTitles → subboard · ContentsTitles → subboard · title cover surface → subboard · board → subboard "Untitled Subboard" · ShapeOpening → subboard · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → subboard · property color → subboard · colorable (indigo) → subboard · mentionable → subboard · ContentsRows → subboard · ShapeDetails in Description first → subboard · ports subboard-link → subboard · ports on every channel → subboard · type words → subboard · property is → subboard · property fieldValues → subboard · property fieldOrder → subboard · property autofill → subboard · ValuesFeet → subboard · property ignoredRules → subboard · property constraints → subboard · constrainable → subboard · accessibility → subboard · channel subboard-link · edge type subboard-link · takes channel container → subboard · CanvasContextMenu in TransformMenuGroup after ActionsMenuGroup · /turn-into-subboard → every shape that can turn into subboard
 framing                key hint ⇧ Drag a Frame Draw It Square · key hint ⌥ Drag a Frame Draw It From the Center · shape frame · tool frame · command insert:frame in InsertMenu.Shapes · shortcut F → tool frame · property color → frame · colorable → frame · tint → frame · property title → frame · ShapeTitles → frame · ContentsTitles → frame · title tab → frame · mentionable → frame · ShapeResizing → frame · parts resize handles → frame · ContentsRows → frame · ShapeDetails → frame · offers channel container → frame · property is → frame · property fieldValues → frame · property fieldOrder → frame · property ignoredRules → frame · property constraints → frame · constrainable → frame · accessibility → frame · ports frame-link → frame · channel frame-link · edge type frame-link · enclose by default frame · command createFrame · shortcut ⇧⌘F → command createFrame · CanvasContextMenu in FramesMenuGroup after TransformMenuGroup
-references             service ReferenceState · overlay ReferenceButtonOverlay · CanvasButtons · command goToOriginal · command interpretReference · command expandReference · command collapseReference · layout input reference-mirror · ShapeFaces · DetailStatuses → reference · ShapePopovers · CanvasContextMenu in ReferencesMenuGroup before ShapeMenuGroup · parts moved · shape reference v3 · tool reference · command insert:reference in InsertMenu.Shapes · shortcut R → tool reference · ports on every channel → reference · ShapeResizing → reference · parts resize handles → reference · ShapeOpening → reference · /expand /collapse → reference · stands in → reference · parts go → reference · accessibility → reference · ContentsRows → reference · ContentsSections → reference · ShapeDetails in Reference first → reference · ShapeContextMenus in ReferencesMenuGroup before ShapeMenuGroup → reference · ValidationRules → reference
+references             service ReferenceState · overlay ReferenceButtonOverlay · CanvasButtons · command goToOriginal · shortcut ⌘↓ → command goToOriginal · command interpretReference · command expandReference · command collapseReference · layout input reference-mirror · ShapeFaces · DetailStatuses → reference · ShapePopovers · CanvasContextMenu in ReferencesMenuGroup before ShapeMenuGroup · parts moved · shape reference v3 · tool reference · command insert:reference in InsertMenu.Shapes · shortcut R → tool reference · ports on every channel → reference · ShapeResizing → reference · parts resize handles → reference · ShapeOpening → reference · /expand /collapse → reference · stands in → reference · parts go → reference · accessibility → reference · ContentsRows → reference · ContentsSections → reference · ShapeDetails in Reference first → reference · ShapeContextMenus in ReferencesMenuGroup before ShapeMenuGroup → reference · ValidationRules → reference
 validation             service ValidationEngine · overlay ValidationOverlay · marks shapes · ValidationRules → every shape · accessibility → every shape
 adornments             service AdornmentState · service ChipFade · layout input adornment-lead · overlay AdornmentOverlay · CanvasButtons · DecorationHits
 detail-panel           service DetailPanelState · host inspector · command nextInspectorTab in ViewMenu.Panels · shortcut ⌥⌘] → command nextInspectorTab · command previousInspectorTab in ViewMenu.Panels · shortcut ⌥⌘[ → command previousInspectorTab · key hint ⇥ or ⇧⇥ Next or Previous Control · key hint ⌥⇥ Type a Tab · key hint ⎋ Back to the Canvas · key hint ⌘↩ Commit · key hint ⌃Space Complete
@@ -18659,7 +18687,7 @@ constraint-validation  ValidationRules → every shape with a box · IssueScopes
 constraint-faces       service ConstraintBoxes · service ConstraintBoard · host overlay · adornment ConstraintFunnel after TitlePill → every shape holding constraints · parts ConstraintFunnel → every shape holding constraints · accessibility → every shape holding constraints · ShapeDetails in Rules before Style → every shape holding constraints · /constrain → the command bar's target · /unconstrain → the command bar's target · command showConstraints · command removeAllConstraints · command showBoardConstraints in ViewMenu.Panels · CanvasContextMenu in ShapeMenuGroup first · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape holding constraints · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape with a box
 type-constraints       type directive $constraints · service TypeConstraints · constraint holder → every shape holding schema · ShapeDetails in Rules before Style → every shape holding schema · CanvasContextMenu in StateMenuGroup before SelectionMenuGroup → every shape holding schema · inherited constraints → every shape holding is
 query-slash            /query → the command bar's target
-neighbors              service ReachState · outlines
+neighbors              service ReachState · service HopState · outlines · overlay HopOverlay · shortcut ⌘1 → Go to Neighbor · shortcut ⌘2 → Go to Neighbor · shortcut ⌘3 → Go to Neighbor · shortcut ⌘4 → Go to Neighbor · shortcut ⌘5 → Go to Neighbor · shortcut ⌘6 → Go to Neighbor · shortcut ⌘7 → Go to Neighbor · shortcut ⌘8 → Go to Neighbor · shortcut ⌘9 → Go to Neighbor · key hint Hold ⌘ Number the Neighbors
 arrow-lights           neighbor light · neighbor light · key hint ⌥ Hover Show What Points to It
 mention-lights         neighbor light · neighbor light · key hint ⌃⌥ Hover Show Mentions
 type-lights            neighbor light · neighbor light · key hint ⌥ Hover a Type Show Its Instances and Subtypes

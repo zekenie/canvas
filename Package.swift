@@ -423,8 +423,9 @@ let package = Package(
         // (a tab of the detail panel's, its lists searched with FuzzyMatching's matcher, a shape with no title called what the table of
         // contents calls it). What counts as connected is a light, a title, a color
         // and a query, which the plugin that owns the edges contributes (Arrows' arrows, Mentions' mentions) and Queries answers; the file
-        // says where a shape on another board is drawn, and Topology when the edges change.
-        .target(name: "Neighbors", dependencies: ["Canvas", "Chrome", "DetailPanel", "FuzzyMatching", "Palette", "Queries", "Selection", "TableOfContents", "Topology"]), // layer: platform engine
+        // says where a shape on another board is drawn, and Topology when the edges change. ⌘ held numbers what's beside the shape selected,
+        // and the digit goes there (`HopState`; Keyboard's nine keys, and Selection's stops where nothing is joined).
+        .target(name: "Neighbors", dependencies: ["Canvas", "Chrome", "DetailPanel", "FuzzyMatching", "Geometry", "Keyboard", "Palette", "Queries", "Selection", "TableOfContents", "Topology"]), // layer: platform engine
         // Traits: something any shape can have.
         .target(name: "Validation", dependencies: ["Canvas", "DetailPanel", "Draw", "Keyboard", "Palette", "Queries", "Selection", "TableOfContents", "Titles", "Topology"]), // layer: platform trait
         .target(name: "Titles", dependencies: ["Adornments", "Canvas", "DetailPanel", "Draw", "Find", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing"]),  // layer: platform trait
@@ -544,7 +545,7 @@ let package = Package(
         .executableTarget(name: "ReferencesTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "Chrome", "Colors", "Connections", "ContextMenus", "DetailPanel", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Palette", "Publishing", "Queries", "QueryTranslation", "References", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology", "Validation"], path: "Tests/ReferencesTests"), // layer: test
         .executableTarget(name: "PlacingTests", dependencies: ["Canvas", "CanvasTesting", "Draw", "DrawScript", "Geometry", "TestKit", "Topology"], path: "Tests/PlacingTests"), // layer: test of Draw
         .executableTarget(name: "MovingTests", dependencies: ["Adornments", "Boards", "Canvas", "CanvasTesting", "ContextMenus", "Draw", "DrawScript", "Geometry", "Keyboard", "Moving", "Selection", "SlashCommands", "TableOfContents", "TestKit", "Titles", "Topology"], path: "Tests/MovingTests"), // layer: test
-        .executableTarget(name: "NeighborsTests", dependencies: ["Canvas", "CanvasTesting", "Chrome", "DetailPanel", "Keyboard", "Neighbors", "Queries", "Selection", "TableOfContents", "TestKit", "Topology"], path: "Tests/NeighborsTests"), // layer: test
+        .executableTarget(name: "NeighborsTests", dependencies: ["Canvas", "CanvasTesting", "Chrome", "DetailPanel", "Geometry", "Keyboard", "Neighbors", "Queries", "Selection", "TableOfContents", "TestKit", "Topology"], path: "Tests/NeighborsTests"), // layer: test
         .executableTarget(name: "SnappingTests", dependencies: ["Canvas", "CanvasTesting", "Geometry", "Snapping", "TestKit"], path: "Tests/SnappingTests"), // layer: test
         .executableTarget(name: "TransformTests", dependencies: ["Canvas", "CanvasTesting", "ContextMenus", "Keyboard", "Selection", "SlashCommands", "TestKit", "Transform"], path: "Tests/TransformTests"), // layer: test
         .executableTarget(name: "FindTests", dependencies: ["Canvas", "CanvasTesting", "CanvasUI", "DetailPanel", "Find", "Geometry", "Keyboard", "Selection", "TestKit", "Topology"], path: "Tests/FindTests"), // layer: test

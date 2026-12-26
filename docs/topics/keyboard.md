@@ -22,7 +22,8 @@ In the guide, `docs/plugin-system.md`: [Keyboard shortcuts](../plugin-system.md#
   `registrar.shortcut(chord, "Title", when:, repeats:) { editor in … }` for anything else, and `registrar.shortcut(chord, forTool:)` for another plugin's tool,
   `registrar.shortcut(chord, forCommand:, repeats:)` for another's command, `registrar.shortcut(chord, "Title", joining: [...])` for a key another plugin's
   command key shares (FormulaFaces' `=`: Add Value runs before Zoom In while one shape that takes a value is selected,
-  and the key goes on to zoom when no command can run; the joined key must run commands already, or the registry refuses it, and it claims no chord),
+  and the key goes on to zoom when no command can run;
+  References' ⌘↓: Go to Original runs before Open Selection, of a reference with somewhere to go; the joined key must run commands already, or the registry refuses it, and it claims no chord),
   and `registrar.shortcut(chord, "Title", forCommands: [...])` for one key that runs the first of several commands that can (Locking's ⇧L, `[.lock, .unlock]`,
   never both possible: each command's items show the key, and the Keyboard Shortcuts window lists one row under the title said, "Lock or Unlock",
   filed as the first command) (Keyboard gives the core's Hand H, Space held its pan (`registrar.shortcut(chord, "Title", whileHeld:released:)`: down,
@@ -47,6 +48,8 @@ In the guide, `docs/plugin-system.md`: [Keyboard shortcuts](../plugin-system.md#
   before the menu bar (so ⌘A is Keyboard's there; with a field focused, the menu's).
   A held key's repeats run a shortcut again only with `repeats:`, and only while the canvas has seen the key go down (one held down in the table of contents,
   whose pick gives the canvas the keyboard, repeats there as nothing).
+  A key whose effect lands a moment later has the shortcuts pressed after it wait their turn (`editor.holdKeys()`, then `editor.passHeldKeys()`,
+  whatever came of it: Neighbors' ⌘3 while its answer is on its way); a key held for what it does (Space) never waits.
   A key no shortcut takes goes on to AppKit's key bindings, and the standard actions they send that have a key of their own (`deleteBackward:`,
   `deleteForward:`, `insertNewline:`, `cancelOperation:`) come back to the shortcuts as ⌫, ⌦, ↩ and ⎋, so ⌃H does what Delete does;
   the moves they send (`moveLeft:`, `scrollPageDown:`) and typing (`insertText:`) stop at the canvas,
@@ -90,7 +93,8 @@ In the guide, `docs/plugin-system.md`: [Keyboard shortcuts](../plugin-system.md#
   its command's title (a `.command(c)` place) or its own title (`.canvas`), shortcuts under one name in one row (⌘↓, ↩ and ⌤ are Open Selection;
   a custom shortcut sharing a command's name is filed with the command; a tool's keys never share a row with what isn't a tool,
   so the Note tool's N stays under Tools while Insert › New (kind) Beside's ⇧↩ is filed under Insert),
-  the four arrows held with the same modifiers written as one key (`KeyChord.written`: "←↑→↓", "⇧←↑→↓"; three arrows stay three).
+  the four arrows held with the same modifiers written as one key (`KeyChord.written`: "←↑→↓", "⇧←↑→↓"; three arrows stay three),
+  and the digits 1 to 9 the same ("⌘1–9", Neighbors' Go to Neighbor).
   A key no shortcut has is a hint, said beside the code that reads it with the core's `registrar.keyHint(keys, title, while: .pointer | .text)`,
   so no plugin imports Keyboard for one: Keyboard says the core's (⇧ Drag, ⌘ Scroll), Selection the select tool's and resizing's, Snapping its ⌘ or ⌃,
   Arrows an end's ⌥, ⌘ or ⌃ and ⇧ and the hover's ⌥, Mentions the hover's ⌃⌥, Types the hover's ⌥ on a type ([neighbors](neighbors.md)),

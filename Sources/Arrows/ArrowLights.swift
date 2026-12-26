@@ -23,6 +23,9 @@ extension PluginID {
 ///   caller were called back. For an arrow, the shape it starts at (`:start-of`). Between: those arrows
 ///   (`:ends-at`).
 ///
+/// ⌘'s numbers (`HopState`) go to the same shapes by arrows alone: a reference pill is where its arrow goes, and what it stands for
+/// a key of its own away (References' Go to Original, ⌘↓).
+///
 /// Neighbors asks each in the engine's resolved view of the edges and in the literal one, so a
 /// reference's own arrows count, and so does what it stands for: an arrow into a reference is, to the
 /// graph, an arrow into the shape, and drawn, one into the pill. The resolved view, where a reference
@@ -37,11 +40,15 @@ public struct ArrowLightsPlugin: ListedPlugin {
             ":edge-from(\($0), \(arrow)|\(standing)), :end-of(\($0), \(arrow))"
         }, between: {
             ":starts-at(\($0), \(arrow))"
+        }, hops: {
+            ":edge-from(\($0), \(arrow)), :end-of(\($0), \(arrow))"
         })
         registrar.neighborLight(ArrowStyle.pointedToBy, color: ArrowStyle.pointedToByLight, keys: .option, query: {
             ":edge-to(\($0), \(arrow)), :edge-to(\($0), \(standing)):as-drawn(:edge-from(*, \(arrow)), :not(:edge-to(*, \(arrow)))), :start-of(\($0), \(arrow))"
         }, between: {
             ":ends-at(\($0), \(arrow))"
+        }, hops: {
+            ":edge-to(\($0), \(arrow)), :start-of(\($0), \(arrow))"
         })
         registrar.keyHint("⌥ Hover", "Show What Points to It", while: .pointer)
     }

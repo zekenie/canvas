@@ -1,6 +1,8 @@
 import AppKit
 import Canvas
+import Keyboard
 import Palette
+import Selection
 
 extension PluginID {
     public static let neighbors: PluginID = "neighbors"
@@ -44,6 +46,10 @@ public struct NeighborLight: Sendable {
     /// drawn, so it reads what's kept, never a board.
     /// The subject is the shape, or the row (`PartAddress.part`), whose list it is.
     public var caption: (@MainActor @Sendable (_ editor: CanvasEditor, _ subject: PartAddress, _ neighbor: ShapeID) -> String?)?
+    /// The query that finds the shapes ⌘'s numbers go to from a shape (`HopState`), given the selector that names it, as `query` is:
+    /// what the person sees it joined to, so an arrow's far end and never what a stand-in stands for. Nil, as by default, for a
+    /// light the numbers don't follow.
+    public var hops: (@Sendable (String) -> String)?
     /// What it's asked about: shapes (hovered, and selected), rows (a row selected, whose panel lists its connections: `#S::part(R)`
     /// is the selector its query is given), or both. Shapes, by default. Hovering asks only those that serve shapes, of a shape or of
     /// the row of it under the pointer, and a row's list only those that serve rows.
@@ -51,7 +57,8 @@ public struct NeighborLight: Sendable {
 
     public init(_ title: String, color: NSColor, keys: Modifiers = [], serves: NeighborSubjects = .shapes,
                 query: @escaping @Sendable (String) -> String, between: (@Sendable (String) -> String)? = nil,
-                caption: (@MainActor @Sendable (_ editor: CanvasEditor, _ subject: PartAddress, _ neighbor: ShapeID) -> String?)? = nil) {
+                caption: (@MainActor @Sendable (_ editor: CanvasEditor, _ subject: PartAddress, _ neighbor: ShapeID) -> String?)? = nil,
+                hops: (@Sendable (String) -> String)? = nil) {
         self.title = title
         self.color = color
         self.keys = keys
@@ -59,6 +66,7 @@ public struct NeighborLight: Sendable {
         self.query = query
         self.between = between
         self.caption = caption
+        self.hops = hops
     }
 
     /// The selector that names a subject in a light's query: `#` and the shape's id, and for a row `::part(` and its id `)`, the
@@ -115,13 +123,15 @@ extension PluginRegistrar {
     /// window.
     ///
     /// `serves` says whether a shape, a row (a row selected: its panel's Connections tab), or both are what it's asked about: a light
-    /// for rows is given `#S::part(R)`, and hovering never asks it.
+    /// for rows is given `#S::part(R)`, and hovering never asks it. `hops`: the query of the shapes ⌘'s numbers go to (`NeighborLight.hops`),
+    /// in this light's color; nil for a light they don't follow.
     public mutating func neighborLight(
         _ title: String, color: NSColor, keys: Modifiers = [], serves: NeighborSubjects = .shapes, query: @escaping @Sendable (String) -> String,
         between: (@Sendable (String) -> String)? = nil,
-        caption: (@MainActor @Sendable (_ editor: CanvasEditor, _ subject: PartAddress, _ neighbor: ShapeID) -> String?)? = nil
+        caption: (@MainActor @Sendable (_ editor: CanvasEditor, _ subject: PartAddress, _ neighbor: ShapeID) -> String?)? = nil,
+        hops: (@Sendable (String) -> String)? = nil
     ) {
-        contribute(NeighborLight(title, color: color, keys: keys, serves: serves, query: query, between: between, caption: caption),
+        contribute(NeighborLight(title, color: color, keys: keys, serves: serves, query: query, between: between, caption: caption, hops: hops),
                    to: NeighborLights.self)
     }
 }
@@ -131,8 +141,9 @@ extension Registry {
     public var neighborLights: [NeighborLight] { contributions(to: NeighborLights.self).map(\.value) }
 }
 
-/// The plugin: a service that follows what's hovered and asks the engine (`ReachState`), and the
-/// outlines it hands the core. Needs `QueriesPlugin` and `TopologyPlugin` to light anything,
+/// The plugin: a service that follows what's hovered and asks the engine (`ReachState`), another that numbers what's beside the
+/// selection while ⌘ is held (`HopState`) with the keys that go there, ⌘1 to ⌘9, and the
+/// outlines they hand the core, the numbers' in the hover's place while they show. Needs `QueriesPlugin` and `TopologyPlugin` to light anything,
 /// `SelectionPlugin` for something to hover (the table of contents' rows set Selection's hover too),
 /// and a light from some plugin; without any of them it does nothing.
 public struct NeighborsPlugin: ListedPlugin {
@@ -148,11 +159,20 @@ public struct NeighborsPlugin: ListedPlugin {
         let own = settings
         // Hovering asks about a shape: the lights that serve rows alone aren't asked.
         registrar.service { ReachState(editor: $0, lights: $0.registry.neighborLights.filter { $0.serves != .rows }, settings: own ?? .app) }
-        registrar.outlines { $0.reach?.outlines ?? Outlines() }
+        registrar.service { HopState(editor: $0, lights: $0.registry.neighborLights.filter { $0.hops != nil }) }
+        registrar.outlines { $0.hops?.outlines ?? $0.reach?.outlines ?? Outlines() }
+        registrar.overlay(HopOverlay())
+        // The digit is the number row's key whatever the layout types there, and the keypad's.
+        for number in 1...HopStyle.most {
+            registrar.shortcut(KeyChord(Character("\(number)"), .command), HopStyle.goToNeighbor, when: { $0.canStepSelection }) { $0.hops?.hop(to: number) }
+        }
+        registrar.keyHint(HopStyle.holding, HopStyle.numberNeighbors, while: .canvas)
     }
 }
 
 extension CanvasEditor {
     /// What's lit for the shape hovered; nil without NeighborsPlugin.
     public var reach: ReachState? { service(ReachState.self) }
+    /// The numbers ⌘ shows on what's beside the selection; nil without NeighborsPlugin.
+    public var hops: HopState? { service(HopState.self) }
 }

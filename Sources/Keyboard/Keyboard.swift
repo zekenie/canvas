@@ -299,7 +299,7 @@ extension Registry {
     /// registered. Keys under one name are one row (⌘↓, Return and Enter all open the selection),
     /// filed with the command if one of them runs it, but a tool's keys never share a row with what
     /// isn't a tool (the Note tool's N, Insert › New Shape Beside's ⇧↩), and the four arrows held with the same
-    /// modifiers are written as one ("←↑→↓", "⇧←↑→↓").
+    /// modifiers are written as one ("←↑→↓", "⇧←↑→↓"), as the digits 1 to 9 are ("⌘1–9").
     public var keyboardHelpRows: [KeyboardHelpRow] { keyboardHelpRows(kitsOn: Set(kits.map(\.id))) }
 
     /// The same for a file with these kits on: a key of a plugin in a kit that isn't among them is left out.
@@ -326,21 +326,18 @@ extension Registry {
 
 extension KeyChord {
     static let arrows: [KeyChord] = [.leftArrow, .upArrow, .rightArrow, .downArrow]
+    static let digits: [KeyChord] = (1...9).map { KeyChord(Character("\($0)")) }
 
     /// Chords as a list of keys shows them, in order: each as menus write it, but the four arrows
-    /// held with the same modifiers, which are one entry where the first of them was ("←↑→↓").
+    /// held with the same modifiers, which are one entry where the first of them was ("←↑→↓"), and the digits 1 to 9 the same
+    /// ("⌘1–9").
     static func written(_ chords: [KeyChord]) -> [String] {
         var written: [String] = []
-        var folded: [Modifiers] = []
         for chord in chords {
-            let arrows = arrows.map { KeyChord($0.key, chord.modifiers) }
-            guard arrows.contains(chord), arrows.allSatisfy(chords.contains) else {
-                written.append(chord.description)
-                continue
-            }
-            if folded.contains(chord.modifiers) { continue }
-            folded.append(chord.modifiers)
-            written.append(String(chord.description.dropLast()) + "←↑→↓")
+            let run = [(arrows, "←↑→↓"), (digits, "1–9")].lazy.map { keys, name in (keys: keys.map { KeyChord($0.key, chord.modifiers) }, name: name) }
+                .first { $0.keys.contains(chord) && $0.keys.allSatisfy(chords.contains) }
+            let entry = run.map { String(chord.description.dropLast()) + $0.name } ?? chord.description
+            if run == nil || !written.contains(entry) { written.append(entry) }
         }
         return written
     }
@@ -360,6 +357,8 @@ final class KeyboardState {
     /// only for it, so a key held down elsewhere repeats on the canvas as nothing (↓ held in the
     /// table of contents, whose pick gave the canvas the keyboard, never nudges what it picked).
     private var down: Character?
+    /// The keys pressed while keys wait (`CanvasEditor.holdKeys`), in order; nil while they don't.
+    private var queued: [KeyStroke]?
 
     init(editor: CanvasEditor) {
         self.editor = editor
@@ -393,6 +392,14 @@ final class KeyboardState {
         if !stroke.isRepeat { down = key }
         let wentDownHere = !stroke.isRepeat || (key != nil && key == down)
         let shortcuts = self.shortcuts
+        // Whether it applies is known once what it waits for is done. A key held for what it does (Space's pan) never waits:
+        // its release would come first.
+        if queued != nil, let shortcut = KeyChord.answers(to: stroke).lazy.compactMap({ shortcuts[$0] }).first {
+            if case .held = shortcut.effect {} else {
+                if !stroke.isRepeat { queued?.append(stroke) }
+                return true
+            }
+        }
         for candidate in KeyChord.answers(to: stroke) {
             guard let shortcut = shortcuts[candidate], shortcut.applies(in: editor) else { continue }
             if case .held = shortcut.effect {
@@ -408,6 +415,16 @@ final class KeyboardState {
         return false
     }
 
+    func hold() { queued = queued ?? [] }
+
+    /// The keys that waited, in order, until one of them has the rest wait again.
+    func pass() {
+        var strokes = queued ?? []
+        queued = nil
+        while queued == nil, !strokes.isEmpty { _ = handle(strokes.removeFirst()) }
+        queued?.append(contentsOf: strokes)
+    }
+
     /// A key let go (nil: every key), which a shortcut done while it's held hears.
     func release(_ stroke: KeyStroke?) {
         if stroke.map({ KeyChord($0)?.key == down }) ?? true { down = nil }
@@ -420,6 +437,16 @@ final class KeyboardState {
 }
 
 extension KeyboardState: EditorService {}
+
+extension CanvasEditor {
+    /// The canvas's shortcuts pressed from now on wait, in order, for `passHeldKeys`: for a key whose effect lands a moment after it's
+    /// pressed (Neighbors' ⌘3, its answer on its way), so the next, pressed at once, acts on what it did. Whoever holds them passes them,
+    /// whatever comes of it.
+    public func holdKeys() { service(KeyboardState.self)?.hold() }
+
+    /// Runs the keys that waited, as though pressed now.
+    public func passHeldKeys() { service(KeyboardState.self)?.pass() }
+}
 
 // MARK: The plugin
 

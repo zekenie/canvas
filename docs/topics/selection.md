@@ -598,6 +598,11 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   `revealMargin` points from the edges, at the zoom it has, farther out (fitted) only where they do not fit, never closer (`reveal`, which goes to 120%,
   would zoom in on every small shape); nothing before the view has a size.
   The cost is the siblings' (every Tab sorts them: about 40 ms in a debug build at 10,000 shapes on one board).
+- What's nearest, for a plugin that offers several at once (Neighbors' numbers, [neighbors](neighbors.md#the-numbers)):
+  `editor.nearestStops(_:)` is up to that many stops, each the shapes a click there selects, over the siblings stepping goes among:
+  the nearest each of the four ways first (`StopOrder.nearest`, so what ⌥⌘ and an arrow select is always one), wherever it is, then the nearest in view;
+  a shape alone in its container has the container's siblings; with nothing selected, those in view nearest its middle, or with none in view the nearest that.
+  `editor.inReadingOrder(_:shapes:)` puts anything that names shapes in the order Tab reads them.
 - For another plugin, `editor.shape(_:from:among:)` (`.next` or `.previous`; nil for a direction) is the same reading order over the shapes `among` takes in
   `id`'s container (`registry.container(of:in:)`, the board's own in none), each a stop of its own at the middle of its bounds (no group taken whole,
   no selection read or changed), wrapping, nil when no other is taken or `id` has no box: what Tab in a note's editor goes to (StickyNotes' `NoteHops`).

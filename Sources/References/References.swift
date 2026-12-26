@@ -193,6 +193,9 @@ public struct ReferencesPlugin: ListedPlugin {
                           isEnabled: { $0.editor.service(ReferenceState.self)?.canGoToOriginal(of: Set($0.shapes)) ?? false }) { subject in
             subject.editor.service(ReferenceState.self)?.goToOriginal(of: Set(subject.shapes))
         }
+        // ⌘↓, into a thing's content (Selection's Open Selection), of a reference is what it stands for: it goes there, the pill's or
+        // the mirror's original, and ⌘[ comes back. One with nowhere to go opens as ever, and Return still types into the pill.
+        registrar.shortcut(KeyChord(KeyChord.downArrow.key, .command), ReferenceStyle.goToOriginal, joining: [.goToOriginal])
         registrar.command(.interpretReference, title: ReferenceStyle.interpret,
                           isEnabled: { $0.editor.service(ReferenceState.self)?.canInterpret(Set($0.shapes)) ?? false }) { subject in
             subject.editor.service(ReferenceState.self)?.interpret(only: Set(subject.shapes))

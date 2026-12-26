@@ -95,7 +95,7 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [formulas](.claude/rules/formulas.md): a value worked out from other shapes, as a spreadsheet works one out
 - [drawings](.claude/rules/drawings.md): what a program drew, kept by name in the file
 - [placing](.claude/rules/placing.md): where a box of shapes lands
-- [neighbors](.claude/rules/neighbors.md): hovering a shape lights what's a step away
+- [neighbors](.claude/rules/neighbors.md): hovering a shape lights what's a step away, and ⌘ numbers it to go there
 - [language models](.claude/rules/language-models.md): the model plugins ask, its two ways of signing in to Claude
 - [decision models](.claude/rules/decision-models.md): the model plugins ask yes-or-no questions of, with a probability each
 - [embedding models](.claude/rules/embedding-models.md): the model plugins turn text into vectors with

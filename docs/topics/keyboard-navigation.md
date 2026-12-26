@@ -81,7 +81,7 @@ A change that adds something a click acts on, a key, a control or a surface meet
 | Space | toggle or press the focused thing | On the canvas with nothing focused, held: the Hand. On an arrow's end its connection marks, nothing, as Return (`marked-end`). |
 | Escape | back out one level, keeping what was typed | |
 | ⌘↩ | finish (end editing, close and commit) | |
-| ⌘↓, ⌘↑ | into a thing's content, out to its container | |
+| ⌘↓, ⌘↑ | into a thing's content, out to its container | On a reference ⌘↓ goes to what it stands for, on whichever board, and ⌘[ comes back: a pill's content is its original. With nowhere to go it opens the pill, as Return always does. |
 | Page Up, Page Down | a page: the canvas pans, a list's table scrolls a screenful | In the issue walk's list (a list grouped by board whose rows are a walk's), the first stop of the previous and next board, wrapping: the list is read by board, and a screenful of it is not a place anyone is going. |
 | typing | filters a focused list | |
 
@@ -99,6 +99,8 @@ in any other text they are the line's own start and end.
   generated ([keyboard](keyboard.md)).
   Tab and ⇧Tab, ⌥⌘ with an arrow, ⌘↓ and ⌘↑ step the selection between shapes in reading order ([selection](selection.md), Moving between shapes);
   arrows are not Tab stops (landed 2026-10-18).
+  ⌘ held numbers what the selected shape is joined to (or, joined to nothing, what's nearest), and ⌘1 to ⌘9 go there, each one step back
+  ([neighbors](neighbors.md#the-numbers)).
 - **A note being edited** is walked words, each row, then the next note: Tab in the words goes to the first row,
   Tab off the last row edits the next note at its words (`RowsHost.tabbedOut`), ⇧Tab from a note's words begins the previous note at its last row
   (`NoteHops.startsAtLastRow`), and with no other note the walk comes round inside the note.

@@ -3,6 +3,7 @@ paths:
   - "Sources/Neighbors/**"
   - "Tests/NeighborsTests/**"
   - "Tests/CompositionTests/NeighborsShippedTests.swift"
+  - "Tests/CompositionTests/HopShippedTests.swift"
   - "Tests/CompositionTests/RequestPathShippedTests.swift"
   - "Tests/ShippedTesting/ShippedPlugins.swift"
   - "Tests/CompositionTests/ConnectionsShippedTests.swift"
@@ -22,17 +23,19 @@ paths:
 
 # Neighbors
 
-Neighbors: hover a shape, on the canvas or by its row in the table of contents, and everything a light's step leads to from it is outlined in a color that says how: downstream on a plain hover, upstream with ⌥ (what points to it), its mentions both ways with ⌃⌥, each shape fading with its hop and its share, and the rest of the board dimmed once the pointer rests, the reach coming in a hop at a time (the hover is the whole reach, [The hover](../../docs/topics/neighbors.md#the-hover) below); hover one row of a shape whose rows stand alone (an API's endpoint) and only its own chain lights, row to row. Select one, and its panel's Connections tab lists what's one step away by the same ways, then what it's inside and what it holds; the lights (a title, a color, the keys that show it and a query), the keys held, the subject, asking and asking again.
+Neighbors: hover a shape, on the canvas or by its row in the table of contents, and everything a light's step leads to from it is outlined in a color that says how ([The hover](../../docs/topics/neighbors.md#the-hover)): downstream on a plain hover, upstream with ⌥, its mentions both ways with ⌃⌥; hover one row that stands alone (an API's endpoint) and only its own chain lights. Hold ⌘ and what's beside the selection is numbered 1 to 9, and the digit goes there ([The numbers](../../docs/topics/neighbors.md#the-numbers)). Select one, and its panel's Connections tab lists what's one step away by the same ways, then what it's inside and what it holds.
 
 Related: [detail panel](detail-panel.md), [table of contents](table-of-contents.md), [fuzzy matching](fuzzy-matching.md), [publishing](publishing.md), [queries](queries.md), [topology](topology.md), [selection](selection.md), [table of contents](table-of-contents.md), [drawing](drawing.md), [editor](editor.md), [mentions](mentions.md), [connections](connections.md), [references](references.md), [jump to](jump-to.md), [moving](moving.md), [benchmarks](benchmarks.md), [types](types.md) ([every topic](../../CLAUDE.md#map)).
 
 In the guide, `docs/plugin-system.md`: [Neighbors](../../docs/plugin-system.md#neighbors), [Outlines](../../docs/plugin-system.md#outlines), [The table of contents](../../docs/plugin-system.md#the-table-of-contents).
 
-Details: [docs/topics/neighbors.md](../../docs/topics/neighbors.md), 65k characters. Search it for the names you're changing (`grep -n NeighborsPlugin docs/topics/neighbors.md`); don't read it whole.
+Details: [docs/topics/neighbors.md](../../docs/topics/neighbors.md), 72k characters. Search it for the names you're changing (`grep -n NeighborsPlugin docs/topics/neighbors.md`); don't read it whole.
 
 ## Don't break
 
 - Neighbors never outlines a shape faintly itself: `faintShapes` are Selection's alone.
+- Only a light with `hops` numbers anything (Arrows' two); while numbers show, their outlines replace the hover's.
+- While ⌘ is up `HopState` observes the keys held alone: the selection moving asks nothing.
 - `between`, optional, finds what runs between the shape and those (the arrows): outlined with them, never listed.
 - A request the engine refuses (a note asked what it holds: `cannot_contain`) is an empty list.
 - `boardDidChange` lets go of everything (`subject = nil`, `stop()`), keeping nothing per board.

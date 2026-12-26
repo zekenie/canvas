@@ -1,5 +1,6 @@
 import Canvas
 import CoreGraphics
+import Geometry
 
 /// Moving between shapes, as tldraw does (`Editor.selectAdjacentShape`, `selectParentShape` and
 /// `selectFirstChildShape`): Tab and ⇧Tab step through the shapes in reading order, ⌥⌘ and an arrow key
@@ -247,6 +248,44 @@ extension SelectionState {
         }
     }
 
+    /// At most `count` stops near where the selection is, no order meant (`editor.nearestStops`).
+    func nearestStops(_ count: Int) -> [Stop] {
+        let view = editor.clearView.rect, shown = view.isEmpty ? nil : editor.cameraTarget.toWorld(view)
+        func isInView(_ stop: Stop) -> Bool {
+            guard let shown, let bounds = editor.shapeContext.bounds(of: stop.shapes) else { return false }
+            return shown.intersects(bounds)
+        }
+        func nearest(to point: CGPoint, _ stops: [Stop]) -> [Stop] {
+            stops.map { (stop: $0, away: hypot($0.center.x - point.x, $0.center.y - point.y)) }.sorted { $0.away < $1.away }.map(\.stop)
+        }
+        guard let last = selectedIDs.last else {
+            guard let shown else { return [] }
+            let all = stops(in: stepScope), inView = all.filter(isInView)
+            return Array(nearest(to: CGPoint(x: shown.midX, y: shown.midY), inView.isEmpty ? all : inView).prefix(count))
+        }
+        let unit = unit(of: last, within: focus)
+        guard let origin = stop(of: unit, needsBox: false) else { return [] }
+        var own = Set(unit), scope = stepScope
+        func others() -> [Stop] { stops(in: scope).filter { $0.shapes.allSatisfy { !own.contains($0) } } }
+        var siblings = others()
+        // Alone in its container: what is beside that, and so on out.
+        while siblings.isEmpty, case .inside(let container) = scope, let record = editor.document[container] {
+            own.insert(container)
+            scope = editor.registry.container(of: record, in: editor.document).map(StepScope.inside) ?? .top
+            siblings = others()
+        }
+        var found: [Stop] = [], taken: Set<ShapeID> = []
+        func take(_ stop: Stop) {
+            guard found.count < count, let first = stop.shapes.first, taken.insert(first).inserted else { return }
+            found.append(stop)
+        }
+        for direction in [AdjacentDirection.up, .right, .down, .left] {
+            if let stop = StopOrder.nearest(to: origin.center, among: siblings, toward: direction) { take(stop) }
+        }
+        for stop in nearest(to: origin.center, siblings.filter(isInView)) { take(stop) }
+        return found
+    }
+
     /// The stops Tab steps through where the selection is, in reading order, each one's shapes in turn (a
     /// group's back to front): the order VoiceOver walks the board in (`registrar.accessibleOrder`).
     var readingOrder: [ShapeID] { orderedStops().flatMap(\.shapes) }
@@ -407,6 +446,20 @@ extension CanvasEditor {
             return Stop(shapes: [record.id], center: CGPoint(x: bounds.midX, y: bounds.midY))
         }
         return StopOrder.nearest(to: point, among: stops, toward: direction)?.shapes[0]
+    }
+
+    /// At most `count` of the selection's siblings near it, each what a click there selects (a group whole), in no order: the
+    /// nearest each way that has one, exactly where ⌥⌘ and an arrow step from the shape selected last, in view or not, then the
+    /// nearest of those in view. A shape alone in its container has the container's siblings. With nothing selected, those in view
+    /// nearest the middle of the view, or, with none in view, nearest it. What Neighbors numbers where no arrow leads anywhere.
+    /// O(the board's shapes), as a step is.
+    public func nearestStops(_ count: Int) -> [[ShapeID]] { selectionState?.nearestStops(count).map(\.shapes) ?? [] }
+
+    /// `items` in the order Tab reads shapes in, each by the middle of its shapes' bounds; one with no bounds on the board shown is
+    /// left out.
+    public func inReadingOrder<Item>(_ items: [Item], shapes: (Item) -> [ShapeID]) -> [Item] {
+        let placed = items.compactMap { item in shapeContext.bounds(of: shapes(item)).map { (item: item, center: CGPoint(x: $0.midX, y: $0.midY)) } }
+        return StopOrder.reading(placed) { $0.center }.map(\.item)
     }
 
     /// What ⌘↑ selects before it goes up a board (`selectEnclosure`): the innermost group the selection

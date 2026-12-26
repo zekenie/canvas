@@ -24,8 +24,9 @@ import TestKit
         let arrows: Set<Character> = [KeyChord.leftArrow.key, KeyChord.upArrow.key, KeyChord.rightArrow.key, KeyChord.downArrow.key]
         for shortcut in registry.shortcuts {
             let written = shortcut.chord.description
-            let folded = String(written.dropLast()) + "←↑→↓"
-            expect(listed.contains(written) || (arrows.contains(shortcut.chord.key) && listed.contains(folded)), "\(written), \(shortcut.action), is listed")
+            let folded = String(written.dropLast()) + (arrows.contains(shortcut.chord.key) ? "←↑→↓" : "1–9")
+            let folds = arrows.contains(shortcut.chord.key) || "123456789".contains(shortcut.chord.key)
+            expect(listed.contains(written) || (folds && listed.contains(folded)), "\(written), \(shortcut.action), is listed")
         }
         @MainActor func items(_ menu: NSMenu) -> [NSMenuItem] { menu.items.flatMap { $0.submenu.map(items) ?? [$0] } }
         for item in items(menus.main) {

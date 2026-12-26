@@ -373,6 +373,10 @@ In the guide, `docs/plugin-system.md`: [References](../plugin-system.md#referenc
   "Go to Original" is also the context menu's first item (`ReferencesMenuGroup`, `.before(ShapeMenuGroup.self)`,
   `MenuItem(command: .goToOriginal, … when: offered, dims: true)`: dimmed where there's nothing to go to,
   not offered for a reference of words) and the panel's button, both the command `goToOriginal`, declared once,
+  and the key ⌘↓, joined to Open Selection's (`registrar.shortcut(chord, "Go to Original", joining: [.goToOriginal])`, [keyboard](keyboard.md)):
+  into a thing's content, of a pill or a mirror, is what it stands for, so from a pill reached by its number (⌘ held, [neighbors](neighbors.md#the-numbers))
+  one more key is the real thing, and ⌘[ comes back to the pill.
+  With no original (empty, gone, no matches) the command can't run and ⌘↓ opens the selection as before; Return is still the pill's words;
   with one rule (`canGoToOriginal`) over the reference it's given (the menu's, the selection's); a locked reference goes all the same.
 - A move makes pills too ([moving](moving.md), Draw's `CrossingArrows`): an arrow bound to a shape that moves to another board and one that stays is kept,
   its far end a pill for the shape on the other side (an end at a row keeps the row on its binding, and a row that stands alone gets a pill for the row,

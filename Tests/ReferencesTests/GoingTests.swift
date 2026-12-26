@@ -3,6 +3,7 @@ import AppKit
 import CanvasTesting
 import CoreGraphics
 import Geometry
+import Keyboard
 import References
 import Selection
 import TestKit
@@ -156,5 +157,31 @@ import TestKit
         h.editor.perform(.goToOriginal)
         h.wait(0)
         expectEqual(h.editor.selectedShapeIDs, [box])
+    },
+    test("⌘↓ on a reference goes to what it stands for, on another board too, and ⌘[ comes back to the pill; Return types into it, and ⌘↓ where there's nowhere to go") {
+        let h = try referenceHarness([PocketsPlugin(), pocketTitles])
+        let (box, pocket) = try boxInPocket(h)
+        let id = h.addReference(to: box, label: "inside")
+        h.editor.selectedShapeIDs = [id]
+        h.hold(.command)
+        expect(h.key(String(KeyChord.downArrow.key)))
+        h.wait(0)
+        expectEqual(h.editor.board, BoardID(owner: pocket))
+        expectEqual(h.editor.selectedShapeIDs, [box])
+        expect(h.key("["))
+        h.wait(0)
+        expectEqual(h.editor.board, .root)
+        expectEqual(h.editor.selectedShapeIDs, [id], "the pill it left from")
+        expectEqual(h.editor.editingShapeID, nil)
+        h.hold([])
+        h.key("\r")
+        expectEqual(h.editor.editingShapeID, id, "Return is the pill's text, as it was")
+        h.editor.endEditing()
+        let gone = h.addReference(to: ShapeID(), label: "gone", at: CGPoint(x: 400, y: 500))
+        h.editor.selectedShapeIDs = [gone]
+        h.hold(.command)
+        h.key(String(KeyChord.downArrow.key))
+        h.wait(0)
+        expectEqual(h.editor.editingShapeID, gone, "nothing there to go to: it's opened")
     },
 ])

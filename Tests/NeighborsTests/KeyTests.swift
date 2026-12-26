@@ -2,6 +2,7 @@ import AppKit
 @_spi(Host) import Canvas
 import CanvasTesting
 import CoreGraphics
+import Keyboard
 import Neighbors
 import Queries
 import Selection
@@ -139,7 +140,7 @@ import TestKit
     },
     test("a light's keys are the plugin's to say, kept in plugin order with the light") {
         let lights = keyedLights()
-        let registry = try Registry(plugins: [NeighborsPlugin(reach: reachSettings()), lightsPlugin(lights)])
+        let registry = try Registry(plugins: [KeyboardPlugin(), NeighborsPlugin(reach: reachSettings()), lightsPlugin(lights)])
         expectEqual(registry.neighborLights.map(\.keys), [[], .option, [.control, .option], [.control, .option]])
         expectEqual(NeighborLight("Plain", color: .black, query: { $0 }).keys, [], "none, a plain hover, unless said")
     },

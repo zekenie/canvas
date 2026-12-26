@@ -4,6 +4,7 @@ Neighbors: hover a shape, on the canvas or by its row in the table of contents, 
 how: downstream on a plain hover, upstream with ⌥ (what points to it), its mentions both ways with ⌃⌥, each shape fading with its hop and its share,
 and the rest of the board dimmed once the pointer rests, the reach coming in a hop at a time (the hover is the whole reach, [The hover](#the-hover) below);
 hover one row of a shape whose rows stand alone (an API's endpoint) and only its own chain lights, row to row.
+Hold ⌘ and what's beside the selected shape has a number, 1 to 9, whose digit goes there ([The numbers](#the-numbers)).
 Select one, and its panel's Connections tab lists what's one step away by the same ways, then what it's inside and what it holds; the lights (a title, a color,
 the keys that show it and a query), the keys held, the subject, asking and asking again, where what's matched is drawn,
 the core's tinted outlines and the minimap's fills it hands, and the lists (folding, searching, their rows).
@@ -18,21 +19,25 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
 
 ## Architecture
 
-- Neighbors (platform, an engine: what an edge's owner shows its edges on; plugin id `neighbors`) is on Canvas, DetailPanel, FuzzyMatching, Queries, Selection,
-  TableOfContents and Topology, and knows no kind, edge type or concern.
-  It shows a shape's edges two ways, from the same lights: outlined on the canvas for the shape hovered (`NeighborsPlugin`, The hover, below),
+- Neighbors (platform, an engine: what an edge's owner shows its edges on; plugin id `neighbors`) is on Canvas, Chrome, DetailPanel, FuzzyMatching, Geometry,
+  Keyboard, Palette, Queries, Selection, TableOfContents and Topology, and knows no kind, edge type or concern.
+  It shows a shape's edges three ways, from the same lights: outlined on the canvas for the shape hovered (`NeighborsPlugin`, The hover, below),
+  numbered there for the shape selected while ⌘ is held (`HopState`, The numbers, below),
   and listed in the panel for the shape selected (`NeighborDetailsPlugin`, a plugin value of its own: The lists, below).
-  `NeighborsPlugin()` (with `NeighborLight`, its point `NeighborLights`, `registrar.neighborLight(_:color:keys:query:between:caption:)`,
+  `NeighborsPlugin()` (with `NeighborLight`, its point `NeighborLights`, `registrar.neighborLight(_:color:keys:query:between:caption:hops:)`,
   `registry.neighborLights`) registers a service, `ReachState` (`editor.reach`, a `@MainActor` class and an `EditorService` in an extension,
   made with the registry's lights and its settings, `ReachState(editor:lights:settings:)`), which follows the hover,
-  asks the engine and hands the core its outlines, and `registrar.outlines { $0.reach?.outlines ?? Outlines() }`,
+  asks the engine and hands the core its outlines, a second, `HopState` (`editor.hops`), with its overlay and its nine keys,
+  and `registrar.outlines { $0.hops?.outlines ?? $0.reach?.outlines ?? Outlines() }`,
   between `query-commands` and the lights' three (`arrow-lights`, `mention-lights` and `type-lights`, each `neighbor light · neighbor light` and its key hint),
   since it comes right after the query plugins in the shipped list.
-  The report's line is `neighbors service ReachState · outlines`.
-  It contributes to no point whose owner a list might lack, so a list without Queries, Topology or Selection isn't refused:
+  The report's line is `neighbors service ReachState · service HopState · outlines · overlay HopOverlay`, its nine shortcuts and its key hint.
+  Its keys are Keyboard's to register, so a list with it needs `KeyboardPlugin()`.
+  It contributes to no other point whose owner a list might lack, so a list without Queries, Topology or Selection isn't refused:
   it lights nothing (no engine or no Topology, nothing is asked; no Selection, nothing is hovered; no light, nothing to ask).
 - **The point** (`NeighborLights`, an `ExtensionPoint` in an extension, owner `neighbors`, its `summary` "neighbor light"):
-  a plugin that owns a kind of edge gives a light with `registrar.neighborLight(_:color:keys:query:between:caption:)`, in a plugin value of its own (a face),
+  a plugin that owns a kind of edge gives a light with `registrar.neighborLight(_:color:keys:query:between:caption:hops:)`,
+  in a plugin value of its own (a face),
   after Neighbors and the plugin that declares the edges, so a list without Neighbors leaves it out and one with the face and no Neighbors is refused
   (`ownerNotInstalled`).
   The registry keeps them in plugin order, and a plugin's in the order it gives them (`registry.neighborLights`).
@@ -52,6 +57,9 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   `caption`, optional and `@MainActor`, is a line under a listed shape's name, from the editor, the shape the list is of and the listed one,
   asked of the rows in view as each is drawn.
   `lit(_:)` is what a hover asks: the query, then `, ` and `between`'s, one query a light.
+  `hops`, optional, is the query for what ⌘ numbers, in the light's color; a light with none numbers nothing.
+  Arrows' two have it and it is their arrows alone, with no `stands-for`: a pill is not numbered for what it stands for,
+  which ⌘↓ goes to ([references](references.md)); mentions' and types' have none.
   The shipped six, by their keys a plain hover what a shape points to, ⌥ what points to it (and what is of a type, whose `is-a` edges run to it),
   ⌃⌥ its mentions both ways: Points To (green, `ArrowStyle.pointsToLight`, no keys: `:edge-from(X, arrow|stands-for), :end-of(X, arrow)`,
   between `:starts-at(X, arrow)`), Pointed To By (purple, `ArrowStyle.pointedToByLight`, ⌥:
@@ -390,8 +398,56 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   While that light holds, the rest of its shape is a part too (`LitShape`), so nothing is asked or lit here until the pointer is on another shape,
   whose hop 1 shows at once and whose dim comes after its rest, as the answer's light, let go after 150 ms, begins to fade.
 
+## The numbers
+
+- **What it is** (the owner's ask, 2026-12: the numbers the Claude app shows beside its threads while ⌘ is held, "to hop around the board without a mouse").
+  ⌘ held alone numbers what's beside the selected shape, 1 to 9, and the digit selects it; what's beside that is numbered at once, ⌘ still held,
+  so a chain of digits walks the board, ⌘[ goes back along it a hop at a time and ⌘] forward.
+  It lives in `Sources/Neighbors/Hops`: `HopState` (what's numbered and when), `HopLayout` (where each number is drawn, pure),
+  `HopOverlay` (its look) and `HopStyle`.
+- **What's numbered.**
+  What the lights with `hops` find one step from the shape selected last (each shape of a group selected whole), both ways at once, each in its first light's
+  color, with what runs between lit as a hover lights it.
+  Any joined at all, and only those are numbered: a near shape joined to nothing is noise beside them.
+  With none on the board, the nearest: `editor.nearestStops` ([selection](selection.md)), the nearest each of the four ways (what ⌥⌘ and an arrow select)
+  wherever it is, then the nearest in view, in white rings (`HopStyle.nearest`, near black in the light).
+  With nothing selected, the nine in view nearest its middle; with none in view, the nine nearest that.
+  Never more than nine: of more joined, the nine with the least space between them and the shape, and the rest are lit with no number.
+  In reading order (`editor.inReadingOrder`), as Tab reads the board, so a board's numbers are the same each time.
+- **Stand-ins and other boards.**
+  The edges are asked for in the literal view and then, once the file has a stand-in, in the resolved one, in one batch (`queries.matches`).
+  An arrow into a pill goes to the pill, there on the board, and what the pill stands for is left out of the second answer (`joined`).
+  What's left there is joined on another board alone: it comes last, its name with its board's ("Ledger · Finance"), and going to it is `editor.goTo`.
+  Where nothing on the board shown is joined, three of the nine are kept for those (`HopStyle.mostKeptElsewhere`).
+- **When.**
+  `HopStyle.delay`, 250 ms, of ⌘ alone, so ⌘C and ⌘Z flash nothing; the canvas has the keyboard, nothing is edited and no press is under way
+  (`editor.canStepSelection`).
+  It's asked as ⌘ goes down, so ⌘5 pressed at once goes with no number shown; digits pressed before their answer wait for it in turn (`waiting`),
+  also past ⌘ let go.
+  The canvas's other shortcuts pressed meanwhile wait behind them (`editor.holdKeys`, [keyboard](keyboard.md)), so ⌘3 then ⌘↓, however fast, is into what 3 is.
+  A press, or a zoom by hand (⌘ and a scroll), puts them away until ⌘ is held again (`isSpent`), since ⌘ was for that.
+  A commit asks again once commits have stopped for 100 ms, and a number whose shape is gone meanwhile goes nowhere.
+  While ⌘ is up only the keys held are observed: the selection moving asks nothing.
+- **Going.**
+  Each is a step back of its own (`editor.navigate`), even to a shape in view, where Tab's is none: a hop is a jump, and ⌘[ is how it's undone.
+  The view pans by the least that shows it (`revealIfOffscreen`), and no number is drawn while the camera is on its way.
+- **The look.**
+  A 24-point badge at the shape's top left corner, standing off it, so it covers neither the title's pill nor the first row (`HopStyle.badgeOut`).
+  A shape out of view, or with less than 30 points of it in, has a pill at the edge it's past: its number, its name and an arrow the way to it.
+  Those keep clear of one another, of the badges and of the corners the host covers (`editor.clearView`);
+  a badge under such a corner is moved along its shape's edge to where it shows; another board's are at the bottom middle, with no arrow.
+  The numbers' outlines are drawn in place of a hover's, so two sets of lights are never on together, and nothing dims.
+- **VoiceOver** is told them as they show, at low priority, "1 customers, 2 orders", and again as a hop brings others; the same again isn't said.
+- **Not built**: rows (a number for an endpoint or a column), mentions' and types' hops, and a number beyond nine.
+
 ## Testing
 
+- The numbers (HopTests.swift, keys alone: `h.holdCommand()`, `h.showNumbers()`, `h.digit(1)`, `h.numbered`): both ways and the delay,
+  a digit before any answer and two in turn, back and forward a hop at a time, the nearest and the four ways, nothing selected, more than nine,
+  a stand-in and another board, a container, what puts them away, a commit under ⌘, the hover giving way, VoiceOver, the shortcuts window's rows,
+  10,000 shapes; and where they're drawn, from `editor.hops.marks`.
+  HopShippedTests (CompositionTests) sends the real keys to a board's window: a note, the pill its arrow goes into, ⌘↓ to the original on another board,
+  and ⌘[ twice back.
 - Rows' tints (`tintListTests`, `listHarness(…, more:)`): a row's `NeighborLine.tint` is the shape's own where a contributor's `shapeTints` gives one
   (CanvasTesting's `Frozen` flag standing in for a color a shape holds), the kind's otherwise,
   and follows a commit and `shapeTintsDidChange` (the listing's `stamp` moves).
