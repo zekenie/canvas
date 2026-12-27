@@ -166,13 +166,14 @@ extension InPlaceWriting {
 /// The faint line, over the shape it is for.
 struct NewLineOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
+    var followsRaisedShapes: Bool { true }
 
     func draw(in context: OverlayContext) {
         guard let writing = context.editor.inPlaceWriting else { return }
         let editor = context.editor, shapes = writing.newLineCandidates()
         writing.drawnNewLines = shapes
         guard !context.drawsSkeletons else { return }
-        for id in shapes {
+        for id in shapes where context.draws(id) {
             guard let record = editor.shape(inFile: id), writing.showsNewLine(on: record), let (place, words) = writing.newLine(of: record) else { continue }
             let offset = context.worldDrawingOffset(of: id), rect = place.rect.offsetBy(dx: offset.x, dy: offset.y)
             // On the paper of a kind that draws rows it is a row as the paper says one; elsewhere, words on the canvas or on a card.

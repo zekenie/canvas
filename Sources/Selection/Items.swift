@@ -660,10 +660,11 @@ extension CanvasEditor {
 /// another; not while the shape is edited, and carried with the shape's drawing offset (a shake).
 struct ItemsOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
+    var followsRaisedShapes: Bool { true }
 
     func draw(in overlay: OverlayContext) {
         let editor = overlay.editor
-        guard let selection = editor.selectedItems, editor.editingShapeID != selection.shape else { return }
+        guard let selection = editor.selectedItems, editor.editingShapeID != selection.shape, overlay.draws(selection.shape) else { return }
         let listed = editor.shapeItems(of: selection.shape)
         let selected = Set(selection.ids)
         var runs: [CGRect] = [], run: CGRect?

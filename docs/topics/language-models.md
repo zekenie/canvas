@@ -213,6 +213,9 @@ In the guide, `docs/plugin-system.md`: [Language models](../plugin-system.md#lan
   a generic class's isolated deinit crashes the optimizer for macOS 14), ProseMaps' service), so a file closed never leaves one running on,
   spending the person's tokens on an answer nothing lands; each holds a call with the scripted model's `holdsAnswers`, lets go of its editor,
   and sees the call end, cancelled.
+  What writes an answer on a board writes it inside `editor.byItself { }` ([undo](undo.md)): it lands seconds after what asked for it, when nobody is
+  doing anything, so what goes with the person's next edit (a [highlight](highlights.md)) stays. The five that do:
+  Types' `TypeSync` and `FieldFill`, LanguageRules' `RuleFormulaWriter`, Constraints' `/constrain` and QueryTranslation's `Interpretations`.
   LanguageModelsTests stub URLSession with a `URLProtocol`, and stand a script in for `claude` (`FakeClaude`: it writes down its arguments,
   environment and standard input for `-p`, `auth status`, `auth login` and `auth logout`, and answers what the test says, or waits until it's stopped;
   `withTemporaryAccount` is an account in a temporary directory over one; `runsFor` gives a run of it ten seconds, under a full run's load),

@@ -499,13 +499,9 @@ public final class NeighborList {
         return Answer(groups: groups, readsAsShown: shown == groups)
     }
 
-    /// Whether `id`, listed in a view after the first, is a stand-in for what the first view listed already (`listed`) or for
-    /// the subject: a key's pill and the table it stands for are one row, the table's, never two of one name. A pill that
-    /// stands for nothing listed keeps its row (an end that can't be read).
+    /// Whether `id`, listed in a view after the first, is a stand-in for what the first view listed already (`listed`) or for the subject.
     nonisolated private static func standsForListed(_ id: ShapeID, in standing: TopologySnapshot?, listed: Set<ShapeID>, subject: ShapeID?) -> Bool {
-        guard let standing else { return false }
-        let forwards = standing.forwards(of: id)
-        return !forwards.isEmpty && forwards.allSatisfy { listed.contains($0) || $0 == subject }
+        standing?.isStandIn(id) { listed.contains($0) || $0 == subject } ?? false
     }
 
     /// How many shapes each query matches, the subject left out: the union of its views' ids (with one

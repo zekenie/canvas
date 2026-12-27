@@ -423,10 +423,19 @@ public protocol StrokedShape: ShapeDefinition {
     /// The line and what it's drawn with (an arrow's heads), without what else the shape's outline has;
     /// its outline (`indicatorPath`), for a kind that says nothing.
     func linePath(of shape: ShapeRecord<Props>, in context: ShapeContext) -> CGPath
+
+    /// The line alone, from its start to its end, whole where its words lie on it and without its heads: what something that goes
+    /// along it (a pen's ink) goes by. `linePath`, for a kind that says nothing.
+    func bodyPath(of shape: ShapeRecord<Props>, in context: ShapeContext) -> CGPath
+
+    /// What the line is drawn with at its ends (an arrow's heads), each a subpath; none, for a kind that says nothing.
+    func endsPath(of shape: ShapeRecord<Props>, in context: ShapeContext) -> CGPath
 }
 
 extension StrokedShape {
     public func linePath(of shape: ShapeRecord<Props>, in context: ShapeContext) -> CGPath { indicatorPath(of: shape, in: context) }
+    public func bodyPath(of shape: ShapeRecord<Props>, in context: ShapeContext) -> CGPath { linePath(of: shape, in: context) }
+    public func endsPath(of shape: ShapeRecord<Props>, in context: ShapeContext) -> CGPath { CGMutablePath() }
 }
 
 /// Props bound to other shapes (a connector's ends, a label's host). Every kind whose props are

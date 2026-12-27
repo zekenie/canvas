@@ -37,19 +37,19 @@ enum CardDrawing {
     }
 
     /// Lays out a card that is a title and lines: a pull request's, a repository's.
-    private static func layOut(_ face: CardFace, _ form: CardForm, _ size: CGSize, dark: Bool) -> CardPieces {
+    static func layOut(_ face: CardFace, _ form: CardForm, _ size: CGSize, dark: Bool) -> CardPieces {
         var pieces = CardPieces(CardStyle.inks(face.tone, dark: dark))
         if form.hasTitle {
             let row = form.titleRow(size.width)
-            pieces.title(face.title, note: face.note, in: row)
+            pieces.title(face.title, note: face.note, in: row, as: CardWordsField.title)
             pieces.rule(under: row)
         }
         let rows = (0..<form.rows).map { form.row($0, size.width) }
         // An agent's line takes the last row's place.
         let shown = face.says == nil ? rows : Array(rows.dropLast())
-        for (line, row) in zip(face.lines, shown) { pieces.line(line, in: row) }
+        for (index, (line, row)) in zip(face.lines, shown).enumerated() { pieces.line(line, in: row, as: CardWordsField.line(index)) }
         if face.isWaiting, face.lines.isEmpty { pieces.waiting(shown) }
-        if let says = face.says { pieces.says(says, on: size) }
+        if let says = face.says { pieces.says(says, on: size, as: CardWordsField.says) }
         return pieces
     }
 
@@ -126,6 +126,15 @@ enum CardDrawing {
     static func bar(_ length: CGFloat, _ height: CGFloat, at start: CGFloat, in row: CGRect, of frame: CGRect) -> CGRect {
         CGRect(x: frame.minX + start, y: frame.minY + row.midY - height / 2, width: max(0, min(length, frame.width - CardStyle.inset - start)), height: height)
     }
+}
+
+/// The fields of a card's words: what each is laid out as (`CardPieces`) and found by (`FindableText.field`).
+enum CardWordsField {
+    static let title = "title"
+    static let says = "says"
+    static func line(_ index: Int) -> String { "line \(index)" }
+    static func rowTitle(_ name: PullName) -> String { "title of \(name.short)" }
+    static func rowWords(_ name: PullName) -> String { "words of \(name.short)" }
 }
 
 /// Cards laid out, kept by what each says and how big it is: a card's text is set when that changes and never as a frame is drawn.

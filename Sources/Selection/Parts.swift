@@ -378,9 +378,10 @@ struct PartRing {
 /// key's shake and a settle's glide carry it with the chip.
 struct PartFocusOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
+    var followsRaisedShapes: Bool { true }
 
     func draw(in overlay: OverlayContext) {
-        guard let state = overlay.editor.selectionState, let shape = state.partFocus?.shape, let rect = state.focusedPartRect else { return }
+        guard let state = overlay.editor.selectionState, let shape = state.partFocus?.shape, overlay.draws(shape), let rect = state.focusedPartRect else { return }
         let zoom = overlay.zoom, standoff = SelectionStyle.partRingStandoff / zoom, offset = overlay.worldDrawingOffset(of: shape)
         let ring = rect.insetBy(dx: -standoff, dy: -standoff).offsetBy(dx: offset.x, dy: offset.y)
         guard ring.intersects(overlay.visibleRect.insetBy(dx: -overlay.worldDrawingReach, dy: -overlay.worldDrawingReach)) else { return }

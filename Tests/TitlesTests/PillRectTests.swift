@@ -44,6 +44,7 @@ extension CornerTally: Adornment {
         expect(frames.count >= 3, "the pill, the disc and the tally are all shown: \(frames.count)")
         expect(frames.contains { $0.rect != pill }, "another adornment has a rect of its own")
         expectEqual(editor.titlePillRect(of: id), pill)
+        expectEqual(editor.titleRect(of: id), pill)
         expectEqual(pill.minX, 60)
     },
     test("it is where the shape is, whatever the zoom: 27 view points above, and as long in view points") {
@@ -71,12 +72,28 @@ extension CornerTally: Adornment {
         hiding.star(hidden)
         expectEqual(hiding.titlePillRect(of: hidden), nil)
     },
+    test("where its title will be at another zoom is known before the view is there; an untitled one has none") {
+        let editor = try titleEditor(), id = editor.add(Plaque(plaqueFrame), named: "Lobby"), plain = editor.add(Plaque(plaqueFrame))
+        for (now, then) in [(1, 0.5), (1, 2), (2, 0.8), (0.3, 1)] as [(CGFloat, CGFloat)] {
+            editor.camera = Camera(origin: .zero, zoom: now)
+            let told = try require(editor.titleRect(of: id, atZoom: then), "\(then) from \(now)")
+            expectEqual(editor.titleRect(of: plain, atZoom: then), nil)
+            editor.camera = Camera(origin: .zero, zoom: then)
+            let there = try require(editor.titleRect(of: id))
+            expectClose(told.origin, there.origin, within: 0.01)
+            expectClose(told.maxX, there.maxX, within: 0.5)
+            expectClose(told.maxY, there.maxY, within: 0.01)
+            expectEqual(editor.titleRect(of: id, atZoom: then), there, "at the zoom now, where it is")
+        }
+    },
     test("a shape drawn as a skeleton, zoomed out, has none: its title is its cover") {
         let editor = try titleEditor()
         editor.camera = Camera(origin: .zero, zoom: 0.3)
         let id = editor.add(Plaque(plaqueFrame), named: "Lobby")
         expect(editor.drawsSkeleton(of: id))
         expectEqual(editor.titlePillRect(of: id), nil)
-        expect(editor.titleCover(of: id) != nil, "the cover says it instead")
+        let cover = try require(editor.titleCover(of: id), "the cover says it instead")
+        expectEqual(editor.titleRect(of: id), cover.rect, "so that is where its title is")
+        expectEqual(editor.titleRect(of: editor.add(Plaque(plaqueFrame))), nil, "an untitled one has none")
     },
 ])

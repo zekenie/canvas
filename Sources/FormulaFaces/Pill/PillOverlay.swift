@@ -9,11 +9,12 @@ import Titles
 /// shapes and their chips, and never dimmed.
 struct FacesOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
+    var followsRaisedShapes: Bool { true }
 
     func draw(in context: OverlayContext) {
         guard let looking = context.editor.formulaFaces, looking.isShowing else { return }
         drawTitleRings(of: looking, in: context)
-        drawPill(of: looking, in: context)
+        if context.isForBoard { drawPill(of: looking, in: context) }
     }
 
     // MARK: Titles
@@ -25,7 +26,7 @@ struct FacesOverlay: CanvasOverlay {
         guard !context.drawsSkeletons, !titles.isEmpty else { return }
         let cg = context.cg, editor = context.editor
         let visible = context.visibleRect.insetBy(dx: -context.worldDrawingReach, dy: -context.worldDrawingReach)
-        for record in editor.paintOrder(in: AdornmentLayout.area(showing: visible, scale: AdornmentLayout.scale(atZoom: context.zoom))) {
+        for record in context.paintOrder(in: AdornmentLayout.area(showing: visible, scale: AdornmentLayout.scale(atZoom: context.zoom))) {
             guard let title = titles[record.id], var rect = editor.titlePillRect(of: record.id) else { continue }
             let offset = context.worldDrawingOffset(of: record.id)
             rect = rect.offsetBy(dx: offset.x, dy: offset.y)

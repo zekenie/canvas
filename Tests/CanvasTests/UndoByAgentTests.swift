@@ -68,4 +68,23 @@ import TestKit
         editor.redo()
         expectEqual(log.changes.map(\.restoredAgentStep), [true, true], "an agent's step, whoever undoes or redoes it")
     },
+    test("what the app writes by itself says so, on a board that isn't shown too, and so does what its step finishes with; nothing after it does") {
+        let log = ChangeLog(), pocket = ShapeID(), inner = ShapeRecord(Box(CGRect(x: 0, y: 0, width: 40, height: 40)))
+        let file = CanvasFile(root: CanvasDocument(shapes: [AnyShapeRecord(ShapeRecord(id: pocket, Pocket(CGRect(x: 0, y: 0, width: 80, height: 40))))]),
+                              children: [pocket: CanvasDocument(shapes: [AnyShapeRecord(inner)])])
+        let editor = CanvasEditor(registry: try Registry(plugins: [FixturesPlugin(), PocketsPlugin(), recordingChanges(log)]), file: file)
+        @MainActor func add() { editor.transact("Add") { $0.insert(ShapeRecord(Box(CGRect(x: 0, y: 0, width: 40, height: 40)))) } }
+        editor.undoHistory.group("Answer") {
+            editor.byItself {
+                add()
+                editor.undoHistory.finishing("after") { add() }
+            }
+        }
+        expectEqual(log.changes.map(\.byItself), [true, true])
+        editor.byItself { _ = editor.transact(on: BoardID(owner: pocket), "Answer") { $0.update(inner.id, as: Box.self) { $0.frame.origin.x = 30 } } }
+        add()
+        expectEqual(log.changes.map(\.byItself), [true, true, true, false])
+        expectEqual(log.changes.map(\.byAgent), [false, false, false, false])
+        expectEqual(editor.undoHistory.canUndo, true)
+    },
 ])

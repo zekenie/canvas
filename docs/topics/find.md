@@ -203,6 +203,20 @@ In the guide, `docs/plugin-system.md`: [Find](../plugin-system.md#find).
   A hit in the name itself is the snippet alone, as before; still one row per shape.
   The row's name is given its own width, up to `rowNameMost` (`FindStyle.rowNameWidth`, measured,
   so a longer one is cut in its middle inside it and never runs on past it).
+- Words one shape shows (`ShapeWords.swift`): what points at words (a highlight) asks for exactly these, on this shape, and where they are now.
+  `editor.findWords(_:on:)` gives a `ShapeWords` for a shape on any board that can be shown; `rects(of:)` a rect a line in world units,
+  on the board shown only; `texts(near:on:limit:)` the lines most like words it doesn't show, for a refusal.
+  It reads the same `FindableTexts` through the index's own reading (`FindIndex.texts(of:)`), and needs no ⌘F: the index isn't built for it.
+  Matching is FuzzyMatching's `ReadingPhrase` over the same `FoldedText`: besides case, diacritics and width, a run of white space is one space,
+  curly quotes and apostrophes are straight ones, a no-break hyphen and an en dash are hyphens, no typo is forgiven, and only whole characters match.
+  The first place standing as whole words wins, the texts in the order given but those that name the shape (`names`) last, else the first place at all.
+  After a change the old place is kept while it still reads so (whole words still whole), else the words are looked for again, and there are none once gone.
+  What was read and laid out is kept until `editor.revision` or `layoutRevision` moves, `textsDidChange(of:)` names the shape,
+  or the size, label or (with `followsZoom`) zoom changes, so asking every frame costs a lookup.
+- The GitHub kit's `GitHubFindPlugin` (`github-find`, after Find and the kit) gives each card its title, its lines, a stack's pull requests'
+  titles and words and an agent's line, marked where `CardPieces` set them (`rects(of:in:)`); what's cut short has no rect.
+  What's at a line's end and a stack's foot isn't searched.
+  `CardFindWatch` says `textsDidChange(of:)` as GitHub's answers change what cards say.
 
 ## Testing
 
@@ -249,3 +263,5 @@ In the guide, `docs/plugin-system.md`: [Find](../plugin-system.md#find).
   with nothing selected a shown inspector hiding once Find closes, and over a selection staying; a note, a type note,
   an arrow's label and a title found and highlighted; a hit orange and standing out on a note and a type note, light and dark;
   Find's list no table (`InspectorWindow.tables`); a subboard's contents from the root, each board's rows headed as the path names the board, and Back).
+- `shapeWordsTests` (ShapeWordsTests: the matching table, whole words and the title last, another board, a shape changed, deleted and restored,
+  nothing read or laid out twice, texts changed with no commit, the zoom, the hint's lines); GitHubTests' `cardFindTests` place words on the cards.

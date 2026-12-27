@@ -61,6 +61,7 @@ extension CanvasEditor {
         pressDragged = false
         lastPointer = pointer
         currentTool.pointerDown(pointer, in: self)
+        tellBoardPressed()
         refreshCursor()
     }
 
@@ -181,6 +182,7 @@ extension CanvasEditor {
                               clickCount: event.clickCount, isControlClick: event.modifiers.contains(.control))
         guard let menu = make(self, pointer) else { return nil }
         stopCameraMotion()
+        tellBoardPressed()
         return menu
     }
 
@@ -224,6 +226,16 @@ extension CanvasEditor {
         guard hasKeyboard != canvasHasKeyboard else { return }
         canvasHasKeyboard = hasKeyboard
         setNeedsDisplay()
+    }
+
+    /// What a picture of the board away from the canvas (the minimap) shows as the view: the camera, but while the canvas goes a way that
+    /// leaves some of the board out (`animateCamera(to:duration:along:seen:)`), how far along all of it that is.
+    @_spi(Host) public var cameraOnPictures: Camera { seenCamera ?? camera }
+
+    /// Whether any of the canvas can be seen (`isOnScreen`, which asks the host's `onScreen`) may have changed: its window came out from
+    /// behind others or went behind them, was minimized, hidden, or shown again.
+    @_spi(Host) public func onScreenDidChange() {
+        tellOnScreen()
     }
 
     /// Every key let go at once, as far as the canvas can tell: it lost the keyboard, or its window

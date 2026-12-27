@@ -3,43 +3,67 @@ import Canvas
 import Palette
 
 /// A pill at the view's edge that says which shape is out of it, or on another board, and the way there: what leads it (a neighbor's number,
-/// `HopOverlay`; the pinned shape's pin, `PinOverlay`), the shape's name on one line, and an arrow. The same size at every zoom; where it goes
-/// is `EdgeLayout`'s.
+/// `HopOverlay`; the pinned shape's pin, `PinOverlay`; what another plugin draws, or nothing), the shape's name on one line, and an arrow.
+/// The same size at every zoom; where it goes is `EdgeLayout`'s.
 @MainActor
-struct EdgePill {
-    enum Lead {
+public struct EdgePill {
+    public enum Lead {
+        case none
         case number(Int)
         /// An SF Symbol.
         case symbol(String)
+        /// What a plugin draws, about the middle of a square `EdgePill.leadSide` a side.
+        case drawn(@MainActor (CGContext) -> Void)
     }
 
     /// What it's drawn in.
-    struct Look {
-        var fill: NSColor
-        var ink: NSColor
+    public struct Look {
+        public var fill: NSColor
+        public var ink: NSColor
         /// A line round it, inside its edge; nil for none.
-        var edge: NSColor?
+        public var edge: NSColor?
+
+        public init(fill: NSColor, ink: NSColor, edge: NSColor? = nil) {
+            self.fill = fill
+            self.ink = ink
+            self.edge = edge
+        }
     }
+
+    /// The side of the square a symbol or a plugin's own lead has.
+    public nonisolated static let leadSide = EdgeStyle.symbol
 
     let lead: Lead
     let name: String
     /// Whether it shows a way to the shape: not to one on another board.
     let hasWay: Bool
 
-    var size: CGSize {
+    public init(lead: Lead, name: String, hasWay: Bool) {
+        self.lead = lead
+        self.name = name
+        self.hasWay = hasWay
+    }
+
+    public var size: CGSize {
         let way = hasWay ? EdgeStyle.spacing + EdgeStyle.pointer : 0
-        return CGSize(width: EdgeStyle.padding * 2 + leadWidth + EdgeStyle.spacing + width(of: line(.black)) + way, height: EdgeStyle.height)
+        return CGSize(width: EdgeStyle.padding * 2 + leadRoom + width(of: line(.black)) + way, height: EdgeStyle.height)
     }
 
     /// Draws it in `rect` with its way at `angle`.
-    func draw(in rect: CGRect, angle: CGFloat?, look: Look, _ cg: CGContext) {
+    public func draw(in rect: CGRect, angle: CGFloat?, look: Look, _ cg: CGContext) {
         Self.drawGround(rect, fill: look.fill, edge: look.edge, cg)
         var x = rect.minX + EdgeStyle.padding
         switch lead {
         case .number(let number): Self.draw(number, at: CGPoint(x: x, y: rect.midY), centered: false, look.ink)
         case .symbol(let name): draw(symbol: name, in: CGRect(x: x, y: rect.minY, width: leadWidth, height: rect.height), look.ink)
+        case .drawn(let draw):
+            cg.saveGState()
+            cg.translateBy(x: x + leadWidth / 2, y: rect.midY)
+            draw(cg)
+            cg.restoreGState()
+        case .none: break
         }
-        x += leadWidth + EdgeStyle.spacing
+        x += leadRoom
         let words = line(look.ink), height = words.size().height
         words.draw(with: CGRect(x: x, y: rect.midY - height / 2, width: width(of: words), height: height), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         guard let angle else { return }
@@ -93,9 +117,13 @@ struct EdgePill {
     private var leadWidth: CGFloat {
         switch lead {
         case .number(let number): ("\(number)" as NSString).size(withAttributes: [.font: EdgeStyle.digitFont]).width
-        case .symbol: EdgeStyle.symbol
+        case .symbol, .drawn: EdgeStyle.symbol
+        case .none: 0
         }
     }
+
+    /// What it leads with, and the gap to its name.
+    private var leadRoom: CGFloat { leadWidth == 0 ? 0 : leadWidth + EdgeStyle.spacing }
 
     private func draw(symbol name: String, in rect: CGRect, _ ink: NSColor) {
         let look = NSImage.SymbolConfiguration(pointSize: EdgeStyle.symbolPoint, weight: .semibold).applying(NSImage.SymbolConfiguration(paletteColors: [ink]))

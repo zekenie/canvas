@@ -308,6 +308,12 @@ public final class UndoHistory {
     /// board that isn't shown (`transact(on:)`) is always one, and its body commits on that board (`openBoard`) to be in it.
     @discardableResult
     public func finishing(_ key: AnyHashable, _ body: @escaping @MainActor () -> Void) -> Bool {
+        // What follows from what the app wrote by itself it writes by itself too, whenever the step closes.
+        var body = body
+        if let editor, editor.isByItself {
+            let plain = body
+            body = { [weak editor] in editor?.byItself { plain() } }
+        }
         if recorded != nil {
             recorded?.finishes.ask(key, body)
         } else if open != nil {

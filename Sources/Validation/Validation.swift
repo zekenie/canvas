@@ -672,6 +672,7 @@ enum ValidationStyle {
 /// in one path, stroked or filled, cost ten times more than each stroked alone.
 struct ValidationOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
+    var followsRaisedShapes: Bool { true }
     func draw(in context: OverlayContext) {
         guard let engine = context.editor.validation else { return }
         let results = engine.results
@@ -684,7 +685,7 @@ struct ValidationOverlay: CanvasOverlay {
         // outline can reach the view, a closed shape's ring in full being outside the selection's
         // and the tinted rings'.
         let reach = pad + context.greatestTintedOutset / zoom + (context.drawsSkeletons ? 0 : context.editor.outlineGap / zoom) + width
-        let shapes = context.editor.paintOrder(in: context.visibleRect.insetBy(dx: -reach, dy: -reach))
+        let shapes = context.paintOrder(in: context.visibleRect.insetBy(dx: -reach, dy: -reach))
         guard context.drawsSkeletons else {
             cg.setLineWidth(width)
             cg.setLineJoin(.round)

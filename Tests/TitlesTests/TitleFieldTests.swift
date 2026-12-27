@@ -300,6 +300,8 @@ private let yardSurface = NSColor(srgbRed: 0, green: 0.6, blue: 0, alpha: 1), ya
         editor.camera = Camera(origin: .zero, zoom: 0.3)
         expect(editor.drawsSkeleton(of: sign))
         expectEqual(editor.titleCover(of: sign), nil, "no cover on the shape")
+        let plate = editor.camera.toView(try require(editor.titleRect(of: sign), "the plate is where its title is"))
+        expect(abs(plate.minX - 30) < 0.01 && abs(plate.minY - 14.5) < 0.01 && abs(plate.maxY - 28.5) < 0.01 && plate.maxX < 88, "\(plate)")
         let drawn = renderBitmap(editor, size: CGSize(width: 200, height: 120))
         // The sign is 30 to 90 across and 30 to 66 down; its plate 14 tall, 1.5 clear above it (14.5 to 28.5), so it reads as the sign's
         // and never as the footer of a shape above (UX walk 3 evolve-8). Its padding, left of the words, is the pill's gray.
@@ -318,6 +320,8 @@ private let yardSurface = NSColor(srgbRed: 0, green: 0.6, blue: 0, alpha: 1), ya
         expect(pixel(renderBitmap(tinted, size: CGSize(width: 200, height: 120)), at: CGPoint(x: 32, y: 26))[1] > 200, "an untitled one has none")
         // At 15% the sign is 15 to 45 across and 15 to 33 down: its bar 4.3 tall just above it (9.2 to 13.5), no words.
         editor.camera = Camera(origin: .zero, zoom: 0.15)
+        let thin = editor.camera.toView(try require(editor.titleRect(of: sign), "and so is the bar"))
+        expect(abs(thin.minX - 15) < 0.01 && abs(thin.maxY - 13.5) < 0.01 && thin.height < 5, "\(thin)")
         let far = renderBitmap(editor, size: CGSize(width: 200, height: 120))
         expect(pixel(far, at: CGPoint(x: 17, y: 12))[0] < 120, "a bar: \(pixel(far, at: CGPoint(x: 17, y: 12)))")
         expect(pixel(far, at: CGPoint(x: 17, y: 5))[0] > 200, "thinner than a plate")

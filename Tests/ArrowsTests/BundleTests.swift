@@ -48,6 +48,8 @@ import TestKit
             expect(kept.isHidden, "a member is hidden")
             expectEqual(kept.outline, lead.outline, "its outline its lead's, never empty")
             expectEqual(kept.label, nil, "no label of its own")
+            let strokes = b.h.editor.document[member].flatMap { b.h.editor.registry.strokes(of: $0, in: shapes) }
+            expectEqual([strokes?.path, strokes?.line, strokes?.ends].map { $0?.isEmpty }, [true, true, true], "nor a line")
         }
         let drawn = b.h.editor.paintOrder(in: CGRect(x: 0, y: 0, width: 1000, height: 400)).map(\.id)
         expect(drawn.contains(ids[0]) && !drawn.contains(ids[1]) && !drawn.contains(ids[2]), "only the lead is drawn")

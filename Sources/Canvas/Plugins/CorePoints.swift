@@ -48,6 +48,21 @@ enum CorePoints {
         static var owner: PluginID { .core }
     }
 
+    enum MinimapOverlays: ExtensionPoint {
+        typealias Contribution = any MinimapOverlay
+        static var owner: PluginID { .core }
+    }
+
+    enum ShapePaints: ExtensionPoint {
+        typealias Contribution = any ShapePaint
+        static var owner: PluginID { .core }
+    }
+
+    enum Raisings: ExtensionPoint {
+        typealias Contribution = any ShapeRaising
+        static var owner: PluginID { .core }
+    }
+
     enum WillDelete: ExtensionPoint {
         typealias Contribution = @MainActor (Set<ShapeID>, inout Transaction) -> Void
         static var owner: PluginID { .core }

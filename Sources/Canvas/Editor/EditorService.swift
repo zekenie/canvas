@@ -105,7 +105,16 @@ public protocol EditorService: AnyObject {
     /// Escape was pressed (`editor.cancel()`), before the session or the tool is asked: a service that shows something only while
     /// the pointer rests (a light the rest of a pointer brought) lets it go and answers true, which uses the key up; any other
     /// answers false, which is the default, and Escape goes on to the session, the tool and what the selection goes out of.
+    /// The services are asked the last plugin's first: of two that show something, what lies on top goes.
     func cancelWasPressed(in editor: CanvasEditor) -> Bool
+    /// The board was pressed: a click or a drag began on it, or a secondary click opened its menu. Told once the press is taken (its
+    /// session is made, a button under the pointer is pressed), so a service whose mark lasts until the person's next act lets it go
+    /// here, and one with a button of its own can tell a press on that (`editor.pressedButton`). Not a press that only moves the view
+    /// (the Hand's, held or chosen, and the middle button's), nor one the card over the board takes.
+    func boardWasPressed(in editor: CanvasEditor)
+    /// The canvas can be seen now, or no longer can (`editor.isOnScreen`): what waits for the person to look begins, or stops counting.
+    /// It may be told again of what it knows already.
+    func onScreenDidChange(in editor: CanvasEditor)
 }
 
 extension EditorService {
@@ -125,4 +134,6 @@ extension EditorService {
     public func shapesDidChangeLayout(_ ids: Set<ShapeID>, in editor: CanvasEditor) {}
     public func rehearsalDidBegin(from source: CanvasEditor, in editor: CanvasEditor) {}
     public func cancelWasPressed(in editor: CanvasEditor) -> Bool { false }
+    public func boardWasPressed(in editor: CanvasEditor) {}
+    public func onScreenDidChange(in editor: CanvasEditor) {}
 }

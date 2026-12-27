@@ -171,6 +171,7 @@ extension PointingHandleSession: Session {
 /// the box, the one dragged pressed.
 struct HandlesOverlay: CanvasOverlay {
     var space: OverlaySpace { .view }
+    var followsRaisedShapes: Bool { true }
 
     func draw(in overlay: OverlayContext) {
         let editor = overlay.editor, context = overlay.cg
@@ -181,7 +182,7 @@ struct HandlesOverlay: CanvasOverlay {
         case let resizing as ResizingSession: pressed = AnyHashable(resizing.handle)
         default: return
         }
-        guard editor.currentToolID == .select else { return }
+        guard editor.currentToolID == .select, let shape = editor.selection, overlay.draws(shape) else { return }
         let radius = SelectionStyle.handleRadius * min(1, overlay.zoom / SelectionStyle.handleFullSizeZoom)
         for (handle, center) in editor.visibleHandles() {
             func circle(_ radius: CGFloat) -> CGRect {

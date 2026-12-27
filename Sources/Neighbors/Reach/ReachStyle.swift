@@ -59,6 +59,12 @@ enum ReachStyle {
         return pow(hopKeeps, Double(hop - 1)) * min(1, max(0, share))
     }
 
+    /// What the farthest of a told light keeps: it was asked for by name, so all of it is to be seen, where a hover's thins out to nothing.
+    nonisolated static let toldFaintest = 0.3
+
+    /// How strong a told light lights what is this far: by its hop alone. How many each step leads to says nothing of what was asked.
+    nonisolated static func told(hop: Int) -> Double { max(strength(hop: hop, share: 1), toldFaintest) }
+
     /// The ring step a strength is drawn at, 1 to `ringSteps`; nil for one under `faintest`.
     nonisolated static func ringStep(_ strength: Double) -> Int? {
         guard strength >= faintest else { return nil }

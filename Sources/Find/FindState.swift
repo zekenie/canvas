@@ -24,7 +24,7 @@ import Topology
 @MainActor
 @Observable
 public final class FindState {
-    @ObservationIgnored private unowned let editor: CanvasEditor
+    @ObservationIgnored unowned let editor: CanvasEditor
     @ObservationIgnored let index: FindIndex
     /// The stepping: the place among the results, its moves, and the one step back (Selection's).
     @ObservationIgnored let walk: ShapeWalk
@@ -83,6 +83,8 @@ public final class FindState {
     /// Where each shape's hits are drawn, kept for this query while the shape's size (and, for a
     /// contribution that `followsZoom`, the zoom) stays.
     @ObservationIgnored var laidOut: [ShapeID: LaidOutHits] = [:]
+    /// What `ShapeWords` has read and laid out.
+    @ObservationIgnored var wordsKept = WordsKept()
     /// Whether the overlay has asked for another frame, for shapes in view it had no time to lay
     /// out (tinted meanwhile).
     @ObservationIgnored public internal(set) var awaitsFrame = false
@@ -610,6 +612,7 @@ extension FindState {
     /// The texts of these shapes changed with no commit to them (what a plugin shows of a shape moved of itself, as a value
     /// a formula works out lands): they are read again, as a commit that changed them has them.
     public func textsDidChange(of ids: Set<ShapeID>) {
+        wordsKept.forget(ids)
         index.readAgain(ids)
     }
 }
@@ -626,6 +629,8 @@ extension FindState: EditorService {
     /// The index follows the commit once every service has it: the contributions' `affected` ask their
     /// plugins' services, and a search orders by Topology's snapshot.
     public func documentDidSettle(_ changes: ChangeSet, in editor: CanvasEditor) {
+        // What was asked for while the commit was still being taken in may have been read too early.
+        wordsKept.forget()
         index.hear(changes)
     }
 
@@ -654,6 +659,7 @@ extension FindState: EditorService {
     /// are made in full again.
     public func drawsSkeletonsDidChange(in editor: CanvasEditor) {
         laidOut = [:]
+        wordsKept.laid = [:]
     }
 }
 

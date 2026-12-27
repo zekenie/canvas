@@ -88,6 +88,10 @@ In the guide, `docs/plugin-system.md`: [Undo](../plugin-system.md#undo).
   a file changed since it was made, or while nothing may commit.
   `canvas apply` is its caller ([drawings](drawings.md)).
   CanvasTests' `adoptTests`.
+- What the app writes by itself, later than what it answers (a model's answer: a sync's, a fill's, a rule's formula, words' query),
+  it writes inside `editor.byItself { }`: each commit in it says so (`ChangeSet.byItself`), and so does what its step finishes with (`finishing`).
+  It changes nothing of the step; what goes by the person's acts (a highlight, which their next edit takes down) doesn't take it for one.
+  CanvasTests' `undoByAgentTests`.
 - Whose a step is: each records whether every commit in it was an agent's (`Step.byAgent`, from each commit's `ChangeSet.byAgent`, in `willCommit`
   and `recordStep`; one commit of a person's makes the step theirs).
   `editor.undo(byAgent:)` and `redo(byAgent:)` return what they took back or put back (`UndoStep`: the step's name, the board it was made on and that),

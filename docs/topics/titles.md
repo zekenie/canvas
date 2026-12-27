@@ -158,6 +158,11 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
   Find's ring is the one reader of the frame, now through it; a card that hangs from a shape's title pill hangs from it,
   and Types cannot name `TitlePill`'s id without importing Adornments, so the wrapper is Titles'.
   TitlesTests' `pillRectTests` hold it.
+- `editor.titleRect(of:)` (TitleCovers.swift) is where a shape's title is drawn whatever says it at the zoom now, in world units:
+  its pill or tab, else its cover, else the name plate or bar of a kind with `bars: true`, or nil.
+  What keeps clear of names goes by it: a highlight's words, which stood on the plates of tables zoomed out while only pills and covers were asked.
+  `editor.titleRect(of:atZoom:)` is about where that will be with the view at another zoom, for what is placed before the view gets there:
+  a tab as large on screen as it is, or else the room of a pill, which a cover or a plate stays within.
 - **A title typed in its pill, or in its tab** (`TitleField.swift`): `TitleField` is the line a shape's name is typed in, laid over its pill,
   for a kind whose shapes are named as they land (the engineering kit's table and API: "the caret in its name", T1), or over its tab (`overTab:`,
   the tab's corners and a ring of them): Adornments' chip with no text (`AdornmentLabel.drawChip(width:at:scale:as:in:)`, its capsule and symbol,

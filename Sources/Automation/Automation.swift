@@ -1,6 +1,7 @@
 import Canvas
 import CanvasRPC
 import Draw
+import DrawScript
 import Foundation
 
 /// The command line, as a plugin: every command `canvas` runs on the app is registered here, by the
@@ -191,6 +192,12 @@ extension AutomationError {
     init(_ error: DrawError) {
         self.init(error.message, reason: error.reason, hint: error.hint, line: error.line, column: error.column, length: error.length, statement: error.statement,
                   errors: error.errors.map { AutomationError($0) })
+    }
+
+    /// A name a command was given outside a script (`capture --shape`, `highlight`) that isn't spelled as one, in the parser's words.
+    public init(name error: ScriptError) {
+        let isMisspelled = error.reason == .syntax
+        self.init(error.message, reason: isMisspelled ? "invalid_params" : error.reason.rawValue, hint: error.hint, invalidParams: isMisspelled)
     }
 
     /// What a document refused (`apply`, a document's `measure`): the first problem, with the key or edge it is about, and every

@@ -122,6 +122,7 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 **Platform**, agent commands (what answers an agent at the command line)
 - [command line](.claude/rules/command-line.md): `canvas`, the wire, `CommandServer`, Automation's commands
 - [checkpoints](.claude/rules/checkpoints.md): an agent going back to where a turn of its began
+- [highlights](.claude/rules/highlights.md): an agent pointing something out: `canvas highlight`, its styles
 
 **Platform**, actions (something you do; only a product uses one: Clipboard, to read the pasteboard)
 - [clipboard](.claude/rules/clipboard.md): cut, copy and paste

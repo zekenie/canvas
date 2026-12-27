@@ -564,7 +564,7 @@ public final class TypeSync<Schema: SyncedSchema> {
         guard let editor, let board = editor.file.board(containing: id) else { return }
         writing = (id, pair)
         defer { writing = nil }
-        let written: Void? = editor.transact(on: board, side == .schema ? Schema.updateStep : TypeSyncText.updateWords) { change(&$0) }
+        let written: Void? = editor.byItself { editor.transact(on: board, side == .schema ? Schema.updateStep : TypeSyncText.updateWords) { change(&$0) } }
         guard written != nil else { return }
         synced[id] = pair
         // In step, though a write of what the side already said commits nothing for services to hear.

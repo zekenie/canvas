@@ -72,6 +72,15 @@ public final class CanvasView: NSView {
         self.editor = editor
         zoomIndicator = ZoomIndicator(editor: editor)
         super.init(frame: .zero)
+        editor.viewDisplay = { [weak self] in
+            guard let self, let window else { return nil }
+            return ViewDisplay(pixelsPerPoint: window.backingScaleFactor, appearance: effectiveAppearance)
+        }
+        editor.typing = { [weak self] in
+            guard let self, let window, window.isKeyWindow else { return false }
+            return window.firstResponder is NSText || self.editor.editingShapeID != nil
+        }
+        editor.onScreen = { [weak self] in self?.window?.occlusionState.contains(.visible) ?? false }
         addSubview(zoomIndicator)
         editor.delegate = self
         editor.liveModifiers = { Modifiers(NSEvent.modifierFlags) }
@@ -213,6 +222,7 @@ public final class CanvasView: NSView {
     public override func viewWillMove(toWindow newWindow: NSWindow?) {
         if let window {
             NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window)
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: window)
             NotificationCenter.default.removeObserver(self, name: NSMenu.didBeginTrackingNotification, object: nil)
             stopWatchingPresses()
             stopWatchingModifiers()
@@ -225,6 +235,8 @@ public final class CanvasView: NSView {
         super.viewDidMoveToWindow()
         if let window {
             NotificationCenter.default.addObserver(self, selector: #selector(windowDidResignKey(_:)), name: NSWindow.didResignKeyNotification, object: window)
+            NotificationCenter.default.addObserver(self, selector: #selector(windowOcclusionDidChange(_:)), name: NSWindow.didChangeOcclusionStateNotification,
+                                                   object: window)
             NotificationCenter.default.addObserver(self, selector: #selector(menuDidBeginTracking(_:)), name: NSMenu.didBeginTrackingNotification, object: nil)
             Self.watchCommandKeyUps()
             watchModifiers()
@@ -238,6 +250,13 @@ public final class CanvasView: NSView {
     @objc private func windowDidResignKey(_ notification: Notification) {
         editor.keysReleased()
         editor.modifiersChangedInWindow(held: [])
+    }
+
+    /// The window can be seen, or no longer can (wholly behind others, minimized, hidden, on another space, the screen off): what is
+    /// shown once for a person to see waits for it (`editor.isOnScreen`, which asks the window itself: one opened behind others is told
+    /// of by nothing until it comes out).
+    @objc private func windowOcclusionDidChange(_ notification: Notification) {
+        editor.onScreenDidChange()
     }
 
     /// The keys held changed somewhere in the window (the monitor's): the editor hears it wherever the

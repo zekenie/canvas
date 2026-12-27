@@ -322,6 +322,17 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
 }
 
 @MainActor let schemaTests = Suite("Schemas", [
+    test("a string enum's case says what it is beside its title where it has more to say, and only there") {
+        enum Weight: String, Codable, Sendable, SchemaCases {
+            case light, heavy
+            var schemaTitle: String { rawValue.capitalized }
+            var schemaDescription: String? { self == .heavy ? "Takes two to lift." : nil }
+        }
+        var definitions = SchemaDefinitions()
+        expectEqual(Weight.schema(in: &definitions), ["type": "string", "oneOf": [
+            ["const": "light", "title": "Light"], ["const": "heavy", "title": "Heavy", "description": "Takes two to lift."],
+        ]])
+    },
     test("a type's list is how it's written: each property under its name, a nil optional left out") {
         var sample = Sample()
         sample.name = "Kite"

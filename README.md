@@ -192,6 +192,7 @@ Sources/
   Queries/              the engine that answers canvas query about the whole file, and :selected
   QueryTranslation/     an engine: English into a query (Claude writes it), for the command line and the app
   QueryCommands/        agent commands: canvas query, query-vocabulary, and --ask (a call to the translator)
+  Highlights/           an agent command: canvas highlight, something on a board pointed out to the person for a moment
   LanguageModels/       an engine that lends every editor a language model (Claude Haiku), its key in Settings
   Snapping/             an action: what a drag moves snaps to the shapes in view (edges, middles, even
                         spaces), with guides

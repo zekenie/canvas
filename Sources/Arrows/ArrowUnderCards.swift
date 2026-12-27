@@ -24,15 +24,16 @@ import Geometry
 /// cards, which would make an arrow's geometry read every shape between its ends, laid out again whenever any of them moved.
 struct ArrowUnderCardsOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
+    var followsRaisedShapes: Bool { true }
 
     func draw(in overlay: OverlayContext) {
         let editor = overlay.editor, shapes = overlay.shapes, cg = overlay.cg
         let arrowKind = Arrow.kind
-        let keys = editor.shapesPaintedBelowAnchor(in: overlay.visibleRect)
+        let keys = editor.shapesPaintedBelowAnchor(in: overlay.visibleRect).filter { overlay.draws($0.id) }
         guard !keys.isEmpty else { return }
         // The closed shapes in view, what may cover a key, each with its place in the paint order; and the arrows' places there.
         var cards: [(place: Int, id: ShapeID, shape: ShapeGeometry)] = [], places: [ShapeID: Int] = [:]
-        for (place, record) in editor.paintOrder(in: overlay.visibleRect).enumerated() {
+        for (place, record) in overlay.paintOrder(in: overlay.visibleRect).enumerated() {
             if record.kind == arrowKind {
                 places[record.id] = place
             } else if let shape = shapes.geometry(of: record.id), shape.isClosed, !shape.isHidden, shape.outline.count > 2 {

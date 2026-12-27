@@ -69,7 +69,7 @@ In the guide, `docs/plugin-system.md`: [Adornments](../plugin-system.md#adornmen
   and when a pill's room moved the select tool then looks again under the pointer; on `drawsSkeletonsDidChange` it lets everything kept go as skeletons start or
   stop (the edited shape's are made again as it's drawn; a skeleton's kept labels are its tab's alone, `LaidOutAdornments.tabsOnly`), and nothing more:
   Selection hears it too and looks again under a still pointer, buttons first, for a button come or gone.
-  `AdornmentOverlay` draws them in one pass over `editor.paintOrder(in:)` (and, after it, those of the shapes waiting to be placed,
+  `AdornmentOverlay` draws them in one pass over `context.paintOrder(in:)` (and, after it, those of the shapes waiting to be placed,
   `editor.placeLater` ([editor](editor.md)): `OverlayContext.pendingShapes`, each laid out afresh against `pendingContext` and kept for none
   (`laidOut(_:keeping: false)`), drawn faint inside `drawingPending`, never hovered or pressed, and none zoomed out,
   as a skeleton shows none) (the view grown by `context.worldDrawingReach` too, so a shape shaken into view shows them), above every shape,

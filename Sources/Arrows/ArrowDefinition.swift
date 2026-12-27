@@ -57,10 +57,12 @@ extension ArrowDefinition: ShapeDefinition {
         cg.setLineWidth(width)
         cg.setLineCap(.round)
         cg.setLineJoin(.round)
-        if let fade {
+        let raised = RaisedEnds(of: shape.props, width: width, in: context)
+        if fade != nil || raised != nil {
             let opacity = isFaint ? ArrowStyle.faintOpacity : 1
             cg.stroke(body, fading: fade, opacity: opacity)
-            for end in ends { cg.draw(ends: end, fading: fade, opacity: opacity) }
+            // Its heads first, then its marks, which are always square to the card.
+            for (index, end) in ends.enumerated() { cg.draw(ends: end, fading: fade, beside: index == 0 ? raised : nil, opacity: opacity) }
         } else {
             cg.addPath(body)
             for end in ends { cg.addPath(end) }
@@ -211,6 +213,25 @@ extension ArrowDefinition: StrokedShape {
             add(geometry.bodyPath)
             path.addPath(geometry.arrowheadsPath(strokeWidth: ArrowStyle.strokeWidth))
         }
+        return path
+    }
+
+    /// The body, whole under its words; a bundle's member has none, as its line.
+    func bodyPath(of shape: ShapeRecord<Arrow>, in context: ShapeContext) -> CGPath {
+        let drawn = context.geometry(of: shape.id)
+        if drawn?.isHidden == true { return CGMutablePath() }
+        return drawn?.arrowDetail?.drawing?.whole ?? arrowGeometry(of: shape, in: context).bodyPath
+    }
+
+    /// Its heads, or the marks its look puts at its ends.
+    func endsPath(of shape: ShapeRecord<Arrow>, in context: ShapeContext) -> CGPath {
+        let drawn = context.geometry(of: shape.id), path = CGMutablePath()
+        if drawn?.isHidden == true { return path }
+        guard let drawing = drawn?.arrowDetail?.drawing else {
+            return arrowGeometry(of: shape, in: context).arrowheadsPath(strokeWidth: ArrowStyle.strokeWidth)
+        }
+        path.addPath(drawing.heads)
+        path.addPath(drawing.marks)
         return path
     }
 }

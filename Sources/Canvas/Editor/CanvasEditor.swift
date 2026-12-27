@@ -417,6 +417,8 @@ public final class CanvasEditor {
     /// A change is being delivered to the services (`beginDelivery` to `finishDelivery`).
     var isDelivering: Bool { delivery != nil }
     @ObservationIgnored private(set) var isTransacting = false
+    /// What is written now the app writes by itself (`byItself(_:)`).
+    @ObservationIgnored private(set) var isByItself = false
     /// Undo or redo is putting a step's records back: nothing may transact.
     @ObservationIgnored var isApplying = false
     /// What a rehearsal was made from (`rehearsal()`): the editor and its file as it was then, which `adopt` holds the
@@ -479,8 +481,8 @@ public final class CanvasEditor {
     @ObservationIgnored let outlineMembers = OutlineMembers()
     /// What the frame being drawn leaves out (`ShapeMerging`), worked out once as it begins; nil between frames.
     @ObservationIgnored var frameLeftOut: FrameLeftOut?
-    /// Whether the plugins are being asked what they outline: what is marked isn't known until they have said.
-    @ObservationIgnored var isAskingOutlines = false
+    /// Whether the plugins are being asked what they draw on (`askingMarks`): what is marked isn't known until they have said.
+    @ObservationIgnored var isAskingMarks = false
     /// Below this zoom the canvas draws shapes as skeletons (`drawsSkeletons`, `CustomSkeleton`):
     /// 35% (`Style.skeletonZoom`) unless the host says otherwise. 0 draws every shape in full at
     /// every zoom (a test held to pictures drawn before skeletons were). Setting it redraws, and
@@ -529,6 +531,14 @@ public final class CanvasEditor {
     // CanvasEditor+Camera.swift.
     @ObservationIgnored var cameraMotion: ScheduledTask?
     @ObservationIgnored var cameraAnimationTarget: Camera?
+    /// Where a motion that leaves some of the board out says the view is (`animateCamera(to:duration:along:seen:)`).
+    @ObservationIgnored var seenCamera: Camera?
+    /// How the view draws, asked when a picture of it is taken (`pictureOfView`); nil with no view.
+    @ObservationIgnored @_spi(Host) public var viewDisplay: (() -> ViewDisplay?)?
+    /// Whether the person is typing in the canvas's window, as the host says (`isTyping`).
+    @ObservationIgnored @_spi(Host) public var typing: (() -> Bool)?
+    /// Whether any of the canvas can be seen, as the host says (`isOnScreen`).
+    @ObservationIgnored @_spi(Host) public var onScreen: (() -> Bool)?
     /// The last Zoom to Fit's camera and the camera it left (CanvasEditor+Camera.swift): Zoom to Fit
     /// again, while the camera is still headed for that fit, goes back to this.
     @ObservationIgnored var cameraBeforeFit: (before: Camera, fit: Camera)?
@@ -796,6 +806,16 @@ public final class CanvasEditor {
         try transact(name, coalescing: key, origin: .ordinary, body)
     }
 
+    /// Runs `body`, in which the app writes something by itself, later than what it answers: a language model's answer that came in,
+    /// seconds after the person's edit that asked for it. Every commit in it says so (`ChangeSet.byItself`), and so does what those
+    /// commits' steps finish with (`UndoHistory.finishing`).
+    public func byItself<T>(_ body: () throws -> T) rethrows -> T {
+        let was = isByItself
+        isByItself = true
+        defer { isByItself = was }
+        return try body()
+    }
+
     /// Whether a transaction may begin now: none is under way, no change is being delivered, and no step
     /// is being put back. What a view that commits as it's torn down asks first (a row's draft, as editing ends).
     public var canTransact: Bool { !isApplying && delivery == nil && !isTransacting }
@@ -1015,6 +1035,17 @@ public final class CanvasEditor {
     /// Services hear that a view kept while the view settled moved the camera (`keepViewAfterViewChange`).
     func tellViewKept(from old: Camera, to new: Camera) {
         for service in serviceOrder { service.viewWasKept(from: old, to: new, in: self) }
+    }
+
+    /// Services hear the board pressed (`EditorService.boardWasPressed`), but not by a pan's press.
+    func tellBoardPressed() {
+        guard !(session is HandSession) else { return }
+        for service in serviceOrder { service.boardWasPressed(in: self) }
+    }
+
+    /// Services hear that whether the canvas can be seen may have changed (`isOnScreen`).
+    func tellOnScreen() {
+        for service in serviceOrder { service.onScreenDidChange(in: self) }
     }
 
     /// Services hear that the canvas started or stopped drawing skeletons, if it did since they last
@@ -1283,6 +1314,8 @@ public final class CanvasEditor {
 
     /// The shown board is now `newDocument`, `changes` from what it was: everything that follows it.
     private func documentDidChange(to newDocument: CanvasDocument, changes: ChangeSet) {
+        var changes = changes
+        changes.byItself = isByItself
         // What the shape being edited was, for its editing view is that kind's (one edited through a stand-in keeps its
         // kind as editing began: `editingThroughKind`).
         let editedKind = editingShapeID.flatMap { storedDocument[$0]?.kind }
@@ -1785,12 +1818,12 @@ public final class CanvasEditor {
 
     // MARK: Commands
 
-    /// What Escape does (the plugin that keeps the keys calls it): first lets a service take it (`EditorService.cancelWasPressed`);
-    /// else cancels a session that can be
+    /// What Escape does (the plugin that keeps the keys calls it): first lets a service take it (`EditorService.cancelWasPressed`),
+    /// the last plugin's before those it was made after, as what it draws lies over theirs; else cancels a session that can be
     /// cancelled (and does nothing during any other); otherwise the tool's own Escape; otherwise
     /// leaves a tool that isn't the default one.
     public func cancel() {
-        for service in serviceOrder where service.cancelWasPressed(in: self) { return }
+        for service in serviceOrder.reversed() where service.cancelWasPressed(in: self) { return }
         if let running = session {
             if running.cancel(in: self), session === running { session = nil }
             return
@@ -1816,6 +1849,15 @@ public final class CanvasEditor {
     /// True with no view (a test's editor). Each change asks for a frame, so what is drawn by it (the
     /// selection's outline, quieter without it) follows. Not observed.
     public var hasKeyboard: Bool { canvasHasKeyboard }
+    /// Whether the keys the person types go into a text here: a shape being edited, or a field of a panel, in the window that has the
+    /// keys now. A text left open in a window behind another app's isn't being typed in. What moves the view, or anything else under a
+    /// person's hands, unasked goes by it. With no view (a test's editor), whether a shape is being edited. Not observed.
+    public var isTyping: Bool { typing?() ?? (editingShapeID != nil) }
+    /// Whether any of the canvas can be seen, as the host says when it is asked (`onScreen`): false while its window is wholly behind
+    /// others, minimized, hidden with its app or in another space, and while the screen is off or locked. What is shown once, for a
+    /// person to see, waits for it (`EditorService.onScreenDidChange(in:)` says when it comes and goes). True with no view (a test's
+    /// editor). Not observed.
+    public var isOnScreen: Bool { onScreen?() ?? true }
     /// View points per millisecond, smoothed.
     public var pointerSpeed: CGFloat { tracker.speed }
     /// View points per millisecond, per axis, smoothed like `pointerSpeed`; reset on every press.
@@ -1960,11 +2002,19 @@ public final class CanvasEditor {
     /// meets it, and any with no outline to go by. What drawing goes through, and overlays should
     /// too, so that a frame costs what's in view rather than what's on the board. Only those of
     /// `drawnShapes`, when it says some, and none that a plugin leaves out with the camera where it
-    /// is (`ShapeMerging`), but the marked ones (`isMarked`).
+    /// is (`ShapeMerging`), but the marked ones (`isMarked`). What an overlay draws for as it draws is
+    /// its context's (`OverlayContext.paintOrder(in:)`), less than this while shapes are raised.
     public func paintOrder(in rect: CGRect) -> [AnyShapeRecord] {
         var shown: [AnyShapeRecord] = []
         forEachShape(in: rect) { record, _ in shown.append(record) }
         return shown
+    }
+
+    /// Some of the board's shapes, back to front; what isn't on it is left out.
+    func inPaintOrder(_ ids: [ShapeID]) -> [AnyShapeRecord] {
+        let list = shapeIndex.paintList(in: shapeContext), document = storedDocument
+        return ids.compactMap { id in document.index(of: id).map { (place: list.positions[$0], record: document.shapes[$0]) } }
+            .sorted { $0.place < $1.place }.map(\.record)
     }
 
     /// `paintOrder(in:)`, those a plugin leaves out with the camera where it is among them: for what shows the board apart from the

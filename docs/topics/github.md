@@ -128,6 +128,8 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   Open on GitHub (⇧⌘O) and Open Board are both in its menu.
 - The pill "What it changes" is there when a drawing's record made what's inside, and says "Before the last push" once the head isn't the commit it was drawn
   at (`drawn`).
+- **Find** (`GitHubFindPlugin`, `github-find`): a card's title, lines, pull requests' titles and words and an agent's line are found with ⌘F,
+  marked where `CardPieces` set them ([find](find.md)); a card's name is found in its pill, as any title is.
 - **Links**: ⌘V of a text whose every line is a link to GitHub makes a card of each, or selects the one that's there ("Paste GitHub Links").
   P, and `/pr`, put a card down with a field that says "Paste a link"; what it can't read stays in the field, and Escape takes the card away.
 

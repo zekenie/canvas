@@ -2,6 +2,15 @@ import Canvas
 import TableOfContents
 import Topology
 
+extension TopologySnapshot {
+    /// Whether `id` only stands for what is `listed` with it: a key's pill and the table it stands for are one thing, the table, never two of
+    /// one name. A pill that stands for nothing listed is a thing of its own (an end that can't be read).
+    func isStandIn(_ id: ShapeID, for listed: (ShapeID) -> Bool) -> Bool {
+        let forwards = forwards(of: id)
+        return !forwards.isEmpty && forwards.allSatisfy(listed)
+    }
+}
+
 /// What a pill at the view's edge calls a shape (`EdgePill`), and what VoiceOver hears of it.
 extension CanvasEditor {
     /// What the table of contents calls the first of them, with how many more there are.
@@ -11,12 +20,13 @@ extension CanvasEditor {
         return shapes.count > 1 ? "\(name) + \(shapes.count - 1)" : name
     }
 
-    /// The same, with its board's name: for one that isn't on the board shown.
-    func neighborNameWithBoard(of shapes: [ShapeID]) -> String {
+    /// The same, with its board's name ("Ledger + 2 · Finance"): for some that aren't on the board shown.
+    public func neighborNameWithBoard(of shapes: [ShapeID]) -> String {
         shapes.first.map { withBoard(neighborName(of: shapes), of: $0) } ?? ""
     }
 
-    private func withBoard(_ name: String, of id: ShapeID) -> String {
+    /// `name`, with what the board a shape is on is called.
+    public func withBoard(_ name: String, of id: ShapeID) -> String {
         [name, neighborBoardName(of: id)].compactMap { $0 }.joined(separator: NeighborStyle.boardSeparator)
     }
 

@@ -159,7 +159,7 @@ public final class MinimapView: NSView {
     /// The part of the board the canvas shows, in world units; null before the canvas has a size.
     private var viewport: CGRect {
         let size = editor.viewportSize
-        return size.width > 0 && size.height > 0 ? editor.camera.toWorld(CGRect(origin: .zero, size: size)) : .null
+        return size.width > 0 && size.height > 0 ? editor.cameraOnPictures.toWorld(CGRect(origin: .zero, size: size)) : .null
     }
 
     private var pixelsPerPoint: CGFloat { window?.backingScaleFactor ?? MinimapStyle.pixelsPerPointOffscreen }
@@ -215,6 +215,15 @@ public final class MinimapView: NSView {
             cg.fillPath(using: .evenOdd)
         }
         if lit { drawOutlinedShapes(outlines, in: cg, layout: layout) }
+        let marks = editor.registry.minimapOverlays
+        if !marks.isEmpty {
+            let context = MinimapContext(cg: cg, editor: editor, area: layout.area, ground: MinimapStyle.background, scale: layout.zoom, origin: layout.shown.origin)
+            for mark in marks {
+                cg.saveGState()
+                mark.draw(in: context)
+                cg.restoreGState()
+            }
+        }
         if let frame {
             cg.addPath(frame)
             cg.setStrokeColor(MinimapStyle.viewportBorder.cgColor)

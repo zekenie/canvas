@@ -137,6 +137,12 @@ final class FindIndex {
             entries[record.id] = nil
             return
         }
+        let texts = texts(of: record)
+        entries[record.id] = texts.isEmpty ? nil : IndexedShape(board: board, texts: texts)
+    }
+
+    /// A shape's texts as its contributions give them now, folded: what `read` keeps, and what `ShapeWords` looks in.
+    func texts(of record: AnyShapeRecord) -> [IndexedText] {
         let context = FindContext(editor: editor)
         var texts: [IndexedText] = []
         for (source, contribution) in contributions(for: record.kind) {
@@ -144,7 +150,7 @@ final class FindIndex {
                 texts.append(IndexedText(source: source, field: text.field, text: text.text, folded: FoldedText(text.text)))
             }
         }
-        entries[record.id] = texts.isEmpty ? nil : IndexedShape(board: board, texts: texts)
+        return texts
     }
 
     /// A kind's contributions, its own and those whose scope reaches it, found once.

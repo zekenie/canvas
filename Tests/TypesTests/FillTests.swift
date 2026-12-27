@@ -90,7 +90,25 @@ final class FillBench {
     var message: String { model.lastRequest?.messages.first?.text ?? "" }
 }
 
+/// Whether each commit was the app's by itself.
+@MainActor private final class ItselfLog {
+    var commits: [Bool] = []
+}
+
+extension ItselfLog: EditorService {
+    func documentDidSettle(_ changes: ChangeSet, in editor: CanvasEditor) { commits.append(changes.byItself) }
+}
+
 @MainActor let fillTests = Suite("Filling fields from words", [
+    test("what it writes the app writes by itself, as a sync does; what the person types isn't") {
+        let log = ItselfLog(), b = try FillBench(more: [Contributor(id: "itself") { r in r.service { _ in log } }])
+        let note = b.editor.addInstance(of: [b.addFeature()])
+        log.commits = []
+        b.typeWords(note, "already started")
+        b.fillNow(note, answer: #"{"status": "doing"}"#)
+        expectEqual(b.value(note, "status"), "doing")
+        expectEqual(log.commits, [false, true])
+    },
     test("words done ask for the changes they say: the fields, what they hold, today and the words; written in one step, the fields alone") {
         let b = try FillBench()
         let note = b.editor.addInstance(of: [b.addFeature()])

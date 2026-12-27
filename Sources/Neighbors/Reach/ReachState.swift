@@ -27,6 +27,10 @@ import Topology
 /// hover shows the lights with none, ⌥ those with ⌥. Every light is asked whatever is held, so a key pressed or let go only works out again what
 /// shows from the answers there are, asking nothing.
 ///
+/// **Told.** A caller can have a reach lit that nobody is hovering (`reach(of:downstream:upstream:)`, then `light`, until `darken`):
+/// kept by `ToldLight`, landed and ringed as a hover's is, never dimming, and shown in the pin's place; a hover that lights something
+/// is shown in its place while it lasts (`outlines`).
+///
 /// **Held.** The reach can be held on one subject and its keys (`hold`, a pin's: `PinState`), which stands in the hover's place until it is let
 /// go of (`letGo`): nothing hovered meanwhile is lit, other keys held show their own lights while they are, and what shows stays through
 /// presses, pans and another board, where it is asked for again and comes in whole, the pills there for what it is of and for what it
@@ -74,11 +78,11 @@ import Topology
 /// change, never per frame, and a frame costs handing the core what's kept.
 @MainActor
 public final class ReachState {
-    private unowned let editor: CanvasEditor
-    private let lights: [NeighborLight]
+    unowned let editor: CanvasEditor
+    let lights: [NeighborLight]
     private let lightKeys: [Modifiers]
     private let choosing: Modifiers
-    private let settings: ReachSettings
+    let settings: ReachSettings
     /// Each light's color at each ring step, a ring's and a row's, made once, so a group made again compares equal.
     private var colors: [Tint: NSColor] = [:]
 
@@ -122,6 +126,8 @@ public final class ReachState {
     private var pulsing: ScheduledTask?
     private var settling: ScheduledTask?
     private var following: TopologyFollowing?
+    /// The told light (`light`), made with the reach.
+    private(set) lazy var toldLight = ToldLight(editor: editor, reach: self)
     /// The one-hop answer of the ask under way, by light, once it is worked out: what a light whose reach failed shows in its place.
     private var oneHopFound: (subject: PartAddress, found: [ReachFound])?
     /// Whether the edges changed while an ask was out: the answer may be older than the edges, so it is asked again once it lands.
@@ -198,16 +204,17 @@ public final class ReachState {
     }
 
     /// Whether an answer is on its way, a look at the hover or an ask after commits is due: what a test waits out.
-    public var isAsking: Bool { asking != nil || reaching != nil || turn != nil }
+    public var isAsking: Bool { asking != nil || reaching != nil || turn != nil || toldLight.isBusy }
 
     /// Whether the reach for the shape shown has landed.
     public var hasReach: Bool { reach != nil && reach?.subject == showing }
 
     /// Returns once no answer is on its way.
     public func landed() async {
-        while asking != nil || reaching != nil {
+        while asking != nil || reaching != nil || toldLight.isBusy {
             if let asking { await asking.value }
             if let reaching { await reaching.value }
+            await toldLight.landed()
         }
     }
 
@@ -386,6 +393,7 @@ public final class ReachState {
     // MARK: Asking
 
     private func edgesChanged(_ change: TopologyChange) {
+        toldLight.edgesChanged(change)
         guard let shownFor else { return }
         if asking != nil || reaching != nil { changedWhileAsking = true }
         guard !change.touched.isDisjoint(with: shownFor.all) || !change.touched.isDisjoint(with: reach?.matched ?? [])
@@ -484,7 +492,7 @@ public final class ReachState {
 
     /// What a landing reads: the file, the board shown, the shapes there drawn as part of another, each with that one, and, held from
     /// another board, what stands for what. Values, taken on the main actor.
-    private typealias Ground = (file: CanvasFile, board: BoardID, drawnBy: [ShapeID: ShapeID], standIns: TopologySnapshot?)
+    typealias Ground = (file: CanvasFile, board: BoardID, drawnBy: [ShapeID: ShapeID], standIns: TopologySnapshot?)
     private var ground: Ground { (editor.file, editor.board, editor.shapesDrawnByOthers, isHeldFromElsewhere ? editor.topology?.snapshot() : nil) }
 
     /// Whether what it is held on is on another board than the one shown: what stands for it, and for what it lights, is lit here.
@@ -563,10 +571,10 @@ public final class ReachState {
     }
 
     @concurrent
-    nonisolated private static func land(_ found: [ReachFound?], keys: [Modifiers], subject: PartAddress, with others: ArraySlice<ShapeID>,
-                                         seenAs: [ShapeID], on ground: Ground) async -> ReachLanding {
+    nonisolated static func land(_ found: [ReachFound?], keys: [Modifiers], subject: PartAddress, with others: ArraySlice<ShapeID>,
+                                         seenAs: [ShapeID], on ground: Ground, keepsHops: Bool = false) async -> ReachLanding {
         ReachLanding.land(found, keys: keys, subject: subject, with: others, file: ground.file, board: ground.board, drawnBy: ground.drawnBy,
-                          standIns: ground.standIns, seenAs: seenAs)
+                          standIns: ground.standIns, seenAs: seenAs, keepsHops: keepsHops)
     }
 
     // MARK: What shows
@@ -586,6 +594,19 @@ public final class ReachState {
         composed += 1
         #endif
         let lit = landing.shown[keys]
+        let tinted = tinted(lit, step: step)
+        // A shape that reaches nothing leaves the board as it is: there is nothing to pick out but its own pills, where it is held elsewhere.
+        var dim: Dimming?
+        if dims, !tinted.isEmpty || !landing.subjectPills.isEmpty {
+            dim = Dimming(focus: lit?.focus[step] ?? landing.subjectFocus)
+        }
+        let pinned = held.map { rings(of: $0.subject, in: landing) } ?? []
+        // What is hovered then isn't what the lights are of, wherever that is.
+        show(Outlines(tinted: tinted + pinned, outlinesSubject: held != nil, dim: dim))
+    }
+
+    /// The rings and marked rows of what some lights light, at a step of the pulse: a hover's, a pin's and a told light's.
+    func tinted(_ lit: ReachLanding.Shown?, step: Int) -> [TintedOutlines] {
         var tinted: [TintedOutlines] = []
         let last = ReachLanding.lastTier(atStep: step)
         for group in lit?.groups ?? [] where group.tier <= last {
@@ -597,14 +618,7 @@ public final class ReachState {
                 tinted.append(TintedOutlines(color: color(Tint(light: group.light, step: group.step, isRow: true)), shapes: [], parts: group.parts))
             }
         }
-        // A shape that reaches nothing leaves the board as it is: there is nothing to pick out but its own pills, where it is held elsewhere.
-        var dim: Dimming?
-        if dims, !tinted.isEmpty || !landing.subjectPills.isEmpty {
-            dim = Dimming(focus: lit?.focus[step] ?? landing.subjectFocus)
-        }
-        let pinned = held.map { rings(of: $0.subject, in: landing) } ?? []
-        // What is hovered then isn't what the lights are of, wherever that is.
-        show(Outlines(tinted: tinted + pinned, outlinesSubject: held != nil, dim: dim))
+        return tinted
     }
 
     /// What the reach is held on, ringed where it is drawn on the board shown (the card that holds it, for one on a board under it, and
@@ -660,10 +674,22 @@ public final class ReachState {
         if shown != Outlines() { show(Outlines()) }
     }
 
-    /// What the core draws: none while a session runs (a drag). Held, all of it through a press, a marquee and a pan, and all but the dim
+    /// What the core draws. With no told light, the pointer's and the pin's (`ownOutlines`). With one, it, but for a hover that
+    /// lights something; none while something else is the only light.
+    var outlines: Outlines {
+        guard toldLight.covers else { return ownOutlines }
+        if editor.isHoverHeld { return Outlines() }
+        if held == nil, editor.session == nil, !shown.tinted.isEmpty { return shown }
+        return toldLight.shown
+    }
+
+    /// Whether a told light has the canvas, as a pin has: the numbers don't take its place.
+    var isToldShowing: Bool { toldLight.covers }
+
+    /// The pointer's and the pin's: none while a session runs (a drag). Held, all of it through a press, a marquee and a pan, and all but the dim
     /// while the board is changed by hand (a drag's shapes and what they are dropped on, a shape edited); none while something else is the
     /// only light.
-    var outlines: Outlines {
+    private var ownOutlines: Outlines {
         guard held != nil else { return editor.session == nil ? shown : Outlines() }
         if editor.isHoverHeld { return Outlines() }
         let isChanging = editor.editingShapeID != nil || changing.map { $0 === editor.session } == true
@@ -677,10 +703,10 @@ public final class ReachState {
 
     /// Whether a commit calls for the reach again: it names the shape other than by moving it, adds a
     /// shape, names a shape matched or drawn as a card, reaches another board or replaces the document.
-    private func needsAnswer(_ changes: ChangeSet, about shapes: [ShapeID]) -> Bool {
+    func needsAnswer(_ changes: ChangeSet, about shapes: [ShapeID], after landings: [ReachLanding]) -> Bool {
         if changes.replacedDocument || !changes.boardsReached.isEmpty || !changes.added.isEmpty { return true }
         if shapes.contains(where: { changes.elsewhere.contains($0) || (changes.changed.contains($0) && !changes.moved.contains($0)) }) { return true }
-        for landing in [oneHop, reach].compactMap({ $0 }) {
+        for landing in landings {
             if names(changes, in: landing.matched) || names(changes, in: landing.cards) { return true }
         }
         return false
@@ -700,13 +726,19 @@ extension ReachState: EditorService {
     /// at its change set.
     public func documentDidChange(_ changes: ChangeSet, in editor: CanvasEditor) {
         if held != nil { changing = editor.session }
-        guard let shownFor, needsAnswer(changes, about: shownFor.all) else { return }
+        toldLight.documentDidChange(changes)
+        guard let shownFor, needsAnswer(changes, about: shownFor.all, after: [oneHop, reach].compactMap { $0 }) else { return }
         askSoon()
+    }
+
+    public func documentDidSettle(_ changes: ChangeSet, in editor: CanvasEditor) {
+        toldLight.documentDidSettle(changes)
     }
 
     /// The lines of shapes it found are drawn otherwise, with no commit (a fold opened under the pointer: a line for several is each
     /// one's again): asked again as for a commit, so what is lit is what is drawn.
     public func shapesDidChangeLayout(_ ids: Set<ShapeID>, in editor: CanvasEditor) {
+        toldLight.shapesDidChangeLayout(ids)
         guard showing != nil, !ids.isDisjoint(with: reach?.matched ?? oneHop?.matched ?? []) else { return }
         askSoon()
     }
@@ -719,6 +751,7 @@ extension ReachState: EditorService {
         let kept = held
         hovered = nil
         stop()
+        toldLight.boardDidChange()
         guard let kept, editor.shape(inFile: kept.subject.place.shape) != nil else { return }
         held = kept
         (hovered, shownFor) = (kept.subject, kept.subject)
@@ -728,6 +761,7 @@ extension ReachState: EditorService {
 
     public func boardDidSettle(_ change: BoardChange, in editor: CanvasEditor) {
         if let held { ask(about: held.subject.place) }
+        toldLight.boardDidSettle()
     }
 }
 

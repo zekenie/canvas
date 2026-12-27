@@ -195,11 +195,20 @@ extension Optional: SchemaDescribed where Wrapped: SchemaDescribed {
 public protocol SchemaCases: CaseIterable, RawRepresentable, SchemaDescribed where RawValue == String {
     /// What the case is called in a schema.
     var schemaTitle: String { get }
+    /// What the case is and when to take it, for whoever chooses one by reading (an agent, from a command's help, which lists each
+    /// case with it). Nil, as by default, for a case its name says enough of.
+    var schemaDescription: String? { get }
 }
 
 extension SchemaCases {
+    public var schemaDescription: String? { nil }
+
     public static func schema(in _: inout SchemaDefinitions) -> JSONObject {
         ["type": "string",
-         "oneOf": .array(allCases.map { ["const": .string($0.rawValue), "title": .string($0.schemaTitle)] })]
+         "oneOf": .array(allCases.map { item in
+             var one: JSONObject = ["const": .string(item.rawValue), "title": .string(item.schemaTitle)]
+             if let description = item.schemaDescription { one["description"] = .string(description) }
+             return .object(one)
+         })]
     }
 }

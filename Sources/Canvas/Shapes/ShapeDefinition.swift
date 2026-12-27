@@ -255,11 +255,13 @@ public struct RenderContext {
     private let shadows: ShapeShadows
     private let shown: (ShapeID, CGAffineTransform, ShapeID) -> Bool
     let skeleton: SkeletonInk
+    let raisedShapes: [ShapeID: RaisedShape]
 
     init(cg: CGContext, shapes: ShapeContext, isEditing: Bool, isEditedThrough: Bool = false, shownThrough: ShapeID? = nil,
          shapeCount: @escaping (ShapeID) -> Int, preview: @escaping (ShapeID, CGRect, CGFloat, CGContext) -> Bool,
          fileShape: @escaping (ShapeID) -> AnyShapeRecord?, lend: @escaping (ObjectIdentifier) -> (any EditorService)?,
-         shadows: ShapeShadows, skeleton: SkeletonInk, shown: @escaping (ShapeID, CGAffineTransform, ShapeID) -> Bool) {
+         shadows: ShapeShadows, skeleton: SkeletonInk, raisedShapes: [ShapeID: RaisedShape] = [:],
+         shown: @escaping (ShapeID, CGAffineTransform, ShapeID) -> Bool) {
         self.cg = cg
         self.shapes = shapes
         self.isEditing = isEditing
@@ -271,6 +273,7 @@ public struct RenderContext {
         self.lend = lend
         self.shadows = shadows
         self.skeleton = skeleton
+        self.raisedShapes = raisedShapes
         self.shown = shown
     }
 

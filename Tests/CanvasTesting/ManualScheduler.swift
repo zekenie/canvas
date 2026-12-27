@@ -21,11 +21,14 @@ public final class ManualScheduler: Scheduler {
         let end = now + delta
         while let next = pending.filter({ $0.due <= end }).min(by: { ($0.due, $0.id) < ($1.due, $1.id) }) {
             pending.removeAll { $0.id == next.id }
-            now = next.due
+            now = max(now, next.due)
             next.action()
         }
         now = end
     }
+
+    /// Time goes by and nothing fires, as while the main actor is busy: what was due by then comes late, at the next `advance`.
+    public func skip(by delta: Duration) { now += delta }
 
     /// Fires the earliest pending action, whenever it's due, and says whether there was one: for a test
     /// that does something between the slices of work that reschedules itself.

@@ -2,11 +2,56 @@ import AppKit
 import Palette
 
 public enum OverlaySpace: Sendable {
+    /// Drawn with the camera transform on what shapes lie on: before every shape of the board, and again on each shape that holds
+    /// shapes (a frame's surface) as that has been painted, so whatever the board paints over it (a card, its name, an arrow) covers
+    /// it. `OverlayContext.floor` says which of them it is drawing on, so each mark is drawn once, on the one its shape lies on
+    /// (`ShapeContext.container(of:)`). Sizes as `.world`'s.
+    case floor
     /// Drawn with the camera transform, after the shapes and their outlines. Sizes meant as view
     /// points are divided by `zoom`.
     case world
     /// Drawn in view points, after everything in world units (and the session's drawing).
     case view
+}
+
+/// What a plugin draws over the minimap (`registrar.minimapOverlay`): a mark of its own where outlines, which fill shapes in a color, don't
+/// say it. Asked each time the minimap draws, over the shapes and the veil round what the view shows, clipped to its picture. It draws
+/// where things are and little more: a few points stand for a card there.
+@MainActor
+public protocol MinimapOverlay {
+    func draw(in context: MinimapContext)
+}
+
+/// A minimap being drawn, for a `MinimapOverlay`: its points, y down.
+@MainActor
+public struct MinimapContext {
+    public let cg: CGContext
+    public let editor: CanvasEditor
+    /// The part of the minimap that is the board's picture.
+    public let area: CGRect
+    /// What the picture's ground is painted in, which a mark is told from the shapes round it by.
+    public let ground: NSColor
+    /// Minimap points to a world unit.
+    public let scale: CGFloat
+    private let origin: CGPoint
+
+    @_spi(Host) public init(cg: CGContext, editor: CanvasEditor, area: CGRect, ground: NSColor, scale: CGFloat, origin: CGPoint) {
+        self.cg = cg
+        self.editor = editor
+        self.area = area
+        self.ground = ground
+        self.scale = scale
+        self.origin = origin
+    }
+
+    /// Where a world point is in the minimap.
+    public func toMinimap(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: area.minX + (point.x - origin.x) * scale, y: area.minY + (point.y - origin.y) * scale)
+    }
+
+    public func toMinimap(_ rect: CGRect) -> CGRect {
+        CGRect(origin: toMinimap(rect.origin), size: CGSize(width: rect.width * scale, height: rect.height * scale))
+    }
 }
 
 /// What a plugin wants outlined, from `registrar.outlines`: shapes by their `indicatorPath`, and
@@ -182,6 +227,15 @@ public struct TintedOutlines: Equatable {
 public protocol CanvasOverlay {
     var space: OverlaySpace { get }
     func draw(in context: OverlayContext)
+
+    /// Whether what it draws on a shape goes with it while it is raised off the board (`registrar.raisesShapes`): it then draws once for the
+    /// board and again for each shape that is up, through that one's transform, finding the ones to draw for with
+    /// `OverlayContext.paintOrder(in:)` and `draws(_:)`. Default: false, and what it draws stays where the shape lies, under it.
+    var followsRaisedShapes: Bool { get }
+}
+
+extension CanvasOverlay {
+    public var followsRaisedShapes: Bool { false }
 }
 
 @MainActor
@@ -190,7 +244,7 @@ public struct OverlayContext {
     public let editor: CanvasEditor
     public let shapes: ShapeContext
     /// What the view shows, in world units. An overlay that draws for some shapes goes through
-    /// `editor.paintOrder(in:)` with this, grown by however far past its shapes it draws (and by
+    /// `paintOrder(in:)` with this, grown by however far past its shapes it draws (and by
     /// `worldDrawingReach` if it follows drawing offsets), rather than through every shape.
     public let visibleRect: CGRect
     /// Whether this frame draws shapes as skeletons (`CanvasEditor.drawsSkeletons`): an overlay
@@ -210,6 +264,11 @@ public struct OverlayContext {
     /// A context that lays out `pendingShapes` where they're drawn, as shapes of the file (their geometry,
     /// by id); the frame's own (`shapes`) while none wait.
     public let pendingContext: ShapeContext
+    /// For an overlay of the floor (`OverlaySpace.floor`): the shape holding shapes it is drawn on now, nil for the board itself. Nil
+    /// for every other overlay.
+    public internal(set) var floor: ShapeID?
+    /// Which shapes what is drawn now is for, while some are raised off the board; nil while none is, for all of them.
+    var pass: FramePass?
     public var zoom: CGFloat { shapes.zoom }
 
     /// The opacity the frame draws a shape at, for what an overlay draws about it to go with it: a shape the board's dim recedes is

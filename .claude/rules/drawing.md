@@ -22,6 +22,7 @@ paths:
   - "Tests/CanvasTests/OutlineStrokeTests.swift"
   - "Tests/CanvasTests/ShownShapesTests.swift"
   - "Tests/CanvasTests/MergingTests.swift"
+  - "Tests/CanvasTests/RaisedShapeTests.swift"
   - "Tests/CanvasTesting/Lenses.swift"
   - "Tests/CanvasTesting/Merging.swift"
   - "Tests/CanvasUITests/**"
@@ -34,7 +35,7 @@ paths:
 
 # Drawing
 
-Board previews; shapes drawn in another shape's place, and for the distance they are seen from; what a frame may cost (the dot grid, culling, skeletons, drawing in batches, what the editor keeps); the minimap and the zoom above it; the pointer over the views the canvas hosts; and how to test each.
+Board previews; shapes drawn in another shape's place, for the distance, and up off the board; what a frame may cost (the dot grid, culling, skeletons, batches, what the editor keeps); the minimap and the zoom above it; the pointer over the views the canvas hosts; and how to test each.
 
 Related: [editor](editor.md), [benchmarks](benchmarks.md), [testing](testing.md), [plugins and kinds](plugins-and-kinds.md), [subboards](subboards.md), [titles](titles.md), [adornments](adornments.md), [validation](validation.md), [Quick Look](quick-look.md) ([every topic](../../CLAUDE.md#map)).
 
@@ -44,13 +45,14 @@ Details: [docs/topics/drawing.md](../../docs/topics/drawing.md), 62k characters.
 
 ## Don't break
 
-- `renderBitmap` at a scale other than 1 reads pixels with `pixel(_:at:scale:)`; `changedPixels` reads one pixel a point, so it holds only at 1×.
+- At a scale other than 1, read `renderBitmap` with `pixel(_:at:scale:)`: `changedPixels` holds only at 1×.
 - A skeleton asks no provider: its paper is the kept frame (`context.shapes.frame(of:)`).
 - A plugin that draws something on shapes says which (`registrar.marksShapes`), or one merged from afar (`ShapeMerging`) isn't drawn under it.
+- An overlay that draws on shapes lists them with `context.paintOrder(in:)`, not the editor's, and says `followsRaisedShapes`: else it stays under a raised shape.
 - A pan works the selection's box out again only while some kind's geometry reads the camera (`editor.geometriesReadCamera`).
-- The stand-in edited through is drawn in full itself (`drawsSkeleton(of:)` false, `context.isEditedThrough` true).
+- The stand-in edited through is drawn in full itself (`context.isEditedThrough`).
 - `./build.sh bench` holds ten 10,000-shape subboards in view to a frame while they fill.
-- A test of a canvas's subviews with nothing open expects `[canvas.zoomIndicator]`, and ParityTests hide it, since the POC had none.
+- A test of a canvas's subviews with nothing open expects `[canvas.zoomIndicator]` (ParityTests hide it).
 
 ## Sections
 

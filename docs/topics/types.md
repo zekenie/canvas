@@ -2558,6 +2558,7 @@ which words say which part of the schema (the highlights), and a note's values f
   the Sync part uses Fields for it): a shape of a type has its fields filled from its words by the model (a note's text, an arrow's label,
   a subboard's description; a frame has none), one way, where it autofills (`TypeIndex.autofills`),
   the owner's ask of 2026-10-21 ("the feature card should use a prompt like the json schema gen one to fill out this object").
+  Its write, as a sync's, is the app's by itself (`editor.byItself`, [undo](undo.md)).
   What starts one is the person's edit of the shape itself, never an agent's write (`byAgent`), undo or redo, a board opened or read again,
   or a change to its type (which would ask once for each of its shapes): its words changed (filled once editing ends, `editingDidEnd`, else `idleDelay`, 3 s,
   after the last change), a type given to it (`is` gains one) or its own say turned on, both read on the scheduler's next turn from the words whole,

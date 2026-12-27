@@ -118,12 +118,7 @@ struct ArrowFade: Equatable {
 
     /// The subpaths of what an arrow has at its ends (heads, marks), each whole, as strong as the line is there.
     func ends(of path: CGPath) -> [(strength: CGFloat, path: CGPath)] {
-        var found: [(strength: CGFloat, path: CGMutablePath)] = []
-        path.forEachPiece { piece, startsSubpath in
-            if startsSubpath { found.append((strength(at: piece.start), CGMutablePath())) }
-            CubicChain(piece).add(to: found[found.count - 1].path, continuing: !startsSubpath)
-        }
-        return found.map { ($0.strength, $0.path) }
+        path.subpaths.map { ($0.startPoint.map(strength(at:)) ?? 1, $0) }
     }
 }
 
@@ -141,11 +136,11 @@ extension CGContext {
         restoreGState()
     }
 
-    /// Strokes, or fills, the heads and the marks at an arrow's ends, each as strong as its line is there.
-    func draw(ends path: CGPath, fading fade: ArrowFade, opacity: CGFloat, filled: Bool = false) {
+    /// Strokes, or fills, the heads and the marks at an arrow's ends, each as strong as its line is there, and as `raised` leaves it.
+    func draw(ends path: CGPath, fading fade: ArrowFade?, beside raised: RaisedEnds? = nil, opacity: CGFloat, filled: Bool = false) {
         saveGState()
-        for (strength, path) in fade.ends(of: path) {
-            setAlpha(strength * opacity)
+        for (strength, path) in fade?.ends(of: path) ?? path.subpaths.map({ (1, $0) }) {
+            setAlpha(strength * opacity * (raised?.shows(path) ?? 1))
             addPath(path)
             if filled { fillPath() } else { strokePath() }
         }

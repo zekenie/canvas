@@ -37,17 +37,17 @@ extension ArrowDefinition: CustomSkeleton {
         let cg = context.cg, color = context.colors(of: shape)?.solid ?? ArrowStyle.color.cgColor, arrow = shape.props
         let width = max(geometry.arrowDetail?.width ?? ArrowStyle.strokeWidth, ArrowStyle.skeletonLineWidth / context.zoom)
         // Among many that lead out of the view (`ArrowCrowd`), it fades.
-        let fade = context.fade(of: shape.id)
+        let fade = context.fade(of: shape.id), raised = RaisedEnds(of: arrow, width: width, in: context)
         cg.setStrokeColor(color)
         cg.setFillColor(color)
         cg.setLineWidth(width)
         if let drawing = geometry.arrowDetail?.drawing {
             // A level arrow, or one with a look: its kept curve, heads filled, and its marks once they are long enough to see.
             let skeleton = drawing.skeleton(atZoom: context.zoom)
-            if let fade {
+            if fade != nil || raised != nil {
                 cg.stroke(skeleton.body, fading: fade, opacity: 1)
                 for mark in skeleton.marks { cg.draw(ends: mark, fading: fade, opacity: 1) }
-                cg.draw(ends: skeleton.triangles, fading: fade, opacity: 1, filled: true)
+                cg.draw(ends: skeleton.triangles, fading: fade, beside: raised, opacity: 1, filled: true)
             } else {
                 cg.addPath(skeleton.body)
                 for mark in skeleton.marks { cg.addPath(mark) }
@@ -59,9 +59,9 @@ extension ArrowDefinition: CustomSkeleton {
             }
         } else if let body = ArrowSkeleton(geometry, zoom: context.zoom) {
             let (startHead, endHead) = ArrowDefinition.heads(of: arrow, in: geometry)
-            if let fade {
+            if fade != nil || raised != nil {
                 cg.stroke(body.path(), fading: fade, opacity: 1)
-                cg.draw(ends: body.heads(startHead: startHead, endHead: endHead, strokeWidth: ArrowStyle.strokeWidth), fading: fade, opacity: 1, filled: true)
+                cg.draw(ends: body.heads(startHead: startHead, endHead: endHead, strokeWidth: ArrowStyle.strokeWidth), fading: fade, beside: raised, opacity: 1, filled: true)
             } else {
                 body.add(to: cg)
                 cg.strokePath()

@@ -26,6 +26,7 @@ Details: [docs/topics/language-models.md](../../docs/topics/language-models.md),
 - `ClaudeCodeModel` runs on the person's Claude plan, the app never touching a token; never print, log or write an API key.
 - Sonnet 5.5 and Haiku 5.5 refuse any `temperature` of a `ModelRequest` but their default, and Haiku 4.5 refuses an effort.
 - `DISABLE_AUTOUPDATER=1` is set on every run, so no run of the app updates the program.
+- What writes a model's answer on a board writes it inside `editor.byItself { }`: it lands when nobody is doing anything, and must not count as the person's edit.
 
 ## Sections
 

@@ -99,7 +99,7 @@ enum ConstraintCommands {
             guard !Task.isCancelled, let editor else { return .done }
             // A holder that won't take a list (a type whose schema isn't JSON yet): the rest are written, and the bar says why (its
             // own reason, if it has one).
-            let refused = add(Constraint(says: says, query: query), to: lists, in: editor)
+            let refused = editor.byItself { add(Constraint(says: says, query: query), to: lists, in: editor) }
             switch refused.count {
             case 0: return .done
             case 1: return .failed(editor.constraintWriter?.refusal(of: refused[0]) ?? ConstraintsStyle.cantAdd(to: ConstraintWriter.name(of: refused[0], in: editor)))

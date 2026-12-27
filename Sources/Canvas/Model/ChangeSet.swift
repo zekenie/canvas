@@ -38,6 +38,10 @@ public struct ChangeSet: Equatable, Sendable {
     /// that acts on a person's edits (a sync that asks a language model) takes the shapes it changed
     /// as it takes shapes it sees for the first time.
     public internal(set) var byAgent = false
+    /// Whether the app wrote it by itself (`CanvasEditor.byItself(_:)`), later than what it answers: a language model's answer that
+    /// came in. Nobody did anything just now, so what goes by the person's acts (a highlight, which their next edit takes down)
+    /// takes it for none. Undo, a sync and a checkpoint read it as any other: it follows what the person did.
+    public internal(set) var byItself = false
     /// Boards it brought into the file with the shapes that own them (`insert(_:contents:)`: a
     /// paste), or made for shapes it moved onto a board the file held none on
     /// (`Transaction.move(_:to:)`), and boards it took out of the file with theirs (every board under
@@ -160,6 +164,7 @@ public struct ChangeSet: Equatable, Sendable {
         part.removed = removed.intersection(ids)
         part.elsewhere = elsewhere.intersection(ids)
         part.byAgent = byAgent
+        part.byItself = byItself
         part.priors = priors
         return part
     }

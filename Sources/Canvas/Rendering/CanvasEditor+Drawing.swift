@@ -26,33 +26,15 @@ extension CanvasEditor {
         let world = camera.toWorld(bounds)
         // Grown so shadows of shapes just offscreen still get drawn, and shapes shaken into view.
         let pad = Style.drawingPad + worldDrawingReach, drawn = world.insetBy(dx: -pad, dy: -pad)
-        let offsets = drawingOffsets
-        let file = storedFile
-        let shapeCount = { (owner: ShapeID) in file.children[owner]?.shapes.count ?? 0 }
-        let registry = registry
-        let fileShape = { (id: ShapeID) in Self.shape(id, inFile: file, registry: registry) }
-        let lend = { [unowned self] (id: ObjectIdentifier) in resolveService(id) }
+        let offsets = drawingOffsets, registry = registry
         // Previews asked for in earlier frames first, so one finished now is drawn now.
         let previews = boardPreviews, zoom = camera.zoom
-        if previews.isPending { previews.build(in: file, until: .now + previews.frameBudget) }
-        /// The previews drawn by a shape drawn at `zoom` (its own, or through a stand-in that scales it).
-        func previewAt(_ zoom: CGFloat) -> (ShapeID, CGRect, CGFloat, CGContext) -> Bool {
-            { (owner: ShapeID, rect: CGRect, maxScale: CGFloat, cg: CGContext) in
-                // Too small on screen to show anything (zoomed out, or no room): nothing asked for.
-                guard min(rect.width, rect.height) * zoom >= Style.previewSmallestSide else { return false }
-                guard let built = previews.preview(of: BoardID(owner: owner), in: file) else { return false }
-                return previews.draw(built, in: cg, fitting: rect, maxScale: maxScale)
-            }
-        }
-        let preview = previewAt(zoom)
+        if previews.isPending { previews.build(in: storedFile, until: .now + previews.frameBudget) }
         // Skeletons or not, decided once for the frame; the shape being edited is drawn in full, and so is the stand-in it's
         // edited through.
         let skeletons = drawsSkeletons, editing = editingShapeID, standIn = editingStandIn, customSkeletons = registry.customSkeletons
-        let deviceScale = context.userSpaceToDeviceSpaceTransform
-        let ink = SkeletonInk(fill: Style.skeleton.cgColor, text: Style.skeletonText.cgColor,
-                              pixel: 1 / max(hypot(deviceScale.a, deviceScale.b), .leastNormalMagnitude))
-        // What a shape drawn in another's place draws with (`RenderContext.drawShape(inFile:through:standingIn:)`).
-        let shownFrame = ShownFrame(skeletons: skeletons, ink: ink, shapeCount: shapeCount, preview: previewAt, fileShape: fileShape, lend: lend)
+        // What every shape is drawn with, one drawn in another's place too (`RenderContext.drawShape(inFile:through:standingIn:)`).
+        let shownFrame = shownFrame(for: context, skeletons: skeletons), ink = shownFrame.ink, preview = shownFrame.preview(zoom)
         let shown = { [unowned self] (id: ShapeID, transform: CGAffineTransform, standIn: ShapeID) in
             drawShown(id, through: transform, standingIn: standIn, in: context, with: shownFrame)
         }
@@ -63,19 +45,25 @@ extension CanvasEditor {
         let leftOut = merging.map { merging in LeftOutShapes(merging: merging, marks: { [unowned self] in MarkedShapes(joined, in: self) }) }
         frameLeftOut = FrameLeftOut(shapes: leftOut)
         defer { frameLeftOut = nil }
+        // What plugins have raised off the board (`ShapeRaising`), drawn over it once the rest of it is.
+        let raised = RaisedShapes(self), raisedEnds = raised.isEmpty ? [:] : raised.ends(in: self)
+        let onBoard = raised.isEmpty ? nil : FramePass(boardWithout: raised.all)
         let (asked, hint) = besideHint(hidesOutlines ? Outlines() : joined)
         // The shapes some plugin outlines in dashes: an open one's stand in for its line, which isn't drawn.
         let dashed = Set(asked.tinted.lazy.filter(\.dashed).flatMap(\.shapes))
-        /// A shape as the frame draws it: its skeleton zoomed out (but the one being edited), else its render.
-        func drawShape(_ record: AnyShapeRecord, in shapes: ShapeContext) {
+        // What plugins paint on shapes (`ShapePaint`), each drawn with its shape.
+        let painted = PaintedShapes(self)
+        /// A shape as the frame draws it: its skeleton zoomed out (but the one being edited), else its render; and what is painted on it.
+        /// `raised`: the context of a part of the frame that is for shapes raised off the board, for the board's when nil.
+        func drawShape(_ record: AnyShapeRecord, in shapes: ShapeContext, raised: OverlayContext? = nil) {
             guard let definition = registry.definition(for: record.kind) else { return }
             drawIsolated(context) {
                 if !offsets.isEmpty, let offset = offsets[record.id] {
                     context.translateBy(x: offset.x / zoom, y: offset.y / zoom)
                 }
                 let render = RenderContext(cg: context, shapes: shapes, isEditing: record.id == editing, isEditedThrough: record.id == standIn,
-                                           shapeCount: shapeCount, preview: preview, fileShape: fileShape, lend: lend, shadows: shapeShadows,
-                                           skeleton: ink, shown: shown)
+                                           shapeCount: shownFrame.shapeCount, preview: preview, fileShape: shownFrame.fileShape,
+                                           lend: shownFrame.lend, shadows: shapeShadows, skeleton: ink, raisedShapes: raisedEnds, shown: shown)
                 let isSkeleton = skeletons && record.id != editing && record.id != standIn
                 if dashed.contains(record.id), shapes.geometry(of: record.id)?.isClosed == false {
                     // Its skeleton is the line, and the dashes are it.
@@ -83,6 +71,12 @@ extension CanvasEditor {
                     clipOutLine(of: record, in: context, shapes: shapes)
                 }
                 render.drawAsFrameDoes(record, by: definition, skeleton: isSkeleton, customSkeletons: customSkeletons)
+            }
+            for paint in painted.paints(on: record.id) {
+                drawIsolated(context) {
+                    if !offsets.isEmpty, let offset = offsets[record.id] { context.translateBy(x: offset.x / zoom, y: offset.y / zoom) }
+                    paint.paint(record.id, in: raised ?? overlayContext)
+                }
             }
         }
         // A shape painted just below its anchor (a key, under the cards it joins) has a tinted outline (a hover's light) drawn where
@@ -148,34 +142,37 @@ extension CanvasEditor {
         // the file where they'd land.
         let pending = pendingShapes
         let pendingContext = pending.isEmpty ? shapes : shapes.layingOut(with: pending).over(CanvasDocument(shapes: pending))
-        let overlayContext = OverlayContext(cg: context, editor: self, shapes: shapes, visibleRect: world, drawsSkeletons: skeletons,
+        var overlayContext = OverlayContext(cg: context, editor: self, shapes: shapes, visibleRect: world, drawsSkeletons: skeletons,
                                             tintedRings: tinted, dim: dim, leftOut: leftOut, pendingShapes: pending, pendingContext: pendingContext)
-        // What is drawn for several shapes is painted a stretch at a time, each just over the container it runs across, so whatever is
-        // painted over that container covers it.
-        let drawMerged: ((ShapeID?, CGFloat) -> Void)? = merging.map { merging in
-            { [unowned self] container, opacity in
-                drawIsolated(context) { merging.draw(over: container, in: overlayContext, opacity: opacity) }
+        overlayContext.pass = onBoard
+        // What lies on a container's surface (nil: the board's) is painted just after it, so whatever is painted over that container
+        // covers it: what plugins draw on the floor, then, over that, what is drawn for several shapes, a stretch at a time, each on
+        // the container it runs across, at the opacity given.
+        let floors = registry.overlays.filter { $0.space == .floor }
+        let drawFloor: ((ShapeID?, CGFloat) -> Void)? = floors.isEmpty && merging == nil ? nil : { [unowned self] container, opacity in
+            if !floors.isEmpty {
+                var onFloor = overlayContext
+                onFloor.floor = container
+                for overlay in floors { drawIsolated(context) { overlay.draw(in: onFloor) } }
             }
+            if let merging { drawIsolated(context) { merging.draw(over: container, in: overlayContext, opacity: opacity) } }
         }
         if let dim {
             var order: [(record: AnyShapeRecord, extent: CGRect)] = []
-            forEachShape(in: drawn) { order.append(($0, $1)) }
-            drawDimmed(order, by: dim, pad: pad, within: drawn, in: context, drawMerged: drawMerged) { paint($0) }
+            forEachShape(in: drawn) { if onBoard?.draws($0.id) != false { order.append(($0, $1)) } }
+            drawDimmed(order, by: dim, pad: pad, within: drawn, in: context, drawFloor: drawFloor) { paint($0) }
         } else {
-            drawMerged?(nil, 1)
-            for record in paintOrder(in: drawn) {
+            drawFloor?(nil, 1)
+            for record in overlayContext.paintOrder(in: drawn) {
                 paint(record)
-                if let drawMerged, registry.isContainer(record) { drawMerged(record.id, 1) }
+                if let drawFloor, registry.isContainer(record) { drawFloor(record.id, 1) }
             }
         }
-        previews.endFrame()
-        if previews.isPending, nextPreviewFrame == nil {
-            nextPreviewFrame = scheduler.schedule(after: .zero) { [weak self] in
-                self?.nextPreviewFrame = nil
-                self?.setNeedsDisplay()
-            }
+        /// The outlines of the shapes a part of the frame is for: the board's here, and then each raised one's with it.
+        func drawAllOutlines(of pass: FramePass?) {
+            drawOutlines(outlines, hint: hint, tinted: tinted, in: context, shapes: shapes, around: drawn, skeletonPixel: skeletons ? ink.pixel : nil, of: pass)
         }
-        drawOutlines(outlines, hint: hint, tinted: tinted, in: context, shapes: shapes, around: drawn, skeletonPixel: skeletons ? ink.pixel : nil)
+        drawAllOutlines(of: onBoard)
         // The hinted shape's lit part (`hintedPart`: the row a connection would end on).
         if let hint, let part = hintedPart {
             drawPart(part, of: hint, in: Style.accent, width: Style.hintedPartWidth, fill: Style.hintedPartFillOpacity, context: context, shapes: shapes)
@@ -210,11 +207,42 @@ extension CanvasEditor {
         if let session {
             drawIsolated(context) { session.draw(in: overlayContext) }
         }
+        if !raised.isEmpty {
+            raised.draw(with: RaisedShapes.Frame(overlayContext: overlayContext, drawShape: { drawShape($0, in: shapes, raised: $1) }, paint: paint, drawFloor: drawFloor,
+                                                 drawOutlines: drawAllOutlines(of:)), in: self)
+        }
+        previews.endFrame()
+        if previews.isPending, nextPreviewFrame == nil {
+            nextPreviewFrame = scheduler.schedule(after: .zero) { [weak self] in
+                self?.nextPreviewFrame = nil
+                self?.setNeedsDisplay()
+            }
+        }
         context.restoreGState()
 
         for overlay in registry.overlays where overlay.space == .view {
             drawIsolated(context) { overlay.draw(in: overlayContext) }
+            if !raised.isEmpty { raised.draw(overlay, with: overlayContext) }
         }
+    }
+
+    /// What a pass into `context`, whose units are the world's, draws every shape with: made once for it.
+    func shownFrame(for context: CGContext, skeletons: Bool) -> ShownFrame {
+        let file = storedFile, registry = registry, previews = boardPreviews, deviceScale = context.userSpaceToDeviceSpaceTransform
+        /// The previews drawn by a shape drawn at `zoom` (its own, or through a stand-in that scales it).
+        func previewAt(_ zoom: CGFloat) -> (ShapeID, CGRect, CGFloat, CGContext) -> Bool {
+            { (owner: ShapeID, rect: CGRect, maxScale: CGFloat, cg: CGContext) in
+                // Too small on screen to show anything (zoomed out, or no room): nothing asked for.
+                guard min(rect.width, rect.height) * zoom >= Style.previewSmallestSide else { return false }
+                guard let built = previews.preview(of: BoardID(owner: owner), in: file) else { return false }
+                return previews.draw(built, in: cg, fitting: rect, maxScale: maxScale)
+            }
+        }
+        return ShownFrame(skeletons: skeletons,
+                          ink: SkeletonInk(fill: Style.skeleton.cgColor, text: Style.skeletonText.cgColor,
+                                           pixel: 1 / max(hypot(deviceScale.a, deviceScale.b), .leastNormalMagnitude)),
+                          shapeCount: { file.children[$0]?.shapes.count ?? 0 }, preview: previewAt,
+                          fileShape: { Self.shape($0, inFile: file, registry: registry) }, lend: { [unowned self] in resolveService($0) })
     }
 
     #if DEBUG
@@ -334,13 +362,11 @@ extension CanvasEditor {
 
     /// Every plugin's outlines, joined, whether or not the session hides them (`isMarked` goes by them either way).
     var joinedOutlines: Outlines {
-        isAskingOutlines = true
-        defer { isAskingOutlines = false }
         var outlines = Outlines()
         // The color the full outlines are named in, while every plugin with some names the same.
         var named: NSColor??
         for source in registry.outlineSources {
-            let more = source(self)
+            let more = askingMarks { source(self) }
             if !more.shapes.isEmpty || !more.rects.isEmpty {
                 if let first = named { if first != more.color { named = .some(nil) } } else { named = .some(more.color) }
             }
@@ -461,12 +487,12 @@ extension CanvasEditor {
     /// strength, one kept in full as it is, any other at the dimmed opacity, or nearer its own while the dim comes or goes:
     /// `Dimming.rest`), so a lit frame inside a dimmed one stays over it and what a frame holds is drawn over it; then the rest that
     /// isn't kept in one layer at the dimmed opacity, the kept shapes under full in ten bands of strength (a layer each, faintest
-    /// first), and the kept shapes at full last. What is drawn for several shapes (`drawMerged`) is as quiet as the rest, over the
-    /// containers. Each shape is drawn once, looked up in the dim once, and each layer is clipped to
+    /// first), and the kept shapes at full last. What lies on the containers (`drawFloor`) is over them all, what is drawn for several
+    /// shapes as quiet as the rest and what plugins draw there as it is. Each shape is drawn once, looked up in the dim once, and each layer is clipped to
     /// where its shapes are (`pad` more, for a shadow or a shape shaken aside) within `area`, so a layer costs what it holds rather
     /// than the view.
     private func drawDimmed(_ order: [(record: AnyShapeRecord, extent: CGRect)], by dim: Dimming, pad: CGFloat, within area: CGRect,
-                            in context: CGContext, drawMerged: ((ShapeID?, CGFloat) -> Void)?, draw: (AnyShapeRecord) -> Void) {
+                            in context: CGContext, drawFloor: ((ShapeID?, CGFloat) -> Void)?, draw: (AnyShapeRecord) -> Void) {
         typealias Entry = (record: AnyShapeRecord, extent: CGRect)
         let floor = NSAppearance.currentDrawing().isDark ? Style.dimmedOpacityDark : Style.dimmedOpacityLight
         let steps = Style.dimBands, rest = dim.restOpacity(floor: floor)
@@ -508,7 +534,7 @@ extension CanvasEditor {
             if let alpha { layer(alpha, containers[start..<end].map(\.entry)[...]) } else { for index in start..<end { draw(containers[index].entry.record) } }
             start = end
         }
-        if let drawMerged { for container in [nil] + containers.map({ Optional($0.entry.record.id) }) { drawMerged(container, rest) } }
+        if let drawFloor { for container in [nil] + containers.map({ Optional($0.entry.record.id) }) { drawFloor(container, rest) } }
         if !unkept.isEmpty { layer(rest, unkept[...]) }
         for band in bands.indices where !bands[band].isEmpty {
             layer(floor + (1 - floor) * (CGFloat(band) + 0.5) / CGFloat(steps), bands[band][...])
@@ -539,27 +565,28 @@ extension CanvasEditor {
     /// an outline stands off by) is asked for its path and stroked: a shape outlined out of view costs
     /// nothing, however it's outlined, when many shapes are and few are in view (`strokeOutlines`), else a
     /// look at its kept extent. `skeletonPixel` is how big a pixel is (world units)
-    /// while shapes are drawn as skeletons, nil while they aren't.
+    /// while shapes are drawn as skeletons, nil while they aren't. `pass` is which of them the part of the frame under way is for, nil for all.
     private func drawOutlines(_ outlines: Outlines, hint: ShapeID?, tinted: TintedRings?, in context: CGContext, shapes: ShapeContext,
-                              around area: CGRect, skeletonPixel: CGFloat?) {
+                              around area: CGRect, skeletonPixel: CGFloat?, of pass: FramePass?) {
         for group in outlines.tinted {
             let outset = CGFloat(max(group.ring, 0)) * Style.tintedRingPitch
             strokeOutlines(of: group.shapes, rects: [], in: group.color, width: group.width ?? Style.tintedIndicatorWidth, outset: outset, around: area,
                            skeletonPixel: skeletonPixel, context: context, shapes: shapes, tinted: tinted, dashed: group.dashed,
-                           linesAlone: group.linesAlone || group.dashed)
-            drawParts(group.parts, in: group.color, around: area, context: context, shapes: shapes)
+                           linesAlone: group.linesAlone || group.dashed, of: pass)
+            drawParts(group.parts, in: group.color, around: area, context: context, shapes: shapes, of: pass)
         }
         let faint = outlines.tinted.isEmpty || outlines.outlinesSubject ? Style.faintIndicatorOpacity : Style.tintedFaintIndicatorOpacity
         strokeOutlines(of: outlines.faintShapes, rects: [], merged: outlines.faintMerged, in: Style.accent.withAlphaComponent(faint),
-                       width: Style.faintIndicatorWidth, around: area, skeletonPixel: skeletonPixel, context: context, shapes: shapes)
+                       width: Style.faintIndicatorWidth, around: area, skeletonPixel: skeletonPixel, context: context, shapes: shapes, of: pass)
         strokeOutlines(of: outlines.shapes, plus: hint, rects: outlines.rects, in: outlines.color ?? Style.accent, width: Style.indicatorWidth,
-                       around: area, skeletonPixel: skeletonPixel, context: context, shapes: shapes)
+                       around: area, skeletonPixel: skeletonPixel, context: context, shapes: shapes, of: pass)
     }
 
     /// The rows a tinted group lights, of the shapes in view that are drawn in full: a few are each looked up, and of many those of
     /// the shapes in view, as `strokeOutlines` goes about the shapes themselves.
-    private func drawParts(_ parts: [PartAddress], in color: NSColor, around area: CGRect, context: CGContext, shapes: ShapeContext) {
+    private func drawParts(_ parts: [PartAddress], in color: NSColor, around area: CGRect, context: CGContext, shapes: ShapeContext, of pass: FramePass?) {
         func draw(_ row: PartID, of shape: ShapeID) {
+            if let pass, !pass.outlines(shape) { return }
             drawPart(row, of: shape, in: color, width: Style.tintedPartWidth, fill: Style.tintedPartFillOpacity, context: context, shapes: shapes)
         }
         guard parts.count > Self.outlinesLookedUp, !shapeIndex.scansEveryExtent else {
@@ -623,8 +650,17 @@ extension CanvasEditor {
     /// same), so a shape out of view costs nothing, selected or not.
     private func strokeOutlines(of ids: [ShapeID], plus extra: ShapeID? = nil, rects: [CGRect], merged: [MergedShapes] = [], in color: NSColor, width: CGFloat,
                                 outset: CGFloat = 0, around area: CGRect, skeletonPixel: CGFloat?, context: CGContext, shapes: ShapeContext,
-                                tinted: TintedRings? = nil, dashed: Bool = false, linesAlone: Bool = false) {
+                                tinted: TintedRings? = nil, dashed: Bool = false, linesAlone: Bool = false, of pass: FramePass? = nil) {
         guard !ids.isEmpty || extra != nil || !rects.isEmpty || !merged.isEmpty else { return }
+        var ids = ids, extra = extra, rects = rects, merged = merged
+        // While some shapes are raised off the board, those the part of the frame under way is for; what is no shape's is the board's.
+        if let pass, let only = pass.only {
+            let members = ids.count > Self.outlinesLookedUp ? outlineMembers.members(of: ids) : Set(ids)
+            ids = only.lazy.map(\.id).filter { members.contains($0) }
+            extra = extra.flatMap { pass.outlines($0) ? $0 : nil }
+            (rects, merged) = ([], [])
+            guard !ids.isEmpty || extra != nil else { return }
+        }
         let zoom = camera.zoom, line = width / zoom
         // How far a ring stands out past the others', in world units: its ring on a skeleton's frame
         // is grown by it, and it's part of what a closed shape's outline drawn in full stands off its
@@ -646,6 +682,7 @@ extension CanvasEditor {
         var covers: [CGFloat: LinePaths] = [:]
         /// Adds the outline of a shape whose extent meets the area.
         func outline(_ id: ShapeID, _ entry: ShapeIndex.Entry) {
+            if let pass, !pass.outlines(id) { return }
             let offset = drawingOffsets[id].map { CGPoint(x: $0.x / zoom, y: $0.y / zoom) } ?? .zero
             let shift = CGAffineTransform(translationX: offset.x, y: offset.y)
             let lifted = lifts && tinted?.isOutlinedInFull(id) == true

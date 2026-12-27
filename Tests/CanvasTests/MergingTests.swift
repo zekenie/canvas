@@ -47,6 +47,35 @@ extension Handling: Session {
     func drag(_ pointer: Pointer, in editor: CanvasEditor) {}
 }
 
+/// Outlines, paints on or raises every shape the board shows, asking the board which those are each time.
+@MainActor private final class Asking {
+    enum Way: CaseIterable { case outlines, paints, raises }
+
+    var way: Way?
+    /// What it was told, each time.
+    var told: [[ShapeID]] = []
+
+    func shown(in editor: CanvasEditor) -> [ShapeID] {
+        let shown = editor.paintOrder(in: everywhere).map(\.id)
+        told.append(shown)
+        expect(!shown.contains { editor.isMarked($0) }, "none is, as far as it is told")
+        return shown
+    }
+}
+
+extension Asking: ShapePaint {
+    func painted(in editor: CanvasEditor) -> Set<ShapeID> { way == .paints ? Set(shown(in: editor)) : [] }
+    func paint(_ id: ShapeID, in context: OverlayContext) {}
+}
+
+extension Asking: ShapeRaising {
+    func raised(in editor: CanvasEditor) -> [RaisedShape] {
+        way == .raises ? shown(in: editor).map { RaisedShape($0, through: .identity, settled: .zero, risen: 1) } : []
+    }
+
+    func drawShadows(of shapes: [RaisedShape], in context: OverlayContext) {}
+}
+
 @MainActor let mergingTests = Suite("Shapes merged for the distance they are seen from", [
     test("a shape left out isn't among the shapes in view, drawn or hit; `everyShape` has it, and it is back when nothing merges") {
         let merges = Merges(), h = try mergingHarness(merges)
@@ -193,6 +222,25 @@ extension Handling: Session {
         marked.outlines = Outlines(shapes: [ids[0]])
         _ = renderBitmap(h.editor, size: canvas)
         expectEqual(probe.opacities, [ids[0]: 1, ids[1]: 1])
+    },
+    test("a plugin that asks what the board shows to say what it draws on is answered as if nothing were marked, in a frame and out of one") {
+        let merges = Merges(), marked = Marked(), asking = Asking()
+        let h = try mergingHarness(merges, marked, more: [Contributor(id: "asking") { r in
+            r.outlines { asking.way == .outlines ? Outlines(shapes: asking.shown(in: $0)) : Outlines() }
+            r.shapePaint(asking)
+            r.raisesShapes(asking)
+        }])
+        let a = h.add(Box(CGRect(x: 20, y: 20, width: 80, height: 60))), b = h.add(Box(CGRect(x: 160, y: 20, width: 80, height: 60)))
+        merges.leftOut = [a]
+        marked.drawnOn = [a]
+        for way in Asking.Way.allCases {
+            asking.way = way
+            asking.told = []
+            expectEqual(inView(h), [a, b], "\(way)")
+            expect(h.editor.isMarked(a), "\(way)")
+            _ = renderBitmap(h.editor, size: canvas)
+            expect(!asking.told.isEmpty && asking.told.allSatisfy { $0 == [b] }, "\(way): \(asking.told)")
+        }
     },
     test("a picture of some of the board's shapes draws them as they are") {
         let merges = Merges(), h = try mergingHarness(merges)

@@ -15,7 +15,7 @@ extension CommandSpec {
     }
 
     /// Everything the command line says about a command: what it does, its usage, its arguments and
-    /// options, and examples.
+    /// options, what an option may be where its choices are described (`CommandArgument.choices`), and examples.
     public func help(program: String = RPC.commandName) -> String {
         var sections = ["\(summary)\n\nUsage: \(usage(program: program))"]
         if let discussion, !discussion.isEmpty { sections.append(Help.wrap(discussion, width: Help.width)) }
@@ -37,6 +37,10 @@ extension CommandSpec {
         }
         if !positional.isEmpty { sections.append("Arguments:\n" + Help.table(rows(positional, positional: true))) }
         if !options.isEmpty { sections.append("Options:\n" + Help.table(rows(options, positional: false))) }
+        for argument in all where !argument.choices.isEmpty {
+            let label = argument.isPositional ? argument.valueLabel : argument.option
+            sections.append("\(label) is one of:\n" + Help.table(argument.choices.map { ($0.value, $0.description) }))
+        }
         if !examples.isEmpty {
             sections.append("Examples:\n" + examples.map { "  \($0.command)\n" + Help.wrap($0.summary, width: Help.width, indent: 6) }
                 .joined(separator: "\n"))

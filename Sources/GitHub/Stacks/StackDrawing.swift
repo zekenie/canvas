@@ -10,20 +10,20 @@ enum StackDrawing {
         CardDrawing.draw(face, .stack, in: frame, context, by: layOut)
     }
 
-    private static func layOut(_ face: CardFace, _ form: CardForm, _ size: CGSize, dark: Bool) -> CardPieces {
+    static func layOut(_ face: CardFace, _ form: CardForm, _ size: CGSize, dark: Bool) -> CardPieces {
         var pieces = CardPieces(CardStyle.inks(face.tone, dark: dark))
         let title = form.titleRow(size.width), isWaiting = face.isWaiting && face.lines.isEmpty && face.rows.isEmpty
-        pieces.title(face.title, note: face.note, in: title, isOptional: true)
+        pieces.title(face.title, note: face.note, in: title, isOptional: true, as: CardWordsField.title)
         pieces.rule(under: title)
         // One nobody can say anything of has its lines alone, a row each.
-        for (index, line) in face.lines.enumerated() { pieces.line(line, in: form.row(index, size.width)) }
+        for (index, line) in face.lines.enumerated() { pieces.line(line, in: form.row(index, size.width), as: CardWordsField.line(index)) }
         if isWaiting {
             pieces.waiting([form.row(0, size.width)])
             pieces.waitingPulls(StackForm.waiting(face, size: size))
         } else if !face.rows.isEmpty {
             pieces.pulls(face, StackForm(face, size: size))
         }
-        if let says = face.says { pieces.says(says, on: size) }
+        if let says = face.says { pieces.says(says, on: size, as: CardWordsField.says) }
         return pieces
     }
 
@@ -91,7 +91,8 @@ extension CardPieces {
         node(row.place, centeredAt: CGPoint(x: CardStyle.gutterMiddle, y: place.minY + CardStyle.nodeMiddle))
         let isDone = row.place == .merged || row.place == .closed
         var room = trailing(row.name.short, CardStyle.trailingFont, inks.quiet, endingAt: end, middle: middle) - CardStyle.trailingGap - start
-        text(row.title, CardStyle.wordsFont, isDone ? inks.quiet : inks.ink, at: start, middle: middle, room: room)
+        text(row.title, CardStyle.wordsFont, isDone ? inks.quiet : inks.ink, at: start, middle: middle, room: room,
+             as: CardWordsField.rowTitle(row.name))
         room = end - start
         if let checks = row.checks {
             let ink = checks.mark?.ink == .wrong ? inks.color(of: .wrong) : inks.quiet, mark = checks.mark.map { _ in CardStyle.checkSize + CardStyle.checkGap } ?? 0
@@ -102,7 +103,7 @@ extension CardPieces {
             }
             room = from - mark - CardStyle.trailingGap - start
         }
-        text(row.words, CardStyle.noteFont, inks.quiet, at: start, middle: under, room: room)
+        text(row.words, CardStyle.noteFont, inks.quiet, at: start, middle: under, room: room, as: CardWordsField.rowWords(row.name))
     }
 
     /// The branch they go into, and how many aren't shown.

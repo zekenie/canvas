@@ -71,6 +71,8 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   a board command's changes through `context.board()`'s `transact`.
   The registry refuses a name `canvas` can't type or that's kept (`RPC.reservedCommandNames`: `describe`, the server's `status`, `boards` and `new`,
   `canvas`'s `help` and `install`), a param named `board` or like `canvas`'s own options, and two commands of one name.
+  A param that is one of a few words (a `SchemaCases` enum) may say what each is and when to take it (`schemaDescription`, a `description` beside each
+  `const`; `CommandArgument.choices`), and help lists those under the options, a line each (`--style is one of:`): what an agent chooses by.
   A command's options may come before its name (`canvas --board 2 draw - < plan.txt`); text whose schema says `"x-stdin": true` is read from standard input when
   given as `-`; text whose schema says `"x-path": true` (`new`'s file) is a file named from where `canvas` runs, which it sends whole (`CommandArgument.isPath`,
   `Invocation.absolute`; an older `canvas` sends it as typed, and `new` refuses a file not named from `/`); an error about a script or a query carries `line`,
@@ -298,12 +300,17 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
 - **`canvas checkpoint`, `checkpoints` and `rewind`** (Checkpoints, platform, an agent command, on Automation, the core's file states and Draw's names;
   `CheckpointsPlugin`, shipped after `FormulaCommandsPlugin`): the file kept as an agent's turn begins, and put back as one undo step:
   [checkpoints](checkpoints.md).
+- **`canvas highlight [<what>]...`** (Highlights, platform, an agent command, on Automation, Find's words, the queries and Neighbors' edge pill;
+  `HighlightsPlugin`, shipped last): something pointed out to the person for a moment, on any board of the file: [highlights](highlights.md).
+  The canvas skill teaches it (SKILL.md, "Pointing something out").
 - **`canvas changes apply|discard`** (Engineering's `EngineeringCommandsPlugin`, the one product module with a command;
   `[--shape <name>]... [--dry-run]`, a board command, `run:`): what's marked on the kit's cards and on arrows made so, or taken back, on every
   board of the file or of the shapes named ([engineering](engineering.md), "Changes marked").
   Named `changes` since `apply` is a document's.
   It finds shapes by `AutomationContext.shapes(named:)` (Capture.swift), public for any plugin's command: `canvas capture --shape`'s lookup, a title,
   a path or `#<id>` on whichever board, refused in the same words.
+  `AutomationContext.row(named:of:said:)` beside it finds a row as a script does (`"orders".total`: exactly, else folded), refused with the rows it's like.
+  A name that isn't spelled as one is refused in the parser's words by every command that takes one (`AutomationError(name:)`).
   The canvas skill teaches it (`reference/engineering.md`, "Proposing a change").
 - **`canvas install`** (`Sources/CanvasCLI/Install.swift`) is the one command `canvas` runs without the app:
   `Invocation.run` takes it before it opens the socket, so it works before the app has ever run, with no socket,

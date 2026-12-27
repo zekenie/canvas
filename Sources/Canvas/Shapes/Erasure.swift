@@ -97,6 +97,13 @@ extension StrokedShape {
     func erasedLinePath(of record: AnyShapeRecord, in context: ShapeContext) -> CGPath? {
         record.typed(as: Props.self).map { linePath(of: $0, in: context) }
     }
+
+    func erasedStrokes(of record: AnyShapeRecord, in context: ShapeContext) -> ShapeStrokes? {
+        record.typed(as: Props.self).map {
+            ShapeStrokes(width: lineWidth(of: $0, in: context), path: linePath(of: $0, in: context), line: bodyPath(of: $0, in: context),
+                         ends: endsPath(of: $0, in: context))
+        }
+    }
 }
 
 extension CustomTranslation {

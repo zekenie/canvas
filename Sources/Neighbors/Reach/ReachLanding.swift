@@ -5,17 +5,17 @@ import Queries
 import Topology
 
 /// What one light found for a shape, or a row of one, as the landing reads it: every shape and connection
-/// it lit, each with its hop and share (a one-hop answer's all at hop 1, share 1), the rows it came in at,
+/// it lit, each with its hop and how strong it is lit (a one-hop answer's all at hop 1, whole), the rows it came in at,
 /// each with its own, and the connections between two shapes of the reach it didn't travel, each with the
 /// strength the dim keeps it at and the tier it arrives in. Plain values, made from the engine's answer,
 /// so the landing runs off the main actor.
 struct ReachFound: Sendable, Equatable {
     var ids: [ShapeID] = []
     var hops: [Int] = []
-    var shares: [Double] = []
+    var strengths: [Double] = []
     var parts: [PartAddress] = []
     var partHops: [Int] = []
-    var partShares: [Double] = []
+    var partStrengths: [Double] = []
     var spared: [Spared] = []
 
     struct Spared: Sendable, Equatable {
@@ -24,14 +24,24 @@ struct ReachFound: Sendable, Equatable {
         var tier: Int
     }
 
-    /// One hop's matches: each at hop 1, share 1, the connections with them, and the rows come in at.
+    /// One hop's matches: each at hop 1, the connections with them, and the rows come in at.
     init(oneHop ids: [ShapeID], parts: [PartAddress] = []) {
         self.ids = ids
         hops = Array(repeating: 1, count: ids.count)
-        shares = Array(repeating: 1, count: ids.count)
+        strengths = Array(repeating: 1, count: ids.count)
         self.parts = parts
         partHops = Array(repeating: 1, count: parts.count)
-        partShares = Array(repeating: 1, count: parts.count)
+        partStrengths = Array(repeating: 1, count: parts.count)
+    }
+
+    /// What a told light asked for: each by its hop alone, none too faint to be seen (`ReachStyle.told`), and nothing for a dim.
+    init(told reach: QueryReach) {
+        ids = reach.ids + reach.carriers
+        hops = reach.hops + reach.carrierHops
+        strengths = hops.map(ReachStyle.told)
+        parts = reach.parts
+        partHops = reach.partHops
+        partStrengths = partHops.map(ReachStyle.told)
     }
 
     /// The reach of `subject`: its shapes, then the connections it travelled at their far ends' hops and
@@ -39,12 +49,13 @@ struct ReachFound: Sendable, Equatable {
     /// arriving with their later end; each share as it counts from there (`ReachStyle.counted`).
     init(_ reach: QueryReach, from subject: PartAddress) {
         func counted(_ share: Double) -> Double { ReachStyle.counted(share, from: subject) }
+        func strong(_ hops: [Int], _ shares: [Double]) -> [Double] { zip(hops, shares).map { ReachStyle.strength(hop: $0, share: counted($1)) } }
         ids = reach.ids + reach.carriers
         hops = reach.hops + reach.carrierHops
-        shares = (reach.shares + reach.carrierShares).map(counted)
+        strengths = strong(reach.hops, reach.shares) + strong(reach.carrierHops, reach.carrierShares)
         parts = reach.parts
         partHops = reach.partHops
-        partShares = reach.partShares.map(counted)
+        partStrengths = strong(reach.partHops, reach.partShares)
         spared = reach.spared.map { spared in
             let from = ReachStyle.strength(hop: spared.from.hop, share: counted(spared.from.share))
             let to = ReachStyle.strength(hop: spared.to.hop, share: counted(spared.to.share))
@@ -91,6 +102,8 @@ struct ReachLanding: Sendable {
     let found: Set<Modifiers>
     /// What shows for each set of keys some light is shown with.
     let shown: [Modifiers: Shown]
+    /// Each shape ringed, by any light, at its nearest hop, where the landing was asked to keep them (a told light's, read back).
+    var hops: [ShapeID: Int] = [:]
     /// Whether it was worked out on the main thread, which it never should be.
     var madeOnMainThread = false
 
@@ -130,7 +143,7 @@ struct ReachLanding: Sendable {
     /// reach held from another board, whose pills here are lit; nil for any other. `seenAs`: those of `others` that the subject is only seen as.
     static func land(_ found: [ReachFound?], keys: [Modifiers], subject: PartAddress, with others: ArraySlice<ShapeID> = [], file: CanvasFile,
                      board: BoardID, drawnBy: [ShapeID: ShapeID] = [:], standIns: TopologySnapshot? = nil,
-                     seenAs: [ShapeID] = []) -> ReachLanding {
+                     seenAs: [ShapeID] = [], keepsHops: Bool = false) -> ReachLanding {
         var holders: [BoardID: ShapeID?] = [:]
         func drawn(_ id: ShapeID) -> ShapeID? {
             guard let on = file.board(containing: id) else { return nil }
@@ -184,7 +197,7 @@ struct ReachLanding: Sendable {
                 let cameInAt = standIns == nil ? [] : Set(light.parts.map(\.shape))
                 for index in light.ids.indices {
                     let id = light.ids[index]
-                    let met = Drawn(hop: light.hops[index], strength: ReachStyle.strength(hop: light.hops[index], share: light.shares[index]))
+                    let met = Drawn(hop: light.hops[index], strength: light.strengths[index])
                     if let shape = drawn(id) { take(shape, met) }
                     // One for a row is lit by the row, below, unless the shape was come to as a whole.
                     for pill in pills(for: id) where pill.row == nil || !cameInAt.contains(id) { take(pill: pill.id, met) }
@@ -193,7 +206,7 @@ struct ReachLanding: Sendable {
                     let row = light.parts[index]
                     // A shape hovered as a whole has none of its own rows marked, nor has a row itself.
                     guard row.shape != subject.shape || subject.part != nil, row != subject else { continue }
-                    let met = Drawn(hop: light.partHops[index], strength: ReachStyle.strength(hop: light.partHops[index], share: light.partShares[index]))
+                    let met = Drawn(hop: light.partHops[index], strength: light.partStrengths[index])
                     if file.board(containing: row.shape) == board { marked.append((row, met)) }
                     for pill in pills(for: row.shape) {
                         if pill.row == nil { marked.append((PartAddress(pill.id, part: row.part), met)) }
@@ -221,9 +234,15 @@ struct ReachLanding: Sendable {
             guard let light = found[index] else { return false }
             return light.ids.contains { !subjects.contains($0) } || (subject.part != nil && light.parts.contains { $0 != subject })
         }
+        var hops: [ShapeID: Int] = [:]
+        if keepsHops {
+            for light in lit {
+                for (shape, met) in light where ReachStyle.ringStep(met.strength) != nil { hops[shape] = min(met.hop, hops[shape] ?? met.hop) }
+            }
+        }
         return ReachLanding(subject: subject, subjectsDrawn: subjectsDrawn, subjectPills: subjectPills, seenPills: seenPills, matched: matched,
                             cards: Set(holders.values.compactMap { $0 }).union(own).union(litPills),
-                            found: Set(finding.map { keys[$0] }), shown: shown, madeOnMainThread: Thread.isMainThread)
+                            found: Set(finding.map { keys[$0] }), shown: shown, hops: hops, madeOnMainThread: Thread.isMainThread)
     }
 
     /// The groups and the pulse's focus for the lights shown together, in light order: a shape's

@@ -51,6 +51,11 @@ public struct PluginRegistrar {
         contribute(overlay, to: CorePoints.Overlays.self)
     }
 
+    /// Something drawn over the minimap's picture (`MinimapOverlay`), in plugin order.
+    public mutating func minimapOverlay(_ overlay: any MinimapOverlay) {
+        contribute(overlay, to: CorePoints.MinimapOverlays.self)
+    }
+
     /// Shapes (and rects) to outline, asked on every redraw. See `Outlines`.
     public mutating func outlines(_ outlines: @escaping @MainActor (CanvasEditor) -> Outlines) {
         contribute(outlines, to: CorePoints.OutlineSources.self)

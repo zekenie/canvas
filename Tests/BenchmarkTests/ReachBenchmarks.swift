@@ -78,7 +78,7 @@ extension Budget {
 }
 
 /// How a board of notes is joined by arrows from its subject.
-private enum Reaching {
+enum Reaching {
     /// A chain from the subject of this many notes after it; the rest of the notes in a chain of their own.
     case chain(Int)
     /// The subject, an arrow to each other note.
@@ -88,7 +88,7 @@ private enum Reaching {
 }
 
 /// `notes` notes in a grid, the first the subject, and an arrow for most of them (`reaching`): `notes` + (notes - 1) shapes.
-@MainActor private func reachBoard(notes count: Int, _ reaching: Reaching, columns: Int = 120, spacing: CGFloat = 95, side: CGFloat = 80)
+@MainActor func reachBoard(notes count: Int, _ reaching: Reaching, columns: Int = 120, spacing: CGFloat = 95, side: CGFloat = 80)
     -> (document: CanvasDocument, subject: ShapeID) {
     let ids = (0..<count).map { _ in ShapeID() }
     var shapes: [AnyShapeRecord] = []

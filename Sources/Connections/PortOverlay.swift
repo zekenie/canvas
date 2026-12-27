@@ -50,13 +50,14 @@ enum PortStyle {
 /// Constant on screen; they go where the shape is drawn, so they shake with a locked shape.
 struct PortOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
+    var followsRaisedShapes: Bool { true }
 
     func draw(in context: OverlayContext) {
         let editor = context.editor
         guard let state = editor.service(PortState.self), state.isShowing else { return }
         if let connection = state.activeConnection {
             outlineTakers(of: connection, state: state, in: context)
-            if let part = connection.part { band(part, of: connection.shape, in: context) }
+            if let part = connection.part, context.draws(connection.shape) { band(part, of: connection.shape, in: context) }
             return
         }
         // The pointer's where it is now (a press held after Escape, the camera moved under it), not
@@ -64,7 +65,7 @@ struct PortOverlay: CanvasOverlay {
         let pressed = editor.pressedButton?.base as? PortDot
         // While a shape is edited only its own dots show (`hasDots`): a host a pointer left at rest chose before editing began
         // (Return on another shape by keys) shows nothing.
-        guard let host = state.host, editor.session == nil || pressed != nil, state.hasDots(host),
+        guard let host = state.host, context.draws(host), editor.session == nil || pressed != nil, state.hasDots(host),
               pressed != nil || (editor.pointerOverCanvas != nil && state.isNear(host, editor.camera.toView(editor.pointerWorldLocation)))
         else { return }
         if let part = state.hostPart { band(part, of: host, in: context) }
@@ -160,7 +161,7 @@ struct PortOverlay: CanvasOverlay {
         guard let connector = state.connector else { return }
         // One path, stroked once, as the core strokes outlines: where two cross, no darker overlap.
         let outlines = CGMutablePath()
-        for record in editor.paintOrder(in: context.visibleRect)
+        for record in context.paintOrder(in: context.visibleRect)
         where record.id != editor.hintedShapeID && record.kind != connector.kind
             && state.ending(of: connection, at: record, point: nil) != nil && connector.canConnect(record.id, context.shapes) {
             guard let path = editor.outlinePath(of: record) else { continue }
@@ -174,7 +175,7 @@ struct PortOverlay: CanvasOverlay {
         cg.addPath(outlines)
         cg.strokePath()
         // The one it would end on now, over the core's hint, bold.
-        if let hinted = editor.hintedShapeID, let record = editor.document[hinted], let path = editor.outlinePath(of: record) {
+        if let hinted = editor.hintedShapeID, context.draws(hinted), let record = editor.document[hinted], let path = editor.outlinePath(of: record) {
             let offset = context.worldDrawingOffset(of: hinted)
             let moved = CGMutablePath()
             moved.addPath(path, transform: CGAffineTransform(translationX: offset.x, y: offset.y))

@@ -96,6 +96,51 @@ import TestKit
         expect(h.editor.session == nil, "not taken: the session was cancelled as it always was")
         EscapeTaker.takes = true
     },
+    test("of two services that would take Escape, the last plugin's does, and then the other's") {
+        let log = ServiceLog()
+        let h = try EditorHarness(plugins: [Contributor(id: "under") { r in r.service { _ in OnceEscaped<Disc>("under", log: log) } },
+                                            Contributor(id: "over") { r in r.service { _ in OnceEscaped<Box>("over", log: log) } }])
+        h.editor.cancel()
+        expectEqual(log.events, ["over"])
+        h.editor.cancel()
+        h.editor.cancel()
+        expectEqual(log.events, ["over", "under"], "and once both have let go, neither")
+    },
+    test("a service hears the board pressed once the press is taken, and a secondary click that opens a menu; never a press that only moves the view") {
+        let log = ServiceLog()
+        let h = try EditorHarness(plugins: [discTools(), Contributor(id: "press") { r in
+            r.service { _ in PressHearer(log: log) }
+            r.menuForSecondaryClick { editor, _ in editor.document.shapes.isEmpty ? nil : NSMenu() }
+        }])
+        h.editor.setTool(ToolID(placing: Disc.kind))
+        h.press(at: CGPoint(x: 100, y: 100))
+        expectEqual(log.events, ["pressed in hand, session running"], "after the tool put the disc down and began its drag")
+        h.drag(to: CGPoint(x: 120, y: 120)); h.release()
+        expectEqual(log.events.count, 1, "once a press")
+        log.events = []
+        h.press(at: CGPoint(x: 300, y: 300)); h.release()
+        expectEqual(log.events, [], "the Hand's press moves the view")
+        expect(h.editor.panPointerDown(PointerEvent(location: CGPoint(x: 10, y: 10), timestamp: 0)))
+        h.release()
+        expectEqual(log.events, [], "and so does the middle button's")
+        expect(h.editor.menu(for: PointerEvent(location: CGPoint(x: 10, y: 10), timestamp: 0)) != nil)
+        expectEqual(log.events, ["pressed in hand, session none"])
+        h.editor.transact { $0.delete(Set(h.editor.document.shapes.map(\.id))) }
+        log.events = []
+        expect(h.editor.menu(for: PointerEvent(location: CGPoint(x: 10, y: 10), timestamp: 0)) == nil)
+        expectEqual(log.events, [], "a secondary click nothing answers")
+    },
+    test("a service hears the canvas go off screen and come back; with no window to say, it is taken to be on screen, and each time it is read the window is asked") {
+        let log = ServiceLog()
+        let h = try EditorHarness(plugins: [Contributor(id: "press") { r in r.service { _ in PressHearer(log: log) } }])
+        expect(h.editor.isOnScreen)
+        h.editor.setOnScreen(false)
+        expect(!h.editor.isOnScreen)
+        h.editor.setOnScreen(true)
+        expectEqual(log.events, ["off screen", "on screen"])
+        h.editor.onScreen = { false }
+        expect(!h.editor.isOnScreen, "though nothing was told of it")
+    },
     test("services hear of a placed shape once the default tool is back, before it's edited or starts following the pointer") {
         let log = ServiceLog()
         let h = try EditorHarness(plugins: [CardsPlugin(), discTools(), Contributor(id: "log") { r in r.service { _ in LoggingService(log: log) } }])
@@ -463,6 +508,20 @@ extension LoggingService: EditorService {
     }
 }
 
+/// A service that notes when the board is pressed, and what is under way then.
+final class PressHearer {
+    let log: ServiceLog
+    init(log: ServiceLog) { self.log = log }
+}
+
+extension PressHearer: EditorService {
+    func boardWasPressed(in editor: CanvasEditor) {
+        log.events.append("pressed in \(editor.currentToolID), session \(editor.session == nil ? "none" : "running")")
+    }
+
+    func onScreenDidChange(in editor: CanvasEditor) { log.events.append(editor.isOnScreen ? "on screen" : "off screen") }
+}
+
 /// A service that takes Escape, or leaves it.
 final class EscapeTaker {
     nonisolated(unsafe) static var takes = true
@@ -474,6 +533,23 @@ extension EscapeTaker: EditorService {
     func cancelWasPressed(in editor: CanvasEditor) -> Bool {
         MainActor.assumeIsolated { log.events.append("escape") }
         return Self.takes
+    }
+}
+
+/// A service that shows something until Escape is pressed: one for each `Of`, as an editor has one service of a type.
+final class OnceEscaped<Of> {
+    let name: String
+    let log: ServiceLog
+    private var shows = true
+    init(_ name: String, log: ServiceLog) { (self.name, self.log) = (name, log) }
+}
+
+extension OnceEscaped: EditorService {
+    func cancelWasPressed(in editor: CanvasEditor) -> Bool {
+        guard shows else { return false }
+        shows = false
+        log.events.append(name)
+        return true
     }
 }
 

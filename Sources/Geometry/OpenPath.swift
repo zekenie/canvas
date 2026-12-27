@@ -36,6 +36,33 @@ extension CGPath {
         return kept
     }
 
+    /// The stretches it is made of, each drawn on its own, as it was: an arrow's heads, one each.
+    public var subpaths: [CGPath] {
+        var paths: [CGMutablePath] = []
+        applyWithBlock { element in
+            let to = element.pointee.points
+            switch element.pointee.type {
+            case .moveToPoint:
+                let path = CGMutablePath()
+                path.move(to: to[0])
+                paths.append(path)
+            case .addLineToPoint: paths.last?.addLine(to: to[0])
+            case .addQuadCurveToPoint: paths.last?.addQuadCurve(to: to[1], control: to[0])
+            case .addCurveToPoint: paths.last?.addCurve(to: to[2], control1: to[0], control2: to[1])
+            case .closeSubpath: paths.last?.closeSubpath()
+            @unknown default: break
+            }
+        }
+        return paths
+    }
+
+    /// Where it starts; nil for one with nothing in it.
+    public var startPoint: CGPoint? {
+        var point: CGPoint?
+        applyWithBlock { element in if point == nil, element.pointee.type != .closeSubpath { point = element.pointee.points[0] } }
+        return point
+    }
+
     /// Its pieces in order, each as a cubic (a straight one `CubicChain.line(from:to:)`), and whether it starts a subpath.
     public func forEachPiece(_ body: (_ piece: Cubic, _ startsSubpath: Bool) -> Void) {
         var start = CGPoint.zero, at = CGPoint.zero, startsSubpath = true

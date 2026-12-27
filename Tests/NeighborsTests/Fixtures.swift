@@ -136,9 +136,9 @@ enum Light: Int, CaseIterable {
 func testLights() -> [NeighborLight] {
     let wire = WireEdge.id.rawValue, standing = StandingEdge.id.rawValue, quote = QuoteEdge.id.rawValue
     return [
-        NeighborLight("Wired To", color: Light.out.color, query: { ":edge-from(\($0), \(wire)|\(standing)), :end-of(\($0), \(wire))" },
+        NeighborLight("Wired To", color: Light.out.color, direction: .downstream, query: { ":edge-from(\($0), \(wire)|\(standing)), :end-of(\($0), \(wire))" },
                       between: { ":starts-at(\($0), \(wire))" }, hops: { ":edge-from(\($0), \(wire)), :end-of(\($0), \(wire))" }),
-        NeighborLight("Wired From", color: Light.into.color, query: {
+        NeighborLight("Wired From", color: Light.into.color, direction: .upstream, query: {
             ":edge-to(\($0), \(wire)), :edge-to(\($0), \(standing)):as-drawn(:edge-from(*, \(wire)), :not(:edge-to(*, \(wire)))), :start-of(\($0), \(wire))"
         }, between: { ":ends-at(\($0), \(wire))" }, hops: { ":edge-to(\($0), \(wire)), :start-of(\($0), \(wire))" }),
         NeighborLight("Quotes", color: Light.quotes.color, query: { ":edge-from(\($0), \(quote))" }),
@@ -164,8 +164,8 @@ func keyedLights() -> [NeighborLight] {
 func lightsPlugin(_ lights: [NeighborLight]) -> Contributor {
     Contributor(id: "lights") { registrar in
         for light in lights {
-            registrar.neighborLight(light.title, color: light.color, keys: light.keys, serves: light.serves, query: light.query, between: light.between,
-                                    caption: light.caption, hops: light.hops)
+            registrar.neighborLight(light.title, color: light.color, keys: light.keys, direction: light.direction, serves: light.serves,
+                                    query: light.query, between: light.between, caption: light.caption, hops: light.hops)
         }
     }
 }

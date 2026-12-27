@@ -44,6 +44,9 @@ public struct CommandArgument: Equatable, Sendable {
     /// It's a file, named relative to where `canvas` runs, which sends it whole: its schema says
     /// `"x-path": true`.
     public let isPath: Bool
+    /// What it may be, each with what its schema says of it (a `description` beside the `const` of each of its `oneOf`), for a param
+    /// that says something of at least one: help lists them on their own.
+    public var choices: [CommandChoice] = []
 
     /// Whether `--word` names it.
     func matches(_ word: String) -> Bool { word == name || "--\(word)" == option }
@@ -51,6 +54,12 @@ public struct CommandArgument: Equatable, Sendable {
     /// Its value as usage and help write it: `<x,y>`, or `<script>|-` for one that standard input
     /// can give.
     var valueLabel: String { "<\(valueName)>" + (readsStandardInput ? "|-" : "") }
+}
+
+/// One thing a param may be, and what it is or when to take it.
+public struct CommandChoice: Equatable, Sendable {
+    public let value: String
+    public let description: String
 }
 
 /// How a value is written, from what its schema says it is.
@@ -119,7 +128,7 @@ extension CommandSpec {
                                    defaultValue: schema["default"], valueName: valueName(name, written, shape),
                                    readsStandardInput: schema["x-stdin"] == .bool(true),
                                    waits: schema["x-timeout"]?.numberValue.flatMap { $0 > 0 && $0.isFinite ? $0 : nil },
-                                   isPath: schema["x-path"] == .bool(true))
+                                   isPath: schema["x-path"] == .bool(true), choices: schema.describedChoices(in: params))
         }
         if scope == .board {
             arguments.append(CommandArgument(
@@ -414,6 +423,15 @@ extension JSON {
         default:
             if let choices = schema.choices(in: root) { return .text(choices: choices) }
             return .json
+        }
+    }
+
+    /// The strings a string must be, each with its `description`, where its `oneOf` describes at least one of them; none otherwise.
+    func describedChoices(in root: JSON) -> [CommandChoice] {
+        let cases = (self["oneOf"]?.arrayValue ?? []).map { $0.resolvingReference(in: root) }
+        guard choices(in: root) != nil, cases.contains(where: { $0["description"]?.stringValue != nil }) else { return [] }
+        return cases.compactMap { one in
+            one["const"]?.stringValue.map { CommandChoice(value: $0, description: one["description"]?.stringValue ?? "") }
         }
     }
 

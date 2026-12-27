@@ -313,6 +313,12 @@ let ships = [
     // What knows GitHub, for every board and in no kit: the hub that asks the person's `gh`, how a card opens, links pasted as cards and
     // the Settings pane. After the kinds it opens.
     "GitHub.GitHubPlugin",
+    // What Find finds on the kit's cards, after Find and the kit.
+    "GitHub.GitHubFindPlugin",
+    // `canvas highlight`: an agent pointing something out to the person. After the commands, Find (where words are), the queries (an arrow by
+    // its ends) and Neighbors (what leads to it, lit; the label at the view's edge); and last, as its words, and the view left as it slides
+    // away, lie over all that the others draw.
+    "Highlights.HighlightsPlugin",
 ]
 // The modules those plugins are in, once each, in the list's order: what `+ shipped` links.
 let shipped = ships.reduce(into: [String]()) { modules, plugin in
@@ -497,6 +503,9 @@ let package = Package(
         .target(name: "FormulaCommands", dependencies: ["Automation", "Canvas", "CanvasRPC", "Formulas", "Queries", "QueryLanguage", "Topology"]), // layer: platform agent
         // `canvas checkpoint`, `checkpoints` and `rewind`: an agent going back to where a turn of its began.
         .target(name: "Checkpoints", dependencies: ["Automation", "Canvas", "CanvasRPC", "Draw"]), // layer: platform agent
+        // `canvas highlight`: an agent pointing something out to the person: the view goes there and it is marked for a moment, in a style
+        // of its own file. It knows no kind: a card, a row and a line are what the core says a shape is.
+        .target(name: "Highlights", dependencies: ["Automation", "Canvas", "CanvasRPC", "Draw", "DrawScript", "Find", "Geometry", "Keyboard", "Neighbors", "Palette", "Queries", "QueryLanguage", "Selection", "Titles", "Topology"]), // layer: platform agent
         // Actions: something you do, a palette, a command or a gesture that no shape opts into (a product uses Clipboard, for its paste readers).
         .target(name: "Clipboard", dependencies: ["Canvas", "ContextMenus", "Draw", "Geometry", "Grouping", "Keyboard", "LineRows", "Selection"]), // layer: platform action
         .target(name: "Snapping", dependencies: ["Canvas", "Geometry"]),                      // layer: platform action
@@ -522,7 +531,7 @@ let package = Package(
         .target(name: "Frames", dependencies: ["Canvas", "Colors", "Connections", "Constraints", "ContextMenus", "DetailPanel", "Geometry", "Keyboard", "LanguageRules", "Mentions", "Palette", "Selection", "SlashCommands", "TableOfContents", "Titles", "Transform", "Types"]), // layer: product
         .target(name: "Engineering", dependencies: ["Adornments", "Automation", "Canvas", "CanvasRPC", "Clipboard", "Colors", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "FuzzyMatching", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Transform", "Types"]), // layer: product
         // GitHub: pull requests, stacks and repositories as cards that say whose turn it is, asked of the person's own `gh`.
-        .target(name: "GitHub", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Keyboard", "Mentions", "Palette", "Programs", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology"]), // layer: product
+        .target(name: "GitHub", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Find", "Keyboard", "Mentions", "Palette", "Programs", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology"]), // layer: product
 
         .target(name: "TestKit", dependencies: [], path: "Tests/TestKit"),                                        // layer: testsupport
         .target(name: "CanvasTesting", dependencies: ["Canvas", "CanvasRPC", "Geometry", "TestKit"], path: "Tests/CanvasTesting"), // layer: testsupport
@@ -531,7 +540,7 @@ let package = Package(
         // What the tests of the skills' tools share (canvas-digest, canvas-ingest): scratch git repositories, `ingest` and the lens
         // runner as an agent runs them. It imports no plugin, so SkillToolsTests, which needs no app, is rerun by no edit to one.
         .target(name: "SkillTesting", dependencies: ["CanvasRPC", "TestKit"], path: "Tests/SkillTesting"), // layer: testsupport
-        .executableTarget(name: "CanvasTests", dependencies: ["Canvas", "CanvasRPC", "CanvasTesting", "Geometry", "TestKit"], path: "Tests/CanvasTests"), // layer: test
+        .executableTarget(name: "CanvasTests", dependencies: ["Canvas", "CanvasRPC", "CanvasTesting", "Geometry", "Palette", "TestKit"], path: "Tests/CanvasTests"), // layer: test
         .executableTarget(name: "CanvasRPCTests", dependencies: ["CanvasRPC", "TestKit"], path: "Tests/CanvasRPCTests"), // layer: test
         .executableTarget(name: "DrawScriptTests", dependencies: ["DrawScript", "Geometry", "TestKit"], path: "Tests/DrawScriptTests"), // layer: test
         .executableTarget(name: "QueryLanguageTests", dependencies: ["QueryLanguage", "TestKit"], path: "Tests/QueryLanguageTests"), // layer: test
@@ -594,6 +603,7 @@ let package = Package(
         .executableTarget(name: "SelectionQueriesTests", dependencies: ["Canvas", "CanvasTesting", "Keyboard", "Queries", "QueryLanguage", "Selection", "TestKit", "Topology"], path: "Tests/SelectionQueriesTests"), // layer: test of Queries
         .executableTarget(name: "QueryTranslationTests", dependencies: ["Canvas", "CanvasTesting", "Keyboard", "LanguageModels", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "SlashCommands", "TestKit", "Topology"], path: "Tests/QueryTranslationTests"), // layer: test
         .executableTarget(name: "FormulaCommandsTests", dependencies: ["Automation", "Canvas", "CanvasRPC", "CanvasTesting", "FormulaCommands", "Formulas", "Queries", "TestKit", "Topology"], path: "Tests/FormulaCommandsTests"), // layer: test
+        .executableTarget(name: "HighlightsTests", dependencies: ["Automation", "Canvas", "CanvasRPC", "CanvasTesting", "Draw", "Find", "Geometry", "Highlights", "Keyboard", "Neighbors", "Queries", "Selection", "TableOfContents", "TestKit", "Topology"], path: "Tests/HighlightsTests"), // layer: test
         .executableTarget(name: "CheckpointsTests", dependencies: ["Automation", "Canvas", "CanvasRPC", "CanvasTesting", "Checkpoints", "Draw", "TestKit"], path: "Tests/CheckpointsTests"), // layer: test
         .executableTarget(name: "QueryCommandsTests", dependencies: ["Automation", "Canvas", "CanvasRPC", "CanvasTesting", "LanguageModels", "Queries", "QueryCommands", "QueryLanguage", "QueryTranslation", "TestKit", "Topology"], path: "Tests/QueryCommandsTests"), // layer: test
         .executableTarget(name: "AutomationTests", dependencies: ["Automation", "Canvas", "CanvasRPC", "CanvasTesting", "Draw", "DrawScript", "EmbeddingModels", "Geometry", "Queries", "TestKit", "Topology"], path: "Tests/AutomationTests"), // layer: test
@@ -603,7 +613,7 @@ let package = Package(
         .executableTarget(name: "MentionTextsTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "ContextMenus", "DetailPanel", "Draw", "Keyboard", "Mentions", "Selection", "SlashCommands", "TableOfContents", "TestKit", "Titles", "Topology", "Validation"], path: "Tests/MentionTextsTests"), // layer: test of Mentions
         .executableTarget(name: "ValidationChecksTests", dependencies: ["Canvas", "CanvasRPC", "CanvasTesting", "Draw", "TestKit", "Validation"], path: "Tests/ValidationChecksTests"), // layer: test of Validation
         .executableTarget(name: "EngineeringTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "DrawScript", "Engineering", "Find", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology", "Transform", "Types"], path: "Tests/EngineeringTests"), // layer: test
-        .executableTarget(name: "GitHubTests", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Geometry", "GitHub", "Keyboard", "Mentions", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology"], path: "Tests/GitHubTests"), // layer: test
+        .executableTarget(name: "GitHubTests", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Find", "Geometry", "GitHub", "Keyboard", "Mentions", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology"], path: "Tests/GitHubTests"), // layer: test
         .executableTarget(name: "ExamplesTests", dependencies: ["Adornments", "Arrows", "Canvas", "CanvasTesting", "Colors", "ContextMenus", "Keyboard", "LanguageRules", "Mentions", "Reordering", "Selection", "SlashCommands", "TableOfContents", "TestKit", "Titles", "Topology", "Types"], path: "Tests/ExamplesTests"), // layer: test
         // The skills' tools where no app is needed: the canvas-digest tool's unit tests under jsc and the canvas-ingest tests that start no app.
         .executableTarget(name: "SkillToolsTests", dependencies: ["CanvasRPC", "SkillTesting", "TestKit"], path: "Tests/SkillToolsTests"), // layer: test

@@ -269,7 +269,7 @@ public final class FieldFill {
             // as it begins and these as it ends; and here, for an answer that writes nothing.
             writing = (id, call.words)
             defer { writing = nil }
-            if !writes.isEmpty { editor.fieldWriter?.fill(writes, of: id, step: Self.step) }
+            if !writes.isEmpty { editor.byItself { _ = editor.fieldWriter?.fill(writes, of: id, step: Self.step) } }
             filled[id] = call.words
             return .idle
         }

@@ -42,9 +42,11 @@ private func resolved(_ color: NSColor, in name: NSAppearance.Name) -> NSColor {
         let corral = editor.add(Corral(CGRect(x: 0, y: 0, width: 4000, height: 2400)))
         editor.rename(corral, "Lobby")
         for zoom in [1, 0.3, 0.05] as [CGFloat] {
+            let told = try require(editor.titleRect(of: corral, atZoom: zoom))
             editor.camera = Camera(origin: .zero, zoom: zoom)
             let shown = frames(editor, corral)
             expectEqual(shown.map(\.adornment), [.of(TitleTab.self)], "at \(zoom)")
+            expect(shown.first.map { abs($0.rect.maxX - told.maxX) * zoom < 0.5 && abs($0.rect.minY - told.minY) * zoom < 0.5 } == true, "where it was said it would be, at \(zoom)")
             expectEqual(shown.first?.label.text, "Lobby")
             expectEqual(editor.titlePillRect(of: corral), shown.first?.rect, "its pill's rect is its tab's at \(zoom)")
             expect(editor.titleCover(of: corral) == nil, "no cover at \(zoom)")

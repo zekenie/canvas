@@ -26,7 +26,7 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   or pinned (`NeighborPinPlugin`, a plugin value of its own: The pin, below),
   numbered there for the shape selected while ⌘ is held (`HopState`, The numbers, below),
   and listed in the panel for the shape selected (`NeighborDetailsPlugin`, a plugin value of its own: The lists, below).
-  `NeighborsPlugin()` (with `NeighborLight`, its point `NeighborLights`, `registrar.neighborLight(_:color:keys:query:between:caption:hops:)`,
+  `NeighborsPlugin()` (with `NeighborLight`, its point `NeighborLights`, `registrar.neighborLight(_:color:keys:direction:query:between:caption:hops:)`,
   `registry.neighborLights`) registers a service, `ReachState` (`editor.reach`, a `@MainActor` class and an `EditorService` in an extension,
   made with the registry's lights and its settings, `ReachState(editor:lights:settings:)`), which follows the hover,
   asks the engine and hands the core its outlines, a second, `HopState` (`editor.hops`), with its overlay and its nine keys,
@@ -479,8 +479,59 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   A click on it, a canvas button with help, or ⇧X goes there: selected (a row as an item), in the middle, one step back.
   The click waits a turn, since `editor.goTo` does nothing in the middle of a press.
   Its shape, place and drawing are the numbers' pills' too (`Sources/Neighbors/Edge`: `EdgePill`, `EdgeLayout`, `EdgeStyle`), and theirs keep clear of it.
+  `EdgePill` and `EdgeLayout` are public: another plugin's label at the edge is the same one, with a lead it draws itself (`.drawn`), or none
+  ([highlights](highlights.md)).
 - **VoiceOver** hears "Pinned" and the name once it's known to light something, "Unpinned", or "No Connections".
 - **Not built**: several pins at once, a pin kept in the file, and pinning from a row of the table of contents by keys (hovered, its row pins as a shape does).
+
+## The told light
+
+A light a caller asks for, of shapes nobody is hovering, so many steps each way: `canvas highlight` lights what a thing leads to with it
+([highlights](highlights.md#what-it-leads-to)).
+It is the hover's light: the same walk, landing, rings, colors, pulse, arrows, rows, minimap and stand-ins.
+There is no second way of lighting; a change to how a hover looks changes it too.
+
+- **Which lights.**
+  `NeighborLight.direction` (`NeighborDirection`: `.downstream`, `.upstream`, or nil) says which way a light runs, said where it is registered.
+  Arrows' Points To is downstream and Pointed To By upstream; mentions', types' and the kit's are neither.
+  So upstream leaves out a type's instances, which ⌥ on a hover does show.
+  `NeighborLights.check` refuses two lights that serve shapes and claim one direction; the lights for rows alone aren't asked.
+- **Asking first** (`ReachState.reach(of:downstream:upstream:)`, `ToldReach.swift`): the subjects are shapes or rows (`PartAddress`) on any board,
+  and each way's steps are nil (none) or a count, `Int.max` for all.
+  It asks `queries.reaches`, one request a way, from every subject at once, so several reaches are joined at the nearest hop.
+  The answer is cut at the steps (a step is an arrow; the walk carries each shape's, row's and arrow's hop), with no second walk.
+  A shape may be reached both ways; a subject never is (its own rows neither), and an arrow from one subject into another isn't lit.
+  From a row the first step is the hover's: the row's own arrows and those of its shape as a whole.
+  `ToldReach` says what was asked and, for each way (`down`, `up`), the shapes, arrows and rows found, each with its hop,
+  and `things`: the shapes once each, the nearest first, without the references that only stand for others of them or for a subject.
+  It is put together off the main actor, as it may be of thousands.
+  It throws what the engine refuses (a subject that is gone) and `ToldReachUnavailable` without the engine or Topology.
+  Nothing is lit yet, so the caller can decide where the view goes and answer from it.
+- **Lighting** (`light(_:landed:)`, `darken()`, `told`, `toldHops`; `ToldLight.swift`): the reach's third source, beside the hover and the pin.
+  It keeps the question, the landing and the pulse step of its own, so it changes nothing the pointer or the pin keeps.
+  Hop 1 shows as it lands and each further tier `ReachStyle.pulseStep` later, with no rest to wait for; at once with Reduce Motion.
+  It never dims, and it is nobody's selection, no commit and no step.
+  `darken` leaves it up for `ReachStyle.release`, as a hover's lights stay; lighting another replaces it.
+- **What shows** (`ReachState.outlines`): the told light, over a pin's light and ring, which are back when it goes (the pin's pill stays).
+  A hover that lights something shows in its place, dimmed as ever, and the told light again as the pointer moves off.
+  With a pin held a hover lights nothing, as always, so the told light stays.
+  A drag doesn't hide it (as a pin's), a formula being written does, and ⌘'s numbers don't take its place.
+- **The subject** has no ring from it, nor has what stands for one: the card that holds it and the references to it are left to whoever told the light,
+  who marks them in a way of its own.
+  Where no subject is on the board shown, the pills for what was reached are lit by the pin's landing (By reference, above).
+- **All of it is to be seen** (`ReachStyle.told`): strength goes by the hop alone and is never under 30%.
+  A hover's falls with how many each step leads to, down to nothing, as it says what matters most to the shape under the pointer;
+  this one was asked for by name.
+  `toldHops` is what is ringed on the board shown, shapes and arrows, from when it lands.
+- **What can't be seen from here** (`ToldReach.elsewhere(from:in:_:)`, `ToldElsewhere.swift`): what was found that isn't on a board, is held by no card there
+  and has no reference there that is lit for it, by the board it is on (`Elsewhere`), the nearest board first and the nearest thing first in each.
+  `light`'s `landed` hears it each time the light lands: once, on each board shown after, and again when the file changes.
+  `color(of:)` is what the light that runs one way is drawn in, for whoever leads there.
+- **Kept current.**
+  A change to the edges or a commit that would ask a hover's reach again asks the same question again after `ReachStyle.settle`.
+  A commit between asking and lighting asks again too.
+  A subject deleted goes from the question and an undo doesn't bring it back; with none left the light goes at once.
+  Another board lands it again, whole, with no pulse.
 
 ## The numbers
 
@@ -696,6 +747,7 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   `connectionsShippedTests`' last test walks the Connections list in an `InspectorWindow`: the line the keys are on lights its shape's reach, dimmed,
   and leaving the list lets it go.
   ShippedTests' registry report pins the plugin's line (`neighbors service ReachState · outlines`).
+- The told light: NeighborsTests' `toldTests` (`ToldTests.swift`, on the reach's chain with the keyed lights, asked with `awaitResult`).
 - Rows hovered: NeighborsTests' `rowHoverTests` (`RowHoverTests.swift`, over `neighborHarness(…, more: rowWires())`: dockets,
   whose rows stand alone as an API's endpoints do, rosters, whose rows are read with them as a table's columns are, and boxes,
   joined by straps that emit wires at rows; driven with `h.move(to:)` over each row, read as `h.rings`, `h.marks`, each row marked with its light and strength,

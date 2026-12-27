@@ -6,6 +6,7 @@ import CoreGraphics
 import Engineering
 import Frames
 import Geometry
+import Highlights
 import Keyboard
 import LanguageModels
 import Neighbors
@@ -104,5 +105,28 @@ import Titles
         expect(two.h.key("\r"))
         expectEqual(editor.selectedShapeIDs, [before])
         expectEqual(two.drawn, [before])
+    },
+    test("a table pointed out stays marked as they zoom out until the keys are one line, whatever the style; a key pointed out is drawn as itself there") {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let two = try TwoDatabases(pasteboard), editor = two.editor, highlights = try require(editor.highlights), size = CGSize(width: 1000, height: 800)
+        editor.setOnScreen(true)
+        let table = two.left[1], key = two.keys[1][0]
+        for style in HighlightStyle.allCases {
+            for target in [table, key] {
+                highlights.show(Highlight([HighlightTarget(target)], style: style))
+                two.h.wait(4000)
+                two.h.zoom(to: 0.1)
+                two.h.wait(1000)
+                expectEqual(two.lines, [108], "\(style)")
+                expectEqual(two.drawn, target == key ? [key] : [], "\(style)")
+                expect(editor.isMarked(target), "\(style)")
+                let during = renderBitmap(editor, size: size)
+                highlights.dismiss()
+                two.h.wait(1000)
+                expectEqual(two.drawn, [], "\(style)")
+                expect(!differingPixelPositions(during, renderBitmap(editor, size: size)).isEmpty, "\(style)")
+            }
+        }
     },
 ])

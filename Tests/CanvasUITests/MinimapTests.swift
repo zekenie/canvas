@@ -68,6 +68,18 @@ extension ProbeTool: Tool {
     func pointerExited(in editor: CanvasEditor) { log.events.append("exited") }
 }
 
+/// Fills the places a test names in red, over the minimap.
+@MainActor final class CornerMark {
+    var places: [CGRect] = []
+}
+
+extension CornerMark: MinimapOverlay {
+    func draw(in context: MinimapContext) {
+        context.cg.setFillColor(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).cgColor)
+        for place in places { context.cg.fill(context.toMinimap(place)) }
+    }
+}
+
 /// The groups a test has the canvas outline in colors of their own, and the shapes it selects.
 @MainActor final class TintedByTest {
     var groups: [TintedOutlines] = []
@@ -203,6 +215,26 @@ func isAccent(_ p: [Int]) -> Bool { p[2] > p[0] + 60 }
         canvas.showsMinimap = false
         expect(canvas.minimap == nil && minimap.superview == nil)
         expectEqual(h.editor.coveredCorners, CoveredCorners(), "no minimap, no corner covered")
+    },
+    test("a plugin draws over its picture where a thing of the board is, under nothing, and nowhere outside it") {
+        let mark = CornerMark(), h = try minimapEditor([Contributor(id: "mark") { $0.minimapOverlay(mark) }])
+        let box = CGRect(x: 1500, y: 1100, width: 400, height: 300)
+        _ = h.add(Box(CGRect(x: 100, y: 100, width: 300, height: 200)))
+        _ = h.add(Box(box))
+        let (_, _, minimap) = try minimapped(h)
+        let bare = finished(minimap, h)
+        mark.places = [box]
+        minimap.needsDisplay = true
+        let rep = finished(minimap, h), middle = onMinimap(CGPoint(x: box.midX, y: box.midY), minimap)
+        let drawn = pixel(rep, at: middle)
+        expect(drawn[0] > 200 && drawn[1] < 90, "red where the box is: \(drawn)")
+        expectEqual(pixel(rep, at: onMinimap(CGPoint(x: 250, y: 200), minimap)), pixel(bare, at: onMinimap(CGPoint(x: 250, y: 200), minimap)))
+        // A mark as big as the board and more stays in the picture.
+        mark.places = [CGRect(x: -9000, y: -9000, width: 20000, height: 20000)]
+        minimap.needsDisplay = true
+        let wide = finished(minimap, h)
+        expectEqual(pixel(wide, at: CGPoint(x: 1, y: 75)), pixel(bare, at: CGPoint(x: 1, y: 75)), "its frame")
+        expect(pixel(wide, at: CGPoint(x: 20, y: 75))[0] > 200)
     },
     test("it draws each shape as a silhouette where it is, the part the canvas shows outlined, the rest under a veil") {
         let h = try minimapEditor()

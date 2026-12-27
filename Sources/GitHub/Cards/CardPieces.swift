@@ -16,8 +16,18 @@ struct CardPieces {
         case band(CGRect)
     }
 
+    /// Part of a field's words as set on one line: where they start in the field (UTF-16), the whole of them uncut, the box they're
+    /// drawn in and how far along it they show.
+    private struct Span {
+        let start: Int
+        let length: Int
+        let line: CTLine
+        let box: CGRect
+    }
+
     let inks: CardStyle.Inks
     private var pieces: [Piece] = []
+    private var spans: [String: [Span]] = [:]
 
     init(_ inks: CardStyle.Inks) { self.inks = inks }
 
@@ -25,7 +35,7 @@ struct CardPieces {
 
     /// A title on one line, cut short where there's no room, with `note` at the row's end. With none, a bar, as it isn't known; or, where
     /// `isOptional` says a card may have none, the note in its place.
-    mutating func title(_ title: String?, note: String?, in row: CGRect, isOptional: Bool = false) {
+    mutating func title(_ title: String?, note: String?, in row: CGRect, isOptional: Bool = false, as field: String? = nil) {
         let middle = row.midY + 1
         var end = row.maxX - CardStyle.inset
         if title == nil, isOptional {
@@ -35,7 +45,7 @@ struct CardPieces {
         if let note, !note.isEmpty { end = trailing(note, CardStyle.noteFont, inks.quiet, endingAt: end, middle: middle) - CardStyle.trailingGap }
         let start = row.minX + CardStyle.inset
         if let title {
-            text(title, CardStyle.titleFont, inks.ink, at: start, middle: middle, room: end - start)
+            text(title, CardStyle.titleFont, inks.ink, at: start, middle: middle, room: end - start, as: field)
         } else {
             bar(CGRect(x: start, y: middle - CardStyle.titleBar.height / 2, width: CardStyle.titleBar.width, height: CardStyle.titleBar.height))
         }
@@ -48,7 +58,7 @@ struct CardPieces {
     }
 
     /// One line: its mark in the gutter, its words with its comments after them, and what's at its end, the words giving way.
-    mutating func line(_ line: CardFace.Line, in row: CGRect) {
+    mutating func line(_ line: CardFace.Line, in row: CGRect, as field: String? = nil) {
         if let mark = line.mark {
             self.mark(mark.symbol, inks.color(of: mark.ink), CardStyle.markSize, centeredAt: CGPoint(x: row.minX + CardStyle.gutterMiddle, y: row.midY))
         }
@@ -60,8 +70,8 @@ struct CardPieces {
         }
         let said = line.comments.flatMap(comments)
         let room = end - start - (said.map { CardStyle.trailingGap + $0.width } ?? 0)
-        let width = line.isQuiet ? whoAndWhich(line.words, at: start, middle: row.midY, room: room)
-            : text(line.words, CardStyle.wordsFont, inks.ink, at: start, middle: row.midY, room: room)
+        let width = line.isQuiet ? whoAndWhich(line.words, at: start, middle: row.midY, room: room, as: field)
+            : text(line.words, CardStyle.wordsFont, inks.ink, at: start, middle: row.midY, room: room, as: field)
         guard let said else { return }
         let x = start + width + CardStyle.trailingGap, bubble = said.bubble.size
         pieces.append(.mark(said.bubble, CGRect(x: x, y: row.midY - bubble.height / 2, width: bubble.width, height: bubble.height)))
@@ -69,14 +79,17 @@ struct CardPieces {
     }
 
     /// A last row's words, "priya #431": who, and a little apart which, which is never cut; how wide they came out.
-    private mutating func whoAndWhich(_ words: String, at start: CGFloat, middle: CGFloat, room: CGFloat) -> CGFloat {
+    private mutating func whoAndWhich(_ words: String, at start: CGFloat, middle: CGFloat, room: CGFloat, as field: String?) -> CGFloat {
         guard let mark = words.range(of: " +#", options: .regularExpression),
               let which = Self.set("#" + words[mark.upperBound...], CardStyle.wordsFont, inks.quiet, room: room) else {
-            return text(words, CardStyle.wordsFont, inks.quiet, at: start, middle: middle, room: room)
+            return text(words, CardStyle.wordsFont, inks.quiet, at: start, middle: middle, room: room, as: field)
         }
-        let who = text(String(words[..<mark.lowerBound]), CardStyle.wordsFont, inks.quiet, at: start, middle: middle, room: room - which.width - CardStyle.whoGap)
+        let who = text(String(words[..<mark.lowerBound]), CardStyle.wordsFont, inks.quiet, at: start, middle: middle,
+                       room: room - which.width - CardStyle.whoGap, as: field)
         let x = who > 0 ? who + CardStyle.whoGap : 0
         pieces.append(.text(which.line, at: CGPoint(x: start + x, y: middle + which.drop)))
+        // "#431" starts at the "#", the last of what the pattern matched.
+        keep(which, CardStyle.wordsFont, at: start + x, middle: middle, from: words.utf16.distance(from: words.startIndex, to: mark.upperBound) - 1, as: field)
         return x + which.width
     }
 
@@ -88,10 +101,10 @@ struct CardPieces {
     }
 
     /// An agent's line, on its yellow, at the foot of a card this size.
-    mutating func says(_ words: String, on size: CGSize) {
+    mutating func says(_ words: String, on size: CGSize, as field: String? = nil) {
         let band = CGRect(x: 0, y: size.height - CardStyle.bandHeight, width: size.width, height: CardStyle.bandHeight)
         pieces.append(.band(band))
-        text(words, CardStyle.bandFont, CardStyle.bandInk, at: CardStyle.inset, middle: band.midY, room: size.width - 2 * CardStyle.inset)
+        text(words, CardStyle.bandFont, CardStyle.bandInk, at: CardStyle.inset, middle: band.midY, room: size.width - 2 * CardStyle.inset, as: field)
     }
 
     /// The bars of rows nothing is known of yet.
@@ -103,12 +116,37 @@ struct CardPieces {
 
     // MARK: What rows are made of
 
-    /// `text` from `start`, its middle at `middle`, ending in "…" where it's wider than `room`; how wide it came out.
+    /// `text` from `start`, its middle at `middle`, ending in "…" where it's wider than `room`; how wide it came out. `field`
+    /// keeps where it went, for `rects(of:in:)`.
     @discardableResult
-    mutating func text(_ text: String, _ font: NSFont, _ ink: RGB, at start: CGFloat, middle: CGFloat, room: CGFloat) -> CGFloat {
+    mutating func text(_ text: String, _ font: NSFont, _ ink: RGB, at start: CGFloat, middle: CGFloat, room: CGFloat,
+                       as field: String? = nil) -> CGFloat {
         guard room > 0, let set = Self.set(text, font, ink, room: room) else { return 0 }
         pieces.append(.text(set.line, at: CGPoint(x: start, y: middle + set.drop)))
+        keep(set, font, at: start, middle: middle, from: 0, as: field)
         return set.width
+    }
+
+    private mutating func keep(_ set: SetLine, _ font: NSFont, at x: CGFloat, middle: CGFloat, from start: Int, as field: String?) {
+        guard let field else { return }
+        let height = font.ascender - font.descender
+        spans[field, default: []].append(Span(start: start, length: CTLineGetStringRange(set.full).length, line: set.full,
+                                              box: CGRect(x: x, y: middle - height / 2, width: set.shown, height: height)))
+    }
+
+    // MARK: Where words are
+
+    /// Where UTF-16 `range` of `field`'s words (as `oneLine` has them) is drawn, from the card's top left corner: none for what was
+    /// cut short or has no room.
+    func rects(of range: Range<Int>, in field: String) -> [CGRect] {
+        (spans[field] ?? []).compactMap { span in
+            let part = range.clamped(to: span.start..<(span.start + span.length))
+            guard !part.isEmpty else { return nil }
+            let from = CTLineGetOffsetForStringIndex(span.line, part.lowerBound - span.start, nil)
+            let to = min(CTLineGetOffsetForStringIndex(span.line, part.upperBound - span.start, nil), span.box.width)
+            guard to > from else { return nil }
+            return CGRect(x: span.box.minX + from, y: span.box.minY, width: to - from, height: span.box.height)
+        }
     }
 
     /// `text` ending at `end`, starting no nearer than `least`; where it starts.
@@ -138,21 +176,30 @@ struct CardPieces {
         pieces.append(.node(rect.insetBy(dx: half, dy: half), fill: inks.node.cgColor, ring: (place == .next ? inks.next : inks.nodeRing).cgColor))
     }
 
+    /// One line, whatever GitHub's title or an agent's words hold.
+    static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline).joined(separator: " ")
+    }
+
+    /// A line as set: cut to its room, and whole; how wide the cut one is, and how much of that shows the words, the "…" aside.
+    private typealias SetLine = (line: CTLine, width: CGFloat, drop: CGFloat, full: CTLine, shown: CGFloat)
+
     /// A line set in `font`, cut to `room`: how wide it is, and how far its baseline is under its middle, by the font's own height, so a line in
     /// another script sits where the rest do.
-    private static func set(_ text: String, _ font: NSFont, _ ink: RGB, room: CGFloat) -> (line: CTLine, width: CGFloat, drop: CGFloat)? {
+    private static func set(_ text: String, _ font: NSFont, _ ink: RGB, room: CGFloat) -> SetLine? {
         let attributes: [NSAttributedString.Key: Any] = [.font: font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): ink.cgColor]
-        // One line, whatever GitHub's title or an agent's words hold.
-        let folded = text.split(whereSeparator: \.isNewline).joined(separator: " ")
-        var line = CTLineCreateWithAttributedString(NSAttributedString(string: folded, attributes: attributes))
+        var line = CTLineCreateWithAttributedString(NSAttributedString(string: oneLine(text), attributes: attributes))
+        let full = line
         var width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        var shown = width
         if width > room {
             let dots = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
             guard let cut = CTLineCreateTruncatedLine(line, Double(room), .end, dots) else { return nil }
             line = cut
             width = CGFloat(CTLineGetTypographicBounds(cut, nil, nil, nil))
+            shown = width - CGFloat(CTLineGetTypographicBounds(dots, nil, nil, nil))
         }
-        return (line, width, (font.ascender + font.descender) / 2)
+        return (line, width, (font.ascender + font.descender) / 2, full, shown)
     }
 
     // MARK: Drawing

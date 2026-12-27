@@ -2327,6 +2327,15 @@ public func indefinite(_ word: some CustomStringConvertible) -> String {
 }
 
 extension Registry {
+    /// The row of `record` called `row`, as a script names one after its shape's name (`"orders".total`), for what reads such a name
+    /// outside a script. `said` is how the shape is written. Refused as a script's is, with no line of one.
+    public func row(named row: String, of record: AnyShapeRecord, said: String) throws(DrawError) -> PartName {
+        guard let parts = parts(of: record) else {
+            throw DrawError("\(said) is \(indefinite(record.kind)), which has no rows", reason: ScriptError.Reason.unknownRow.rawValue)
+        }
+        return try Drawing.row(named: row, among: parts, said: said, fold: { self.drawNaming?.fold($0) ?? $0 })
+    }
+
     /// The rows a shape's kind takes out with `parts` (`PartedShape.removing`: a table's rules that name a column), but those themselves.
     func rowsGoing(along parts: Set<PartID>, from shape: AnyShapeRecord) -> [PartName] {
         guard let without = removing(parts, from: shape) else { return [] }

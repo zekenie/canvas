@@ -559,6 +559,7 @@ struct PartsDrawing {
 /// kept, but for the tabs placed together, once a frame. Shapes never know about them.
 struct AdornmentOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
+    var followsRaisedShapes: Bool { true }
 
     func draw(in context: OverlayContext) {
         guard let state = context.editor.adornmentState, !state.isEmpty else { return }
@@ -579,11 +580,11 @@ struct AdornmentOverlay: CanvasOverlay {
         if skeletons {
             // The shapes with a tab, back to front, and the one being edited, drawn in full, last.
             let document = context.editor.document
-            var shown = (tabs?.shapes ?? []).compactMap { $0 == editing ? nil : document[$0] }
-            if let editing, let record = document[editing] { shown.append(record) }
+            var shown = (tabs?.shapes ?? []).compactMap { $0 == editing || !context.draws($0) ? nil : document[$0] }
+            if let editing, context.draws(editing), let record = document[editing] { shown.append(record) }
             records = shown
         } else {
-            records = context.editor.paintOrder(in: AdornmentLayout.area(showing: visible, scale: scale))
+            records = context.paintOrder(in: AdornmentLayout.area(showing: visible, scale: scale))
         }
         var slots: [AdornmentLayout.Slot?] = []
         let isDark = AdornmentStyle.isDarkAppearance()

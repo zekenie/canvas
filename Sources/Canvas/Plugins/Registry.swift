@@ -661,6 +661,8 @@ public struct Registry {
     }
     var services: [ServiceRegistration] { contributions(to: CorePoints.Services.self).map(\.value) }
     var overlays: [any CanvasOverlay] { contributions(to: CorePoints.Overlays.self).map(\.value) }
+    /// What plugins draw over the minimap, which is the window's.
+    @_spi(Host) public var minimapOverlays: [any MinimapOverlay] { contributions(to: CorePoints.MinimapOverlays.self).map(\.value) }
     var willDeleteHandlers: [@MainActor (Set<ShapeID>, inout Transaction) -> Void] {
         contributions(to: CorePoints.WillDelete.self).map(\.value)
     }
@@ -781,7 +783,10 @@ struct RawContribution {
                 + Self.formerly(shape.definition.kindCodec.formerly.map(\.rawValue))
         case let tool as ToolRegistration: "tool \(tool.descriptor.id)"
         case let service as ServiceRegistration: "service \(service.name)"
-        case let overlay as any CanvasOverlay: "overlay \(type(of: overlay))"
+        case let overlay as any CanvasOverlay: "overlay \(type(of: overlay))" + (overlay.followsRaisedShapes ? " with raised shapes" : "")
+        case let overlay as any MinimapOverlay: "minimap overlay \(type(of: overlay))"
+        case let paint as any ShapePaint: "shape paint \(type(of: paint))"
+        case let raising as any ShapeRaising: "raised shapes \(type(of: raising))"
         case let command as CommandRegistration: "command \(command.command)" + command.reportedPlace
         case let provider as LayoutProvider: "layout input \(provider.name)"
         case let declaration as PropertyDeclaration:

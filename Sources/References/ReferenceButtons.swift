@@ -9,11 +9,12 @@ import Selection
 @MainActor
 struct ReferenceButtonOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
+    var followsRaisedShapes: Bool { true }
 
     func draw(in context: OverlayContext) {
         let editor = context.editor
         let pressed = editor.pressedButton as? GoButton
-        guard let button = pressed ?? (editor.hoveredButton as? GoButton), let record = context.shapes.shape(button.reference),
+        guard let button = pressed ?? (editor.hoveredButton as? GoButton), context.draws(button.reference), let record = context.shapes.shape(button.reference),
               let reference = record.typed(as: Reference.self), !context.drawsSkeleton(of: button.reference) else { return }
         let offset = context.worldDrawingOffset(of: button.reference)
         let box = CGRect(x: reference.frame.minX + ReferenceStyle.leadingPad + offset.x,

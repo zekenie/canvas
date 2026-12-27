@@ -100,7 +100,7 @@ extension CanvasEditor {
     /// Whether something marks the shape, so it is drawn as itself, at full strength, wherever it is seen from: it is outlined
     /// (selected, the hint, hovered, in a tinted group) or kept by a dim, even while a session hides both, or edited, or changed by
     /// the session under way (`Session.touching`), or a plugin draws something on it (`registrar.marksShapes`).
-    public func isMarked(_ id: ShapeID) -> Bool { (frameLeftOut?.shapes?.marks ?? currentMarks).contains(id) }
+    public func isMarked(_ id: ShapeID) -> Bool { marks.contains(id) }
 
     /// What VoiceOver's element for a shape stands for, where the shape isn't drawn as itself: what is drawn for it and others. Nil
     /// for a shape that is its own element.
@@ -115,12 +115,23 @@ extension CanvasEditor {
 
     /// What isn't drawn as itself now, nil for nothing: the frame's, while one is drawn.
     var leftOut: LeftOutShapes? {
-        if let frameLeftOut { return frameLeftOut.shapes }
-        return merging.map { merging in LeftOutShapes(merging: merging, marks: { [unowned self] in currentMarks }) }
+        if let frameLeftOut, !isAskingMarks { return frameLeftOut.shapes }
+        return merging.map { merging in LeftOutShapes(merging: merging, marks: { [unowned self] in marks }) }
     }
 
-    /// The shapes marked now, asked of every plugin that outlines shapes: none for one that asks what is drawn to say what it outlines.
-    private var currentMarks: MarkedShapes { isAskingOutlines ? MarkedShapes() : MarkedShapes(joinedOutlines, in: self) }
+    /// The shapes marked now: the frame's while one is drawn, else asked of every plugin that draws on shapes.
+    private var marks: MarkedShapes {
+        isAskingMarks ? MarkedShapes() : frameLeftOut?.shapes?.marks ?? MarkedShapes(joinedOutlines, in: self)
+    }
+
+    /// Asks a plugin what it outlines, paints on or raises. One that asks what is drawn to say so (`paintOrder(in:)`) is answered as if nothing
+    /// were marked: what is marked is what is being asked.
+    func askingMarks<Answer>(_ ask: () -> Answer) -> Answer {
+        let wasAsking = isAskingMarks
+        isAskingMarks = true
+        defer { isAskingMarks = wasAsking }
+        return ask()
+    }
 }
 
 /// The shapes that aren't drawn as themselves now (`ShapeMerging`), but for the marked ones, which are worked out when first asked for.
@@ -175,8 +186,9 @@ struct MarkedShapes {
         if !outlines.tinted.isEmpty { tinted = editor.outlineMembers.outermostRings(of: outlines.tinted) }
         kept = outlines.dim?.focus ?? [:]
         touched = editor.session?.touching ?? []
-        let marks = editor.registry.marks
-        if !marks.isEmpty { isDrawnOn = { [unowned editor] id in marks.contains { $0(editor, id) } } }
+        let marks = editor.registry.marks, painted = PaintedShapes(editor)
+        if !marks.isEmpty { isDrawnOn = { [unowned editor] id in marks.contains { $0(editor, id) } || !painted.paints(on: id).isEmpty } }
+        else if !painted.isEmpty { isDrawnOn = { !painted.paints(on: $0).isEmpty } }
     }
 
     func contains(_ id: ShapeID) -> Bool {

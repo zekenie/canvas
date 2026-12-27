@@ -50,8 +50,7 @@ func show(_ params: ShowParams, in context: AutomationContext) throws(Automation
             do throws(ScriptError) {
                 name = try ShapeName(parsing: written)
             } catch {
-                throw AutomationError(error.message, reason: error.reason == .syntax ? "invalid_params" : error.reason.rawValue, hint: error.hint,
-                                      invalidParams: error.reason == .syntax)
+                throw AutomationError(name: error)
             }
         }
         switch name {

@@ -2,6 +2,9 @@
 paths:
   - "Sources/Find/**"
   - "Tests/FindTests/**"
+  - "Sources/GitHub/CardFind.swift"
+  - "Tests/GitHubTests/CardFindTests.swift"
+  - "Sources/FuzzyMatching/ReadingPhrase.swift"
   - "Tests/CompositionTests/FindShippedTests.swift"
   - "Sources/Mentions/MentionFind.swift"
   - "Sources/Titles/TitleFind.swift"
@@ -14,7 +17,7 @@ paths:
 
 # Find
 
-Find (⌘F): the `FindableTexts` point and what contributes to it, the index and its upkeep, the search off the main actor, scope and order, the highlights, the panel in the detail panel's place, and the commands.
+Find (⌘F): the `FindableTexts` point and what contributes to it, the index and its upkeep, the search off the main actor, scope and order, the highlights, the panel in the detail panel's place, the commands, and finding given words on one shape (`ShapeWords`).
 
 Related: [fuzzy matching](fuzzy-matching.md), [detail panel](detail-panel.md), [keyboard](keyboard.md), [selection](selection.md), [topology](topology.md), [mentions](mentions.md), [titles](titles.md), [types](types.md), [arrows](arrows.md), [boards](boards.md), [text editing](text-editing.md), [drawing](drawing.md), [benchmarks](benchmarks.md) ([every topic](../../CLAUDE.md#map)).
 

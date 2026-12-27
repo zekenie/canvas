@@ -16,6 +16,7 @@ In the guide, `docs/plugin-system.md`: [Properties](../plugin-system.md#properti
   The list is the type's `Codable` (a member missing from a board reads as its default, and one at its default is left out of a board, by `BoardCodec.encode`
   alone, `leavesOutDefaults`; a `required()` one has none, and is always written) and its JSON Schema (2020-12):
   each property's type from its member's (`SchemaDescribed`: the core's geometry and `ShapeID` as `core.*` definitions, `SchemaCases` for a string enum,
+  its cases titled and, where there is more to say, described,
   a nested struct in place or, with `definition:`, shared and named after its module, `canvastesting.memo-note`), its default,
   and what its modifiers add (`PropertyModifiers`: `minimum`, `maxLength`, `pattern`, `examples`, `keywords` for any other).
   A type that codes itself by hand writes `schema(in:)` by hand (`ArrowTerminal`).

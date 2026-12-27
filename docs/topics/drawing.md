@@ -94,6 +94,8 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   one a dim keeps, one edited, and one the session under way touches (`Session.touching`), a session that hides outlines or not.
   A plugin that draws something of its own on shapes marks them, `registrar.marksShapes { editor, shape in Bool }` (the report's `marks shapes`:
   Validation's rings, Find's hits), a lookup and no more: it is asked of each shape left out in view once a frame, and of each that fades.
+  A plugin may ask what is drawn (`paintOrder(in:)`) to say what it outlines, paints on or raises (a marker's loop keeps to the room round its card):
+  it is answered as if nothing were marked, as what is marked is what it is being asked (`askingMarks`).
   A marked shape left out is hit after every other, though it may be painted over them: lit by the card under the pointer,
   it would take the pointer from the card.
 - What is drawn for several is a `MergedShapes`: the shapes, back to front, its way (a path, world units), its width (view points) and its title.
@@ -186,6 +188,8 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   which the benchmark reports beside it) and unclipped against clipped byte for byte (debug builds' `editor.gridClipOverride`,
   and `gridFramesClipped` and `gridFramesUnclipped` for which a frame did; CanvasUITests' Display suite holds a canvas the window displays to the unclipped
   one).
+  How far apart its dots are is `CanvasEditor.dotSpacing`, for a plugin that lays two views of the board side by side and folds away a whole number of
+  them between ([highlights](highlights.md)), so the canvas runs on across the seam.
   A shape's shadow (`RenderContext.fillWithShadow`: 6 world units of blur, `Style.shapeShadowBlur`,
   scaled by the zoom by hand) is left out where its fill hides it (the core's `ShapeShadows`): an opaque color, no pattern,
   the context's alpha and blend mode left as the fresh state has them (neither can be read back), and a path holding all the context draws into (its clip's box,
@@ -260,9 +264,9 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   and nothing observes a render, so a lending service calls `editor.setNeedsDisplay()` when what it lends changes (CanvasTests' RenderLendTests).
   So a definition looks at other shapes only through its `ShapeContext` (`shape(_:)`, `geometry(of:)`, `hitTest(_:shape:)`: they're tracked,
   all of `document` or `camera` isn't); a `hitTest` that reaches past the outline declares `hitMargin`;
-  a paint anchor follows from its shape's props and the document's order; per-frame code (overlays) goes through `editor.paintOrder(in:)` with
-  `context.visibleRect`; and a service keeps per-shape state and redoes the shapes a change set names, as `ValidationEngine`,
-  `ContentsState` and `AdornmentState` do.
+  a paint anchor follows from its shape's props and the document's order;
+  per-frame code goes through `editor.paintOrder(in:)` (an overlay through its context's) with `context.visibleRect`;
+  and a service keeps per-shape state and redoes the shapes a change set names, as `ValidationEngine`, `ContentsState` and `AdornmentState` do.
 - **A dim can take the chips along.**
   `Outlines.dim` is about the shapes alone unless it says `dimsAdornments` (off by default, so a hover's reach leaves the board's chips as they were):
   then the frame hands overlays the opacity each shape is drawn at (`OverlayContext.dimmedOpacity(of:)`: 1 where there is no dim, or it doesn't ask,
@@ -271,6 +275,50 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   Several plugins' dims are one, and one that asks makes the union ask.
   What lights what an answer came from (`formulaFaces`, [formulas](formulas.md#resting-on-one)) is the one that asks.
 
+- **A plugin may draw on what shapes lie on** (`OverlaySpace.floor`, `Rendering/Overlay.swift`): ink on the board, under every card.
+  Such an overlay is asked first, before every shape, for the board itself, then for each container as it has been painted (`OverlayContext.floor`: its id, nil
+  for the board), so what it draws there is over the container's surface and under what the container holds and all that is painted over it.
+  It draws each mark once, on the floor its shape lies on (`ShapeContext.container(of:)`); a mark isn't clipped to its container.
+  It comes before what is drawn for several shapes over the same floor (`ShapeMerging.draw(over:in:opacity:)`), so a line stays readable over it.
+  A dim doesn't quiet it, as it doesn't any overlay: under one it is asked for the board, then for every container once they are all painted.
+  With no such overlay a frame does nothing more than it did, and with one it costs a call a container in view.
+  CanvasTests' `floorTests` hold it.
+- **A plugin may paint on a shape where the shape is painted** (`registrar.shapePaint`, `ShapePaint`, `Rendering/ShapePaint.swift`): ink over one of a
+  card's rows, its paper lighter.
+  It says once a frame which shapes it paints on (`painted(in:)`) and paints on each just after it is drawn (`paint(_:in:)`),
+  so it lies over the shape's words and under what the board paints over the shape, where an overlay is over everything.
+  It goes with the shape: drawn aside, dimmed, and marked (`editor.isMarked`), so what is left out for the distance is drawn as itself.
+  A frame with nothing painted costs one question a plugin.
+  CanvasTests' `shapePaintTests` hold it.
+- **A plugin may raise shapes off the board** (`registrar.raisesShapes`, `ShapeRaising`, `Rendering/RaisedShapes.swift`):
+  drawn up over everything on it for a while, with nothing of them changed (a highlight's lift, [highlights](highlights.md)).
+  It says once a frame which are up, each through a transform of its own (`RaisedShape`).
+  The frame draws the board without them, then their shadows (`drawShadows(of:in:)`), then each with what goes with it:
+  what plugins paint on it, its outline, and what overlays draw on it.
+  An overlay that draws on shapes says `followsRaisedShapes`, and draws once for the board and once for each shape that is up, through that one's transform.
+  It finds its shapes with `OverlayContext.paintOrder(in:)`, or asks `draws(_:)` of one it knows, which tells the two apart:
+  `editor.paintOrder(in:)` is for asking what is on the board, and an overlay that went by it would draw for every shape each time.
+  What it draws once a frame, on no shape, it draws while `isForBoard`.
+  One that doesn't say so has what it draws on a shape left lying under it, so the registry's report tells them apart
+  (`overlay HandlesOverlay with raised shapes`), and a new one is seen where the shipped report is pinned.
+  One that holds shapes comes up as the paper under them: what lies on it, and every line over its edge, is drawn over it again where it lies.
+  A part of a shape may be up alone (`RaisedShape.part`: an arrow's words), its plugin drawing the rest (`drawUnder(_:in:)`); its outline stays on the board.
+  One that shows in part (`opacity`) is drawn where it lies too, as it fades in up there with less motion asked for.
+  The shape being edited isn't raised, as its editing view lies on the board, and one two plugins raise is drawn for the first.
+  Hits, what is bound to it and pictures of the board go by where it lies.
+  A render that draws up to a shape's edge asks how far up that one is (`RenderContext.raised(_:)`: an arrow's head, [arrows](arrows.md)),
+  and a paint is told by `isForBoard` whether it paints on the shape where it lies or up there.
+  A frame with nothing raised costs one question a plugin.
+  CanvasTests' `raisedShapeTests` hold it.
+- **What is painted can be read back** (`Rendering/ViewPicture.swift`), once, as something begins, never each frame.
+  `editor.pictureOfView()` is the view as it is now, in the display's pixels and colors (`viewDisplay`, which the canvas view gives):
+  for a plugin that shows another place at once and slides or fades the one left out over it.
+  It costs one frame, and there is none with no view.
+  `editor.paper(of:in:)` is the color most of a part of a shape is painted in, words left aside: what ink over a row's words goes by, since papers are light
+  or dark whatever the appearance (a subboard's card is dark in the dark one, a table's light).
+  The shape is drawn alone into a few pixels.
+  `editor.cornerRadius(of:)` is how round its outline is.
+  CanvasTests' `viewPictureTests` hold them.
 - A shape painted just below its anchor (`PaintOrderAnchored.paintsBelowAnchor`: a key, under the cards it joins) has its tinted outline (a hover's light,
   `Outlines.tinted`) stroked where it is painted, just after it in the draw loop, not with the other outlines over everything,
   so the cards above it cover its light as they cover it and the light never strikes through their words (U9, UX walk 2 structure-4);
@@ -301,6 +349,8 @@ In the guide, `docs/plugin-system.md`: [Skeletons](../plugin-system.md#skeletons
   never its render (no text, no colors), into a bitmap of tiles kept from frame to frame (`MinimapPicture`): damage makes tiles stale,
   and each frame draws again those stale longest, within its budget (4 ms, and a tile at least),
   so a frame spends at most that on the picture however big the board, and whatever goes stale every frame, every tile has its turn.
+  A plugin draws a mark of its own over it with `registrar.minimapOverlay` (`MinimapOverlay`, asked each time it draws, over the shapes and the veil,
+  clipped to the picture; `MinimapContext.toMinimap` says where a place on the board is), where an outline, which fills a shape, doesn't say it.
   The selection shows in the accent color, and a hover's faint outline lighter, through `editor.outlines` (host API),
   and what a plugin outlines in colors of its own (`Outlines.tinted`) in those, each group's silhouettes first, under both, in the order they came,
   so what's lit off screen shows there.

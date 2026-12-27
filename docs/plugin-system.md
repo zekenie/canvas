@@ -305,7 +305,8 @@ Once one plugin works, the question is which piece the next feature needs.
 | Tell what a commit changed of one value of a shape (whether it was locked) without keeping a copy | `changes.before(id)`, the record as the commit found it, and `changes.board(before: id)`, the board it was on | [Boards that aren't shown](#boards-that-arent-shown) |
 | Read every board the app can show | `editor.showableBoards` (every board the file has: `file.everyBoard`) | [Boards that aren't shown](#boards-that-arent-shown) |
 | Write to a shape on a board that isn't shown (an answer that lands late), as an undo step made there | `editor.transact(on: board, "Name") { … }`; services hear it in `ChangeSet.boardsChanged` and `elsewhere` | [Boards that aren't shown](#boards-that-arent-shown) |
-| Draw above every shape something that isn't one shape's adornment (a status outline, hints) | `registrar.overlay`, a `CanvasOverlay`; `editor.paintOrder(in: context.visibleRect)` | [Validation](../Sources/Validation/Validation.swift), [Arrows](../Sources/Arrows/ArrowDefinition.swift)' binding hints |
+| Draw above every shape something that isn't one shape's adornment (a status outline, hints) | `registrar.overlay`, a `CanvasOverlay`; `context.paintOrder(in: context.visibleRect)`, and `followsRaisedShapes` if it draws on shapes | [Validation](../Sources/Validation/Validation.swift), [Arrows](../Sources/Arrows/ArrowDefinition.swift)' binding hints |
+| Draw a shape up off the board for a while, over everything on it, with nothing of it changed (a highlight's lift) | `registrar.raisesShapes`, a `ShapeRaising`: which are up, each through what transform (`RaisedShape`), and the shadows they cast | [Highlights](../Sources/Highlights/HighlightDrawing.swift) |
 | Outline shapes in a color of your own (a highlight), a ring for each group a shape is in, a line as wide as you say (`width`, view points), dashed (`dashed`: 4 on, 3 off in view points at every zoom, in place of an arrow's own line), or an arrow's line with no frame round its words (`linesAlone`), filled in the minimap too; or light rows inside their shapes (`parts`) | `registrar.outlines { … Outlines(tinted: [TintedOutlines(color:shapes:parts:ring:width:dashed:linesAlone:)]) }`: stroked under every other outline | [Outlines](#outlines), [Neighbors](#neighbors) |
 | Draw the rest of the board quieter but for shapes you keep, each at a strength | `Outlines(dim: Dimming(focus: [ShapeID: CGFloat]))`: the core's opacities, plugins' dims joined at the strongest, hidden by a drag | [Outlines](#outlines) |
 | Act on shapes about to be deleted (delete what depends on them) | `registrar.willDelete` | [The document](#the-editor-the-document-and-drawing) |
@@ -387,6 +388,7 @@ Once one plugin works, the question is which piece the next feature needs.
 | Put an editing view's selection where the press that began editing was | `editor.beginEditing(id, at: point, clickCount:)`, read as `EditContext.startPoint` and `startClickCount` | [Capabilities](#capabilities) |
 | Name an undo step, or make several changes one | `editor.transact("Name") { ... }`; `editor.undoHistory.group("Name") { ... }`; `transact(coalescing:)` for a run of writes | [Undo](#undo) |
 | Put a service's state back with undo (a selection) | `UndoParticipant` | [Undo](#undo) |
+| Write something later than what it answers (a model's answer), which is nobody's act just now | `editor.byItself { … }` around the `transact`; a service reads `changes.byItself` | [Undo](#undo) |
 | Change the board for an agent, without starting what follows a person's edits (a sync) | `transaction.byAgent = true`; a service reads `changes.byAgent` | [The command line](#draw) |
 | Keep something about any shape beside its props (where it came from) | A `ShapeMetaKey`, and `record.meta[Key.self]` | [Metadata](#metadata) |
 | Keep a value on the file itself, no shape's and no board's (the colors a file names) | A `FileProperty`, `registrar.declare(file:)`; read `editor.file[P.self]`, write `transaction.setFileValue(P.self, to:)` | [File values](#file-values) |
@@ -473,7 +475,7 @@ holds three more kinds of module, which are not interfaces a kind plugs into but
   asks the language model.
 - **Agent commands**: what answers an agent at the [command line](#the-command-line) (Automation: `draw`, `show`,
   `capture`, `kinds` and `measure`; QueryCommands: `query`, whose words are the query language's and their
-  owners'; FormulaCommands, DecisionCommands and Checkpoints). The engines that answer a draw and a
+  owners'; FormulaCommands, DecisionCommands, Checkpoints and Highlights). The engines that answer a draw and a
   query are engines, not these, since every plugin may run them.
 
 Below the platform is the **core**, the canvas and plain libraries, which knows no plugin. The
@@ -1280,7 +1282,9 @@ extension PolylineDefinition: CustomTranslation {
   the frame round its words. Cut a box out of a line with Geometry's `CGPath.cuttingOut(_:)`: Core
   Graphics' `lineSubtracting(_:)` runs an open path's last straight stretch back to its start. A tinted
   group that asks for the line alone (`linesAlone`: a line lit to be followed) is stroked along that,
-  as a dashed one always is, which stands in for the line.
+  as a dashed one always is, which stands in for the line. What something that goes along the line
+  needs apart is `bodyPath(of:in:)`, the line whole under its words, and `endsPath(of:in:)`, its heads:
+  anyone asks for all of them at once with `registry.strokes(of:in:)`.
 - **Zoomed out it's the core's default [skeleton](#skeletons)**, its points a view point wide, in
   its own indigo (`CustomSkeleton`, its code shown there), at the default's cost.
 
@@ -1558,6 +1562,9 @@ splits and joins none of them. What a title brings:
   (or its tab, without what follows the title) is (world units, at the zoom now, where the shape is): what a card that names the shape
   hangs from, and what Find rings; nil where the shape shows none (a plain untitled one, a look that
   hides it, a skeleton with no tab, one not on the board). A kind whose title is a tab has no cover.
+  `editor.titleRect(of:)` is where the title is drawn whatever says it at this zoom (its pill or tab, its cover,
+  or the name plate or bar of a kind with `bars: true`), or nil: what keeps clear of names goes by that.
+  `editor.titleRect(of:atZoom:)` is about where it will be once the view is at another.
 - <a id="a-tab-on-the-edge"></a>**A tab on the edge**, for a kind that holds shapes:
   `frame.titleTab { shape, context in TitleTabLook(surface:edge:) }` (or `registrar.titleTab(K.self)`
   for another plugin's kind; the `TitleTabs` point, one a kind, the report's `title tab → frame`) says
@@ -1657,7 +1664,14 @@ The mechanics:
 - **Something small shown on a shape is an [adornment](#adornments)**, laid out with the rest so
   none overlaps another, as Titles' pill is. Anything else a horizontal draws (an outline around
   the shape, as Validation's) is an overlay, `registrar.overlay`, above every shape. World overlays
-  draw with the camera transform; view overlays draw in view points.
+  draw with the camera transform; view overlays draw in view points. Ink on what shapes lie on, under
+  every card, is an overlay in the `.floor` space: it is asked for the board before any shape is
+  painted, then for each shape that holds shapes just after it is (`context.floor`), and draws each
+  mark on the one its shape lies on (`context.shapes.container(of:)`). What lies on a shape itself, over
+  its words and under any card over it, is `registrar.shapePaint`. A mark over the minimap is
+  `registrar.minimapOverlay`. An overlay that draws on shapes lists them with `context.paintOrder(in:)`
+  and says `followsRaisedShapes`, so that what it draws goes with one drawn up off the board
+  (`registrar.raisesShapes`: a highlight's card).
 - **Data on the shape is an added property.** A concern that gives each shape something to hold
   (Titles' title) declares a `ShapeProperty`, and its sugar opts the kind in
   ([Properties](#added-properties)). Its extension point then holds only how the kind takes part:
@@ -1867,7 +1881,9 @@ the two never disagree:
   shape ([Checking shapes](#checking-shapes-against-their-schemas)). The modifiers are
   `PropertyModifiers`, which an added property's `keywords` take too.
 - **A string enum** adopts `SchemaCases` and titles its cases (`schemaTitle`): its schema is
-  `oneOf` a `const` per case, with its title.
+  `oneOf` a `const` per case, with its title. A case whose name doesn't say enough says what it is and
+  when to take it (`schemaDescription`, nil by default), which is its `description` there and, for a
+  command's param, a line of the command's help.
 - **A struct in the props** is `SchemaDefined` too, with a list of its own (Arrows' `ArrowBinding`),
   written out where it's used. Given a name, it's a shared definition instead, which each use refers
   to: CanvasTesting's `Properties<MemoNote>(definition: "memo-note")` is `canvastesting.memo-note`
@@ -7080,7 +7096,7 @@ tool looks for a button under a still pointer then too.
 - **Where the shape is drawn.** Adornments follow a [drawing offset](#the-cores-part-drawing-offsets)
   (a locked shape's shake moves its lock and its pill), keep drawing while a session runs (a drag),
   and stay out of the minimap and damage.
-- **Only what's in view.** The overlay goes through `editor.paintOrder(in:)` with the visible rect
+- **Only what's in view.** The overlay goes through `context.paintOrder(in:)` with the visible rect
   grown by as far as adornments reach from their shapes (`AdornmentLayout.area(showing:scale:)`):
   a shape just below the view has its row in it, and a shape up to 200 points to its right can
   have a run reaching back into it. It's grown first by the farthest any shape is drawn from where
@@ -8092,7 +8108,7 @@ one shape at a time, the host, as data-canvas's show on the hovered shape:
   shapes near the pointer, and at what's painted above one only for a dot within 12 points, and
   then only between the middle of its side and its center (`liveDots(of:on:)`); the overlay draws
   one shape's dots, those in view. While a connection is drawn, the overlay goes through
-  `editor.paintOrder(in:)` with the visible rect. `./build.sh bench` holds a hover on a note's dot
+  `context.paintOrder(in:)` with the visible rect. `./build.sh bench` holds a hover on a note's dot
   and a drag from it at 10,000 shapes to a frame.
 
 ### The connector: arrows
@@ -10142,11 +10158,30 @@ a list without Find leaves them out:
 |---|---|---|
 | Titles' `TitleFindPlugin` | each title, named or derived (`registry.title(of:)`), on the kinds that hold `TitleProperty` or derive one | the pill's whole capsule, ringed (it may cut the title short); zoomed out, the cover |
 | Mentions' `MentionFindPlugin` | each `MentionTexts` placement's text (a  note's, an arrow's label), each mention its live name | from the render's own layout, which Find's asking keeps with the drawn text (`MentionTextMemo`; drawing keeps none); a hit in a name is the whole pill; `affected`: `rowsAffected(by:)`. Two contributions, one a look: the placements on a shape's surface, marked, and those `overCanvas` (an arrow's label), washed |
+| GitHub's `GitHubFindPlugin` | each card's title, lines, a stack's pull requests and an agent's line | where the card's layout set them (`CardPieces.rects(of:in:)`); none for what's cut short |
 | Types' `FieldFindPlugin` | each value a note that is one holds, as its row shows it (a row with more in it: every text under it, a line each) | the row's value as it hugs it, the fold's words for a folded field; its `affected` is `RowBook.reached(by:)`, asked once every service has the commit |
 
 A kind whose texts are its rows gives one a row, its field the row's id (the engineering kit's
 `EngineeringFindPlugin`): `find.fieldsHit(of:)` then says which rows hold hits, and `find.whenResultsChange`
 tells a plugin that hides rows (LineRows' folds) to show them while Find is open. Results stay one a shape.
+
+### Words one shape shows
+
+What points at words on the board (a highlight) wants no forgiving search: these words, on this shape, and where they are drawn
+now. It asks Find, which already knows each kind's texts from its `FindableTexts`, so a kind that contributes them for ⌘F can
+have words pointed at with nothing more:
+
+```swift
+guard let words = editor.findWords("within 30 days", on: id) else {
+    return refuse(showing: editor.texts(near: "within 30 days", on: id, limit: 3))   // yours: the lines most like them
+}
+let rects = editor.rects(of: words)   // every frame: a rect a line, world units; empty where they aren't shown now
+```
+
+The words are matched as they read (folded as above, white space one space, curly quotes and hyphens like straight ones, no typo),
+and `words.words` is the shape's own spelling of them. Keep the `ShapeWords`: `rects(of:)` follows the words as the shape changes.
+It is as good as your contribution's `rects`, which should answer for any range of your texts, and give none for what isn't drawn.
+If your texts change with no commit (they come from somewhere else), say so with `editor.find?.textsDidChange(of:)`.
 
 ### The index, and the search off the main actor
 
@@ -12006,7 +12041,7 @@ arrows are tinted outlines. The formula is said in a pill after the chip of the 
 (`AdornmentTag(giver)`), and what was read out of view is counted at the window's edge. A slip (on the
 type, though it only shows once a shape is worked out), a loop and a shape's own trouble are issues
 (`FormulaIssuesPlugin`). Escape is offered to services before the
-session and the tool (`EditorService.cancelWasPressed`), so a light the pointer's rest brought lets go
+session and the tool, the last plugin's first (`EditorService.cancelWasPressed`), so a light the pointer's rest brought lets go
 with it (a pin does too, [Neighbors](#neighbors)). How it is held is in [formulas](topics/formulas.md#resting-on-one).
 
 ### Words
@@ -13276,7 +13311,7 @@ canvas.
 
 // Arrows (ArrowLightsPlugin, id `arrow-lights`):
 let arrow = ArrowEdge.id.rawValue, standing = StandingEdge.id.rawValue
-registrar.neighborLight(ArrowStyle.pointsTo, color: ArrowStyle.pointsToLight, query: {
+registrar.neighborLight(ArrowStyle.pointsTo, color: ArrowStyle.pointsToLight, direction: .downstream, query: {
     ":edge-from(\($0), \(arrow)|\(standing)), :end-of(\($0), \(arrow))"
 }, between: {
     ":starts-at(\($0), \(arrow))"
@@ -13284,7 +13319,7 @@ registrar.neighborLight(ArrowStyle.pointsTo, color: ArrowStyle.pointsToLight, qu
     ":edge-from(\($0), \(arrow)), :end-of(\($0), \(arrow))"      // what ⌘ numbers: the arrows alone
 })
 // A reference points to what it stands for when an arrow comes into it, or when it has none; never when arrows only leave it.
-registrar.neighborLight(ArrowStyle.pointedToBy, color: ArrowStyle.pointedToByLight, keys: .option, query: {
+registrar.neighborLight(ArrowStyle.pointedToBy, color: ArrowStyle.pointedToByLight, keys: .option, direction: .upstream, query: {
     ":edge-to(\($0), \(arrow)), :edge-to(\($0), \(standing)):as-drawn(:edge-from(*, \(arrow)), :not(:edge-to(*, \(arrow)))), :start-of(\($0), \(arrow))"
 }, between: {
     ":ends-at(\($0), \(arrow))"
@@ -13325,7 +13360,7 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   asks nothing then), has nothing to hover without `SelectionPlugin()`, and nothing to light without a
   light; none of those three is refused, since it contributes to none of their points. A light in a list
   without Neighbors is refused, as any contribution whose point's owner isn't installed is.
-- **A light is a title, a color, its keys and a question.** `registrar.neighborLight(_:color:keys:query:between:caption:hops:)`
+- **A light is a title, a color, its keys and a question.** `registrar.neighborLight(_:color:keys:direction:query:between:caption:hops:)`
   contributes a `NeighborLight` to the `NeighborLights` point (owner `neighbors`): `title` is what the
   panel heads the light's list with, `keys` the keys held while hovering that show it (none by
   default, a plain hover; the panel lists every light whatever is held), and `query` is given the selector that names the shape hovered
@@ -13337,6 +13372,8 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   drawn, so it reads what's kept, never a board (Mentions': a mentioner's text around its mention; the
   engineering kit's: the rows of the shape listed that the arrows are at, "POST /orders" under "orders API").
   `hops`, if given, is the query for what ⌘ numbers in the light's color; without it the light numbers nothing.
+  `direction` (`.downstream`, `.upstream` or nil) says which way it runs from its subject, which the told light asks by;
+  two lights that serve shapes can't claim one.
   `serves` says what it's asked about: shapes (the default; hovering asks only these), rows (a row of a
   table, an API or a class selected as the panel's subject, its selector `#S::part(R)`: the engineering kit's
   Calls It, Calls, Writes, Reads, Keys To and Keyed By), or both (Mentions' Mentioned By). A row's
@@ -13491,6 +13528,19 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   that shape is. A pin is `ReachState` held on a subject in the hover's place, kept in no file, and let go of once it
   lights nothing. It's View › Pin Connections and Go › Go to Pinned Shape. More in
   [neighbors](topics/neighbors.md#the-pin).
+- **The told light.** A caller lights a reach nobody is hovering, so many steps each way:
+
+  ```swift
+  let told = try await editor.reach!.reach(of: [PartAddress(id)], downstream: 2, upstream: .max)  // ToldReach: down, up
+  editor.reach!.light(told) { elsewhere in … }  // the hover's colors, rings and pulse, never a dim; what of it other boards hold
+  editor.reach!.told               // the ToldReach that is on, or nil
+  editor.reach!.toldHops           // [ShapeID: Int], what is ringed on the board shown
+  editor.reach!.darken()
+  ```
+
+  All of it is bright enough to be seen, however far, and what it is of is left to you to mark. It stands over a pin's light, a hover
+  that lights something shows in its place meanwhile, and it writes and selects nothing.
+  More in [neighbors](topics/neighbors.md#the-told-light).
 - **The numbers.** ⌘ held alone for 250 ms numbers what's beside the shape selected last, and the digit
   selects it, one step back, and brings it to the middle of the view (`editor.goTo(_:centering:)`: the zoom
   stays where the shape reads at it, and comes closer from too far out); what's beside that is numbered at once,
@@ -13882,6 +13932,52 @@ registrar.shape(ReferenceDefinition()) { reference in     // ReferenceDefinition
   query that waits for it); `ReferenceBenchmarks` a frame of a thousand pills, a keystroke in the list
   over a board of ten thousand shapes of which twenty are public, and twenty dynamic references answered after a commit.
 
+## Highlights
+
+`canvas highlight` is an agent pointing something out to the person: a card, a row, words or an
+arrow on any board of the file. The view goes there, and it is marked for a moment, with a few words
+beside it. It is nobody's selection, changes nothing in the file and is no undo step, and it goes
+with the person's next click on the board, their next edit or Escape, or after a minute. It answers
+"where does this happen?" and shows where an agent is working.
+
+`HighlightsPlugin` (Highlights, an agent command) is one command, one service (`editor.highlights`,
+a `HighlightState`) and what draws it. It is the last plugin shipped, so its words lie over all that
+the others draw and Escape takes it first. It knows no kind: it tells a card, a row
+(`geometry.parts`), words (`editor.findWords`, [Find](#find)) and a line (`registry.strokes(of:in:)`)
+by what the core and Find say of a shape, so a kind of yours can be pointed at, whole and in part,
+with nothing registered for it.
+
+- **One at a time, each seen.** `show(_:)` puts one up and says what the person sees of it. Asked for
+  in a row, each is seen for 1.5 seconds before the next takes over.
+- **The view** goes there only when it has to, by `editor.animateCamera(to:duration:along:)`, and
+  never while the person types or drags (`editor.isTyping`): then a label at its edge leads there, a
+  canvas button that Go › Go to Highlight (⇧H) presses. Back returns to where it was.
+- **What it leads to** (`--downstream`, `--upstream`) is lit with it by Neighbors' [told light](#neighbors), so many
+  arrows along, and the answer counts it and lists the nearest.
+- **On another board** a thing is marked by what stands for it there: a [reference](#references) to it, else the card
+  that holds it. What nothing there stands for has a label at the view's edge that leads to its board.
+- **A style** is a case of `HighlightStyle`, with one description (`schemaDescription`), which the
+  command's help lists and the canvas skill repeats word for word, and a `HighlightLook`, which draws
+  it. A look keeps no clock: it is handed a `HighlightScene`, one highlight at one moment, and draws
+  that, on the floor of the board, on a shape in its place, over the board and on the minimap.
+
+```swift
+public enum HighlightStyle: String, Codable, SchemaCases, Sendable {
+    case marker, pointer, lift
+    // One more: its name, its title, its description, and what draws it.
+
+    @MainActor func look() -> any HighlightLook {
+        switch self {
+        case .marker: MarkerLook()
+        case .pointer: PointerLook()
+        case .lift: LiftLook()
+        }
+    }
+}
+```
+
+How each is drawn, when one goes and how the view gets there: [highlights](topics/highlights.md).
+
 ## The command line
 
 `canvas` is the app's command line, for agents first and people too: it runs commands on the
@@ -13906,6 +14002,9 @@ canvas checkpoint [<name>] [--board <board>]
 canvas checkpoints [--board <board>]    the file's checkpoints, newest first, with what a rewind to each would change
 canvas rewind <checkpoint> [--force] [--dry-run] [--board <board>]
                                         the whole file put back as a checkpoint has it, as one undo step, unless it takes back the person's changes
+canvas highlight [<what>]… [--style <style>] [--say <words>] [--downstream <steps>] [--upstream <steps>] [--off] [--board <board>]
+                                        something pointed out to the person for a moment: a shape, a row, words or an arrow, on any board,
+                                        and what its arrows lead to
 canvas capture <file> [--shape <name>]… [--zoom <number>] [--in <name> | --root] [--size <width,height>] [--scale <number>] [--dark] [--board <board>]
                                         a picture of a board, or of part of it, as the app draws it, in a PNG file
 canvas kinds [<kind>] [--schema]        what a script can draw, and with what (and which pills can stand for each kind)
@@ -13928,6 +14027,7 @@ The modules, one job each:
 | CanvasUI's `CommandServer` | core private | The app's end: it listens, describes the app, and answers each request on the main actor. `status`, `boards` and `new` (a new board's file, saved as Save As saves one, `BoardDocument.newFile(at:)`, then opened) are its own; it runs the rest on the board a request names (`--board`: an id, a file or a name), or the one in front, on the board inside that file its window shows, each in a task kept against its board, and a board command's result, when it's an object, gains `board: {id, name, shows, showsPath}`, as `boards` lists it, read in the command's own job just before it runs, so an agent sees which board it worked on (a command that knows better says `shows` and `showsPath` in a `board` object of its own, which the server completes: a query's is the board shown as it took up the file). A client gone is answered `cancelled`, and a board closed (`BoardDocument.close()`) answers its running commands `board_closed`, at once, their tasks cancelled and what they return later dropped. |
 | Automation | platform agent | The commands plugins give the command line (`AutomationCommands`), its own nine, `draw`, `apply`, `rehearse`, `kinds` and `measure` (each resolving its board, calling the draw engine (Draw) and saying its `DrawError` or `DocumentError` as the wire's `AutomationError`; `apply` draws a program's document by key on every board in one step, drawn on a rehearsal of the editor and taken in with `editor.adopt`; `rehearse` draws several scripts in turn on a copy of the file, Draw's `Rehearsal`, a turn of the main actor each; `measure` takes a script or a document), `show` and `capture`, which borrow Draw's naming (`capture` draws with the core's `BoardPicture`), and `undo` and `redo`, the app's Undo and Redo run for an agent (`editor.undo(byAgent: true)`, refused while someone presses or types). The app's server takes them from [the host's slot for them](#host-slots) (`registry.hostCommands`, async), which this plugin fills. |
 | Checkpoints | platform agent | `checkpoint`, `checkpoints` and `rewind` ([Undo](#undo)): the file kept as an agent's turn begins (`CheckpointBook`, the editor's service: each a core `FileState`, the newest 50, in memory while the file is open, with what the person changed since), and put back as one undo step with `editor.restore`, refused while that would take back the person's changes, unless forced; on Automation, and Draw for shapes' names. It declares no point. |
+| Highlights | platform agent | `highlight` ([Highlights](#highlights)): a shape, a row, words or an arrow pointed out to the person for a moment, on any board of the file: named as a script names it or as it reads (Draw's names, Find's words, an arrow by its ends asked of the query engine), the view sent there but never under their hands (a pill at its edge, Neighbors', leads there), and drawn in a style of its own, with what it leads to lit by Neighbors; it selects nothing and writes nothing. |
 | Colors | platform trait | The color a shape of a kind that opted in holds ([Colors](#colors)): the property, the built-in names and a file's own, the book that says what every color looks like, the panel's row, `/color`, Color ▸, and the words draw and queries take; what a color looks like is [Palette](#palette)'s. |
 | Draw | platform engine | The engine of `canvas draw`, `apply`, `rehearse`, `measure` and `kinds` ([draw](#draw)), and the fourteen points it takes what it doesn't own from (`DrawNames`, `DrawLabels`, `DrawEdges`, `DrawEdgeIdentities`, `DrawChecks`, `DrawTextFormats`, `DrawValueWriters`, `DrawAttributes`, `DrawOrders`, `DrawReports`, `DrawLateReports`, `DrawGroups`, `DrawLines`, and `DrawRecords`, what keeps drawings), and `CrossingArrows`, the arrows a move of shapes to another board keeps through pills (Moving's): an engine, so any plugin may run it, and it knows no horizontal. Its placement for plugins is here too (`Surroundings`, `Landing`: where a box of shapes lands on a board, beside a shape, in a frame or anywhere, placed as `draw` places one ([Moving](#moving)); Moving's solver, for any plugin that puts shapes down). It checks a query a property holds with Queries, reads which kinds stand in for others with Topology, and how far a title row reaches with Adornments; its error, `DrawError`, is not a wire type (Automation says it as the wire's `AutomationError`), and its mark is `draw engine`. |
 | Drawings | platform engine | What a program drew, kept by name in the file (`DrawingsProperty`, Draw's `DrawingRecord`: the board its top went on and each shape it made by id, with the program's key and what it last wrote), through Draw's `DrawRecords`, which `canvas apply` and `canvas draw --drawing` write in the step that draws; nothing on the shapes. `editor.drawing(of:)` says whether one shape is as its drawing left it. |
@@ -16858,7 +16958,8 @@ nothing, and the view chooses, as it always has. A note too short for its text a
   (`boardsChanged`: shapes moved onto a board that held some, the root always, or settled there,
   Delete Hidden Shapes, undoing it, and `transact(on:)`; `boardsReached` is all three), with the
   shapes it touched on them (`elsewhere`), and whether an agent made it (`byAgent`, which the
-  transaction says: `transaction.byAgent`). Transactions don't nest. A body that throws commits
+  transaction says: `transaction.byAgent`) or the app wrote it by itself, a model's answer come in
+  late (`byItself`, for what is written in `editor.byItself { … }`). Transactions don't nest. A body that throws commits
   nothing, whatever it changed first: services hear of no change and no refusal, the board isn't
   edited, no undo step opens (what there was to redo stays), and the error comes out of `transact`
   (untyped: catch it and cast), as [`canvas draw`](#draw) throws to leave whole; a plugin's work that
@@ -17080,7 +17181,11 @@ Nothing may change the file while services hear or settle: a transaction (`trans
 failure, so a service that writes in answer waits a turn (`editor.scheduler`), and no commit is
 heard before the one that came before it. The other hooks (`didRefuseChanges`,
 `shapeTintsDidChange`, `editingDidEnd`, `didPlace`, `toolDidChange`, `drawsSkeletonsDidChange`,
-`boardWillChange`) are told in order, in one round. CanvasTests' DeliveryTests hold it.
+`boardWillChange`, `boardWasPressed`) are told in order, in one round. CanvasTests' DeliveryTests hold it.
+
+What a service shows until the person's next act goes by three of them: `cancelWasPressed` (Escape,
+answered true if it let something go), `boardWasPressed` (a click or a drag began on the board, or a
+secondary click opened its menu; never a press that only moves the view), and `documentDidChange`.
 
 ### Outlines
 
@@ -18616,27 +18721,27 @@ and a test checks it loads and registers.
 ```
 core                   tool hand · command undo · command redo · command insertBeside first in InsertMenu.Shapes · command zoomIn in ViewMenu.Zoom · command zoomOut in ViewMenu.Zoom · command zoomToActualSize in ViewMenu.Zoom · command zoomToFit in ViewMenu.Zoom · command pageUp · command pageDown · command scrollToStart · command scrollToEnd · file property kits · command kit:engineering in FileMenu.KitList · command kit:github in FileMenu.KitList
 keyboard               service KeyboardState · tool tips · menu keys · keyboard help · key strokes · key releases · shortcut H → tool hand · shortcut Space → Pan · shortcut ⎋ → Cancel · shortcut ⌘. → Cancel · shortcut ⌘Z → command undo · shortcut ⇧⌘Z → command redo · shortcut Q → Tool Lock · shortcut ⇧↩ → command insertBeside · shortcut ⌘= → command zoomIn · shortcut ⌘- → command zoomOut · shortcut = → command zoomIn · shortcut - → command zoomOut · shortcut ⌘0 → command zoomToActualSize · shortcut ⇧0 → command zoomToActualSize · shortcut ⇧1 → command zoomToFit · shortcut ⇞ → command pageUp · shortcut ⇟ → command pageDown · shortcut ↖ → command scrollToStart · shortcut ↘ → command scrollToEnd · key hint ⇧ Drag Move Along One Axis · key hint ⌘ Scroll Zoom
-selection              service SelectionState · service RefusalShake · tool select · shortcut V → tool select · default tool select · outlines · overlay GroupFocusOverlay · overlay HandlesOverlay · overlay PartFocusOverlay · overlay ItemsOverlay · key hint ⇧ or ⌘ Click Add or Remove From Selection · key hint ⌘ Drag Select Shapes Wholly in the Box · key hint ⌥ Drag Drag a Copy · key hint ⇧ Resize Keep Proportions · key hint ⌥ Resize Resize From the Center · command shapes · accessible order · accessible parts · command delete · shortcut ⌫ → command delete · shortcut ⌦ → command delete · acts on items: delete · command selectAll · shortcut ⌘A → command selectAll · command goBack in NavigationSection · shortcut ⌘[ → command goBack · shortcut ⌃- → command goBack · command goForward after goBack in NavigationSection · shortcut ⌘] → command goForward · shortcut ⌃_ → command goForward · command openSelection in NavigationSection · shortcut ⌘↓ → command openSelection · shortcut ↩ → Open Selection · shortcut ⌤ → Open Selection · shortcut ⌥↩ → Open Selection · press focused · command zoomToSelection in ViewMenu.Zoom · shortcut ⇧2 → command zoomToSelection · command smartMagnify · shortcut ← → Nudge, Pan or Step Rows · shortcut ⇧← → Nudge, Pan or Step Rows · shortcut → → Nudge, Pan or Step Rows · shortcut ⇧→ → Nudge, Pan or Step Rows · shortcut ↑ → Nudge, Pan or Step Rows · shortcut ⇧↑ → Nudge, Pan or Step Rows · shortcut ↓ → Nudge, Pan or Step Rows · shortcut ⇧↓ → Nudge, Pan or Step Rows · shortcut ⌥← → Resize or Move Rows · shortcut ⌥⇧← → Resize or Move Rows · shortcut ⌥→ → Resize or Move Rows · shortcut ⌥⇧→ → Resize or Move Rows · shortcut ⌥↑ → Resize or Move Rows · shortcut ⌥⇧↑ → Resize or Move Rows · shortcut ⌥↓ → Resize or Move Rows · shortcut ⌥⇧↓ → Resize or Move Rows · shortcut ⌥⇥ → Next Part · shortcut ⌥⇧⇥ → Previous Part · shortcut ⇥ → Next Shape · shortcut ⇧⇥ → Previous Shape · shortcut ⌥⌘← → Select Nearest Shape · shortcut ⌥⇧⌘← → Add Nearest Shape to Selection · shortcut ⌥⌘→ → Select Nearest Shape · shortcut ⌥⇧⌘→ → Add Nearest Shape to Selection · shortcut ⌥⌘↑ → Select Nearest Shape · shortcut ⌥⇧⌘↑ → Add Nearest Shape to Selection · shortcut ⌥⌘↓ → Select Nearest Shape · shortcut ⌥⇧⌘↓ → Add Nearest Shape to Selection
+selection              service SelectionState · service RefusalShake · tool select · shortcut V → tool select · default tool select · outlines · overlay GroupFocusOverlay · overlay HandlesOverlay with raised shapes · overlay PartFocusOverlay with raised shapes · overlay ItemsOverlay with raised shapes · key hint ⇧ or ⌘ Click Add or Remove From Selection · key hint ⌘ Drag Select Shapes Wholly in the Box · key hint ⌥ Drag Drag a Copy · key hint ⇧ Resize Keep Proportions · key hint ⌥ Resize Resize From the Center · command shapes · accessible order · accessible parts · command delete · shortcut ⌫ → command delete · shortcut ⌦ → command delete · acts on items: delete · command selectAll · shortcut ⌘A → command selectAll · command goBack in NavigationSection · shortcut ⌘[ → command goBack · shortcut ⌃- → command goBack · command goForward after goBack in NavigationSection · shortcut ⌘] → command goForward · shortcut ⌃_ → command goForward · command openSelection in NavigationSection · shortcut ⌘↓ → command openSelection · shortcut ↩ → Open Selection · shortcut ⌤ → Open Selection · shortcut ⌥↩ → Open Selection · press focused · command zoomToSelection in ViewMenu.Zoom · shortcut ⇧2 → command zoomToSelection · command smartMagnify · shortcut ← → Nudge, Pan or Step Rows · shortcut ⇧← → Nudge, Pan or Step Rows · shortcut → → Nudge, Pan or Step Rows · shortcut ⇧→ → Nudge, Pan or Step Rows · shortcut ↑ → Nudge, Pan or Step Rows · shortcut ⇧↑ → Nudge, Pan or Step Rows · shortcut ↓ → Nudge, Pan or Step Rows · shortcut ⇧↓ → Nudge, Pan or Step Rows · shortcut ⌥← → Resize or Move Rows · shortcut ⌥⇧← → Resize or Move Rows · shortcut ⌥→ → Resize or Move Rows · shortcut ⌥⇧→ → Resize or Move Rows · shortcut ⌥↑ → Resize or Move Rows · shortcut ⌥⇧↑ → Resize or Move Rows · shortcut ⌥↓ → Resize or Move Rows · shortcut ⌥⇧↓ → Resize or Move Rows · shortcut ⌥⇥ → Next Part · shortcut ⌥⇧⇥ → Previous Part · shortcut ⇥ → Next Shape · shortcut ⇧⇥ → Previous Shape · shortcut ⌥⌘← → Select Nearest Shape · shortcut ⌥⇧⌘← → Add Nearest Shape to Selection · shortcut ⌥⌘→ → Select Nearest Shape · shortcut ⌥⇧⌘→ → Add Nearest Shape to Selection · shortcut ⌥⌘↑ → Select Nearest Shape · shortcut ⌥⇧⌘↑ → Add Nearest Shape to Selection · shortcut ⌥⌘↓ → Select Nearest Shape · shortcut ⌥⇧⌘↓ → Add Nearest Shape to Selection
 topology               service TopologyIndex · edge type stands-for · stand-in lookup
-arrows                 key hint ⌥ Drag an Arrow's End Bind It Exactly · key hint ⌘ or ⌃ Drag an Arrow's End Leave It Unbound · key hint ⇧ Drag an Arrow's End Snap Its Angle · shape arrow v3 · label Arrow → arrow · ContentsRows → arrow · mention layout → arrow · mention text → arrow · property color → arrow · colorable → arrow · property ignoredRules → arrow · type words → arrow · property is → arrow · property fieldValues → arrow · property fieldOrder → arrow · property autofill → arrow · property endRule → arrow · ShapeOpening → arrow · parts ArrowHandles → arrow · accessibility → arrow · ShapeContextMenus in ShapeMenuGroup first → arrow · service ArrowTargeting · service ArrowRowNesting · service ArrowLevels · merges shapes · parts lines → every shape · overlay BindingHintsOverlay · overlay ArrowUnderCardsOverlay
+arrows                 key hint ⌥ Drag an Arrow's End Bind It Exactly · key hint ⌘ or ⌃ Drag an Arrow's End Leave It Unbound · key hint ⇧ Drag an Arrow's End Snap Its Angle · shape arrow v3 · label Arrow → arrow · ContentsRows → arrow · mention layout → arrow · mention text → arrow · property color → arrow · colorable → arrow · property ignoredRules → arrow · type words → arrow · property is → arrow · property fieldValues → arrow · property fieldOrder → arrow · property autofill → arrow · property endRule → arrow · ShapeOpening → arrow · parts ArrowHandles → arrow · accessibility → arrow · ShapeContextMenus in ShapeMenuGroup first → arrow · service ArrowTargeting · service ArrowRowNesting · service ArrowLevels · merges shapes · parts lines → every shape · overlay BindingHintsOverlay · overlay ArrowUnderCardsOverlay with raised shapes
 sticky-notes           key hint ⌘↩ or ⎋ Finish Editing · key hint ⇧↩ in a Note New Note Beside It · key hint ⇥ or ⇧⇥ in a Note Next or Previous Note · service NoteHops · insert beside by default sticky-note · shape sticky-note v4 · tool sticky-note · command insert:sticky-note in InsertMenu.Shapes · shortcut N → tool sticky-note · placement fit → sticky-note · made beside → sticky-note · property color → sticky-note · colorable (yellow) → sticky-note · property ignoredRules → sticky-note · tint → sticky-note · DoubleClickPlacement → sticky-note · ShapeResizing → sticky-note · parts resize handles → sticky-note · property title → sticky-note · ShapeTitles → sticky-note · ContentsTitles → sticky-note · title pill look → sticky-note · title cover surface → sticky-note · ShapeDetails in Schema after Connections → sticky-note · ContentsRows → sticky-note · ports note-link → sticky-note · mention text → sticky-note · mention layout → sticky-note · mentionable → sticky-note · made by a mention → sticky-note · type words → sticky-note · property schema → sticky-note · keeps in step → sticky-note · keeps in step → sticky-note · property relationship → sticky-note · definition walk → sticky-note · property is → sticky-note · property fieldValues → sticky-note · property fieldOrder → sticky-note · property autofill → sticky-note · type rows → sticky-note · accessibility → sticky-note · channel note-link · edge type note-link · paste reader Note · /bulk-create → the command bar's target · key hint ⌥ Click or ⌥↩ Place Notes in a Row
 subboards              shape subboard v1 · tool subboard · command insert:subboard in InsertMenu.Shapes · shortcut B → tool subboard · tint → subboard · property title → subboard · ShapeTitles → subboard · ContentsTitles → subboard · title cover surface → subboard · board → subboard "Untitled Subboard" · ShapeOpening → subboard · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → subboard · property color → subboard · colorable (indigo) → subboard · mentionable → subboard · ContentsRows → subboard · ShapeDetails in Description first → subboard · ports subboard-link → subboard · ports on every channel → subboard · type words → subboard · property is → subboard · property fieldValues → subboard · property fieldOrder → subboard · property autofill → subboard · ValuesFeet → subboard · property ignoredRules → subboard · property constraints → subboard · constrainable → subboard · accessibility → subboard · channel subboard-link · edge type subboard-link · takes channel container → subboard · CanvasContextMenu in TransformMenuGroup after ActionsMenuGroup · /turn-into-subboard → every shape that can turn into subboard
 framing                key hint ⇧ Drag a Frame Draw It Square · key hint ⌥ Drag a Frame Draw It From the Center · shape frame · tool frame · command insert:frame in InsertMenu.Shapes · shortcut F → tool frame · property color → frame · colorable → frame · tint → frame · property title → frame · ShapeTitles → frame · ContentsTitles → frame · title tab → frame · mentionable → frame · ShapeResizing → frame · parts resize handles → frame · ContentsRows → frame · ShapeDetails → frame · offers channel container → frame · property is → frame · property fieldValues → frame · property fieldOrder → frame · property ignoredRules → frame · property constraints → frame · constrainable → frame · accessibility → frame · ports frame-link → frame · channel frame-link · edge type frame-link · enclose by default frame · command createFrame · shortcut ⇧⌘F → command createFrame · CanvasContextMenu in FramesMenuGroup after TransformMenuGroup
-references             service ReferenceState · overlay ReferenceButtonOverlay · CanvasButtons · command goToOriginal · shortcut ⌘↓ → command goToOriginal · command interpretReference · command expandReference · command collapseReference · layout input reference-mirror · ShapeFaces · DetailStatuses → reference · ShapePopovers · CanvasContextMenu in ReferencesMenuGroup before ShapeMenuGroup · parts moved · shape reference v3 · tool reference · command insert:reference in InsertMenu.Shapes · shortcut R → tool reference · ports on every channel → reference · ShapeResizing → reference · parts resize handles → reference · ShapeOpening → reference · /expand /collapse → reference · stands in → reference · parts go → reference · accessibility → reference · ContentsRows → reference · ContentsSections → reference · ShapeDetails in Reference first → reference · ShapeContextMenus in ReferencesMenuGroup before ShapeMenuGroup → reference · ValidationRules → reference
-validation             service ValidationEngine · overlay ValidationOverlay · marks shapes · ValidationRules → every shape · accessibility → every shape
-adornments             service AdornmentState · service ChipFade · layout input adornment-lead · overlay AdornmentOverlay · CanvasButtons · DecorationHits
+references             service ReferenceState · overlay ReferenceButtonOverlay with raised shapes · CanvasButtons · command goToOriginal · shortcut ⌘↓ → command goToOriginal · command interpretReference · command expandReference · command collapseReference · layout input reference-mirror · ShapeFaces · DetailStatuses → reference · ShapePopovers · CanvasContextMenu in ReferencesMenuGroup before ShapeMenuGroup · parts moved · shape reference v3 · tool reference · command insert:reference in InsertMenu.Shapes · shortcut R → tool reference · ports on every channel → reference · ShapeResizing → reference · parts resize handles → reference · ShapeOpening → reference · /expand /collapse → reference · stands in → reference · parts go → reference · accessibility → reference · ContentsRows → reference · ContentsSections → reference · ShapeDetails in Reference first → reference · ShapeContextMenus in ReferencesMenuGroup before ShapeMenuGroup → reference · ValidationRules → reference
+validation             service ValidationEngine · overlay ValidationOverlay with raised shapes · marks shapes · ValidationRules → every shape · accessibility → every shape
+adornments             service AdornmentState · service ChipFade · layout input adornment-lead · overlay AdornmentOverlay with raised shapes · CanvasButtons · DecorationHits
 detail-panel           service DetailPanelState · host inspector · command nextInspectorTab in ViewMenu.Panels · shortcut ⌥⌘] → command nextInspectorTab · command previousInspectorTab in ViewMenu.Panels · shortcut ⌥⌘[ → command previousInspectorTab · key hint ⇥ or ⇧⇥ Next or Previous Control · key hint ⌥⇥ Type a Tab · key hint ⎋ Back to the Canvas · key hint ⌘↩ Commit · key hint ⌃Space Complete
 context-menus          service ContextMenuState · secondary-click menu · selection menu · command showContextMenu · shortcut ⌃↩ → command showContextMenu · shortcut Menu → command showContextMenu · CanvasContextMenu in NewMenuGroup before ShapeMenuGroup, SelectionMenuGroup last
 slash-commands         service SlashCommandState · key hint / at a Line's Start Run a Command
 slash-bar              service SlashBar · command runSlashCommand · shortcut / → command runSlashCommand · SelectionObservers
 table-of-contents      service ContentsState · host sidebar
-titles                 property title · adornment TitlePill → every shape with a title pill · adornment TitleTab → every shape with a title tab · /title → every shape holding title · overlay TitleCoverOverlay · accessibility → every shape with a title · row zoomed out → every shape with a title pill
+titles                 property title · adornment TitlePill → every shape with a title pill · adornment TitleTab → every shape with a title tab · /title → every shape holding title · overlay TitleCoverOverlay with raised shapes · accessibility → every shape with a title · row zoomed out → every shape with a title pill
 mentions               service MentionState · key hint @ Mention a Shape · edge type mention · edges → every shape naming shapes · overlay MentionFrames · ShapeFaces · CanvasContextMenu in MentionsMenuGroup after ShapeMenuGroup · command goToMention in NavigationSection · shortcut ⌥⌘↩ → command goToMention · command showWhatMentionsOfPill in NavigationSection · command removeMention after selectAll in EditMenu.CutCopyPaste · parts mentions → every shape with mention text
 mention-slash-bar      slash bar field
 board-navigation       service BoardCrumbs · command enclosingBoard after goForward in NavigationSection · shortcut ⌘↑ → command enclosingBoard · command goUpBoard · command openBoard · command boardPath in PathSection · shortcut ⌥⌘P → command boardPath · host overlay · window subtitle
 board-contents         contents heading
 board-headings         board heading
-find-in-boards         service FindState · overlay FindOverlay · marks shapes · command find in FindSection · shortcut ⌘F → command find · command findNext in FindSection · shortcut ⌘G → command findNext · command findPrevious in FindSection · shortcut ⇧⌘G → command findPrevious
+find-in-boards         service FindState · overlay FindOverlay with raised shapes · marks shapes · command find in FindSection · shortcut ⌘F → command find · command findNext in FindSection · shortcut ⌘G → command findNext · command findPrevious in FindSection · shortcut ⇧⌘G → command findPrevious
 find-panel             key hint ↩ or ⇧↩ in Find Next or Previous Hit · key hint ↑ or ↓ in Find Previous or Next Result · key hint ⌘↩ in Find Select Hit and Close · detail takeover
 title-find             findable title → every shape with a title
 mention-find           findable mention text → every shape with mention text · findable mention text over the canvas → every shape with mention text
@@ -18662,7 +18767,7 @@ color-validation       service ColorWarnings · ValidationRules → every shape 
 color-details          ShapeDetails in Style last → every shape holding color
 type-colors            inherited color → every shape holding is
 snapping               service SnapState · translation adjuster · resize adjuster · key hint ⌘ or ⌃ Drag Move or Resize Without Snapping
-ports                  property channel · service PortState · overlay PortOverlay · CanvasButtons · command connect in ConnectSection · shortcut ⌘L → command connect · connection made · parts arrows → every shape
+ports                  property channel · service PortState · overlay PortOverlay with raised shapes · CanvasButtons · command connect in ConnectSection · shortcut ⌘L → command connect · connection made · parts arrows → every shape
 connect-menu           CanvasContextMenu in ShapeMenuGroup first
 connect-picker         service ConnectPickerHost · SelectionObservers
 connection-pills       adornment ChannelPill → every shape holding channel · accessibility → every shape holding channel
@@ -18704,9 +18809,9 @@ type-elsewhere         service ElsewhereValues · title tab followers → every 
 agent-formulas         draw attribute formulas → schema or formulas or fieldValues or color · draw late reports members computed · query shown values of fieldValues member computed · query reading formulas · service FormulaQueries · query word :typed-over[("…")]
 rule-formulas          formula checks · service RuleFormulas · service RuleFormulaWriter · draw attribute rules → schema · draw late reports members rules
 formula-words          service FormulaTranslator
-formula-faces          service FormulaLooking · ShapeSpots · ShapeSpots · CanvasButtons · overlay FacesOverlay · overlay FarEdgesOverlay · outlines · command showWhatWasRead in WhatWasReadSection after IssuesSection
+formula-faces          service FormulaLooking · ShapeSpots · ShapeSpots · CanvasButtons · overlay FacesOverlay with raised shapes · overlay FarEdgesOverlay · outlines · command showWhatWasRead in WhatWasReadSection after IssuesSection
 formula-issues         service FormulaTrouble · ValidationRules → every shape holding formulas
-formula-writing        service InPlaceWriting · overlay NewLineOverlay · overlay PointingOverlay · outlines · ShapeSpots · ShapeFaces · CanvasButtons · shortcut = → command addValue · command addValue · parts → every shape holding fieldValues · /value → every shape holding fieldValues · CanvasContextMenu in ShapeMenuGroup first → every shape holding fieldValues
+formula-writing        service InPlaceWriting · overlay NewLineOverlay with raised shapes · overlay PointingOverlay · outlines · ShapeSpots · ShapeFaces · CanvasButtons · shortcut = → command addValue · command addValue · parts → every shape holding fieldValues · /value → every shape holding fieldValues · CanvasContextMenu in ShapeMenuGroup first → every shape holding fieldValues
 drawing-queries        service DrawingsRevision · query word :drawn-by("…") members key, in · query word :changed("…") members key, in, changed
 query-commands         command line query · command line query-vocabulary
 decision-commands      command line decide
@@ -18738,6 +18843,8 @@ github-pull-requests   kit github · service CardKeeper<PullRequestCard> · shap
 github-stacks          kit github · service CardKeeper<StackCard> · service StackRowsWatch · shape stack · label Stack → stack · tool stack · command insert:stack in KitShapes<GitHubKit> · shortcut K → tool stack · ShapeResizing → stack · parts resize handles → stack · ShapeTitles → stack · mentionable → stack · ports joining anything → stack · ContentsRows → stack · items pull requests → stack · ShapeDetails in Stack first → stack · accessibility → stack · title pill look → every shape of kind stack · /stack → the command bar's target · command showItsStack · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → pull-request
 github-repositories    kit github · service CardKeeper<RepositoryCard> · shape repository · label Repository → repository · tool repository · command insert:repository in KitShapes<GitHubKit> · shortcut G → tool repository · ShapeTitles → repository · mentionable → repository · ports joining anything → repository · ContentsRows → repository · ShapeDetails in Repository first → repository · accessibility → repository · title pill look → every shape of kind repository · /repo → the command bar's target
 github                 file property github-board · service GitHubBoard · property asks · property asks → every shape · file property github-removed · service GitHubGroups · willDelete · adornment GroupMoreChip → every shape holding asks · parts GroupMoreChip → every shape holding asks · ShapeDetails in GitHub → every shape holding asks · command add-from-github · command clear-finished after selectAll in EditMenu.CutCopyPaste · CanvasContextMenu in GroupMenuGroup · service CardOpener · command openOnGitHub after openSelection in NavigationSection · shortcut ⇧⌘O → command openOnGitHub · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → pull-request · board → pull-request "Pull Request" · ShapeOpening → pull-request · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → pull-request · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → stack · ShapeOpening → stack · ShapeContextMenus in BoardsMenuGroup before ShapeMenuGroup → repository · ShapeOpening → repository · paste reader GitHub Links · command line github · command line github add · command line github clear · command line github allow rerun · command line github allow land · command line github unwatch · CanvasContextMenu in AgentMenuGroup after ShapeMenuGroup → every shape of the GitHub kit's cards · ShapeDetails in Agent → every shape of the GitHub kit's cards · adornment WatchingPill last → every shape of the GitHub kit's cards · parts WatchingPill → every shape of the GitHub kit's cards · settings pane GitHub
+github-find            service CardFindWatch · findable card words → pull-request · findable card words → stack · findable card words → repository
+highlights             service HighlightState · overlay HighlightFloor · shape paint HighlightPaint · raised shapes HighlightRaising · overlay HighlightOverlay · minimap overlay HighlightMinimap · CanvasButtons · command goToHighlight in NavigationSection · shortcut ⇧H → command goToHighlight · command line highlight
 ```
 
 The drawing of this repository's own code reads it too: its lens (`.canvas/lens.py`, canvas-ingest's) draws each line as

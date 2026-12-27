@@ -33,6 +33,9 @@ public struct NeighborLight: Sendable {
     /// light names (⇧ for a click that adds to the selection) changes nothing. The panel lists every
     /// light whatever is held.
     public var keys: Modifiers
+    /// Which way it runs from its subject, which a told light asks by (`ReachState.reach(of:downstream:upstream:)`); nil for one that
+    /// is neither, as mentions. No two lights that serve shapes claim one.
+    public var direction: NeighborDirection?
     /// The query that finds the shapes at the other end, one step, given the selector that names what it
     /// is asked of: `:scope` for the shape hovered, and for each the reach steps from (or the row of it:
     /// an edge word anchored at it alone then reads that row's edges), and `#`, then its id, for the one
@@ -55,13 +58,14 @@ public struct NeighborLight: Sendable {
     /// the row of it under the pointer, and a row's list only those that serve rows.
     public var serves: NeighborSubjects
 
-    public init(_ title: String, color: NSColor, keys: Modifiers = [], serves: NeighborSubjects = .shapes,
+    public init(_ title: String, color: NSColor, keys: Modifiers = [], direction: NeighborDirection? = nil, serves: NeighborSubjects = .shapes,
                 query: @escaping @Sendable (String) -> String, between: (@Sendable (String) -> String)? = nil,
                 caption: (@MainActor @Sendable (_ editor: CanvasEditor, _ subject: PartAddress, _ neighbor: ShapeID) -> String?)? = nil,
                 hops: (@Sendable (String) -> String)? = nil) {
         self.title = title
         self.color = color
         self.keys = keys
+        self.direction = direction
         self.serves = serves
         self.query = query
         self.between = between
@@ -88,6 +92,11 @@ public struct NeighborLight: Sendable {
     }
 }
 
+/// Which way a light runs from its subject: to what it points to, or to what points to it.
+public enum NeighborDirection: Sendable, Equatable {
+    case downstream, upstream
+}
+
 /// What a light is asked about: shapes, rows, or both (`NeighborLight.serves`).
 public enum NeighborSubjects: Sendable, Equatable {
     case shapes, rows, both
@@ -110,6 +119,17 @@ extension NeighborLights: ExtensionPoint {
     public typealias Contribution = NeighborLight
     public static var owner: PluginID { .neighbors }
     public static func summary(of _: NeighborLight, for _: ShapeTarget) -> String { "neighbor light" }
+
+    /// One light of those that serve shapes for each way: a told light has one color each way.
+    public static func check(_ registry: Registry) throws(RegistryError) {
+        var claimed: [NeighborDirection: String] = [:]
+        for light in registry.neighborLights where light.serves != .rows {
+            guard let direction = light.direction else { continue }
+            if let other = claimed.updateValue(light.title, forKey: direction) {
+                throw .invalid(point: "NeighborLights", reason: "\(other) and \(light.title) both run \(direction)")
+            }
+        }
+    }
 }
 
 extension PluginRegistrar {
@@ -122,16 +142,19 @@ extension PluginRegistrar {
     /// with `registrar.keyHint(…, while: .pointer)`, once for its keys, for the Keyboard Shortcuts
     /// window.
     ///
+    /// `direction` says which way it runs from its subject (`NeighborLight.direction`), for a told light.
+    ///
     /// `serves` says whether a shape, a row (a row selected: its panel's Connections tab), or both are what it's asked about: a light
     /// for rows is given `#S::part(R)`, and hovering never asks it. `hops`: the query of the shapes ⌘'s numbers go to (`NeighborLight.hops`),
     /// in this light's color; nil for a light they don't follow.
     public mutating func neighborLight(
-        _ title: String, color: NSColor, keys: Modifiers = [], serves: NeighborSubjects = .shapes, query: @escaping @Sendable (String) -> String,
+        _ title: String, color: NSColor, keys: Modifiers = [], direction: NeighborDirection? = nil, serves: NeighborSubjects = .shapes,
+        query: @escaping @Sendable (String) -> String,
         between: (@Sendable (String) -> String)? = nil,
         caption: (@MainActor @Sendable (_ editor: CanvasEditor, _ subject: PartAddress, _ neighbor: ShapeID) -> String?)? = nil,
         hops: (@Sendable (String) -> String)? = nil
     ) {
-        contribute(NeighborLight(title, color: color, keys: keys, serves: serves, query: query, between: between, caption: caption, hops: hops),
+        contribute(NeighborLight(title, color: color, keys: keys, direction: direction, serves: serves, query: query, between: between, caption: caption, hops: hops),
                    to: NeighborLights.self)
     }
 }
@@ -163,7 +186,7 @@ public struct NeighborsPlugin: ListedPlugin {
         // Pinned, the lights stay under the numbers, which are in their own lights' colors.
         registrar.outlines { editor in
             guard let reach = editor.reach else { return Outlines() }
-            return reach.held == nil ? editor.hops?.outlines ?? reach.outlines : reach.outlines
+            return reach.held == nil && !reach.isToldShowing ? editor.hops?.outlines ?? reach.outlines : reach.outlines
         }
         registrar.overlay(HopOverlay())
         // The digit is the number row's key whatever the layout types there, and the keypad's.

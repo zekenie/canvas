@@ -113,7 +113,7 @@ public final class RuleFormulaWriter {
         }
         guard rules != held else { return }
         editor.undoHistory.resume(Step(rule: key))
-        guard editor.ruleWriter?.setRules(rules, of: key.type, coalescing: Step(rule: key)) == true, rules[at].formula != nil else { return }
+        guard editor.byItself({ editor.ruleWriter?.setRules(rules, of: key.type, coalescing: Step(rule: key)) }) == true, rules[at].formula != nil else { return }
         landed[key] = true
         declined.remove(key)
     }

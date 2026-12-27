@@ -48,13 +48,14 @@ struct LaidOutHits {
 /// across its pixel. A hit under a shape in front shows through it.
 struct FindOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
+    var followsRaisedShapes: Bool { true }
 
     func draw(in context: OverlayContext) {
         let editor = context.editor
         guard let find = editor.find, find.isActive, find.total > 0 else { return }
         let zoom = context.zoom, cg = context.cg
         let reach = context.worldDrawingReach + (FindStyle.ringGap + FindStyle.ringCurrentWidth + FindStyle.pad) / zoom
-        let shapes = editor.paintOrder(in: context.visibleRect.insetBy(dx: -reach, dy: -reach))
+        let shapes = context.paintOrder(in: context.visibleRect.insetBy(dx: -reach, dy: -reach))
         let currentHit = find.currentHit
         let clock = ContinuousClock()
         let deadline = clock.now + FindStyle.layoutBudget

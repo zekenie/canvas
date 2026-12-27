@@ -29,6 +29,53 @@ import TestKit
 }
 
 @MainActor let cameraTests = Suite("Camera motion", [
+    test("a move along a way of the caller's own goes by the clock: a late frame makes up what it missed, and it lands exactly on its target at its end") {
+        let h = try EditorHarness(plugins: [])
+        let target = Camera(origin: CGPoint(x: 100, y: 0), zoom: 2)
+        var asked: [CGFloat] = []
+        h.editor.animateCamera(to: target, duration: .milliseconds(100)) { part in
+            asked.append(part)
+            // Out to one side on the way, as no straight move goes.
+            return Camera(origin: CGPoint(x: part * 100, y: 500 * part * (1 - part)), zoom: 1 + part)
+        }
+        expectEqual(h.editor.cameraTarget, target, "where it is headed is known from the start")
+        h.wait(16)
+        expectEqual(asked.last, 0.16)
+        expectEqual(h.editor.camera.origin.y, 500 * 0.16 * 0.84)
+        // The next frame comes 60 ms late: the clock says where the camera is.
+        h.scheduler.skip(by: .milliseconds(60))
+        h.wait(16)
+        expect((asked.last ?? 0) >= 0.76, "\(asked)")
+        h.wait(24)
+        expectEqual(h.editor.camera, target)
+        expectEqual(h.editor.cameraTarget, target)
+        let count = asked.count
+        h.wait(200)
+        expectEqual(asked.count, count, "it is over")
+        h.editor.animateCamera(to: Camera(), duration: .milliseconds(100)) { _ in Camera(zoom: 3) }
+        h.wait(16)
+        h.editor.camera.pan(by: CGSize(width: 5, height: 0))
+        let stopped = h.editor.camera
+        h.wait(200)
+        expectEqual(h.editor.camera, stopped, "any other camera change stops it where it is")
+        h.editor.animateCamera(to: target, duration: .zero) { _ in Camera(zoom: 3) }
+        expectEqual(h.editor.camera, target, "one that takes no time is there")
+        // A way that leaves some of the board out says where the view is all along it, for what shows the board away from the canvas.
+        let away = Camera(origin: CGPoint(x: 9000, y: 0), zoom: 1)
+        h.editor.animateCamera(to: away, duration: .milliseconds(100), along: { Camera(origin: CGPoint(x: 8000 + 1000 * $0, y: 0)) },
+                               seen: { Camera(origin: CGPoint(x: 9000 * $0, y: 0)) })
+        expectEqual(h.editor.cameraOnPictures, target, "it hasn't left")
+        h.wait(48)
+        expectEqual(h.editor.camera.origin.x, 8480)
+        expectClose(h.editor.cameraOnPictures.origin.x, 4320, within: 1e-6)
+        h.wait(100)
+        expectEqual(h.editor.cameraOnPictures, away)
+        h.editor.animateCamera(to: target, duration: .milliseconds(100), along: { _ in Camera(zoom: 3) }, seen: { _ in Camera(zoom: 0.5) })
+        h.wait(16)
+        expectEqual(h.editor.cameraOnPictures.zoom, 0.5)
+        h.editor.camera.pan(by: CGSize(width: 5, height: 0))
+        expectEqual(h.editor.cameraOnPictures, h.editor.camera, "stopped, it is where the camera is")
+    },
     test("animateCamera eases each edge of the world rect the view shows to the target's in a straight line, a frame every 16 ms, so a point both cameras show at one place stays there; it lands on the target at the duration") {
         let h = try EditorHarness(plugins: [])
         let target = Camera(origin: CGPoint(x: 300, y: -200), zoom: 2)

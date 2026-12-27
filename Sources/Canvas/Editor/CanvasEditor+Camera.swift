@@ -4,6 +4,10 @@ import Geometry
 // The camera's motions, on `scheduler`: the slide after a flung hand drag (tldraw's slideCamera),
 // and animated moves (tldraw's animateToViewport). One runs at a time.
 extension CanvasEditor {
+    /// How far apart the canvas's dots are, in world units at 100%: what a plugin that puts one place on the board beside another lines
+    /// them up by.
+    public static var dotSpacing: CGFloat { Style.gridSpacing }
+
     /// Slides the camera on, replacing any motion running. `direction` is the pointer velocity at
     /// the release, not normalized (as in tldraw). Each frame, every
     /// `Style.cameraSlideFrameMilliseconds` (16 ms), moves `direction` × speed × that many view
@@ -34,6 +38,23 @@ extension CanvasEditor {
             return
         }
         scheduleAnimationFrame(from: camera, to: target, elapsed: 0, total: total, easing: easing)
+    }
+
+    /// Moves the camera to `target` along a way of the caller's own: `way`, asked on each frame for where the camera is some part of
+    /// the time through (0 to 1). By the clock (`scheduler.now`), so what a plugin draws by the same clock keeps step with it, and a
+    /// frame that comes late makes up what it missed; the last lands exactly on `target`. It is a motion as any is: `cameraTarget` is
+    /// where it is headed, and any other camera change stops it where it is.
+    ///
+    /// `seen` is for a way that leaves some of the board out (a picture of the view left slides out over the one ahead, and what lies
+    /// between is never shown): where the view is all the way from one to the other, which the minimap's frame follows.
+    public func animateCamera(to target: Camera, duration: Duration, along way: @escaping @MainActor (CGFloat) -> Camera,
+                              seen: (@MainActor (CGFloat) -> Camera)? = nil) {
+        stopCameraMotion()
+        guard duration > .zero, camera != target else {
+            camera = target
+            return
+        }
+        scheduleWayFrame(to: target, from: scheduler.now, duration: duration, along: way, seen: seen)
     }
 
     /// Moves the camera as `animateCamera(to:duration:)` does, to fit `rect` (world units) into the part
@@ -218,7 +239,10 @@ extension CanvasEditor {
     func stopCameraMotion() {
         cameraMotion?.cancel()
         cameraMotion = nil
-        if !isAnimationFrame { cameraAnimationTarget = nil }
+        if !isAnimationFrame {
+            cameraAnimationTarget = nil
+            seenCamera = nil
+        }
         updateZoomPercentage()
     }
 
@@ -265,12 +289,33 @@ extension CanvasEditor {
         updateZoomPercentage()
     }
 
+    /// The next frame of a move along a way (`animateCamera(to:duration:along:)`), no later than the move's end.
+    private func scheduleWayFrame(to target: Camera, from began: Duration, duration: Duration, along way: @escaping @MainActor (CGFloat) -> Camera,
+                                  seen: (@MainActor (CGFloat) -> Camera)?) {
+        let left = began + duration - scheduler.now
+        cameraMotion = scheduler.schedule(after: min(Style.cameraSlideFrame, max(left, .zero))) { [weak self] in
+            guard let self else { return }
+            let part = (scheduler.now - began) / duration
+            guard part < 1 else {
+                camera = target
+                return
+            }
+            isAnimationFrame = true
+            seenCamera = seen?(max(0, CGFloat(part)))
+            camera = way(max(0, CGFloat(part)))     // stops the motion…
+            isAnimationFrame = false
+            scheduleWayFrame(to: target, from: began, duration: duration, along: way, seen: seen)     // …so it carries on
+        }
+        cameraAnimationTarget = target
+        updateZoomPercentage()
+    }
+
     /// The camera `t` of the way from `start` to `target` (tldraw's `_animateViewport`): the world rect
     /// the view shows with each edge `t` of the way along a straight line, so the origin goes `t` of the
     /// way and so do the world units a view point covers, one over the zoom. A point both cameras show at
     /// the same place in the view (the one a zoom is around) stays there all the way. Easing the origin
     /// and the zoom each on its own swings that point out toward the view's bottom right and back.
-    static func camera(between start: Camera, and target: Camera, at t: CGFloat) -> Camera {
+    public nonisolated static func camera(between start: Camera, and target: Camera, at t: CGFloat) -> Camera {
         let span = (1 - t) / start.zoom + t / target.zoom
         return Camera(origin: CGPoint(x: start.origin.x + (target.origin.x - start.origin.x) * t,
                                       y: start.origin.y + (target.origin.y - start.origin.y) * t),

@@ -69,6 +69,7 @@ import TestKit
         expectEqual(row("Go", "Ignore Issue"), ["⌥⌘'"])
         expect(row("Go", "End Issue Walk") == nil, "End Issue Walk has no key, so no row: its item is in the menu bar")
         expectEqual(row("Go", "Go to Pinned Shape"), ["⇧X"])
+        expectEqual(row("Go", "Go to Highlight"), ["⇧H"])
         expectEqual(row("View", "Pin Connections"), ["X"])
         expectEqual(row("Canvas", "Pin What Points to It"), ["⌥X"], "beside the item's own X, the lights with keys of their own")
         expectEqual(row("Canvas", "Pin Mentions"), ["⌃⌥X"])

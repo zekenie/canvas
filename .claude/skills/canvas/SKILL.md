@@ -1,6 +1,6 @@
 ---
 name: canvas
-description: Put or lay out things on a live board in Infinite Canvas (sticky notes, types, formulas, relationships, frames, subboards, references, database tables, APIs, classes, states and the arrows between them) with `canvas draw`, a text language where each line says what a shape is, its name, and where it sits against shapes already named; and find out what's on a board with `canvas query`, a CSS-like query, or `--ask` in English, and look at it with `canvas capture`, a picture of a board or part. Use when asked to "draw this on the board", "put these on the canvas", "make a diagram in the app", "connect these on the board", "what's on the board", "what mentions X", "is X inside Y", "what links to X", "how many…", "total these", "make the late ones red", or to turn a plan, list or architecture into shapes in the app. NOT for changing the app's Swift code, plugins, tests or docs; NOT for reading or writing .canvasboard files (only `canvas` touches a board); NOT for diagrams meant for a file (SVG, Mermaid, images).
+description: Put or lay out things on a live board in Infinite Canvas (sticky notes, types, formulas, relationships, frames, subboards, references, database tables, APIs, classes, states and the arrows between them) with `canvas draw`, a text language that places shapes by name; find out what's on a board with `canvas query`, a CSS-like query, or `--ask` in English; look at it with `canvas capture`, a picture; and point something on it out to the person with `canvas highlight`. Use when asked to "draw this on the board", "put these on the canvas", "make a diagram in the app", "connect these on the board", "what's on the board", "what mentions X", "is X inside Y", "what links to X", "show me X on the board", "how many…", "total these", "make the late ones red", or to turn a plan, list or architecture into shapes in the app. NOT for changing the app's Swift code, plugins, tests or docs; NOT for reading or writing .canvasboard files (only `canvas` touches a board); NOT for diagrams meant for a file (SVG, Mermaid, images).
 ---
 
 # Drawing on and reading a board with canvas
@@ -9,7 +9,7 @@ description: Put or lay out things on a live board in Infinite Canvas (sticky no
 
 You don't see the board as you write. `canvas query` reads it back (which shapes match, with their titles, ids and where each is, `at`), and `canvas capture` takes a picture of it to look at afterwards ([Looking at the board](#looking-at-the-board)). That's why the language works this way: the arrangement is in the sentences you wrote, so re-reading your script tells you where everything is. The result says what actually happened to each line, and what had to be pushed aside to keep clear. Anything ambiguous is refused rather than guessed, so a script that runs is one whose arrangement you fully stated.
 
-**The board gets the drawing; what you'd say about it goes in your reply.** Draw what the user asked for, and keep your prose about it off the board: no note beside a diagram (of tables and APIs, a flow, anything) that sums it up, says how it works or why it's built that way, or lists assumptions, open questions or next steps. Those are your answer, and they go in your reply, where the user reads it; on their board they're clutter to read around and delete. A shape's own words say what it is, not your reasoning. Put prose on the board only when the user asks for it there (a note of the decisions, say), or when words are what was asked for (ideas as notes, a list of tasks).
+**The board gets the drawing; what you'd say about it goes in your reply.** Draw what the user asked for, and keep your prose about it off the board: no note beside a diagram (of tables and APIs, a flow, anything) that sums it up, says how it works or why it's built that way, or lists assumptions, open questions or next steps. Those are your answer, and they go in your reply, where the user reads it ([point out](#pointing-something-out) what you mean on the board); on their board they're clutter to read around and delete. A shape's own words say what it is, not your reasoning. Put prose on the board only when the user asks for it there (a note of the decisions, say), or when words are what was asked for (ideas as notes, a list of tasks).
 
 ## Check the app
 
@@ -363,13 +363,6 @@ sticky-note:edge-to("Auth service")
 :edge-from("Auth service")
 ```
 
-And what's connected to it, either way:
-
-```query
-/* matches: "Sign-up form", "Welcome email" */
-:connected-to("Auth service")
-```
-
 Does Queue have an edge to Worker? It matches, so yes:
 
 ```query
@@ -388,11 +381,7 @@ A relationship is an arrow of a relationship type, so it is read by the arrow's 
 
 ### One question of many shapes
 
-`canvas decide '<query>' "<question>"` asks the app's decision model a yes-or-no question about each shape a query finds, each on its own and with what is around it (its types and their words, where it is, what's beside it, its edges), and lists them with how likely each is a yes, highest first: `rows` of `id`, `title` and `yes`, with `count` and the `model` that answered. Use it for a judgment a query can't make, over many shapes at once: which listings say what work was done, which tasks look blocked. It stores nothing and nothing on the board changes, so the user sees none of it; a check the user should keep seeing belongs in a rule on the type (`$rules`, above). It asks at most `--limit` shapes (50; up to 500), the first the query finds, and warns when there were more. Without a TypeSafe key it is refused (`no_key`): ask the user to save one in Settings.
-
-```
-canvas decide --board 2 ':is-a("Listing")' "Does the seller say what work was done on the car?"
-```
+`canvas decide '<query>' "<question>"` asks the app's decision model a yes-or-no question about each shape a query finds, each on its own and with what is around it (its types and their words, where it is, what's beside it, its edges), and lists them with how likely each is a yes, highest first: `rows` of `id`, `title` and `yes`, with `count` and the `model` that answered. Use it for a judgment a query can't make, over many shapes at once, such as which tasks look blocked: `canvas decide --board 2 ':is-a("Listing")' "Does the seller say what work was done on the car?"`. It stores nothing and nothing on the board changes, so the user sees none of it; a check the user should keep seeing belongs in a rule on the type (`$rules`, above). It asks at most `--limit` shapes (50; up to 500), the first the query finds, and warns when there were more. Without a TypeSafe key it is refused (`no_key`): ask the user to save one in Settings.
 
 **A sum, an average, or a count worked out for each shape is `canvas calculate '<query>' '<formula>'`**, which draws nothing and asks no model: `canvas calculate --board 2 ':is-a("Customer")' 'sum(orders[not paid].total)'`. `--why` says what each answer was read from and what was left out, and asked of a value's name, which formula fills it. A question gets an answer: leave a formula on the board only when the person wants the value there ([reference/formulas.md](reference/formulas.md#asking-without-drawing)).
 
@@ -403,19 +392,30 @@ canvas decide --board 2 ':is-a("Listing")' "Does the seller say what work was do
 ```bash
 canvas capture --board 2 /tmp/board.png                                    # the whole board the window shows
 canvas capture --board 2 /tmp/auth.png --shape "Auth service"              # fitted to one shape, with what's around it
-canvas capture --board 2 /tmp/auth.png --shape "Auth service" --zoom 100   # at actual size, centered on it
 canvas capture --board 2 /tmp/payments.png --in "Payments"                 # the board a subboard holds
 ```
 
-```json
-{"board": {"id": 2, "name": "Sign-up", "shows": "root", "showsPath": ["root"]}, "file": "/tmp/board.png",
- "width": 1600, "height": 936, "zoom": 41.5, "region": [[-118, -78], [3856, 2256]]}
+- **The file** is any path; one that doesn't end in `.png` gets it, and one that's there is replaced. `--shape` takes a shape's name as a script writes it, once for each shape to fit: a bare title, or `"Cart" > "Checkout"` (a path, quoted), `#<id>` for a shape with none. The board pictured is theirs, else the one `--in "<subboard>"` (a title, a path or an id) or `--root` names, else the one the window shows. `canvas show` takes the same names.
+- **How big**: the whole board as it is at 100%, at most 1600 × 1200 points; shapes, or a `--zoom` (100 is actual size), in 1200 × 800 points. `--size 1600,1000` sets it, `--scale 2` doubles the pixels (to read small text), `--dark` draws the dark appearance.
+- **What it answers** is the picture's `file`, `width`, `height` and `zoom`, and its `region`: the part of the board in it, `[[x, y], [width, height]]`, in the units of a draw's `at`. A shape whose `at` is `[[x, y], …]` is at (x − region's x) × zoom / 100 points from the picture's left, and likewise down.
+- **Zoomed out, only names are drawn.** Below 35% shapes are skeletons with their titles, and below 20% without: picture fewer shapes (`--shape`), or zoom in, to read more; the result warns.
+
+## Pointing something out
+
+`canvas highlight` shows the person something: their view goes to it, on whatever board of the file it is, and it is marked for a moment, with a few words beside it if you say some. Use it when they ask where something is or what does it, when your reply is about something on the board, and to show where you're working. It selects nothing and changes nothing. It goes after a minute, or sooner with your next one, Escape, or their next click or edit; your own edits leave it up. Run one after another, each is seen before the next takes over. While they are typing or dragging, the view stays where it is, and a label at its edge leads there.
+
+```bash
+canvas highlight --board 2 '"Refunds"."markPaid"' --say "Marks it paid, once Stripe says so"   # one row, and why
+canvas highlight --board 2 Checkout Payments Ledger --style pointer                            # three, one after the other
+canvas highlight --board 2 payments --upstream all                                             # what depends on it
 ```
 
-- **The file** is any path; one that doesn't end in `.png` gets it, and one that's there is replaced. `--shape` takes a shape's name as a script writes it, once for each shape to fit: a bare title, or `"Cart" > "Checkout"` (a path, quoted), `#<id>` for a shape with none. The board pictured is theirs, else the one `--in "<subboard>"` (a title, a path or an id) or `--root` names, else the one the window shows. `canvas show` takes the same names.
-- **How big**: the whole board as it is at 100%, at most 1600 × 1200 points; shapes, or a `--zoom`, in 1200 × 800 points. `--size 1600,1000` sets it, `--scale 2` doubles the pixels (to read small text), `--dark` draws the dark appearance.
-- **`region`** is the part of the board in the picture, `[[x, y], [width, height]]`, in the units of a draw's `at`: a shape whose `at` is `[[x, y], …]` is at (x − region's x) × zoom / 100 points from the picture's left, and likewise down.
-- **Zoomed out, only names are drawn.** Below 35% shapes are skeletons with their titles, and below 20% without: picture fewer shapes (`--shape`), or zoom in, to read more; the result warns.
+- **What to point out** is named as a script names it, quoted whole in the shell: a title, `"orders".total` (a row), `"Refund policy"."within 30 days"` (words as they read), `"orders" -> "customers"` (the arrow between two), `"Backend" > "API"`, `#<id>`. Give several to point them out together: the first one's board is shown.
+- **`--style marker`**, the usual. Drawn on the board like a highlighter pen: a loop round a card, a stroke over a row. Use it to answer a question, for a row, or for several things at once.
+- **`--style pointer`**. Your own pointer flies there and taps it, and the card comes up. Use it to show where you're working, or to lead someone through steps: name several and it goes from one to the next by itself.
+- **`--style lift`**. The card comes up off the board, and nothing is drawn. Use it for a card your reply names: with nothing said, it can look like someone is dragging it.
+- **What leads where.** `--upstream all` lights everything whose arrows lead to it, however far ("what depends on the payments table?"), `--downstream all` everything its own lead to ("what does Checkout use?"), and a number only so many steps. (`:upstream-of(…)` and `:downstream-of(…)` find the same, and the references on the way.) The answer has the `count`, the twelve `nearest` with how many `steps` away each is and by which `rows`, and how many are `elsewhere`, on boards that labels at the view's edge lead to. Say what you found in your reply too.
+- **The answer's `view`** is `moved`, `stayed` (it was in view), `label` (they were busy) or `later`; `notes` say what they don't see as you asked. Never highlight only to see where something is: that is a query.
 
 ## Drawing again: a drawing, and what changed since
 

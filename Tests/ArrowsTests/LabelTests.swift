@@ -312,6 +312,20 @@ private let size = CGSize(width: 40, height: 26)
 ])
 
 @MainActor let labelDrawingTests = Suite("Arrow labels: drawn", [
+    test("what goes along an arrow has its line whole under the label, its heads apart, and what is stroked cut at the label") {
+        let (h, id) = try labelHarness("scall")
+        let frame = try require(h.editor.arrowLabelFrame(of: id)), context = h.editor.shapeContext
+        let strokes = try require(h.editor.registry.strokes(of: try require(h.editor.document[id]), in: context))
+        func covers(_ path: CGPath, _ point: CGPoint) -> Bool {
+            path.copy(strokingWithWidth: strokes.width, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(point)
+        }
+        let middle = CGPoint(x: frame.midX, y: 200), before = CGPoint(x: frame.minX - 20, y: 200)
+        expect(covers(strokes.line, middle) && covers(strokes.line, before))
+        expect(!covers(strokes.path, middle) && covers(strokes.path, before))
+        let tip = strokes.line.currentPoint
+        expect(covers(strokes.ends, tip) && !covers(strokes.ends, before), "its head, at its end")
+        expect(covers(strokes.path, tip))
+    },
     test("the body is cut where the label is, and its text drawn there; zoomed out, it runs whole and the label is left off") {
         let (h, id) = try labelHarness("scall")
         let frame = try require(h.editor.arrowLabelFrame(of: id))

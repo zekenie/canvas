@@ -1,4 +1,5 @@
 import AppKit
+import Automation
 @_spi(Host) import Canvas
 import CanvasRPC
 import CanvasTesting
@@ -6,6 +7,7 @@ import CanvasUI
 import DrawScript
 import Engineering
 import Foundation
+import Highlights
 import LanguageModels
 import QueryLanguage
 import ShippedTesting
@@ -430,6 +432,17 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
             let mentions = text.components(separatedBy: "build/canvas").count - 1
             expectEqual(mentions, path == "canvas/SKILL.md" ? 1 : 0, "\(path) says build/canvas")
         }
+    },
+    test("a style of canvas highlight says what it is for in the same words in the skill as in the command's help, and the skill names every option of it") {
+        let skill = try String(contentsOfFile: "\(skillFolder)/SKILL.md", encoding: .utf8), spec = try require(ShippedPlugins.registry(model: ScriptedLanguageModel()).automationCommands.first { $0.name == "highlight" })
+        let start = try require(skill.range(of: "## Pointing something out\n")), section = String(skill[start.upperBound...].components(separatedBy: "\n## ")[0])
+        let help = spec.help().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        for style in HighlightStyle.allCases {
+            let words = try require(style.schemaDescription)
+            expect(section.contains("- **`--style \(style.rawValue)`**") && section.contains(words), "the skill says of \(style.rawValue): \(words)")
+            expect(help.contains(words), "the help says of \(style.rawValue): \(words)")
+        }
+        for option in ["--say", "--upstream", "--downstream"] { expect(section.contains(option) && help.contains(option), option) }
     },
     test("every endRule the skill writes in its prose is a JSON object, as canvas draw reads it") {
         for file in try skillFiles() {

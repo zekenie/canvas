@@ -489,6 +489,20 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [jump to
   The run that counted (`TEST_FILTER="Reach benchmarks" ./build.sh bench`, alone, 2026-11-16, all five held): the hover,
   the walk and the landing as above (the 200,000 landing was not run again), the pulse step 0.001 to 0.002 ms,
   the settled frame 10.0 ms at 100% and 13.6 at 10% over the unhovered frame.
+- Highlights' (`HighlightBenchmarks.swift`; [highlights](highlights.md)), the thread's CPU, `./build.sh bench` holding them and `./test.sh` only reporting,
+  what each holds said on its `Budget` constant, in every style (it goes through `HighlightStyle.allCases`), at 1,000 and 10,000 shapes:
+  what one adds to a frame while it is drawn, once it is still and as the view pans, one card at 100% (`highlightFrame`, 3 ms: the marker adds under 0.5,
+  a card held up some 1 to 2) and twenty of them at 10%, with words to find a place for (`highlightFrameFar`, 6 ms: some 2 to 3, and 5 held up);
+  what the view left, sliding away over the board, adds to a frame on the way somewhere far (`highlightTravel`, 6 ms at two pixels a point: some 3 to 4,
+  over the same views with nothing sliding);
+  and the command on the main actor, from what is named to the view on its way (`highlightCommand`, 12 ms: some 0.7 at 1,000 shapes and 6 at 10,000,
+  going through every title of the file once a command).
+  With all that a shape leads to asked for, half the file and an arrow to each, the main actor's part is some 0.9 ms at 10,000 shapes
+  (`highlightReach`, 2.5) and the walk some 26 beside it; lighting it all on the board shown is some 0.1 (`highlightLights`, 0.5), worked out off it too.
+  They draw into a bitmap with a window's pixels (BGRA), as large pictures are most of it: a picture goes onto one four times as fast as onto the other
+  benchmarks' (RGBA), and there only as it is, at whole pixels.
+  Laid between pixels, or at a strength set on the context, it takes four to six times as long: a card's shadows were 6 ms a frame and the slide 18 before
+  they went by that (2026-12-27).
 - A dim's frame (`OutlineBenchmarks.swift`, `Budget.dimFrame100` and `dimFrame10`; the thread's CPU,
   `./build.sh bench` holding them and `./test.sh` only reporting; [drawing](drawing.md)): what `Outlines.dim` adds to a frame over the same frame without,
   with 1,900 boxes in view at 100% (14 ms) and 10,000 notes in view at 10% (18 ms), held for the worst of none kept (3.9 and 7.2 ms),

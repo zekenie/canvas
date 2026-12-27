@@ -440,6 +440,19 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   `editor.hasKeyboard` (public, not observed) is whether the canvas view has the keyboard:
   `CanvasView` says so as it becomes and resigns first responder (`keyboardDidChange(hasKeyboard:)`, host SPI, a frame asked for on a change),
   true for an editor with no view; Selection outlines the selection in a secondary color without it ([selection](selection.md)).
+  `editor.isOnScreen` (public, not observed) is whether any of the canvas can be seen: false while its window is wholly behind others, minimized, hidden
+  or in another space, and while the screen is off.
+  Each read asks the host (`editor.onScreen`, host SPI), as `CanvasView` answers from its window's occlusion state:
+  a window opened behind others is told of by no notice, so nothing kept would say so; true with no view.
+  Services hear when it may have changed (`onScreenDidChange()`, host SPI, `EditorService.onScreenDidChange(in:)`),
+  so what is shown once waits for the person to look.
+  A test sets it with CanvasTesting's `editor.setOnScreen(_:)`.
+  `editor.isTyping` (public, not observed) is whether the keys the person types go into a text of this window: a shape being edited, or any field
+  (the panel's, Find's), while the window has the keys, as `CanvasView` answers it (`editor.typing`, host SPI);
+  false for a text left open in a window behind another app's.
+  What moves the view unasked goes by it ([highlights](highlights.md)).
+  With no view, whether a shape is being edited.
+  CanvasUITests' Pointer suite holds it.
 - A view kept while the view settles (the core's, generic; `CanvasEditor+Camera.swift`, `KeptView`):
   the inspector comes in over the canvas as a shape is selected, covering its trailing edge,
   so for `Style.viewSettle` (600 ms) after the camera was asked to show something, a change of the view's clear part keeps it shown:
@@ -505,6 +518,10 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   While a service takes a change in, the edges as laid out (the rule's reads may be half taken in).
   What a selection keeps in view as it settles (`keepInViewWhileSettling`) judges the laid-out part (`laidOutViewport`),
   so a shape the inspector is about to cover is still panned clear as it comes.
+  `animateCamera(to:duration:along:)` moves the camera along a way of a plugin's own, asked on each frame for where it is some part of the time through:
+  by the clock (`scheduler.now`), where the eased moves count frames, so what the plugin draws by the same clock keeps step with it when a frame is late.
+  A way that leaves some of the board out (the view goes at once to a place far off, a picture of the one left sliding out over it) says where the view is
+  all the way between (`seen:`), which the minimap's frame follows (`cameraOnPictures`, `@_spi(Host)`), so how far it went is still seen there.
   `animateCamera(toShow:margin:duration:)` pans by as little as brings a rect into the clear part, never centering,
   and keeps it while the view settles (Selection's `revealIfOffscreen`).
   An editing view's `keepInView` during a glide is judged where the camera is headed, and sends the glide on rather than stopping it where it is (the cause of
@@ -779,8 +796,16 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   the menu bar's commands and keys and what the registry refuses of their sections and places, and `RegistryTests` the menu title.
 - **Escape goes to the services first** (`EditorService.cancelWasPressed(in:)`, in `editor.cancel()`, before the session and the tool are asked):
   a service that shows something only while the pointer rests (the light an answer's rest brings,
-  [formulas](formulas.md#resting-on-one)), or keeps something shown over the board (a pin, [neighbors](neighbors.md#the-pin)), lets it go and answers true,
-  which uses the key up; every other answers false, as by default.
+  [formulas](formulas.md#resting-on-one)), or keeps something shown over the board (a pin, [neighbors](neighbors.md#the-pin); what an agent points out,
+  [highlights](highlights.md)), lets it go and answers true, which uses the key up; every other answers false, as by default.
+  They are asked in the plugins' order from the last to the first, as what a later plugin draws lies on top: with a highlight and a pin on,
+  Escape takes the highlight, and the next one the pin.
+- **A press on the board is heard by the services** (`EditorService.boardWasPressed(in:)`, nothing by default), for what lasts until the person's next act.
+  It is told at the end of `pointerDown`, once a tool has taken the press (its session is running, `editor.pressedButton` is the button under it, if any),
+  and as a secondary click opens its menu (`menu(for:)`, only where one opens).
+  A press that only moves the view isn't one: the Hand's, held with Space or chosen, and the middle button's.
+  Nor is one the card over the board takes.
+  CanvasTests' `editorTests` hold it.
 - **The part being edited** (`editor.editingPart`, a `PartID?`, observed): while a shape is edited, the part of it the keys are on,
   as its editing view says (LineRows' session: the row with the caret, or the one row selected whole; nil on the title, the fixed line, the waiting line,
   or several rows), cleared as editing ends and refused while nothing is edited.

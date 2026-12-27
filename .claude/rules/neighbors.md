@@ -39,7 +39,7 @@ Details: [docs/topics/neighbors.md](../../docs/topics/neighbors.md), 80k charact
 - While ⌘ is up `HopState` observes the keys held alone: the selection moving asks nothing.
 - What `between` finds (the arrows) is outlined, never listed.
 - A request the engine refuses is an empty list.
-- `boardDidChange` lets go of everything (`stop()`) but `ReachState.held`, the only record of a pin, asked again there.
+- `boardDidChange` drops all but a pin (`ReachState.held`, its only record) and the told light (`ToldLight`).
 - A pin that lights nothing in the file is let go of: nothing hovered lights while there is one.
 - Pills of what's lit light for a pin alone, never on its own board.
 - `landed()` waits until no answer is on its way nor look due (`isAsking`): never poll.

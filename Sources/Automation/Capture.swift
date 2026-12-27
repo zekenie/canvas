@@ -191,6 +191,21 @@ extension AutomationContext {
     }
 }
 
+extension AutomationContext {
+    /// The row of `shape` called `row`, as a script names one after its shape's name (`"orders".total`): for a command another plugin adds.
+    /// `said` is how the shape was written. Refused in a script's words where it has none called so, with the ones it's like, or several.
+    public func row(named row: String, of shape: ShapeID, said: String) throws(AutomationError) -> PartName {
+        guard let record = try board().file.record(shape) else {
+            throw AutomationError("\(said) is not in the file", reason: ScriptError.Reason.unknownID.rawValue)
+        }
+        do throws(DrawError) {
+            return try registry.row(named: row, of: record, said: said)
+        } catch {
+            throw AutomationError(error)
+        }
+    }
+}
+
 /// Finds what `--shape` and `--in` name as a script names a shape the file has: by its title
 /// (folded as the plugin that names shapes folds one), or `#<id>` for a shape with none (any shape:
 /// a picture can be of an arrow). Text that starts with `#` and isn't an id is a title.
@@ -247,8 +262,7 @@ private final class CaptureLookup {
         do throws(ScriptError) {
             return try ShapeName(parsing: written)
         } catch {
-            throw AutomationError(error.message, reason: error.reason == .syntax ? "invalid_params" : error.reason.rawValue, hint: error.hint,
-                                  invalidParams: error.reason == .syntax)
+            throw AutomationError(name: error)
         }
     }
 

@@ -321,6 +321,31 @@ extension CanvasEditor {
                                        width: text.width / zoom, height: text.height / zoom),
                           fontSize: found.layout.fontSize)
     }
+
+    /// Where a shape's title is drawn, whatever says it at the zoom now: its pill or its tab, or, drawn as a skeleton, its cover, its name
+    /// plate or its bar; world units, where the shape is. Nil where none shows. What keeps clear of names, or stands beside one, goes by it.
+    public func titleRect(of id: ShapeID) -> CGRect? {
+        if let shown = titlePillRect(of: id) ?? titleCover(of: id)?.rect { return shown }
+        guard drawsSkeleton(of: id), let record = document[id] else { return nil }
+        return TitleBar.bar(of: record, in: self, shapes: shapeContext, offset: .zero, selected: { isSelected(id) })?.rect
+    }
+
+    /// About where that will be once the view is at `zoom`, for what is placed before the view gets there: at the zoom now, where it is; else
+    /// a tab, which is as large on screen at every zoom, or the room of a pill, which a cover or a plate stays within.
+    public func titleRect(of id: ShapeID, atZoom zoom: CGFloat) -> CGRect? {
+        let shapes = shapeContext, now = shapes.zoom
+        guard abs(zoom / now - 1) > 1e-3 else { return titleRect(of: id) }
+        guard let record = document[id], let bounds = shapes.geometry(of: id)?.bounds, !bounds.isNull else { return nil }
+        if registry.showsTitleTab(record.kind) {
+            return titlePillRect(of: id).map { tab in
+                let k = now / zoom
+                return CGRect(x: bounds.minX + (tab.minX - bounds.minX) * k, y: bounds.minY + (tab.minY - bounds.minY) * k, width: tab.width * k, height: tab.height * k)
+            }
+        }
+        guard registry.showsTitlePill(record.kind), registry.title(of: record) != nil else { return nil }
+        let scale = AdornmentLayout.scale(atZoom: zoom), over = AdornmentLayout.rowGap + AdornmentLayout.rowHeight
+        return CGRect(x: bounds.minX, y: bounds.minY - over * scale, width: adornmentLeastWidth(of: record) * scale, height: AdornmentLayout.rowHeight * scale)
+    }
 }
 
 /// Every shape drawn as a skeleton's cover, above the shapes, back to front. Nothing when shapes
@@ -330,6 +355,7 @@ extension CanvasEditor {
 /// as they're drawn, faint, where they'd land.
 struct TitleCoverOverlay: CanvasOverlay {
     var space: OverlaySpace { .world }
+    var followsRaisedShapes: Bool { true }
 
     func draw(in context: OverlayContext) {
         guard context.drawsSkeletons else { return }
@@ -338,7 +364,7 @@ struct TitleCoverOverlay: CanvasOverlay {
         let reach = context.worldDrawingReach + max(TitleBar.reach / context.zoom, AdornmentLayout.maxRun * AdornmentLayout.scale(atZoom: context.zoom))
         let visible = context.visibleRect.insetBy(dx: -reach, dy: -reach)
         var bars = TitleBars()
-        for record in editor.paintOrder(in: visible) where context.drawsSkeleton(of: record.id) {
+        for record in context.paintOrder(in: visible) where context.drawsSkeleton(of: record.id) {
             // The selection's own set, asked only of a shape with a bar: a pass over the selection a shape made a frame of 10,000
             // selected 66 ms, 32.5 with the set.
             if let bar = TitleBar.bar(of: record, in: editor, shapes: context.shapes, offset: context.worldDrawingOffset(of: record.id),

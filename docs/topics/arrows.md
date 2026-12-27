@@ -35,6 +35,9 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   where the skeleton is a point-wide line, the plain 2 points.
   A group that lights lines alone (`TintedOutlines.linesAlone`) and a dashed one are stroked along `linePath`, the body and its heads less the label's cut,
   with nothing round the words.
+  What goes along an arrow, or draws it again (a highlight's ink), asks the registry for its strokes (`registry.strokes(of:in:)`, `ShapeStrokes`): how wide,
+  that same path, and apart, the body whole under its words (`bodyPath`) and what stands at its ends, its heads or its look's marks (`endsPath`).
+  A bundle's member has none of them; the arrow that draws it does (`editor.shapesDrawnByOthers`).
   The cut is taken out of the body by Geometry's `CGPath.cuttingOut(_:)`, never Core Graphics' `lineSubtracting(_:)`,
   which gets an open path wrong (macOS 26.6): where the label isn't on the body's last straight stretch, that stretch comes back running to the body's start,
   or not at all, so a hover on an arrow with words that comes in straight (along a landing, to a key's marks) drew a stray line from its turn to its start
@@ -191,6 +194,14 @@ In the guide, `docs/plugin-system.md`: [The connector: arrows](../plugin-system.
   One whose look is faint (`ConnectionLook.isFaint`, a connection that's going) has its line, marks and heads at `ArrowStyle.faintOpacity` (0.42),
   its words at `faintTextOpacity` (0.75), in full and as a skeleton, where it is drawn as one layer so a head is no darker on its line; tldraw has an
   opacity a person sets, which this isn't: nothing is stored.
+- **A head at a card raised off the board** (a highlight's lift, [drawing](drawing.md)): the card is bigger up there and lies over the arrow's end,
+  and the line goes in under it.
+  A head wholly under it looks like depth, and one its edge cuts, as where the arrow comes in at an angle, like a mistake:
+  such a head (`RaisedEnds`: more than `headUnder`, 4 world units, under the card and more than `headOut`, half a view point, out from under it) fades
+  as the card comes up.
+  Nothing of it is asked while no card is up.
+  tldraw has no such thing.
+  ArrowsTests' `raisedEndTests` hold it, zoomed in and out.
 - **End marks** (a departure from tldraw, whose heads are one of nine stored per end, `TLArrowShape.ts`, drawn in `arrowheads.ts`, with no crow's foot,
   double bar or set-back bar and circle, v5.0.1): `ArrowMarks` (pure, nonisolated, measured from the frames:
   arrow-look §0) draws each end's mark along the line from its visible end by length, square to the line where it is, at the line's width: `many`,

@@ -326,7 +326,7 @@ public final class Interpretations {
         let host = entries[key]?.host
         drop(key)
         defer { host?.interpretationDidChange(at: key) }
-        host?.land(query, words: words, at: key)
+        editor?.byItself { host?.land(query, words: words, at: key) }
     }
 
     // MARK: Editing ends

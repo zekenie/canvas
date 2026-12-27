@@ -198,4 +198,27 @@ let scripted = CommandSpec(
         expect(help.contains("Examples:\n  canvas create note --at 10,20\n      A note at (10, 20)."), help)
         expect(help.contains("--board <board>"), help)
     },
+    test("a param whose choices say what each is has them listed on their own, a line each, and is refused anything else") {
+        let marked = CommandSpec(name: "mark", summary: "Mark a shape.", scope: .app, params: [
+            "type": "object",
+            "properties": [
+                "look": ["type": "string", "description": "How it is marked.", "default": "ring", "oneOf": [
+                    ["const": "ring", "title": "Ring", "description": "A line round it. Take it for a card."],
+                    ["const": "glow", "title": "Glow", "description": "Light from under it. Take it for a frame."],
+                ]],
+                "size": ["type": "string", "oneOf": [["const": "small", "title": "Small"], ["const": "large", "title": "Large"]]],
+            ],
+        ])
+        expectEqual(marked.usage(), "canvas mark [--look <ring|glow>] [--size <small|large>]")
+        let help = marked.help()
+        expect(help.contains("--look is one of:\n  ring      A line round it. Take it for a card.\n  glow      Light from under it. Take it for a frame."), help)
+        expect(!help.contains("--size is one of"), "nothing is said of these: \(help)")
+        do throws(ArgumentError) {
+            _ = try marked.params(from: ["--look", "rnig"], standardInput: { "" })
+            expect(false, "it took a look there isn't")
+        } catch {
+            expectEqual(error.message, "--look is one of ring, glow, not rnig")
+            expectEqual(error.hint, "Did you mean ring?")
+        }
+    },
 ])
