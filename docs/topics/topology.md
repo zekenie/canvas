@@ -242,7 +242,8 @@ In the guide, `docs/plugin-system.md`: [Topology](../plugin-system.md#topology).
   TopologyTests' `partEdgeTests` (straps between rosters).
 - **Forwarding with parts** (K10, the plan's "Through a pill"): a stand-in may stand for one part of a shape,
   `Forwarding.row(shape, part)` (a pill for a row that stands alone, an endpoint), which names its shape as `.shapes` does (`Forwarding.named`, `onlyShape`,
-  `declaredBy` and so `standIns(naming:)`, `directTarget(of:)`; `.record` in `forwarding(of:)`), and `directPart(of:)` says its part.
+  `declaredBy` and so `standIns(naming:)`, `directTarget(of:)`; `.record` in `forwarding(of:)`), and `directPart(of:)` says its part,
+  a snapshot's as the index's.
   A copy of an edge forwarded through a stand-in reaches, at that end, the part the edge names there (an arrow's binding:
   a key to a column on another board is bound to a pill for its table with the column on the binding), else the stand-in's part (`EdgeTables.forwardParts`,
   kept from each declaration; `copy(_:_:_:_:)` fills it in every view's copies, a snapshot's too),

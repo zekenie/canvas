@@ -12,7 +12,7 @@ import Topology
 // X keeps what's lit lit (`editor.pin`), and lets go of it: with the keys alone or with the pointer, through what the pointer and the
 // camera do meanwhile, and on other boards. On the reach's chain, in a view of 1,300 by 700 with the camera at 100%.
 
-@MainActor private func pinHarness(_ file: CanvasFile, more: [any CanvasPlugin] = []) throws -> EditorHarness {
+@MainActor func pinHarness(_ file: CanvasFile, more: [any CanvasPlugin] = []) throws -> EditorHarness {
     let h = try neighborHarness(file, lights: keyedLights(), more: [NeighborPinPlugin(), Contributor(id: "pin-keys") { registrar in
         registrar.pinsLights(with: .option, "Pin What Points to It")
         registrar.pinsLights(with: [.control, .option], "Pin Quotes")

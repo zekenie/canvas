@@ -2,13 +2,16 @@ import AppKit
 @_spi(Host) import Canvas
 import CanvasTesting
 import CanvasUI
+import CoreGraphics
 import Neighbors
+import References
 import Selection
 import TestKit
 import TextEditing
 
 // X as shipped, in a board's window with real keys and no pointer: what a note leads to kept lit, on its board and on the one its arrow
-// goes on to, the menu bar saying so, and typing an x in a note a letter.
+// goes on to, the menu bar saying so, and typing an x in a note a letter. And what it lights by reference on another board: the pills there
+// for an endpoint pinned and for what it writes to, and the endpoint's row in a mirror of its API.
 
 @MainActor let pinShippedTests = Suite("X keeps what's lit lit, as shipped", [
     test("a note selected, X: its arrow's note lit, View › Unpin Connections; ⇧X from another board back to it; Escape") {
@@ -73,5 +76,49 @@ import TextEditing
         expectEqual(w.editor.selectedShapeIDs, [first], "the pin, then what's selected")
         expect(w.controller.validateMenuItem(item))
         expectEqual(item.title, "Pin Connections")
+    },
+    test("an endpoint pinned: on another board its own pill is ringed, a mirror of its API with the row marked, the pill for the table it writes lit, and one for another endpoint is not") {
+        try GalleryStage.with(dark: false, size: CGSize(width: 1400, height: 900)) { stage in
+            try stage.run("""
+            subboard "Services" size: 200x100
+            subboard "Billing" right of "Services" size: 200x100
+            """)
+            try stage.run(#"api "Shop API" in "Services" endpoints: "GET /orders\nPOST /refunds\nGET /health""#)
+            try stage.run(#"table "refunds" in "Services" right of "Shop API" (gap: 200) columns: "id uuid pk""#)
+            try stage.run(#"edge "Shop API"."POST /refunds" -> "refunds" channel: writes"#)
+            try stage.show(try stage.board(of: "Billing"))
+            try stage.run(#"sticky-note "Runbook""#)
+            for end in [#""refunds""#, #""Shop API"."POST /refunds""#, #""Shop API"."GET /health""#, #""Shop API""#] { try stage.run(#"edge "Runbook" -> \#(end)"#) }
+            let editor = stage.editor, api = try stage.shape("Shop API"), refunds = try stage.shape("refunds")
+            let pin = try require(editor.pin), reach = try require(editor.reach), parts = try require(editor.file.record(api).flatMap { editor.registry.parts(of: $0) })
+            let row = try require(parts.first { $0.name == "POST /refunds" }, "\(parts.map(\.name))").id
+            @MainActor func pills(_ target: ShapeID, row: PartID?) -> Set<ShapeID> {
+                Set(editor.document.shapes.filter { ($0.props as? Reference)?.target.map { $0.id == target && $0.row == row } == true }.map(\.id))
+            }
+            let whole = try require(pills(api, row: nil).first), ofRow = pills(api, row: row), table = pills(refunds, row: nil)
+            editor.perform(.expandReference, on: [whole])
+            stage.settlePills()
+            expect(editor.shown(through: whole) != nil)
+
+            try stage.show(try stage.board(of: "Services"))
+            editor.selectItems([AnyHashable(row)], of: api)
+            pin.press()
+            @MainActor func settle() {
+                stage.scheduler.advance(by: .zero)
+                spinRunLoop(until: { !reach.isAsking })
+                stage.scheduler.advance(by: .milliseconds(500))
+            }
+            settle()
+            expectEqual(pin.pinned, PartAddress(api, part: row))
+            try stage.show(try stage.board(of: "Billing"))
+            settle()
+            let ringed = editor.outlines.tinted.filter { $0.color == .controlAccentColor }, lit = editor.outlines.tinted.filter { $0.color != .controlAccentColor }
+            expectEqual(ofRow.count, 1)
+            expectEqual(Set(ringed.flatMap(\.shapes)), ofRow.union([whole]))
+            expect(ringed.flatMap(\.parts).contains(PartAddress(whole, part: row)))
+            expect(editor.shapeContext.geometry(of: whole)?.parts.frame(row) != nil, "a row the mirror draws")
+            expectEqual(Set(lit.flatMap(\.shapes)), table)
+            expectEqual(editor.outlines.dim.map { Set($0.focus.keys) }, ofRow.union([whole]).union(table))
+        }
     },
 ])

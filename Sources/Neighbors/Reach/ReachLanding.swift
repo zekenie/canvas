@@ -2,6 +2,7 @@ import Canvas
 import CoreGraphics
 import Foundation
 import Queries
+import Topology
 
 /// What one light found for a shape, or a row of one, as the landing reads it: every shape and connection
 /// it lit, each with its hop and share (a one-hop answer's all at hop 1, share 1), the rows it came in at,
@@ -65,15 +66,26 @@ struct ReachFound: Sendable, Equatable {
 /// several is in a ring of its own for each, its first light's the first ring, the next light's the
 /// next. In groups by tier (the hop, the fourth and on together), ring step and ring, made once, so a
 /// step of the pulse only picks groups; and the dim's focus for each step of the pulse.
+///
+/// A reach held from another board (a pin's) is drawn by what stands for things too: a board there mostly shows the subject and what it
+/// lights as pills, and lit only by itself it would show nothing. A pill for a shape lit that isn't on the board shown is lit as the
+/// shape is, and one for the subject is the subject's (`subjectPills`); one for a row goes by that row, and one that draws its shape's
+/// rows (a mirror) has them marked. Never on the board it is held from, where every pill of a lit shape read as noise, nor beside the
+/// shape itself; and the card of a board where only a pill is lit isn't.
 struct ReachLanding: Sendable {
     /// The shape it's for, or the row of one.
     let subject: PartAddress
     /// Where the shape is drawn on the board shown: itself, its card, or nowhere; and the shapes hovered with it.
     let subjectsDrawn: [ShapeID]
+    /// The pills on the board shown for the subject, or any hovered as one with it, where the reach is held from another board: never lit.
+    let subjectPills: [ShapeID]
+    /// Those for what the subject is only seen as (a frame's shapes, from afar): neither lit nor the subject's, and not dimmed, as the
+    /// shapes themselves aren't.
+    let seenPills: [ShapeID]
     /// Every shape and connection any light matched, whichever keys show it: what a change must touch
     /// to ask again.
     let matched: Set<ShapeID>
-    /// The shapes on the board shown a match is drawn as where it isn't on it, and the subject's.
+    /// The shapes on the board shown a match is drawn as where it isn't on it, and the subject's: cards, and pills.
     let cards: Set<ShapeID>
     /// The keys whose lights found something that isn't the subject, on any board, drawn on the one shown or not.
     let found: Set<Modifiers>
@@ -114,9 +126,11 @@ struct ReachLanding: Sendable {
 
     /// Lands `found` (each light's, in light order, nil for one that found nothing or was refused),
     /// whose keys are `keys`, for `subject` and the shapes hovered `with` it, on `board` of `file`. `drawnBy`: the shapes there drawn as
-    /// part of another (a closed group's arrows, one line), each with that one, which is lit for it.
+    /// part of another (a closed group's arrows, one line), each with that one, which is lit for it. `standIns`: what stands for what, for a
+    /// reach held from another board, whose pills here are lit; nil for any other. `seenAs`: those of `others` that the subject is only seen as.
     static func land(_ found: [ReachFound?], keys: [Modifiers], subject: PartAddress, with others: ArraySlice<ShapeID> = [], file: CanvasFile,
-                     board: BoardID, drawnBy: [ShapeID: ShapeID] = [:]) -> ReachLanding {
+                     board: BoardID, drawnBy: [ShapeID: ShapeID] = [:], standIns: TopologySnapshot? = nil,
+                     seenAs: [ShapeID] = []) -> ReachLanding {
         var holders: [BoardID: ShapeID?] = [:]
         func drawn(_ id: ShapeID) -> ShapeID? {
             guard let on = file.board(containing: id) else { return nil }
@@ -126,7 +140,18 @@ struct ReachLanding: Sendable {
             holders[on] = holder
             return holder
         }
+        // The pills here for a shape that isn't, each with the row of it that it is for, if it is for one.
+        func pills(for id: ShapeID) -> [(id: ShapeID, row: PartID?)] {
+            guard let standIns, file.board(containing: id) != board else { return [] }
+            return standIns.standIns(for: id).filter { file.board(containing: $0) == board }.map { ($0, standIns.directPart(of: $0)) }
+        }
         let subjectDrawn = drawn(subject.shape), subjects = Set(others).union([subject.shape])
+        // A pill for another row of the shape than the subject isn't the subject's.
+        var own: Set<ShapeID> = [], litPills: Set<ShapeID> = []
+        let seen = Set(seenAs)
+        let subjectPills = ([subject.shape] + others.filter { !seen.contains($0) }).flatMap(pills).filter { $0.row == nil || subject.part == nil || $0.row == subject.part }
+            .map(\.id).filter { own.insert($0).inserted }
+        let seenPills = seenAs.flatMap(pills).map(\.id).filter { own.insert($0).inserted }
         let card = subjectDrawn.flatMap { $0 == subject.shape ? nil : $0 }
         let subjectsDrawn = [subjectDrawn].compactMap { $0 } + others
         var matched: Set<ShapeID> = []
@@ -141,24 +166,39 @@ struct ReachLanding: Sendable {
             if let light {
                 matched.formUnion(light.ids)
                 shapes.reserveCapacity(light.ids.count)
-                for index in light.ids.indices {
-                    guard let shape = drawn(light.ids[index]), !subjects.contains(shape), shape != card else { continue }
-                    let strength = ReachStyle.strength(hop: light.hops[index], share: light.shares[index])
+                func take(_ shape: ShapeID, _ met: Drawn) {
+                    guard !subjects.contains(shape), shape != card, !own.contains(shape) else { return }
                     if var known = shapes[shape] {
-                        known.hop = min(known.hop, light.hops[index])
-                        known.strength = max(known.strength, strength)
+                        known.hop = min(known.hop, met.hop)
+                        known.strength = max(known.strength, met.strength)
                         shapes[shape] = known
                     } else {
-                        shapes[shape] = Drawn(hop: light.hops[index], strength: strength)
+                        shapes[shape] = met
                         seen.append(shape)
                     }
+                }
+                func take(pill: ShapeID, _ met: Drawn) {
+                    litPills.insert(pill)
+                    take(pill, met)
+                }
+                let cameInAt = standIns == nil ? [] : Set(light.parts.map(\.shape))
+                for index in light.ids.indices {
+                    let id = light.ids[index]
+                    let met = Drawn(hop: light.hops[index], strength: ReachStyle.strength(hop: light.hops[index], share: light.shares[index]))
+                    if let shape = drawn(id) { take(shape, met) }
+                    // One for a row is lit by the row, below, unless the shape was come to as a whole.
+                    for pill in pills(for: id) where pill.row == nil || !cameInAt.contains(id) { take(pill: pill.id, met) }
                 }
                 for index in light.parts.indices {
                     let row = light.parts[index]
                     // A shape hovered as a whole has none of its own rows marked, nor has a row itself.
-                    guard row.shape != subject.shape || subject.part != nil, row != subject, file.board(containing: row.shape) == board else { continue }
-                    marked.append((row, Drawn(hop: light.partHops[index],
-                                              strength: ReachStyle.strength(hop: light.partHops[index], share: light.partShares[index]))))
+                    guard row.shape != subject.shape || subject.part != nil, row != subject else { continue }
+                    let met = Drawn(hop: light.partHops[index], strength: ReachStyle.strength(hop: light.partHops[index], share: light.partShares[index]))
+                    if file.board(containing: row.shape) == board { marked.append((row, met)) }
+                    for pill in pills(for: row.shape) {
+                        if pill.row == nil { marked.append((PartAddress(pill.id, part: row.part), met)) }
+                        if pill.row == row.part { take(pill: pill.id, met) }
+                    }
                 }
                 for var connection in light.spared {
                     matched.insert(connection.carrier)
@@ -175,13 +215,14 @@ struct ReachLanding: Sendable {
         var shown: [Modifiers: Shown] = [:]
         for set in Set(keys) {
             let lights = keys.indices.filter { keys[$0] == set }
-            shown[set] = Self.shown(lights, lit: lit, order: order, rows: rows, spared: spared, subjects: subjectsDrawn)
+            shown[set] = Self.shown(lights, lit: lit, order: order, rows: rows, spared: spared, subjects: subjectsDrawn + subjectPills + seenPills)
         }
         let finding = keys.indices.filter { index in
             guard let light = found[index] else { return false }
             return light.ids.contains { !subjects.contains($0) } || (subject.part != nil && light.parts.contains { $0 != subject })
         }
-        return ReachLanding(subject: subject, subjectsDrawn: subjectsDrawn, matched: matched, cards: Set(holders.values.compactMap { $0 }),
+        return ReachLanding(subject: subject, subjectsDrawn: subjectsDrawn, subjectPills: subjectPills, seenPills: seenPills, matched: matched,
+                            cards: Set(holders.values.compactMap { $0 }).union(own).union(litPills),
                             found: Set(finding.map { keys[$0] }), shown: shown, madeOnMainThread: Thread.isMainThread)
     }
 

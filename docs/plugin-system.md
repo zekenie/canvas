@@ -13485,7 +13485,8 @@ registrar.keyHint("⌥ Hover a Type", "Show Its Instances and Subtypes", while: 
   keys pins that light's shapes, a key the plugin that owns the keys gives (`registrar.pinsLights(with:_:)`: ⌥X
   is Arrows', ⌃⌥X Mentions'), and those keys held on a pin show theirs meanwhile. What's pinned has a ring in the
   accent, on the minimap too; out of view, a pill at the edge names it and points to it, and a click on it or ⇧X
-  goes there. A pin is `ReachState` held on a subject in the hover's place, kept in no file, and let go of once it
+  goes there. On every other board what stands for it is ringed too, and what stands for a shape it lights is lit as
+  that shape is. A pin is `ReachState` held on a subject in the hover's place, kept in no file, and let go of once it
   lights nothing. It's View › Pin Connections and Go › Go to Pinned Shape. More in
   [neighbors](topics/neighbors.md#the-pin).
 - **The numbers.** ⌘ held alone for 250 ms numbers what's beside the shape selected last, and the digit

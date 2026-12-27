@@ -24,7 +24,7 @@ paths:
 
 # Neighbors
 
-Neighbors: hover a shape, or its row in the table of contents, and all a light leads to from it is outlined in a color that says how ([The hover](../../docs/topics/neighbors.md#the-hover)): downstream on a plain hover, upstream with ⌥, its mentions both ways with ⌃⌥; a row that stands alone (an API's endpoint) lights only its own chain. X keeps it lit, and a pill at the view's edge leads back ([The pin](../../docs/topics/neighbors.md#the-pin)). ⌘ held numbers what's beside the selection, and the digit goes there ([The numbers](../../docs/topics/neighbors.md#the-numbers)). A selected shape's Connections tab lists what's one step away, then what it's inside and what it holds.
+Hover a shape, or its row in the table of contents, and all a light leads to from it is outlined in a color that says how ([The hover](../../docs/topics/neighbors.md#the-hover)): downstream on a plain hover, upstream with ⌥, its mentions both ways with ⌃⌥; a row that stands alone (an API's endpoint) lights only its own chain. X keeps it lit, and a pill at the view's edge leads back ([The pin](../../docs/topics/neighbors.md#the-pin)). ⌘ held numbers what's beside the selection, and the digit goes there ([The numbers](../../docs/topics/neighbors.md#the-numbers)). A selected shape's Connections tab lists what's one step away, then what it's inside and what it holds.
 
 Related: [detail panel](detail-panel.md), [table of contents](table-of-contents.md), [fuzzy matching](fuzzy-matching.md), [publishing](publishing.md), [queries](queries.md), [topology](topology.md), [selection](selection.md), [drawing](drawing.md), [editor](editor.md), [mentions](mentions.md), [connections](connections.md), [references](references.md), [jump to](jump-to.md), [moving](moving.md), [benchmarks](benchmarks.md), [types](types.md) ([every topic](../../CLAUDE.md#map)).
 
@@ -39,7 +39,8 @@ Details: [docs/topics/neighbors.md](../../docs/topics/neighbors.md), 80k charact
 - While ⌘ is up `HopState` observes the keys held alone: the selection moving asks nothing.
 - What `between` finds (the arrows) is outlined, never listed.
 - A request the engine refuses is an empty list.
-- `boardDidChange` lets go of everything (`subject = nil`, `stop()`) but `ReachState.held`, the only record of a pin, asked again there.
+- `boardDidChange` lets go of everything (`stop()`) but `ReachState.held`, the only record of a pin, asked again there.
 - A pin that lights nothing in the file is let go of: nothing hovered lights while there is one.
-- `isAsking` is whether an answer is on its way or a look is due; `landed()` waits until none is (never poll).
-- `ReachSettings.app` is the app's and `NeighborsPlugin()` reads it; `NeighborsPlugin(reach:)` takes a caller's.
+- Pills of what's lit light for a pin alone, never on its own board.
+- `landed()` waits until no answer is on its way nor look due (`isAsking`): never poll.
+- `NeighborsPlugin()` reads the app's settings (`ReachSettings.app`); `NeighborsPlugin(reach:)` takes a caller's.

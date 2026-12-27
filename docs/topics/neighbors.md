@@ -445,6 +445,24 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
 - **Another board.**
   `boardDidChange` keeps the held subject and drops every answer; it is asked for once every service has settled (`boardDidSettle`)
   and comes in whole, at rest and dimmed, with no pulse: the person asked nothing new.
+- **By reference** (the owner, 2026-12-26: "when you leave the board you're on, nothing stays highlighted",
+  where a pin's point is to "explore everywhere, and also see by reference what lights up everywhere").
+  A board of a codebase shows what is on other boards as pills: with one file of the owner's board pinned, 62 of its 68 boards showed nothing,
+  and 54 of those had a pill for it or for what it lights.
+  So on every board but the one it was pinned on, a pill for the shape pinned is ringed as the shape is (`ReachLanding.subjectPills`),
+  and a pill for a shape lit is lit as that shape is, in its light's color, at its hop and strength, on the minimap too, the rest dimmed.
+  The landing reads what stands for what from a snapshot of Topology (`land(…, standIns:)`, given only while held from another board:
+  `isHeldFromElsewhere`), off the main actor, as the rest of it; a hover's landing is what it was.
+  One pinned from its row in a list, on a board that isn't its own, is asked about again as it is held, and as it is let go of (`hold`, `letGo`):
+  the hover's landing has no pills, and a hover is to have none.
+  Of a frame pinned as it is seen from afar only its own pills are ringed; those for the shapes in it are neither ringed nor dimmed (`seenPills`).
+  A board with nothing but a pill for the shape pinned dims round that; one with nothing of it at all isn't dimmed.
+  Not so on the board it was pinned on, which looks as the hover did: there every pill of a reached shape read as noise (the reach's spike, 2026-11).
+  Nor for a shape that is on the board shown, which is lit itself, its pills beside it only where the reach goes into them;
+  nor is a card lit for a pill on the board it holds, or nearly every card would be.
+  A pill for a row (`TopologySnapshot.directPart(of:)`) goes by the row: the row pinned, a row the reach came in at, or any of a shape pinned or come to whole.
+  One that draws its shape's rows (a mirror) has the row pinned, and those come in at, marked in it, as the shape itself has.
+  The pills lit are among what a commit is held against (`ReachLanding.cards`), so one deleted, put down or re-pointed asks again.
 - **Escape** (`cancelWasPressed`) lets go of the pin before the selection, and after what is nearer: a session, a tool that isn't the default,
   a part with the keyboard, a row selected.
 - **The look.**
@@ -452,7 +470,7 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
   it is the last tinted group, so the minimap has it in the accent among the lights.
   What's hovered meanwhile keeps its light outline, 60%, not the 85% of a shape the lights are of (`Outlines.outlinesSubject`),
   so the two blues are told apart.
-  One on a board under the board shown is ringed as its card there.
+  One on a board under the board shown is ringed as its card there, and one on any other board as each pill for it (By reference, above).
 - **The way back** (`PinState.mark`).
   Nothing while it's in view.
   With less than 30 points of it in, a pill at the edge it's past: a pin, its name (a row's, `accessibleName`), an arrow the way to it.
@@ -517,7 +535,10 @@ In the guide, `docs/plugin-system.md`: [Neighbors](../plugin-system.md#neighbors
 - The pin (PinTests.swift: `h.rest(on:)`, `h.leave()`, `h.pressX()`, and `h.pinRing`, `h.pinnedRows` and `h.litShapes`; the harness adds
   `NeighborPinPlugin()` and the keyed lights' `pinsLights`): kept and let go, ⌥ held and ⌥X, what leads nowhere, the keys alone, several as one,
   what it stays through, Escape's order, edges and the shape going, a row, the pill at each edge and its click, other boards, a card, the numbers beside it.
-  PinShippedTests sends the real keys to a board's window, RequestPathShippedTests pins an endpoint, and the gallery has `reach-6` to `reach-8`.
+  PinStandInTests (`County`, `h.go(to:)`): the pills on other boards, ringed, lit and dimmed round, the board it was pinned on as it was,
+  a shape beside its own pill, ⌥, a pill put down, deleted, undone and re-pointed, and a row's pills with the rows marked.
+  PinShippedTests sends the real keys to a board's window and has an endpoint pinned lit by reference (its pill, a mirror of its API, its table's pill),
+  RequestPathShippedTests pins an endpoint, and the gallery has `reach-6` to `reach-9`.
 - The numbers (HopTests.swift, keys alone: `h.holdCommand()`, `h.showNumbers()`, `h.digit(1)`, `h.numbered`): both ways and the delay,
   a digit before any answer and two in turn, back and forward a hop at a time, where the view goes and at what zoom,
   the numbers as it glides, the nearest and the four ways, nothing selected, more than nine,

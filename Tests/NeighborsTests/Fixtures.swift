@@ -29,18 +29,21 @@ extension QuoteEdge: EdgeType {
     static let id: EdgeTypeID = "quote"
 }
 
-/// A box that stands for the shapes it cites, as a reference stands for a shape.
+/// A box that stands for the shapes it cites, as a reference stands for a shape, or for one row of the one it cites.
 struct Pill: BoxShapeProps {
     static let kind: ShapeKind = "pill"
     static let properties = Properties<Pill> {
         Property("frame", \.frame).required()
         Property("stands", \.stands)
+        Property("row", \.row)
     }
     var frame: CGRect
     var stands: [Citation]
-    init(_ frame: CGRect, stands: [Citation] = []) {
+    var row: PartID?
+    init(_ frame: CGRect, stands: [Citation] = [], row: PartID? = nil) {
         self.frame = frame
         self.stands = stands
+        self.row = row
     }
 }
 
@@ -97,7 +100,10 @@ func graphPlugin() -> Contributor {
             }
         }
         registrar.shape(PillDefinition()) { pill in
-            pill.standsIn { shape, _ in shape.props.stands.isEmpty ? nil : .shapes(shape.props.stands.map(\.shape)) }
+            pill.standsIn { shape, _ in
+                guard let first = shape.props.stands.first?.shape else { return nil }
+                return shape.props.row.map { .row(first, $0) } ?? .shapes(shape.props.stands.map(\.shape))
+            }
         }
         registrar.shape(LensDefinition()) { lens in
             lens.standsIn { shape, _ in shape.props.asks.isEmpty ? nil : .provided(ForwardingKey(shape.props.asks)) }
@@ -224,8 +230,8 @@ func link(_ id: ShapeID, _ from: ShapeID?, _ to: ShapeID?) -> AnyShapeRecord { A
 func memo(_ id: ShapeID, quoting lead: ShapeID? = nil, at origin: CGPoint = .zero) -> AnyShapeRecord {
     AnyShapeRecord(ShapeRecord(id: id, Memo(unit.offsetBy(dx: origin.x, dy: origin.y), lead: lead.map(Citation.init))))
 }
-func pill(_ id: ShapeID, standingFor stands: [ShapeID], at origin: CGPoint = .zero) -> AnyShapeRecord {
-    AnyShapeRecord(ShapeRecord(id: id, Pill(unit.offsetBy(dx: origin.x, dy: origin.y), stands: stands.map(Citation.init))))
+func pill(_ id: ShapeID, standingFor stands: [ShapeID], row: PartID? = nil, at origin: CGPoint = .zero) -> AnyShapeRecord {
+    AnyShapeRecord(ShapeRecord(id: id, Pill(unit.offsetBy(dx: origin.x, dy: origin.y), stands: stands.map(Citation.init), row: row)))
 }
 func lens(_ id: ShapeID, asks: String, at origin: CGPoint = .zero) -> AnyShapeRecord {
     AnyShapeRecord(ShapeRecord(id: id, Lens(unit.offsetBy(dx: origin.x, dy: origin.y), asks: asks)))

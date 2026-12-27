@@ -29,7 +29,8 @@ import Topology
 ///
 /// **Held.** The reach can be held on one subject and its keys (`hold`, a pin's: `PinState`), which stands in the hover's place until it is let
 /// go of (`letGo`): nothing hovered meanwhile is lit, other keys held show their own lights while they are, and what shows stays through
-/// presses, pans and another board, where it is asked for again and comes in whole. What it is held on is ringed (`ReachStyle.pinned`). It
+/// presses, pans and another board, where it is asked for again and comes in whole, the pills there for what it is of and for what it
+/// lights with it (`ReachLanding`). What it is held on is ringed (`ReachStyle.pinned`). It
 /// is never held on what leads nowhere: whoever holds it hears each answer (`heldAnswered`) and lets go.
 ///
 /// **Asking.** A new subject asks twice at once, each in one batch, each text given `:scope`, bound to the
@@ -286,17 +287,23 @@ public final class ReachState {
     /// Holds the reach on `next` in the hover's place, as it shows now if it is what is shown, until `letGo`.
     func hold(_ next: Held) {
         guard next != held else { return }
+        let before = shownFor, wasElsewhere = isHeldFromElsewhere
         held = next
         changing = nil
         lookNow()
+        // The hover's answer was landed with no pills: a new subject is asked about as it begins, the same one is asked about again.
+        if shownFor == before, !wasElsewhere, isHeldFromElsewhere { ask(about: next.subject.place) }
         compose()
     }
 
     /// Lets go of what the reach is held on: what is hovered then has it again, or nothing, and it goes as the pointer leaving would have it.
     func letGo() {
         guard held != nil else { return }
+        let before = shownFor, wasElsewhere = isHeldFromElsewhere
         held = nil
         lookNow()
+        // Still hovered (its row is, elsewhere): a hover's lights leave the pills out.
+        if wasElsewhere, let subject, shownFor == before { ask(about: subject) }
         compose()
     }
 
@@ -425,7 +432,7 @@ public final class ReachState {
         requested += hops.count
         reachRequested += reaches.count
         #endif
-        let count = views.count * starts.count, keys = lightKeys, others = shownFor?.all.dropFirst() ?? []
+        let count = views.count * starts.count, keys = lightKeys, others = shownFor?.all.dropFirst() ?? [], seenAs = shownFor?.seenAs ?? []
         // Neither task holds the state across an `await`: each takes it again (`self?`) when it resumes, so a window closed
         // while an answer is on its way lets the editor and its services go, and what resumes finds nothing to land on.
         asking = Task { [weak self, queries] in
@@ -433,7 +440,7 @@ public final class ReachState {
             guard !Task.isCancelled else { return }
             let found = keys.indices.map { Self.merged(answers[$0 * count ..< ($0 + 1) * count]) }
             guard let ground = self?.answered(oneHop: found, for: place) else { return }
-            let landing = await Self.land(found, keys: keys, subject: place, with: others, on: ground)
+            let landing = await Self.land(found, keys: keys, subject: place, with: others, seenAs: seenAs, on: ground)
             guard !Task.isCancelled else { return }
             self?.tookOneHop(landing)
         }
@@ -459,7 +466,7 @@ public final class ReachState {
                 }
             }
             guard let ground = self?.ground else { return }
-            let landing = await Self.land(found, keys: keys, subject: place, with: others, on: ground)
+            let landing = await Self.land(found, keys: keys, subject: place, with: others, seenAs: seenAs, on: ground)
             guard !Task.isCancelled else { return }
             self?.tookReach(landing)
         }
@@ -475,10 +482,16 @@ public final class ReachState {
         return (shapes + drawn).map { PartAddress($0) }
     }
 
-    /// What a landing reads: the file, the board shown, and the shapes there drawn as part of another, each with that one.
-    /// Values, taken on the main actor.
-    private typealias Ground = (file: CanvasFile, board: BoardID, drawnBy: [ShapeID: ShapeID])
-    private var ground: Ground { (editor.file, editor.board, editor.shapesDrawnByOthers) }
+    /// What a landing reads: the file, the board shown, the shapes there drawn as part of another, each with that one, and, held from
+    /// another board, what stands for what. Values, taken on the main actor.
+    private typealias Ground = (file: CanvasFile, board: BoardID, drawnBy: [ShapeID: ShapeID], standIns: TopologySnapshot?)
+    private var ground: Ground { (editor.file, editor.board, editor.shapesDrawnByOthers, isHeldFromElsewhere ? editor.topology?.snapshot() : nil) }
+
+    /// Whether what it is held on is on another board than the one shown: what stands for it, and for what it lights, is lit here.
+    private var isHeldFromElsewhere: Bool {
+        guard let held, editor.topology?.hasStandIns == true else { return false }
+        return editor.file.board(containing: held.subject.place.shape) != editor.board
+    }
 
     /// The one-hop answer is in: kept, so a light whose reach fails can show it, and the file to land it on.
     private func answered(oneHop found: [ReachFound], for place: PartAddress) -> Ground {
@@ -551,8 +564,9 @@ public final class ReachState {
 
     @concurrent
     nonisolated private static func land(_ found: [ReachFound?], keys: [Modifiers], subject: PartAddress, with others: ArraySlice<ShapeID>,
-                                         on ground: Ground) async -> ReachLanding {
-        ReachLanding.land(found, keys: keys, subject: subject, with: others, file: ground.file, board: ground.board, drawnBy: ground.drawnBy)
+                                         seenAs: [ShapeID], on ground: Ground) async -> ReachLanding {
+        ReachLanding.land(found, keys: keys, subject: subject, with: others, file: ground.file, board: ground.board, drawnBy: ground.drawnBy,
+                          standIns: ground.standIns, seenAs: seenAs)
     }
 
     // MARK: What shows
@@ -583,9 +597,9 @@ public final class ReachState {
                 tinted.append(TintedOutlines(color: color(Tint(light: group.light, step: group.step, isRow: true)), shapes: [], parts: group.parts))
             }
         }
-        // A shape that reaches nothing leaves the board as it is: there is nothing to pick out.
+        // A shape that reaches nothing leaves the board as it is: there is nothing to pick out but its own pills, where it is held elsewhere.
         var dim: Dimming?
-        if dims, !tinted.isEmpty {
+        if dims, !tinted.isEmpty || !landing.subjectPills.isEmpty {
             dim = Dimming(focus: lit?.focus[step] ?? landing.subjectFocus)
         }
         let pinned = held.map { rings(of: $0.subject, in: landing) } ?? []
@@ -593,14 +607,15 @@ public final class ReachState {
         show(Outlines(tinted: tinted + pinned, outlinesSubject: held != nil, dim: dim))
     }
 
-    /// What the reach is held on, ringed where it is drawn on the board shown (the card that holds it, for one on a board under it), and the row
-    /// of it marked: last, so the minimap has it over what is lit.
+    /// What the reach is held on, ringed where it is drawn on the board shown (the card that holds it, for one on a board under it, and
+    /// each pill for it), and the row of it marked, in a mirror of its shape too: last, so the minimap has it over what is lit.
     private func rings(of subject: Hovered, in landing: ReachLanding) -> [TintedOutlines] {
-        let drawn = landing.subjectsDrawn.prefix(subject.shapes.count).filter { editor.document[$0] != nil }
-        guard !drawn.isEmpty else { return [] }
-        var rings = [TintedOutlines(color: ReachStyle.pinned, shapes: Array(drawn), width: ReachStyle.width(1))]
-        if subject.place.part != nil, drawn == [subject.place.shape] {
-            rings.append(TintedOutlines(color: ReachStyle.pinned, shapes: [], parts: [subject.place]))
+        let drawn = landing.subjectsDrawn.prefix(subject.shapes.count).filter { editor.document[$0] != nil }, ringed = drawn + landing.subjectPills
+        guard !ringed.isEmpty else { return [] }
+        var rings = [TintedOutlines(color: ReachStyle.pinned, shapes: ringed, width: ReachStyle.width(1))]
+        if let row = subject.place.part {
+            let on = (drawn == [subject.place.shape] ? drawn : []) + landing.subjectPills
+            if !on.isEmpty { rings.append(TintedOutlines(color: ReachStyle.pinned, shapes: [], parts: on.map { PartAddress($0, part: row) })) }
         }
         return rings
     }
@@ -717,6 +732,6 @@ extension ReachState: EditorService {
 }
 
 extension ReachLanding {
-    /// The dim's focus with nothing lit: what is hovered, as it's drawn on the board shown.
-    var subjectFocus: [ShapeID: CGFloat] { Dictionary(subjectsDrawn.map { ($0, 1) }, uniquingKeysWith: { first, _ in first }) }
+    /// The dim's focus with nothing lit: what is hovered, as it's drawn on the board shown, or stood for there.
+    var subjectFocus: [ShapeID: CGFloat] { Dictionary((subjectsDrawn + subjectPills + seenPills).map { ($0, 1) }, uniquingKeysWith: { first, _ in first }) }
 }

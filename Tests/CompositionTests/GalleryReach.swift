@@ -84,9 +84,9 @@ private extension GalleryStage {
         spin(0.05)
     }
 
-    func reachPicture(_ body: (Orders) -> Void) throws -> GalleryOutput {
+    func reachPicture(_ body: (Orders) throws -> Void) throws -> GalleryOutput {
         let scene = Orders(self)
-        body(scene)
+        try body(scene)
         return .image(picture())
     }
 }
@@ -164,6 +164,23 @@ private extension GalleryStage {
             stage.spin(0.05)
             stage.settle()
             expect(stage.editor.pin?.mark?.angle == nil && stage.editor.pin?.mark != nil, "a pill, with no way")
+        }
+    },
+    GalleryState("reach-9-pinned-by-reference", "Orders pinned and a subboard opened whose note points at references: Orders' ringed in the accent, Pricing's and the fainter Ledger's lit as they are on their own board, Billing's and the note dimmed", size: CGSize(width: 1_080, height: 560)) { stage in
+        try stage.reachPicture { scene in
+            stage.canvas.showsMinimap = true
+            let plans = stage.editor.add(Subboard(frame: CGRect(x: 0, y: 700, width: 240, height: 160)), title: "Plans")
+            stage.pin(scene.orders)
+            try stage.show(BoardID(owner: plans))
+            try stage.run(#"sticky-note "Launch plan""#)
+            for title in ["Orders", "Pricing", "Ledger", "Billing"] { try stage.run(#"edge "Launch plan" -> "\#(title)""#) }
+            stage.editor.selectedShapeIDs = []
+            try stage.look(at: "Launch plan", inset: CGPoint(x: 260, y: 200))
+            stage.spin(0.05)
+            stage.scheduler.advance(by: .milliseconds(200))
+            stage.settle()
+            let lit = Lit(stage)
+            expect(lit.shapes == 3 && lit.dim, "Orders' reference, Pricing's and Ledger's: \(lit)")
         }
     },
 ]

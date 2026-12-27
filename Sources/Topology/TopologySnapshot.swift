@@ -88,6 +88,9 @@ public struct TopologySnapshot: Sendable {
     /// The stand-ins that stood for `target`: as `TopologyIndex.standIns(for:)`, whatever the view.
     public func standIns(for target: ShapeID) -> [ShapeID] { tables.standIns(for: target) }
 
+    /// The part of its shape a stand-in for a row reached (a pill for an endpoint): as `TopologyIndex.directPart(of:)`. O(1).
+    public func directPart(of standIn: ShapeID) -> PartID? { tables.forwardParts[standIn] }
+
     /// How a shape at an end of an edge was: live on a board the app can show, unavailable on one it
     /// can't, missing from the file. A shape kept aside on a board it can show is live: `shape(_:)`
     /// says whether it's kept aside.
