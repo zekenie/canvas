@@ -38,6 +38,7 @@ extension FormulaIndex: EditorService {
 extension FormulaIndex {
     func start(in editor: CanvasEditor) {
         following = editor.topology?.follow { [weak self] in self?.edgesChanged($0) }
+        editor.queries?.onLiveValuesMoved { [weak self] in self?.liveValuesMoved($0.keys) }
         guard !answersAtOnce else { return }
         settling = editor.topology?.keepsSettling(edges: false, feedsChecks: true) { [weak self] in self?.isBusy ?? false }
         hear(.NSCalendarDayChanged, of: .default)
@@ -75,7 +76,7 @@ extension FormulaIndex {
     // MARK: Hearing the file
 
     /// Nothing that was read or found where nothing lands later is to go by any longer.
-    private func letGoAtOnce() {
+    func letGoAtOnce() {
         fileAtOnce = nil
         if answersAtOnce { slipsFound = [:] }
     }

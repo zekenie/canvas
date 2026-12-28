@@ -178,8 +178,8 @@ public final class GitHubHub {
     public func branch(_ name: String, of repo: RepoName) -> Known<BranchFacts> {
         _ = revision
         if let entry = store.branches[BaseBranch(name, of: repo).key] {
-            return known(entry.facts, confirmed: entry.confirmedAt, isAsked: entry.isAsked, isMissing: entry.missedAt != nil,
-                         isUnanswered: entry.unansweredAt != nil)
+            return reading.known(entry.facts, confirmed: entry.confirmedAt, isAsked: entry.isAsked, isMissing: entry.missedAt != nil,
+                                 isUnanswered: entry.unansweredAt != nil)
         }
         let repository = answer(repo)
         return switch repository {
@@ -193,75 +193,17 @@ public final class GitHubHub {
         return store.pulls[name.key]?.noticed ?? Noticed()
     }
 
+    /// All of it as it is now, to be read anywhere: taken in O(1).
+    var reading: GitHubKnowledge { GitHubKnowledge(store: store, trouble: trouble, viewer: viewer, now: now) }
+
     /// `known`, read without observing: for a board, which says itself what changed.
-    func answer(_ name: PullName) -> Known<PullFacts> {
-        guard let entry = store.pulls[name.key] else { return trouble.map { .trouble($0, last: nil) } ?? .waiting }
-        // What's merged stays so.
-        if let facts = entry.facts, facts.state == .merged { return .facts(facts, asOf: nil) }
-        return known(entry.facts, confirmed: entry.confirmedAt, isAsked: entry.isAsked, isMissing: entry.missedAt != nil,
-                     isUnanswered: entry.unansweredAt != nil, freshFor: entry.facts?.state == .closed ? Self.closedFreshFor : Self.freshFor)
-    }
-
-    func answer(_ name: RepoName) -> Known<RepoFacts> {
-        guard let entry = store.repositories[name.key] else { return trouble.map { .trouble($0, last: nil) } ?? .waiting }
-        return known(entry.facts, confirmed: entry.confirmedAt, isAsked: entry.isAsked, isMissing: entry.missedAt != nil,
-                     isUnanswered: entry.unansweredAt != nil)
-    }
-
-    func answer(_ text: SearchText) -> Known<SearchFacts> {
-        guard let entry = store.searches[text.text] else { return trouble.map { .trouble($0, last: nil) } ?? .waiting }
-        return known(entry.facts, confirmed: entry.confirmedAt, isAsked: entry.isAsked, isMissing: false, isUnanswered: entry.unansweredAt != nil)
-    }
-
-    func answer(_ name: StackName) -> Known<StackFacts> {
-        if let entry = stackEntry(holding: name.pull), let facts = entry.facts {
-            // What has all merged stays so.
-            if facts.rows.allSatisfy({ $0.state == .merged }) { return .facts(facts, asOf: nil) }
-            // A stack of GitHub's is said by its pull requests, and one that has merged is never asked again: the pulse of a row that
-            // hasn't, and is still in it, says so too.
-            let rows = facts.isGitHubs ? facts.rows.filter { $0.state != .merged }.compactMap { store.pulls[$0.name.key] }
-                .filter { $0.facts?.stack?.id == facts.id } : []
-            let confirmed = (rows.filter(\.isAsked).compactMap(\.confirmedAt) + [entry.confirmedAt].compactMap { $0 }).max()
-            return known(facts, confirmed: confirmed, isAsked: entry.isAsked, isMissing: false, isUnanswered: entry.unansweredAt != nil,
-                         freshFor: facts.next == nil ? Self.closedFreshFor : Self.freshFor)
-        }
-        if trouble == nil, store.stacks[name.pull.key]?.unansweredAt != nil { return .trouble(.tooMuch, last: nil) }
-        switch answer(name.pull) {
-        case .facts(let facts, let asOf):
-            return facts.stack.map { .facts($0, asOf: asOf) } ?? .waiting
-        case .trouble(let trouble, let last):
-            return .trouble(trouble, last: last?.stack)
-        case .waiting:
-            return .waiting
-        }
-    }
+    func answer(_ name: PullName) -> Known<PullFacts> { reading.answer(name) }
+    func answer(_ name: RepoName) -> Known<RepoFacts> { reading.answer(name) }
+    func answer(_ text: SearchText) -> Known<SearchFacts> { reading.answer(text) }
+    func answer(_ name: StackName) -> Known<StackFacts> { reading.answer(name) }
 
     /// The stack kept that holds `name`: the one asked by it, else any with it as a row.
-    func stackEntry(holding name: PullName) -> StackEntry? {
-        if let entry = store.stacks[name.key], entry.facts != nil { return entry }
-        return store.stacks.values.filter { $0.facts?.rows.contains { $0.name == name } == true }
-            .max { ($0.factsAt ?? .distantPast) < ($1.factsAt ?? .distantPast) }
-    }
-
-    /// Older than this, facts say when they're from: longer than any ordinary wait between two askings.
-    private static let freshFor: TimeInterval = 600
-    /// The same for what has closed, which has no pulse: a little over the sweep, the only time it's asked.
-    private static let closedFreshFor = Pace.sweep + 60
-
-    private func known<Facts: Equatable & Sendable>(_ facts: Facts?, confirmed: Date?, isAsked: Bool, isMissing: Bool, isUnanswered: Bool,
-                                                    freshFor: TimeInterval = GitHubHub.freshFor) -> Known<Facts> {
-        if isMissing { return .trouble(.notFound, last: facts) }
-        if let trouble {
-            switch trouble {
-            case .offline, .server, .tooMuch: return facts.map { .facts($0, asOf: confirmed) } ?? .trouble(trouble, last: nil)
-            default: return .trouble(trouble, last: facts)
-            }
-        }
-        if isUnanswered { return .trouble(.tooMuch, last: facts) }
-        guard let facts else { return .waiting }
-        let isFresh = isAsked && confirmed.map { now.timeIntervalSince($0) <= freshFor } == true
-        return .facts(facts, asOf: isFresh ? nil : confirmed)
-    }
+    func stackEntry(holding name: PullName) -> StackEntry? { reading.stackEntry(holding: name) }
 
     // MARK: Leases
 

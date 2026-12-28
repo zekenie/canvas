@@ -1,6 +1,7 @@
 import Canvas
 import CanvasRPC
 import Foundation
+import Queries
 import Selection
 import Titles
 import Topology
@@ -73,9 +74,10 @@ struct GitHubRead {
         }
         answer["name"] = .string(pull.name.text)
         answer["title"] = .string(pull.title)
-        answer["by"] = .string(pull.author.login)
-        said(face, turn: hub.viewer.map { TurnRule.turn(of: pull, viewer: $0, noticed: hub.noticed(name), in: stack ?? pull.stack).whose }, into: &answer)
-        answer["state"] = .string(pull.state == .open && pull.isDraft ? "draft" : pull.state.rawValue)
+        answer["author"] = .string(pull.author.login)
+        said(face, turn: hub.reading.turn(of: pull, named: name, in: stack)?.whose, into: &answer)
+        answer["state"] = .string(pull.state.rawValue)
+        if pull.state == .open, pull.isDraft { answer["draft"] = true }
         answer["head"] = .string(pull.head)
         answer["base"] = .string(pull.base)
         let isOpen = pull.state == .open
@@ -170,9 +172,10 @@ struct GitHubRead {
     }
 
     /// The file's searches, each what it's for and how many it finds: what they are is `canvas github search`'s to say, as it may be many.
-    var searches: [JSON] {
+    /// `ids`: those of them alone, where a query says which.
+    func searches(among ids: Set<ShapeID>?) -> [JSON] {
         editor.file.everyBoard.flatMap { editor.file[$0].shapes }.compactMap { record in
-            guard let search = record.typed(as: SearchCard.self)?.props.query else { return nil }
+            guard ids?.contains(record.id) != false, let search = record.typed(as: SearchCard.self)?.props.query else { return nil }
             var answer: [String: JSON] = ["id": .string(Self.id(record.id)), "search": .string(search.text)]
             let known = hub.known(search)
             if let facts = known.facts { answer["count"] = .number(Double(facts.count)) } else { answer["trouble"] = .string(trouble(Faces.search(known, now: hub.now))) }
@@ -217,8 +220,7 @@ struct GitHubRead {
 
     private func pullCard(_ card: GitHubCardShape, _ name: PullName, _ face: CardFace?) -> [String: JSON] {
         let known = hub.known(name)
-        let stack = hub.known(StackName(name)).facts.flatMap { stack in stack.rows.contains { $0.name == name } ? stack : nil }
-        var answer = pull(name, in: stack, face: face)
+        var answer = pull(name, in: hub.reading.stack(with: name), face: face)
         guard let facts = known.facts, !isGone(known), let props = card.record.typed(as: PullRequestCard.self)?.props else { return answer }
         kept(card, face, says: props.says, into: &answer)
         if let drawn = props.drawn, !drawn.isEmpty {
@@ -257,22 +259,12 @@ struct GitHubRead {
             return answer
         }
         answer["merged"] = .string("\(stack.rows.count { $0.state == .merged }) of \(stack.rows.count)")
-        if let face { said(face, turn: whose(stack), into: &answer) }
+        if let face { said(face, turn: hub.reading.whose(stack), into: &answer) }
         answer["rows"] = .array(stack.rows.map { .object(pull($0.name, in: stack)) })
         if !stack.isGitHubs { answer["byHand"] = true }
         kept(card, face, says: props?.says, into: &answer)
         if stack.next != nil, let landing = Landing(card.link, on: board) { answer["land"] = land(landing) }
         return answer
-    }
-
-    /// A stack is the person's turn where any of its open pull requests is, else whose its next one is.
-    private func whose(_ stack: StackFacts) -> Turn.Whose? {
-        guard let viewer = hub.viewer else { return nil }
-        guard stack.next != nil else { return .done }
-        let turns = stack.rows.filter { $0.state == .open }.map { row in
-            hub.known(row.name).facts.map { TurnRule.turn(of: $0, viewer: viewer, noticed: hub.noticed(row.name), in: stack).whose }
-        }
-        return turns.contains(.yours) ? .yours : turns.first ?? nil
     }
 
     private func repositoryCard(_ card: GitHubCardShape, _ name: RepoName, _ face: CardFace?) -> [String: JSON] {
@@ -301,8 +293,8 @@ struct GitHubRead {
 
     // MARK: Groups, what was taken off and the plate
 
-    /// The file's groups with a question, and those that hold a card.
-    func groupShapes(holding cards: [GitHubCardShape]) -> [(id: ShapeID, asks: GroupQuestion?)] {
+    /// The file's groups that hold a card, and, `asking`, those with a question.
+    func groupShapes(holding cards: [GitHubCardShape], asking: Bool = true) -> [(id: ShapeID, asks: GroupQuestion?)] {
         // A card's own board has it as its parent too, and that's no group: a group is on the board its cards are on.
         let holding = Set(cards.compactMap { card in
             group(of: card.id).flatMap { editor.file.board(containing: $0) == card.boardID ? $0 : nil }
@@ -310,7 +302,7 @@ struct GitHubRead {
         return editor.file.everyBoard.flatMap { board in
             editor.file[board].shapes.compactMap { record in
                 let asks = record[GroupAsks.self]
-                return asks != nil || holding.contains(record.id) ? (record.id, asks) : nil
+                return asking && asks != nil || holding.contains(record.id) ? (record.id, asks) : nil
             }
         }
     }
@@ -319,6 +311,7 @@ struct GitHubRead {
         var answer: [String: JSON] = ["id": .string(Self.id(group.id)), "name": .string(title(of: group.id))]
         if let asks = group.asks {
             answer["asks"] = .string(asks.text)
+            if let why = editor.gitHubGroups?.refusal(of: asks) { answer["trouble"] = .string(why) }
             if let missing = editor.gitHubGroups?.missing(from: group.id) { answer["more"] = .array(missing.map { .object(listed($0, title: nil)) }) }
         }
         return .object(answer)
@@ -327,7 +320,7 @@ struct GitHubRead {
     /// One that's on no card here, as a list of them says it.
     private func listed(_ name: PullName, title: String?) -> [String: JSON] {
         let facts = pull(name, in: hub.known(name).facts?.stack)
-        var answer = facts.filter { ["name", "title", "by", "turn", "line", "since", "about", "trouble"].contains($0.key) }
+        var answer = facts.filter { ["name", "title", "author", "turn", "line", "since", "about", "trouble"].contains($0.key) }
         if answer["title"] == nil, let title { answer["title"] = .string(title) }
         return answer
     }
@@ -336,11 +329,21 @@ struct GitHubRead {
         (editor.gitHubGroups?.removed ?? []).map { ["name": .string($0.name), "at": Self.date($0.at)] }
     }
 
-    /// What's on the person's plate, each pull request once: their own, asked of them, reviewed by them, asked of a team of theirs.
-    func plate(_ plate: Plate) -> JSON {
-        var seen: Set<PullName> = []
+    /// What's on the person's plate, each pull request once: their own, asked of them, reviewed by them, asked of a team of theirs. With a
+    /// question, those it means, and by name those it can't be told of yet.
+    func plate(_ plate: Plate, _ question: ShapeQuestion? = nil) -> JSON {
+        var seen: Set<PullName> = [], left: Set<PullName> = [], unknown: [JSON] = []
+        if let question {
+            for entry in plate.everyone where !left.contains(entry.name) {
+                let card = PullRequestCard(pull: entry.name, headline: hub.known(entry.name).facts?.title ?? entry.title)
+                let isMeant = editor.queries?.judge(question, of: AnyShapeRecord(ShapeRecord(card)))
+                if isMeant == true { continue }
+                left.insert(entry.name)
+                if isMeant == nil { unknown.append(.string(entry.name.text)) }
+            }
+        }
         func entries(_ entries: [Plate.Entry]) -> JSON {
-            .array(entries.filter { seen.insert($0.name).inserted }.map { entry in
+            .array(entries.filter { !left.contains($0.name) && seen.insert($0.name).inserted }.map { entry in
                 var answer = listed(entry.name, title: entry.title)
                 if let stack = stack(holding: entry.name) { answer["stack"] = .string(stack.text) }
                 if board.hasCard(entry.name) { answer["onBoard"] = true }
@@ -350,6 +353,7 @@ struct GitHubRead {
         let yours = entries(plate.mine), asked = entries(plate.asked), reviewed = entries(plate.reviewed), team = entries(plate.team)
         var answer: [String: JSON] = ["askedOfYou": asked, "reviewedByYou": reviewed, "yours": yours, "askedOfYourTeam": team]
         if plate.isCut { answer["cut"] = true }
+        if !unknown.isEmpty { answer["unanswered"] = .array(unknown) }
         return .object(answer)
     }
 

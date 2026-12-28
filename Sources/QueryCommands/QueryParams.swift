@@ -20,6 +20,12 @@ struct QueryParams: SchemaDefined {
         Property("brief", \.brief).description("Rows without their properties.")
         Property("fields", \.fields).keywords(["x-value-name": "attribute"])
             .description("Only these attributes in each row, whole. `computed` alone: each row's id, title and what formulas came to.")
+        Property("by", \.by).keywords(["x-value-name": "attribute"])
+            .description("Groups in place of rows: how many have each value of an attribute, or are of each kind, or inside each shape (`inside`). Again for groups within them.")
+        Property("sum", \.sum).keywords(["x-value-name": "attribute"]).description("What an attribute adds up to, over all of them and in each group.")
+        Property("avg", \.avg).keywords(["x-value-name": "attribute"]).description("The mean of an attribute.")
+        Property("min", \.min).keywords(["x-value-name": "attribute"]).description("The least of an attribute: a number, or the earliest date.")
+        Property("max", \.max).keywords(["x-value-name": "attribute"]).description("The most of an attribute: a number, or the latest date.")
     }
 
     /// The longest question `--ask` takes, in characters.
@@ -34,6 +40,17 @@ struct QueryParams: SchemaDefined {
     var count = false
     var brief = false
     var fields: [String] = []
+    var by: [String] = []
+    var sum: [String] = []
+    var avg: [String] = []
+    var min: [String] = []
+    var max: [String] = []
+
+    /// How to put what matches together; nil for rows.
+    var grouping: QueryGrouping? {
+        let measures = [(QueryGrouping.Function.sum, sum), (.avg, avg), (.min, min), (.max, max)].flatMap { function, names in names.map { QueryGrouping.Measure(function, of: $0) } }
+        return by.isEmpty && measures.isEmpty ? nil : QueryGrouping(by: by, measures)
+    }
 
     /// What's asked: a query, or a question.
     enum Asked: Equatable {
@@ -52,6 +69,10 @@ struct QueryParams: SchemaDefined {
         }
         if brief && !fields.isEmpty {
             throw Self.invalid("Give --brief or --fields, not both.", hint: "--brief leaves every attribute out; --fields lists only those it names.")
+        }
+        if grouping != nil, brief || !fields.isEmpty {
+            throw Self.invalid("Groups list no rows, so there is nothing for \(brief ? "--brief" : "--fields") to say.",
+                               hint: "Ask for a group's shapes with a query of their own: [status=done].")
         }
         return asked
     }

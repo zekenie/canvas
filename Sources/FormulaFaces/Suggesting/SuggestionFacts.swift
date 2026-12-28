@@ -127,8 +127,11 @@ final class SuggestionFacts {
     private func own(of record: AnyShapeRecord, besides given: Set<String>) -> [NamedValue] {
         let typed = index.typedKeys(of: record)
         let worked = index.answers(of: record.id).keys.sorted().filter { !typed.contains($0) && !$0.hasPrefix("$") }
-        return (typed + worked).filter { !$0.isEmpty && !given.contains($0) }.map { key in
+        let own = (typed + worked).filter { !$0.isEmpty && !given.contains($0) }.map { key in
             NamedValue(label: FormulaText.words(ofKey: key), key: key, kind: kind(of: index.value(in: key, on: record) ?? .blank), hasFormula: index.sources(of: record.id)[key] != nil)
+        }
+        return own + index.liveNames(of: record).filter { live in !given.contains(live.key) && !own.contains { $0.key == live.key } }.map { live in
+            NamedValue(label: FormulaText.words(ofKey: live.key), key: live.key, kind: live.kind, hasFormula: false)
         }
     }
 

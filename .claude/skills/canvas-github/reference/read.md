@@ -1,22 +1,22 @@
 # What `canvas github` answers
 
 ```bash
-canvas github [--card '#ID']... [--plate] [--watching '#ID' --every MINUTES]
+canvas github [QUERY | --card '#ID'...] [--plate] [--watching '#ID' --every MINUTES]
 canvas github add NAME... [--to GROUP]          # NAME: "acme/shop#431", "acme/shop#447 stack", "acme/shop" or a link; GROUP: a title or an id
 canvas github search "SEARCH"                      # GitHub's own words, or a link to a page with a search on it
-canvas github clear [--in GROUP]
+canvas github clear [QUERY] [--in GROUP]
 canvas github allow rerun [--repo O/R] [--no | --pause | --forget]
 canvas github allow land --card '#ID' (--at "TOKEN TOKEN" | --no | --pause | --forget)
 canvas github unwatch --card '#ID'
 ```
 
-All take `--board`. A member with nothing to say is left out.
+All take `--board`. A member with nothing to say is left out. `QUERY` is [below](#asking-by-query).
 
 ## The read
 
 `viewer` (whose account the app reads GitHub as), `asOf`, `stale` (some of what it asked for isn't fresh; with `--card` or `--watching`, of those cards), `trouble` (why), `mayRerun` (per repository: `yes`, `no`, `paused`, `never asked`), `cards`, `groups`, `searches`, `removedByYou`, and with `--plate`, `plate`.
 
-**A pull request**, as a card or a stack's row: `name`, `title`, `by`, `turn`, `line`, `since`, `state` (`open`, `draft`, `merged`, `closed`), `head`, `base`, `conflicts`, `behind`, `checks` (`passed`, `running`, `waitingForApproval`, `onSecondTry`, `failed`: each with `name`, `job`, `run`, `attempt`, `rerun`), `reviews`, `waitingOn` (who has been asked), `asks`, `about`, `says` (`text`, `shows`), `drawing` (`at`, `behind`: the head has moved since it was drawn), `land`, `clear`. A card also has `id`, `kind`, `in` (its group) and `selected`.
+**A pull request**, as a card or a stack's row: `name`, `title`, `author`, `turn`, `line`, `since`, `state` (`open`, `merged`, `closed`), `draft` (true for one that is, still open), `head`, `base`, `conflicts`, `behind`, `checks` (`passed`, `running`, `waitingForApproval`, `onSecondTry`, `failed`: each with `name`, `job`, `run`, `attempt`, `rerun`), `reviews`, `waitingOn` (who has been asked), `asks`, `about`, `says` (`text`, `shows`), `drawing` (`at`, `behind`: the head has moved since it was drawn), `land`, `clear`. A card also has `id`, `kind`, `in` (its group) and `selected`.
 
 **A stack**: `name`, `heading`, `merged` ("1 of 4"), `rows` (the lowest first), `byHand` (a chain GitHub doesn't know, never landed by you), `turn`, `line`, `says`, `land`, `clear`, `watching`.
 
@@ -30,7 +30,32 @@ A card with `trouble` and little else is one GitHub couldn't be asked about: say
 
 **Plate**: `askedOfYou`, `reviewedByYou`, `yours`, `askedOfYourTeam`; `onBoard` marks what's there already.
 
-A group's question is `"reviews for <login>"` or `"mine for <login>"`. Give one only to a group meant to hold all of it.
+A group's question is `"reviews for <login>"`, `"mine for <login>"`, or `"<query> for <login>"`: any open one on that person's plate the query finds, `"[checks=failed] for zed"`. Give one only to a group meant to hold all of it. `trouble` on a group says why its query can't be asked.
+
+## Asking by query
+
+What the cards say, `canvas query` reads: `[turn=yours]` finds work of all three kinds, `pull-request[author=priya][checks=failed]` one, `frame"To review" pull-request` those in a group. `canvas query-vocabulary` lists every value with what it takes.
+
+| Kind | Its values |
+|---|---|
+| `pull-request` | `repository`, `number`, `headline`, `author`, `state`, `draft`, `turn`, `reason`, `since`, `checks` (`failed`, `waiting`, `running`, `passed`), `passed` (how many), `failed` (their names), `decision`, `reviews` (`by`, `says`, `at`), `waitingOn`, `conflicts`, `additions`, `deletions`, `comments`, `branch`, `base`, `createdAt`, `pushedAt`, `mergedAt`, `closedAt`, `mergedBy` |
+| `stack` | `repository`, `state`, `turn`, `base`, `open`, `merged` (how many of each), `pulls` (each pull request in it, with the values above: `[pulls.author=priya]`) |
+| `repository` | `turn`, `checks`, `passed`, `failed` (of its main branch), `branch`, `open`, `release`, `releasedAt`, `pushedAt` |
+| `github-search` | `query` (what's searched for), `count` (how many it finds), `found` (the first 50: each `pull` or `issue`, `headline`, `repository`, `state`, `draft`, `updatedAt`: `[found.pull="acme/shop#431"]`) |
+
+```bash
+canvas query 'pull-request[state=open]' --by author --sum additions   # how many each has open, and how big
+canvas query '[turn]' --by turn --by kind
+canvas github '[turn=yours][checks=failed]'                           # the read, of those cards alone
+canvas github '[checks=failed]' --plate                               # and of the plate, on the board or not
+canvas github clear '[author=priya]'
+```
+
+- **A query sees what's on the board**, every board of the file. `--plate` with a query asks it of the plate too, each by itself, so it may say only what a pull request is, not where it is or what points at it. `unanswered` names those GitHub hasn't said enough of.
+- **A `warnings` line that says some haven't answered means the count is low.** Say so, or ask again.
+- One with a card of its own that's also in a stack's card counts once in each.
+- `rerun` and `land` are no values: only this read says them.
+- A formula reads the same: `count(inside[turn = 'yours'])` on a frame, `count(outgoing[state = 'merged']) / count(outgoing)` on a note with an arrow to each of its pull requests. It follows GitHub by itself, so it's the one way to put a count on the board.
 
 ## Asks
 

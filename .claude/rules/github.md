@@ -25,6 +25,7 @@ Details: [docs/topics/github.md](../../docs/topics/github.md). Search it for the
 - No fact of GitHub's is ever written to a board file; `headline` alone, and only in the step of somebody else's change.
 - The app never writes to GitHub, never holds a token, and never logs what `gh` prints.
 - Nothing is asked where the editor answers at once (`answersAtOnce`), and no test runs `gh`, opens a page or writes Application Support.
+- What queries and formulas read of a card is `GitHubKnowledge.said(of:)`; what isn't known says so. Whether an agent may merge or re-run is never in it.
 - Whose turn it is comes from `TurnRule` alone, for the card, a group's count and an agent's read; a stranger's comment never makes it the person's.
 - A card's size never depends on facts.
 - A verdict (`Verdicts`) is a no unless everything it needs is known, fresh and right; a yes covers the commits it was said of. A change here needs a test of each refusal.

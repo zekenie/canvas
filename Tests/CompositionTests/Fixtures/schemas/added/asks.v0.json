@@ -1,7 +1,7 @@
 {
-  "examples": ["reviews for zed", "mine for zed"],
+  "examples": ["reviews for zed", "mine for zed", "[checks=failed] for zed"],
   "schema": {
-    "examples": ["reviews for zed", "mine for zed"],
+    "examples": ["reviews for zed", "mine for zed", "[checks=failed] for zed"],
     "type": "string"
   },
   "steps": []

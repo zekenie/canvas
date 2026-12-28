@@ -43,6 +43,8 @@ struct QueryEvalCase: Sendable {
         case accepts
         /// The orders board (`QueryOrdersBoard`): its questions ask for numbers.
         case orders
+        /// The board of GitHub's cards (`QueryGitHubBoard`), whose values no board keeps.
+        case github
     }
 
     /// What a right answer is.
@@ -59,7 +61,7 @@ struct QueryEvalCase: Sendable {
     }
 
     static let categories = ["kinds", "titles", "mentions", "inside", "direction", "transitive", "state", "combined", "unanswerable",
-                             "robustness", "types", "engineering", "accepts", "sums"]
+                             "robustness", "types", "engineering", "accepts", "sums", "github"]
 
     let id: String
     let file: File
@@ -90,7 +92,7 @@ func queryEvalCases() throws -> [QueryEvalCase] {
     return try lines.dropFirst().filter { !$0.isEmpty }.map { line in
         let cells = line.components(separatedBy: "\t")
         _ = try require(cells.count == 7 ? true : nil, "seven columns: \(line)")
-        let file = try require(QueryEvalCase.File(rawValue: cells[1]), "a file, story, eval-board, fields, school, kit, proposal, machines, accepts or orders: \(line)")
+        let file = try require(QueryEvalCase.File(rawValue: cells[1]), "a file, story, eval-board, fields, school, kit, proposal, machines, accepts, orders or github: \(line)")
         let selection = QueryEvalCase.names(cells[3])
         let board = selection.first { $0.hasPrefix("in ") }.map { String($0.dropFirst(3)) }
         let expected: QueryEvalCase.Expected = switch cells[4] {
@@ -113,7 +115,8 @@ func queryEvalCases() throws -> [QueryEvalCase] {
 func openQueryCase(_ evalCase: QueryEvalCase, model: any LanguageModel, pasteboard: NSPasteboard, style: AskStyle = .shipped) async throws
     -> (editor: CanvasEditor, names: QueryCaseNames) {
     // The shipped list, asking in `style`.
-    let plugins = ShippedPlugins.plugins(pasteboard: pasteboard, model: model).map { plugin in
+    let gitHub = evalCase.file == .github ? QueryGitHubBoard.client() : nil
+    let plugins = ShippedPlugins.plugins(pasteboard: pasteboard, model: model, gitHub: gitHub).map { plugin in
         plugin.id == .queryTranslation
             ? QueryTranslationPlugin(prompt: QueryPrompt.system, referenceRule: QueryPrompt.referenceRule, accepts: QueryPrompt.acceptsLine, style: style) : plugin
     }
@@ -128,12 +131,14 @@ func openQueryCase(_ evalCase: QueryEvalCase, model: any LanguageModel, pasteboa
     case .machines: QueryKitBoard.machines(in: registry)
     case .accepts: QueryAcceptsBoard.file(in: registry)
     case .orders: QueryOrdersBoard.file(in: registry)
+    case .github: QueryGitHubBoard.file(in: registry)
     }
     let editor = CanvasEditor(registry: registry, file: file, scheduler: TaskScheduler())
     editor.viewportDidResize(to: QueryStory.viewport)
     let queries = try require(editor.queries)
     // What a type's formulas come to is worked out after the file opens.
     expect(await editor.topology?.settled(timeout: .seconds(30)) == true, "\(evalCase.id): its answers come")
+    if evalCase.file == .github { try await QueryGitHubBoard.answered(queries) }
     let names = QueryCaseNames(rows: try await queries.run(QueryRequest("*", limit: QueryRequest.every, properties: .none)).rows)
     if let board = evalCase.board {
         let owner = try require(names.ids(board).first, "\(evalCase.id): no subboard \(board)")

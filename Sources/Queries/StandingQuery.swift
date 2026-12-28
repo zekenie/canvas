@@ -255,6 +255,16 @@ public final class StandingQuery {
         tell([])
     }
 
+    /// Live values moved, with no commit: the shapes whose values the plan goes by are asked again.
+    func heardLive(_ moved: [ShapeID: Set<String>]) {
+        guard !isStopped, let editor = state?.editor else { return }
+        let file = editor.withoutObservingDocument { editor.file }
+        let named = Set(moved.lazy.filter { self.plan.goesBy(live: $0.value) && file.record($0.key) != nil }.map(\.key))
+        guard !named.isEmpty else { return }
+        if whole != nil || !isAnswered { owed.formUnion(named) } else { ask(named) }
+        tell([])
+    }
+
     /// A whole file put in place.
     func fileReplaced() {
         guard !isStopped else { return }

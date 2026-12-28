@@ -5,4 +5,4 @@ runTests([nameTests, clientTests, clientDecodingTests, clientTransportTests, tur
           hubTroubleTests, hubFileTests, answersTests, boardTests, cardDrawingTests, cardMakingTests, cardOpeningTests, cardKeyTests,
           stackDrawingTests, stackMakingTests, stackRowTests, stackKeyTests, repositoryTests, groupTests, removedTests, clearTests, groupKeyTests,
           searchNameTests, searchClientTests, searchFaceTests, searchHubTests, searchDrawingTests, searchMakingTests, searchRowTests, searchReadTests,
-          readTests, readBoardTests, allowTests, allowMenuTests, watchingTests, cardFindTests])
+          readTests, readBoardTests, valueTests, allowTests, allowMenuTests, watchingTests, cardFindTests])

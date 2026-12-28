@@ -68,13 +68,18 @@ final class Evaluation {
         let readable: [QueryVocabulary.AttributeEntry]
         /// Those of them that aren't read as they are kept.
         let readings: [QueryReading]
+        /// What its shapes' live values are read from, and what those are called; nil for a kind that has none.
+        let live: TakenLive?
+        let liveNames: Set<String>
 
-        init(_ entry: QueryVocabulary.KindEntry) {
+        init(_ entry: QueryVocabulary.KindEntry, live: TakenLive?) {
             names = entry.names
             label = entry.label
             boardName = entry.boardName
             readable = entry.attributes.filter { !$0.isName }
             readings = entry.attributes.compactMap(\.reading)
+            self.live = live
+            liveNames = live.map { Set($0.source.values.map(\.name)) } ?? []
         }
     }
 
@@ -228,6 +233,10 @@ final class Evaluation {
     private var named: TitleIndex?
     /// Each shape's properties as JSON, once.
     private var encoded: [ShapeID: JSONObject] = [:]
+    /// Why live values of the shapes read aren't known, or not all of each, by name; and why none of a shape's is.
+    private var unsaid: [ShapeID: (byName: [String: String], whole: String?)] = [:]
+    /// The shapes whose live values a test or a row went by and nobody has said, with why.
+    var passedOver: MissingValues = [:]
     /// What each shape read shows beyond what it holds (`QueryShownValues`), once.
     private var shownValues: [ShapeID: JSONObject] = [:]
     /// The shapes whose attributes or text the query read.
@@ -246,7 +255,7 @@ final class Evaluation {
         self.snapshot = snapshot
         self.vocabulary = vocabulary
         self.facts = facts
-        kinds = Dictionary(vocabulary.kinds.map { ($0.kind, KindFacts($0)) }, uniquingKeysWith: { first, _ in first })
+        kinds = Dictionary(vocabulary.kinds.map { ($0.kind, KindFacts($0, live: snapshot.live[$0.kind])) }, uniquingKeysWith: { first, _ in first })
         stretchStart = threadCPU()
     }
 
@@ -433,12 +442,14 @@ final class Evaluation {
     // MARK: Answers
 
     /// The plan's answer: its titles and ids checked, what it matches in file order, the first
-    /// `limit` as rows (none when only counting), and the warnings.
-    func answer(_ plan: QueryPlan, limit: Int, countOnly: Bool, properties: QueryRequest.Properties) throws(EvaluationStop) -> QueryResult {
+    /// `limit` as rows (none when only counting), and the warnings. Put together where `grouping` says how: `limit` groups, and no rows.
+    func answer(_ plan: QueryPlan, limit: Int, countOnly: Bool, properties: QueryRequest.Properties, grouping: GroupPlan? = nil) throws(EvaluationStop) -> QueryResult {
         try checkNames(in: plan)
         let found = try matches(plan.root, among: .all)
-        // Only rows need the file's order: a count is the set's.
-        let matched = countOnly ? [] : try inFileOrder(found)
+        let countOnly = countOnly || grouping != nil
+        // Only rows and groups need the file's order: a count is the set's.
+        let matched = countOnly && grouping == nil ? [] : try inFileOrder(found)
+        let groups: QueryGroups? = if let grouping { try self.groups(of: matched, by: grouping, limit: limit) } else { nil }
         var rows = countOnly ? [] : try self.rows(matched.prefix(limit), properties: properties)
         try listProblems(on: &rows, words: plan.uses.pseudoClasses)
         addMembers(to: &rows, words: plan.uses.pseudoClasses)
@@ -449,14 +460,27 @@ final class Evaluation {
             let more = limit > Int.max / 10 ? Int.max : limit * 10
             warnings.append(QueryWarning(.limited, "\(rows.count) of \(found.count) listed. --limit \(more) lists more; --count only counts."))
         }
+        if let groups, groups.count > groups.groups.count {
+            let more = limit > Int.max / 10 ? Int.max : limit * 10
+            warnings.append(QueryWarning(.limited, "\(groups.groups.count) of \(groups.count) groups listed. --limit \(more) lists more."))
+        }
         if let editing = snapshot.editing, read.contains(editing) || rows.contains(where: { $0.id == editing }) {
             try readNames([editing])
             let who = name(editing).map { "“\($0)”" } ?? entry(editing).map { indefinite($0.kind.label).capitalizedFirst } ?? "A shape"
             warnings.append(QueryWarning(.editing, "\(who) is being typed into; its text may still change."))
         }
         warnings += try titleWarnings()
+        warnings += try unansweredWarnings()
         return QueryResult(query: plan.canonical, count: found.count, rows: rows, warnings: warnings, shown: snapshot.shown,
-                           shownPath: snapshot.shownPath, absent: absent)
+                           shownPath: snapshot.shownPath, absent: absent, groups: groups)
+    }
+
+    /// The shapes whose live values the query went by and nobody has said, by their names, in file order.
+    func unansweredWarnings() throws(EvaluationStop) -> [QueryWarning] {
+        guard !passedOver.isEmpty else { return [] }
+        let ids = try inFileOrder(Set(passedOver.keys))
+        try readNames(ids)
+        return [.unanswered(ids.map { id in (name(id) ?? entry(id).map { "an untitled \($0.kind.label.lowercased())" } ?? "a shape", passedOver[id] ?? "") })]
     }
 
     /// What each request of a batch matches (`QueryState.matches(_:)`), in order, all over this one
@@ -1620,8 +1644,8 @@ final class Evaluation {
             try readNames(named)
         }
         // A path into the attribute shapes show more of than they hold reads what they show.
-        let readsShown = attribute == vocabulary.shown?.attribute && snapshot.shownValues != nil && readers.contains { if case .path = $0.test.comparison { true } else { false } }
-        if readsShown { try readShown(of: pool.filter { id in entry(id).map { readerOf[$0.record.kind] != nil } ?? false }) }
+        let isPath = readers.contains { if case .path = $0.test.comparison { true } else { false } }
+        if isPath, showsMembers(of: attribute) { try readShown(of: pool.filter { id in entry(id).map { readerOf[$0.record.kind] != nil } ?? false }) }
         var found: Set<ShapeID> = []
         for id in pool {
             try tick()
@@ -1631,14 +1655,7 @@ final class Evaluation {
             case .names:
                 if reader.test.holds(name: name(id)) { found.insert(id) }
             case .property(let shape):
-                read.insert(id)
-                var value = value(attribute, of: entry, shape: shape)
-                if readsShown, let more = shownValues[id], !more.isEmpty {
-                    value = .object((value?.objectValue ?? [:]).filter { $0.value != .null }.merging(more) { typed, _ in typed })
-                } else if value == nil, let shown = vocabulary.shown, vocabulary.shownProperties[attribute] != nil, let prepared = snapshot.shownValues {
-                    // A property a shape holds none of, and shows: what a plugin worked out.
-                    value = shown.property(entry.record, prepared, attribute).map { formatted($0, shape: shape) }
-                }
+                let value = shownValue(attribute, of: entry, shape: shape, isPath: isPath)
                 if reader.test.holds(value, shape: shape, names: { self.name($0) }) { found.insert(id) }
             }
         }
@@ -1675,6 +1692,7 @@ final class Evaluation {
                 found.insert(id)
                 continue
             }
+            passOver(entry, for: nil)
             if kind.names == .derived { later.append(id) }
         }
         try readNames(later)
@@ -1734,13 +1752,50 @@ final class Evaluation {
         stats.recordsEncoded += 1
         var json = entry.record.propertiesJSON ?? [:]
         for reading in entry.kind.readings { json[reading.attribute] = json[reading.attribute].flatMap(reading.read) }
+        if let live = entry.kind.live {
+            let said = live.reading(of: entry.record)
+            for (name, value) in said.values where entry.kind.liveNames.contains(name) && value != .null { json[name] = value }
+            if said.missing != nil || !said.partly.isEmpty {
+                // What the kind keeps under the same name stands in for one that isn't known.
+                let names = entry.kind.liveNames.filter { said.values[$0] != nil || json[$0] == nil }
+                unsaid[id] = (Dictionary(uniqueKeysWithValues: names.compactMap { name in said.why(name).map { (name, $0) } }), said.missing)
+            }
+        }
         encoded[id] = json
         return json
+    }
+
+    /// Notes a shape whose live value `attribute` isn't known, or not all of it, once its properties are read and that was asked of it. Nil
+    /// for whatever it says: only one none of whose are known is noted then.
+    private func passOver(_ entry: Entry, for attribute: String?) {
+        let id = entry.record.id
+        guard let unsaid = unsaid[id], let why = attribute.map({ unsaid.byName[$0] }) ?? unsaid.whole else { return }
+        passedOver[id] = why
+        reading?.noteMissing(id, why)
     }
 
     /// A property's value as it reads, its text (or its items') through its media type's format.
     private func value(_ attribute: String, of entry: Entry, shape: KindSchema.PropertyShape) -> JSONValue? {
         properties(of: entry)[attribute].map { formatted($0, shape: shape) }
+    }
+
+    /// Whether shapes show more members of an attribute than they hold, which a path into it reads (`readShown` first).
+    func showsMembers(of attribute: String) -> Bool { attribute == vocabulary.shown?.attribute && snapshot.shownValues != nil }
+
+    /// An attribute's value as a test reads it: what the shape holds, with what it shows that it doesn't; noted as read, and as passed over
+    /// where nobody has said it.
+    func shownValue(_ attribute: String, of entry: Entry, shape: KindSchema.PropertyShape, isPath: Bool) -> JSONValue? {
+        let id = entry.record.id
+        read.insert(id)
+        var value = value(attribute, of: entry, shape: shape)
+        if isPath, showsMembers(of: attribute), let more = shownValues[id], !more.isEmpty {
+            value = .object((value?.objectValue ?? [:]).filter { $0.value != .null }.merging(more) { typed, _ in typed })
+        } else if value == nil, let shown = vocabulary.shown, vocabulary.shownProperties[attribute] != nil, let prepared = snapshot.shownValues {
+            // A property a shape holds none of, and shows: what a plugin worked out.
+            value = shown.property(entry.record, prepared, attribute).map { formatted($0, shape: shape) }
+        }
+        passOver(entry, for: attribute)
+        return value
     }
 
     private func formatted(_ value: JSONValue, shape: KindSchema.PropertyShape) -> JSONValue {
@@ -1767,7 +1822,7 @@ final class Evaluation {
     /// The shapes `id` is inside, the nearest first, as Topology has them: the containers it's in on
     /// its board (frames), then its board's owner, the containers that one is in, and so on up. A
     /// container's and a board's are worked out once, so a shape's cost a lookup.
-    private func ancestors(_ id: ShapeID) -> [ShapeID] {
+    func ancestors(_ id: ShapeID) -> [ShapeID] {
         let chain = containers(of: id)
         // Each is a place read: it, and every shape it is inside.
         if reading != nil {
@@ -2432,7 +2487,7 @@ final class Evaluation {
 
     /// Reads what each of `ids` shows beyond what it holds (`shownValues`), those not read yet. The shapes it says by name have their
     /// names read together first.
-    private func readShown<IDs: Sequence>(of ids: IDs) throws(EvaluationStop) where IDs.Element == ShapeID {
+    func readShown<IDs: Sequence>(of ids: IDs) throws(EvaluationStop) where IDs.Element == ShapeID {
         guard let shown = vocabulary.shown, let prepared = snapshot.shownValues else { return }
         var naming: [ShapeID] = [], named: [ShapeID] = []
         for id in ids where shownValues[id] == nil {
@@ -2495,7 +2550,7 @@ final class Evaluation {
     /// owns a board, what its kind calls an untitled one's board (the board names point's
     /// placeholder; Boards' own rule, as the path names it), else its kind's label (an untitled
     /// frame's).
-    private func containerName(_ holder: ShapeID) -> String {
+    func containerName(_ holder: ShapeID) -> String {
         if let title = name(holder) { return title }
         guard let kind = entry(holder)?.kind else { return holder.description }
         return kind.boardName ?? kind.label
@@ -2509,6 +2564,7 @@ final class Evaluation {
         var listed: JSONObject = [:], cut: [String] = []
         for attribute in kind.readable {
             if case .only(let fields) = wanted, !fields.contains(attribute.name) { continue }
+            passOver(entry, for: attribute.name)
             guard let raw = json[attribute.name] else { continue }
             var value = formatted(raw, shape: attribute.shape)
             if case .all = wanted {

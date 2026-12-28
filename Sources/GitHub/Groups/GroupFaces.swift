@@ -1,7 +1,9 @@
 import Adornments
 import Canvas
+import CanvasRPC
 import ContextMenus
 import DetailPanel
+import Draw
 import Keyboard
 import Selection
 import SwiftUI
@@ -21,6 +23,7 @@ enum GroupWords {
         switch question.what {
         case .reviews: "Reviews for \(question.login)"
         case .mine: "Open by \(question.login)"
+        case .query(let query): query
         }
     }
     static let clear = "Clear"
@@ -126,6 +129,13 @@ extension PluginRegistrar {
         declare(file: GitHubRemoved.self)
         service { GitHubGroups(editor: $0) }
         willDelete { ids, transaction in Removals.record(ids, &transaction) }
+        // A question this app can't ask is refused as it's written, with what's wrong with it.
+        drawValueWriter(for: GroupAsks.key, write: { value, context throws(DrawError) in
+            if let question = value.stringValue.flatMap(GroupQuestion.init), let why = context.service(GitHubGroups.self)?.refusal(of: question) {
+                throw DrawError("\(GroupAsks.key): \(why)", reason: "invalid_value")
+            }
+            return value
+        }, merge: { written, _ in written })
         forShapes(holding: GroupAsks.self) { groups in
             groups.adornment(GroupMoreChip.self) { shape, context in context.service(GitHubGroups.self)?.chip(of: shape.id) }
         }

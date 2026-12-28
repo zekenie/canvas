@@ -87,9 +87,9 @@ import TestKit
             (.success(ModelResponse(text: "chore", stopReason: .refusal)), "declined", "Claude declined", nil, nil),
             (.success(ModelResponse(text: "UNANSWERABLE: where shapes sit isn't in the language")), "unanswerable",
              "A query can't ask that: where shapes sit isn't in the language.",
-             "Queries find shapes by what they are, what's inside what and what connects to what; not where they are or how they look. A sum, an average or any number worked out for each shape is `canvas calculate '<query>' '<formula>'` (the canvas skill's reference/formulas.md).", nil),
+             "Queries find shapes by what they are, what's inside what and what connects to what; not where they are or how they look. A sum or an average of an attribute over what a query finds is its `--sum` or `--avg`, in groups with `--by`; any number worked out for each shape is `canvas calculate '<query>' '<formula>'` (the canvas skill's reference/formulas.md).", nil),
             (.success(ModelResponse(text: "UNANSWERABLE")), "unanswerable", "A query can't ask that.",
-             "Queries find shapes by what they are, what's inside what and what connects to what; not where they are or how they look. A sum, an average or any number worked out for each shape is `canvas calculate '<query>' '<formula>'` (the canvas skill's reference/formulas.md).", nil),
+             "Queries find shapes by what they are, what's inside what and what connects to what; not where they are or how they look. A sum or an average of an attribute over what a query finds is its `--sum` or `--avg`, in groups with `--by`; any number worked out for each shape is `canvas calculate '<query>' '<formula>'` (the canvas skill's reference/formulas.md).", nil),
             (.success(ModelResponse(text: "chore", stopReason: .maxTokens)), "unusable_answer", "Claude's query didn't work: its answer was cut off.",
              "Ask more specifically, or write the query yourself.", nil),
             (.success(ModelResponse(text: "")), "unusable_answer", "Claude's query didn't work: it answered nothing.",
@@ -111,6 +111,15 @@ import TestKit
         expectEqual(error.message, "This app has no language model.")
         expectEqual(error.hint, "Write the query yourself: the canvas skill's query-prompt.md is the guidance the app gives Claude.")
         expectEqual(try answered(["query", "--count", "chore"], on: h)["count"], 4)
+    },
+    test("a grouping no query could mend is refused before the model is asked") {
+        let model = ScriptedLanguageModel()
+        let h = try askHarness(model)
+        let error = try refused(["query", "--ask", "which chores?", "--by", "statis"], on: h)
+        expectEqual(error.reason, "unknown_attribute")
+        expect(error.hint?.contains("status") == true, error.hint ?? "no hint")
+        expectEqual(model.requests.count, 0)
+        expectEqual(h.scheduler.pendingCount, 0)
     },
     test("no translator: a list without QueryTranslationPlugin says no_model, as without a model") {
         let plugins = commandPlugins(model: ScriptedLanguageModel()).filter { $0.id != .queryTranslation }

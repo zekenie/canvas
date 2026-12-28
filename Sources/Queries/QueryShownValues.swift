@@ -110,20 +110,22 @@ extension QueryState {
         guard !moved.isEmpty, let shown = vocabulary.shown else { return }
         for query in standing.all { query.heardShown(moved, of: shown.attribute, properties: vocabulary.shownProperties) }
         let members = moved.values.reduce(into: Set<String>()) { $0.formUnion($1) }
-        for hear in shownListeners { hear { text in !self.members(of: shown.attribute, testedBy: text).isDisjoint(with: members) } }
+        for hear in shownListeners { hear { text in !(self.tested(by: text)?.shown.isDisjoint(with: members) ?? true) } }
     }
 
-    /// The members a text tests of `attribute`; none for one that can't be read, which is read again when it is next asked of.
-    private func members(of attribute: String, testedBy text: String) -> Set<String> {
+    /// What a text goes by of the values that move with no commit; nil for one that can't be read, which is read again when it is next
+    /// asked of.
+    func tested(by text: String) -> TestedValues? {
         if let known = shownTested[text] { return known }
-        guard let plan = try? check(text, binding: .scope) else { return [] }
+        guard let plan = try? check(text, binding: .scope) else { return nil }
         if shownTested.count >= 1_000 { shownTested = [:] }
-        let members = plan.shownNames(of: attribute, properties: vocabulary.shownProperties)
-        shownTested[text] = members
-        return members
+        let tested = TestedValues(shown: vocabulary.shown.map { plan.shownNames(of: $0.attribute, properties: vocabulary.shownProperties) } ?? [],
+                                  attributes: plan.uses.attributes, searchesText: plan.uses.searchesText)
+        shownTested[text] = tested
+        return tested
     }
 
-    /// Calls `body` as values shapes show move with no commit, with whether a query's text tests any of them: for a plugin that keeps
+    /// Calls `body` as values shapes show move with no commit, the live ones too (`liveValuesMoved`), with whether a query's text tests any of them: for a plugin that keeps
     /// answers it asks for itself (`matches`), which a commit would have had it ask again.
     public func onShownValuesMoved(_ body: @escaping @MainActor (_ reads: (String) -> Bool) -> Void) { shownListeners.append(body) }
 }

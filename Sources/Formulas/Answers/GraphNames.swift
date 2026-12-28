@@ -21,7 +21,8 @@ struct KnownName {
     var kinds: [FormulaKind] = []
 }
 
-/// The names the file has: the values and the rows its givers define, and what its shapes have values under beside those.
+/// The names the file has: the values and the rows its givers define, those kinds have that no board keeps, and what its shapes have values
+/// under beside those.
 struct FileNames {
     private var given: [String: [FormulaKind]] = [:]
     /// The rows so called, by the arrows that declare every one of them; and every arrow that declares a row.
@@ -32,7 +33,8 @@ struct FileNames {
     private var counts: [String: Int] = [:]
 
     /// Reads a file through. Nil where what the shapes of some key answer to isn't known, `names` having noted which.
-    init?(of file: CanvasFile, givers: [FormulaNames], naming: FormulaNaming?, names: (FormulaNamesKey) -> FormulaNames?) {
+    init?(of file: CanvasFile, givers: [FormulaNames], naming: FormulaNaming?, live: FormulaLiveValues, names: (FormulaNamesKey) -> FormulaNames?) {
+        given = live.kinds
         for giver in givers {
             for (value, plain) in zip(giver.values, giver.plainValues) {
                 for name in Set([plain.label, plain.key]) where given[name]?.contains(value.kind) != true { given[name, default: []].append(value.kind) }
@@ -177,7 +179,7 @@ extension FormulaGraph {
             pause = .time
             return false
         }
-        fileNames = FileNames(of: file.reader.file, givers: givers.compactMap { keys[$0].names }, naming: rules.naming) { names(key($0)) }
+        fileNames = FileNames(of: file.reader.file, givers: givers.compactMap { keys[$0].names }, naming: rules.naming, live: rules.live) { names(key($0)) }
         guard fileNames != nil else {
             pause = .question
             return false

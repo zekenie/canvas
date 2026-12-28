@@ -24,6 +24,7 @@ The examples on this page are all about one file, the story below. Each block ta
 - [Plugins' words](#plugins-words)
 - [Edge types](#edge-types)
 - [Yes or no, and counts](#yes-or-no-and-counts)
+- [Groups and sums](#groups-and-sums)
 - [From English](#from-english)
 - [Errors](#errors)
 - [What the language refuses](#what-the-language-refuses)
@@ -68,6 +69,7 @@ EOF
 ```
 
 `canvas query <query>|- [--limit <n>] [--count] [--brief] [--fields <attribute>]… [--board <board>]`
+`canvas query <query>|- [--by <attribute>]… [--sum|--avg|--min|--max <attribute>]… [--limit <n>] [--board <board>]`
 `canvas query --ask <question>|- [the same options]`
 `canvas query-vocabulary`
 
@@ -77,6 +79,7 @@ EOF
 - **`--count`** lists no rows: only how many match.
 - **`--brief`** lists each row without its attributes.
 - **`--fields <attribute>`** lists only the attributes it names, whole (never cut). Give it again for another: `--fields text --fields locked`. It can't go with `--brief`, and an attribute no kind has is refused (`unknown_attribute`). `--fields computed`, alone, is no attribute: each row says its `id`, `title` and `computed` and nothing else ([formulas.md](formulas.md#reading-answers-back)).
+- **`--by <attribute>`** and **`--sum`, `--avg`, `--min`, `--max <attribute>`** answer groups in place of rows ([Groups and sums](#groups-and-sums)).
 - **`--ask <question>`** has the app write the query from a question in English ([From English](#from-english)).
 - `canvas`'s own options work too: `--format json|text`, and `--timeout <seconds>` (10 for a query, 60 for `--ask`).
 
@@ -115,6 +118,7 @@ The result goes to standard output: JSON when standard output isn't a terminal (
 - **`absent`**, only when a word the query names says something it names is no longer in the file (a shape that was drawn and has been deleted): each an `id` and the members the word gives it. The word says what it lists. `--count` keeps it.
 - **`warnings`**, when there are any, each a `reason` and a `message`:
   - `limited`: more shapes match than are listed (`2 of 7 listed. …`);
+  - `unanswered`: shapes the query passed over, or counts, whose values come from elsewhere and aren't known yet, with how many and why, so its count may be low;
   - `editing`: a shape listed, or one whose text the query read, is being typed into: it's read as typed so far, and may still change;
   - `no_title_match`: `[title="…"]` matched nothing, with the titles like it;
   - `unknown_field`: a path into `fieldValues` that no type in the file has, and no shape of no type holds a value under (`No type in the file has fieldValues.stauts. Did you mean fieldValues.status?`); the query still answers, and may match what a type no longer has. Said while no note lists a type that has been deleted;
@@ -782,6 +786,28 @@ A yes-or-no question is a query that matches the shape it asks about, or nothing
 
 A title or an id that no shape has is refused, never answered 0, so a no always means the shape is there and the answer is no. To ask whether a title is there at all, write `[title="…"]`, whose count of 0 is an answer. When a title names several shapes, the rows say which of them it holds for. "How many" is the query's `count`; `--count` returns only that.
 
+## Groups and sums
+
+`--by` puts what a query finds in groups by an attribute, and `--sum`, `--avg`, `--min` and `--max` work out one over each group and over the whole. Each may be given again, and without `--by` a measure is of the whole alone.
+
+```bash
+canvas query --board 2 'sticky-note' --by locked
+canvas query --board 2 ':is-a("Order")' --by fieldValues.region --sum fieldValues.total --avg fieldValues.total
+```
+
+```json
+{"query": ":is-a(\"Order\")", "count": 5, "sum(fieldValues.total)": 192, "avg(fieldValues.total)": 48, "without(fieldValues.total)": 1,
+ "grouped": [{"fieldValues.region": "West", "count": 3, "sum(fieldValues.total)": 127, "avg(fieldValues.total)": 63.5, "without(fieldValues.total)": 1},
+             {"fieldValues.region": null, "count": 2, "sum(fieldValues.total)": 65, "avg(fieldValues.total)": 32.5}]}
+```
+
+- **What a group can be by**: anything `[…]` can test, a path into one too, and `kind` and `inside` (the nearest subboard or frame it's in, with that shape's `id`), which every shape has. A date goes by its day (UTC). A shape whose value is a list is in the group of each thing in it, so the groups may add up to more than `count`.
+- **`null`** is the group of the shapes that say nothing there, and it comes last. The rest are the largest first; numbers and days are in their own order.
+- **`without(…)`** is how many shapes had no value to go by. They're left out of the measure, not read as 0. A measure over none is `null`.
+- `--sum` and `--avg` take numbers; `--min` and `--max` take dates too.
+- **`--limit`** lists so many groups, 100 unless it says, and warns when there are more. `--brief` and `--fields` are about rows, and refused beside a group. For the shapes of one group, ask for them: `[locked]`.
+- A number worked out for each shape, or one kept on the board, is a formula ([formulas.md](formulas.md#asking-without-drawing)).
+
 ## From English
 
 `canvas query --board 2 --ask "which notes mention the gateway?"` has the app ask Claude (Claude Haiku 5.5, the model the app's evaluation of this prompt picked: it answered 1,907 of its 1,920 runs right, 1,904 of them the first time; with the key the person saved in Infinite Canvas › Settings…) to write the query, runs it, and answers as a query does, with `asked`, the question, and `query`, what Claude wrote: read it, to check it asks what the person meant. A query Claude writes that's refused, or an answer that isn't one, is sent back once, with what was wrong, if that happens within 40 seconds; the answer warns `repaired` when it's the second. It waits up to 60 seconds.
@@ -790,7 +816,7 @@ What leaves the machine: the question, what the app's queries can name (`query-v
 
 Use it to pass on the person's own question. When you know what to ask, write the query yourself: you see a refusal and fix it in one step. [../query-prompt.md](../query-prompt.md) is what the app tells Claude, word for word, with how to give yourself what it's given; its direction procedure for edge words is the one above.
 
-Its refusals, besides a query's: `no_model` (the app has no language model), `not_signed_in` (the app isn't signed in to Claude) and `key_rejected`, `model_failed` (Claude couldn't be reached, or didn't answer; the error's `transient` says whether trying again may work), `declined`, `unanswerable` (no query can say it: where shapes sit, how they look, or a sum, an average or another number worked out from values; the message says why, and of a number it gives the `canvas calculate` command that works it out, to read and run), and `unusable_answer` (Claude's query was refused twice, or refused once after 40 seconds, or its answer wasn't a query; the error's `query` is what it wrote last). Each hint says what to do, and writing the query yourself always works.
+Its refusals, besides a query's: `no_model` (the app has no language model), `not_signed_in` (the app isn't signed in to Claude) and `key_rejected`, `model_failed` (Claude couldn't be reached, or didn't answer; the error's `transient` says whether trying again may work), `declined`, `unanswerable` (no query can say it: where shapes sit, how they look, or a sum, an average or another number worked out from values; the message says why, and of a number it gives the `canvas calculate` command that works it out, to read and run; a question that finds the shapes to add up can go with `--sum` and `--by`, as a query does), and `unusable_answer` (Claude's query was refused twice, or refused once after 40 seconds, or its answer wasn't a query; the error's `query` is what it wrote last). Each hint says what to do, and writing the query yourself always works.
 
 ## Errors
 
@@ -948,7 +974,7 @@ These are left out on purpose. What they protect is that a query means one thing
 - **Shapes the app keeps aside**, and those on boards it can't show, aren't in any answer.
 - **Validity is as the app has it when asked**, so a query that runs while the person edits can answer with a newer verdict than the rest of its answer.
 - **A shape that's gone can't be named**: find what mentioned it with `:dangling`.
-- **A query finds shapes, never a sum.** `sum`, `avg` and the rest are formulas, and `canvas calculate '<query>' '<formula>'` works one out for each shape a query finds ([formulas.md](formulas.md#asking-without-drawing)); a count is the query's own, `--count`.
+- **The language finds shapes and says no sum.** One over what it finds is an option beside it ([Groups and sums](#groups-and-sums)); one for each shape is a formula, `canvas calculate '<query>' '<formula>'` ([formulas.md](formulas.md#asking-without-drawing)).
 - **`--fields` lists what it can**: an attribute a shape's kind doesn't have is left out of its row; only one no kind has is refused.
 
 ## Not built yet

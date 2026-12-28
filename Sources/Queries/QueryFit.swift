@@ -140,7 +140,7 @@ struct QueryFit {
 
     /// The record with the property the test names set to what it says, or nil when it says nothing that can be written.
     private func writing(_ test: AttributeTest, on record: AnyShapeRecord) -> AnyShapeRecord? {
-        guard let entry = vocabulary.kind(record.kind), let attribute = entry.attribute(test.name),
+        guard let entry = vocabulary.kind(record.kind), let attribute = entry.attribute(test.name), attribute.live == nil,
               attribute.mediaType == nil, !(attribute.isName && entry.schema.properties[test.name] == nil) else { return nil }
         if test.path.isEmpty {
             guard let value = value(of: test, attribute: attribute, entry: entry) else { return nil }

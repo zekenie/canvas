@@ -19,6 +19,7 @@ extension PluginID {
     public static let gitHubRepositories: PluginID = "github-repositories"
     public static let gitHubSearches: PluginID = "github-searches"
     public static let gitHubFind: PluginID = "github-find"
+    public static let gitHubValues: PluginID = "github-values"
 }
 
 /// The kit's pull requests: the kind and its looks, the P tool and `/pr`. The tool and the command go with the kit; a card on a board stays drawn,
@@ -96,6 +97,15 @@ public struct GitHubFindPlugin: ListedPlugin {
     public func register(into registrar: inout PluginRegistrar) {
         CardFind.register(into: &registrar, saying: faces)
     }
+}
+
+/// What GitHub says of the kit's cards, as values with names (Queries' `LiveValues`): what `canvas query` tests and counts, and formulas read. A
+/// plugin value of its own, after Queries and the kit, so a list without Queries leaves it out; in no kit, as `canvas query` works in every file.
+public struct GitHubValuesPlugin: ListedPlugin {
+    public init() {}
+    public var id: PluginID { .gitHubValues }
+
+    public func register(into registrar: inout PluginRegistrar) { registrar.gitHubValues() }
 }
 
 /// What knows GitHub, for every board, whatever kits are on in it: one hub for the whole app, which each editor reads (`editor.gitHub`); how a card

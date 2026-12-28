@@ -16,8 +16,8 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   So the app asks GitHub and never writes to it, and an agent writes which cards are there and never what GitHub says of them.
 - **The module** is one product, in parts (`Package.swift`'s table): `Names` (what a thing on GitHub is called, the four kinds' props, a line's token,
   a group's question), `Facts` (what GitHub says, as plain values), `Client` (asking it), `Turn` (whose turn, a card's words, the verdicts: all pure),
-  `Hub` (when to ask, what's known, an editor's reading of it), `Cards` (what every card shares), a part a kind (`PullRequests`, `Stacks`, `Repositories`,
-  `Searches`),
+  `Hub` (when to ask, what's known, an editor's reading of it), `Values` (what queries and formulas read of a card),
+  `Cards` (what every card shares), a part a kind (`PullRequests`, `Stacks`, `Repositories`, `Searches`),
   `Groups` (what a group is missing, adding, clearing) and `Agents` (the commands, what a person lets an agent do, watching).
 - **Two sorts of plugin** (`GitHubPlugins.swift`).
   A kind's plugin holds the shape, its title, its looks, its tool and its command, and joins the kit (`GitHubKit`, File ▸ Kits ▸ GitHub, `github`):
@@ -99,6 +99,27 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
 - `GitHubBoard` (`editor.gitHub`) is an editor's reading of it: the kit's cards over every board of the file, redone for the shapes a commit names,
   which card shows which pull request, and each card's `CardFace`, kept until its facts, its record or its minute changes.
   A tick a minute redraws ages, only in a window, and asks nothing.
+
+### Values
+
+- What GitHub says of a card is its **live values** (`registrar.liveValues`, [queries](queries.md)): attributes of the four kinds that queries, groups,
+  formulas and `--ask` read, and no board keeps.
+  `GitHubValuesPlugin` gives them (`gitHubValues()`), and `canvas query-vocabulary` lists them.
+  A pull request's are `PullFacts.values`, a stack's, a repository's and a search's are in `CardValues.swift`; a stack's `pulls` has each of its pull
+  requests with the values of one.
+  A search says how many it finds (`count`) and what it lists (`found`), each a `pull` or an `issue` and what the search says of it, no more: what's
+  found isn't asked about by itself, so nobody's turn comes of being found.
+- `GitHubKnowledge` (`hub.reading`) is what's known at a moment, as a value read anywhere: the store, the trouble, whose account it is and the time.
+  The board's faces, `canvas github`, a group's judging and the live values all read it, so none says another turn than the rest.
+- Facts that aren't known are never read as nothing: a card GitHub hasn't answered for, that isn't there or that can't be seen says why
+  (`Known.unsaid`), a query counts it as unanswered, and a formula waits for it.
+  A list GitHub cut short (`Checks.isCut`) is known in part, and says so where it's read: `failed` is then an empty list, so a group's question isn't left
+  waiting for checks GitHub never lists.
+  So is `found` where GitHub finds more than it lists.
+  A stack's `turn` is in doubt until every open one of its pull requests has been heard of, unless it's already the person's.
+- A pull request's own card and its row in a stack's card are two shapes, so a count over both counts it twice.
+- `MovedValues` tells `queries.liveValuesMoved` as answers land: only of cards on the file, and only the values that differ from what was last said.
+- What an agent may do is no value: `rerun` and `land` are said by `canvas github` alone, as they hold only for the read that said them.
 
 ### Whose turn
 
@@ -200,9 +221,12 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
 ### Groups
 
 - A group is any shape that holds others.
-  One with a question (`asks`, `GroupAsks`: `reviews for zed`, `mine for zed`) knows which of those pull requests the file hasn't:
+  One with a question (`asks`, `GroupAsks`: `reviews for zed`, `mine for zed`, `[checks=failed] for zed`) knows which of those pull requests the file hasn't:
   `GitHubGroups.missing(from:)`, judged by `TurnRule`, longest waiting first, and nil, never a guess, while the plate or a stack's rows aren't known.
   The question is for the account it names: signed in as somebody else, the group says nothing.
+  A query's is asked of every open pull request on the plate, a team's requests too, each by itself as the card it would have (`queries.judge`), so it may
+  say only what one is; a value nobody has said yet leaves the whole question unanswered.
+  One that can't be asked is refused as `canvas draw` writes it, and a board that has one says why in `canvas github` (`GitHubGroups.refusal(of:)`).
 - The chip on its corner says "2 more", and a press adds them; the panel's row says what it asks and stops it.
 - **One add** (`GitHubGroups.add`) is behind the chip, the group's menu and `canvas github add`: ten at most, in one step, in the first hole that fits with
   the cards' own spacing (`GroupLayout`), else below, the group growing.
@@ -240,6 +264,7 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   It waits eight seconds for fresh facts and says `stale` where any it asked for aren't.
   Landing and re-running are a yes only where all that card's verdict goes by was confirmed since the read asked, though it's a minute old
   (`GitHubRead.asked`, `GitHubHub.isWhole`): one that GitHub never answers for says nothing of the others.
+  A query says which cards it reads, and with `--plate` which of the plate; `clear` takes one too, and keeps what it always keeps.
   `--card` and `--watching` ask for those cards alone, not the plate or what their lines are about, and `stale` is said of them alone;
   `github-act` reads that way.
   `search` asks GitHub what a search finds, the board as it was.
@@ -273,6 +298,8 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   for what `GHTransport` gives it and reads back.
 - `CardSupport.swift`, `GroupSupport.swift` and `ReadSupport.swift` are the three desks: a card's looks and keys, groups on a file of boards, and the commands
   run as the app's server runs them.
+- What queries and formulas read is `ValueTests`, and `GitHubQueriesShippedTests` (CompositionTests) over the shipped list;
+  `--ask`'s questions of it are g01 to g12 of `scripts/query-prompts` (`QueryGitHubBoard`).
 - As shipped: `GitHubShippedTests` (CompositionTests), and the reach census has the four cards, a group that misses one and a card drawn in
   (`everyFaceOfGitHub()`), so a new face without a key fails there.
 - `github-act` is tried by SkillToolsTests on stand-ins for `gh` and `canvas`; it has merged nothing on GitHub.

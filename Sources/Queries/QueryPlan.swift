@@ -306,6 +306,8 @@ struct PlanUses: Sendable, Equatable {
     var scope: [PlanScopeUse] = []
     /// The paths into an attribute's members it tests (`[fieldValues.a.b]`), each once, as written.
     var paths: [PlanPath] = []
+    /// Whether it looks for words in every attribute (`:contains`), whatever each is called.
+    var searchesText = false
 
     /// Notes that the plan tests a path.
     mutating func notePath(attribute: String, members: [String]) {

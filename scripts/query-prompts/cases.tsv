@@ -191,3 +191,15 @@ w03	machines	where does an order begin?	-	pending	engineering	state[start=true]:
 w04	machines	what leads to shipped?	-	paid	engineering	state:edge-to("shipped")
 w05	machines	every state of an order	-	pending, paid, shipped, returned, void	engineering	state:inside("Life of an order")
 w06	machines	which tables have an email column?	-	customers	engineering	table[columns.name="email"]
+g01	github	which pull requests are waiting on me?	-	acme/shop#431, acme/shop#436, acme/shop#440, acme/web#428	github	pull-request[turn=yours]
+g02	github	priya's pull requests that are still open	-	acme/shop#431	github	pull-request[author=priya][state=open]
+g03	github	which PRs have a failing check?	-	acme/shop#440	github	pull-request[checks=failed]
+g04	github	which pull requests have merged?	-	acme/shop#420, acme/web#410	github	pull-request[state=merged]
+g05	github	my drafts	-	acme/shop#441	github	pull-request[draft]
+g06	github	what in To review conflicts with its base branch?	-	acme/shop#436	github	"To review" pull-request[conflicts]
+g07	github	pull requests that add more than 500 lines	-	acme/shop#436	github	pull-request[additions>500]
+g08	github	which PRs are waiting for sam to review them?	-	acme/web#429	github	pull-request[waitingOn~=sam]
+g09	github	stacks with a pull request of priya's in them	-	acme/shop#447 stack	github	stack[pulls.author=priya]
+g10	github	is any repository red on main?	-	acme/shop	github	repository[checks=failed]
+g11	github	approved but not merged yet	-	acme/web#428	github	pull-request[decision=approved][state=open]
+g12	github	everything of acme/web that is open	-	acme/web#428, acme/web#429, acme/web#460 stack	github	[repository="acme/web"][state=open]

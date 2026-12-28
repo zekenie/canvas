@@ -18,6 +18,10 @@ final class Reading {
     /// Those of them whose edges were read, or that are at an end of one read from what carries it.
     private var edged: [ShapeID] = []
     private(set) var isWide = false
+    /// The shapes passed over because their live values weren't known, with why: kept for a wide answer too.
+    private(set) var missing: MissingValues = [:]
+
+    func noteMissing(_ id: ShapeID, _ why: String) { missing[id] = why }
 
     func note(_ id: ShapeID) {
         guard !isWide else { return }
@@ -38,6 +42,7 @@ final class Reading {
     }
 
     func absorb(_ other: Reading) {
+        if !other.missing.isEmpty { missing.merge(other.missing) { first, _ in first } }
         guard !isWide else { return }
         if other.isWide {
             noteEveryShape()
@@ -72,6 +77,8 @@ extension Evaluation {
         let met: [ShapeID]
         let edged: [ShapeID]
         let isWide: Bool
+        /// The shapes whose live values it went by and nobody has said, with why.
+        let missing: MissingValues
         /// What each anchor of the plan that was worked out matched among every shape, for `recheck`.
         let anchors: [PlanNodeID: Set<ShapeID>]
     }
@@ -113,13 +120,14 @@ extension Evaluation {
             if let set = !anchor.mentionsScope && sharing != nil ? sharing?[anchor.id] : sets[anchor.id] { kept[anchor.id] = set }
         }
         let (met, edged, isWide) = went.conclusion()
-        return Terms(ids: ids, met: met, edged: edged, isWide: isWide, anchors: kept)
+        return Terms(ids: ids, met: met, edged: edged, isWide: isWide, missing: went.missing, anchors: kept)
     }
 
     /// Which of `shapes` match `plan` now, for the shape `bound`, asked of each alone, if every anchor of the plan matches
     /// among them what it matched among every shape (`anchors`, as `terms` kept them): nil when one does not, or was not worked
     /// out, since then what the others match may have moved too; and nil when another shape, of a kind a word of the plan judges
-    /// (`judged`), carries an edge to or from one of them, since a word may read the records at the ends of the edges a shape carries.
+    /// (`judged`), carries an edge to or from one of them, since a word may read the records at the ends of the edges a shape carries;
+    /// and nil when the live values of one of them aren't known, which only a whole answer says.
     func recheck(_ shapes: Set<ShapeID>, of plan: QueryPlan, anchors places: [StandingAnchor], judged: JudgedKinds, scope bound: ShapeID?,
                  since kept: [PlanNodeID: Set<ShapeID>]) throws(EvaluationStop) -> Set<ShapeID>? {
         try checkCancelled()
@@ -130,13 +138,15 @@ extension Evaluation {
         reading = nil
         sets.removeAll(keepingCapacity: true)
         sets.merge(kept) { first, _ in first }
+        passedOver = [:]
         // One that has gone matches nothing, and leaves the anchors it was among not as they were.
         let there = shapes.filter { entry($0) != nil }
         for anchor in places {
             try checkCancelled()
             guard let before = kept[anchor.id], try matches(anchor, among: .only(there)) == before.intersection(shapes) else { return nil }
         }
-        return try matches(plan.root, among: .only(there))
+        let found = try matches(plan.root, among: .only(there))
+        return passedOver.isEmpty ? found : nil
     }
 
     /// Refuses the titles and ids in the plan as `answer` does, whatever shape it is asked of, and answers nothing else: each

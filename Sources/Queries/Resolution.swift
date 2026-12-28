@@ -534,15 +534,6 @@ private struct Resolver {
         }
     }
 
-    /// Whether what a property holds has members: an object, any JSON, or a list of them, however deep.
-    static func holdsMembers(_ shape: KindSchema.PropertyShape) -> Bool {
-        switch shape {
-        case .object, .json: true
-        case .array(let items): holdsMembers(items)
-        default: false
-        }
-    }
-
     /// `[a.b.c op value flag]`: a test of what's at the members inside an object attribute, typed
     /// later by the value found there (`PathTest`). Only an attribute whose value is an object (or
     /// any JSON), or a list of them, has members; a list, at the attribute or on the way, is searched
@@ -551,7 +542,7 @@ private struct Resolver {
     /// literal needs nothing now but an ordering's: a number or a date.
     func pathTest(_ test: AttributeTest, attribute: QueryVocabulary.AttributeEntry, of entry: QueryVocabulary.KindEntry) throws(QueryError) -> TypedTest {
         let name = attribute.name, span = test.span
-        guard Self.holdsMembers(attribute.shape) else {
+        guard attribute.shape.holdsMembers else {
             let what = attribute.shape.what(compactType: attribute.compactType)
             throw QueryError(.unknownAttribute, "\(name) is \(what), so it has no members.", hint: "[\(name)] tests it.", span: span)
         }
@@ -698,6 +689,7 @@ private struct Resolver {
             return types(terms, in: pseudo, anchors: nil).map { node(.dangling($0), span: span) }
         case (.contains, .text(let text)):
             uses.readsText = true
+            uses.searchesText = true
             if vocabulary.naming != nil { uses.names = true }
             uses.textFormats.formUnion(vocabulary.textFormats.keys)
             if vocabulary.textFormats.values.contains(where: { $0.reads.contains(.editor) }) { uses.noteEditorWord(":\(Word.contains.rawValue)") }
@@ -1005,5 +997,16 @@ enum QueryDates {
         guard let minutes, minutes < 60, rest.isEmpty else { return nil }
         let offset = TimeInterval(hours * 3600 + minutes * 60)
         return sign == "+" ? seconds - offset : seconds + offset
+    }
+}
+
+extension KindSchema.PropertyShape {
+    /// Whether what a property holds has members: an object, any JSON, or a list of them, however deep.
+    var holdsMembers: Bool {
+        switch self {
+        case .object, .json: true
+        case .array(let items): items.holdsMembers
+        default: false
+        }
     }
 }

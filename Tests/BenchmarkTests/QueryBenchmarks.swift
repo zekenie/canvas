@@ -7,6 +7,7 @@ import Engineering
 import Foundation
 import Frames
 import Geometry
+import GitHub
 import LanguageModels
 import Locking
 import Mentions
@@ -1065,8 +1066,8 @@ let rowsListed = 10_000
         var plugins = shippedPlugins(pasteboard)
         let first = try require(plugins.firstIndex { $0.id == .queries }), last = try require(plugins.firstIndex { $0.id == .queryCommands })
         plugins.removeSubrange(first...last)
-        // And the kit's words for agents, which fill Queries' points from after the kit.
-        plugins.removeAll { [.engineeringAgents, .engineeringTypes].contains($0.id) }
+        // And the kits' words for agents and what GitHub says, which fill Queries' points from after the kits.
+        plugins.removeAll { [.engineeringAgents, .engineeringTypes, .gitHubValues].contains($0.id) }
         let without = try Registry(plugins: plugins)
         expect(!without.answersQueries && shipped.answersQueries)
         for size in sizes {

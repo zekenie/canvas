@@ -96,6 +96,67 @@ private func expectOneStep(_ board: EditorHarness, _ name: String, before: Canva
         desk.pass()
         expectEqual(board.missing(group).map(Set.init), ["acme/shop#1", "acme/shop#2"])
     },
+    test("a query asks for any of the plate it means, however it's theirs, and only an open one") {
+        let desk = GroupDesk()
+        desk.there(pull("acme/shop#1", by: "zed") { $0.checks = Checks(with(.failed, "lint")) },
+                   pull("acme/shop#2") { $0.asked = [Ask(.team("acme/platform"), at: .ago(days: 1))]; $0.checks = Checks(with(.failed, "lint")) },
+                   desk.asked("acme/shop#3"),
+                   pull("acme/shop#4", by: "zed") { $0.checks = Checks(with(.failed, "lint")); $0.state = .merged; $0.mergedAt = .ago(days: 1) })
+        desk.plate(asked: ["acme/shop#3"], mine: ["acme/shop#1", "acme/shop#4"], team: ["acme/shop#2"])
+        let board = try desk.open()
+        let red = board.group("[checks=failed] for zed"), either = board.group("[checks=failed][author=zed], [number=3] for zed", CGRect(x: 700, y: 100, width: 400, height: 500))
+        let theirs = board.group("[checks=failed] for priya", CGRect(x: 1200, y: 100, width: 300, height: 500))
+        desk.pass()
+        expectEqual(board.missing(red).map(Set.init), ["acme/shop#1", "acme/shop#2"])
+        expectEqual(board.missing(either).map(Set.init), ["acme/shop#1", "acme/shop#3"])
+        expectEqual(board.missing(theirs), nil, "somebody else's plate isn't this person's to see")
+        expectEqual(chip(on: red, board)?.text, "2 more")
+        // GitHub says something else, and the group follows.
+        desk.github.change(name("acme/shop#2")) { $0.checks = Checks(passing()) }
+        desk.pass(400)
+        expectEqual(board.missing(red), ["acme/shop#1"])
+    },
+    test("a query's answer isn't lost to one whose checks GitHub cuts short, nor to one whose repository has another name now") {
+        let desk = GroupDesk()
+        desk.there(pull("acme/shop#1", by: "zed") { $0.checks = Checks(with(.failed, "e2e")) },
+                   pull("acme/shop#2", by: "zed") { $0.checks = Checks(passing(100), isCut: true) })
+        let moved = pull("acme/store#3", by: "zed") { $0.checks = Checks(with(.failed, "e2e")) }
+        desk.there(moved)
+        desk.plate(mine: ["acme/shop#1", "acme/shop#2"])
+        desk.github.plate.mine.append(Plate.Entry(name: name("acme/old#3"), id: moved.id, title: moved.title, updatedAt: moved.createdAt))
+        let board = try desk.open()
+        let group = board.group("[failed~=e2e] for zed")
+        desk.pass()
+        expectEqual(board.missing(group).map(Set.init), ["acme/shop#1", "acme/store#3"])
+    },
+    test("one taken off isn't offered to a query again until something is asked of the person") {
+        let desk = GroupDesk()
+        desk.there(desk.asked("acme/shop#1"), pull("acme/shop#2", by: "zed"))
+        desk.plate(asked: ["acme/shop#1"], mine: ["acme/shop#2"])
+        let board = try desk.open()
+        let group = board.group("[state=open] for zed")
+        let card = board.pullCard("acme/shop#2", at: CGPoint(x: 120, y: 160), in: group)
+        desk.pass()
+        expectEqual(board.missing(group), ["acme/shop#1"])
+        board.delete(card)
+        expectEqual(board.missing(group), ["acme/shop#1"])
+    },
+    test("a query that can't be asked of a pull request by itself offers nothing, and says why") {
+        let desk = GroupDesk()
+        desk.there(desk.asked("acme/shop#1"))
+        desk.plate(asked: ["acme/shop#1"])
+        let board = try desk.open()
+        for query in ["[chekcs=failed]", "corral pull-request", ":edge-to(*)", ":selected", "[checks="] {
+            let question = try require(GroupQuestion("\(query) for zed"), query)
+            expect(board.groups.refusal(of: question) != nil, query)
+            let group = board.group(question.text)
+            desk.pass()
+            expectEqual(board.missing(group), nil, query)
+            board.delete(group)
+        }
+        expectEqual(board.groups.refusal(of: try require(GroupQuestion("reviews for zed"))), nil)
+        expectEqual(board.groups.refusal(of: try require(GroupQuestion("[checks=failed]:not([draft]) for zed"))), nil)
+    },
     test("one on any board of the file, or in a stack card's rows, counts as there; a candidate nobody can find is passed over") {
         let desk = GroupDesk()
         desk.there(desk.asked("acme/shop#1"), desk.asked("acme/shop#2"), desk.asked("acme/shop#3"), desk.asked("acme/shop#4"))
@@ -242,6 +303,8 @@ private func expectOneStep(_ board: EditorHarness, _ name: String, before: Canva
         let board = try desk.open()
         expectEqual(GroupQuestion("reviews for zed")?.text, "reviews for zed")
         expectEqual(GroupQuestion("reviews of zed"), nil)
+        expectEqual(GroupQuestion("[headline*=\"for good\"] for zed"), GroupQuestion(.query("[headline*=\"for good\"]"), for: "zed"))
+        expectEqual(GroupQuestion(" for zed"), nil)
         let group = board.group("mine for zed"), box = board.put(Box(CGRect(x: 0, y: 900, width: 100, height: 100)))
         board.editor.transact { $0.update(box) { $0[GroupAsks.self] = GroupQuestion("mine for zed") } }
         expectEqual(board.editor.file.record(box)?[GroupAsks.self], nil, "only what holds shapes asks")
@@ -251,7 +314,10 @@ private func expectOneStep(_ board: EditorHarness, _ name: String, before: Canva
         let desk = GroupDesk()
         desk.there(desk.asked("acme/shop#1"))
         desk.plate(asked: ["acme/shop#1"])
-        let boxes = (0..<10_000).map { AnyShapeRecord(ShapeRecord(Box(CGRect(x: CGFloat($0 % 100) * 50, y: 2000 + CGFloat($0 / 100) * 50, width: 40, height: 40)))) }
+        let boxes = (0..<10_000).map { (index: Int) -> AnyShapeRecord in
+            let corner = CGPoint(x: CGFloat(index % 100) * 50, y: 2000 + CGFloat(index / 100) * 50)
+            return AnyShapeRecord(ShapeRecord(Box(CGRect(origin: corner, size: CGSize(width: 40, height: 40)))))
+        }
         let board = try desk.open(CanvasFile(root: CanvasDocument(shapes: boxes)))
         let group = board.group("reviews for zed")
         desk.pass()

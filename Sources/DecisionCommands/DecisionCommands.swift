@@ -122,9 +122,11 @@ func decide(_ params: DecideParams, in context: AutomationContext) async throws(
         }),
     ]
     if let model = answers.values.first?.model { answer["model"] = .string(model) }
+    var warnings: [JSON] = result.unanswered.map { .object(["reason": .string($0.reason.rawValue), "message": .string($0.message)]) }
     if result.count > shapes.count {
-        answer["warnings"] = .array([.object(["reason": "limited", "message": .string(DecideStyle.limited(asked: shapes.count, of: result.count))])])
+        warnings.append(.object(["reason": "limited", "message": .string(DecideStyle.limited(asked: shapes.count, of: result.count))]))
     }
+    if !warnings.isEmpty { answer["warnings"] = .array(warnings) }
     return .object(answer)
 }
 

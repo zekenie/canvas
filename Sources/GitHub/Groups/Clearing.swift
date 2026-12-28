@@ -19,11 +19,11 @@ extension GitHubGroups {
         return .ready
     }
 
-    /// Takes every card that's `ready` off the board shown, or `group`'s, in one step, and returns their names.
+    /// Takes every card that's `ready` off the board shown, or `group`'s, in one step, and returns their names. `only`: of these alone.
     @discardableResult
-    public func clear(in group: ShapeID? = nil, byAgent: Bool = false) -> [String] {
+    public func clear(in group: ShapeID? = nil, only: Set<ShapeID>? = nil, byAgent: Bool = false) -> [String] {
         guard let editor, let target = group.map({ editor.file.board(containing: $0) }) ?? editor.board else { return [] }
-        let cards = cards(in: group).filter { clearing(of: $0) == .ready }
+        let cards = cards(in: group).filter { only?.contains($0) != false && clearing(of: $0) == .ready }
         guard !cards.isEmpty else { return [] }
         let names = cards.compactMap { id -> String? in
             let record = editor.file.record(id)

@@ -413,6 +413,25 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
   since an arrow into one can feed what it goes by).
   A query that tests them or lists rows waits (`SettleWait.everything`) while `isArriving`.
   Readers aren't handed them, so a formula's braces read what is typed.
+- Values a kind's shapes have and no board keeps (`LiveValues.swift`, the point `LiveValues`, `registrar.liveValues(of:from:_:prepare:read:)`, the kind's own
+  plugin): attributes of the kind beside its properties, added to its schema as the vocabulary reads it (`JSONSchema.adding`), never to what `draw` writes.
+  `prepare` runs in the turn a query takes up the file, O(1) (`QueryVocabulary.takeLive`), and `read` says one shape's anywhere (`LiveReading`).
+  `Evaluation.properties` puts them over what the record holds, and one the kind keeps too (`isKept`) stands in where the live one isn't known.
+  What isn't known (`LiveReading.why`: `missing`, or `partly` for one value) is noted as a test or a row reads it (`passOver`), and the answer warns
+  `unanswered` with how many shapes and why.
+  A command that lists what a query found and leaves its other warnings out (`canvas calculate`, `decide`) passes those on (`QueryResult.unanswered`).
+  `queries.liveValuesMoved(_:)` says which moved, with no commit: a standing query that goes by those names asks those shapes again
+  (`TestedValues.goesBy(live:)`), and `onLiveValuesMoved` tells whoever keeps answers of its own (formulas, References' pills).
+- One shape by itself (`ShapeQuestions.swift`): `question(_:)` takes a text whose plan holds only kinds, attributes, `:contains`, `:not` and `:is`
+  (`unsupported` otherwise), and `judge(_:of:)` answers for a record on a board or on none, on the main actor, nil for a value that isn't known.
+  It tests with the plan's own `TypedTest`s, so it can't mean another thing by one than a query does.
+- Groups and sums (`Grouping.swift`): `QueryRequest.grouping` is resolved with the query, each name through a `[name]` test, so a path, a plugin's
+  reading and a live value group as they test, and a bad name is refused with the one like it.
+  `--ask` checks it before the model is asked (`check(_ grouping:)`), as no query would mend it.
+  `Evaluation.groups(of:by:limit:)` tallies what matched, off the main actor: a list's shape in the group of each thing in it, once; a date by its UTC day, as
+  tests compare one; `kind` and `inside` for every shape.
+  The largest group is first, but numbers and days are in their own order, and the shapes with nothing there last; a measure says how many had no value.
+  `limit` is of groups. `canvas query` writes them as `grouped`, flat, so a table reads.
 - An attribute that isn't read as it is kept (`QueryReadings.swift`, the point `QueryReadings`, one plugin an attribute, `registrar.queryReading(of:_:)`):
   `formulas` is kept with the ids its names mean and reads as each one's text.
   `Evaluation.properties(of:)` makes it once a shape, so paths, `:contains` and rows go by it; its shape is the schema's still (an object stays one),
@@ -599,6 +618,8 @@ In the guide, `docs/plugin-system.md`: [Queries](../plugin-system.md#queries), [
 
 ## Testing
 
+- Live values are QueriesTests' `liveTests` on a fixture kind, and groups its `groupingTests`; the flags and the JSON are QueryCommandsTests' `commandTests`.
+  One shape by itself is tested by its one user (GitHubTests' `GroupTests` and `ReadTests`).
 - Rows at a connection's ends and tests inside lists: QueriesTests' `rowEndTests` (rosters' rows named by a fixture's `queryPartNames`,
   straps wired from row to row: an end at a row names it, a whole shape's, a muster's (no names) and an unnamed row's say none, `row` in the JSON;
   one plugin a kind and its report line; chores' `crew`, a list of `Hand`s read as their name, and a `badge` read as its label:

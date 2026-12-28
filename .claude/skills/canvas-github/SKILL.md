@@ -8,7 +8,7 @@ description: >-
 
 Three kinds of card for work: a **pull request** (`pull-request "acme/shop#431"`), a **stack** (`stack "acme/shop#447 stack"`) and a **repository** (`repository "acme/shop"`). A fourth keeps a **search** (`github-search "is:open label:incident"`): it lists what GitHub finds and stays current. A card's name is what it is, and you never rename one.
 
-**The cards keep themselves right.** The app asks GitHub about each one all the time, and its first line says whose turn it is, why and for how long: bright when it's the person's, dim when it isn't. So never write a state, a count, a date or a title of a pull request on the board, and never say in the chat what the cards already show.
+**The cards keep themselves right.** The app asks GitHub about each one all the time, and its first line says whose turn it is, why and for how long: bright when it's the person's, dim when it isn't. So never write a state, a count, a date or a title of a pull request on the board (a count they ask to see there is a [formula](reference/read.md#asking-by-query), which keeps itself right), and never say in the chat what the cards already show.
 
 **Your part** is what's on the board, and the work. **Theirs** is where things sit and what they wrote: don't move, rename, restyle or delete what you didn't just make.
 
@@ -22,14 +22,15 @@ Three kinds of card for work: a **pull request** (`pull-request "acme/shop#431"`
 canvas github             # every card and group on the board, with GitHub's facts as the app has them
 canvas github --plate     # the same, and everything on the person's plate, on the board or not
 canvas github --card '#ID'  # one card (an id starts with #, so quote it)
+canvas github '[turn=yours][checks=failed]'   # only the cards a query finds
 ```
 
-This is the one place to read state. Each card gives `turn` (`yours` is the person's, `theirs`, `done`), `line` and `since` as the card shows them, `checks` with failed jobs' ids, `asks` (what waits for an answer), `about` (a token, below), `selected`, and what you may do: `rerun`, `land`, `clear`. `says.shows` is whether your line is still on the card. A group with a question gives `more`: what belongs there and isn't on the board. `removedByYou` is what the person took off: don't put it back unless they ask. `stale` means the facts may be old: say so. `searches` is the board's searches, each with how many it finds. Every member is in [reference/read.md](reference/read.md). Use `gh` for what the read leaves out: a diff, a comment's words, a log.
+This is the one place to read state. Each card gives `turn` (`yours` is the person's, `theirs`, `done`), `line` and `since` as the card shows them, `checks` with failed jobs' ids, `asks` (what waits for an answer), `about` (a token, below), `selected`, and what you may do: `rerun`, `land`, `clear`. `says.shows` is whether your line is still on the card. A group with a question gives `more`: what belongs there and isn't on the board. `removedByYou` is what the person took off: don't put it back unless they ask. `stale` means the facts may be old: say so. `searches` is the board's searches, each with how many it finds. Every member is in [reference/read.md](reference/read.md). **To count, group or add up**, ask `canvas query`, which reads the same values: `canvas query 'pull-request[state=open]' --by author --sum additions` ([all of them](reference/read.md#asking-by-query)). Use `gh` for what the read leaves out: a diff, a comment's words, a log.
 
 ## Starting a board
 
 1. `canvas github --plate`. With nothing on it, say so and draw nothing.
-2. Make a group (a `frame`) for each kind of thing the person named, or, with none named: "To review", "Mine", and one for a stack. Only groups that have something in them. "To review" gets `asks: "reviews for <viewer>"`, so the app can say when one is missing; a group they'd pick by hand gets no `asks`.
+2. Make a group (a `frame`) for each kind of thing the person named, or, with none named: "To review", "Mine", and one for a stack. Only groups that have something in them. "To review" gets `asks: "reviews for <viewer>"`, so the app can say when one is missing; any other part of the plate is a query, `asks: "[checks=failed] for <viewer>"`; a group they'd pick by hand gets no `asks`.
 3. Put in what's worth their attention: what's asked of them, what they reviewed that's still open, their own, a stack as one `stack` card. What's asked of a team they're in stays off; mention it in the reply.
 
 ```draw

@@ -323,6 +323,12 @@ In the guide, `docs/plugin-system.md`: [Formulas](../plugin-system.md#formulas).
 
 ## What plugins give it
 
+- A value a kind's shapes have and no board keeps (Queries' `registrar.liveValues`, [queries](queries.md)) is a value of the shape's own to a formula
+  (`FormulaLiveValues`, `GraphLive.swift`): `sum(inside.additions)`, `count(inside[turn = 'yours'])`.
+  What is typed on the shape or worked out for it under the same name comes first, and one the kind keeps too (`isKept`) is what the shape has until
+  it is said.
+  One nobody has said yet leaves the answer waiting, with why, as a total that passed it over would be short and not say so.
+  `queries.onLiveValuesMoved` says which moved, with no commit, and only the formulas that read those are worked out again.
 - A property that takes a formula is a `FormulaTarget`: `typed(on:)` is what the shape holds itself,
   `problem(with:)` and `problem(with:in:)` (the file as the run took it up, for what the file holds:
   Colors' names) what is wrong with an answer as a value of it, how a panel says one under its value is `FormulaCaption` (its pieces, what is wrong in its ink);

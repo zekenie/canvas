@@ -215,6 +215,46 @@ import Topology
         let direct = try awaitResult { try await queries.run(QueryRequest(#"chore"Alpha":slow"#)) }
         expectEqual(direct.count, 3, "asked of the engine alone, 8 s of 8.5 is in time")
     },
+    test("--by and the measures answer groups in place of rows: how many, what each comes to, and how many have none") {
+        let file = CanvasFile(root: CanvasDocument(shapes: [
+            chore(id(1), caption: "Alpha", Chore(unit, status: .done, estimate: 3)), chore(id(2), Chore(unit, status: .done, estimate: 5)),
+            chore(id(4), Chore(unit, status: .done)), chore(id(5), Chore(unit, estimate: 2)), pocket(id(6), caption: "Pantry"),
+        ]), children: [id(6): CanvasDocument(shapes: [chore(id(7), Chore(unit, estimate: 1))])])
+        let h = try shelfHarness(file: file)
+        let byStatus = try answered(["query", "chore", "--by", "status", "--sum", "estimate", "--max", "estimate"], on: h)
+        expectEqual(byStatus["rows"], nil)
+        expectEqual(byStatus["count"], 5)
+        expectEqual(byStatus["sum(estimate)"], 11)
+        expectEqual(byStatus["without(estimate)"], 1)
+        expectEqual(byStatus["grouped"], [
+            ["status": "done", "count": 3, "sum(estimate)": 8, "max(estimate)": 5, "without(estimate)": 1],
+            ["status": "todo", "count": 2, "sum(estimate)": 3, "max(estimate)": 2],
+        ])
+        // Two attributes, and a measure of everything alone.
+        expectEqual(try answered(["query", "chore", "--by", "kind", "--by", "status"], on: h)["grouped"]?.arrayValue?.count, 2)
+        let whole = try answered(["query", "chore", "--avg", "estimate"], on: h)
+        expectEqual(whole["avg(estimate)"], 2.75)
+        expectEqual(whole["grouped"], nil)
+        expectEqual(whole["rows"], nil)
+        // What holds a shape is said by its title, and its id is there too.
+        let inside = try answered(["query", "chore", "--by", "inside"], on: h)["grouped"]?.arrayValue ?? []
+        expectEqual(inside.map { $0["count"] }, [1, 4], "those in nothing last")
+        expectEqual(inside.first?["inside"], "Pantry")
+        expectEqual(inside.first?["id"], .string(uuid(6)))
+        // --limit lists the first groups and counts them all.
+        let cut = try answered(["query", "chore", "--by", "status", "--limit", "1"], on: h)
+        expectEqual(cut["grouped"]?.arrayValue?.count, 1)
+        expect(cut["warnings"]?.arrayValue?.isEmpty == false, "\(cut)")
+    },
+    test("groups refuse what they can't be: a name no kind has, a sum of words, and rows' own flags") {
+        let h = try shelfHarness()
+        let bogus = try refused(["query", "chore", "--by", "statis"], on: h)
+        expectEqual(bogus.reason, "unknown_attribute")
+        expect(bogus.hint?.contains("status") == true, bogus.hint ?? "no hint")
+        expect(try refused(["query", "chore", "--sum", "note"], on: h).message.contains("note"))
+        expectEqual(try refused(["query", "chore", "--by", "status", "--brief"], on: h).reason, "invalid_params")
+        expectEqual(try refused(["query", "chore", "--by", "status", "--fields", "note"], on: h).reason, "invalid_params")
+    },
     test("the query as the language writes it, and its warnings") {
         let h = try shelfHarness()
         let json = try answered(["query", #"chore:TOP-LEVEL,   [caption="Gama"]"#], on: h)

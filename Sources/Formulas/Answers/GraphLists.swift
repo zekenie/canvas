@@ -96,6 +96,8 @@ struct KnownList {
     var found: [ShapeID] = []
     /// Why it can't be asked.
     var problem: FormulaProblem?
+    /// A shape it passed over, nobody having said yet what it went by there: the first in file order.
+    var unanswered: Trouble?
 
     var reads = Reads()
     /// The shapes it went by, and those of them it went by the edges of; none for one that went by every shape or too many to say
@@ -399,6 +401,7 @@ extension FormulaGraph {
         found = merged(staying, inFileOrder(Array(matching)))
         var answer = ListAnswer(found: found, isWide: true, reads: lists[list].reads)
         answer.terms = terms
+        answer.unanswered = lists[list].unanswered
         put(answer, in: list)
         return true
     }
@@ -407,6 +410,7 @@ extension FormulaGraph {
         var items: [FormulaItem] = []
         var found: [ShapeID] = []
         var problem: FormulaProblem?
+        var unanswered: Trouble?
         var met: [ShapeID] = []
         var edged: [ShapeID] = []
         var isWide = false
@@ -509,6 +513,9 @@ extension FormulaGraph {
         answer.met += terms.met
         answer.edged += terms.edged
         answer.isWide = answer.isWide || terms.isWide
+        if answer.unanswered == nil, !terms.unanswered.isEmpty, let first = inFileOrder(Array(terms.unanswered.keys)).first {
+            answer.unanswered = Trouble(unanswered: first, terms.unanswered[first] ?? "")
+        }
         answer.reads.add(KnownList.Reads(reads))
         return terms
     }
@@ -526,11 +533,13 @@ extension FormulaGraph {
         lists[list].met = note(list, at: answer.isWide ? [] : answer.met, not: before.met, \.met)
         lists[list].edged = note(list, at: answer.isWide ? [] : answer.edged, not: before.edged, \.edged)
         let isOther = !before.isAsked || answer.items != before.items || answer.found != before.found || answer.problem != before.problem
+            || answer.unanswered != before.unanswered
         guard isOther else { return nodes[before.node].checkedAt = revision }
         lists[list].held = note(list, at: answer.found + answer.items.map(\.shape) + answer.items.compactMap(\.via), not: before.held, \.held)
         lists[list].items = answer.items
         lists[list].found = answer.found
         lists[list].problem = answer.problem
+        lists[list].unanswered = answer.unanswered
         nodes[before.node].mark = .settled
         nodes[before.node].checkedAt = revision
         changed(before.node)

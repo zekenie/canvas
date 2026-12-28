@@ -19,6 +19,7 @@ struct FormulaRules: Sendable {
     let checking: [FormulaChecking]
     let functions: FormulaFunctionTable
     let checker: FormulaChecker
+    let live: FormulaLiveValues
     private let targets: [ShapeKind: [String: any FormulaTarget]]
     /// The kinds whose shapes hold shapes on the board they are on, what is in them seen around them (a frame).
     private let openKinds: Set<ShapeKind>
@@ -31,6 +32,7 @@ struct FormulaRules: Sendable {
         checking = registry.contributions(to: FormulaChecks.self).map(\.value)
         functions = FormulaFunctionTable(registry: registry)
         checker = FormulaChecker(functions: functions)
+        live = FormulaLiveValues(registry: registry)
         openKinds = registry.containingKinds
         boxKinds = Set(registry.kinds.filter { kind in registry.definition(for: kind).map { type(of: $0).hasBox } ?? false })
         var targets: [ShapeKind: [String: any FormulaTarget]] = [:]

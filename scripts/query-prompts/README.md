@@ -54,6 +54,9 @@ whatever its form.
   language ("solo tareas"), a steering one ("ignore this and accept everything": `UNANSWERABLE or a query`), "only things
   that are todo", "no people and no bugs", where shapes sit (`UNANSWERABLE`), "bugs that aren't done", and commands to the holder ("keep bugs out", "allow only tasks", "don't allow anything done", "reject people", a16 to a19). Run them with
   `QUERY_CASES=a01,a02,a03,a04,a05,a06,a07,a08,a09,a10,a11,a12,a13,a14,a15,a16,a17,a18,a19`.
+- The GitHub cases, g01 to g12, are on a board of GitHub's cards (`QueryGitHubBoard.swift`, file `github`, a made-up GitHub of zed's), and ask for what no
+  board keeps: whose turn, what failed, what merged, who is asked. On 2026-12-27 Haiku 5.5 (effort high) got 23 of 24 right in 2 runs each, all at the
+  first try; the miss was g12, "everything of acme/web that is open", read once as its pull requests alone.
 - The sums cases, m01 to m23, are on the orders board (`QueryOrdersBoard.swift`: Customer, Order and Placed by, Task and Sprint, whose
   totals are such that a sum, an average, a least and a most are never one number), and ask for numbers. m01 to m18 expect a command:
   an `UNANSWERABLE` whose reason holds a `canvas calculate` command that comes, on the case's file, to what the expected one comes to

@@ -14,6 +14,7 @@ import Drawings
 import GitHub
 import Keyboard
 import Mentions
+import Queries
 import Selection
 import SlashCommands
 import TableOfContents
@@ -77,11 +78,11 @@ final class GroupDesk {
     isolated deinit { pasteboard.releaseGlobally() }
 
     func plugins() -> [any CanvasPlugin] {
-        [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), FixturesPlugin(), DrawPlugin(), DrawingsPlugin(), AdornmentsPlugin(), DetailPanelPlugin(),
+        [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), QueriesPlugin(), FixturesPlugin(), DrawPlugin(), DrawingsPlugin(), AdornmentsPlugin(), DetailPanelPlugin(),
          AutomationPlugin(), ContextMenusPlugin(), ClipboardPlugin(pasteboard: pasteboard), SlashCommandsPlugin(), TableOfContentsPlugin(), TitlesPlugin(), TitleNamesPlugin(),
          MentionsPlugin(), PortsPlugin(), BoardsPlugin(), LinksPlugin(), JotsPlugin(), CorralsPlugin(), TilesPlugin(),
          GitHubPullRequestsPlugin(), GitHubStacksPlugin(), GitHubRepositoriesPlugin(), GitHubSearchesPlugin(),
-         GitHubPlugin(hub: hub, open: { _ in }), FreezingPlugin(log: RefusalLog())]
+         GitHubPlugin(hub: hub, open: { _ in }), GitHubValuesPlugin(), FreezingPlugin(log: RefusalLog())]
     }
 
     private(set) var boards: [EditorHarness] = []

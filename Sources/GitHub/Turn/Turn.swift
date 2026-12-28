@@ -5,7 +5,7 @@ import Foundation
 public struct Turn: Equatable, Sendable {
     public enum Whose: String, Codable, Sendable { case yours, theirs, done }
     /// Why, for what's asked of it by code; what a person reads is `words`.
-    public enum Reason: String, Codable, Sendable {
+    public enum Reason: String, Codable, CaseIterable, Sendable {
         case merged, closed
         // Somebody else's.
         case answeredYou, pushedSinceYourReview, askedAgain, waitingOnYou, askedOfTeam, youApproved, waitingOnAuthor

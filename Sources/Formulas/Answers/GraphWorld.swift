@@ -230,12 +230,19 @@ extension FormulaGraph: FormulaWorld {
         note(lists[list].node)
         guard lists[list].isAsked || ask(list) else { throw .notReady }
         if let problem = lists[list].problem { throw .problem(problem) }
+        waitForUnanswered(in: list)
         return lists[list].found
     }
 
     private func itemsOrProblem(_ list: ListRef) throws(FormulaHalt) -> [FormulaItem] {
         if let problem = lists[list].problem { throw .problem(problem) }
+        waitForUnanswered(in: list)
         return lists[list].items
+    }
+
+    /// What goes by a list that passed a shape over, nobody having said what it went by there, waits for that shape.
+    private func waitForUnanswered(in list: ListRef) {
+        if reading.trouble == nil { reading.trouble = lists[list].unanswered }
     }
 
     /// Stops a step there is no time for.
@@ -260,7 +267,10 @@ extension FormulaGraph: FormulaWorld {
         guard isExplaining, let shape = known(shape) else { return .blank }
         if let slot = slotRefs[slot], let cell = existingCell(shape, slot) { return nodes[cells[cell].node].outcome.value }
         // One that only holds what is typed has a cell once a formula has read it.
-        return file.topology.shape(shapes[shape].id).flatMap { typed(on: $0, slot, kind: .any) } ?? .blank
+        guard let record = file.topology.shape(shapes[shape].id) else { return .blank }
+        if let typed = typed(on: record, slot, kind: .any) { return typed }
+        if case .value(let said)? = rules.live.answer(slot, of: record, file.reader.live(of: record.id)) { return said }
+        return .blank
     }
 
     func numberNames() -> [String] {

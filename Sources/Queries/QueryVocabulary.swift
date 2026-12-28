@@ -30,8 +30,10 @@ public struct QueryVocabulary: Sendable {
         public let boardName: String?
         /// What a query can test on its shapes, by name.
         public let attributes: [AttributeEntry]
-        /// Its schema, read.
+        /// Its schema, read, with its live values beside its properties.
         public let schema: KindSchema
+        /// What says the values its shapes have that no board keeps (`registrar.liveValues`), if a plugin does.
+        let live: LiveSource?
 
         /// Its attribute of this name, if it has one.
         public func attribute(_ name: String) -> AttributeEntry? {
@@ -55,6 +57,8 @@ public struct QueryVocabulary: Sendable {
         public let mediaType: String?
         /// What reads it, where it isn't read as it is kept.
         let reading: QueryReading?
+        /// What it says, for one no board keeps (`registrar.liveValues`): it is asked and never written. Nil for a property.
+        public let live: LiveValue?
     }
 
     /// An edge type, in the tree's order.
@@ -118,6 +122,8 @@ public struct QueryVocabulary: Sendable {
     let memberOwners: [String]
     /// The edge types installed plugins declare, as a tree.
     let edgeTree: EdgeTypeTree
+    /// What says the values shapes have that no board keeps, by kind (`registrar.liveValues`).
+    let live: [ShapeKind: LiveSource]
 
     /// The declaration of the word a plan keeps under `key` (the word, or, for one that takes a text, the word with it).
     func declaration(forKey key: String) -> QueryWordDeclaration? { contributedWords[WordKey.word(of: key)] }
@@ -134,9 +140,13 @@ public struct QueryVocabulary: Sendable {
                                  uniquingKeysWith: { first, _ in first })
         let readings = Dictionary(registry.contributions(to: QueryReadings.self).map { ($0.value.attribute, $0.value) }, uniquingKeysWith: { first, _ in first })
         let containers = registry.containerKinds
+        let live = registry.contributions(to: LiveValues.self).reduce(into: [ShapeKind: LiveSource]()) { byKind, source in
+            if case .kind(let kind) = source.target { byKind[kind] = source.value }
+        }
         var kinds: [KindEntry] = []
         for kind in registry.kinds {
-            let schema = KindSchema(registry.schema(for: kind) ?? JSONSchema([:]))
+            let source = live[kind], said = Dictionary(source?.values.map { ($0.name, $0) } ?? [], uniquingKeysWith: { first, _ in first })
+            let schema = KindSchema((registry.schema(for: kind) ?? JSONSchema([:])).adding(source?.values ?? []))
             let label = registry.label(of: kind).name
             let names = naming?.source(kind, registry) ?? .none
             let holdsBoard = registry.boardOwningKinds.contains(kind)
@@ -147,18 +157,18 @@ public struct QueryVocabulary: Sendable {
                 let mediaType = shape.mediaType.flatMap { formats[$0] == nil ? nil : $0 }
                 attributes.append(AttributeEntry(name: name, shape: shape, compactType: schema.compactType(of: name), isName: false,
                                                  reads: mediaType.flatMap { formats[$0]?.describes }, mediaType: mediaType,
-                                                 reading: readings[name]))
+                                                 reading: readings[name], live: said[name]))
             }
             if names != .none, let naming {
                 let own = schema.properties[naming.attribute] != nil
                 attributes.append(AttributeEntry(name: naming.attribute, shape: .string(format: nil, mediaType: nil, choices: nil),
                                                  compactType: own ? schema.compactType(of: naming.attribute) : "text", isName: true,
-                                                 reads: nil, mediaType: nil, reading: nil))
+                                                 reads: nil, mediaType: nil, reading: nil, live: nil))
             }
             attributes.sort { $0.name < $1.name }
             let boardName = holdsBoard ? boardNaming?.placeholder(kind, registry) ?? label : nil
             kinds.append(KindEntry(kind: kind, label: label, names: names, holdsShapes: containers.contains(kind), holdsBoard: holdsBoard,
-                                   boardName: boardName, attributes: attributes, schema: schema))
+                                   boardName: boardName, attributes: attributes, schema: schema, live: source))
         }
 
         let tree = registry.edgeTypes
@@ -191,6 +201,7 @@ public struct QueryVocabulary: Sendable {
         contributedWords = contributed
         memberOwners = registry.contributions(to: QueryPathChecks.self).map(\.value.attribute).sorted()
         edgeTree = tree
+        self.live = live
         containerKinds = containers
         kindIndex = Dictionary(kinds.enumerated().map { ($1.kind, $0) }, uniquingKeysWith: { first, _ in first })
         text = Self.text(kinds: kinds, edgeTypes: edgeTypes, words: words.filter { $0.from != .queries })
@@ -233,8 +244,13 @@ public struct QueryVocabulary: Sendable {
             } else if entry.holdsShapes {
                 about.append("holds shapes")
             }
-            let attributes = entry.attributes.map { "\($0.name) \($0.compactType)" + ($0.reads.map { " (\($0))" } ?? "") }
+            let attributes = entry.attributes.filter { $0.live == nil }.map { "\($0.name) \($0.compactType)" + ($0.reads.map { " (\($0))" } ?? "") }
             lines.append("- \(entry.kind) (\(about.joined(separator: "; ")))" + (attributes.isEmpty ? "" : ": " + attributes.joined(separator: ", ")))
+            // Apart, in the order their plugin gives them: they are asked as the others are, and nothing sets them.
+            if let live = entry.live {
+                let said = live.values.map { value in "\(value.name) \(entry.attribute(value.name)?.compactType ?? "") (\(value.about))" }
+                lines.append("  From \(live.from), kept right by it, asked and never set: " + said.joined(separator: ", "))
+            }
         }
         if !edgeTypes.isEmpty {
             lines.append("Edge types (each takes in those indented under it):")

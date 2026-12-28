@@ -1,4 +1,5 @@
 import Canvas
+import Queries
 import Topology
 
 // Taking a change in. Every node that is read off the file is brought up to date first: the shapes written are read again, and the
@@ -231,7 +232,7 @@ extension FormulaGraph {
                 names = known
                 own = record[FormulasProperty.self]?.bySlot ?? [:]
             }
-            says = KnownShape.Says(kind: record.kind, key: keyRef, own: names.flatMap { rules.naming?.ownKeys(of: record, own, defined: $0.defined) } ?? [])
+            says = KnownShape.Says(kind: record.kind, key: keyRef, own: names.map { ownKeys(of: record, own, $0) } ?? [])
             #if DEBUG
             work.shapes += 1
             #endif
@@ -255,10 +256,19 @@ extension FormulaGraph {
                 if existingCell(ref, slot) == nil { addCell(ref, slot) }
             }
         }
-        for cell in shapes[ref].cells { fill(cell, record, names, own) }
+        // What is said of it that no board keeps is read once for all its cells.
+        let live = record.flatMap { rules.live.values(of: $0.kind).isEmpty || shapes[ref].cells.isEmpty ? nil : file.reader.live(of: $0.id) }
+        for cell in shapes[ref].cells { fill(cell, record, names, own, live) }
         // Where nothing is worked out but what is asked for, one read for the first time has no answer that may have moved.
         if isFirst, !keepsAll { moved.remove(ref) }
         return true
+    }
+
+    /// What a shape has values under that its givers don't define: typed, filled by a formula of its own, and said of its kind.
+    private func ownKeys(of record: AnyShapeRecord, _ formulas: [String: KeptFormula], _ names: FormulaNames) -> [String] {
+        let own = rules.naming?.ownKeys(of: record, formulas, defined: names.defined) ?? [], live = rules.live.values(of: record.kind)
+        guard !live.isEmpty else { return own }
+        return own + live.map(\.name).filter { !own.contains($0) && !names.defined.contains($0) }
     }
 
     // MARK: Cells
@@ -268,7 +278,8 @@ extension FormulaGraph {
         if let cell = existingCell(shape, slot) { return cell }
         let cell = addCell(shape, slot)
         let record = shapes[shape].says == nil ? nil : file.topology.shape(shapes[shape].id)
-        fill(cell, record, shapes[shape].says?.key.flatMap { keys[$0].names }, record?[FormulasProperty.self]?.bySlot ?? [:])
+        fill(cell, record, shapes[shape].says?.key.flatMap { keys[$0].names }, record?[FormulasProperty.self]?.bySlot ?? [:],
+             record.flatMap { rules.live.value(slots[slot].name, of: $0.kind) == nil ? nil : file.reader.live(of: $0.id) })
         return cell
     }
 
@@ -281,10 +292,10 @@ extension FormulaGraph {
         return cell
     }
 
-    /// Looks again at what fills a cell: what is typed, the formulas, and what it is given.
-    private func fill(_ cell: CellRef, _ record: AnyShapeRecord?, _ names: FormulaNames?, _ own: [String: KeptFormula]) {
+    /// Looks again at what fills a cell: what is typed, the formulas, what it is given, and what is said of it that no board keeps.
+    private func fill(_ cell: CellRef, _ record: AnyShapeRecord?, _ names: FormulaNames?, _ own: [String: KeptFormula], _ live: LiveReading?) {
         let slot = slots[cells[cell].slot]
-        var typed: FormulaValue?, given = FormulaValue.blank
+        var typed: FormulaValue?, given = FormulaValue.blank, missing: String?
         var texts: [(text: TextRef, source: FormulaSource)] = []
         if let record, let names {
             let target = rules.target(slot.name, of: record.kind)
@@ -301,11 +312,18 @@ extension FormulaGraph {
                 if let value, let formula = value.formula { texts.append((text(formula), .giver(value.giver))) }
                 // Yes or no with nothing typed is no.
                 if value?.kind == .yesNo { given = .yes(false) }
+                if value == nil, typed == nil, texts.isEmpty {
+                    switch rules.live.answer(slot.name, of: record, live) {
+                    case .value(let said)?: given = said
+                    case .missing(let why)?: missing = why
+                    case nil: break
+                    }
+                }
             } else {
                 for check in names.checks where check.slot == slot.name { texts.append((text(check.formula), .giver(check.giver))) }
             }
         }
-        put(texts, typed, given, in: cell)
+        put(texts, typed, given, missing, in: cell)
     }
 
     /// What is typed under a value's name, as a formula reads it: blank for what isn't of its kind, nil for nothing.
@@ -316,7 +334,7 @@ extension FormulaGraph {
         return kind.problem(typed: read) == nil ? read : .blank
     }
 
-    private func put(_ texts: [(text: TextRef, source: FormulaSource)], _ typed: FormulaValue?, _ given: FormulaValue, in cell: CellRef) {
+    private func put(_ texts: [(text: TextRef, source: FormulaSource)], _ typed: FormulaValue?, _ given: FormulaValue, _ missing: String?, in cell: CellRef) {
         let node = cells[cell].node, before = cells[cell]
         var isOther = false
         var filling: [FormulaRef] = []
@@ -349,7 +367,7 @@ extension FormulaGraph {
             if isOther || given != before.given { outdate(node) }
         } else {
             keep([], of: node)
-            settle(node, .value(typed ?? given))
+            settle(node, missing.map { .waits(Trouble(unanswered: shapes[cells[cell].shape].id, $0)) } ?? .value(typed ?? given))
         }
     }
 

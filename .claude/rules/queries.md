@@ -34,6 +34,7 @@ Details: [docs/topics/queries.md](../../docs/topics/queries.md), 102k characters
 - A place (`PartAddress`) is a shape as a whole, or one of its rows that stands alone (an API's endpoint), so a walk follows one request row to row.
 - `ids` is nearest hop first and in no order within a hop; `hops`, `ways` and `shares` are aligned with it.
 - `prepare` is a table its plugin keeps, taken in O(1) with the snapshot.
+- A live value (`registrar.liveValues`) that isn't known is `unanswered`, never read as nothing.
 - A caller that keeps names (`Constraint.names`) binds as it writes and judges by `.ids`.
 - A change to `canvas query`, the query words or edge types changes the canvas skill too (`QueryPromptTests`).
 

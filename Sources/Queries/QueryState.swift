@@ -35,7 +35,9 @@ public final class QueryState {
     /// Who is told as values shapes show move (`onShownValuesMoved`).
     var shownListeners: [@MainActor (_ reads: (String) -> Bool) -> Void] = []
     /// Which of those values each text they asked of tests: they are told a few milliseconds of answers at a time, so each text is read once.
-    var shownTested: [String: Set<String>] = [:]
+    var shownTested: [String: TestedValues] = [:]
+    /// Who is told which live values move (`onLiveValuesMoved`).
+    var liveListeners: [@MainActor ([ShapeID: Set<String>]) -> Void] = []
 
     init(editor: CanvasEditor) {
         self.editor = editor
@@ -216,6 +218,7 @@ public final class QueryState {
         } catch {
             throw await settledByTitles(error)
         }
+        let grouping: GroupPlan? = if let asked = request.grouping { try read(asked) } else { nil }, tests = grouping?.tests ?? []
         let checked = threadCPU() - start
         // The deadline runs from here, so a wait for answers is time the query has spent: the
         // evaluation gets what's left, and a slow one is refused `too_slow` inside `canvas`'s 10 s.
@@ -223,23 +226,23 @@ public final class QueryState {
         defer { clock.stop() }
         // Before the file is taken up, so a query that waits holds no snapshot.
         let limit = max(request.limit, 1)
-        let countOnly = request.countOnly, properties = request.properties
+        let countOnly = request.countOnly || grouping != nil, properties = request.properties
         // A plan of edges alone waits for edges alone, never for a verdict still being worked out; one that goes by the values shapes
         // show waits while those are.
-        let goesByShown = goesByShownValues(plan, listsRows: !countOnly)
+        let goesByShown = goesByShownValues(plan, listsRows: !countOnly) || tests.contains { goesByShownValues($0) }
         let waitsForShown = goesByShown && (vocabulary.shown.flatMap { shown in editor.map(shown.isArriving) } ?? false)
         let settling: SettleWait? = request.settle == nil ? nil : plan.uses.settles || waitsForShown ? .everything : plan.waitsForAnswers ? .edges : nil
         if let settle = request.settle, let settling { await waitForSettled(min(settle, clock.allowed), for: settling) }
         // Rows that list attributes read text through every format; else only those the query tests.
         let lists = !countOnly && properties != .none
-        let formats = lists ? Set(vocabulary.textFormats.keys) : plan.uses.textFormats
+        let formats = lists ? Set(vocabulary.textFormats.keys) : tests.reduce(plan.uses.textFormats) { $0.union($1.uses.textFormats) }
         var (result, timings, pending) = try await perform(words: plan.uses.pseudoClasses, formats: formats, edges: request.edges,
                                                            shown: goesByShown, settling: settling, clock: clock) { (evaluation: Evaluation) throws(EvaluationStop) -> QueryResult in
-            try evaluation.answer(plan, limit: limit, countOnly: countOnly, properties: properties)
+            try evaluation.answer(plan, limit: limit, countOnly: countOnly, properties: properties, grouping: grouping)
         }
         timings.main += .cpu(checked)
         result.timings = timings
-        result.warnings += unknownFields(in: plan)
+        for warning in ([plan] + tests).flatMap(unknownFields) where !result.warnings.contains(warning) { result.warnings.append(warning) }
         if let pending { result.warnings.append(.pending(pending, ofEdges: settling == .edges)) }
         return result
     }
@@ -647,7 +650,8 @@ public final class QueryState {
         captures += 1
         #endif
         let snapshot = QuerySnapshot(file: file, topology: graph, shown: shown, shownPath: path, revision: revision, editing: editing, words: prepared,
-                                     formats: read, shownValues: takesShown ? vocabulary.shown?.prepare(editor) : nil, token: live.token())
+                                     formats: read, shownValues: takesShown ? vocabulary.shown?.prepare(editor) : nil, live: vocabulary.takeLive(editor),
+                                     token: live.token())
         let facts = MainFacts(editor: editor, revision: revision, derived: vocabulary.naming?.derived, verdicts: verdicts, problemers: problemers)
         return (Handover(snapshot), facts)
     }

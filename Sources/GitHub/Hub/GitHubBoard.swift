@@ -104,27 +104,25 @@ public final class GitHubBoard {
     }
 
     private func workedOut(_ record: AnyShapeRecord, now: Date) -> CardFace? {
-        let viewer = hub.viewer
-        func noticed(_ name: PullName) -> Noticed { hub.store.pulls[name.key]?.noticed ?? Noticed() }
+        let viewer = hub.viewer, known = hub.reading
         func line(_ says: String?, _ about: String?, on subject: Says.Subject) -> String? {
             guard let says, !says.isEmpty,
-                  Says.shows(about, on: subject, pull: { self.hub.answer($0) }, repo: { self.hub.answer($0) }, noticed: noticed,
+                  Says.shows(about, on: subject, pull: { known.answer($0) }, repo: { known.answer($0) }, noticed: known.noticed,
                              noticedOnMain: { self.hub.store.repositories[$0.key]?.noticed ?? Noticed() }) else { return nil }
             return says
         }
         if let card = record.typed(as: PullRequestCard.self)?.props, let name = card.pull {
-            let stack = hub.answer(StackName(name)).facts.flatMap { stack in stack.rows.contains { $0.name == name } ? stack : nil }
-            return Faces.pull(name, headline: card.headline, hub.answer(name), viewer: viewer, noticed: noticed(name), in: stack,
+            return Faces.pull(name, headline: card.headline, known.answer(name), viewer: viewer, noticed: known.noticed(name), in: known.stack(with: name),
                               says: line(card.says, card.saysAbout, on: .pull(name)), now: now)
         }
         if let card = record.typed(as: StackCard.self)?.props, let name = card.of {
-            let known = hub.answer(name), rows = known.facts?.rows.map(\.name) ?? []
-            return Faces.stack(name, heading: card.heading, known, rows: rows.map { hub.answer($0) }, viewer: viewer,
-                               noticed: Dictionary(rows.map { ($0, noticed($0)) }) { first, _ in first },
+            let stack = known.answer(name), rows = stack.facts?.rows.map(\.name) ?? []
+            return Faces.stack(name, heading: card.heading, stack, rows: rows.map { known.answer($0) }, viewer: viewer,
+                               noticed: Dictionary(rows.map { ($0, known.noticed($0)) }) { first, _ in first },
                                says: line(card.says, card.saysAbout, on: .stack(name, rows: rows)), now: now)
         }
         if let card = record.typed(as: RepositoryCard.self)?.props, let name = card.repo {
-            return Faces.repository(name, hub.answer(name), says: line(card.says, card.saysAbout, on: .repository(name)), now: now)
+            return Faces.repository(name, known.answer(name), says: line(card.says, card.saysAbout, on: .repository(name)), now: now)
         }
         if let query = record.typed(as: SearchCard.self)?.props.query { return Faces.search(hub.answer(query), now: now) }
         return nil

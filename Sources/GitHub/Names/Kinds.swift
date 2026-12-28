@@ -126,3 +126,24 @@ public struct SearchCard: BoxShapeProps {
     }
     public init() { self.init(frame: .zero) }
 }
+
+extension GitHubLink {
+    /// What the card of `record` is of, for what an agent reads and may be let do; nil for one that's named nothing yet, for a search, which
+    /// is nothing to act on, and for any other shape.
+    init?(card record: AnyShapeRecord) {
+        if let name = record.typed(as: PullRequestCard.self)?.props.pull {
+            self = .pull(name)
+        } else if let name = record.typed(as: StackCard.self)?.props.of {
+            self = .stack(name)
+        } else if let name = record.typed(as: RepositoryCard.self)?.props.repo {
+            self = .repository(name)
+        } else {
+            return nil
+        }
+    }
+
+    /// What the card of `record` says something of: what it's of, or what a search searches for.
+    init?(saidBy record: AnyShapeRecord) {
+        if let search = record.typed(as: SearchCard.self)?.props.query { self = .search(search) } else { self.init(card: record) }
+    }
+}

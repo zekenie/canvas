@@ -69,6 +69,8 @@ public struct QueryTerms: Sendable {
     public let edged: [ShapeID]
     /// Whether it read every shape, or met more than `QueryBudget.met`: a change to any shape may have moved it.
     public let isWide: Bool
+    /// The shapes whose live values it went by and nobody has said yet, or not all of (`LiveReading.why`), with why: it went by what there was.
+    public let unanswered: [ShapeID: String]
     /// What the facts its words read said when it was asked.
     public let facts: QueryFactMarks
     /// What each anchor of the plan that was worked out matched among every shape, for `recheck`.
@@ -237,7 +239,7 @@ public final class QueryReader {
         let known = information(of: plan)
         do throws(EvaluationStop) {
             let found = try evaluation.terms(of: plan, anchors: known.anchors, scope: scope)
-            return QueryTerms(ids: found.ids, met: found.met, edged: found.edged, isWide: found.isWide, facts: marks(of: plan), anchors: found.anchors)
+            return QueryTerms(ids: found.ids, met: found.met, edged: found.edged, isWide: found.isWide, unanswered: found.missing, facts: marks(of: plan), anchors: found.anchors)
         } catch {
             throw QueryReaderStop(error)
         }
@@ -250,6 +252,8 @@ public final class QueryReader {
     /// ends' records: ask again whole.
     public func recheck(_ shapes: Set<ShapeID>, of plan: QueryPlan, scope: ShapeID?, since terms: QueryTerms) throws(QueryReaderStop) -> Set<ShapeID>? {
         if let closed { throw .refused(closed) }
+        // One of them had values nobody had said: the answer is told again whole, with who is still unanswered.
+        if !terms.unanswered.isEmpty, shapes.contains(where: { terms.unanswered[$0] != nil }) { return nil }
         let known = information(of: plan)
         do throws(EvaluationStop) {
             return try evaluation.recheck(shapes, of: plan, anchors: known.anchors, judged: known.judged, scope: scope, since: terms.anchors)
@@ -299,6 +303,10 @@ public final class QueryReader {
             throw QueryReaderStop(error)
         }
     }
+
+    /// What a shape's live values are, as a query of this reader reads them (`registrar.liveValues`); nil for a shape that isn't there and
+    /// for a kind that has none.
+    public func live(of shape: ShapeID) -> LiveReading? { evaluation.entry(shape).flatMap { $0.kind.live?.reading(of: $0.record) } }
 
     // MARK: Answering what it stopped for
 

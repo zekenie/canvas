@@ -27,6 +27,8 @@ public struct QueryRequest: Sendable, Equatable {
     /// Only how many match: no rows.
     public var countOnly: Bool
     public var properties: Properties
+    /// How to put the matches together, and list the groups (`QueryResult.groups`, at most `limit`) in place of rows. Nil: rows.
+    public var grouping: QueryGrouping?
     /// Which edges the query's edge words see: with every stand-in forwarded (`.resolved`, the
     /// default, what every caller has always had), or as `.recorded` or `.literal` say
     /// (`EdgeView`). Those inside `:as-drawn()` see them as they were drawn, whatever this says.
@@ -42,8 +44,9 @@ public struct QueryRequest: Sendable, Equatable {
     /// under `canvas`'s wait). Nil: the file's alone.
     public var deadline: Duration?
 
-    public init(_ text: String, limit: Int = QueryBudget.rows, countOnly: Bool = false, properties: Properties = .all,
+    public init(_ text: String, limit: Int = QueryBudget.rows, countOnly: Bool = false, properties: Properties = .all, grouping: QueryGrouping? = nil,
                 edges: EdgeView = .resolved, settle: Duration? = nil, deadline: Duration? = nil) {
+        self.grouping = grouping
         self.text = text
         self.limit = limit
         self.countOnly = countOnly
@@ -157,10 +160,13 @@ public struct QueryResult: Sendable {
     /// id once, in the order the words say them (the words in the order of their names); empty for none.
     /// Kept when only counting.
     public var absent: [QueryAbsent]
+    /// The matches put together, where the request says how (`QueryRequest.grouping`).
+    public var groups: QueryGroups?
 
     public init(query: String, count: Int, rows: [QueryRow], warnings: [QueryWarning], shown: BoardID = .root, shownPath: [BoardID] = [.root],
-                timings: QueryTimings = QueryTimings(), absent: [QueryAbsent] = []) {
+                timings: QueryTimings = QueryTimings(), absent: [QueryAbsent] = [], groups: QueryGroups? = nil) {
         self.absent = absent
+        self.groups = groups
         self.query = query
         self.count = count
         self.rows = rows

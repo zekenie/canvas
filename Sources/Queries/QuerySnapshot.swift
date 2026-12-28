@@ -25,6 +25,8 @@ struct QuerySnapshot: Sendable {
     let formats: [String: any Sendable]
     /// What the values shapes show took (`QueryShownValues`), for a query that goes by them; nil where what is typed is all there is.
     var shownValues: (any Sendable)?
+    /// What each kind's live values are read from (`LiveValues`), by kind.
+    var live: [ShapeKind: TakenLive] = [:]
     /// Counts it among the snapshots alive (`QueryState.liveSnapshots`, debug builds).
     let token: LiveToken
 }
@@ -34,7 +36,7 @@ extension QuerySnapshot {
     func reading(_ view: EdgeView) -> QuerySnapshot {
         guard view != topology.view else { return self }
         return QuerySnapshot(file: file, topology: topology.reading(view), shown: shown, shownPath: shownPath, revision: revision,
-                             editing: editing, words: words, formats: formats, shownValues: shownValues, token: token)
+                             editing: editing, words: words, formats: formats, shownValues: shownValues, live: live, token: token)
     }
 }
 
@@ -42,7 +44,7 @@ extension QuerySnapshot {
     /// The same snapshot with more words' prepared values.
     func adding(words more: [String: any Sendable]) -> QuerySnapshot {
         QuerySnapshot(file: file, topology: topology, shown: shown, shownPath: shownPath, revision: revision,
-                      editing: editing, words: words.merging(more) { _, new in new }, formats: formats, shownValues: shownValues, token: token)
+                      editing: editing, words: words.merging(more) { _, new in new }, formats: formats, shownValues: shownValues, live: live, token: token)
     }
 }
 

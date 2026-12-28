@@ -358,6 +358,9 @@ private struct Incidents {
         let read = try desk.read()
         expectEqual(read["cards"], [])
         expectEqual(read["searches"], [["id": .string(Agents.id(id)), "search": "is:open", "count": 3]])
+        desk.searchCard("is:draft")
+        expectEqual(try desk.answer("github", "[count>1]")["searches"]?.arrayValue?.map { $0["search"] }, ["is:open"], "those a query finds")
+        expectEqual(try desk.answer("github", "pull-request")["searches"], nil)
         expectEqual(read["stale"], false)
         for command in ["github allow land", "github unwatch"] {
             expect(try desk.refusal(command, arguments: ["--card", Agents.id(id)] + (command.hasSuffix("land") ? ["--no"] : [])).hasPrefix("invalid_value: "), command)
@@ -365,6 +368,6 @@ private struct Incidents {
         expectEqual(try desk.allowances(id), [])
         expect(try desk.refusal("github add", "https://github.com/pulls?q=is%3Aopen").hasPrefix("invalid_value: "))
         expectEqual(try desk.answer("github clear")["kept"], [])
-        expectEqual(desk.editor.document.shapes.count, 1)
+        expectEqual(desk.editor.document.shapes.count, 2)
     },
 ])

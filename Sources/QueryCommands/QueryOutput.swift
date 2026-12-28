@@ -14,7 +14,7 @@ import QueryTranslation
 
 /// A query's answer as the command line gets it:
 /// `{board, query, count, rows, warnings?, absent?}`, with `asked` for a question (`--ask`), and without
-/// `rows` for `--count`. `board` is where the query ran, `{shows, showsPath}`, the board shown as it
+/// `rows` for `--count`, and with `grouped` in their place for `--by`, and what `--sum` and the like came to over all of them. `board` is where the query ran, `{shows, showsPath}`, the board shown as it
 /// took up the file, which the command server completes with the file's id and name. Each row is
 /// an object of its members, as `QueryRow` writes itself (what's absent left out), its `properties`
 /// the shape's own JSON mapped member for member, its `at` where it is (`[[x, y], [width, height]]`, absent for a shape
@@ -48,7 +48,10 @@ public enum QueryOutput {
         answer[RPC.boardParam] = .object(["shows": .string(result.shown.description),
                                           "showsPath": .array(result.shownPath.map { .string($0.description) })])
         if let asked { answer["asked"] = .string(asked) }
-        if !countOnly { answer["rows"] = .array(result.rows.map { listed in onlyMember.map { only($0, of: listed) } ?? row(listed) }) }
+        if let groups = result.groups {
+            answer.merge(measured(groups.whole, groups.grouping)) { said, _ in said }
+            if !groups.grouping.by.isEmpty { answer["grouped"] = .array(groups.groups.map { group($0, groups.grouping) }) }
+        } else if !countOnly { answer["rows"] = .array(result.rows.map { listed in onlyMember.map { only($0, of: listed) } ?? row(listed) }) }
         // Answers the query went by (an edge's, a formula's) were still arriving when the wait for them ran out.
         if result.warnings.contains(where: { $0.reason == .pending }) { answer["pending"] = .bool(true) }
         if !result.warnings.isEmpty {
@@ -63,6 +66,33 @@ public enum QueryOutput {
             })
         }
         return .object(answer)
+    }
+
+    /// A group: what its shapes have in common, by the name it was asked by (null where they have none), how many they are and what each measure
+    /// came to (`sum(additions)`, null for no value to go by; `without(additions)`, how many have none, where any has). Flat, so a person reads
+    /// a table. One inside a shape says that shape's id too.
+    private nonisolated static func group(_ group: QueryGroups.Group, _ grouping: QueryGrouping) -> JSON {
+        var object = measured(group.measured, grouping)
+        object["count"] = .number(Double(group.count))
+        for (name, value) in zip(grouping.by, group.values) {
+            switch value {
+            case .none: object[name] = .null
+            case .text(let text), .day(let text): object[name] = .string(text)
+            case .number(let number): object[name] = .number(number)
+            case .flag(let flag): object[name] = .bool(flag)
+            case .shape(let id, let called): (object[name], object["id"]) = (.string(called), .string(id.description))
+            }
+        }
+        return .object(object)
+    }
+
+    private nonisolated static func measured(_ measured: [QueryGroups.Measured], _ grouping: QueryGrouping) -> [String: JSON] {
+        var object: [String: JSON] = [:]
+        for (measure, came) in zip(grouping.measures, measured) {
+            object["\(measure.function.rawValue)(\(measure.of))"] = came.value ?? .null
+            if came.without > 0 { object["without(\(measure.of))"] = .number(Double(came.without)) }
+        }
+        return object
     }
 
     /// A row, as `QueryRow` encodes itself: an untitled shape has no `title`, one on the top board no

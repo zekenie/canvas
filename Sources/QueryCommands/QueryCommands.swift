@@ -36,7 +36,8 @@ public struct QueryCommandsPlugin: ListedPlugin {
                 A query selects shapes as a CSS selector selects elements: by kind, by title in double quotes, by id \
                 (#<id>), by attribute ([<attribute>=<value>]), by what's inside what and by what connects to what. It's \
                 answered about every board of the file, and lists the shapes that match in file order (each with its \
-                id, kind, title, board and attributes) and how many there are. It changes nothing. With --ask, the app \
+                id, kind, title, board and attributes) and how many there are; or, with --by, how many there are of each \
+                value of an attribute, and what --sum, --avg, --min and --max make of others. It changes nothing. With --ask, the app \
                 has Claude write the query from a question (signed in to Claude in Settings), runs it, and says what it \
                 wrote. The language is taught by the canvas skill's reference/query.md, and its query-prompt.md is what \
                 the app tells Claude; `\(canvas) query-vocabulary` lists what this app's queries can name. Queries hold \
@@ -48,6 +49,7 @@ public struct QueryCommandsPlugin: ListedPlugin {
                 CommandExample("\(canvas) query '<kind>'", "Every shape of a kind, on every board."),
                 CommandExample(#"\#(canvas) query '"<title>" *'"#, "Every shape inside the one titled so, at any depth."),
                 CommandExample("\(canvas) query --count '<kind>:top-level'", "How many of a kind are on the top board."),
+                CommandExample("\(canvas) query '<kind>' --by <attribute> --sum <attribute>", "How many there are of each value, and what another adds up to."),
                 CommandExample("\(canvas) query - < query.txt", "Read the query from standard input."),
                 CommandExample(#"\#(canvas) query --ask "which <kind>s mention <title>?""#, "Have Claude write the query, and run it."),
             ],
@@ -92,7 +94,8 @@ func query(_ params: QueryParams, in context: AutomationContext) async throws(Au
         guard let translator = editor.queryTranslator else { throw AutomationError(QueryTranslationError.noModel) }
         var outcome: AskOutcome
         do throws(QueryTranslationError) {
-            outcome = try await translator.ask(question, limit: params.limit, countOnly: params.count, properties: params.listing(in: queries.vocabulary))
+            outcome = try await translator.ask(question, limit: params.limit, countOnly: params.count, properties: params.listing(in: queries.vocabulary),
+                                                   grouping: params.grouping)
         } catch {
             throw AutomationError(error)
         }
@@ -119,7 +122,7 @@ private func answer(_ text: String, with queries: QueryState, _ params: QueryPar
     do throws(QueryError) {
         // Answers still arriving settle first (a stand-in's edges; the verdicts a word like :warned reads, for a query that
         // holds one): once they have come, or `settleWait` has passed.
-        return try await queries.run(QueryRequest(text, limit: params.limit, countOnly: params.count, properties: params.listing(in: queries.vocabulary),
+        return try await queries.run(QueryRequest(text, limit: params.limit, countOnly: params.count, properties: params.listing(in: queries.vocabulary), grouping: params.grouping,
                                                   settle: QueryBudget.settleWait, deadline: QueryBudget.commandDeadline))
     } catch {
         throw AutomationError(error, in: text)
@@ -152,7 +155,7 @@ extension AutomationError {
             self.init(error.message, reason: error.reason)
         case .unanswerable:
             self.init(error.message, reason: error.reason,
-                      hint: "Queries find shapes by what they are, what's inside what and what connects to what; not where they are or how they look. A sum, an average or any number worked out for each shape is `canvas calculate '<query>' '<formula>'` (the canvas skill's reference/formulas.md).")
+                      hint: "Queries find shapes by what they are, what's inside what and what connects to what; not where they are or how they look. A sum or an average of an attribute over what a query finds is its `--sum` or `--avg`, in groups with `--by`; any number worked out for each shape is `canvas calculate '<query>' '<formula>'` (the canvas skill's reference/formulas.md).")
         case .unusable(_, let query, let refusal):
             let place = refusal.flatMap { $0.located(in: query, quoting: QueryOutput.quoted) }
             self.init(error.message, reason: error.reason, hint: "Ask more specifically, or write the query yourself.",

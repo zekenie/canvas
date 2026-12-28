@@ -29,7 +29,7 @@ private let odd = "Fix \"quotes\"\nand $(rm -rf ~) `id`; --at \\n"
         expectEqual(card["kind"], "pull-request")
         expectEqual(card["name"], "acme/shop#458")
         expectEqual(card["title"], "Show stock on the cart page")
-        expectEqual(card["by"], "zed")
+        expectEqual(card["author"], "zed")
         expectEqual(card["turn"], "theirs")
         expectEqual(card["line"], "Waiting on acme/platform")
         expectEqual(card["since"], "1 day")
@@ -66,7 +66,7 @@ private let odd = "Fix \"quotes\"\nand $(rm -rf ~) `id`; --at \\n"
         let id = a.card("acme/shop#431")
         let card = try a.shown(id)
         expectEqual(card["title"]?.stringValue, odd)
-        expectEqual(card["by"]?.stringValue, odd)
+        expectEqual(card["author"]?.stringValue, odd)
         expectEqual(card["checks"]?["failed"]?.arrayValue?.first?["name"]?.stringValue, odd)
         let read = try a.read()
         expectEqual(try JSONDecoder().decode(JSON.self, from: Data(read.compactText.utf8)), read)
@@ -306,6 +306,56 @@ private let odd = "Fix \"quotes\"\nand $(rm -rf ~) `id`; --at \\n"
         expectEqual(plate["askedOfYourTeam"]?.arrayValue?.map { $0["name"]?.stringValue }, ["acme/web#12"])
         expectEqual(plate["cut"], true)
     },
+    test("a query says which cards are read, and which of the plate") {
+        let a = try Agents()
+        a.github.put([pull("acme/shop#431") { $0.asked = [ask("zed")] }, pull("acme/shop#432", by: "zed"), pull("acme/shop#433", by: "sam")])
+        let first = a.card("acme/shop#431"), second = a.card("acme/shop#432")
+        a.group("To review", around: [first], asking: "reviews for zed")
+        a.group("Mine", around: [second], asking: "mine for zed")
+        a.github.plate = Plate(mine: [Plate.Entry(name: name("acme/shop#432"), id: "PR_shop_432", title: "", updatedAt: .ago(hours: 1))],
+                               team: [Plate.Entry(name: name("acme/shop#433"), id: "PR_shop_433", title: "", updatedAt: .ago(hours: 1)),
+                                      Plate.Entry(name: name("acme/shop#434"), id: "PR_shop_434", title: "", updatedAt: .ago(hours: 1))])
+        _ = try a.read()
+        let mine = try a.read("[author=zed]")
+        expectEqual(mine["cards"]?.arrayValue?.map { $0["name"] }, ["acme/shop#432"])
+        expectEqual(mine["groups"]?.arrayValue?.map { $0["name"] }, ["Mine"], "the groups those cards are in")
+        expectEqual(mine["warnings"], nil)
+        expectEqual(try a.read("[author=nobody]")["cards"], [])
+        let plate = try require(try a.read("[author=sam]", "--plate")["plate"])
+        expectEqual(plate["askedOfYourTeam"]?.arrayValue?.map { $0["name"] }, ["acme/shop#433"])
+        expectEqual(plate["yours"], [])
+        expectEqual(plate["unanswered"], ["acme/shop#434"], "GitHub said nothing of that one")
+        expect(try a.refusal("github", "[authr=zed]").hasPrefix("unknown_attribute"))
+        expect(try a.refusal("github", "[author=zed]", "--card", Agents.id(first)).hasPrefix("invalid_value"))
+        expect(try a.refusal("github", "basket pull-request", "--plate").hasPrefix("unsupported"), "the plate's are on no board")
+    },
+    test("clearing by a query takes only what it finds, and still keeps what isn't finished") {
+        let a = try Agents()
+        a.github.put(["acme/shop#431", "acme/shop#432", "acme/shop#433"].map { text in
+            pull(text, by: text == "acme/shop#432" ? "sam" : "priya") {
+                guard text != "acme/shop#433" else { return }
+                $0.state = .merged
+                $0.mergedAt = .ago(days: 3)
+            }
+        })
+        for text in ["acme/shop#431", "acme/shop#432", "acme/shop#433"] { a.card(text) }
+        _ = try a.read()
+        expectEqual(try a.answer("github clear", "[author=priya]")["cleared"], ["acme/shop#431"])
+        expectEqual(Set(GitHubNames.onBoard(a.editor)), ["acme/shop#432", "acme/shop#433"])
+        expect(try a.refusal("github clear", "[authr=priya]").hasPrefix("unknown_attribute"))
+        a.card("acme/shop#999")
+        let short = try a.answer("github clear", "[author=priya]")
+        expect(short["warnings"]?.arrayValue?.first?.stringValue?.contains("1 shape") == true, "one nobody can say the author of is said: \(short)")
+        expectEqual(Set(GitHubNames.onBoard(a.editor)), ["acme/shop#432", "acme/shop#433", "acme/shop#999"])
+    },
+    test("a group's question that can't be asked is said, with why") {
+        let a = try Agents()
+        let group = a.group("Red", around: [], asking: "[chekcs=failed] for zed")
+        let read = try a.read()["groups"]?.arrayValue?.first
+        expectEqual(read?["id"], .string(Agents.id(group)))
+        expect(read?["trouble"]?.stringValue?.contains("chekcs") == true, "\(String(describing: read))")
+        expectEqual(read?["more"], nil)
+    },
     test("the commands say what they take, and refuse what doesn't go together") {
         let a = try Agents()
         let commands = a.editor.registry.automationCommands.filter { $0.name.hasPrefix("github") }
@@ -439,3 +489,11 @@ private let odd = "Fix \"quotes\"\nand $(rm -rf ~) `id`; --at \\n"
         expectEqual(a.editor.document.shapes.count, 1)
     },
 ])
+
+/// What the board shown has cards of.
+@MainActor
+private enum GitHubNames {
+    static func onBoard(_ editor: CanvasEditor) -> [String] {
+        editor.document.shapes.compactMap { $0.typed(as: PullRequestCard.self)?.props.pull?.text }
+    }
+}

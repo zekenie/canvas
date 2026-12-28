@@ -147,15 +147,20 @@ public final class FormulaIndex {
     public func typed(_ key: String, on record: AnyShapeRecord) -> JSONValue? { rules.naming?.typed(record, key) }
 
     /// What a shape says itself in a slot, as a formula reads it, whatever formulas say: what is typed under a value's key, the color
-    /// it was given by hand for `$color`. Nil for nothing.
+    /// it was given by hand for `$color`. Nil for nothing, and for what it says that no board keeps (`value(in:on:)`).
     public func held(in slot: String, on record: AnyShapeRecord) -> FormulaValue? {
         let value = if let target = rules.target(slot, of: record.kind) { target.typed(on: record) } else { typed(slot, on: record).map { FormulaValue($0) } }
         return value?.isBlank == false ? value : nil
     }
 
-    /// What a shape shows in a slot, as a formula reads it: what it says itself, else what a formula came to. Nil where neither says
-    /// anything: nothing fills it, or what does has trouble or no answer yet.
-    public func value(in slot: String, on record: AnyShapeRecord) -> FormulaValue? { held(in: slot, on: record) ?? answer(of: record.id, slot)?.value }
+    /// What a shape shows in a slot, as a formula reads it: what it says itself, else what a formula came to, else what is said of it that
+    /// no board keeps. Nil where none says anything: nothing fills it, or what does has trouble or no answer yet.
+    public func value(in slot: String, on record: AnyShapeRecord) -> FormulaValue? {
+        if let value = held(in: slot, on: record) ?? answer(of: record.id, slot)?.value { return value }
+        guard rules.live.value(slot, of: record.kind) != nil, sources(of: record.id)[slot] == nil,
+              case .value(let value)? = rules.live.answer(slot, of: record, editor?.queries?.live(of: record)), !value.isBlank else { return nil }
+        return value
+    }
 
     /// The keys something is typed under on a shape, in the order its rows have.
     public func typedKeys(of record: AnyShapeRecord) -> [String] { rules.naming?.typedKeys(record) ?? [] }
@@ -213,7 +218,7 @@ public final class FormulaIndex {
     var fileNames: FileNames? {
         if inbox.isEmpty, !hasNewNames, let graph, graph.inbox.isEmpty, graph.unnamed.isEmpty, let names = graph.fileNames { return names }
         if fileNamesRead == nil, let file {
-            fileNamesRead = FileNames(of: file, givers: everybodysNames, naming: rules.naming) { names(for: $0) }
+            fileNamesRead = FileNames(of: file, givers: everybodysNames, naming: rules.naming, live: rules.live) { names(for: $0) }
         }
         return fileNamesRead
     }

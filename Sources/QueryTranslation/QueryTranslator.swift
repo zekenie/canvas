@@ -206,16 +206,18 @@ public final class QueryTranslator {
     }
 
     /// Asks the editor's model to write a query for `question`, and runs it (listing as a query
-    /// request says: `limit`, `countOnly`, `properties`). Refused `noQueries` without Queries,
+    /// request says: `limit`, `countOnly`, `properties`, `grouping`). Refused `noQueries` without Queries,
     /// `noModel` without a model, `model` for the model's own failures, `declined`, `unanswerable`,
     /// `unusable`, `tooSlow` past the deadline, and `cancelled` when the caller's task is.
     public func ask(_ question: String, limit: Int = QueryBudget.rows, countOnly: Bool = false,
-                    properties: QueryRequest.Properties = .all) async throws(QueryTranslationError) -> AskOutcome {
+                    properties: QueryRequest.Properties = .all, grouping: QueryGrouping? = nil) async throws(QueryTranslationError) -> AskOutcome {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let (queries, model, scheduler, facts) = try inputs(for: question)
         let translator = self
+        // How to group is the caller's to have right: no query the model writes would mend it.
+        if let grouping { do throws(QueryError) { try queries.check(grouping) } catch { throw .refused(error) } }
         // What `canvas query` asks: edges are read once the answers they wait on have come.
-        let request = QueryRequest("", limit: limit, countOnly: countOnly, properties: properties, settle: QueryBudget.settleWait)
+        let request = QueryRequest("", limit: limit, countOnly: countOnly, properties: properties, grouping: grouping, settle: QueryBudget.settleWait)
         return try await bounded(on: scheduler) { (bounds: AskBounds) async throws(QueryTranslationError) -> AskOutcome in
             let talk = try await translator.converse(question, context: .person, queries: queries, model: model, facts: facts, bounds: bounds) { (text: String) async throws(QueryError) -> QueryResult in
                 var asked = request

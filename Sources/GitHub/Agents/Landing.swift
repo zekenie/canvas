@@ -5,21 +5,6 @@ import Foundation
 // menu and the panel all read it here, so none of them goes by anything another doesn't.
 
 extension GitHubLink {
-    /// What the card of `record` is of, for what an agent reads and may be let do; nil for one that's named nothing yet, for a search, which
-    /// is nothing to act on, and for any other shape.
-    @MainActor
-    init?(card record: AnyShapeRecord) {
-        if let name = record.typed(as: PullRequestCard.self)?.props.pull {
-            self = .pull(name)
-        } else if let name = record.typed(as: StackCard.self)?.props.of {
-            self = .stack(name)
-        } else if let name = record.typed(as: RepositoryCard.self)?.props.repo {
-            self = .repository(name)
-        } else {
-            return nil
-        }
-    }
-
     /// Nil for a search.
     var repo: RepoName? {
         switch self {

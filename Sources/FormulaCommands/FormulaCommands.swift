@@ -74,7 +74,7 @@ func calculate(_ params: CalculateParams, in context: AutomationContext) async t
     // As a query that goes by what formulas came to waits: for answers still arriving, once they've come or a while has passed.
     let settled = await editor.topology?.settled(timeout: QueryBudget.settleWait) ?? true
     var shapes: [Calculation.Subject] = []
-    var found = 0, ran = ""
+    var found = 0, ran = "", warnings: [JSON] = []
     if let query = params.query {
         guard let queries = editor.queries else { throw .noQueries }
         do throws(QueryError) {
@@ -82,6 +82,7 @@ func calculate(_ params: CalculateParams, in context: AutomationContext) async t
             shapes = result.rows.map { Calculation.Subject(id: $0.id, title: $0.title) }
             found = result.count
             ran = result.query
+            warnings = result.unanswered.map { .object(["reason": .string($0.reason.rawValue), "message": .string($0.message)]) }
         } catch {
             throw AutomationError(error, in: query)
         }
@@ -104,8 +105,9 @@ func calculate(_ params: CalculateParams, in context: AutomationContext) async t
         answer["count"] = .number(Double(found - (rows.count - there.count)))
         answer["rows"] = .array(there.map { .object($0.members) })
         if found > shapes.count {
-            answer["warnings"] = .array([.object(["reason": "limited", "message": .string("Worked out for \(shapes.count) of the \(found) shapes the query found: --limit works it out for more.")])])
+            warnings.append(.object(["reason": "limited", "message": .string("Worked out for \(shapes.count) of the \(found) shapes the query found: --limit works it out for more.")]))
         }
+        if !warnings.isEmpty { answer["warnings"] = .array(warnings) }
     }
     if !settled { answer["pending"] = .bool(true) }
     return .object(answer)
