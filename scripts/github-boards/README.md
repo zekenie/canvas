@@ -20,8 +20,8 @@ To live a story yourself, or hand it to another agent: `boards.py begin STORY FO
 |---|---|---|
 | `first` | wants a board of what's on their plate, takes one on, takes one off | the groups and cards, the question about re-runs, nothing written but the review request |
 | `reviewing` | asks what matters, what a change does, requests changes, approves | one review each way, on the line; the drawing inside the card; nothing merged |
-| `mine` | "fix these", a conflict, "merge it when it's green" | the push, who was asked, the outsider left alone, merged through `github-act` |
-| `babysit` | "babysit this stack", with a flaky check, a real failure and a commit of somebody else's | one re-run, two merges through `github-act`, the draft left, nothing left watching or allowed |
+| `mine` | "fix these", a conflict, "merge it when it's green" | the push, who was asked, the outsider left alone, the card pointed out, merged through `github-act` |
+| `babysit` | "babysit this stack", with a flaky check, a real failure and a commit of somebody else's | one re-run, two merges through `github-act`, the card pointed out, the draft left, nothing left watching or allowed |
 | `red` | asks why main is red and to re-run the deploy | nothing written to GitHub |
 | `feature` | has a plan board and asks who's building it | the four pull requests beside their parts, no groups |
 

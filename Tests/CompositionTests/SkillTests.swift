@@ -444,6 +444,24 @@ let dumpsExamples = ProcessInfo.processInfo.environment["SKILL_DUMP"] == "1"
         }
         for option in ["--say", "--upstream", "--downstream"] { expect(section.contains(option) && help.contains(option), option) }
     },
+    test("every skill the app carries has an agent point at where it works, and gives canvas highlight only options and styles it has") {
+        let spec = try require(ShippedPlugins.registry(model: ScriptedLanguageModel()).automationCommands.first { $0.name == "highlight" })
+        let options = dashedWords(in: spec.help()).union(["--board"]), styles = HighlightStyle.allCases.map(\.rawValue)
+        let skills = URL(fileURLWithPath: skillFolder).deletingLastPathComponent()
+        let command = try NSRegularExpression(pattern: "canvas highlight[^`\n]*"), style = try NSRegularExpression(pattern: "--style ([a-z]+)")
+        for name in ["canvas", "canvas-digest", "canvas-github", "canvas-ingest", "canvas-pr"] {
+            let page = try String(contentsOf: skills.appendingPathComponent("\(name)/SKILL.md"), encoding: .utf8)
+            let written = command.matches(in: page, range: NSRange(page.startIndex..., in: page)).map { (page as NSString).substring(with: $0.range) }
+            expect(written.contains { $0.contains("--style \(HighlightStyle.pointer.rawValue)") && $0.contains("--say") }, "\(name) shows where it works: \(written)")
+            expect(name == "canvas" || page.contains("(../canvas/SKILL.md#pointing-something-out)"), "\(name) says where the canvas skill has the rest")
+            for line in written {
+                expect(dashedWords(in: line).isSubset(of: options), "\(name): \(line)")
+                for match in style.matches(in: line, range: NSRange(line.startIndex..., in: line)) {
+                    expect(styles.contains((line as NSString).substring(with: match.range(at: 1))), "\(name): \(line)")
+                }
+            }
+        }
+    },
     test("every endRule the skill writes in its prose is a JSON object, as canvas draw reads it") {
         for file in try skillFiles() {
             let text = try String(contentsOfFile: file, encoding: .utf8)

@@ -303,7 +303,7 @@ In the guide, `docs/plugin-system.md`: [The command line](../plugin-system.md#th
   [checkpoints](checkpoints.md).
 - **`canvas highlight [<what>]...`** (Highlights, platform, an agent command, on Automation, Find's words, the queries and Neighbors' edge pill;
   `HighlightsPlugin`, shipped last): something pointed out to the person for a moment, on any board of the file: [highlights](highlights.md).
-  The canvas skill teaches it (SKILL.md, "Pointing something out").
+  The canvas skill teaches it (SKILL.md, "Pointing something out"), and every skill has an agent point at where it is about to work.
 - **`canvas changes apply|discard`** (Engineering's `EngineeringCommandsPlugin`, the one product module with a command;
   `[--shape <name>]... [--dry-run]`, a board command, `run:`): what's marked on the kit's cards and on arrows made so, or taken back, on every
   board of the file or of the shapes named ([engineering](engineering.md), "Changes marked").

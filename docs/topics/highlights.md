@@ -15,6 +15,11 @@ In the guide, `docs/plugin-system.md`: [Highlights](../plugin-system.md#highligh
 
 - **Why**: an agent answers "where does this happen?" with a place, not a paragraph, and shows where it is working as it works.
   Selecting would do it by taking the person's selection, and drawing something by changing their board; a highlight does neither.
+- **When an agent does it** is the skills' to say, not the command's: the canvas skill has it point, with the pointer, at wherever it is about to work,
+  every time and unasked (the owner: "use these whenever and where ever it is working"), once for each place rather than for each shape or run,
+  as every one of them can take the view there (SKILL.md, "The loop" and "Pointing something out").
+  canvas-github, canvas-pr, canvas-digest and canvas-ingest each say where that is in their own steps, as an agent may read one of them alone.
+  Looking something up for itself is a query, which moves nothing.
 - **The module** (`Sources/Highlights`, platform, an agent command; `HighlightsPlugin`, id `highlights`): one command, one service and what draws it.
   It declares no point and knows no shipped kind: a card, a row, words and a line are told by what the core and Find say of a shape.
   It is the last plugin shipped, so its words, and the view left as it slides away, lie over all that the others draw,
@@ -246,5 +251,7 @@ In the guide, `docs/plugin-system.md`: [Highlights](../plugin-system.md#highligh
 - CompositionTests' `HighlightsShippedTests` points at every shape of a board of every shipped kind, each row and the words it shows, in every style,
   and holds the picture to what it was once it has gone: a part is as it is with the whole card up, and the rest of the card isn't.
   It holds each style's words off the other cards and names of a tight column, close and far out; and ⇧H with real keys, a letter in a note.
+- SkillTests hold each of the skills to pointing at where it works, with options and styles the command has,
+  and two stories of `scripts/github-boards` mark whether an agent did ([GitHub](github.md)).
 - What it looks like: `galleryHighlightStates` (`GalleryHighlights.swift`, `Highlight-*`), films of a style and stills on a made-up shop,
   and `galleryHighlightLeadStates` (`GalleryHighlightLeads.swift`, `Highlight-leads-*`), what leads to a table on one board and on six.

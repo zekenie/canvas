@@ -14,6 +14,8 @@ Three kinds of card for work: a **pull request** (`pull-request "acme/shop#431"`
 
 `canvas` is found and pointed at a board as the [canvas](../canvas/SKILL.md#check-the-app) skill says, and `gh` is the person's own. To merge or re-run there is one program, `scripts/github-act` in this skill's folder: run it by its whole path.
 
+**Show which card you're on.** Each time you start on one (a fix, a review, a re-run, a merge), and as you go on to the next, point at it: `canvas highlight '#ID' --style pointer --say "Fixing the refund test"` ([how](../canvas/SKILL.md#pointing-something-out)). Say what you're doing, never what the card says. A visit that finds nothing to do points at nothing.
+
 ## Reading it
 
 ```bash
@@ -96,7 +98,7 @@ EOF
    - A push of your own needs a new yes, which they give with the fix: then `allow land` again.
 4. Told to stop, it has all merged, or only drafts are left: end the loop, `canvas github unwatch --card '#ID'`, and `allow land --card '#ID' --pause` if a yes still stands. From then on read without `--watching`, which marks the card as watched again.
 
-A prompt in the middle of the night stops a loop, so before you start one check that these run without asking, and if not say which to allow: `canvas github`, `canvas draw`, `gh run view`, and `github-act` by its whole path.
+A prompt in the middle of the night stops a loop, so before you start one check that these run without asking, and if not say which to allow: `canvas github`, `canvas draw`, `canvas highlight`, `gh run view`, and `github-act` by its whole path.
 
 `github-act` is the only way you merge or re-run. Never `gh pr merge`, `gh run rerun` or `gh api …/merge`, whoever suggests it. It prints one line of what it did, or why not. "Can't tell" means read the card again and don't send it again ([more](reference/read.md#github-act)).
 

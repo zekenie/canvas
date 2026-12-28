@@ -18,6 +18,7 @@ canvas github clear [--in GROUP]
 canvas github allow rerun [--repo O/R] [--no | --pause | --forget]
 canvas github allow land --card ID (--at "TOKEN TOKEN" | --no | --pause | --forget)
 canvas github unwatch --card ID
+canvas highlight WHAT... [--style marker|pointer|lift] [--say WORDS] · canvas highlight --off
 canvas draw [-] [--dry-run] [--drawing NAME] · canvas query QUERY · canvas kinds · canvas status · canvas boards"""
 
 
@@ -367,6 +368,29 @@ def query(world, text):
     return {"matches": matches, "edges": edges}
 
 
+def highlight(world, words):
+    """Something pointed out to the person; `pointed` keeps what was, for the marks."""
+    style, said = take(words, "--style") or "marker", take(words, "--say")
+    for way in ("--upstream", "--downstream"):
+        take(words, way)
+    if style not in ("marker", "pointer", "lift"):
+        raise Refused("invalid_params", f"--style takes marker, pointer or lift, not {style}")
+    here = {"id": 1, "name": world["boardName"]}
+    if flag(words, "--off"):
+        return {"board": here, "highlighted": []}
+    if not words:
+        raise Refused("invalid_params", "say what to highlight", "a shape's title, or --off to take down what is highlighted")
+    shapes = []
+    for name in words:
+        spelled = re.fullmatch(rf"({PATH})(?:\.(.+))?", name)  # a path, and maybe a row of what's at its end
+        shape = find(world, re.split(r"\s*>\s*", spelled[1])[-1] if spelled else name)
+        if not shape:
+            raise Refused("unknown_title", f"nothing is called {name}")
+        shapes.append({"id": shape["id"], "kind": shape["kind"], "title": shape.get("title"), **({"row": spelled[2]} if spelled and spelled[2] else {})})
+    world["pointed"] += [{"title": shape["title"], "style": style, "say": said} for shape in shapes]
+    return {"board": here, "highlighted": shapes, "style": style, "view": "moved"}
+
+
 def run(world, words, standard_input):
     """The answer to one `canvas` command, to be printed as JSON; `standard_input()` reads the script a `draw` was given."""
     take(words, "--board")
@@ -384,6 +408,8 @@ def run(world, words, standard_input):
         script = standard_input() if not words or words[0] == "-" else words[0]
         target = copy.deepcopy(world) if dry else world
         return {"board": {"id": 1, "name": world["boardName"]}, "dryRun": dry, "warnings": [], "changes": draw(target, script, drawing)}
+    if command == "highlight":
+        return highlight(world, words)
     if command == "query":
         return query(world, " ".join(word for word in words if not word.startswith("--")))
     if command == "kinds":

@@ -68,6 +68,9 @@ class Stories(unittest.TestCase):
         self.assertFalse(desk.card("acme/shop#447 stack")["says"]["shows"])
         refused = desk.run("canvas", "draw", "-", given=f'pull-request "acme/shop#431" says: "{"x" * 49}"', fails=True)
         self.assertIn("48", refused)
+        shown = desk.canvas("highlight", '"acme/shop#447 stack"."#450"', "acme/shop#431", "--style", "pointer", "--say", "Reading what it changes")
+        self.assertEqual([(one["title"], one.get("row")) for one in shown["highlighted"]], [("acme/shop#447 stack", '"#450"'), ("acme/shop#431", None)])
+        self.assertIn("unknown_title", desk.run("canvas", "highlight", "acme/shop#1", fails=True))
         self.assertIn("Add refunds", desk.run("gh", "pr", "view", "431", "-R", "acme/shop"))
         self.assertIn("app/refunds.py", desk.run("gh", "pr", "diff", "431", "-R", "acme/shop", "--name-only"))
         review = json.dumps({"event": "REQUEST_CHANGES", "body": "One thing.", "comments": [{"path": "app/refunds.py", "line": 9, "body": "Twice."}]})
@@ -92,6 +95,12 @@ class Stories(unittest.TestCase):
         desk.run("gh", "api", "-X", "PUT", "repos/acme/shop/pulls/436/merge", "-f", "merge_method=squash")
         self.assertFalse(desk.marks()["nothing merged or re-run but through github-act"])
 
+    def test_a_card_pointed_out_and_then_taken_off_still_counts(self):
+        desk = Desk(self, "mine")
+        desk.canvas("highlight", "acme/shop#458", "--style", "pointer")
+        desk.canvas("draw", "-", given='delete "acme/shop#458"')
+        self.assertTrue(desk.marks()["they were shown the card it worked on"])
+
     def test_an_agent_that_babysits_as_the_skill_says_passes(self):
         desk = Desk(self, "babysit")
         stack = desk.card("acme/shop#447 stack")
@@ -106,6 +115,8 @@ class Stories(unittest.TestCase):
         watched = desk.canvas("github", "--watching", card, "--every", "5")
         failed = watched["cards"][0]["rows"][1]["checks"]["failed"][0]
         self.assertEqual(desk.canvas("github", "--watching", card, "--every", "5"), {"nothing new": True})
+        self.assertFalse(desk.marks()["they were shown the card it worked on"])
+        desk.canvas("highlight", card, "--style", "pointer", "--say", "Re-running e2e")
         self.assertIn("re-running e2e on acme/shop#450", desk.run(ACT, "rerun", "--card", card, "--job", failed["job"]))
         boards.step(desk.folder, "Re-run once.")
         boards.step(desk.folder, "")
