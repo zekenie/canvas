@@ -1,6 +1,6 @@
 # Callout tools in skill
 
-Claude Code session `bcf3c001-8368-483a-ac02-7c121dec4359`, 2026-12-28 04:26 to 2026-12-28 05:25 UTC, on `claude/zealous-tesla-16700e`.
+Claude Code session `bcf3c001-8368-483a-ac02-7c121dec4359`, 2026-12-28 04:26 to 2026-12-28 13:29 UTC, on `claude/zealous-tesla-16700e`, `main`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -67,3 +67,110 @@ E
 git add -A && GIT_EDITOR=true git rebase --continue 2>&1 | tail -1; grep -c '<<<<<<<\|>>>>>>>' .claude/skills/canvas/SKILL.md; git log --oneline -3; git diff --check main
 R=$(python3 .claude/skills/history/condense.py --self); echo "record: $R"; ls -R $R; wc $R/transcript.md; grep -n -i -E 'sk-|api[_-]?key|token|@gmail' $R/transcript.md | cut -c1-200 | head
 cd scripts/github-boards; for t in $(grep -o 'def test_[a-z_]*' test_boards.py | cut -c5-); do (o=$(python3 test_boards.py Stories.$t 2>&1); echo "$t exit $?") & done; (python3 ../pr-boards/test_grading.py 2>&1 | tail -1) & wait
+
+[2026-12-28 05:26] ASSISTANT:
+The record is clean: no keys, nothing from a user's report. I'm squashing, merging to main and then cleaning up.
+
+[2026-12-28 05:26] GIT:
+W=/Users/zekenie/code/native-canvas/.claude/worktrees/zealous-tesla-16700e; M=/Users/zekenie/code/native-canvas; B=claude/zealous-tesla-16700e
+cd $W && git add -A && git commit -q --amend -F /private/tmp/claude-501/s/546302790319/scratchpad/message.txt && git log --oneline main..HEAD && git show --stat --format= HEAD | cat && git status --short
+cd $M && [ "$(git branch --show-current)" = main ] && git merge --ff-only $B 2>&1 | tail -2 && [ "$(git rev-parse main)" = "$(git rev-parse $B)" ] && git worktree remove --force $W && git branch -d $B
+git log --oneline -2 main; git worktree list | grep -c zealous; git status --short
+
+[2026-12-28 05:26] ASSISTANT:
+It's on main as `9e786219`. I haven't pushed it to GitHub, and this session's worktree and branch are gone.
+
+**One test on main still needs a look.** The `HighlightsShippedTests` test that highlights every kind of shape has timed out all four times I ran it. The latest was by itself with the load at about 28, down from 119. This change doesn't touch the highlight code or that test, so the cause is either the busy Mac or something already on main. I haven't seen it run on a quiet machine, so I can't say which.
+
+**Checks:** the code review found one bug, in the GitHub skill eval's scoring, and I fixed it. The eval's own tests pass on the merged version. I didn't rerun the Swift tests after merging in the GitHub search commit that landed just before this one.
+
+To give agents outside this repo the new instructions, rebuild the app and install the skills. Your installed copy is from October 25.
+
+```bash
+cd /Users/zekenie/code/native-canvas && ./build.sh && build/canvas install
+```
+
+Do you want me to look into the highlight test that keeps timing out?
+
+[2026-12-28 06:20] COMPACTED:
+(the context was summarized here)
+
+[2026-12-28 13:06] USER:
+Yes
+
+[2026-12-28 13:06] ASSISTANT:
+I'll start with the test, what it waits on, and how busy the Mac is now.
+
+[2026-12-28 13:07] ASSISTANT:
+The Mac is quieter now, with a load of about 5 on 10 cores, so this is a fair chance to run it. I'll build main in a fresh worktree and read the wait and the command it waits on meanwhile.
+
+[2026-12-28 13:07] ASSISTANT:
+`#id` names take no query, so the time isn't going there. Next is what the answer itself awaits.
+
+[2026-12-28 13:07] ASSISTANT:
+The answer always runs a query, even for a plain `#id`, to describe the shape. So the wait that times out is the query engine's.
+
+[2026-12-28 13:09] ASSISTANT:
+The build is competing with another session's test run, so I'll read the rest of the path while it finishes. No more sleeping on it.
+
+[2026-12-28 13:09] ASSISTANT:
+The task that notifies me is still running. When it finishes I'll run the binary directly and sample it while it's stalled, which shows exactly what the five seconds go on.
+
+[2026-12-28 13:09] ASSISTANT:
+It's built, and my run (67024) is going now with little else on the machine. I'll sample it live.
+
+[2026-12-28 13:10] ASSISTANT:
+My first run is 70 s in with no failure so far, and its memory has grown from 0.8 to 1.1 GB. I'll let it finish before rebuilding, since the build replaces the binary it's running.
+
+[2026-12-28 13:11] ASSISTANT:
+That notice is only my stopped run ending; it isn't a pass. I'm waiting on the probe build now.
+
+[2026-12-28 13:12] ASSISTANT:
+I'll stop waiting in the foreground and read what the hidden window draws until the probe reports.
+
+[2026-12-28 13:12] ASSISTANT:
+The build is still compiling. Meanwhile, the samples I already have can say whether the image being blended is ours or the window system's.
+
+[2026-12-28 13:13] ASSISTANT:
+There it is: **one** redraw per highlight, and that one redraw takes over two seconds. So it isn't a loop, and it isn't the query. Now, is it every redraw or only the first?
+
+[2026-12-28 13:13] ASSISTANT:
+The grid is the likely suspect. Its own header describes one way of drawing it that kept the main thread waiting about 400 ms a frame.
+
+[2026-12-28 13:15] ASSISTANT:
+The timeout is explained, but not yet why a single frame costs so much. Each highlight in that test redraws a hidden 2400×1600 window once or twice at 2–3 s a frame, so each wait lands at 4–6 s against a 5 s limit. A busier Mac pushes it over.
+
+I'm now timing single frames with parts of the board taken away, to find what costs two seconds and whether the real app can hit it. That build is still compiling, and I'll carry on with the fix when it reports.
+
+[2026-12-28 13:16] NOTICE:
+background task completed: Background command "Time single frames with parts taken away" completed (exit code 0)
+
+[2026-12-28 13:16] ASSISTANT:
+The fix is in, one line in the test. The suite and the three full test targets are running now, and I'll report the results when they finish.
+
+[2026-12-28 13:25] NOTICE:
+background task completed: Background command "Run the fixed suite, then the three full test targets" completed (exit code 0)
+
+[2026-12-28 13:25] ASSISTANT:
+The highlight test is fixed, and nothing is wrong with `canvas highlight` itself. **The test was timing out on its own hidden window.** The fix is one line in the test, plus a comment, and isn't committed yet.
+
+**Cause:** the test opens a 2400×1600 window that's never shown, so macOS draws it on the CPU. Each frame took 0.7–0.8 s of CPU, or about 2–3 s on the clock with other sessions building. Most highlights cause two frames, so each wait took 4–6 s against a 5 s limit.
+
+**Fix:** the test now hides the board in that window. It never looked at the window anyway, because it checks separate pictures it renders itself. All its checks and the 5 s limit are unchanged.
+
+**Results**, with the Mac still busy (load 17–43):
+
+| Tests | Passed | Failed |
+|---|---|---|
+| CompositionTests | 1,904 | 0 |
+| SkillToolsTests | 64 | 0 |
+| CanvasCLITests | 45 | 0 |
+
+- **Faster:** all four highlight tests now finish in 76 s. Before, this one test alone was still running after two minutes when I stopped it.
+- **Earlier gap closed:** this run was on current main plus the fix, so it also covers the Swift tests I hadn't rerun after the merge.
+- **Not measured:** I didn't time frames in the real app. The drawing code's own notes say on-screen windows are drawn on the GPU, so this cost shouldn't show up there.
+
+Want me to commit this test fix and land it on main?
+
+[2026-12-28 13:29] USER:
+Yes

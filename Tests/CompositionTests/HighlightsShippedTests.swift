@@ -76,6 +76,9 @@ import Topology
         let highlights = try require(editor.highlights), size = CGSize(width: 1200, height: 800)
         editor.viewportDidResize(to: size)
         editor.setOnScreen(true)
+        // Only the pictures below are looked at. The board's window is never shown, so it is drawn on the CPU, all 2400 × 1600 of it: most of a
+        // second a frame, and one or two frames each time the run loop turns for an answer, which on a busy machine took longer than one may.
+        b.m.canvas.isHidden = true
         @MainActor func play(_ ms: Int) { b.m.h.scheduler.advance(by: .milliseconds(ms)) }
         @MainActor func highlight(_ what: String, _ style: HighlightStyle) throws {
             _ = try awaitResult { try await editor.registry.hostCommands.run("highlight", ["what": .array([.string(what)]), "style": .string(style.rawValue)], editor) }
