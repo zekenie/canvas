@@ -311,6 +311,30 @@ enum GHAnswer {
         }
     }
 
+    struct Search: Decodable {
+        var search: Results
+
+        struct Results: Decodable {
+            var issueCount: Int
+            var nodes: [Found<Node>]
+        }
+
+        struct Node: Decodable {
+            var type: String
+            var number: Int
+            var title: String
+            var state: String
+            var isDraft: Bool?
+            var stateReason: String?
+            var updatedAt: Date
+            var repository: Listed.Repository
+            private enum CodingKeys: String, CodingKey {
+                case number, title, state, isDraft, stateReason, updatedAt, repository
+                case type = "__typename"
+            }
+        }
+    }
+
     struct Listed: Decodable {
         var id: String
         var number: Int

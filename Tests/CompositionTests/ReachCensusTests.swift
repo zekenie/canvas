@@ -39,8 +39,8 @@ private let censusFields = #"{"type": "object", "properties": {"role": {"type": 
 /// A board with a shape of every shipped kind in a window, the first minute's types and notes among them (`Minute`):
 /// two types with typed notes, a relationship type with fields, a relating arrow, a locked note, a private note that
 /// mentions it, an arrow between those two, a reference standing for the locked note, a frame, a subboard, and the engineering kit's table,
-/// database, API and class and the GitHub kit's three cards (one drawn in, in a group that says one is missing, and a stack with more than it
-/// shows), with both kits on so their ways in are swept too.
+/// database, API and class and the GitHub kit's four cards (one drawn in, in a group that says one is missing, and a stack and a search with
+/// more than they show), with both kits on so their ways in are swept too.
 @MainActor
 final class CensusBoard {
     let m: Minute
@@ -110,6 +110,7 @@ final class CensusBoard {
         let pull = ShapeRecord(PullRequestCard(frame: CGRect(x: 80, y: 1260, width: 360, height: 121), pull: PullName("acme/shop#431"), drawn: "9c1d2ef"))
         let stack = ShapeRecord(StackCard(frame: CGRect(x: 560, y: 1230, width: 360, height: 210), of: StackName("acme/shop#447"), heading: "Login"))
         let repository = ShapeRecord(RepositoryCard(frame: CGRect(x: 1000, y: 1230, width: 360, height: 90), repo: RepoName("acme/shop")))
+        let search = ShapeRecord(SearchCard(frame: CGRect(x: 1440, y: 1230, width: 360, height: 162), query: everySearch))
         // A note of more types than its chips have room for: a "+N" chip.
         let account = editor.addTypeNote(#"{"type": "object", "properties": {}}"#, title: "Customer Account",
                                          frame: CGRect(x: 1900, y: 40, width: 200, height: 200))
@@ -140,6 +141,7 @@ final class CensusBoard {
             t.insert(pull)
             t.insert(stack)
             t.insert(repository)
+            t.insert(search)
         }
         editor.put([tucked.id], in: frame.id)
         editor.put([pull.id], in: reviews.id)
@@ -147,7 +149,8 @@ final class CensusBoard {
         let commands = editor.registry.hostCommands
         _ = try awaitResult { try await commands.run("draw", ["script": #"sticky-note "refunds" in "acme/shop#431""#, "drawing": "acme/shop#431"], editor) }
         // What GitHub has is in before the board is swept.
-        for _ in 0..<50 where editor.gitHubGroups?.missing(from: reviews.id)?.isEmpty != false || editor.gitHub?.face(of: AnyShapeRecord(stack))?.rows.isEmpty != false {
+        for _ in 0..<50 where editor.gitHubGroups?.missing(from: reviews.id)?.isEmpty != false || editor.gitHub?.face(of: AnyShapeRecord(stack))?.rows.isEmpty != false
+            || editor.gitHub?.face(of: AnyShapeRecord(search))?.found.isEmpty != false {
             m.h.scheduler.advance(by: .seconds(1))
             settleRunLoop()
         }
@@ -157,7 +160,8 @@ final class CensusBoard {
                  budget.id: "Budget", ask.id: "Ask", pill.id: "the reference", frame.id: "Plans", subboard.id: "Ship", tucked.id: "Tucked",
                      account: "Customer Account", gig.id: "Gig", table.id: "orders",
                      database.id: "shop", api.id: "orders API", endpoint.id: "cancelOrder", service.id: "RefundsService", state.id: "paid",
-                     reviews.id: "To review", pull.id: "acme/shop#431", stack.id: "the stack", repository.id: "acme/shop"]
+                     reviews.id: "To review", pull.id: "acme/shop#431", stack.id: "the stack", repository.id: "acme/shop",
+                     search.id: "the search"]
         for arrow in m.arrows {
             let from = arrow.props.start.binding.flatMap { names[$0.shapeID] } ?? "?", to = arrow.props.end.binding.flatMap { names[$0.shapeID] } ?? "?"
             names[arrow.id] = "the arrow from \(from) to \(to)"

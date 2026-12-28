@@ -309,7 +309,7 @@ private let odd = "Fix \"quotes\"\nand $(rm -rf ~) `id`; --at \\n"
     test("the commands say what they take, and refuse what doesn't go together") {
         let a = try Agents()
         let commands = a.editor.registry.automationCommands.filter { $0.name.hasPrefix("github") }
-        expectEqual(commands.map(\.name), ["github", "github add", "github clear", "github allow rerun", "github allow land", "github unwatch"])
+        expectEqual(commands.map(\.name), ["github", "github add", "github search", "github clear", "github allow rerun", "github allow land", "github unwatch"])
         expect(commands.allSatisfy { !$0.summary.isEmpty && !$0.examples.isEmpty })
         for command in commands {
             for example in command.examples { expect(example.command.hasPrefix("canvas \(command.name)"), example.command) }

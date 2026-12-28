@@ -27,7 +27,10 @@ import Titles
     return github
 }
 
-/// A GitHub with something for every face of the kit's: #431 and #428 asked of zed, a stack of six of zed's and acme/shop itself.
+/// The search whose card has more than it shows (`everyFaceOfGitHub`).
+let everySearch = SearchText("is:open label:incident")!
+
+/// A GitHub with something for every face of the kit's: #431 and #428 asked of zed, a stack of six of zed's, acme/shop itself and a search.
 @MainActor func everyFaceOfGitHub() -> ScriptedGitHub {
     let github = shop(), now = Date()
     var other = github.pulls[PullName("acme/shop#431")!]!
@@ -46,6 +49,9 @@ import Titles
         let pull = github.pulls[PullName(text)!]!
         return Plate.Entry(name: pull.name, id: pull.id, title: pull.title, updatedAt: now)
     }, team: [], reviewed: [])
+    github.searches[everySearch] = SearchFacts(count: 20, found: (0..<8).map { index in
+        SearchFacts.Found(name: FoundName(repo: RepoName("acme/shop")!, number: 460 + index, isIssue: index % 2 == 0), title: "Part \(index)", state: .open, updatedAt: now)
+    })
     return github
 }
 

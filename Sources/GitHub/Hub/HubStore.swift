@@ -15,6 +15,8 @@ struct HubStore: Codable, Sendable {
     var stacks: [String: StackEntry] = [:]
     var repositories: [String: RepoEntry] = [:]
     var branches: [String: BranchEntry] = [:]
+    /// By the words searched for.
+    var searches: [String: SearchEntry] = [:]
     var plate: Plate?
     var plateAt: Date?
     /// By the card's id.
@@ -24,7 +26,7 @@ struct HubStore: Codable, Sendable {
     /// When the plate was asked for and got no answer in time. This launch's.
     var plateUnansweredAt: Date?
 
-    private enum CodingKeys: String, CodingKey { case version, viewer, pulls, stacks, repositories, branches, plate, plateAt, visits }
+    private enum CodingKeys: String, CodingKey { case version, viewer, pulls, stacks, repositories, branches, searches, plate, plateAt, visits }
 
     /// Without what nothing has shown for `kept`.
     func forgetting(at now: Date) -> HubStore {
@@ -34,8 +36,27 @@ struct HubStore: Codable, Sendable {
         store.stacks = stacks.filter { $0.value.seenAt > since }
         store.repositories = repositories.filter { $0.value.seenAt > since }
         store.branches = branches.filter { $0.value.seenAt > since }
+        store.searches = searches.filter { $0.value.seenAt > since }
         store.visits = visits.filter { $0.value.at > since }
         return store
+    }
+}
+
+extension HubStore {
+    /// A file from before there were searches is read all the same: what this Mac noticed itself can't be asked for again.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        version = try container.decode(Int.self, forKey: .version)
+        viewer = try container.decodeIfPresent(String.self, forKey: .viewer)
+        pulls = try container.decode([String: PullEntry].self, forKey: .pulls)
+        stacks = try container.decode([String: StackEntry].self, forKey: .stacks)
+        repositories = try container.decode([String: RepoEntry].self, forKey: .repositories)
+        branches = try container.decode([String: BranchEntry].self, forKey: .branches)
+        searches = try container.decodeIfPresent([String: SearchEntry].self, forKey: .searches) ?? [:]
+        plate = try container.decodeIfPresent(Plate.self, forKey: .plate)
+        plateAt = try container.decodeIfPresent(Date.self, forKey: .plateAt)
+        visits = try container.decode([String: Visit].self, forKey: .visits)
     }
 }
 
@@ -131,6 +152,19 @@ struct BranchEntry: Codable, Sendable {
     var isDue = false
     var askedAt: Date?
     var missedAt: Date?
+    var unansweredAt: Date?
+
+    private enum CodingKeys: String, CodingKey { case facts, confirmedAt, seenAt }
+}
+
+struct SearchEntry: Codable, Sendable {
+    var facts: SearchFacts?
+    var confirmedAt: Date?
+    var seenAt: Date
+
+    var isAsked = false
+    var isDue = false
+    var askedAt: Date?
     var unansweredAt: Date?
 
     private enum CodingKeys: String, CodingKey { case facts, confirmedAt, seenAt }

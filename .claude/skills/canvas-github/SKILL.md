@@ -6,7 +6,7 @@ description: >-
 
 # A board of GitHub work
 
-Three kinds of card: a **pull request** (`pull-request "acme/shop#431"`), a **stack** (`stack "acme/shop#447 stack"`) and a **repository** (`repository "acme/shop"`). A card's name is what it is, and you never rename one.
+Three kinds of card for work: a **pull request** (`pull-request "acme/shop#431"`), a **stack** (`stack "acme/shop#447 stack"`) and a **repository** (`repository "acme/shop"`). A fourth keeps a **search** (`github-search "is:open label:incident"`): it lists what GitHub finds and stays current. A card's name is what it is, and you never rename one.
 
 **The cards keep themselves right.** The app asks GitHub about each one all the time, and its first line says whose turn it is, why and for how long: bright when it's the person's, dim when it isn't. So never write a state, a count, a date or a title of a pull request on the board, and never say in the chat what the cards already show.
 
@@ -22,7 +22,7 @@ canvas github --plate     # the same, and everything on the person's plate, on t
 canvas github --card '#ID'  # one card (an id starts with #, so quote it)
 ```
 
-This is the one place to read state. Each card gives `turn` (`yours` is the person's, `theirs`, `done`), `line` and `since` as the card shows them, `checks` with failed jobs' ids, `asks` (what waits for an answer), `about` (a token, below), `selected`, and what you may do: `rerun`, `land`, `clear`. `says.shows` is whether your line is still on the card. A group with a question gives `more`: what belongs there and isn't on the board. `removedByYou` is what the person took off: don't put it back unless they ask. `stale` means the facts may be old: say so. Every member is in [reference/read.md](reference/read.md). Use `gh` for what the read leaves out: a diff, a comment's words, a log.
+This is the one place to read state. Each card gives `turn` (`yours` is the person's, `theirs`, `done`), `line` and `since` as the card shows them, `checks` with failed jobs' ids, `asks` (what waits for an answer), `about` (a token, below), `selected`, and what you may do: `rerun`, `land`, `clear`. `says.shows` is whether your line is still on the card. A group with a question gives `more`: what belongs there and isn't on the board. `removedByYou` is what the person took off: don't put it back unless they ask. `stale` means the facts may be old: say so. `searches` is the board's searches, each with how many it finds. Every member is in [reference/read.md](reference/read.md). Use `gh` for what the read leaves out: a diff, a comment's words, a log.
 
 ## Starting a board
 
@@ -42,6 +42,8 @@ canvas github add acme/shop#431 acme/web#428 --to "To review"   # finds the room
 4. If `mayRerun` says `never asked`, ask once: "May I re-run a check that looks flaky, once? It covers every repository on this board." Store either answer: `canvas github allow rerun` (`--no`). They can also say it themselves, in any card's menu (Re-run Flaky Checks).
 
 Asked to take one off: `delete "acme/shop#441"` in `canvas draw`; the app remembers, and nothing changes on GitHub. "I'll take it" about a team's request: put it on, and offer to ask GitHub for their review by name, which is what makes it their turn.
+
+**"Find…", "keep an eye on…"**: `canvas github search "is:open label:incident (org:acme OR author:@me)"` gives what GitHub finds and changes nothing. The words are GitHub's own, `OR` and parentheses too, and one it can't read finds nothing, with no error: when nothing comes back, check the words before you say there's nothing. To find once, answer in the chat, or `canvas github add` what they pick. To keep watching a question, put the search itself on the board, `github-search "is:open label:incident"`, and copy nothing it lists. Issues are listed there and have no card.
 
 **A board that's about something else** (a plan, a design): make no groups. Put each pull request beside the shape it builds, `pull-request "acme/shop#431" below "refunds"`, and say in the chat which part nobody is building. Find them by searching the whole organization, drafts too (`gh search prs --owner acme --state open`): a plate holds only what's theirs. A part that's only in a note gets its card beside the note.
 

@@ -19,30 +19,10 @@ final class StackRowsWatch {
 
     init(editor: CanvasEditor) {
         self.editor = editor
-        editor.gitHub?.follow { [weak editor] ids in
-            guard let editor else { return }
-            let stacks = ids.filter { editor.document[$0]?.kind == StackCard.kind }
-            if !stacks.isEmpty { editor.shapesDidChangeLayout(stacks) }
-        }
+        editor.relistRows(of: StackCard.kind)
     }
 
-    /// What `name` changes, where it's drawn, else its page.
-    func open(_ name: PullName) {
-        guard let editor else { return }
-        if let card = drawn(name) { editor.goInto(card) } else { editor.service(CardOpener.self)?.open(name.url) }
-    }
-
-    /// The card of `name` with something on its board: drawn at the commit the pull request stands at now, else drawn at any, else the first with
-    /// anything there.
-    private func drawn(_ name: PullName) -> ShapeID? {
-        guard let editor, let board = editor.gitHub else { return nil }
-        let cards = board.cards(of: name).filter { !editor.isBoardEmpty(of: $0) }
-        let drawn = cards.filter { editor.service(DrawnCards.self)?.isDrawn($0) == true && commit(of: $0) != nil }
-        let head = board.hub.known(name).facts?.head
-        return drawn.first { card in commit(of: card).map { DrawnCards.isSame($0, head) } == true } ?? drawn.first ?? cards.first
-    }
-
-    private func commit(of card: ShapeID) -> String? { editor?.file.record(card)?.typed(as: PullRequestCard.self)?.props.drawn }
+    func open(_ name: PullName) { editor?.openPull(name) }
 }
 
 extension StackRowsWatch: EditorService {}

@@ -6,13 +6,14 @@ import re
 
 import github
 
-KINDS = ["sticky-note", "frame", "subboard", "table", "api", "class", "database", "state", "type", "reference", *github.CARDS]
+KINDS = ["sticky-note", "frame", "subboard", "table", "api", "class", "database", "state", "type", "reference", "github-search", *github.CARDS]
 ROW_KEYS = ("columns", "endpoints", "methods")
 TEXT = r'"(?:\\.|[^"\\])*"'
 NAME = rf"(?:{TEXT}|#[0-9A-Fa-f-]+)"
 PATH = rf"{NAME}(?:\s*>\s*{TEXT})*"
 HELP = """canvas github [--card ID]... [--plate] [--watching ID --every MINUTES]
 canvas github add NAME... [--to GROUP]      NAME: "acme/shop#431", "acme/shop#447 stack", "acme/shop"
+canvas github search "SEARCH"               GitHub's own words
 canvas github clear [--in GROUP]
 canvas github allow rerun [--repo O/R] [--no | --pause | --forget]
 canvas github allow land --card ID (--at "TOKEN TOKEN" | --no | --pause | --forget)
@@ -282,12 +283,42 @@ def quiet(value):
     return [quiet(item) for item in value] if isinstance(value, list) else value
 
 
+def search(world, words):
+    """The pull requests a search finds: whose, in which repository or owner, how they stand and the words in their titles. There are no issues here,
+    and any other qualifier is one this GitHub can't read, which finds nothing."""
+    if not words or not words[0].strip():
+        raise Refused("invalid_value", "a search is some words, 512 letters at most, or a link to a page of github.com with a search on it")
+    found = list(world["pulls"].values())
+    for word in words[0].replace("(", " ").replace(")", " ").split():
+        name, _, value = word.lower().partition(":")
+        value = github.ME if value == "@me" else value
+        keep = {"is": lambda one: value in ("pr", one["state"]) or (value == "draft" and one.get("draft")), "state": lambda one: one["state"] == value,
+                "repo": lambda one: one["repo"] == value, "org": lambda one: one["repo"].startswith(value + "/"),
+                "author": lambda one: one["author"] == value, "sort": lambda one: True,
+                "review-requested": lambda one: any(asked["who"] == value for asked in one["asked"])}.get(name if value else "")
+        if value and not keep:
+            found = []
+        elif keep:
+            found = [one for one in found if keep(one)]
+        else:
+            found = [one for one in found if name in (one["title"] + " " + one.get("body", "")).lower()]
+    cards = {shape.get("title"): shape["id"] for shape in world["board"] if shape["kind"] == "pull-request"}
+    rows = []
+    for one in found[:50]:
+        called = f"{one['repo']}#{one['number']}"
+        rows.append({"name": called, "is": "pull request", "title": one["title"], "state": "draft" if one.get("draft") and one["state"] == "open" else one["state"],
+                     **({"card": cards[called]} if called in cards else {})})
+    return {"asOf": github.stamp(world["now"]), "stale": False, "search": words[0], "count": len(found), "found": rows}
+
+
 def github_command(world, words):
     verb = words[0] if words and not words[0].startswith("-") else None
     if verb:
         words.pop(0)
     if verb == "add":
         return add(world, words)
+    if verb == "search":
+        return search(world, words)
     if verb == "clear":
         return clear(world, words)
     if verb == "allow":

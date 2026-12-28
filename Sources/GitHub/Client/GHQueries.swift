@@ -71,6 +71,13 @@ enum GHQueries {
 
     static let stack = "query($id: ID!) { node(id: $id) { ... on PullRequestStack { \(stackFields) } } }"
 
+    /// `ISSUE_ADVANCED` is GitHub's whole syntax, as its own lists take it: `ISSUE` finds nothing for a search with an `OR` or parentheses.
+    static let search = """
+        query($search: String!, $most: Int!) { search(query: $search, type: ISSUE_ADVANCED, first: $most) { issueCount nodes { __typename
+          ... on PullRequest { number title state isDraft updatedAt repository { nameWithOwner } }
+          ... on Issue { number title state stateReason updatedAt repository { nameWithOwner } } } } }
+        """
+
     static let branch = """
         query($owner: String!, $name: String!, $ref: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: $ref) { name target { ...Head } } } }
         \(head)

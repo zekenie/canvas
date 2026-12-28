@@ -3,7 +3,7 @@ import Canvas
 import Find
 import Palette
 
-/// Find over the cards: the title, the lines under it, a stack's pull requests and an agent's line, a text each, marked where the
+/// Find over the cards: the title, the lines under it, a stack's pull requests, what a search found and an agent's line, a text each, marked where the
 /// card's own layout puts them. What's at a line's end (how long, how many) and at a card's foot isn't searched.
 @MainActor
 enum CardFind {
@@ -12,6 +12,7 @@ enum CardFind {
         register(into: &registrar, PullRequestCard.self, .pull, saying: faces, by: CardDrawing.layOut)
         register(into: &registrar, StackCard.self, .stack, saying: faces, by: StackDrawing.layOut)
         register(into: &registrar, RepositoryCard.self, .repository, saying: faces, by: CardDrawing.layOut)
+        register(into: &registrar, SearchCard.self, .search, saying: faces, by: SearchDrawing.layOut)
     }
 
     private static func register<P: ShapeProps>(into registrar: inout PluginRegistrar, _: P.Type, _ form: CardForm, saying faces: CardFaces,
@@ -42,6 +43,7 @@ enum CardFind {
             add(CardWordsField.rowTitle(row.name), row.title)
             add(CardWordsField.rowWords(row.name), row.words)
         }
+        for found in face.found { add(CardWordsField.found(found.name), found.title) }
         add(CardWordsField.says, face.says)
         return texts
     }

@@ -147,6 +147,16 @@ extension GitHubGroups {
 }
 
 extension GitHubGroups.Item {
+    /// Nil for a search: what it finds may be held, never the search.
+    init?(_ link: GitHubLink) {
+        switch link {
+        case .pull(let name): self = .pull(name)
+        case .stack(let name): self = .stack(name)
+        case .repository(let name): self = .repository(name)
+        case .search: return nil
+        }
+    }
+
     var isStack: Bool { if case .stack = self { true } else { false } }
 
     /// The pull request it is, or names its stack by.
@@ -169,5 +179,5 @@ extension GitHubGroups.Item {
 
 extension AnyShapeRecord {
     /// Whether it's one of the kit's cards.
-    var isGitHubCard: Bool { [PullRequestCard.kind, StackCard.kind, RepositoryCard.kind].contains(kind) }
+    var isGitHubCard: Bool { [PullRequestCard.kind, StackCard.kind, RepositoryCard.kind, SearchCard.kind].contains(kind) }
 }

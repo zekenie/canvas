@@ -100,7 +100,7 @@ extension StackCard: LinkedCard {
         switch GitHubLink(text) {
         case .pull(let name): .stack(StackName(name))
         case .stack(let name): .stack(name)
-        case .repository, nil: nil
+        case .repository, .search, nil: nil
         }
     }
     var isNamed: Bool { of != nil }

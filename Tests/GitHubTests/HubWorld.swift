@@ -7,7 +7,7 @@ import TestKit
 import os
 
 // What the hub's and the boards' tests run in: a scripted GitHub, a time of day and the editors' timers moved together by hand, and boards
-// whose kinds are the kit's three, drawn as nothing.
+// whose kinds are the kit's four, drawn as nothing.
 
 /// The time of day, moved by hand.
 final class TestClock: Sendable {
@@ -28,8 +28,12 @@ private struct RepositoryDefinition {}
 extension RepositoryDefinition: ShapeDefinition {
     func render(_: ShapeRecord<RepositoryCard>, in _: RenderContext) {}
 }
+private struct SearchDefinition {}
+extension SearchDefinition: ShapeDefinition {
+    func render(_: ShapeRecord<SearchCard>, in _: RenderContext) {}
+}
 
-/// The three kinds and the boards' reading of `hub`, as the kit's plugins register them.
+/// The four kinds and the boards' reading of `hub`, as the kit's plugins register them.
 struct CardsPlugin: CanvasPlugin {
     let hub: GitHubHub
     var id: PluginID { "test-github-cards" }
@@ -37,6 +41,7 @@ struct CardsPlugin: CanvasPlugin {
         registrar.shape(PullRequestDefinition())
         registrar.shape(StackDefinition())
         registrar.shape(RepositoryDefinition())
+        registrar.shape(SearchDefinition())
         GitHubBoard.register(hub, into: &registrar)
     }
 }
@@ -56,6 +61,8 @@ func pullCard(_ text: String, headline: String = "", at index: Int = 0) -> PullR
 }
 
 func stackCard(_ text: String, at index: Int = 0) -> StackCard { StackCard(frame: frame(index), of: StackName(name(text))) }
+
+func searchCard(_ text: String, at index: Int = 0) -> SearchCard { SearchCard(frame: frame(index), query: SearchText(text)) }
 
 func repositoryCard(_ text: String, at index: Int = 0) -> RepositoryCard { RepositoryCard(frame: frame(index), repo: repo(text)) }
 
@@ -101,6 +108,7 @@ final class World {
         case let card as PullRequestCard: board.add(card)
         case let card as StackCard: board.add(card)
         case let card as RepositoryCard: board.add(card)
+        case let card as SearchCard: board.add(card)
         default: preconditionFailure("not a card of the kit's")
         }
         settle()
@@ -132,5 +140,6 @@ final class World {
 
     var pulses: [[String]] { github.calls.compactMap { if case .pulses(let ids) = $0 { ids } else { nil } } }
     var wholes: [[String]] { github.calls.compactMap { if case .pulls(let ids) = $0 { ids } else { nil } } }
+    var searches: [String] { github.calls.compactMap { if case .search(let text) = $0 { text.text } else { nil } } }
     var viewerCalls: Int { github.calls.filter { $0 == .viewer }.count }
 }

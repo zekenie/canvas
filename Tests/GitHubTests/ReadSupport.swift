@@ -74,7 +74,7 @@ final class Agents {
             KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), FixturesPlugin(), DrawPlugin(), DrawingsPlugin(), AdornmentsPlugin(), DetailPanelPlugin(),
             AutomationPlugin(), ContextMenusPlugin(), ClipboardPlugin(pasteboard: pasteboard), SlashCommandsPlugin(), TableOfContentsPlugin(), TitlesPlugin(),
             TitleNamesPlugin(), MentionsPlugin(), PortsPlugin(), BoardsPlugin(), GitHubPullRequestsPlugin(), GitHubStacksPlugin(),
-            GitHubRepositoriesPlugin(), GitHubPlugin(hub: hub, open: { _ in }), BasketsPlugin(),
+            GitHubRepositoriesPlugin(), GitHubSearchesPlugin(), GitHubPlugin(hub: hub, open: { _ in }), BasketsPlugin(),
         ]
         h = try EditorHarness(plugins: plugins)
         h.editor.viewportDidResize(to: CGSize(width: 1000, height: 800))
@@ -115,6 +115,11 @@ final class Agents {
     @discardableResult
     func repositoryCard(_ text: String) -> ShapeID {
         insert(RepositoryCard(frame: CGRect(origin: corner(), size: CGSize(width: 360, height: 121)), repo: repo(text)))
+    }
+
+    @discardableResult
+    func searchCard(_ text: String) -> ShapeID {
+        insert(SearchCard(frame: CGRect(origin: corner(), size: CGSize(width: 360, height: 162)), query: SearchText(text)))
     }
 
     /// A group around `ids`, named, asking `question` where it says one.

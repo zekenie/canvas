@@ -18,9 +18,14 @@ extension CardFace.Row {
     }
 }
 
+extension CardFace.Found {
+    /// "Refunds fail on partial orders, shop#431, open pull request".
+    var spoken: String { [title, title == name.short ? "" : name.short, words].filter { !$0.isEmpty }.joined(separator: ", ") }
+}
+
 extension CardFace {
     /// Everything the card says, in the order it's read: its title, its lines, the last behind an agent's where there is one, and what that says.
-    /// A stack's rows are heard one by one.
+    /// A stack's rows, and what a search found, are heard one by one.
     var spoken: [String] {
         let shown = says == nil || lines.count < CardWords.mostLines ? lines : Array(lines.dropLast())
         return [title, note].compactMap { $0 } + shown.map(\.spoken) + (says.map { [$0] } ?? []) + (isWaiting && lines.isEmpty ? [CardWords.waiting] : [])

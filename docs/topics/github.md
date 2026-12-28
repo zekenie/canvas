@@ -1,6 +1,6 @@
 # The GitHub kit
 
-The GitHub kit (`Sources/GitHub`, product): pull requests, stacks and repositories as cards that keep themselves right.
+The GitHub kit (`Sources/GitHub`, product): pull requests, stacks, repositories and searches as cards that keep themselves right.
 The module and its parts, the two sorts of plugin, what a file keeps of a card, how GitHub is asked (the person's own `gh`), the hub and its pace,
 whose turn it is, a card's words and looks, opening, links pasted as cards, what a person answered an agent, and how all of it is tried without GitHub.
 
@@ -14,9 +14,10 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
 
 - **What it's for**: an agent keeps a board of what's on a person's plate, and the cards say by themselves whose turn it is.
   So the app asks GitHub and never writes to it, and an agent writes which cards are there and never what GitHub says of them.
-- **The module** is one product, in parts (`Package.swift`'s table): `Names` (what a thing on GitHub is called, the three kinds' props, a line's token,
+- **The module** is one product, in parts (`Package.swift`'s table): `Names` (what a thing on GitHub is called, the four kinds' props, a line's token,
   a group's question), `Facts` (what GitHub says, as plain values), `Client` (asking it), `Turn` (whose turn, a card's words, the verdicts: all pure),
-  `Hub` (when to ask, what's known, an editor's reading of it), `Cards` (what every card shares), a part a kind (`PullRequests`, `Stacks`, `Repositories`),
+  `Hub` (when to ask, what's known, an editor's reading of it), `Cards` (what every card shares), a part a kind (`PullRequests`, `Stacks`, `Repositories`,
+  `Searches`),
   `Groups` (what a group is missing, adding, clearing) and `Agents` (the commands, what a person lets an agent do, watching).
 - **Two sorts of plugin** (`GitHubPlugins.swift`).
   A kind's plugin holds the shape, its title, its looks, its tool and its command, and joins the kit (`GitHubKit`, File ▸ Kits ▸ GitHub, `github`):
@@ -33,6 +34,7 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
 - **A card's name is its identity**: `acme/shop#431`, `acme/shop#447 stack`, `acme/shop` (`PullName`, `StackName`, `RepoName`).
   The pill says it, a script writes it, `in "acme/shop#431"` finds it: Titles' `title(writtenTo:)`, a derived title a script writes to a property.
   Names compare without case, in the kit and in Draw's matching, and keep the letters they were given.
+  A search's is its words, letter for letter ([below](#a-search)).
   `GitHubLink` reads a link or a name, github.com only; anything else isn't one, and a link to a page of github.com's own (`orgs`, `settings`) isn't.
 - A script that names a card that's on the board already updates that one where it is and warns: one of a name on a board (Draw's `isOneOnBoard`).
   One on another board is no obstacle.
@@ -155,6 +157,46 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   another service's leaves it the repository's page.
 - `/repo` isn't found by "repository": Engineering's `/class` is, and no two commands share a word.
 
+### A search
+
+- **A search's card** (`/search`, its tool, a link pasted) lists the pull requests and issues a search of GitHub finds, a row each, and is kept up
+  as the others are.
+  Its kind is `github-search` (`search` is a word too many things on a board are called), and the file keeps the search alone (`query`): what it finds is
+  GitHub's.
+  It's never bright: what a search finds is nobody's turn, which `TurnRule` alone says.
+- **`SearchText`** is the search as it's typed on github.com, one line of 512 letters at most, never blank (GitHub answers a blank one with everything).
+  Two are the same only letter for letter, as `OR` joins and `or` is a word, in a script and a paste too (Titles' `keepsCase`).
+  The kit knows only what it takes to ask and to say it as a link (`repo:`, `is:pr` and `is:issue`, `OR`, parentheses, quotes),
+  and no other qualifier: GitHub has more than the kit would keep up with.
+- **Asked** as `ISSUE_ADVANCED`, GraphQL's type that takes `OR` and parentheses; `ISSUE` takes them for words and finds nothing.
+  One question a search, the first 50 in GitHub's order (`sort:` in the search is GitHub's own), every five minutes (`Pace.repositories`), after everything
+  else of a round, once it's settled that GitHub answers: a few it fails on in a row stop only the searches left.
+  GitHub never says a search is wrong: one it can't read finds nothing, and so does the card ("Nothing found").
+  One that GitHub fails on, with a server's error too, is that card's own trouble and stops no round (`HubRounds.askSearches`).
+  What's found isn't asked about by itself: a row says what the search's answer did.
+- **Its page** (`SearchText.url`): a repository's own list where all of the search is about one, as it takes the whole syntax;
+  the search page for one kind with no `OR` or parentheses, which that page finds nothing for; else the person's own list, `/pulls` or `/issues`.
+  What a `NOT` leaves out (`NOT repo:acme/shop`, `NOT (is:pr label:a)`) says neither the repository nor the kind.
+- **Links** with a search on them read as one (`SearchText.init?(path:query:)`): the search page, of pull requests or issues;
+  a repository's list with a search in its box; the person's own lists.
+  What the page adds is put in the words (`repo:acme/shop`, `is:pr`), before parentheses round the rest where an `OR` would take in more than the page did.
+  A link with a space in it is none: a browser writes one as a number, so words follow the link.
+  A list with nothing searched (`/pulls` alone) stays a text, and so does a search of code; a link's choice of order (`s=`, `o=`) isn't carried.
+- **`SearchForm`** says which rows show and where, for the drawing, the bars and the items alike.
+  The last row is the foot while there are more than it shows ("+14 ›", those GitHub only counted among them) or what's shown is old ("as of 18:10").
+  It's made with room for six rows, before anything is known, and resized by hand, no smaller than a row and the foot.
+- **Its rows are items**, as a stack's are: a pull request opens as one there does (`CanvasEditor.openPull`), an issue, which has no card, as its page,
+  and "+14 ›" as the search's.
+  **Add to Board** puts the pull requests selected beside the search, all in one step, and goes to those that have a card already;
+  it's off with an issue among them.
+- **Edit Search** (its menu, its panel) types the search again where its name is, in one step.
+  Escape and nothing typed keep it, and so does a link to something else, marked.
+  Return and a double-click open the search on GitHub, as they do a card with nothing in it.
+  The field is never narrower than the pill under it (`TitleField.leastWidth`), as the pill says the search there was till Return.
+- Its tool has no key: the letters left are few, and `/search` takes the words with it.
+- For an agent a search is no card of work: it's in the read's `searches`, by its words and its count, and nothing is landed, watched or cleared by one.
+  `canvas github search "…"` gives what one finds and puts nothing on the board.
+
 ### Groups
 
 - A group is any shape that holds others.
@@ -200,6 +242,7 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   (`GitHubRead.asked`, `GitHubHub.isWhole`): one that GitHub never answers for says nothing of the others.
   `--card` and `--watching` ask for those cards alone, not the plate or what their lines are about, and `stale` is said of them alone;
   `github-act` reads that way.
+  `search` asks GitHub what a search finds, the board as it was.
   `add`, `clear`, `allow land`, `allow rerun` and `unwatch` are its few ways of changing anything, none of them GitHub.
   `add` and `clear` are refused as `busy` while somebody presses or drags on the board, as they'd be part of that step.
 - `allow land --at` takes each open row's token, so a yes covers what the person was told of: one that has moved refuses with `changed_since`.
@@ -230,7 +273,7 @@ The plan is the owner's doc "GitHub kit" (https://claude.ai/artifact/QveFv4U6RfW
   for what `GHTransport` gives it and reads back.
 - `CardSupport.swift`, `GroupSupport.swift` and `ReadSupport.swift` are the three desks: a card's looks and keys, groups on a file of boards, and the commands
   run as the app's server runs them.
-- As shipped: `GitHubShippedTests` (CompositionTests), and the reach census has the three cards, a group that misses one and a card drawn in
+- As shipped: `GitHubShippedTests` (CompositionTests), and the reach census has the four cards, a group that misses one and a card drawn in
   (`everyFaceOfGitHub()`), so a new face without a key fails there.
 - `github-act` is tried by SkillToolsTests on stand-ins for `gh` and `canvas`; it has merged nothing on GitHub.
 - The skill's eval is `scripts/github-boards` (`mise run eval:github-boards`, real Claude sessions against a pretend GitHub and canvas;

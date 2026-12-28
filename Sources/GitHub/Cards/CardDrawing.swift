@@ -134,6 +134,7 @@ enum CardWordsField {
     static let says = "says"
     static func line(_ index: Int) -> String { "line \(index)" }
     static func rowTitle(_ name: PullName) -> String { "title of \(name.short)" }
+    static func found(_ name: FoundName) -> String { "found \(name.text)" }
     static func rowWords(_ name: PullName) -> String { "words of \(name.short)" }
 }
 
@@ -150,6 +151,7 @@ public enum CardLayouts {
             hasher.combine(face.title)
             for line in face.lines { hasher.combine(line.words) }
             for row in face.rows { hasher.combine(row.name) }
+            for found in face.found { hasher.combine(found.name) }
             hasher.combine(dark)
         }
     }

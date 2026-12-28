@@ -13,7 +13,7 @@ extension GitHubBoardID: FileProperty {
     public static var defaultValue: String { "" }
 }
 
-/// An editor's own reading of the hub: which pull requests, stacks and repositories its file has, and what each card says. Lends it to the
+/// An editor's own reading of the hub: which pull requests, stacks, repositories and searches its file has, and what each card says. Lends it to the
 /// kit's drawing, panels, chips and commands (`editor.gitHub`). Facts never change the document. It asks for nothing where the editor answers
 /// at once (a picture, a rehearsal).
 ///
@@ -32,6 +32,7 @@ public final class GitHubBoard {
             case pull(PullName)
             case stack(StackName)
             case repository(RepoName)
+            case search(SearchText)
         }
         var subject: Subject
         /// The other pull requests its line names.
@@ -125,6 +126,7 @@ public final class GitHubBoard {
         if let card = record.typed(as: RepositoryCard.self)?.props, let name = card.repo {
             return Faces.repository(name, hub.answer(name), says: line(card.says, card.saysAbout, on: .repository(name)), now: now)
         }
+        if let query = record.typed(as: SearchCard.self)?.props.query { return Faces.search(hub.answer(query), now: now) }
         return nil
     }
 
@@ -178,6 +180,9 @@ public final class GitHubBoard {
             if !changes.repositories.isEmpty {
                 affected.formUnion(cards.filter { $0.value.main.map(changes.repositories.contains) == true }.keys)
             }
+            if !changes.searches.isEmpty {
+                affected.formUnion(cards.filter { if case .search(let text) = $0.value.subject { changes.searches.contains(text) } else { false } }.keys)
+            }
             affected.formUnion(changes.cards.filter { cards[$0] != nil })
         }
         for id in affected { judgeHeadline(id) }
@@ -208,6 +213,8 @@ public final class GitHubBoard {
         case RepositoryCard.kind:
             guard let props = record.typed(as: RepositoryCard.self)?.props, let name = props.repo else { return nil }
             return Card(subject: .repository(name), lined: lined(props.saysAbout, name, but: nil), main: name)
+        case SearchCard.kind:
+            return record.typed(as: SearchCard.self)?.props.query.map { Card(subject: .search($0)) }
         default:
             return nil
         }
@@ -227,7 +234,7 @@ public final class GitHubBoard {
         switch card.subject {
         case .pull(let name): [name] + card.lined
         case .stack(let name): [name.pull] + card.lined
-        case .repository: card.lined
+        case .repository, .search: card.lined
         }
     }
 
@@ -283,6 +290,7 @@ public final class GitHubBoard {
             case .pull(let name): wants.pulls.insert(name)
             case .stack(let name): wants.stacks.insert(name)
             case .repository(let name): wants.repositories.insert(name)
+            case .search(let text): wants.searches.insert(text)
             }
         }
         return wants
@@ -304,13 +312,22 @@ public final class GitHubBoard {
         inOrder((naming[name] ?? []).filter { cards[$0]?.subject == .pull(name) })
     }
 
+    public func cards(of text: SearchText) -> [ShapeID] {
+        inOrder(cards.filter { $0.value.subject == .search(text) }.map(\.key))
+    }
+
     public func cards(of name: RepoName) -> [ShapeID] {
         inOrder(cards.filter { $0.value.subject == .repository(name) }.map(\.key))
     }
 
     /// Every pull request and stack card of the file, in the order it reads.
     public var cardShapes: [ShapeID] {
-        inOrder(cards.filter { if case .repository = $0.value.subject { false } else { true } }.map(\.key))
+        inOrder(cards.filter {
+            switch $0.value.subject {
+            case .pull, .stack: true
+            case .repository, .search: false
+            }
+        }.map(\.key))
     }
 
     /// The first stack card of `name`, whatever its rows are now.
@@ -403,7 +420,7 @@ public final class GitHubBoard {
         let names: [PullName] = switch card.subject {
         case .pull(let name): [name]
         case .stack: rows(of: id)
-        case .repository: []
+        case .repository, .search: []
         }
         if !names.isEmpty, names.allSatisfy({ hub.answer($0).facts?.state == .merged }) { return nil }
         return visit.at

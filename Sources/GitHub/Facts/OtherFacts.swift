@@ -119,6 +119,36 @@ public struct Plate: Codable, Equatable, Sendable {
     public var everyone: [Entry] { mine + asked + team + reviewed }
 }
 
+/// What a search finds: how many, and the first of them in the order GitHub gives them.
+public struct SearchFacts: Codable, Equatable, Sendable {
+    public struct Found: Codable, Equatable, Sendable {
+        /// An issue is open, `done` or `notPlanned`; the rest are a pull request's.
+        public enum State: String, Codable, Sendable { case open, draft, merged, closed, done, notPlanned }
+        public var name: FoundName
+        public var title: String
+        public var state: State
+        public var updatedAt: Date
+
+        public init(name: FoundName, title: String, state: State = .open, updatedAt: Date) {
+            self.name = name
+            self.title = title
+            self.state = state
+            self.updatedAt = updatedAt
+        }
+    }
+    /// However many it lists.
+    public var count: Int
+    public var found: [Found]
+
+    /// The most it lists: more than a card has room for, and as few as an agent reads through.
+    public static let most = 50
+
+    public init(count: Int? = nil, found: [Found] = []) {
+        self.count = count ?? found.count
+        self.found = found
+    }
+}
+
 /// The little asked of every pull request every minute, to tell which moved: whole facts are asked for only those.
 public struct PullPulse: Codable, Equatable, Sendable {
     /// Everything it says, in one string, so two are compared and never read.

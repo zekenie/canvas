@@ -30,6 +30,7 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
 - A title can also be which thing the shape stands for, kept in a property of the kind's own: `x.title(writtenTo: "repo") { … }`,
   which `registry.titleProperty(kind)` names. `TitleNamesPlugin` has `canvas draw` write a statement's title there,
   and says the kind has one shape of a name on a board (`isOneOnBoard`, [command line](command-line.md)).
+  Its case is nothing, unless the kind says `keepsCase: true` (`registry.titleKeepsCase(kind)`): a search's `OR` and `or` are two things.
   Any shape may have none, and whatever shows or matches a title folds it as `TitleProperty.folded` does (one line; nil for what `isNone` calls none;
   an ASCII title that reads as written already, checked a byte at a time, comes back as it is, so a query reading every title splits none).
   A titled shape shows a pill just outside its top-left corner (`TitlePill`, an adornment Titles places on the kinds whose title shows one,
@@ -180,6 +181,8 @@ In the guide, `docs/plugin-system.md`: [A horizontal plugin](../plugin-system.md
   as tall as the pill at the zoom, `AdornmentLayout.scale(atZoom:)`, 200 points past its right edge), and `makeEditingView` LineRows' editing view,
   whose first stop the field is ([line rows](line-rows.md)); a kind with nothing else to type adopts `NamedAsPlaced` (below).
   The pill under it is drawn as ever; the chip over it is the same chip, so nothing moves as typing starts.
+  Where the pill goes on saying what it did until the typing is done, as a search's does ([GitHub](github.md#a-search)), the host gives the chip that width
+  as its least (`leastWidth`), or a shorter text would let the pill show past it.
   TitlesTests' `titleFieldTests` hold it on a sign of the test's own (the field on the pill's row at 100%, 200% and 50%, the font the pill's in world units,
   presses only on the chip; each change the title in the session's step, Return, Escape and Tab, a blank title none, the chip growing; put down by its tool,
   named in "Add Sign").

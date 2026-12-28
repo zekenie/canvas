@@ -22,13 +22,14 @@ import TestKit
 import Titles
 import Topology
 
-/// What each card says in a test, by hand, and the pages opened, in place of GitHub and a browser. A stack or a repository nobody gave words says what
+/// What each card says in a test, by hand, and the pages opened, in place of GitHub and a browser. A stack, a repository or a search nobody gave words says what
 /// the scripted GitHub does (`github`), as the app's cards do.
 @MainActor
 final class CardDesk {
     var faces: [PullName: CardFace] = [:]
     var stacks: [PullName: CardFace] = [:]
     var repositories: [RepoName: CardFace] = [:]
+    var searches: [SearchText: CardFace] = [:]
     let github = ScriptedGitHub(login: "zed")
     let hub: GitHubHub
     private let clock = TestClock()
@@ -53,7 +54,7 @@ final class CardDesk {
         }
     }
 
-    /// Every plugin a card contributes to, then the kit's four; boxes besides (CanvasTesting's), and its freezing (a locked shape, without Locking).
+    /// Every plugin a card contributes to, then the kit's five; boxes besides (CanvasTesting's), and its freezing (a locked shape, without Locking).
     func plugins() -> [any CanvasPlugin] {
         [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), FixturesPlugin(), DrawPlugin(), DrawingsPlugin(), AdornmentsPlugin(), DetailPanelPlugin(),
          AutomationPlugin(), ContextMenusPlugin(), ClipboardPlugin(pasteboard: pasteboard), SlashCommandsPlugin(), TableOfContentsPlugin(), TitlesPlugin(),
@@ -66,6 +67,9 @@ final class CardDesk {
          }),
          GitHubRepositoriesPlugin(faces: CardFaces { [weak self] record, board in
              record.typed(as: RepositoryCard.self)?.props.repo.flatMap { self?.repositories[$0] } ?? board?.face(of: record)
+         }),
+         GitHubSearchesPlugin(faces: CardFaces { [weak self] record, board in
+             record.typed(as: SearchCard.self)?.props.query.flatMap { self?.searches[$0] } ?? board?.face(of: record)
          }),
          GitHubPlugin(hub: hub, open: { [weak self] in self?.opened.append($0) }), FreezingPlugin(log: RefusalLog())]
     }
@@ -130,6 +134,19 @@ enum HandFaces {
                                                      .init(.pulls, "18 open pull requests")])
     static let passing = CardFace(lines: [.init(.passed, "main is passing", trailing: "48 min"), .init(.release, "v4.12.0", trailing: "yesterday"),
                                           .init(.pulls, "18 open pull requests")])
+    /// A search with more than its card shows: 20 found, six of them listed here.
+    static let search = CardFace(note: "20 found", found: [
+        found("acme/shop#431", "Refunds fail on partial orders", .issue, "open issue"),
+        found("acme/web#428", "Retry the webhook on a 502", .pulls, "open pull request"),
+        found("acme/shop#460", "Checkout hangs on Safari", .issue, "open issue"),
+        found("acme/shop#455", "Email a receipt for refunds", .draft, "draft pull request"),
+        found("acme/web#419", "Faster product search", .merged, "merged pull request"),
+        found("acme/shop#402", "Stock goes below zero", .done, "closed issue"),
+    ], count: 20)
+    static func found(_ text: String, _ title: String, _ mark: CardFace.Mark, _ words: String) -> CardFace.Found {
+        let name = name(text)
+        return .init(name: FoundName(repo: name.repo, number: name.number, isIssue: words.contains("issue")), title: title, mark: mark, words: words)
+    }
     static let said = CardFace(tone: .bright, title: "Switch accounts to the new login", lines: [
         .init(.failed, "migrations failed", trailing: "20 min"), .init(.approved, "Approved"), quiet("you", 451, "+310 −120"),
     ], says: "#440 already used migration 0142.")
@@ -156,6 +173,16 @@ extension EditorHarness {
         return record.id
     }
 
+    /// A search's card at (100, 100), in a step of its own.
+    @discardableResult
+    func search(_ text: String?, height: CGFloat = 162) -> ShapeID {
+        let record = ShapeRecord(SearchCard(frame: CGRect(x: 100, y: 100, width: 360, height: height), query: text.flatMap { SearchText($0) }))
+        editor.transact { $0.insert(record) }
+        editor.undoHistory.seal()
+        return record.id
+    }
+
+    var searches: [ShapeRecord<SearchCard>] { editor.document.shapes.compactMap { $0.typed(as: SearchCard.self) } }
     var stacks: [ShapeRecord<StackCard>] { editor.document.shapes.compactMap { $0.typed(as: StackCard.self) } }
     var repositories: [ShapeRecord<RepositoryCard>] { editor.document.shapes.compactMap { $0.typed(as: RepositoryCard.self) } }
     var cards: [ShapeRecord<PullRequestCard>] { editor.document.shapes.compactMap { $0.typed(as: PullRequestCard.self) } }

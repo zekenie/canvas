@@ -45,6 +45,19 @@ extension PluginRegistrar {
             try await GitHubCommands(context).add(params)
         }
         automationCommand(
+            "github search", "Search GitHub's pull requests and issues.",
+            discussion: """
+                Takes GitHub's own syntax, OR, AND and parentheses among it, as the person's account sees it. `count` is how many there are and `found` the \
+                first \(SearchFacts.most), in GitHub's order unless the search has a sort: of its own; `card` is the one a pull request has here. \
+                GitHub never says a search is wrong: one it can't read finds nothing. It puts nothing on the board: `\(canvas) github add` puts \
+                what was found there, and \(canvas) draw's `github-search "..."` a card that keeps the search.
+                """,
+            params: GitHubSearchParams.self, positionals: ["search"],
+            examples: [CommandExample(#"\#(canvas) github search "is:open label:incident (org:acme OR author:@me)""#, "What's open and labeled an incident.")]
+        ) { params, context async throws(AutomationError) -> JSON in
+            try await GitHubCommands(context).search(params)
+        }
+        automationCommand(
             "github clear", "Take off the cards that are finished.",
             discussion: """
                 Those merged or closed before today with nothing of the person's on them. The rest of the finished ones are listed with what \
@@ -115,6 +128,13 @@ struct GitHubAddParams: SchemaDefined {
     }
     var names: [String] = []
     var group: String?
+}
+
+struct GitHubSearchParams: SchemaDefined {
+    static let properties = Properties<GitHubSearchParams>(title: "github search") {
+        Property("search", \.search).required().keywords(["x-value-name": "search"]).description("In GitHub's own syntax, as one argument.")
+    }
+    var search = ""
 }
 
 struct GitHubClearParams: SchemaDefined {
@@ -236,7 +256,7 @@ struct GitHubCommands {
         }
         var reading = reading
         reading.asked = asked
-        let repositories = Set(all.map(\.link.repo))
+        let repositories = Set(all.compactMap(\.link.repo))
         answer["mayRerun"] = .object(Dictionary(repositories.map { ($0.text, .string(reading.rerunState(of: $0))) }) { first, _ in first })
 
         if let watched, let card = cards.first {
@@ -258,6 +278,8 @@ struct GitHubCommands {
 
         answer["cards"] = .array(cards.map(reading.card))
         answer["groups"] = .array(reading.groupShapes(holding: all).map(reading.group))
+        let searches = reading.searches
+        if params.cards.isEmpty, !searches.isEmpty { answer["searches"] = .array(searches) }
         let removed = reading.removed
         if !removed.isEmpty { answer["removedByYou"] = .array(removed) }
         if params.plate, let plate = hub.plate { answer["plate"] = reading.plate(plate) }
@@ -298,7 +320,7 @@ struct GitHubCommands {
             }
         }
         let land = Landing(card.link, on: board).map { GitHubRead.said($0.answer) } ?? ""
-        let text = JSON.array([kept(shown), .string(land), .string(reading.rerunState(of: card.link.repo))]).compactText
+        let text = JSON.array([kept(shown), .string(land), .string(card.link.repo.map(reading.rerunState) ?? "")]).compactText
         return SHA256.hash(data: Data(text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -393,13 +415,32 @@ struct GitHubCommands {
         if hub.viewer == nil { _ = await board.refresh(within: Self.wait, plate: true) }
         let answer: Answer<RerunYes> = params.no ? .no : params.pause ? .paused : params.forget ? .never : .yes(RerunYes(at: hub.now))
         try keep(board.setRerunning(answer, repository: repository, byAgent: true))
-        let repositories = Set(GitHubCardShape.all(in: editor).map(\.link.repo) + [repository].compactMap { $0 })
+        let repositories = Set(GitHubCardShape.all(in: editor).compactMap(\.link.repo) + [repository].compactMap { $0 })
         return ["mayRerun": .object(Dictionary(repositories.map { ($0.text, .string(reading.rerunState(of: $0))) }) { first, _ in first })]
     }
 
     func unwatch(_ params: GitHubUnwatchParams) throws(AutomationError) -> JSON {
         hub.unwatch(card: try card(params.card).id)
         return ["watching": false]
+    }
+
+    // MARK: Searching
+
+    func search(_ params: GitHubSearchParams) async throws(AutomationError) -> JSON {
+        guard let search = SearchText(typed: params.search) else {
+            throw Self.invalid("a search is some words, \(SearchText.most) letters at most, or a link to a page of github.com with a search on it",
+                               hint: "is:pr is:open review-requested:@me")
+        }
+        let isWhole = await hub.refresh(GitHubWants(searches: [search]), within: Self.wait)
+        let known = hub.known(search)
+        guard let facts = known.facts else {
+            let why = Faces.search(known, now: hub.now).lines.first?.words ?? "GitHub didn't answer"
+            throw AutomationError("the search got no answer: \(why)", reason: "unavailable", hint: "try again in a moment")
+        }
+        var answer: [String: JSON] = ["asOf": GitHubRead.date(hub.now), "stale": .bool(!isWhole), "search": .string(search.text),
+                                      "count": .number(Double(facts.count)), "found": reading.found(facts)]
+        if !isWhole { answer["trouble"] = .string(hub.trouble.flatMap { Faces.words(of: $0, now: hub.now) } ?? "GitHub didn't answer") }
+        return .object(answer)
     }
 
     // MARK: The board
@@ -412,29 +453,23 @@ struct GitHubCommands {
     }
 
     func add(_ params: GitHubAddParams) async throws(AutomationError) -> JSON {
-        var links: [GitHubLink] = []
+        var items: [GitHubGroups.Item] = []
         for written in params.names {
-            guard let link = GitHubLink(written) else {
+            guard let item = GitHubLink(written).flatMap(GitHubGroups.Item.init) else {
                 throw Self.invalid("\(written) isn't a pull request, a stack or a repository on github.com",
                                    hint: #"acme/shop#431, "acme/shop#447 stack", acme/shop, or a link"#)
             }
-            if !links.contains(link) { links.append(link) }
+            if !items.contains(item) { items.append(item) }
         }
         let tooMany = AutomationError("at most \(GitHubGroups.most) at once", reason: "too_many", hint: "add them a few at a time")
-        guard links.count <= GitHubGroups.most else { throw tooMany }
+        guard items.count <= GitHubGroups.most else { throw tooMany }
         let group = try group(params.group)
         var wants = GitHubWants()
-        let items: [GitHubGroups.Item] = links.map { link in
-            switch link {
-            case .pull(let name):
-                wants.pulls.insert(name)
-                return .pull(name)
-            case .stack(let name):
-                wants.stacks.insert(name)
-                return .stack(name)
-            case .repository(let name):
-                wants.repositories.insert(name)
-                return .repository(name)
+        for item in items {
+            switch item {
+            case .pull(let name): wants.pulls.insert(name)
+            case .stack(let name): wants.stacks.insert(name)
+            case .repository(let name): wants.repositories.insert(name)
             }
         }
         _ = await hub.refresh(wants, within: Self.wait)

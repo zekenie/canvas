@@ -15,6 +15,7 @@ extension GitHubLink {
         case .pull(let name): (PullRequestCard.kind, name.text)
         case .stack(let name): (StackCard.kind, name.text)
         case .repository(let name): (RepositoryCard.kind, name.text)
+        case .search(let search): (SearchCard.kind, search.text)
         }
     }
 
@@ -28,6 +29,7 @@ extension GitHubLink {
             // Known by either: a card just made knows its rows a moment after the pull request it was made from does.
             return of.pull == name.pull || editor.pulls(in: of).contains(name.pull) || editor.pulls(in: name).contains(of.pull)
         case .repository(let name): return record.typed(as: RepositoryCard.self)?.props.repo == name
+        case .search(let search): return record.typed(as: SearchCard.self)?.props.query == search
         }
     }
 }
@@ -56,6 +58,7 @@ extension CanvasEditor {
         switch link {
         case .pull: return CardForm.pull.size
         case .repository: return CardForm.repository.size
+        case .search: return CardForm.search.size
         case .stack(let name):
             let count = pulls(in: name).count
             return StackForm.size(rows: count > 0 ? count : nil)

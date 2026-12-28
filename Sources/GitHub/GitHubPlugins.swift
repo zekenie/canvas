@@ -17,6 +17,7 @@ extension PluginID {
     public static let gitHubPullRequests: PluginID = "github-pull-requests"
     public static let gitHubStacks: PluginID = "github-stacks"
     public static let gitHubRepositories: PluginID = "github-repositories"
+    public static let gitHubSearches: PluginID = "github-searches"
     public static let gitHubFind: PluginID = "github-find"
 }
 
@@ -66,6 +67,21 @@ public struct GitHubRepositoriesPlugin: ListedPlugin {
     }
 }
 
+/// The kit's searches: the kind and its looks, its tool and `/search`, Edit Search, and Add to Board on what one found.
+public struct GitHubSearchesPlugin: ListedPlugin {
+    let faces: CardFaces
+
+    public init() { self.init(faces: .known) }
+    /// `faces`: what each card says, in place of what GitHub does.
+    public init(faces: CardFaces) { self.faces = faces }
+    public var id: PluginID { .gitHubSearches }
+
+    public func register(into registrar: inout PluginRegistrar) {
+        registrar.join(GitHubKit.self)
+        registrar.searches(saying: faces)
+    }
+}
+
 /// What ⌘F finds on the kit's cards: their titles and the lines they say, each marked where the card draws it (`CardFind`).
 /// A card's name is found in its pill, as any title is (Titles'). A plugin value of its own, after Find and the kit, so a list
 /// without Find leaves it out; in no kit, as a card on a board stays drawn with its kit off.
@@ -112,6 +128,7 @@ public struct GitHubPlugin: OutwardPlugin {
         registrar.cardOpens(PullRequestCard.self, placeholder: PullStyle.label, systemImage: PullStyle.symbol, with: open)
         registrar.cardOpens(StackCard.self, with: open)
         registrar.cardOpens(RepositoryCard.self, with: open)
+        registrar.cardOpens(SearchCard.self, with: open)
         registrar.linkPaste()
         registrar.gitHubCommands()
         registrar.personsAnswers()

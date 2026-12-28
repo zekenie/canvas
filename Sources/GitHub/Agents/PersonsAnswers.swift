@@ -43,7 +43,7 @@ struct Allowance: Identifiable {
 
     /// For any of the kit's cards: the answer is the board's, for every repository on it.
     private static func rerun(_ cards: [GitHubLink], on board: GitHubBoard) -> Allowance {
-        let answers = cards.map { board.rerunning($0.repo) }
+        let answers = cards.compactMap(\.repo).map(board.rerunning)
         let isOn = answers.allSatisfy { if case .yes = $0 { true } else { false } }
         let now = board.hub.now
         let note = answers.contains(.paused) ? AllowStyle.paused : nil

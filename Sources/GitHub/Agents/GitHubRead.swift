@@ -160,12 +160,44 @@ struct GitHubRead {
         case .pull(let name): answer = pullCard(card, name, face)
         case .stack(let name): answer = stackCard(card, name, face)
         case .repository(let name): answer = repositoryCard(card, name, face)
+        case .search(let search): answer = ["name": .string(search.text)]
         }
         answer["id"] = .string(Self.id(card.id))
         answer["kind"] = .string(card.record.kind.rawValue)
         if let group = group(of: card.id) { answer["in"] = .string(title(of: group)) }
         if editor.selectedShapeIDs.contains(card.id) { answer["selected"] = true }
         return .object(answer)
+    }
+
+    /// The file's searches, each what it's for and how many it finds: what they are is `canvas github search`'s to say, as it may be many.
+    var searches: [JSON] {
+        editor.file.everyBoard.flatMap { editor.file[$0].shapes }.compactMap { record in
+            guard let search = record.typed(as: SearchCard.self)?.props.query else { return nil }
+            var answer: [String: JSON] = ["id": .string(Self.id(record.id)), "search": .string(search.text)]
+            let known = hub.known(search)
+            if let facts = known.facts { answer["count"] = .number(Double(facts.count)) } else { answer["trouble"] = .string(trouble(Faces.search(known, now: hub.now))) }
+            if let group = group(of: record.id) { answer["in"] = .string(title(of: group)) }
+            if editor.selectedShapeIDs.contains(record.id) { answer["selected"] = true }
+            return .object(answer)
+        }
+    }
+
+    /// What a search found, in GitHub's order, each with its card where it has one.
+    func found(_ facts: SearchFacts) -> JSON {
+        .array(facts.found.map { found in
+            var row: [String: JSON] = ["name": .string(found.name.text), "title": .string(found.title), "is": .string(found.name.isIssue ? "issue" : "pull request"),
+                                       "state": .string(Self.state(found.state)), "updatedAt": Self.date(found.updatedAt)]
+            if let card = found.name.pull.flatMap({ board.cards(of: $0).first }) { row["card"] = .string(Self.id(card)) }
+            return .object(row)
+        })
+    }
+
+    private static func state(_ state: SearchFacts.Found.State) -> String {
+        switch state {
+        case .open, .draft, .merged, .closed: state.rawValue
+        case .done: "closed"
+        case .notPlanned: "closed as not planned"
+        }
     }
 
     /// What only a card has, beside what GitHub says of it.

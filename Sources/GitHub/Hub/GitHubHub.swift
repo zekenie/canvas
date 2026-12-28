@@ -11,25 +11,28 @@ public struct GitHubWants: Equatable, Sendable {
     public var repositories: Set<RepoName>
     /// A branch whose checks matter: the base of a stack that may be landed.
     public var branches: Set<BaseBranch>
+    public var searches: Set<SearchText>
     /// What's on the person's plate, on a board or not.
     public var plate: Bool
 
     public init(pulls: Set<PullName> = [], stacks: Set<StackName> = [], repositories: Set<RepoName> = [], branches: Set<BaseBranch> = [],
-                plate: Bool = false) {
+                searches: Set<SearchText> = [], plate: Bool = false) {
         self.pulls = pulls
         self.stacks = stacks
         self.repositories = repositories
         self.branches = branches
+        self.searches = searches
         self.plate = plate
     }
 
-    public var isEmpty: Bool { pulls.isEmpty && stacks.isEmpty && repositories.isEmpty && branches.isEmpty && !plate }
+    public var isEmpty: Bool { pulls.isEmpty && stacks.isEmpty && repositories.isEmpty && branches.isEmpty && searches.isEmpty && !plate }
 
     mutating func formUnion(_ other: GitHubWants) {
         pulls.formUnion(other.pulls)
         stacks.formUnion(other.stacks)
         repositories.formUnion(other.repositories)
         branches.formUnion(other.branches)
+        searches.formUnion(other.searches)
         plate = plate || other.plate
     }
 }
@@ -50,13 +53,14 @@ public struct BaseBranch: Hashable, Sendable {
 struct GitHubChanges {
     var pulls: Set<PullName> = []
     var repositories: Set<RepoName> = []
+    var searches: Set<SearchText> = []
     /// Cards an agent began or stopped watching.
     var cards: Set<ShapeID> = []
     var plate = false
     /// What can be asked changed (trouble, or whose account it is): everything may read differently.
     var everything = false
 
-    var isEmpty: Bool { pulls.isEmpty && repositories.isEmpty && cards.isEmpty && !plate && !everything }
+    var isEmpty: Bool { pulls.isEmpty && repositories.isEmpty && searches.isEmpty && cards.isEmpty && !plate && !everything }
 }
 
 /// A board's hold on the hub: what it shows, whose timers the hub may go by, and where it hears of changes.
@@ -167,6 +171,10 @@ public final class GitHubHub {
         _ = revision
         return answer(name)
     }
+    public func known(_ text: SearchText) -> Known<SearchFacts> {
+        _ = revision
+        return answer(text)
+    }
     public func branch(_ name: String, of repo: RepoName) -> Known<BranchFacts> {
         _ = revision
         if let entry = store.branches[BaseBranch(name, of: repo).key] {
@@ -198,6 +206,11 @@ public final class GitHubHub {
         guard let entry = store.repositories[name.key] else { return trouble.map { .trouble($0, last: nil) } ?? .waiting }
         return known(entry.facts, confirmed: entry.confirmedAt, isAsked: entry.isAsked, isMissing: entry.missedAt != nil,
                      isUnanswered: entry.unansweredAt != nil)
+    }
+
+    func answer(_ text: SearchText) -> Known<SearchFacts> {
+        guard let entry = store.searches[text.text] else { return trouble.map { .trouble($0, last: nil) } ?? .waiting }
+        return known(entry.facts, confirmed: entry.confirmedAt, isAsked: entry.isAsked, isMissing: false, isUnanswered: entry.unansweredAt != nil)
     }
 
     func answer(_ name: StackName) -> Known<StackFacts> {
@@ -266,7 +279,8 @@ public final class GitHubHub {
         lease.wants = wants
         see(wants)
         let new = !wants.pulls.isSubset(of: before.pulls) || !wants.stacks.isSubset(of: before.stacks)
-            || !wants.repositories.isSubset(of: before.repositories) || !wants.branches.isSubset(of: before.branches) || (wants.plate && !before.plate)
+            || !wants.repositories.isSubset(of: before.repositories) || !wants.branches.isSubset(of: before.branches)
+            || !wants.searches.isSubset(of: before.searches) || (wants.plate && !before.plate)
         // Names just shown wait a moment for the others, and are asked together.
         if new, holdUntil.map({ $0 <= now }) ?? true { holdUntil = now.addingTimeInterval(0.5) }
         pump()
@@ -297,6 +311,7 @@ public final class GitHubHub {
         }
         for name in wants.repositories { store.repositories[name.key, default: RepoEntry(seenAt: now)].seenAt = now }
         for branch in wants.branches { store.branches[branch.key, default: BranchEntry(seenAt: now)].seenAt = now }
+        for search in wants.searches { store.searches[search.text, default: SearchEntry(seenAt: now)].seenAt = now }
     }
 
     func see(_ name: PullName, id: String? = nil, at now: Date) {
@@ -356,6 +371,7 @@ public final class GitHubHub {
         }
         for name in wants.repositories { store.repositories[name.key]?.isDue = true }
         for branch in wants.branches { store.branches[branch.key]?.isDue = true }
+        for search in wants.searches { store.searches[search.text]?.isDue = true }
         if wants.plate {
             store.plateAt = nil
             store.plateUnansweredAt = nil
@@ -377,6 +393,8 @@ public final class GitHubHub {
         for (key, entry) in store.repositories where isAsked(key, entry.unansweredAt, repositories) { store.repositories[key]?.unansweredAt = .distantPast }
         let branches = wants.map { Set($0.branches.map(\.key)) }
         for (key, entry) in store.branches where isAsked(key, entry.unansweredAt, branches) { store.branches[key]?.unansweredAt = .distantPast }
+        let searches = wants.map { Set($0.searches.map(\.text)) }
+        for (key, entry) in store.searches where isAsked(key, entry.unansweredAt, searches) { store.searches[key]?.unansweredAt = .distantPast }
     }
 
     private func finish(_ id: UUID, isWhole: Bool) {
@@ -408,6 +426,7 @@ public final class GitHubHub {
         return pulls.allSatisfy(isIn)
             && wants.repositories.allSatisfy { store.repositories[$0.key].map { $0.missedAt != nil || $0.confirmedAt.map { $0 >= since } == true } == true }
             && wants.branches.allSatisfy { store.branches[$0.key].map { $0.missedAt != nil || $0.confirmedAt.map { $0 >= since } == true } == true }
+            && wants.searches.allSatisfy { store.searches[$0.text].map { $0.unansweredAt == nil && $0.confirmedAt.map { $0 >= since } == true } == true }
     }
 
     /// Asks what's due, or sets the timer for when something next is: on the first board's scheduler, so with no board nothing is scheduled.
@@ -461,7 +480,7 @@ public final class GitHubHub {
             // What's on the plate is judged on its facts, which no card shows: news of one is news of the plate.
             if wants.plate, !told.plate, !told.pulls.isDisjoint(with: plate?.everyone.map(\.name) ?? []) { told.plate = true }
             if told.everything || !told.cards.isEmpty || told.plate && wants.plate || !told.pulls.isDisjoint(with: shown)
-                || !told.repositories.isDisjoint(with: wants.repositories) {
+                || !told.repositories.isDisjoint(with: wants.repositories) || !told.searches.isDisjoint(with: wants.searches) {
                 lease.heard(told)
             }
         }

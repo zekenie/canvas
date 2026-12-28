@@ -33,6 +33,8 @@ public struct DrawNaming {
     let isDerived: @MainActor (ShapeKind, Registry) -> Bool
     /// Whether a kind's name is which thing a shape stands for, so a board has one of a name, whatever its case.
     let isOneOnBoard: @MainActor (ShapeKind, Registry) -> Bool
+    /// Whether such a kind's names are the same only letter for letter.
+    let keepsCase: @MainActor (ShapeKind, Registry) -> Bool
     public let fold: @Sendable (String) -> String?
 }
 
@@ -750,14 +752,16 @@ extension PluginRegistrar {
     /// written to (nil: its shapes can't be given one), `isDerived` whether the kind works a name out
     /// by itself (`title { … }`; no shipped kind's), `isOneOnBoard` whether a kind's name is which
     /// thing a shape stands for, so a board has one of a name, whatever its case (a script that says
-    /// it again updates it where it is, and one with no name is refused), and `fold` how a title a
+    /// it again updates it where it is, and one with no name is refused), `keepsCase` whether such a
+    /// kind's names are the same only letter for letter, and `fold` how a title a
     /// script writes is folded before it's matched (nil: it's blank). At most one plugin names shapes.
     public mutating func drawNames(name: @escaping @MainActor (AnyShapeRecord, Registry) -> String?,
                                    namingProperty: @escaping @MainActor (ShapeKind, Registry) -> String?,
                                    isDerived: @escaping @MainActor (ShapeKind, Registry) -> Bool,
                                    isOneOnBoard: @escaping @MainActor (ShapeKind, Registry) -> Bool = { _, _ in false },
+                                   keepsCase: @escaping @MainActor (ShapeKind, Registry) -> Bool = { _, _ in false },
                                    fold: @escaping @Sendable (String) -> String?) {
-        contribute(DrawNaming(name: name, namingProperty: namingProperty, isDerived: isDerived, isOneOnBoard: isOneOnBoard, fold: fold),
+        contribute(DrawNaming(name: name, namingProperty: namingProperty, isDerived: isDerived, isOneOnBoard: isOneOnBoard, keepsCase: keepsCase, fold: fold),
                    to: DrawNames.self)
     }
 

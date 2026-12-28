@@ -3,6 +3,7 @@ import Boards
 import Canvas
 import Draw
 import Drawings
+import Selection
 
 /// The pill at the card's top right that opens what's drawn inside it: "What it changes", or, once the pull request has moved on from the commit
 /// that was drawn, "Before the last push", which is its symbol alone where there's no room.
@@ -76,6 +77,22 @@ extension DrawnCards: EditorService {
 }
 
 extension CanvasEditor {
+    /// Opens a pull request listed on another's card: what it changes, where that's drawn, else its page.
+    func openPull(_ name: PullName) {
+        if let card = drawn(name) { goInto(card) } else { service(CardOpener.self)?.open(name.url) }
+    }
+
+    /// The card of `name` with something on its board: drawn at the commit the pull request stands at now, else drawn at any, else the first with
+    /// anything there.
+    private func drawn(_ name: PullName) -> ShapeID? {
+        guard let board = gitHub else { return nil }
+        func commit(of card: ShapeID) -> String? { file.record(card)?.typed(as: PullRequestCard.self)?.props.drawn }
+        let cards = board.cards(of: name).filter { !isBoardEmpty(of: $0) }
+        let drawn = cards.filter { drawnCards?.isDrawn($0) == true && commit(of: $0) != nil }
+        let head = board.hub.known(name).facts?.head
+        return drawn.first { card in commit(of: card).map { DrawnCards.isSame($0, head) } == true } ?? drawn.first ?? cards.first
+    }
+
     /// Nil where the kit's pull requests aren't.
     var drawnCards: DrawnCards? { service(DrawnCards.self) }
 }

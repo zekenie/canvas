@@ -4,7 +4,7 @@ import CoreGraphics
 import DrawScript
 
 // The kinds whose name is which thing in the world a shape stands for (`DrawNaming.isOneOnBoard`): a board has one shape of a
-// name, whatever its case. A script that says it again says that shape, where it is; one on another board of the file is no obstacle.
+// name, whatever its case unless the kind keeps it (`keepsCase`). A script that says it again says that shape, where it is; one on another board of the file is no obstacle.
 
 extension Drawing {
     /// Whether a board has one shape of a name of this kind.
@@ -81,13 +81,13 @@ extension Drawing {
 
     /// `script` with each name that differs only in case from a one-on-board shape's (the file's, else the first a statement of
     /// such a kind writes) written as that one is, so every later lookup is by the name as it stands. A name some other shape has
-    /// exactly is left as written.
+    /// exactly is left as written, and so are the names of a kind that keeps their case.
     /// A statement of such a kind may write less than its kind calls the shape (a stack's `acme/shop#447`, called `acme/shop#447 stack`):
     /// it's written in full, and so is what else the script says by the short name, where nothing else is called that.
     static func respelled(_ script: Script, in editor: CanvasEditor) -> Script {
         let registry = editor.registry
         guard let naming = registry.drawNaming else { return script }
-        let kinds = Set(registry.kinds.filter { naming.isOneOnBoard($0, registry) })
+        let kinds = Set(registry.kinds.filter { naming.isOneOnBoard($0, registry) && !naming.keepsCase($0, registry) })
         guard !kinds.isEmpty, script.mentionsTitles || script.statements.contains(where: \.isContained) else { return script }
         let names = FileNames(editor, naming: naming)
         func caseless(_ title: String) -> String? { naming.fold(title)?.lowercased() }

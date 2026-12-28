@@ -197,6 +197,8 @@ public struct TitleContribution {
     let isDerived: Bool
     /// The property of the kind's own its title is written to and read from (`title(writtenTo:)`).
     var writtenTo: String?
+    /// Two such titles that differ in case alone are of two things (`keepsCase: true`).
+    var keepsCase = false
     /// What the kind's skeleton is mostly drawn on, which a cover's ink is chosen to read on; nil
     /// for the default skeleton's gray.
     let coverSurface: NSColor?
@@ -346,18 +348,20 @@ extension ShapeRegistrar {
 
     /// A title that says which thing in the world the shape stands for, a pull request on GitHub say: read by `make` from a property of the
     /// kind's own, `writtenTo`, which a script's title is written to (`TitleNames`). A script that says it again, wherever, says that same
-    /// shape on its board.
-    public mutating func title(writtenTo property: String, symbolInPill: Bool = false, contents: Bool = true, bars: Bool = false,
+    /// shape on its board, whatever its case; with `keepsCase`, only letter for letter, for a kind to which another case is another thing.
+    public mutating func title(writtenTo property: String, keepsCase: Bool = false, symbolInPill: Bool = false, contents: Bool = true, bars: Bool = false,
                                _ make: @escaping @MainActor (ShapeRecord<Definition.Props>) -> String?) {
         title(pill: true, symbolInPill: symbolInPill, placeholderInPill: nil, contents: contents, isDerived: true, coverSurface: nil, bars: bars,
-              writtenTo: property, make)
+              writtenTo: property, keepsCase: keepsCase, make)
     }
 
     private mutating func title(pill: Bool, symbolInPill: Bool, placeholderInPill: String?, contents: Bool, isDerived: Bool,
-                                coverSurface: NSColor?, bars: Bool = false, writtenTo: String? = nil, _ make: @escaping @MainActor (ShapeRecord<Definition.Props>) -> String?) {
+                                coverSurface: NSColor?, bars: Bool = false, writtenTo: String? = nil, keepsCase: Bool = false,
+                                _ make: @escaping @MainActor (ShapeRecord<Definition.Props>) -> String?) {
         var title = TitleContribution(Definition.Props.self, showsPill: pill, symbolInPill: symbolInPill, pillPlaceholder: placeholderInPill,
                                       isDerived: isDerived, coverSurface: coverSurface, drawsBars: bars, make)
         title.writtenTo = writtenTo
+        title.keepsCase = keepsCase
         contribute(title, to: ShapeTitles.self)
         if contents { contentsTitle { TitleProperty.folded(make($0)) } }
     }
@@ -431,6 +435,9 @@ extension Registry {
     /// The property of a kind's own that its title is written to and read from (`title(writtenTo:)`); nil for a kind whose titles are
     /// derived from anything else, or are only named.
     public func titleProperty(_ kind: ShapeKind) -> String? { contributions(to: ShapeTitles.self, for: kind).first?.writtenTo }
+
+    /// Whether two titles of a kind written to a property of its own are the same only letter for letter (`title(writtenTo:keepsCase:)`).
+    public func titleKeepsCase(_ kind: ShapeKind) -> Bool { contributions(to: ShapeTitles.self, for: kind).first?.keepsCase == true }
 
     /// Whether a kind's titles are derived from what the kind keeps (`title { … }`), rather than only named by someone (`title()`); false for a kind without
     /// titles. A kind whose shapes can be named opts into `TitleProperty` (`properties(for:)` has its

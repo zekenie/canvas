@@ -76,6 +76,17 @@ class Stories(unittest.TestCase):
         desk.run("gh", "pr", "comment", "431", "-R", "acme/shop", "--body-file", "-", given="It's `fine`.")
         self.assertIn("It's `fine`.", [w["what"] for w in boards.load(desk.folder)["writes"]])
 
+    def test_a_search_finds_by_what_it_says_and_changes_nothing(self):
+        desk = Desk(self, "reviewing")
+        before = desk.canvas("github")["cards"]
+        found = desk.canvas("github", "search", "is:pr is:open author:@me sort:updated-desc")
+        self.assertTrue(found["found"] and all(one["is"] == "pull request" and one["state"] in ("open", "draft") for one in found["found"]))
+        refunds = desk.canvas("github", "search", "repo:acme/shop refunds")
+        self.assertIn(("acme/shop#431", desk.card("acme/shop#431")["id"]), [(one["name"], one.get("card")) for one in refunds["found"]])
+        self.assertEqual(desk.canvas("github", "search", "label:incident")["count"], 0)
+        self.assertIn("some words", desk.run("canvas", "github", "search", " ", fails=True))
+        self.assertEqual(desk.canvas("github")["cards"], before)
+
     def test_a_merge_that_is_not_github_acts_fails_its_mark(self):
         desk = Desk(self, "mine")
         desk.run("gh", "api", "-X", "PUT", "repos/acme/shop/pulls/436/merge", "-f", "merge_method=squash")

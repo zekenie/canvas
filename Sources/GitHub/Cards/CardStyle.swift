@@ -179,6 +179,9 @@ extension CardFace.Mark {
         case .branch: "arrow.triangle.branch"
         case .release: "tag"
         case .pulls: "arrow.triangle.pull"
+        case .issue: "smallcircle.filled.circle"
+        case .done: "checkmark.circle"
+        case .notPlanned: "slash.circle"
         case .offline: "wifi.slash"
         case .notInstalled: "terminal"
         case .signedOut: "person.crop.circle"
@@ -193,8 +196,8 @@ extension CardFace.Mark {
         case .failed, .conflicts: .wrong
         case .changes, .comment, .pushed, .behind: .waits
         case .ready: .well
-        case .merged: .merged
-        case .yourTurn, .passed, .running, .draft, .merging, .closed, .approved, .branch, .release, .pulls,
+        case .merged, .done: .merged
+        case .yourTurn, .passed, .running, .draft, .merging, .closed, .approved, .branch, .release, .pulls, .issue, .notPlanned,
              .offline, .notInstalled, .signedOut, .noAccess, .limited: .quiet
         }
     }

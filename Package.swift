@@ -310,6 +310,7 @@ let ships = [
     "GitHub.GitHubPullRequestsPlugin",
     "GitHub.GitHubStacksPlugin",
     "GitHub.GitHubRepositoriesPlugin",
+    "GitHub.GitHubSearchesPlugin",
     // What knows GitHub, for every board and in no kit: the hub that asks the person's `gh`, how a card opens, links pasted as cards and
     // the Settings pane. After the kinds it opens.
     "GitHub.GitHubPlugin",
@@ -387,7 +388,7 @@ let parts: KeyValuePairs<String, [String]> = [
     // What agents read of the kit's shapes beside its kinds: the routes `:route` asks for (pure), and what `--ask` is told of the
     // file's tables, with their keys, and its APIs and classes, with what each endpoint and method writes, reads and calls.
     "Engineering/Agents": ["Model", "Grammar", "Rows", "Tables", "APIs", "Classes", "TypeCards"],
-    // GitHub: what a board keeps (the names and the three kinds' props); what GitHub says, as values; whose turn it is, what a card says and
+    // GitHub: what a board keeps (the names and the four kinds' props); what GitHub says, as values; whose turn it is, what a card says and
     // what an agent may do, worked out from those (pure); asking GitHub, through the person's `gh`; and what's known, for the whole app and
     // for each editor.
     "GitHub/Names": [],
@@ -400,6 +401,7 @@ let parts: KeyValuePairs<String, [String]> = [
     "GitHub/PullRequests": ["Names", "Facts", "Turn", "Client", "Hub", "Cards"],
     "GitHub/Stacks": ["Names", "Facts", "Turn", "Client", "Hub", "Cards", "PullRequests"],
     "GitHub/Repositories": ["Names", "Facts", "Turn", "Client", "Hub", "Cards"],
+    "GitHub/Searches": ["Names", "Facts", "Turn", "Client", "Hub", "Cards", "PullRequests"],
     // What a group asks for and is missing, what was taken off, and clearing what's finished.
     "GitHub/Groups": ["Names", "Facts", "Turn", "Client", "Hub", "Cards"],
     // What agents do with the kit: their commands, what the person lets them do, and whether one is watching.
@@ -533,7 +535,7 @@ let package = Package(
         .target(name: "Subboards", dependencies: ["Boards", "Canvas", "Colors", "Connections", "Constraints", "DetailPanel", "Keyboard", "LanguageRules", "Mentions", "Palette", "SlashCommands", "TableOfContents", "Titles", "Transform", "Types"]), // layer: product
         .target(name: "Frames", dependencies: ["Canvas", "Colors", "Connections", "Constraints", "ContextMenus", "DetailPanel", "Geometry", "Keyboard", "LanguageRules", "Mentions", "Palette", "Selection", "SlashCommands", "TableOfContents", "Titles", "Transform", "Types"]), // layer: product
         .target(name: "Engineering", dependencies: ["Adornments", "Automation", "Canvas", "CanvasRPC", "Clipboard", "Colors", "Connections", "ContextMenus", "DetailPanel", "Draw", "Find", "FuzzyMatching", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Transform", "Types"]), // layer: product
-        // GitHub: pull requests, stacks and repositories as cards that say whose turn it is, asked of the person's own `gh`.
+        // GitHub: pull requests, stacks, repositories and searches as cards that say whose turn it is, asked of the person's own `gh`.
         .target(name: "GitHub", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Find", "Keyboard", "Mentions", "Palette", "Programs", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology"]), // layer: product
 
         .target(name: "TestKit", dependencies: [], path: "Tests/TestKit"),                                        // layer: testsupport

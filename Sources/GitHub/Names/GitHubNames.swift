@@ -157,9 +157,11 @@ public enum GitHubLink: Hashable, Sendable {
     case pull(PullName)
     case stack(StackName)
     case repository(RepoName)
+    case search(SearchText)
 
-    /// `https://github.com/acme/shop/pull/431`, with whatever page of it, query or fragment after; `https://github.com/acme/shop`; or a
-    /// name as a card says it. Nil for anything else: another host, a page of a repository's own (its issues), words.
+    /// `https://github.com/acme/shop/pull/431`, with whatever page of it, query or fragment after; `https://github.com/acme/shop`; a page
+    /// of github.com with a search on it (`SearchText`); or a name as a card says it. Nil for anything else: another host, a page of a
+    /// repository's own (its issues), words, a search's among them.
     public init?(_ text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let name = PullName(text) { self = .pull(name); return }
@@ -170,21 +172,31 @@ public enum GitHubLink: Hashable, Sendable {
 
     /// A link alone, never a bare name: what a paste reads, since `and/or` typed anywhere is no repository.
     public init?(link text: String) {
-        var rest = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
-        for scheme in ["https://", "http://"] where rest.lowercased().hasPrefix(scheme) { rest = rest.dropFirst(scheme.count) }
-        if rest.lowercased().hasPrefix("www.") { rest = rest.dropFirst(4) }
-        guard rest.lowercased().hasPrefix("github.com/") else { return nil }
-        rest = rest.dropFirst("github.com/".count)
-        rest = rest.prefix { $0 != "?" && $0 != "#" }
-        let parts = rest.split(separator: "/").map(String.init)
+        guard let whole = Self.address(text) else { return nil }
+        let address = whole.prefix { $0 != "#" }
+        let query = address.drop { $0 != "?" }.dropFirst(), path = address.prefix { $0 != "?" }
+        let parts = path.split(separator: "/").map(String.init)
+        // A browser writes a space as a number: with one in it, words follow the link, and are no part of what's searched.
+        if !whole.contains(where: \.isWhitespace), let search = SearchText(path: parts, query: query) { self = .search(search); return }
         guard parts.count >= 2, !Self.reserved.contains(parts[0].lowercased()), let repo = RepoName("\(parts[0])/\(parts[1].hasSuffix(".git") ? String(parts[1].dropLast(4)) : parts[1])") else { return nil }
         if parts.count == 2 { self = .repository(repo); return }
         guard parts[2] == "pull", parts.count >= 4, let number = PullName.number(Substring(parts[3])) else { return nil }
         self = .pull(PullName(repo: repo, number: number))
     }
 
+    /// Whether `text` is an address on github.com, of a page a card can be made of or not.
+    public static func isAddress(_ text: String) -> Bool { address(text) != nil }
+
+    /// What's after `github.com/` in one.
+    private static func address(_ text: String) -> Substring? {
+        var rest = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        for scheme in ["https://", "http://"] where rest.lowercased().hasPrefix(scheme) { rest = rest.dropFirst(scheme.count) }
+        if rest.lowercased().hasPrefix("www.") { rest = rest.dropFirst(4) }
+        return rest.lowercased().hasPrefix("github.com/") ? rest.dropFirst("github.com/".count) : nil
+    }
+
     /// First parts of github.com's own pages, which are nobody's name.
-    private static let reserved: Set<String> = [
+    static let reserved: Set<String> = [
         "about", "account", "apps", "codespaces", "collections", "contact", "customer-stories", "dashboard", "enterprise", "enterprises", "events",
         "explore", "features", "join", "login", "logout", "marketplace", "new", "notifications", "organizations", "orgs", "pricing", "readme",
         "search", "security", "sessions", "settings", "site", "sponsors", "stars", "team", "topics", "trending", "users",

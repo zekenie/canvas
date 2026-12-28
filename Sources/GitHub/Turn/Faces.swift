@@ -122,6 +122,41 @@ public enum Faces {
         return face
     }
 
+    public static func search(_ known: Known<SearchFacts>, now: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> CardFace {
+        var face = CardFace()
+        switch Reading(known, Dates(now: now, locale: locale, timeZone: timeZone)) {
+        case .waiting:
+            face.isWaiting = true
+        case .words(let lines, _):
+            face.lines = lines
+        case .facts(let search, let stale, _):
+            guard search.count > 0 || !search.found.isEmpty else {
+                face.lines = [CardFace.Line(nil, "Nothing found", trailing: stale, isQuiet: true)]
+                break
+            }
+            face.count = max(search.count, search.found.count)
+            face.found = search.found.map { found in
+                let (mark, words) = standing(found)
+                return CardFace.Found(name: found.name, title: nonEmpty(found.title) ?? found.name.short, mark: mark, words: words)
+            }
+            face.foot = stale
+            face.note = ["\(grouped(face.count ?? 0, locale)) found", stale].compactMap { $0 }.joined(separator: ", ")
+        }
+        return face
+    }
+
+    private static func standing(_ found: SearchFacts.Found) -> (CardFace.Mark, String) {
+        switch found.state {
+        case .open where found.name.isIssue: (.issue, "open issue")
+        case .open: (.pulls, "open pull request")
+        case .draft: (.draft, "draft pull request")
+        case .merged: (.merged, "merged pull request")
+        case .closed: (.closed, "closed pull request")
+        case .done: (.done, "closed issue")
+        case .notPlanned: (.notPlanned, "issue closed as not planned")
+        }
+    }
+
     /// How long ago, as a card says it: "now", "40 min", "2 days".
     public static func age(_ date: Date, now: Date) -> String {
         let minutes = Int(max(0, now.timeIntervalSince(date)) / 60), hours = minutes / 60, days = hours / 24

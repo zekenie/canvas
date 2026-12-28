@@ -20,6 +20,11 @@ public struct CardFace: Equatable, Sendable {
     public var rows: [Row]
     /// The branch a stack goes into, at its foot.
     public var base: String?
+    /// What a search found, in GitHub's order: those it listed of the `count` there are.
+    public var found: [Found]
+    public var count: Int?
+    /// At a search's foot, while what it found isn't fresh: "as of 18:10".
+    public var foot: String?
     /// Nothing is known yet: bars stand for the lines.
     public var isWaiting: Bool
     /// The agent's line, while what it's about is still so. It takes the last line's place.
@@ -28,13 +33,16 @@ public struct CardFace: Equatable, Sendable {
     public var head: String?
 
     public init(tone: Tone = .dim, title: String? = nil, note: String? = nil, lines: [Line] = [], rows: [Row] = [], base: String? = nil,
-                isWaiting: Bool = false, says: String? = nil, head: String? = nil) {
+                found: [Found] = [], count: Int? = nil, foot: String? = nil, isWaiting: Bool = false, says: String? = nil, head: String? = nil) {
         self.tone = tone
         self.title = title
         self.note = note
         self.lines = lines
         self.rows = rows
         self.base = base
+        self.found = found
+        self.count = count
+        self.foot = foot
         self.isWaiting = isWaiting
         self.says = says
         self.head = head
@@ -44,6 +52,8 @@ public struct CardFace: Equatable, Sendable {
     public enum Mark: String, Codable, Sendable {
         case yourTurn, changes, comment, pushed, failed, conflicts, behind, ready, passed, running, draft, merging, merged, closed, approved
         case branch, release, pulls
+        /// An issue: open, closed as done, and closed for another reason.
+        case issue, done, notPlanned
         case offline, notInstalled, signedOut, noAccess, limited
     }
 
@@ -64,6 +74,26 @@ public struct CardFace: Equatable, Sendable {
             self.isQuiet = isQuiet
             self.comments = comments
         }
+    }
+
+    /// A pull request or an issue a search found.
+    public struct Found: Equatable, Sendable, Identifiable {
+        public var name: FoundName
+        public var title: String
+        /// How it stands, and in words with what it is: "draft pull request".
+        public var mark: Mark
+        public var words: String
+        public var id: FoundName { name }
+
+        public init(name: FoundName, title: String, mark: Mark, words: String) {
+            self.name = name
+            self.title = title
+            self.mark = mark
+            self.words = words
+        }
+
+        /// It as a row is drawn.
+        public var line: Line { Line(mark, title, trailing: name.short) }
     }
 
     public struct Row: Equatable, Sendable, Identifiable {

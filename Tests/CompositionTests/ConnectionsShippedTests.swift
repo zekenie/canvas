@@ -145,10 +145,11 @@ extension ConnectionGroup {
         let pull = editor.add(PullRequestCard(frame: CGRect(x: 0, y: 700, width: 360, height: 121), pull: PullName("acme/shop#431")))
         let stack = editor.add(StackCard(frame: CGRect(x: 400, y: 700, width: 360, height: 219), of: StackName("acme/shop#447")))
         let repository = editor.add(RepositoryCard(frame: CGRect(x: 800, y: 700, width: 360, height: 90), repo: RepoName("acme/shop")))
+        let search = editor.add(SearchCard(frame: CGRect(x: 1200, y: 700, width: 360, height: 162), query: SearchText("is:open label:incident")))
         let panel = try require(editor.detailPanel)
         var kinds: Set<ShapeKind> = []
         var tabs: [[String]] = []
-        for id in [note, subboard, frame, arrow, reference, type, table, database, api, endpoint, codeClass, state, dataType, pull, stack, repository] {
+        for id in [note, subboard, frame, arrow, reference, type, table, database, api, endpoint, codeClass, state, dataType, pull, stack, repository, search] {
             let record = try require(editor.document[id])
             kinds.insert(record.kind)
             tabs.append(panel.layout(for: record).tabs.map(\.title))
@@ -156,7 +157,7 @@ extension ConnectionGroup {
         expectEqual(kinds, Set(editor.registry.kinds), "every kind there is")
         expectEqual(tabs, [["Connections", "Style"], ["Description", "Connections", "Style"], ["Connections", "Style"], ["Connections", "Style"], ["Connections"],
                            ["Connections", "Schema", "Rules", "Style"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections"], ["Connections", "Schema", "Rules", "Style"],
-                           ["Pull Request", "Connections", "Agent"], ["Stack", "Connections", "Agent"], ["Repository", "Connections", "Agent"]])
+                           ["Pull Request", "Connections", "Agent"], ["Stack", "Connections", "Agent"], ["Repository", "Connections", "Agent"], ["Search", "Connections"]])
     },
 
     test("a note with an arrow out and an arrow in lists the notes at the other ends under Points To and Pointed To By, and no arrow, with a count each") {

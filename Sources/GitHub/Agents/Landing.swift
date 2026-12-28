@@ -5,7 +5,8 @@ import Foundation
 // menu and the panel all read it here, so none of them goes by anything another doesn't.
 
 extension GitHubLink {
-    /// What the card of `record` is of; nil for one that's named nothing yet, and for any other shape.
+    /// What the card of `record` is of, for what an agent reads and may be let do; nil for one that's named nothing yet, for a search, which
+    /// is nothing to act on, and for any other shape.
     @MainActor
     init?(card record: AnyShapeRecord) {
         if let name = record.typed(as: PullRequestCard.self)?.props.pull {
@@ -19,17 +20,19 @@ extension GitHubLink {
         }
     }
 
-    var repo: RepoName {
+    /// Nil for a search.
+    var repo: RepoName? {
         switch self {
         case .pull(let name): name.repo
         case .stack(let name): name.pull.repo
         case .repository(let name): name
+        case .search: nil
         }
     }
 }
 
 extension ShapeCapability {
-    /// The kit's three kinds: what an agent reads, and what it may be let act on.
+    /// The kit's kinds that are of something: what an agent reads, and what it may be let act on. A search is neither.
     static let gitHubCards = ShapeCapability("of the GitHub kit's cards") {
         [PullRequestCard.kind, StackCard.kind, RepositoryCard.kind].contains($0.kind)
     }
@@ -51,7 +54,7 @@ struct Landing {
     /// while another is stopped.
     let names: [String]
 
-    /// Nil for a repository's card.
+    /// Nil for a repository's card, and a search's.
     init?(_ card: GitHubLink, on board: GitHubBoard) {
         let hub = board.hub
         self.board = board
@@ -70,7 +73,7 @@ struct Landing {
             pulls = known.facts?.rows.map(\.name) ?? [stacked.pull]
             let own = name.lowercased()
             names = [name] + board.stacks(namedBy: pulls).map(\.text).filter { $0.lowercased() != own }
-        case .repository:
+        case .repository, .search:
             return nil
         }
     }

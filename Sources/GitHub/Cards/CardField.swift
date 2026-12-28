@@ -15,8 +15,14 @@ protocol LinkedCard: BoxShapeProps {
     /// The link `text` is, or what it names, where it names one of these.
     static func link(in text: String) -> GitHubLink?
     var isNamed: Bool { get }
-    /// Names it, once.
+    /// What the field holds as one that's named is typed in again; nil for a kind whose name stays.
+    var written: String? { get }
+    /// Names it: once, or again for a kind whose name can be typed in again (`written`).
     mutating func take(_ link: GitHubLink)
+}
+
+extension LinkedCard {
+    var written: String? { nil }
 }
 
 /// What a kind of card is called where one is made.
@@ -29,22 +35,23 @@ struct LinkedCardWords {
     /// The field's name for VoiceOver, and what it says of what it can't take.
     let fieldName: String
     let unread: String
+    /// What the field says while it's empty, and what the command takes.
+    var placeholder = "Paste a link"
+    var argument = "link"
 
     var addStep: String { "Add \(label)" }
     var nameStep: String { "Name \(label)" }
-
-    /// What the field says while it's empty, and what the command takes.
-    static let placeholder = "Paste a link"
-    static let argument = "link"
 }
 
 /// The field a new card is named in, over it. It takes a link or a name; Return keeps what reads as one, marks what doesn't and leaves it to be put
-/// right, and with nothing typed, or on Escape, the card goes.
+/// right, and with nothing typed, or on Escape, the card goes; one that has its name already keeps it.
 @MainActor
 enum CardField {
     static func make<Card: LinkedCard>(for context: EditContext<Card>) -> EditingView {
         let words = Card.words
-        let field = TitleField(title: nil, systemImage: words.symbol, tint: nil, placeholder: LinkedCardWords.placeholder, name: words.fieldName)
+        let field = TitleField(title: context.shape?.props.written, systemImage: words.symbol, tint: nil, placeholder: words.placeholder, name: words.fieldName)
+        // The pill under it says what it did until this is done.
+        if context.shape?.props.isNamed == true { field.leastWidth = field.chipWidth }
         // Once it is, what the field holds as it closes is not read again.
         var isDone = false
         field.began = { [weak field] in if let field { context.keepInView(field.bounds, skippingNudges: true) } }
@@ -79,6 +86,17 @@ enum CardField {
     }
 }
 
+extension CanvasEditor {
+    /// Has the rows of the cards of `kind` listed again as what GitHub says of them changes: for a kind whose rows are its items.
+    func relistRows(of kind: ShapeKind) {
+        gitHub?.follow { [weak self] ids in
+            guard let self else { return }
+            let cards = ids.filter { self.document[$0]?.kind == kind }
+            if !cards.isEmpty { shapesDidChangeLayout(cards) }
+        }
+    }
+}
+
 /// Per editor: what the cards of a kind say, and naming the one being put down, or going to the one its name has already.
 @MainActor
 final class CardKeeper<Card: LinkedCard> {
@@ -106,11 +124,13 @@ final class CardKeeper<Card: LinkedCard> {
     @discardableResult
     func keep(_ link: GitHubLink, _ context: EditContext<Card>) -> ShapeID? {
         guard let editor else { return nil }
+        if let own = editor.file.record(context.shapeID), link.isCard(own, in: editor) { return nil }
         if let existing = editor.card(of: link, besides: context.shapeID) { return existing }
         let named = editor.naming(link), size = editor.size(of: link)
         context.update { card in
+            // One given another name keeps the size a person gave it.
+            if !card.isNamed { card.frame.size = size }
             card.take(named)
-            card.frame.size = size
         }
         return nil
     }
@@ -133,11 +153,11 @@ extension CanvasEditor {
 }
 
 extension PluginRegistrar {
-    /// `/pr`, `/stack`, `/repo`: a new card with its field open, as the tool puts one down; with a link or a name after it, that one's card, or
+    /// `/pr`, `/stack`, `/repo`, `/search`: a new card with its field open, as the tool puts one down; with a link or a name after it, that one's card, or
     /// the one there is already, selected.
     mutating func linkCommand<Card: LinkedCard>(_: Card.Type) {
         let words = Card.words
-        selectionSlashCommand(.atOnce(words.command, argument: LinkedCardWords.argument, step: words.addStep,
+        selectionSlashCommand(.atOnce(words.command, argument: words.argument, step: words.addStep,
                                       when: { _, editor in !editor.isBoardReadOnly },
                                       accepts: { $0.isEmpty || Card.link(in: $0.text) != nil }) { target, arguments, editor in
             let beside: [ShapeID] = if case .selection(let ids) = target { ids } else { [] }

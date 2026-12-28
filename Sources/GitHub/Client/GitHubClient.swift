@@ -18,6 +18,8 @@ public protocol GitHubClient: Sendable {
     func branch(_ name: String, of repo: RepoName) async throws(GitHubTrouble) -> BranchFacts?
     func openPulls(of repo: RepoName) async throws(GitHubTrouble) -> [OpenPull]
     func plate(of viewer: String) async throws(GitHubTrouble) -> Plate
+    /// What a search finds. One GitHub can't read finds nothing: it never says what's wrong with it.
+    func search(_ text: SearchText) async throws(GitHubTrouble) -> SearchFacts
     /// A stack by GitHub's id, for one whose card names a pull request that left it.
     func stack(id: String) async throws(GitHubTrouble) -> StackFacts?
     /// How many requests this account has left this hour, and when it's given more, as GitHub last said.

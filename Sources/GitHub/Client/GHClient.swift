@@ -140,6 +140,11 @@ public actor GHClient: GitHubClient {
         return Plate(mine: found["mine"] ?? [], asked: found["asked"] ?? [], team: found["team"] ?? [], reviewed: found["reviewed"] ?? [], isCut: isCut)
     }
 
+    public func search(_ text: SearchText) async throws(GitHubTrouble) -> SearchFacts {
+        let answer: GHAnswer.Search = try await ask(GHQueries.search, ["search": .string(text.text), "most": .number(Double(SearchFacts.most))])
+        return answer.search.facts
+    }
+
     public func stack(id: String) async throws(GitHubTrouble) -> StackFacts? {
         let answer: GHAnswer.StackNode = try await ask(GHQueries.stack, ["id": .string(id)])
         return answer.node?.value?.facts

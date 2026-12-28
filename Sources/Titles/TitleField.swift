@@ -36,6 +36,11 @@ public final class TitleField: NSView, NSTextViewDelegate {
     public var isWrong = false {
         didSet { if isWrong != oldValue { needsDisplay = true } }
     }
+    /// The least its chip is, view points: for a host whose pill under it goes on saying what it did until the typing is done, which a shorter
+    /// text would let show past the chip.
+    public var leastWidth: CGFloat = 0 {
+        didSet { if leastWidth != oldValue { needsLayout = true; needsDisplay = true } }
+    }
     /// The pill as it's drawn with no text: its symbol and tint.
     private let chip: AdornmentLabel
     /// The pill as it's drawn while nothing is typed: its placeholder, dimmed, where the kind gives one.
@@ -82,9 +87,9 @@ public final class TitleField: NSView, NSTextViewDelegate {
 
     /// How wide the chip is, view points: its text as typed (a caret's room when empty), its symbol, its padding.
     public var chipWidth: CGFloat {
-        if field.string.isEmpty, let empty { return empty.contentSize.width }
+        if field.string.isEmpty, let empty { return max(leastWidth, empty.contentSize.width) }
         let text = NSAttributedString(string: field.string, attributes: [.font: AdornmentLabel.rowFont]).size().width
-        return (chip.textStart + max(text, TitleFieldStyle.caretRoom) + AdornmentLabel.textEnd).rounded(.up)
+        return max(leastWidth, (chip.textStart + max(text, TitleFieldStyle.caretRoom) + AdornmentLabel.textEnd).rounded(.up))
     }
 
     public override func setFrameSize(_ newSize: NSSize) {
@@ -120,7 +125,7 @@ public final class TitleField: NSView, NSTextViewDelegate {
     public override func draw(_ dirtyRect: NSRect) {
         guard let cg = NSGraphicsContext.current?.cgContext else { return }
         let scale = scale, width = min(chipWidth, bounds.width / scale)
-        if field.string.isEmpty, let empty {
+        if field.string.isEmpty, let empty, empty.contentSize.width >= width {
             empty.draw(at: .zero, scale: scale, as: place, in: cg)
         } else {
             chip.drawChip(width: width, at: .zero, scale: scale, as: place, in: cg)

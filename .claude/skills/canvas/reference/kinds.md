@@ -121,6 +121,23 @@ Called Frame, placed by the Frame tool
 
 **via**: `reference` (needs `public`) can stand for it
 
+## `github-search`
+
+Called Search, placed by the Search tool
+
+- **size**: `360x162`
+- **smallest**: `240x66`; a `size:` under it is refused
+- **named**: `named`
+
+| attribute | takes |
+|---|---|
+| `locked` | true\|false |
+| `private` | true\|false |
+
+**edges**: none
+
+**via**: `reference` (needs `public`) can stand for it
+
 ## `pull-request`
 
 Called Pull Request, placed by the Pull Request tool

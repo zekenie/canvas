@@ -477,7 +477,7 @@ let boardType = "com.example.InfiniteCanvas.board"
         let insert = try require(menus.main.item(withTitle: "Insert")?.submenu)
         expectEqual(insert.items.map(\.title), ["New Shape Beside", "Note", "Subboard", "Frame", "Reference", "Engineering", "GitHub", "", "Connect"], "and each kit's tools in a submenu named for it, then Connect (⌘L) in a section of its own")
         expectEqual(try require(insert.item(withTitle: "Engineering")?.submenu).items.map(\.title), ["Table", "API", "Class", "State", "Database", "Type"])
-        expectEqual(try require(insert.item(withTitle: "GitHub")?.submenu).items.map(\.title), ["Pull Request", "Stack", "Repository"])
+        expectEqual(try require(insert.item(withTitle: "GitHub")?.submenu).items.map(\.title), ["Pull Request", "Stack", "Repository", "Search"])
         let find = try require(edit.item(withTitle: "Find")?.submenu)
         expectEqual(find.items.map(\.title), ["Find…", "Find Next", "Find Previous"])
         expectEqual(find.items.compactMap(BoardMenus.command(of:)), [.find, .findNext, .findPrevious], "never an AppKit find action, which a text view answers")

@@ -546,7 +546,7 @@ func rowIDs(_ output: String) throws -> [String] {
         expectEqual(note["holdsShapes"], false)
         expectEqual(note["holdsBoard"], false)
         expectEqual(note["attributes"]?["text"], "text (mentions read as @Name)")
-        expectEqual(vocabulary["kinds"]?.arrayValue?.filter { $0["naming"] == "derived" }.compactMap { $0["kind"]?.stringValue }, ["endpoint", "pull-request", "stack", "repository"],
+        expectEqual(vocabulary["kinds"]?.arrayValue?.filter { $0["naming"] == "derived" }.compactMap { $0["kind"]?.stringValue }, ["endpoint", "pull-request", "stack", "repository", "github-search"],
                     "an endpoint's title is worked out from its endpoint, and a GitHub card's is what it's a card of")
         expectEqual(note["attributes"]?["schema"], "text")
         expectEqual(vocabulary["kinds"]?.arrayValue?.first { $0["kind"] == "subboard" }?["holdsShapes"], true)

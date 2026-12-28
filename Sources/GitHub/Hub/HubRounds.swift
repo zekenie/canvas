@@ -13,6 +13,7 @@ enum Pace {
     static let runningFor: TimeInterval = 300
     /// The whole facts again, for what a pulse doesn't show: a resolved thread, a branch behind.
     static let sweep: TimeInterval = 900
+    /// A repository, a branch, a search.
     static let repositories: TimeInterval = 300
     static let plate: TimeInterval = 300
     static let viewer: TimeInterval = 300
@@ -61,6 +62,7 @@ extension GitHubHub {
         }
         for name in wants.repositories { due(store.repositories[name.key].map { repositoryDue($0, at: now) }) }
         for branch in wants.branches { due(store.branches[branch.key].map { branchDue($0, at: now) }) }
+        for search in wants.searches { due(store.searches[search.text].map { searchDue($0, at: now) }) }
         if wants.plate { due(plateDue(at: now)) }
         return max(next, holdUntil ?? next)
     }
@@ -105,6 +107,10 @@ extension GitHubHub {
 
     private func branchDue(_ entry: BranchEntry, at now: Date) -> Date {
         listDue(entry.isDue, entry.askedAt, entry.missedAt, entry.unansweredAt, at: now)
+    }
+
+    private func searchDue(_ entry: SearchEntry, at now: Date) -> Date {
+        listDue(entry.isDue, entry.askedAt, nil, entry.unansweredAt, at: now)
     }
 
     private func listDue(_ isDue: Bool, _ askedAt: Date?, _ missedAt: Date?, _ unansweredAt: Date?, at now: Date) -> Date {
@@ -161,6 +167,8 @@ extension GitHubHub {
             trouble = nil
             changes.everything = true
         }
+        // Last, and no part of whether GitHub answers: a few it fails on stop only the searches left.
+        await askSearches(wants.searches)
     }
 
     private func askViewer() async {
@@ -680,6 +688,36 @@ extension GitHubHub {
         } catch {
             if error == .notFound { return nil }
             throw error
+        }
+    }
+
+    /// Each by itself. One GitHub fails on is that card's trouble alone, as one it's slow for is: the rest of what's known stands.
+    private func askSearches(_ searches: Set<SearchText>) async {
+        let due = searches.filter { search in store.searches[search.text].map { isIn(searchDue($0, at: now)) } == true }
+        await inBatches(due.sorted { $0.text < $1.text }, of: 1) { [self] batch async throws(GitHubTrouble) in
+            for search in batch {
+                store.searches[search.text]?.isDue = false
+                store.searches[search.text]?.askedAt = now
+                let sent = now
+                let found: SearchFacts
+                do throws(GitHubTrouble) {
+                    found = try await client.search(search)
+                } catch {
+                    store.searches[search.text]?.isDue = true
+                    if case .server = error { throw .tooMuch }
+                    throw error
+                }
+                let before = answer(search)
+                store.searches[search.text]?.facts = found
+                store.searches[search.text]?.confirmedAt = sent
+                store.searches[search.text]?.isAsked = true
+                store.searches[search.text]?.unansweredAt = nil
+                if answer(search) != before { changes.searches.insert(search) }
+            }
+        } alone: { [self] search in
+            let before = answer(search)
+            store.searches[search.text]?.unansweredAt = now
+            if answer(search) != before { changes.searches.insert(search) }
         }
     }
 

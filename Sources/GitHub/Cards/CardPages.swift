@@ -21,10 +21,11 @@ enum CardPages {
     static let title = "Open on GitHub"
 
     /// The page of a card of the kit's: a stack's is the next to merge's, where GitHub draws the stack; a repository's is that of the first
-    /// check of GitHub Actions' that failed on its main branch, else its own. Nil for one that's named nothing yet, and for any other shape.
+    /// check of GitHub Actions' that failed on its main branch, else its own; a search's lists what it finds. Nil for one that's named nothing yet, and for any other shape.
     static func page(of record: AnyShapeRecord, in editor: CanvasEditor) -> URL? {
         if let card = record.typed(as: PullRequestCard.self) { return card.props.pull?.url }
         if let of = record.typed(as: StackCard.self)?.props.of { return (editor.gitHub?.hub.known(of).facts?.next?.name ?? of.pull).url }
+        if let query = record.typed(as: SearchCard.self)?.props.query { return query.url }
         if let repo = record.typed(as: RepositoryCard.self)?.props.repo {
             let failed = editor.gitHub?.hub.known(repo).facts?.main.checks.failed ?? []
             // Another service's check has neither a run nor a job, so no page here.
@@ -34,13 +35,13 @@ enum CardPages {
         return nil
     }
 
-    /// The page Open on GitHub is about: the one shape's it's given, or that of the one pull request selected in it; or, given none, the board's
+    /// The page Open on GitHub is about: the one shape's it's given, or that of the one pull request or issue selected in it; or, given none, the board's
     /// shown.
     static func page(for shapes: [ShapeID], in editor: CanvasEditor) -> URL? {
         guard shapes.count <= 1, let id = shapes.first ?? editor.board.owner, let record = editor.file.record(id) else { return nil }
         if let items = editor.selectedItems, items.shape == id {
-            let pulls = items.ids.compactMap { $0.base as? PullName }
-            if !pulls.isEmpty { return pulls.count == 1 ? pulls[0].url : nil }
+            let pages = items.ids.compactMap { ($0.base as? PullName)?.url ?? ($0.base as? FoundName)?.url }
+            if !pages.isEmpty { return pages.count == 1 ? pages[0] : nil }
         }
         return page(of: record, in: editor)
     }
@@ -51,7 +52,7 @@ enum CardPages {
     }
 }
 
-/// Opens web pages for the kit's own faces: a stack's rows, on its card and in its panel.
+/// Opens web pages for the kit's own faces: a stack's rows and what a search found, on the card and in its panel.
 @MainActor
 final class CardOpener {
     let open: PageOpener

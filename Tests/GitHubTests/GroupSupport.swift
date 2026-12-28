@@ -80,7 +80,8 @@ final class GroupDesk {
         [KeyboardPlugin(), SelectionPlugin(), TopologyPlugin(), FixturesPlugin(), DrawPlugin(), DrawingsPlugin(), AdornmentsPlugin(), DetailPanelPlugin(),
          AutomationPlugin(), ContextMenusPlugin(), ClipboardPlugin(pasteboard: pasteboard), SlashCommandsPlugin(), TableOfContentsPlugin(), TitlesPlugin(), TitleNamesPlugin(),
          MentionsPlugin(), PortsPlugin(), BoardsPlugin(), LinksPlugin(), JotsPlugin(), CorralsPlugin(), TilesPlugin(),
-         GitHubPullRequestsPlugin(), GitHubStacksPlugin(), GitHubRepositoriesPlugin(), GitHubPlugin(hub: hub, open: { _ in }), FreezingPlugin(log: RefusalLog())]
+         GitHubPullRequestsPlugin(), GitHubStacksPlugin(), GitHubRepositoriesPlugin(), GitHubSearchesPlugin(),
+         GitHubPlugin(hub: hub, open: { _ in }), FreezingPlugin(log: RefusalLog())]
     }
 
     private(set) var boards: [EditorHarness] = []

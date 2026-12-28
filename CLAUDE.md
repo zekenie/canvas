@@ -142,5 +142,5 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [subboards](.claude/rules/subboards.md): a card that owns a board, its description
 - [frames](.claude/rules/frames.md): a region that holds shapes, the Frame tool, and Create Frame
 - [engineering](.claude/rules/engineering.md): the engineering kit
-- [GitHub](.claude/rules/github.md): the GitHub kit, pull requests, stacks and repositories as cards
+- [GitHub](.claude/rules/github.md): the GitHub kit, pull requests, stacks, repositories and searches as cards
 - Sticky notes have no file of their own: [editing](.claude/rules/editing.md) holds a note's editor against its render, and the files of what notes opt into hold the rest.

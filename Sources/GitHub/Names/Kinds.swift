@@ -3,7 +3,7 @@ import CanvasRPC
 import CoreGraphics
 import Foundation
 
-// The three kinds, and what a board keeps of each: where it is, which one it is, and the few words that are nobody's to ask GitHub for (a
+// The four kinds, and what a board keeps of each: where it is, which one it is, and the few words that are nobody's to ask GitHub for (a
 // person's heading, an agent's line). Never a fact: whose turn it is, what the checks say and who wrote it are GitHub's, asked for while the
 // board is open (Hub) and drawn over what's here.
 
@@ -105,6 +105,24 @@ public struct RepositoryCard: CarriesLine {
         self.repo = repo
         self.says = says
         self.saysAbout = saysAbout
+    }
+    public init() { self.init(frame: .zero) }
+}
+
+/// A search of GitHub's pull requests and issues, by what's searched for. What it finds is GitHub's, and never here.
+public struct SearchCard: BoxShapeProps {
+    public static let kind: ShapeKind = "github-search"
+    public static let properties = Properties<SearchCard>(title: "Search") {
+        Property("frame", \.frame).required()
+        Property("query", \.query).description("What's searched for, in GitHub's own syntax: is:open label:incident (org:acme OR author:@me).")
+    }
+    public var frame: CGRect
+    /// Nil only while it's being typed, before there is one.
+    public var query: SearchText?
+
+    public init(frame: CGRect = .zero, query: SearchText? = nil) {
+        self.frame = frame
+        self.query = query
     }
     public init() { self.init(frame: .zero) }
 }

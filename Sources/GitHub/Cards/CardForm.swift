@@ -12,6 +12,9 @@ struct CardForm: Hashable {
     /// A repository: what its main branch says, its last release, and what's open.
     static let repository = CardForm(hasTitle: false, rows: 3)
 
+    /// A search: what it found, a row each, as many as its card's height has room for (`SearchForm`).
+    static let search = CardForm(hasTitle: false, rows: 6)
+
     /// A stack: its heading and its turn. Its rows are under them, as many as its card's height has room for (`StackForm`).
     static let stack = CardForm(hasTitle: true, rows: 1)
 

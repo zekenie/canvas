@@ -239,3 +239,21 @@ extension GHAnswer.Listed {
         RepoName(repository.nameWithOwner).map { Plate.Entry(name: PullName(repo: $0, number: number), id: id, title: title, updatedAt: updatedAt) }
     }
 }
+
+extension GHAnswer.Search.Results {
+    var facts: SearchFacts { SearchFacts(count: issueCount, found: nodes.compactMap { $0.value?.found }) }
+}
+
+extension GHAnswer.Search.Node {
+    var found: SearchFacts.Found? {
+        guard let repo = RepoName(repository.nameWithOwner) else { return nil }
+        let isIssue = type == "Issue"
+        let state: SearchFacts.Found.State = switch state {
+        case "OPEN": isDraft == true ? .draft : .open
+        case "MERGED": .merged
+        // An issue closes as done, unless it says it was for another reason; a pull request that closed went nowhere.
+        default: isIssue && stateReason != "NOT_PLANNED" && stateReason != "DUPLICATE" ? .done : isIssue ? .notPlanned : .closed
+        }
+        return SearchFacts.Found(name: FoundName(repo: repo, number: number, isIssue: isIssue), title: title, state: state, updatedAt: updatedAt)
+    }
+}

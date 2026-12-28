@@ -1,6 +1,6 @@
 import Foundation
 
-/// GitHub for tests: what's there is what a test puts there (`pulls`, `repositories`, `plate`), and every call is kept. While `trouble` is set
+/// GitHub for tests: what's there is what a test puts there (`pulls`, `repositories`, `plate`, `searches`), and every call is kept. While `trouble` is set
 /// every call throws it; while `holds`, every call waits for `release()`, as do those `isSlow` says. Never runs `gh` or reaches the network.
 ///
 /// Calls land on the main actor: a test that makes one runs the main run loop until it's done (TestKit's `spinRunLoop(until:)`).
@@ -16,6 +16,7 @@ public final class ScriptedGitHub: GitHubClient {
         case openPulls(RepoName)
         case plate
         case stack(String)
+        case search(SearchText)
     }
 
     public var login: String
@@ -27,6 +28,8 @@ public final class ScriptedGitHub: GitHubClient {
     public var stacks: [String: StackFacts] = [:]
     public var openPulls: [RepoName: [OpenPull]] = [:]
     public var plate = Plate()
+    /// What each search finds; nothing for one that isn't here.
+    public var searches: [SearchText: SearchFacts] = [:]
     public var trouble: GitHubTrouble?
     /// What one call of them throws, where it throws.
     public var fails: (@MainActor (Call) -> GitHubTrouble?)?
@@ -127,6 +130,10 @@ public final class ScriptedGitHub: GitHubClient {
     public func stack(id: String) async throws(GitHubTrouble) -> StackFacts? {
         try await answer(.stack(id))
         return stacks[id] ?? pulls.values.lazy.compactMap(\.stack).first { $0.id == id }
+    }
+    public func search(_ text: SearchText) async throws(GitHubTrouble) -> SearchFacts {
+        try await answer(.search(text))
+        return searches[text] ?? SearchFacts()
     }
     public var allowance: GitHubAllowance? { get async { left } }
 }
