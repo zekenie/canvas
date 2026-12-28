@@ -126,6 +126,16 @@ public protocol LineModel {
     /// The line every shape of the kind has above its rows, never a row (an API's server, `LineFixedLine`): a stop after the
     /// title, typed as a row's line is in a grammar of its own and written as its stop is left. Nil, by default, for none.
     var fixedLine: LineFixedLine<Props>? { get }
+    /// What a full page of a shape has over its rows (`fullPage()`), a line each of the shape's own: by default its fixed line. Nil for
+    /// a kind with none.
+    func pageLines(in context: LineContext) -> LinePageLines<Props>?
+    /// The line a full page heads a row by, over its card's lines: by default the row's line, whole. A kind whose card says what's in its
+    /// line too (an endpoint's body) heads it with less.
+    func pageHeading(of row: Row, in context: LineContext) -> LineCardLine<Row>
+    /// A row typed on a full page, which writes each one whole, as it's kept and where: at `index`, where it was typed or is (an
+    /// endpoint's path without its header's prefix), or, where it doesn't belong there (a path not under that prefix), at its index among
+    /// the others. By default the same, there.
+    func placed(_ row: Row, at index: Int, in props: Props) -> (row: Row, index: Int)
     /// Whether a connection to the shape as a whole comes in at a line it has of its own (`ShapeGeometry.line`), never at a row: by
     /// default where it has a fixed line. A class's is the strip above its methods.
     var hasOwnLine: Bool { get }
@@ -203,6 +213,11 @@ extension LineModel {
     public var showsCardChevron: Bool { false }
     public var fixedLine: LineFixedLine<Props>? { nil }
     public var hasOwnLine: Bool { fixedLine != nil }
+    public func pageLines(in context: LineContext) -> LinePageLines<Props>? {
+        fixedLine.map { LinePageLines([$0.asCardLine], stepName: $0.stepName) }
+    }
+    public func pageHeading(of row: Row, in context: LineContext) -> LineCardLine<Row> { wholeLine(of: row) }
+    public func placed(_ row: Row, at index: Int, in props: Props) -> (row: Row, index: Int) { (row, index) }
     public var firstRowPlaceholder: String? { nil }
     public func indent(at index: Int, of rows: [Row], isNew: Bool) -> CGFloat { 0 }
     public func placing(pasted made: [Row], at index: Int, among rows: [Row]) -> [LineChange<Row>] { [.add(made, at: index)] }
@@ -237,6 +252,13 @@ extension LineModel {
     /// What a fold, and what names rows, knows of one.
     func foldRow(_ row: Row) -> FoldRow {
         FoldRow(id: id(of: row), isHeader: isHeader(row), isSecond: isInSecondBlock(row), wrapped: wrapped(row), roomUnder: roomUnder(row), staysShown: staysShown(row))
+    }
+
+    /// A row's line as a card's: read, printed and offered in as it is on the board, and joined onto the row as a typed line is.
+    private func wholeLine(of row: Row) -> LineCardLine<Row> { wholeLine(in: grammar(for: role(of: row)), called: noun(of: [row]).singular) }
+
+    private func wholeLine(in grammar: some LineGrammar<Row>, called name: String) -> LineCardLine<Row> {
+        .field(name, grammar: grammar, get: { row, _ in row }, set: { row, read, context in if let read { row = merged(read, onto: row, in: context) } })
     }
 
     /// What some of its rows are called (`LineNoun.naming`).
@@ -426,6 +448,32 @@ public struct LineFixedLine<Props: ShapeProps> {
         }
         write = { line, props, context in set(&props, grammar.read(line, id: context.row ?? PartID(), in: context).row) }
         substitutions = grammar.substitutions
+    }
+}
+
+extension LineFixedLine {
+    /// The line as a card's of the shape: its placeholder its label.
+    var asCardLine: LineCardLine<Props> {
+        LineCardLine(label: placeholder, kind: .text(LineCardText(
+            lines: { props, context in [print(props, context)] }, look: look, offers: offers,
+            write: { line, props, context in
+                var props = props
+                write(line, &props, context)
+                return props
+            }, substitutions: substitutions)))
+    }
+}
+
+/// The lines a full page of a shape has over its rows (`LineModel.pageLines(in:)`): the shape's own, each typed as a card's line is, and
+/// what writing one is called.
+@MainActor
+public struct LinePageLines<Props: ShapeProps> {
+    public var lines: [LineCardLine<Props>]
+    public var stepName: String
+
+    public init(_ lines: [LineCardLine<Props>], stepName: String) {
+        self.lines = lines
+        self.stepName = stepName
     }
 }
 

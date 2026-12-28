@@ -397,7 +397,7 @@ extension KitBench {
         b.begin(api)
         b.press(.up)
         b.press(Chord(Key.down, .command))
-        let card = try require(b.canvas.cardView as? LineCardView)
+        let card = try require(b.canvas.cardView as? LineFormView)
         expectEqual(card.stopNames, ["name", "summary", "auth", "{id}", "body", "responses 1", "method", "deprecated", "diff", "relations 1"])
         expectEqual(card.value(of: "body"), "→ NewRefund")
         expectEqual(card.value(of: "responses 1"), "201 → Refund")
@@ -425,7 +425,7 @@ extension KitBench {
                                                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         view.mouseDown(with: press)
         b.window.settle()
-        expect(b.canvas.cardView is LineCardView, "the › opens the row's card")
+        expect(b.canvas.cardView is LineFormView, "the › opens the row's card")
         expectEqual(view.accessibilityChildren()?.compactMap { ($0 as? NSAccessibilityElement)?.accessibilityLabel() }.contains("Show Details"), true)
     },
     test("an API at rest, light and dark: the paper, the server and its lock, chips in their methods' colors, a parameter in its chip's, a type named by nothing a dashed pill; skeleton bars") {

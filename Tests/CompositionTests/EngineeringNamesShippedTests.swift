@@ -23,7 +23,7 @@ import Titles
 @MainActor private func shape(_ document: CanvasDocument, _ title: String) -> AnyShapeRecord? { document.shapes.first { $0[TitleProperty.self] == title } }
 
 /// A method's card open on the line of what it does, the words typed, and the list it offers.
-@MainActor private func relation(_ words: String, of row: PartID, in shape: ShapeID, _ w: EmptyBoardWindow) throws -> (card: LineCardView, walk: KeyWalk, offers: [String]) {
+@MainActor private func relation(_ words: String, of row: PartID, in shape: ShapeID, _ w: EmptyBoardWindow) throws -> (card: LineFormView, walk: KeyWalk, offers: [String]) {
     let walk = w.walk()
     w.editor.selectedShapeIDs = [shape]
     w.editor.beginEditing(shape)
@@ -31,7 +31,7 @@ import Titles
     w.lineRows?.go(to: .row(row))
     w.window.settle()
     walk.press(Chord(Key.down, .command))
-    let card = try require(w.canvas.cardView as? LineCardView)
+    let card = try require(w.canvas.cardView as? LineFormView)
     card.go(to: "relations 1")
     w.window.settle()
     w.type(words, with: walk)

@@ -1,5 +1,6 @@
 import Canvas
 import CoreGraphics
+import FullPage
 
 // The kinds written as lines, as the rest of the module reads them whatever their props are: what their rows are called,
 // each row's id and whether it heads a group, the rows a fold keeps (the kind's marks), and where line n is drawn. A kind
@@ -133,13 +134,16 @@ public struct LineRowsContribution {
     /// Where a header's opener is on its line (its chevron: the line before its words start), world units, from the header's
     /// index among the shape's rows and its line's rect: a click there opens or closes it, a click on its words selects it.
     let opener: @MainActor (AnyShapeRecord, Int, CGRect) -> CGRect
+    /// The full page made of the kind's rows (`fullPage()`).
+    let page: @MainActor () -> AnyDetailPage?
 
     public init(noun: LineNoun, header: LineNoun? = nil, second: LineSecondBlock? = nil, hasOwnLine: Bool = false, rows: @escaping @MainActor (AnyShapeRecord) -> [FoldRow]?,
                 marked: @escaping @MainActor (AnyShapeRecord, LayoutReading) -> Set<PartID>,
                 lineRect: @escaping @MainActor (Int, CGRect) -> CGRect,
                 card: @escaping @MainActor (CanvasEditor, AnyShapeRecord, PartID) -> LineRowCard? = { _, _, _ in nil },
                 peeks: @escaping @MainActor (AnyShapeRecord, PartID, [Range<Int>]) -> Bool = { _, _, _ in true },
-                opener: @escaping @MainActor (AnyShapeRecord, Int, CGRect) -> CGRect = { _, _, line in line }) {
+                opener: @escaping @MainActor (AnyShapeRecord, Int, CGRect) -> CGRect = { _, _, line in line },
+                page: @escaping @MainActor () -> AnyDetailPage? = { nil }) {
         self.noun = noun
         self.header = header
         self.second = second
@@ -150,6 +154,7 @@ public struct LineRowsContribution {
         self.card = card
         self.peeks = peeks
         self.opener = opener
+        self.page = page
     }
 
     /// What some of a shape's rows are called.

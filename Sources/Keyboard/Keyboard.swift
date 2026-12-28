@@ -225,21 +225,21 @@ extension PluginRegistrar {
     public mutating func command(_ command: CanvasCommand, title: String, in section: (any MenuBarSection.Type)? = nil,
                                  placed placement: Order<CanvasCommand> = .natural,
                                  answering: StandardAction? = nil, shortcut: KeyChord, runs moment: CommandMoment = .anytime,
-                                 menuTitle: (@MainActor (CanvasEditor) -> String)? = nil,
+                                 whileCovered: Bool = false, menuTitle: (@MainActor (CanvasEditor) -> String)? = nil,
                                  isEnabled: @escaping @MainActor (CommandSubject) -> Bool = { _ in true },
                                  _ run: @escaping @MainActor (CommandSubject) -> Void) {
         self.command(command, title: title, in: section, placed: placement, answering: answering, shortcuts: [shortcut], runs: moment,
-                     menuTitle: menuTitle, isEnabled: isEnabled, run)
+                     whileCovered: whileCovered, menuTitle: menuTitle, isEnabled: isEnabled, run)
     }
 
     /// The same, with several keys, the first of which the items show (Delete: ⌫ and ⌦).
     public mutating func command(_ command: CanvasCommand, title: String, in section: (any MenuBarSection.Type)? = nil,
                                  placed placement: Order<CanvasCommand> = .natural,
                                  answering: StandardAction? = nil, shortcuts: [KeyChord], runs moment: CommandMoment = .anytime,
-                                 menuTitle: (@MainActor (CanvasEditor) -> String)? = nil,
+                                 whileCovered: Bool = false, menuTitle: (@MainActor (CanvasEditor) -> String)? = nil,
                                  isEnabled: @escaping @MainActor (CommandSubject) -> Bool = { _ in true },
                                  _ run: @escaping @MainActor (CommandSubject) -> Void) {
-        self.command(command, title: title, in: section, placed: placement, answering: answering, runs: moment, menuTitle: menuTitle,
+        self.command(command, title: title, in: section, placed: placement, answering: answering, runs: moment, whileCovered: whileCovered, menuTitle: menuTitle,
                      isEnabled: isEnabled, run)
         for chord in shortcuts {
             contribute(Shortcut(chord: chord, effect: .commands([command], title: nil, repeats: false)), to: KeyboardShortcuts.self)

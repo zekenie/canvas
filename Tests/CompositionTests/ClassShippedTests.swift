@@ -522,7 +522,7 @@ import Topology
             // Return is done with a line, and the row has the keyboard back.
             if w.canvas.cardView == nil { walk.press(Chord(Key.down, .command)) }
             w.window.settle()
-            let card = try require(w.canvas.cardView as? LineCardView, name)
+            let card = try require(w.canvas.cardView as? LineFormView, name)
             // Return in the list opens the next line, which has the keyboard already.
             if card.focusedStop != name { card.go(to: name) }
             w.window.settle()
@@ -843,7 +843,7 @@ import Topology
         try w.editMethod("RefundsService", "validate")
         walk.press(Chord(Key.down, .command))
         w.window.settle()
-        let card = try require(w.canvas.cardView as? LineCardView)
+        let card = try require(w.canvas.cardView as? LineFormView)
         card.go(to: "relations 1")
         w.window.settle()
         w.type("calls Refunds", with: walk)

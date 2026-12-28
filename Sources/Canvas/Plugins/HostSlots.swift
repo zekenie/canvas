@@ -6,7 +6,7 @@ import SwiftUI
 // besides, said by the plugins whose views and words they are, and placed by the host, which knows
 // no plugin. A plugin can't import the window (CanvasUI) or the app, and neither can import a
 // plugin, so what passes between them is declared here, beneath both: views over the canvas, the
-// sidebar before it and the inspector after it, the window's subtitle, the panes of the Settings
+// sidebar before it and the inspector after it, a page in place of it all, the window's subtitle, the panes of the Settings
 // window, the toolbar's tool tips, the rows of the Keyboard Shortcuts window, the menu bar's commands
 // and the keys menus show, what Copy as Image draws and the commands the app's command server runs.
 // Every point is the core's, so it's always installed: a plugin contributes from its own
@@ -118,6 +118,46 @@ public struct HostInspector {
 
     /// The view, for a window's inspector.
     public func view(for editor: CanvasEditor, onExit: @escaping @MainActor () -> Void) -> AnyView { content(editor, onExit) }
+}
+
+// MARK: The page
+
+/// The view a window shows in place of its board and everything around it, while there is one to show (a shape opened to fill the
+/// window). At most one: two are `RegistryError.conflict` at startup. Without one the window only ever shows its board.
+///
+/// While it shows, the board is covered (`editor.isBoardCovered`): the canvas isn't drawn, takes no clicks and no keys and isn't
+/// read by VoiceOver, no sidebar, inspector, view over the canvas or tool shows, and a key or the menu bar runs only the commands
+/// that say they run then (`registrar.command(… whileCovered: true …)`), so nothing out of sight is changed by accident. The
+/// board stays as it was under it, camera and selection and all.
+public enum HostPages {}
+
+extension HostPages: KeyedExtensionPoint {
+    public typealias Contribution = HostPage
+    public static var owner: PluginID { .core }
+    public static func uniqueKeys(of _: HostPage, for _: ShapeTarget) -> [AnyHashable] { ["page"] }
+    public static func summary(of _: HostPage, for _: ShapeTarget) -> String { "host page" }
+}
+
+/// What `HostPages` stores: the page's view, whether it shows now, the list along its leading edge that the window's Sidebar button
+/// and View › Show Sidebar show and hide while it does, and the views in it that take the keyboard. Only the sugar makes one.
+@MainActor
+public struct HostPage {
+    /// The two parts of a page the keyboard goes between (F6): the list along its leading edge, and what it is a page of.
+    public enum Part: Sendable, Hashable { case list, contents }
+
+    /// Whether it shows now. Read in a view's body, so it reads observable state.
+    public let isShown: @MainActor (CanvasEditor) -> Bool
+    /// Whether its list shows, or would while there is a page; nil for one that has none now. Observable state too.
+    public let showsList: @MainActor (CanvasEditor) -> Bool?
+    /// Shows its list, or hides it.
+    public let setShowsList: @MainActor (CanvasEditor, Bool) -> Void
+    /// The view of a part that takes the keyboard now; nil where the part isn't shown.
+    public let keyboardEntry: @MainActor (CanvasEditor, Part) -> NSView?
+    let content: @MainActor (CanvasEditor) -> AnyView
+
+    /// The view, for a window: over the whole of it, its title bar's row too, which it's told of (`paneTitleRow`: how tall the row is,
+    /// and where a line in it starts, past the window's own buttons).
+    public func view(for editor: CanvasEditor) -> AnyView { content(editor) }
 }
 
 /// How wide a pane the window shows along an edge of its canvas is, in points: the width it starts at
@@ -440,6 +480,22 @@ extension PluginRegistrar {
                                  content: { AnyView(content($0, $1)) }), to: HostInspectors.self)
     }
 
+    /// What the window shows in place of its board while `isShown` (`HostPages`): over the whole window, its title bar's row too.
+    /// `showsList` and `setShowsList` are its list's, for the window's Sidebar button (nil: it has none), and `keyboardEntry` the
+    /// view of a part of it that takes the keyboard, as it opens (its list, else its contents) and as F6 goes between them:
+    ///
+    ///     registrar.hostPage(isShown: { $0.page != nil }, showsList: { $0.pages?.showsList }, setShowsList: { $0.pages?.showsList = $1 },
+    ///                        keyboardEntry: { $0.pages?.keyboardEntry($1) }) { PageHost(editor: $0) }
+    public mutating func hostPage<Content: View>(
+        isShown: @escaping @MainActor (CanvasEditor) -> Bool, showsList: @escaping @MainActor (CanvasEditor) -> Bool? = { _ in nil },
+        setShowsList: @escaping @MainActor (CanvasEditor, Bool) -> Void = { _, _ in },
+        keyboardEntry: @escaping @MainActor (CanvasEditor, HostPage.Part) -> NSView?,
+        @ViewBuilder _ content: @escaping @MainActor (_ editor: CanvasEditor) -> Content
+    ) {
+        contribute(HostPage(isShown: isShown, showsList: showsList, setShowsList: setShowsList, keyboardEntry: keyboardEntry,
+                            content: { AnyView(content($0)) }), to: HostPages.self)
+    }
+
     /// What the window's subtitle says of the board shown, nil for none:
     ///
     ///     registrar.windowSubtitle { $0.boardCrumbs?.crumbs.last?.title }
@@ -543,6 +599,9 @@ extension Registry {
     /// The inspector, if a plugin gives one.
     public var hostInspector: HostInspector? { contributions(to: HostInspectors.self).first?.value }
 
+    /// What shows in place of the board, if a plugin gives one.
+    public var hostPage: HostPage? { contributions(to: HostPages.self).first?.value }
+
     /// What the window's subtitle says for an editor, nil for none (and where no plugin says one,
     /// reading nothing: whoever reads it observed is never told again).
     public func windowSubtitle(for editor: CanvasEditor) -> String? {
@@ -616,4 +675,10 @@ extension CanvasEditor {
     /// The pasteboard the editor's cut, copy and paste go through (`Pasteboards`: Clipboard's); nil where no plugin gives one,
     /// so nothing is written to the person's.
     public var pasteboard: NSPasteboard? { registry.pasteboardSource?(self) }
+}
+
+extension CanvasEditor {
+    /// Whether a page shows in place of the board (`registrar.hostPage`): the board is out of sight, so a key or the menu bar runs only
+    /// the commands that say they run then (`whileCovered`). Observed as what the page's plugin reads to say so is.
+    public var isBoardCovered: Bool { registry.hostPage?.isShown(self) ?? false }
 }

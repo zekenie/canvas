@@ -378,8 +378,8 @@ struct CorePlugin: CanvasPlugin {
     var id: PluginID { .core }
     func register(into registrar: inout PluginRegistrar) {
         registrar.tool(ToolDescriptor(id: .hand, label: "Hand", systemImage: "hand.raised")) { _ in HandTool() }
-        registrar.command(.undo, title: "Undo", answering: .undo, isEnabled: { $0.editor.canUndo }) { $0.editor.undo() }
-        registrar.command(.redo, title: "Redo", answering: .redo, isEnabled: { $0.editor.canRedo }) { $0.editor.redo() }
+        registrar.command(.undo, title: "Undo", answering: .undo, whileCovered: true, isEnabled: { $0.editor.canUndo }) { $0.editor.undo() }
+        registrar.command(.redo, title: "Redo", answering: .redo, whileCovered: true, isEnabled: { $0.editor.canRedo }) { $0.editor.redo() }
         // Insert's first item: a shape of the selection's kind beside it (⇧↩, Keyboard's), named for what it will make.
         registrar.command(.insertBeside, title: "New Shape Beside", in: InsertMenu.Shapes.self, placed: .first, runs: .whenIdle,
                           menuTitle: { editor in editor.insertBesideTitle(editor.commandSubject.shapes) },

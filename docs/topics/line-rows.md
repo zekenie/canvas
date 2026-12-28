@@ -272,8 +272,9 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   its name and the label VoiceOver hears, `editor.setCardLabel`, follow the row; every commit reloads it, since a line reads what other shapes hold,
   and the host lays it out again only when its lines changed in number) and as the session lays itself out with nothing written (a waiting line opened above the
   row, `setInputs` asks `follow(nil)`: moved only), and closes as the row goes, and as every card closes (editing ends, an undo, a press elsewhere).
-  Its view (`LineCardView`, the public face tests read: `stopNames`, `focusedStop`, `value(of:)`, `field(of:)`, `go(to:)`, `menuPresenter`;
-  `LineCardSession<Model>` within) is a stop a line, a list's an item each: a `LineField` for words (its looks, offers and light as a row's line has them,
+  Its view (`LineCardView`, the pop-up; its lines a `LineForm`, whose public face, `LineFormView`, tests read: `stopNames`, `focusedStop`, `value(of:)`,
+  `field(of:)`, `go(to:)`, `menuPresenter`) is a stop a line, a list's an item each: a `LineField` for words (its looks,
+  offers and light as a row's line has them,
   in the card's inks, `LineCardStyle.lineStyle(from:)`), a `LineCardControl` for a toggle (a checkbox to VoiceOver) or a choice (a pop-up button;
   its options a menu, the current checked).
   Keys: Tab and ⇧Tab round its stops; ↑ ↓ between them, staying at the ends; Escape, ⌘↑ and ⌘. write the line and close it,
@@ -295,6 +296,11 @@ K7, "Change in place" (the card), K8, "Rows as items", K12, "Write an API" (the 
   `LineRowsService.openCard(of:)` is the way in for a "›" drawn elsewhere: the shape edited at the row, its card shown.
   A kind that asks (`showsCardChevron`) gets a "›" the session draws at the right of the row with the caret, whose row has a card (room kept for it,
   `LineRowsStyle.chevronRoom`), a click on it opening the card as ⌘↓ does, and a button for VoiceOver after the line, "Show Details".
+- **The form apart from the card** (`Form/`, `LineForm`): a card's lines, their stops, keys, drafts and commits, are one view that knows no pop-up.
+  What it is in is its `LineFormHost`: it says what is stored, writes what is changed, and takes a key past the form's ends (`passes(_:)`, where `goesOn`).
+  The card on the board is one host, and a full page's rows, its shape's own lines and its waiting line are three more, so a line behaves the same in all.
+  Its look (`LineFormLook`) is the host's: on a page the lead line is larger, and the lines with nothing in them are names in one quiet row at the foot.
+- **A full page** (`Page/`, [full page](full-page.md)): `x.fullPage()` gives a kind of rows a page, a form a row.
 - **The width while typing.**
   After each change to a row's or the waiting line's text the session asks for the shape to be laid out as wide as the line needs (the text,
   the row's text inset and trailing inset, the field's slack),

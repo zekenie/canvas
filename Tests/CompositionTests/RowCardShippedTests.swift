@@ -43,8 +43,8 @@ private let shop = #"""
 
 extension EmptyBoardWindow {
     /// The row's card showing, its menus handed to `menus` rather than put on screen.
-    func rowCard(menus: @escaping @MainActor (NSMenu) -> Void) -> LineCardView? {
-        let card = canvas.cardView as? LineCardView
+    func rowCard(menus: @escaping @MainActor (NSMenu) -> Void) -> LineFormView? {
+        let card = canvas.cardView as? LineFormView
         card?.menuPresenter = menus
         return card
     }

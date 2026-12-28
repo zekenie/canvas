@@ -116,6 +116,7 @@ In the guide, `docs/plugin-system.md`: [Find](../plugin-system.md#find).
   the panel shows what the selection says, the keyboard goes to the canvas, what's typed is kept.
   Escape on the canvas is the canvas's (Find stays open), and so is a click on a shape.
   `.findNext` (⌘G) and `.findPrevious` (⇧⌘G) are enabled while there are hits, or with Find closed and a query.
+  On a full page ⌘F is the page's own filter, and the rest of Find's commands are off ([full page](full-page.md)).
 - Field values (`FieldFindPlugin`, Types', id `field-find`, after Find and Types in the shipped list, `findable field value → every shape showing field values`,
   and `→ every shape saying field values in its tab`): on the kinds that hold `fieldValues` and show them (notes, which say where their rows go, arrows,
   which relate, and the kinds with a foot for them: Types' `.showingFieldValues`; and frames, which have a title tab: `.sayingFieldValuesInItsTab`),

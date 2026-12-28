@@ -154,7 +154,7 @@ private struct Ran: Error { let json: JSON }
         expectEqual(h.shown, nil)
         expectEqual(try run(h, "--off").get()["highlighted"], .array([]), "nothing was")
         h.editor.setOnScreen(false)
-        expectEqual(try run(h, "orders").get()["notes"], .array([.string("their window can't be seen now: it plays when they look")]))
+        expectEqual(try run(h, "orders").get()["notes"], .array([.string("they can't see the board now: it plays when they look")]))
     },
     test("what it leads to, as many steps as asked, is lit, and the answer lists the nearest, how many steps away, and says how many can't be seen from there") {
         let t = Town(), h = try highlightHarness(t.file)

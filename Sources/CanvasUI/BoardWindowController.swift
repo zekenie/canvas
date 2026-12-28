@@ -69,14 +69,16 @@ public final class BoardWindowController: NSWindowController {
         if window?.isKeyWindow == true, let menu = NSApp.mainMenu { BoardMenus.showCommands(of: editor, in: menu, registry: editor.registry) }
     }
 
-    /// The title: shown only while no sidebar shows, whose header names the board shown (the root, as
+    /// The title: shown only while no sidebar shows, nor a page (whose way back names the board), whose header names the board shown (the root, as
     /// the file is called) in the title's own place in the title bar's row; followed as the sidebar shows
     /// and hides, from when the window has its board. The name is never missing from that place: the title
     /// shows as the sidebar starts to go, and goes once a sidebar coming in has slid into place
     /// (`ChromeStyle.paneIn`), so on the root the two are one name that never moves.
     private func showTitle() {
         guard let board else { return }
-        let named = withObservationTracking { board.viewState.showsSidebar && editor.registry.hostSidebar != nil } onChange: { [weak self] in
+        let named = withObservationTracking {
+            editor.isBoardCovered || (board.viewState.showsSidebar && editor.registry.hostSidebar != nil)
+        } onChange: { [weak self] in
             // Told as it's about to change: read it once it has.
             Task { @MainActor in self?.showTitle() }
         }
@@ -120,12 +122,22 @@ public final class BoardWindowController: NSWindowController {
     }
 
     /// View › Show Sidebar, or Hide Sidebar.
-    @objc public func toggleSidebarShown(_ sender: Any?) { board?.viewState.showsSidebar.toggle() }
+    @objc public func toggleSidebarShown(_ sender: Any?) {
+        guard editor.isBoardCovered else { board?.viewState.showsSidebar.toggle(); return }
+        if let page = editor.registry.hostPage, let shown = page.showsList(editor) { page.setShowsList(editor, !shown) }
+    }
 
     /// View › Focus Sidebar (⌥⌘S): shows the sidebar if it's hidden and gives it the keyboard: the view
     /// that suits (`sidebarKeyView`), the table of contents' list. Escape gives the keyboard back to the
     /// canvas, as it does from anywhere in the sidebar (`onExit`).
     @objc public func focusSidebar(_ sender: Any?) {
+        guard !editor.isBoardCovered else {
+            if let page = editor.registry.hostPage, page.showsList(editor) != nil {
+                page.setShowsList(editor, true)
+                focusPage(.list)
+            }
+            return
+        }
         guard let board, editor.registry.hostSidebar != nil else { return }
         // A shape being edited is done with, as Find and Jump To end it before they take the keyboard:
         // its editing view would stay up while the keyboard is elsewhere.
@@ -167,7 +179,7 @@ public final class BoardWindowController: NSWindowController {
 
     /// View › Show Inspector, or Hide Inspector: as the inspector's toolbar button (`HostInspector.toggle`).
     @objc public func toggleDetails(_ sender: Any?) {
-        guard let board, let inspector = editor.registry.hostInspector else { return }
+        guard let board, !editor.isBoardCovered, let inspector = editor.registry.hostInspector else { return }
         inspector.toggle(in: editor, chosen: &board.viewState.showsDetails, onExit: board.focus.take)
     }
 
@@ -176,7 +188,8 @@ public final class BoardWindowController: NSWindowController {
     /// to the canvas, as it does from anywhere in the inspector (`onExit`). Dimmed while the inspector has
     /// nothing to show.
     @objc public func focusInspector(_ sender: Any?) {
-        guard let board, let inspector = editor.registry.hostInspector, inspector.canToggle(in: editor, chosen: board.viewState.showsDetails) else { return }
+        guard let board, !editor.isBoardCovered, let inspector = editor.registry.hostInspector,
+              inspector.canToggle(in: editor, chosen: board.viewState.showsDetails) else { return }
         // A shape being edited is done with, as Find and Jump To end it before they take the keyboard:
         // its editing view would stay up while the keyboard is elsewhere.
         editor.endEditing()
@@ -249,7 +262,12 @@ public final class BoardWindowController: NSWindowController {
 
     /// The panes shown now, in order: the canvas, the inspector while it is shown, the toolbar while it has
     /// a view that takes the keyboard, the sidebar while it is shown.
+    ///
+    /// While a page covers the board, its two parts: its contents, where the canvas is, and its list, the sidebar, if it shows.
     public func shownPanes() -> [Pane] {
+        if editor.isBoardCovered, let page = editor.registry.hostPage {
+            return page.keyboardEntry(editor, .list) == nil ? [.canvas] : [.canvas, .sidebar]
+        }
         var panes: [Pane] = [.canvas]
         if let board, let inspector = editor.registry.hostInspector, inspector.isShown(in: editor, chosen: board.viewState.showsDetails) {
             panes.append(.inspector)
@@ -265,6 +283,11 @@ public final class BoardWindowController: NSWindowController {
     /// (where Focus Inspector leaves the keyboard when the panel has nothing to take it), so F6 from there goes on round.
     public func currentPane() -> Pane? {
         guard let responder = window?.firstResponder as? NSView else { return nil }
+        if editor.isBoardCovered, let page = editor.registry.hostPage {
+            guard let list = page.keyboardEntry(editor, .list), let contents = page.keyboardEntry(editor, .contents) else { return .canvas }
+            // What the two parts are both in tells them apart: whichever of them shares more of it with the view.
+            return responder.isNearer(to: list, than: contents) ? .sidebar : .canvas
+        }
         if let canvas = board?.focus.canvas, responder === canvas || responder.isDescendant(of: canvas) {
             return .canvas
         }
@@ -332,7 +355,13 @@ public final class BoardWindowController: NSWindowController {
 
     public func focusPane(_ pane: Pane) { focus(pane) }
 
+    /// The keyboard to a part of the page that covers the board.
+    private func focusPage(_ part: HostPage.Part) {
+        if let entry = editor.registry.hostPage?.keyboardEntry(editor, part) { window?.makeFirstResponder(entry) }
+    }
+
     private func focus(_ pane: Pane) {
+        guard !editor.isBoardCovered else { return focusPage(pane == .sidebar ? .list : .contents) }
         switch pane {
         case .canvas:
             board?.focus.take()
@@ -351,6 +380,13 @@ public final class BoardWindowController: NSWindowController {
     /// Escape where nothing takes it: in the toolbar, whose controls take no text, or on the inspector's hosting view
     /// itself (Focus Inspector's last resort): the keyboard back to the canvas, the selection kept. Whether it was there.
     func escapeToCanvas() -> Bool {
+        if editor.isBoardCovered {
+            // From the toolbar, or from nowhere in it: to the page's list, or its contents.
+            guard let page = editor.registry.hostPage, (window?.firstResponder as? NSView)?.isDescendant(of: window?.contentView ?? NSView()) != true
+                    || window?.firstResponder === window?.contentView else { return false }
+            if let entry = page.keyboardEntry(editor, .list) ?? page.keyboardEntry(editor, .contents) { window?.makeFirstResponder(entry) }
+            return true
+        }
         guard currentPane() == .toolbar || window?.firstResponder === window?.contentView else { return false }
         board?.focus.take()
         return true
@@ -401,6 +437,12 @@ public final class BoardWindowController: NSWindowController {
 
 extension BoardWindowController: NSMenuItemValidation {
     public func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if editor.isBoardCovered, Self.onBoardAlone.contains(item.action) { return false }
+        if editor.isBoardCovered, item.action == #selector(toggleSidebarShown(_:)) || item.action == #selector(focusSidebar(_:)) {
+            let shown = editor.registry.hostPage?.showsList(editor)
+            if item.action == #selector(toggleSidebarShown(_:)) { item.title = BoardChromeStyle.sidebarHelp(shown: shown == true) }
+            return shown != nil
+        }
         if item.action == #selector(toggleSidebarShown(_:)) {
             item.title = BoardChromeStyle.sidebarHelp(shown: board?.viewState.showsSidebar == true)
             return board != nil && editor.registry.hostSidebar != nil
@@ -431,6 +473,21 @@ extension BoardWindowController: NSMenuItemValidation {
             return board?.editor.canPerform(command) == true
         }
         return board != nil
+    }
+}
+
+extension BoardWindowController {
+    /// The window's own items that act on the board's view, off while a page covers it.
+    private static let onBoardAlone: Set<Selector?> = [
+        #selector(toggleDetails(_:)), #selector(focusInspector(_:)), #selector(toggleMinimap(_:)), #selector(copyAsImage(_:)),
+    ]
+}
+
+extension NSView {
+    /// Whether this view shares a deeper view with `a` than with `b`: which of two parts of a page it is in.
+    fileprivate func isNearer(to a: NSView, than b: NSView) -> Bool {
+        func depth(_ view: NSView?) -> Int { sequence(first: view, next: { $0?.superview }).prefix { $0 != nil }.count }
+        return depth(ancestorShared(with: a)) > depth(ancestorShared(with: b))
     }
 }
 

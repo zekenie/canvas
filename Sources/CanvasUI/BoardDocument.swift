@@ -372,9 +372,15 @@ public final class BoardDocument: NSDocument {
         showLoadReportIfNeeded()
     }
 
-    /// Asked before its window closes: a card still showing is closed first, so that what was typed in it is in the file this asks about.
+    /// Asked before its window closes: a card still showing is closed first, and what is being typed on a page that covers the board is
+    /// written, so that it is in the file this asks about.
     public override func canClose(withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
         editor.closeCard(.asked)
+        if editor.isBoardCovered, let window = windowControllers.first?.window, let held = window.firstResponder as? NSView, window.makeFirstResponder(nil),
+           held.window === window {
+            // Back where it was, for a close that is called off.
+            window.makeFirstResponder(held)
+        }
         super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
     }
 

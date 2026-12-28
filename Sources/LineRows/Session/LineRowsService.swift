@@ -52,7 +52,7 @@ public final class LineRowsService {
 
     /// Lays `id` out `width` wide while it's edited (nil: as stored), its line with the caret `extra` taller than one (nil: one) and
     /// starting with `sign` in its margin (nil: nothing), the arrows bound to it, its frame and the card of its row following (a card is at least as wide as its row laid out:
-    /// `LineCardView.size(in:)`, asked again as the card follows, so a line a card's toggle printed wider widens the card at once).
+    /// `LineCards.size(of:over:in:from:)`, asked again as the card follows, so a line a card's toggle printed wider widens the card at once).
     /// True where either changed.
     @discardableResult
     func setLine(width: CGFloat?, extra: CGFloat?, sign: String? = nil, of id: ShapeID) -> Bool {

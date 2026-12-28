@@ -19,12 +19,12 @@ In the guide, `docs/plugin-system.md`: [Host slots](../plugin-system.md#host-slo
   A module that imported every plugin, Composition, used to join them (`boardChrome`, `detailPanel`, `boardPath`, `coveredTop`, `boardName`, `settings`,
   `help` and `commands(in:)`); it's gone, and nothing joins them now.
   The core (`Sources/Canvas/Plugins/HostSlots.swift`, which imports SwiftUI, since its slots hold views, and the wire,
-  whose types the commands are said in) declares what passes between them: eleven extension points, each the core's (`owner` is `.core`, so always installed),
+  whose types the commands are said in) declares what passes between them: twelve extension points, each the core's (`owner` is `.core`, so always installed),
   each conformed in an extension with a `summary`.
   A plugin contributes from its own `register`, with no plugin value of its own for it (nothing can be missing),
   and a list without the plugin is a window without its piece.
   It knows no plugin and no window.
-- **The twelve slots**, what a plugin says and what the host reads (all `Registry` extensions, public):
+- **The thirteen slots**, what a plugin says and what the host reads (all `Registry` extensions, public):
   - Views over the canvas (`HostOverlays`, a list in plugin order, a later one over an earlier; the report's `host overlay`):
     `registrar.hostOverlay(alignment:coveredTop:) { editor, onExit in … }` (`alignment` `.center` and `coveredTop` zero by default).
     Read as `registry.hostOverlays` (`HostOverlay`: `alignment`, `coveredTop`, `view(for:onExit:)`) and `registry.hostCoveredTop(on:)`,
@@ -56,6 +56,19 @@ In the guide, `docs/plugin-system.md`: [Host slots](../plugin-system.md#host-slo
     Shipped: the detail panel (`DetailPanelPlugin`), with something to show while shapes are selected,
     requested while a takeover or a band is active (`registry.activeDetailTakeover(in:)`, `activeDetailBand(in:)`),
     dismissal running that takeover's `onEscape`, then the band's `onCancel`.
+  - The page (`HostPages`, keyed, at most one; `host page`): what the window shows in place of its board while there is one to show:
+    `registrar.hostPage(isShown:showsList:setShowsList:keyboardEntry:) { editor in … }`.
+    `showsList` and `setShowsList` are the list along its leading edge, which the window's Sidebar button and View › Show Sidebar show and hide while it shows
+    (nil: it has none now, and they dim), and `keyboardEntry` the view of a part of it (`HostPage.Part`: `.list`, `.contents`) that takes the keyboard,
+    as it opens, by View › Focus Sidebar and as F6 goes between them.
+    Read as `registry.hostPage` (`HostPage`: `isShown`, `showsList`, `setShowsList`, `keyboardEntry`, `view(for:)`) and `editor.isBoardCovered`.
+    While it shows it is all there is: over the whole window, its title bar's row too (`paneTitleRow`), the canvas hidden under it (not drawn, no clicks,
+    no keys,
+    not read by VoiceOver), and no sheet, tool, view over the canvas or subtitle.
+    A key and the menu bar then run only commands declared `whileCovered: true` ([editor](editor.md)).
+    The canvas is the same view and the editor is told the same edges are covered, so the board is found as it was left,
+    and the keyboard goes back to the canvas as the page goes (CanvasUITests' `coverTests`).
+    Shipped: FullPage's ([full page](full-page.md)).
   - The window's subtitle (`WindowSubtitles`, keyed, at most one; `window subtitle`): `registrar.windowSubtitle { editor in … }`, nil for none.
     Read as `registry.windowSubtitle(for:)`.
     Shipped: Boards, the board shown's crumb's title, none on the root.

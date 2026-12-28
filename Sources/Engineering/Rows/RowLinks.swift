@@ -67,11 +67,12 @@ struct RowLinkGrammar: LineGrammar {
         }
         var spans = [LineSpan(first.range, .chip(tint, ink: .white))]
         guard words.count > 1 else { return LineReading(row: nil, spans: spans) }
+        spans.append(LineSpan(NSRange(location: NSMaxRange(first.range), length: 1), .spacing(RowStyle.linkGap)))
         let start = words[1].range.location, end = NSMaxRange(words[words.count - 1].range)
         let range = NSRange(location: start, length: end - start)
         let words2 = text.substring(with: range)
         let target = Self.target(words2, at: range, in: line, channel: channel, context)
-        spans.append(LineSpan(range, target == nil ? .plain : .code))
+        spans.append(LineSpan(range, target == nil ? .plain : .pill(RowStyle.linkFill, ink: RowStyle.linkInk)))
         return LineReading(row: target.map { RowLink(channel: channel, target: $0) }, spans: spans)
     }
 

@@ -94,8 +94,8 @@ final class APIBench {
     }
 
     /// The card showing, its menus handed to `menus`.
-    var card: LineCardView? {
-        let card = canvas.cardView as? LineCardView
+    var card: LineFormView? {
+        let card = canvas.cardView as? LineFormView
         if let card, card.menuPresenter == nil { card.menuPresenter = { [weak self] in self?.menus.append($0) } }
         return card
     }

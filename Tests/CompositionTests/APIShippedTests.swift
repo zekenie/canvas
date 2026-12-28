@@ -328,7 +328,7 @@ private let models = #"""
         w.lineRows?.go(to: .row(refundsRow))
         w.window.settle()
         walk.press(Chord(Key.down, .command))
-        let card = try require(w.canvas.cardView as? LineCardView)
+        let card = try require(w.canvas.cardView as? LineFormView)
         expectEqual(card.stopNames, ["name", "summary", "auth", "{id}", "body", "responses 1", "method", "deprecated", "diff", "relations 1"])
         card.go(to: "responses 1")
         w.window.settle()
@@ -399,7 +399,7 @@ private let models = #"""
         // The card prints the body with its arrow and the whole name, and reads it back whole.
         walk.press(.up)
         walk.press(Chord(Key.down, .command))
-        let card = try require(w.canvas.cardView as? LineCardView)
+        let card = try require(w.canvas.cardView as? LineFormView)
         expectEqual(card.value(of: "body"), "→ Refund Request")
         expectEqual(card.value(of: "responses 1"), "200 → Refund Request")
         walk.press(.escape)

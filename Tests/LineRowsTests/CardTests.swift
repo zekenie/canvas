@@ -14,7 +14,7 @@ import TextEditing
 
 extension Bench {
     /// The card showing, if it's a row's.
-    var card: LineCardView? { canvas.cardView as? LineCardView }
+    var card: LineFormView? { canvas.cardView as? LineFormView }
 
     /// Edits `id` at its entry `label`, the caret at the end of its line.
     func edit(_ id: ShapeID, row label: String) throws {
@@ -24,7 +24,7 @@ extension Bench {
     }
 
     /// ⌘↓ on `id`'s entry `label`: its card.
-    func openCard(_ id: ShapeID, row label: String) throws -> LineCardView {
+    func openCard(_ id: ShapeID, row label: String) throws -> LineFormView {
         try edit(id, row: label)
         press(.commandDown)
         return try require(card, "the card shows")

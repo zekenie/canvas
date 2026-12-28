@@ -2,7 +2,8 @@
 
 What `./build.sh bench` measures, and every budget it holds.
 
-Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [jump to](jump-to.md), [neighbors](neighbors.md), [build](build.md),
+Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [full page](full-page.md), [jump to](jump-to.md), [neighbors](neighbors.md),
+[build](build.md),
 [testing](testing.md) ([every topic](../../CLAUDE.md#map)).
 
 ## Benchmarks
@@ -607,7 +608,15 @@ Related: [drawing](drawing.md), [queries](queries.md), [find](find.md), [jump to
   on 1,000 shapes and on 10,000 alike, where the same board took 21 to 22 before Constraints, e7c62ce0; the judge works out each arrival's places on its own,
   some 8 ms here, left so since nobody feels it).
   Run alone: `BENCH_SUITE=33 ./build.sh bench` (its place in `main.swift`'s list).
-- The GitHub kit (`GitHubBenchmarks.swift`, the last suite, 45; `Budget.gitHubFrame`, a frame's 16 ms, `gitHubCommit`, 2, and `gitHubChange`, 10;
+- A full page (`PageBenchmarks.swift`, the last suite, 46; `Budget.pageOpen`, 200 ms, `pageScroll`, 16, its slowest frame twice that, `pageStep`, 24,
+  `pageFilter`, 50, and `pageWrite`, 90; [full page](full-page.md)):
+  an API of 200 endpoints and of 2,000 opened in a window of 1,200 by 800, the thread's CPU, the whole window drawn into a bitmap each time
+  (some 7 ms of every figure, where the screen draws only what changed), release, 2026-12-27.
+  Of 2,000: opened in some 80 ms, a frame of a scroll (120 points on, a fast flick's) 13, the slowest 15, ↓ down its list 16, a letter in its filter 24,
+  a word written 54 (its rows, their places and its list read again); of 200, 53, 12, 15, 15, 23 and 35.
+  It fails if more than 40 forms are made: only those in view and just past it are.
+  Before an API's paths were read once (`APIPaths`) and a part's words only when asked, 2,000 opened in 340 ms and a letter in the filter cost 165.
+- The GitHub kit (`GitHubBenchmarks.swift`, suite 45; `Budget.gitHubFrame`, a frame's 16 ms, `gitHubCommit`, 2, and `gitHubChange`, 10;
   [github](github.md)):
   1,000 pull requests' cards among 10,000 shapes, every one's facts known, the thread's CPU, release, 2026-12-25.
   A frame at 100% (some 24 cards whole) 7.9 ms, and at 12%, all of them as bars, 6.2.

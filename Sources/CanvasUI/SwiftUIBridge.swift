@@ -35,7 +35,20 @@ public struct CanvasRepresentable: NSViewRepresentable {
 
     public func updateNSView(_ canvas: CanvasView, context: Context) {
         canvas.showsMinimap = showsMinimap
+        canvas.isCovered = context.environment.boardIsCovered
     }
+}
+
+extension EnvironmentValues {
+    /// Whether a page shows in place of the board (`BoardChrome` says so to the canvas it is around, which goes out of sight).
+    var boardIsCovered: Bool {
+        get { self[BoardIsCoveredKey.self] }
+        set { self[BoardIsCoveredKey.self] = newValue }
+    }
+}
+
+private struct BoardIsCoveredKey: EnvironmentKey {
+    static let defaultValue = false
 }
 
 /// The toolbar, built from the registry. The editor is observable, so this follows tool switches
@@ -81,7 +94,7 @@ public struct ToolPicker: View {
 
 /// The tools in a window's toolbar, in its middle: the tools in no kit an item, and the kits' on in the file one after it, apart
 /// from them. In a window too narrow for both, the kits' give way first (into the toolbar's overflow, as its items do), and the
-/// tools every board has stay.
+/// tools every board has stay. None while a page covers the board (`editor.isBoardCovered`): there is nowhere to put a shape.
 public struct ToolPickerItems: ToolbarContent {
     let editor: CanvasEditor
 
@@ -90,11 +103,13 @@ public struct ToolPickerItems: ToolbarContent {
     }
 
     public var body: some ToolbarContent {
-        ToolbarItem(placement: .principal) { ToolPicker(editor: editor, ofKits: false) }
-        if editor.toolGroups.contains(where: { $0.kit != nil }) {
-            // Without it macOS 26 draws the two as one.
-            if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .principal) }
-            ToolbarItem(placement: .principal) { ToolPicker(editor: editor, ofKits: true) }
+        if !editor.isBoardCovered {
+            ToolbarItem(placement: .principal) { ToolPicker(editor: editor, ofKits: false) }
+            if editor.toolGroups.contains(where: { $0.kit != nil }) {
+                // Without it macOS 26 draws the two as one.
+                if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .principal) }
+                ToolbarItem(placement: .principal) { ToolPicker(editor: editor, ofKits: true) }
+            }
         }
     }
 }

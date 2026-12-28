@@ -119,6 +119,8 @@ public struct EngineeringPlugin: ListedPlugin {
                                                          states: api.props.deprecated ? [APIStyle.deprecatedState] : []) }
             // Its server and rows written as lines; an endpoint's card (⌘↓, or the "›" on its row).
             api.lineRows(APILines())
+            // ⌘↓: every endpoint written out in the window, one form each (FullPage).
+            api.fullPage()
             // An endpoint's row has a dot at each end: it calls another endpoint (or is called, by anything with dots), writes and
             // reads tables. Calls first, so its dots are calls' blue and a drag onto another endpoint calls it.
             api.partPorts(Calls.self)

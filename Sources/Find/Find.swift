@@ -1,5 +1,6 @@
 import Canvas
 import CoreGraphics
+import FullPage
 import Keyboard
 
 /// Find, as a plugin: ⌘F searches the board shown and every board under it for text that matches
@@ -231,8 +232,9 @@ public struct FindPlugin: ListedPlugin {
         // Edit › Find's items, which work wherever the keyboard is, text included. Never mid-gesture.
         // ⌘G and ⇧⌘G while there's something to step to: hits, or, with Find closed, a query to open it
         // on again.
-        registrar.command(.find, title: "Find…", in: FindSection.self, shortcut: KeyChord("f", .command), runs: .betweenPresses) {
-            $0.editor.find?.open()
+        // On a shape's full page it is the page's own filter: what is under it is out of sight.
+        registrar.command(.find, title: "Find…", in: FindSection.self, shortcut: KeyChord("f", .command), runs: .betweenPresses, whileCovered: true) {
+            if $0.editor.isBoardCovered { $0.editor.pages?.focusFilter() } else { $0.editor.find?.open() }
         }
         registrar.command(.findNext, title: "Find Next", in: FindSection.self, shortcut: KeyChord("g", .command),
                           runs: .betweenPresses, isEnabled: { $0.editor.find?.canStep(in: $0.editor) ?? false }) { $0.editor.find?.step(forward: true) }

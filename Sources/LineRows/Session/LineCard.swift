@@ -51,6 +51,56 @@ public struct LineCardLine<Row> {
         return line
     }
 
+    /// Whether the row's own line says it already (an endpoint's method, before its path): a full page, whose heading is that line, has
+    /// no line of its own for it (`inHeading()`).
+    private(set) var isInHeading = false
+    /// The line is the row itself, as its shape writes it: a full page's heading of the row (`LineForm`).
+    var isLead = false
+
+    /// The same, left out where the row's own line heads the form: a full page's, never the card's on the board.
+    public func inHeading() -> LineCardLine {
+        var line = self
+        line.isInHeading = true
+        return line
+    }
+
+    /// The line as the row itself (`isLead`).
+    func leading() -> LineCardLine {
+        var line = self
+        line.isLead = true
+        return line
+    }
+
+    /// The same, a full page's list saying what `listed` gives, where the group it's listed under says the rest (an endpoint's path
+    /// after its header's prefix). For the line that heads a row (`LineModel.pageHeading(of:in:)`).
+    public func listed(_ listed: @escaping @MainActor (Row, LineContext) -> LineText) -> LineCardLine {
+        guard case .text(var text) = kind else { return self }
+        text.listed = listed
+        return with(.text(text))
+    }
+
+    /// The same, `placeholder` faint in it while nothing is typed there.
+    public func placeholder(_ placeholder: String?) -> LineCardLine {
+        guard case .text(var text) = kind else { return self }
+        text.placeholder = placeholder
+        return with(.text(text))
+    }
+
+    private func with(_ kind: Kind) -> LineCardLine {
+        var line = LineCardLine(label: label, kind: kind)
+        (line.isShown, line.isInHeading, line.isLead) = (isShown, isInHeading, isLead)
+        return line
+    }
+
+    /// Whether it holds nothing of `row`: no words, off, or none picked.
+    func isEmpty(_ row: Row, in context: LineContext) -> Bool {
+        switch kind {
+        case .text(let text): text.lines(row, context).allSatisfy { $0.string.isEmpty }
+        case .toggle(let get, _): !get(row)
+        case .choice(_, let get, _): get(row) == nil
+        }
+    }
+
     enum Kind {
         case text(LineCardText<Row>)
         case toggle(get: @MainActor (Row) -> Bool, set: @MainActor (inout Row, Bool) -> Void)
@@ -125,6 +175,23 @@ struct LineCardText<Row> {
     /// For lines of what a row doesn't hold (`list(_:grammar:get:writing:)`): writes them in a step of its own; nil for lines the row
     /// holds, written as the row is.
     var writesApart: (@MainActor ([LineText], Row, LineContext) -> Bool)?
+    /// What a full page's list says of the row, where that is less than its heading; nil for the same.
+    var listed: (@MainActor (Row, LineContext) -> LineText)?
+    /// What it says, faint, while nothing is typed in it.
+    var placeholder: String?
+
+    /// A line already erased from its grammar (a kind's fixed line, a row's own).
+    init(lines: @escaping @MainActor (Row, LineContext) -> [LineText], look: @escaping @MainActor (LineText, LineContext) -> (spans: [LineSpan], mark: LineMark?),
+         offers: @escaping @MainActor (Int, LineText, LineContext) -> LineOffers?, write: @escaping @MainActor (LineText, Row, LineContext) -> Row,
+         substitutions: [LineSubstitution]) {
+        isList = false
+        self.lines = lines
+        self.look = look
+        self.offers = offers
+        isEmpty = { line, _ in line.string.trimmingCharacters(in: .whitespaces).isEmpty }
+        self.write = { lines, row, context in write(lines.first ?? LineText(""), row, context) }
+        self.substitutions = substitutions
+    }
 
     init<Grammar: LineGrammar>(grammar: Grammar, isList: Bool, get: @escaping @MainActor (Row, LineContext) -> [Grammar.Row],
                                set: @escaping @MainActor (inout Row, [Grammar.Row], LineContext) -> Void) {

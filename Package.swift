@@ -146,7 +146,7 @@ let ships = [
     // board, a board of its own), after notes: the toolbar's Note, Subboard, Frame, Reference.
     "Arrows.ArrowsPlugin", "StickyNotes.StickyNotesPlugin", "Subboards.SubboardsPlugin", "Frames.FramesPlugin", "References.ReferencesPlugin",
     // After Validation: what's shown on shapes draws over its outline.
-    "Validation.ValidationPlugin", "Adornments.AdornmentsPlugin", "DetailPanel.DetailPanelPlugin", "ContextMenus.ContextMenusPlugin",
+    "Validation.ValidationPlugin", "Adornments.AdornmentsPlugin", "DetailPanel.DetailPanelPlugin", "FullPage.FullPagePlugin", "ContextMenus.ContextMenusPlugin",
     // Slash commands: the list at a `/` in the text views Mentions hosts it in, and the bar `/` opens under the
     // selection (after Keyboard and Selection, whose points it fills). Titles offers `/title`, Locking `/lock`.
     "SlashCommands.SlashCommandsPlugin", "SlashCommands.SlashBarPlugin",
@@ -358,12 +358,14 @@ let parts: KeyValuePairs<String, [String]> = [
     "Types/Engines": ["JSON", "Type", "Fields", "Checks", "Sync", "IsA", "Form", "Rows"],
     // LineRows: the line a row is typed in and the grammar its lines are read and printed in; the kinds written as lines
     // and the lines a shape shows (folds, peeks); rows moved as wholes (within a shape, into another, out into a new one) and
-    // on the pasteboard; the session of a shape being edited, its stops, keys and commits; a row's card.
+    // on the pasteboard; the session of a shape being edited, its stops, keys and commits; a row's form, a line a stop; a row's card.
     "LineRows/Field": [],
     "LineRows/Folds": [],
     "LineRows/Moves": ["Folds"],
     "LineRows/Session": ["Field", "Folds", "Moves"],
-    "LineRows/Card": ["Field", "Folds", "Moves", "Session"],
+    "LineRows/Form": ["Field", "Folds", "Moves", "Session"],
+    "LineRows/Card": ["Field", "Folds", "Moves", "Session", "Form"],
+    "LineRows/Page": ["Field", "Folds", "Moves", "Session", "Form"],
     // Engineering: the kinds' props, looks' constants and how a row is drawn on the paper, and the file's tables
     // by name; the line grammars a column, a table's rules and an API's rows and server are written in, read and printed
     // (pure); the table and the database, drawn, placed and written; the API, the same; the class, the same; the state, the same.
@@ -436,7 +438,8 @@ let package = Package(
         .target(name: "SlashCommands", dependencies: ["Canvas", "FuzzyMatching", "Geometry", "Keyboard", "Selection", "TextEditing"]), // layer: platform surface
         .target(name: "TableOfContents", dependencies: ["Canvas", "Chrome", "Selection", "TextEditing"]), // layer: platform surface
         .target(name: "Adornments", dependencies: ["Canvas", "Geometry", "Palette", "Selection"]),       // layer: platform surface
-        .target(name: "Find", dependencies: ["Canvas", "Chrome", "DetailPanel", "FuzzyMatching", "Geometry", "Keyboard", "Selection", "Topology"]), // layer: platform surface
+        .target(name: "FullPage", dependencies: ["Adornments", "Canvas", "Chrome", "Keyboard", "Palette", "Selection", "TextEditing"]), // layer: platform surface
+        .target(name: "Find", dependencies: ["Canvas", "Chrome", "DetailPanel", "FullPage", "FuzzyMatching", "Geometry", "Keyboard", "Selection", "Topology"]), // layer: platform surface
         // Engines: work that other modules ask for.
         // Topology: what connects and contains what, read out of the shapes that carry it, for every module that asks.
         .target(name: "Topology", dependencies: ["Canvas"]),                                  // layer: platform engine
@@ -463,7 +466,7 @@ let package = Package(
         // Traits: something any shape can have.
         .target(name: "Validation", dependencies: ["Canvas", "DetailPanel", "Draw", "Keyboard", "Palette", "Queries", "Selection", "TableOfContents", "Titles", "Topology"]), // layer: platform trait
         .target(name: "Titles", dependencies: ["Adornments", "Canvas", "DetailPanel", "Draw", "Find", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing"]),  // layer: platform trait
-        .target(name: "Locking", dependencies: ["Adornments", "Canvas", "ContextMenus", "Keyboard", "SlashCommands", "TableOfContents"]), // layer: platform trait
+        .target(name: "Locking", dependencies: ["Adornments", "Canvas", "ContextMenus", "FullPage", "Keyboard", "SlashCommands", "TableOfContents"]), // layer: platform trait
         .target(name: "Grouping", dependencies: ["Canvas", "ContextMenus", "Draw", "Keyboard", "Queries", "Selection"]), // layer: platform trait
         .target(name: "Connections", dependencies: ["Adornments", "Canvas", "CanvasRPC", "ContextMenus", "Draw", "Geometry", "Keyboard", "Mentions", "Selection", "TextEditing", "Topology"]), // layer: platform trait
         .target(name: "Mentions", dependencies: ["Boards", "Canvas", "CanvasRPC", "Chrome", "ContextMenus", "DetailPanel", "Draw", "Find", "FuzzyMatching", "Keyboard", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TextEditing", "Titles", "Topology", "Validation"]), // layer: platform trait
@@ -483,8 +486,8 @@ let package = Package(
         // hold its hits; Selection's items for rows selected on the canvas, ContextMenus for the take-out in the selection's
         // menu, and Topology for the arrows a row starts, which a copy of it carries. Its parts: Field, the line and its
         // grammar; Folds, the lines a shape shows; Moves, rows moved as wholes and on the pasteboard; Session, the stops, keys
-        // and commits; Card, a row's card.
-        .target(name: "LineRows", dependencies: ["Canvas", "Connections", "ContextMenus", "Find", "FuzzyMatching", "Geometry", "Keyboard", "Selection", "TextEditing", "Titles", "Topology"]), // layer: platform trait
+        // and commits; Form, a row's lines each a stop, which Card, a row's card, and Page, a full page's contents (FullPage), both show.
+        .target(name: "LineRows", dependencies: ["Canvas", "Connections", "ContextMenus", "Find", "FullPage", "FuzzyMatching", "Geometry", "Keyboard", "Selection", "TextEditing", "Titles", "Topology"]), // layer: platform trait
         // FormulaFaces: resting on an answer (by the pointer or by keys) lights what led to it, the shapes, values and arrows each at the strength it
         // had, over the engine's workings (`FormulaReach`, pure), and says the formula in a pill after the giver's chip; what was read
         // out of view is counted at the window's edge; a slip, a shape's own trouble and a loop are issues (`FormulaIssuesPlugin`). It also
@@ -564,7 +567,7 @@ let package = Package(
         .executableTarget(name: "ConstraintsTests", dependencies: ["Adornments", "Boards", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Chrome", "Constraints", "ContextMenus", "DetailPanel", "Draw", "Keyboard", "LanguageModels", "Palette", "Queries", "QueryLanguage", "QueryTranslation", "Selection", "SlashCommands", "TestKit", "TextEditing", "Titles", "Topology", "Validation"], path: "Tests/ConstraintsTests"), // layer: test
         .executableTarget(name: "StickyNotesTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Colors", "Connections", "ContextMenus", "DetailPanel", "Draw", "Geometry", "Keyboard", "LanguageModels", "LanguageRules", "Mentions", "Palette", "ProseMaps", "Selection", "SlashCommands", "StickyNotes", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology", "Types"], path: "Tests/StickyNotesTests"), // layer: test
         .executableTarget(name: "GroupingTests", dependencies: ["Canvas", "CanvasRPC", "CanvasTesting", "ContextMenus", "Draw", "Grouping", "Keyboard", "Queries", "QueryLanguage", "Selection", "TestKit", "Topology"], path: "Tests/GroupingTests"), // layer: test
-        .executableTarget(name: "LockingTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "ContextMenus", "Geometry", "Keyboard", "Locking", "Selection", "SlashCommands", "TableOfContents", "TestKit"], path: "Tests/LockingTests"), // layer: test
+        .executableTarget(name: "LockingTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "ContextMenus", "FullPage", "Geometry", "Keyboard", "Locking", "Selection", "SlashCommands", "TableOfContents", "TestKit"], path: "Tests/LockingTests"), // layer: test
         .executableTarget(name: "PublishingTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "ContextMenus", "DetailPanel", "Geometry", "Keyboard", "Neighbors", "Publishing", "Selection", "SlashCommands", "TableOfContents", "TestKit", "Topology"], path: "Tests/PublishingTests"), // layer: test
         .executableTarget(name: "TypesTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Colors", "Connections", "Constraints", "ContextMenus", "DetailPanel", "Draw", "Find", "Formulas", "Geometry", "Keyboard", "LanguageModels", "Mentions", "Neighbors", "Palette", "ProseMaps", "Queries", "QueryTranslation", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology", "Types", "Validation"], path: "Tests/TypesTests"), // layer: test
         .executableTarget(name: "ProgramsTests", dependencies: ["Programs", "TestKit"], path: "Tests/ProgramsTests"), // layer: test
@@ -589,6 +592,7 @@ let package = Package(
         .executableTarget(name: "NeighborsTests", dependencies: ["Canvas", "CanvasTesting", "Chrome", "DetailPanel", "Geometry", "Keyboard", "Neighbors", "Queries", "Selection", "TableOfContents", "TestKit", "Topology"], path: "Tests/NeighborsTests"), // layer: test
         .executableTarget(name: "SnappingTests", dependencies: ["Canvas", "CanvasTesting", "Geometry", "Snapping", "TestKit"], path: "Tests/SnappingTests"), // layer: test
         .executableTarget(name: "TransformTests", dependencies: ["Canvas", "CanvasTesting", "ContextMenus", "Keyboard", "Selection", "SlashCommands", "TestKit", "Transform"], path: "Tests/TransformTests"), // layer: test
+        .executableTarget(name: "FullPageTests", dependencies: ["Adornments", "Canvas", "CanvasTesting", "CanvasUI", "Chrome", "FullPage", "Geometry", "Keyboard", "Selection", "TestKit"], path: "Tests/FullPageTests"), // layer: test
         .executableTarget(name: "FindTests", dependencies: ["Canvas", "CanvasTesting", "CanvasUI", "DetailPanel", "Find", "Geometry", "Keyboard", "Selection", "TestKit", "Topology"], path: "Tests/FindTests"), // layer: test
         .executableTarget(name: "TopologyTests", dependencies: ["Canvas", "CanvasTesting", "TestKit", "Topology"], path: "Tests/TopologyTests"), // layer: test
         .executableTarget(name: "QueriesTests", dependencies: ["Canvas", "CanvasRPC", "CanvasTesting", "Queries", "QueryLanguage", "TestKit", "Topology"], path: "Tests/QueriesTests"), // layer: test
@@ -612,7 +616,7 @@ let package = Package(
         .executableTarget(name: "PortEdgesTests", dependencies: ["Canvas", "CanvasRPC", "CanvasTesting", "Connections", "Draw", "Keyboard", "Selection", "TestKit", "Topology"], path: "Tests/PortEdgesTests"), // layer: test of Connections
         .executableTarget(name: "MentionTextsTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "ContextMenus", "DetailPanel", "Draw", "Keyboard", "Mentions", "Selection", "SlashCommands", "TableOfContents", "TestKit", "Titles", "Topology", "Validation"], path: "Tests/MentionTextsTests"), // layer: test of Mentions
         .executableTarget(name: "ValidationChecksTests", dependencies: ["Canvas", "CanvasRPC", "CanvasTesting", "Draw", "TestKit", "Validation"], path: "Tests/ValidationChecksTests"), // layer: test of Validation
-        .executableTarget(name: "EngineeringTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "DrawScript", "Engineering", "Find", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology", "Transform", "Types"], path: "Tests/EngineeringTests"), // layer: test
+        .executableTarget(name: "EngineeringTests", dependencies: ["Adornments", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "DrawScript", "Engineering", "Find", "FullPage", "Geometry", "Keyboard", "LineRows", "Mentions", "Neighbors", "Palette", "Queries", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology", "Transform", "Types"], path: "Tests/EngineeringTests"), // layer: test
         .executableTarget(name: "GitHubTests", dependencies: ["Adornments", "Automation", "Boards", "Canvas", "CanvasRPC", "CanvasTesting", "CanvasUI", "Clipboard", "Connections", "ContextMenus", "DetailPanel", "Draw", "Drawings", "Find", "Geometry", "GitHub", "Keyboard", "Mentions", "Selection", "SlashCommands", "TableOfContents", "TestKit", "TextEditing", "Titles", "Topology"], path: "Tests/GitHubTests"), // layer: test
         .executableTarget(name: "ExamplesTests", dependencies: ["Adornments", "Arrows", "Canvas", "CanvasTesting", "Colors", "ContextMenus", "Keyboard", "LanguageRules", "Mentions", "Reordering", "Selection", "SlashCommands", "TableOfContents", "TestKit", "Titles", "Topology", "Types"], path: "Tests/ExamplesTests"), // layer: test
         // The skills' tools where no app is needed: the canvas-digest tool's unit tests under jsc and the canvas-ingest tests that start no app.

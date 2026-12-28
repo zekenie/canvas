@@ -208,7 +208,7 @@ extension CanvasEditor {
     /// nudges), until anything else happens.
     @_spi(Host) public func keyDown(_ stroke: KeyStroke) -> Bool {
         dismissPopover()
-        guard let handle = registry.keyStrokeHandler else { return false }
+        guard !isBoardCovered, let handle = registry.keyStrokeHandler else { return false }
         return undoHistory.key(stroke) { handle(self, stroke) }
     }
 

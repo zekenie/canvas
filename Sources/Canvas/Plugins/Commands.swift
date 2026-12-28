@@ -96,6 +96,8 @@ struct CommandRegistration {
     /// The item of AppKit's Edit menu it is on the board, if it is one.
     let answering: StandardAction?
     let moment: CommandMoment
+    /// Whether a key or the menu bar runs it while a page covers the board (`editor.isBoardCovered`).
+    var whileCovered = false
     /// What its menu item is called now, for a command that is named for the step it would take
     /// (`editor.menuTitle(of:)`); `title` otherwise.
     let menuTitle: (@MainActor (CanvasEditor) -> String)?
@@ -111,7 +113,7 @@ struct CommandRegistration {
     /// The same, its item in `section` (a kit's tool's Insert item, in the kit's submenu).
     func placed(in section: any MenuBarSection.Type) -> CommandRegistration {
         CommandRegistration(command: command, title: title, section: section, placement: placement, answering: answering, moment: moment,
-                            menuTitle: menuTitle, isChecked: isChecked, isEnabled: isEnabled, run: run, inserts: inserts)
+                            whileCovered: whileCovered, menuTitle: menuTitle, isChecked: isChecked, isEnabled: isEnabled, run: run, inserts: inserts)
     }
 }
 
@@ -138,6 +140,9 @@ extension PluginRegistrar {
     ///   has no item of its own: the window's item runs it when nothing with the keyboard takes it. Or
     ///   what a trackpad or a mouse's button asks for (`.smartMagnify`, `.goBack`), whether it has an item or not.
     /// - `runs`: when a key or the menu bar may run it, besides `isEnabled` (`CommandMoment`).
+    /// - `whileCovered`: whether a key or the menu bar runs it while a page shows in place of the board (`editor.isBoardCovered`:
+    ///   a shape opened to fill the window). By default not: what it acts on is out of sight. True for one that acts on the file
+    ///   or on where the person is (Undo, Back), or that the page answers (Find…).
     /// - `menuTitle`: what its menu bar item is called now, for a command named for the step it would
     ///   take (Go › Enclosing Group, Enclosing Frame, Enclosing Board); `title` stays its name wherever
     ///   it's listed.
@@ -154,13 +159,13 @@ extension PluginRegistrar {
     /// At most one plugin may claim each command, and one command each standard action.
     public mutating func command(_ command: CanvasCommand, title: String, in section: (any MenuBarSection.Type)? = nil,
                                  placed placement: Order<CanvasCommand> = .natural,
-                                 answering: StandardAction? = nil, runs moment: CommandMoment = .anytime,
+                                 answering: StandardAction? = nil, runs moment: CommandMoment = .anytime, whileCovered: Bool = false,
                                  menuTitle: (@MainActor (CanvasEditor) -> String)? = nil,
                                  isChecked: (@MainActor (CanvasEditor) -> Bool)? = nil,
                                  isEnabled: @escaping @MainActor (CommandSubject) -> Bool = { _ in true },
                                  _ run: @escaping @MainActor (CommandSubject) -> Void) {
         contribute(CommandRegistration(command: command, title: title, section: section, placement: placement.rule, answering: answering,
-                                       moment: moment, menuTitle: menuTitle, isChecked: isChecked, isEnabled: isEnabled, run: run),
+                                       moment: moment, whileCovered: whileCovered, menuTitle: menuTitle, isChecked: isChecked, isEnabled: isEnabled, run: run),
                    to: CorePoints.Commands.self)
     }
 
@@ -184,6 +189,9 @@ extension Registry {
 
     /// When a key or the menu bar may run a command (`CommandMoment`); nil for one none claims.
     public func moment(of command: CanvasCommand) -> CommandMoment? { self.command(command)?.moment }
+
+    /// The commands that run while a page covers the board (`whileCovered`), in plugin order.
+    public var commandsWhileCovered: [CanvasCommand] { commandTable.inOrder.filter(\.whileCovered).map(\.command) }
 
     /// The command that is an item of AppKit's Edit menu on the board (the one declared
     /// `answering:` it), which the window runs when nothing with the keyboard takes the item; nil for
@@ -334,11 +342,11 @@ extension CanvasEditor {
     public func claims(_ command: CanvasCommand) -> Bool { registration(of: command) != nil }
 
     /// Runs the command a plugin declared, on what a key or the menu bar acts on (the selection), if it
-    /// can run now: at its moment (`CommandMoment`), and its rule says so. What it commits is one undo
+    /// can run now: at its moment (`CommandMoment`), the board in sight unless it runs without it (`whileCovered`), and its rule says so. What it commits is one undo
     /// step. False if no plugin claims it in this file, or it can't.
     @discardableResult
     public func perform(_ command: CanvasCommand) -> Bool {
-        guard let registration = registration(of: command), registration.moment.allows(self) else { return false }
+        guard let registration = registration(of: command), isNow(registration) else { return false }
         let subject = commandSubject
         guard registration.isEnabled(subject) else { return false }
         undoHistory.group { registration.run(subject) }
@@ -348,8 +356,14 @@ extension CanvasEditor {
     /// Whether `perform` would run the command now: what a menu item asks to enable itself, and a key
     /// before it takes the key.
     public func canPerform(_ command: CanvasCommand) -> Bool {
-        guard let registration = registration(of: command), registration.moment.allows(self) else { return false }
+        guard let registration = registration(of: command), isNow(registration) else { return false }
         return registration.isEnabled(commandSubject)
+    }
+
+    /// Whether a key or the menu bar may run the command now, whatever its rule says: at its moment, and in sight of the board or one
+    /// that runs without it.
+    private func isNow(_ registration: CommandRegistration) -> Bool {
+        registration.moment.allows(self) && (registration.whileCovered || !isBoardCovered)
     }
 
     /// Runs a command on shapes a surface brings (a context menu's, and where it was opened), if its

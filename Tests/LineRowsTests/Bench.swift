@@ -87,7 +87,7 @@ final class Bench {
 
     /// A row's card showing has its menus given to `menus`.
     func holdMenus() {
-        guard let card = canvas.cardView as? LineCardView, card.menuPresenter == nil else { return }
+        guard let card = canvas.cardView as? LineFormView, card.menuPresenter == nil else { return }
         card.menuPresenter = { [weak self] in self?.menus.append($0) }
     }
 

@@ -1,6 +1,7 @@
 import Adornments
 import Canvas
 import ContextMenus
+import FullPage
 import Keyboard
 import SlashCommands
 import SwiftUI
@@ -106,6 +107,14 @@ public struct LockingPlugin: ListedPlugin {
             subject.editor.unlock(subject.locks.tried)
         }
         registrar.shortcut(KeyChord("l", .shift), "Lock or Unlock", forCommands: [.lock, .unlock])
+        // On a shape's full page, where its chip on the board is out of sight: the same lock, the same click.
+        registrar.pageChip { record, editor in
+            guard editor.isReadOnly(record.id) else { return nil }
+            // Locked by what holds it, it can't be unlocked by itself.
+            if editor.isLockedByContainer(record.id) { return PageChip(LockChip.partTitle, systemImage: "lock.fill") }
+            let id = record.id
+            return PageChip(LockChip.partTitle, systemImage: "lock.fill", help: LockingStyle.unlockHelp) { editor.unlock([id]) }
+        }
         // Everything Locking puts on shapes goes on the kinds that can be locked, and no other.
         registrar.forShapes(holding: LockedProperty.self) { lock in
             // The chip: on every locked shape, and for a moment on one just unlocked (LockState's open lock).
@@ -144,6 +153,7 @@ public struct LockingPlugin: ListedPlugin {
 enum LockingStyle {
     /// The state VoiceOver says of a locked shape, after its kind.
     static let accessibleState = "locked"
+    static let unlockHelp = "Unlock"
 }
 
 extension CanvasEditor {

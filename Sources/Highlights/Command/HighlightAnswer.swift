@@ -118,7 +118,7 @@ extension HighlightAnswer {
         case .stays: (.stayed, nil)
         case .labelled: (.label, "they are typing or dragging, so the view stayed: a label at its edge leads there")
         case .inTurn(let count): (.later, "it follows the \(count == 1 ? "one" : "\(count)") before it, each seen for a moment")
-        case .whenSeen: (.later, "their window can't be seen now: it plays when they look")
+        case .whenSeen: (.later, "they can't see the board now: it plays when they look")
         }
     }
 

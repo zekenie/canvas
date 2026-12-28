@@ -80,6 +80,7 @@ In the guide, `docs/plugin-system.md`: [Highlights](../plugin-system.md#highligh
   In view, it is marked where it is; out of it, a label leads there.
   One they come upon by hand instead plays from then, and what it leads to is lit (`comeUpon`): the thing itself, not what stands for it.
 - **A window nobody can see** (`editor.isOnScreen` false): it plays when they look (`onScreenDidChange`), and so do those that wait their turn.
+  A shape's full page over the board is the same: what is pointed out plays once they are back on it, the page left as it is.
   The app never comes to the front by itself.
 - **Redraws**: everything drawn is a function of the time (`HighlightClock`: `since` the view came to rest, below zero on the way,
   and `left` since it began to go), so `tick` asks for a frame every 16 ms while something moves (`HighlightLook.settles`) and for none once it is still;

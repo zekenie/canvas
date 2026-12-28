@@ -96,6 +96,13 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
     /// An action row done (Return on it, or a click), and the range of the words it was offered for: the host does it, then
     /// those words stand for what it made (`stand(for:at:)`) and the line is written, in the action's step.
     public var onAction: ((LineAction, NSRange) -> Void)?
+    /// Asked before anything is typed, pasted or deleted: true refuses it, once the host has shown why (a locked shape shakes). The
+    /// words can still be selected and copied.
+    public var refusesChanges: (() -> Bool)?
+    /// Follows the name the caret is in, or a double-click is on, to what it stands for (true: taken): where the host goes there.
+    public var onFollow: ((PartAddress) -> Bool)?
+    /// A click on a chip in the line (an endpoint's method): true where the host shows what it may be.
+    var onChipPress: (() -> Bool)?
     /// What's typed that becomes something else as it's typed, and whether it does in the line as it is (nil: always).
     public var substitutions: [LineSubstitution] = []
     public var substitutes: ((String) -> Bool)?
@@ -369,6 +376,7 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
     /// makes it the shape's again (the run's attribute isn't the text's own undo). A line break, typed or dropped in, is a
     /// space, inserted as one so the text's undo holds what went in.
     public override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        if !isShowing, refusesChanges?() == true { return false }
         if !isShowing, !isOneLining, let typed = replacementString, typed.contains(where: \.isNewline) {
             isOneLining = true
             defer { isOneLining = false }
@@ -493,6 +501,9 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
             if event.isARepeat { return true }
             return key(.connect, closing: true)
         }
+        // ⌥⌘↩, Go to Mention's key: the name the caret is in, followed.
+        if window?.firstResponder === self, event.charactersIgnoringModifiers == "\r", event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .option],
+           let target = reference(at: selectedRange().location), !event.isARepeat, onFollow?(target) == true { return true }
         // ⌘X ⌘C with whole rows selected, ⌘V with rows on the pasteboard: the rows', as Edit › Cut, Copy and Paste are.
         if window?.firstResponder === self, event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
            let action = Self.rowsActions[event.charactersIgnoringModifiers ?? ""] {
@@ -500,6 +511,28 @@ public final class LineField: EditingTextView, UndoesBoardWhenEmpty {
             if (action == .paste || isBanded), onRows?(action) == true { return true }
         }
         return super.performKeyEquivalent(with: event)
+    }
+
+    /// What the name at `location`, or ending there, stands for.
+    private func reference(at location: Int) -> PartAddress? {
+        line.references.first { $0.range.location <= location && location <= NSMaxRange($0.range) }?.target
+    }
+
+    /// A double-click on a name follows it, where the host goes to what it stands for; elsewhere it selects a word, as in any text.
+    public override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 1, let onChipPress {
+            let point = convert(event.locationInWindow, from: nil)
+            let chips = highlights.filter { $0.height != nil }
+            if chips.contains(where: { chip in frames(of: chip).contains { $0.insetBy(dx: -(chip.padding ?? 0), dy: 0).contains(point) } }), onChipPress() { return }
+        }
+        if event.clickCount == 2, onFollow != nil {
+            let point = convert(event.locationInWindow, from: nil)
+            let target = line.references.first { reference in
+                frames(of: TextHighlight(range: reference.range, fill: .clear)).contains { $0.contains(point) }
+            }?.target
+            if let target, onFollow?(target) == true { return }
+        }
+        super.mouseDown(with: event)
     }
 
     private static let rowsActions: [String: LineRowsAction] = ["x": .cut, "c": .copy, "v": .paste]

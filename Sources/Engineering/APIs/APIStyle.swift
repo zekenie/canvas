@@ -72,6 +72,8 @@ enum APIStyle {
     static let serverPlaceholder = "server"
     static let serverName = "Server"
     /// The lines of an endpoint's card.
+    /// What an API's page says where it has no way of signing in yet.
+    static let noAuth = "none"
     static let nameLine = "name", authLine = "auth", bodyLine = "body", responsesLine = "responses"
     static let deprecatedLine = "deprecated"
     static let methodLine = "method"
@@ -152,6 +154,20 @@ enum APIStyle {
         return ink
     }
     private static var parameterInks: [String: NSColor] = [:]
+
+    /// The same on a full page, whose paper follows the appearance.
+    static func pageParameterInk(_ method: String) -> NSColor {
+        if let kept = pageParameterInks[method] { return kept }
+        let hue = hues[method] ?? otherHue
+        let ink = NSColor(name: nil) { appearance in
+            return NSColor(Swatch.reading(hue, against: [appearance.isDark ? RGB(hex: 0x1E1E1E) : .white], atLeast: Swatch.textContrast))
+        }
+        pageParameterInks[method] = ink
+        return ink
+    }
+    private static var pageParameterInks: [String: NSColor] = [:]
+    /// Between an endpoint's chip and its path in a page's heading, past the space typed there.
+    static let headingChipGap: CGFloat = 8
 
     /// A chip's text.
     static let chipInk = NSColor.white

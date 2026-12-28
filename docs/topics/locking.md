@@ -19,6 +19,8 @@ In the guide, `docs/plugin-system.md`: [Locking](../plugin-system.md#locking).
   which goes by the shape's container if it's in one, else by its board) or with `/lock` (below),
   and unlocked from the menu or with a click on its chip (`LockChip`, a clickable adornment, whose click is a try of the command its face shows,
   `editor.attempt(.unlock, on:)`, or `.lock` on the open lock: [editor](editor.md), Commands).
+  On a full page it is the same chip in the title bar (`registrar.pageChip`, [full page](full-page.md)): a click unlocks, except what its container locks,
+  and a try at a change shakes it.
   Once a shape is unlocked, however, its chip shows the lock open (Adornments' `ChipFade`: 1.5 s, more while the pointer's on it, then a fade over 0.3 s) ;
   a click on the open lock locks the shape again, so a click by mistake can be taken back.
   Locked is something the shape knows: `LockedProperty` (`locked: true`, nil when unlocked), an added property every kind opts into (`optInEveryShape`),

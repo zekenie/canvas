@@ -159,6 +159,11 @@ In the guide, `docs/plugin-system.md`: [Selection](../plugin-system.md#selection
   `BoardWindow.sendEvent` takes them before anything under the pointer does (the minimap and a card keep other buttons from the canvas),
   so they work anywhere in the window and whatever has the keyboard, as ⌃- does: once, as the button goes down, VS Code's way,
   the release taken with it, and not while a sheet is up, under which AppKit would still deliver them.
+  A place may be more than a board, a selection and a camera: `registrar.navigationPlace(current:leave:)` (`NavigationPlaces`, at most one)
+  has Back and Forward go to and from places a plugin keeps, a shape opened to fill the window ([full page](full-page.md)).
+  `current` says the `NavigationPlace` the person is at (its `id`, whether it can still be gone to, and how), read as they go from it,
+  so it can note where in it they were; `leave` puts them back on the board.
+  Two places with one id are one, so moving about in it is no step; one that isn't there any more is passed over (`placeTests`).
   SelectionTests' `historyTests` (in view and away, a pan's and a zoom's place,
   a reveal settling, a jump mid-glide, a press, no view, 50 places, gone shapes, Forward kept and dropped,
   a way around that moved only the camera gone back from by it, a way around's start that looks just like a place left earlier still pushed, the keys),

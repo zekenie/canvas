@@ -2,6 +2,7 @@ import Canvas
 import Connections
 import ContextMenus
 import CoreGraphics
+import FullPage
 import Keyboard
 import Selection
 import Titles
@@ -49,9 +50,19 @@ extension ShapeRegistrar {
                 let rows = record.typed(as: Model.Props.self).map { model.rows(of: $0.props) } ?? []
                 let start = model.style.textInset + (rows.indices.contains(index) ? model.indent(at: index, of: rows, isNew: false) : 0)
                 return CGRect(x: line.minX, y: line.minY, width: min(line.width, start), height: line.height)
-            }), to: LineRowsKinds.self)
+            },
+            page: { AnyDetailPage(LinePage(model: model)) }), to: LineRowsKinds.self)
         // Its rows selected on the canvas (Selection's items) and moved as wholes.
         lineRowItems(model)
+    }
+
+    /// This kind's shapes open to fill the window (FullPage), its page made of what `lineRows(_:)` gave: its rows in the list, under
+    /// their headers, and a form a row beside it, the one its card is on the board (`LineModel.card(of:in:)`), under the row's own line.
+    ///
+    ///     api.lineRows(APILines())
+    ///     api.fullPage()
+    public mutating func fullPage() {
+        contribute(DetailPageContribution { registry, kind in registry.lineRows(of: kind)?.page() }, to: DetailPages.self)
     }
 }
 

@@ -289,10 +289,10 @@ public struct SelectionPlugin: ListedPlugin {
             subject.editor.selectAll()
         }
         registrar.command(.goBack, title: "Back", in: NavigationSection.self, answering: .goBack,
-                          shortcuts: [KeyChord("[", .command), KeyChord("-", .control)], runs: .betweenPresses,
+                          shortcuts: [KeyChord("[", .command), KeyChord("-", .control)], runs: .betweenPresses, whileCovered: true,
                           isEnabled: { $0.editor.canGoBack }) { $0.editor.goBack() }
         registrar.command(.goForward, title: "Forward", in: NavigationSection.self, placed: .after(.goBack), answering: .goForward,
-                          shortcuts: [KeyChord("]", .command), KeyChord("_", .control)], runs: .betweenPresses,
+                          shortcuts: [KeyChord("]", .command), KeyChord("_", .control)], runs: .betweenPresses, whileCovered: true,
                           isEnabled: { $0.editor.canGoForward }) { $0.editor.goForward() }
         // Return and Enter are keys of their own that always take the key, called as the command is, so
         // the Keyboard Shortcuts window lists them in its row.

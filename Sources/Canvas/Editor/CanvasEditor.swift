@@ -1854,10 +1854,11 @@ public final class CanvasEditor {
     /// person's hands, unasked goes by it. With no view (a test's editor), whether a shape is being edited. Not observed.
     public var isTyping: Bool { typing?() ?? (editingShapeID != nil) }
     /// Whether any of the canvas can be seen, as the host says when it is asked (`onScreen`): false while its window is wholly behind
-    /// others, minimized, hidden with its app or in another space, and while the screen is off or locked. What is shown once, for a
+    /// others, minimized, hidden with its app or in another space, while the screen is off or locked, and while a page shows in place
+    /// of the board (`isBoardCovered`). What is shown once, for a
     /// person to see, waits for it (`EditorService.onScreenDidChange(in:)` says when it comes and goes). True with no view (a test's
     /// editor). Not observed.
-    public var isOnScreen: Bool { onScreen?() ?? true }
+    public var isOnScreen: Bool { !isBoardCovered && (onScreen?() ?? true) }
     /// View points per millisecond, smoothed.
     public var pointerSpeed: CGFloat { tracker.speed }
     /// View points per millisecond, per axis, smoothed like `pointerSpeed`; reset on every press.

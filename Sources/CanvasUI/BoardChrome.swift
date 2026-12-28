@@ -18,6 +18,11 @@ import SwiftUI
 /// puts down land in that part, and the canvas lays out the minimap in it. It knows no plugin: a list without the
 /// path has no path, one without a sidebar none, and one without an inspector none.
 ///
+/// While a page shows in place of the board (`registry.hostPage`, `editor.isBoardCovered`), it is all there is: over the whole
+/// window, with the canvas under it out of sight and none of the rest of the chrome, the Sidebar button its list's. What the editor
+/// was told the chrome covers stays, so the board is found as it was left; and the keyboard, the page's as it comes, goes back to
+/// the canvas as it goes.
+///
 /// Apply it to the canvas view (`CanvasRepresentable`), after its frame and toolbar, which stay the
 /// app's, in a window whose content runs under its title bar (`.fullSizeContentView`). `onExit` must give
 /// the keyboard back to the canvas (`CanvasFocus.take`): each view is handed it. `sidebarWidth` and
@@ -49,8 +54,10 @@ public struct BoardChrome: ViewModifier {
         let sidebarShown = sidebar != nil && showsSidebar
         let inspectorShown = inspector?.isShown(in: editor, chosen: showsInspector) ?? false
         let canToggle = inspector?.canToggle(in: editor, chosen: showsInspector) ?? false
+        let page = editor.registry.hostPage, covered = editor.isBoardCovered
         let left = sidebar?.width.clamped(sidebarWidth) ?? 0, right = inspector?.width.clamped(inspectorWidth) ?? 0
         content
+            .environment(\.boardIsCovered, covered)
             .ignoresSafeArea()
             .overlay {
                 // A reader that keeps to the safe area reads how tall the title bar's row is (one that ignores
@@ -61,31 +68,44 @@ public struct BoardChrome: ViewModifier {
                     GeometryReader { _ in
                         let edges = CoveredEdges(top: titleBar, left: sidebarShown ? left : 0, right: inspectorShown ? right : 0)
                         ZStack {
-                            overlays
-                                .padding(EdgeInsets(top: edges.top, leading: edges.left, bottom: edges.bottom, trailing: edges.right))
-                            // Each sheet the one view that comes and goes in its row, so it slides by its own width.
-                            HStack(spacing: 0) {
-                                if sidebarShown, let sidebar {
-                                    PaneSheet(edge: .leading, titleBar: titleBar, width: left, range: sidebar.width, resize: { sidebarWidth = $0 }) {
-                                        sidebar.view(for: editor, onExit: onExit)
+                            if !covered {
+                                overlays
+                                    .padding(EdgeInsets(top: edges.top, leading: edges.left, bottom: edges.bottom, trailing: edges.right))
+                                // Each sheet the one view that comes and goes in its row, so it slides by its own width.
+                                HStack(spacing: 0) {
+                                    if sidebarShown, let sidebar {
+                                        PaneSheet(edge: .leading, titleBar: titleBar, width: left, range: sidebar.width, resize: { sidebarWidth = $0 }) {
+                                            sidebar.view(for: editor, onExit: onExit)
+                                        }
+                                        .transition(reduceMotion ? .opacity : .move(edge: .leading))
                                     }
-                                    .transition(reduceMotion ? .opacity : .move(edge: .leading))
+                                    Spacer(minLength: 0)
                                 }
-                                Spacer(minLength: 0)
-                            }
-                            // After the sidebar: in a window too narrow for both, the inspector covers it.
-                            HStack(spacing: 0) {
-                                Spacer(minLength: 0)
-                                if inspectorShown, let inspector {
-                                    PaneSheet(edge: .trailing, titleBar: titleBar, width: right, range: inspector.width, resize: { inspectorWidth = $0 }) {
-                                        inspector.view(for: editor, onExit: onExit)
+                                // After the sidebar: in a window too narrow for both, the inspector covers it.
+                                HStack(spacing: 0) {
+                                    Spacer(minLength: 0)
+                                    if inspectorShown, let inspector {
+                                        PaneSheet(edge: .trailing, titleBar: titleBar, width: right, range: inspector.width, resize: { inspectorWidth = $0 }) {
+                                            inspector.view(for: editor, onExit: onExit)
+                                        }
+                                        .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                                     }
-                                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                                 }
+                            } else if let page {
+                                // In at once, as the canvas goes; out by fading over the board, which is back under it.
+                                page.view(for: editor)
+                                    .environment(\.paneTitleRow, titleBar > 0 ? PaneTitleRow(height: titleBar, leading: BoardChromeStyle.rowPastWindowButtons,
+                                                                                             trailing: ChromeStyle.headerInset) : nil)
+                                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
                             }
                         }
+                        .animation(covered ? nil : .easeOut(duration: ChromeStyle.paneFade), value: covered)
                         .animation(paneAnimation, value: sidebarShown)
                         .animation(paneAnimation, value: inspectorShown)
+                        // Once the canvas is back in sight, which it is once this has been drawn.
+                        .onChange(of: covered) { _, covered in
+                            if !covered { Task { @MainActor in onExit() } }
+                        }
                         .onChange(of: edges, initial: true) { _, edges in editor.coveredEdges = edges }
                         // What the chrome will cover once it settles with what the editor shows then: the inspector's rule read
                         // when asked, so a selection just made counts its inspector before it slides in.
@@ -102,14 +122,22 @@ public struct BoardChrome: ViewModifier {
                 }
             }
             .toolbar {
-                if sidebar != nil {
+                if covered {
+                    // Dimmed, never gone, where the page has no list: the title bar's row is as tall with it as without.
+                    ToolbarItem(placement: .navigation) {
+                        let shown = page?.showsList(editor)
+                        Button { page?.setShowsList(editor, shown != true) } label: { Label(BoardChromeStyle.sidebarTitle, systemImage: BoardChromeStyle.sidebarSymbol) }
+                            .help(BoardChromeStyle.sidebarHelp(shown: shown == true))
+                            .disabled(shown == nil)
+                    }
+                } else if sidebar != nil {
                     // At the toolbar's leading end, over the sidebar while it shows and where it stays while it doesn't.
                     ToolbarItem(placement: .navigation) {
                         Button { showsSidebar.toggle() } label: { Label(BoardChromeStyle.sidebarTitle, systemImage: BoardChromeStyle.sidebarSymbol) }
                             .help(BoardChromeStyle.sidebarHelp(shown: showsSidebar))
                     }
                 }
-                if let inspector {
+                if let inspector, !covered {
                     ToolbarItem(placement: .primaryAction) {
                         Button { inspector.toggle(in: editor, chosen: &showsInspector, onExit: onExit) } label: {
                             Label(BoardChromeStyle.inspectorTitle, systemImage: BoardChromeStyle.inspectorSymbol)

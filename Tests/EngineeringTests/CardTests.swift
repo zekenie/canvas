@@ -14,14 +14,14 @@ import TextEditing
 
 extension KitBench {
     /// The card showing, if it's a row's, its menus handed to `menus` and never put on screen.
-    var card: LineCardView? {
-        let card = canvas.cardView as? LineCardView
+    var card: LineFormView? {
+        let card = canvas.cardView as? LineFormView
         if let card, card.menuPresenter == nil { card.menuPresenter = { [weak self] in self?.menus.append($0) } }
         return card
     }
 
     /// ⌘↓ on `table`'s column `name`.
-    func openCard(_ table: ShapeID, column name: String) throws -> LineCardView {
+    func openCard(_ table: ShapeID, column name: String) throws -> LineFormView {
         begin(table)
         view?.go(to: .row(try require(columns(table).first { $0.name == name }?.id)))
         window.settle()

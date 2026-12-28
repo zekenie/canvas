@@ -2,6 +2,7 @@ import Adornments
 import Canvas
 import CanvasTesting
 import ContextMenus
+import FullPage
 import Keyboard
 import Locking
 import Selection
@@ -14,6 +15,6 @@ import TableOfContents
 /// What the app has around Locking: the keys, the selection, the context menu, the table of
 /// contents and adornments; on `file`.
 @MainActor func lockingHarness(_ more: [any CanvasPlugin] = [], file: CanvasFile = CanvasFile()) throws -> EditorHarness {
-    try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), ContextMenusPlugin(), TableOfContentsPlugin(), FixturesPlugin(), CardsPlugin(), AdornmentsPlugin(), SlashCommandsPlugin(), LockingPlugin()] + more,
+    try EditorHarness(plugins: [KeyboardPlugin(), SelectionPlugin(), ContextMenusPlugin(), TableOfContentsPlugin(), FixturesPlugin(), CardsPlugin(), AdornmentsPlugin(), FullPagePlugin(), SlashCommandsPlugin(), LockingPlugin()] + more,
                       file: file)
 }

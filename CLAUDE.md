@@ -88,6 +88,7 @@ Each topic file starts with what it covers, the topics it touches, and its secti
 - [context menus](.claude/rules/context-menus.md): a shape's items, the canvas's items
 - [slash commands](.claude/rules/slash-commands.md): commands typed on a line of a shape's text, and the command bar
 - [find](.claude/rules/find.md): ⌘F
+- [full page](.claude/rules/full-page.md): a shape opened to fill the window, its parts in a list
 
 **Platform**, engines (work that other modules ask for)
 - [topology](.claude/rules/topology.md): edges and edge types

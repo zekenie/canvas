@@ -440,7 +440,8 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   `editor.hasKeyboard` (public, not observed) is whether the canvas view has the keyboard:
   `CanvasView` says so as it becomes and resigns first responder (`keyboardDidChange(hasKeyboard:)`, host SPI, a frame asked for on a change),
   true for an editor with no view; Selection outlines the selection in a secondary color without it ([selection](selection.md)).
-  `editor.isOnScreen` (public, not observed) is whether any of the canvas can be seen: false while its window is wholly behind others, minimized, hidden
+  `editor.isOnScreen` (public, not observed) is whether any of the canvas can be seen: false while a page covers the board ([full page](full-page.md)),
+  and while its window is wholly behind others, minimized, hidden
   or in another space, and while the screen is off.
   Each read asks the host (`editor.onScreen`, host SPI), as `CanvasView` answers from its window's occlusion state:
   a window opened behind others is told of by no notice, so nothing kept would say so; true with no view.
@@ -768,7 +769,8 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   by the plugin it belongs to, which names it (`extension CanvasCommand { static let group: CanvasCommand = "group" }`: the core's own are undo, redo,
   the four zooms, an Insert for each placing tool and Insert beside, and it knows what a command is, never which commands exist, as it holds kinds and tools),
   and every surface runs that declaration: keys, the menu bar, a context menu's items, a line typed in a shape's text, chips and the panel's buttons.
-  `registrar.command(_:title:in:placed:answering:runs:menuTitle:isEnabled:_:)` (`CorePoints.Commands`, one claim each, and one command each standard action;
+  `registrar.command(_:title:in:placed:answering:runs:whileCovered:menuTitle:isEnabled:_:)` (`CorePoints.Commands`, one claim each,
+  and one command each standard action;
   Keyboard's `command(_:title:…shortcut:…)` gives it its keys in the same call: [keyboard](keyboard.md)): its `title` (`registry.title(of:)`: what its items,
   a button and the Keyboard Shortcuts window call it), its item in the menu bar (`in`, the `MenuBarSection` it's in, which says its menu,
   `"Arrange"` or a submenu, `.submenu("Find", in: EditMenu.FindAndSpelling.self, placed: .first)`, and `placed`, its place among the section's items,
@@ -777,6 +779,8 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   which its window has before anything in it; `registry.command(answering:)`, `editor.perform(answering:)`, `canPerform(answering:)`),
   when a key or the menu bar may run it (`runs`, a `CommandMoment`: `.anytime`, `.betweenPresses`, no press under way,
   or `.whenIdle`, no press and no shape being edited, whose menu bar item is also dimmed while text has the keyboard; `registry.moment(of:)`),
+  whether it runs while a page shows in place of the board (`whileCovered`, false by default: `editor.isBoardCovered`, `registry.commandsWhileCovered`,
+  [full page](full-page.md)),
   its `menuTitle` (a closure of the editor, for a command named for the step it would take now, Boards' `.enclosingBoard`: Enclosing Group, Enclosing Frame,
   Enclosing Board; `editor.menuTitle(of:)`, nil for a command without one or unclaimed, which the window controller asks as it validates the item, each time,
   so it reads observed state without a cache), its rule (`isEnabled`) and what it does (`run`), both over a `CommandSubject` (`editor`, `shapes`, `point`):

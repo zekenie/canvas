@@ -462,7 +462,7 @@ final class SelectionState {
         }
         guard isAway(next, from: left.place) else { return }
         press?.isRecorded = true
-        history.push(SelectionHistory.Entry(board: left.place.board, selection: left.selection, camera: left.place.camera))
+        history.push(SelectionHistory.Entry(board: left.place.board, selection: left.selection, camera: left.place.camera, within: within))
     }
 
     /// What going back to `entry` selects: its shapes, less any that are gone or can no longer be
@@ -474,12 +474,15 @@ final class SelectionState {
     /// only if the board can't be shown (its owner is gone); going there is a change, even to nothing
     /// selected.
     private func restoration(of entry: SelectionHistory.Entry) -> [ShapeID]? {
+        if let within = entry.within, !within.isThere(editor) { return nil }
         guard entry.board == editor.board else {
             guard editor.canShow(entry.board) else { return nil }
             let shapes = editor.contents(of: entry.board)
             return entry.selection.filter { shapes[$0].map(isSelectable) ?? false }
         }
         let kept = entry.selection.filter { isSelectable(id: $0) }
+        // To or from a page is a change whatever is selected: one whose shape was deleted under it is left for the board it was opened from.
+        if entry.within?.id != within?.id { return kept }
         guard entry.selection.isEmpty || !kept.isEmpty, Set(kept) != Set(selectedIDs) || (entry.start != nil && entry.camera != editor.cameraTarget) else { return nil }
         return kept
     }
@@ -490,11 +493,11 @@ final class SelectionState {
     /// selection as they were. The person is where it leaves them.
     func asOneStep(_ body: () -> Void) {
         guard !isOneStep else { return body() }
-        let entry = SelectionHistory.Entry(board: editor.board, selection: selectedIDs, camera: editor.cameraTarget)
+        let entry = SelectionHistory.Entry(board: editor.board, selection: selectedIDs, camera: editor.cameraTarget, within: within)
         isOneStep = true
         body()
         isOneStep = false
-        if editor.board != entry.board || Set(selectedIDs) != Set(entry.selection) { history.push(entry) }
+        if editor.board != entry.board || Set(selectedIDs) != Set(entry.selection) || within?.id != entry.within?.id { history.push(entry) }
         settle()
     }
 
@@ -512,14 +515,19 @@ final class SelectionState {
     /// keep it off. The person is where a call that moves something leaves them.
     func asOneStep(from entry: SelectionHistory.Entry, _ body: () -> Void) {
         guard !isOneStep else { return body() }
-        let board = editor.board, selection = Set(selectedIDs), camera = editor.cameraTarget
+        let board = editor.board, selection = Set(selectedIDs), camera = editor.cameraTarget, place = within?.id
         isOneStep = true
         body()
         isOneStep = false
-        guard editor.board != board || Set(selectedIDs) != selection || editor.cameraTarget != camera else { return }
+        guard editor.board != board || Set(selectedIDs) != selection || editor.cameraTarget != camera
+            || within?.id != place else { return }
         if !history.entries.contains(entry) { history.push(entry) }
         settle()
     }
+
+    /// The place a plugin has the person at (`registrar.navigationPlace`), nil for only on the board.
+    private var within: NavigationPlace? { placing?.current(editor) }
+    private var placing: NavigationPlacing? { editor.registry.contributions(to: NavigationPlaces.self).first?.value }
 
     /// Whether `goBack` would change the selection, the board or the view: some step on the stack would
     /// be restored.
@@ -540,25 +548,31 @@ final class SelectionState {
     func goForward() { travel(back: false) }
 
     private func travel(back: Bool) {
-        let current = SelectionHistory.Entry(board: editor.board, selection: selectedIDs, camera: editor.cameraTarget)
+        let current = SelectionHistory.Entry(board: editor.board, selection: selectedIDs, camera: editor.cameraTarget, within: within)
         while let entry = back ? history.pop() : history.popAhead() {
             guard let kept = restoration(of: entry) else { continue }
             // Where it was is the other end of the same way around, gone back to by its camera as this one is.
-            let left = SelectionHistory.Entry(board: current.board, selection: current.selection, camera: current.camera, start: entry.start)
+            let left = SelectionHistory.Entry(board: current.board, selection: current.selection, camera: current.camera, start: entry.start, within: current.within)
             if back { history.wentBack(from: left) } else { history.wentForward(from: left) }
             isGoingBack = true
             defer {
                 isGoingBack = false
                 settle()
             }
-            guard entry.board != editor.board else {
+            let wasWithin = current.within != nil
+            if wasWithin, entry.within == nil { placing?.leave(editor) }
+            if entry.board == editor.board {
                 select(kept)
-                editor.animateCamera(to: entry.camera, duration: SelectionStyle.goBackDuration)
-                return
+                // Under a page, or coming out from one, the board is as it was left: nothing glides.
+                if wasWithin { editor.camera = entry.camera } else {
+                    editor.animateCamera(to: entry.camera, duration: SelectionStyle.goBackDuration)
+                }
+            } else {
+                guard editor.showBoard(entry.board) else { return }
+                select(kept)
+                editor.camera = entry.camera
             }
-            guard editor.showBoard(entry.board) else { return }
-            select(kept)
-            editor.camera = entry.camera
+            entry.within?.go(editor)
             return
         }
     }
@@ -641,7 +655,7 @@ extension SelectionState: EditorService {
     /// worked out.
     func boardDidChange(_ change: BoardChange, in editor: CanvasEditor) {
         if !isGoingBack && !isOneStep && !change.isFileReplaced {
-            history.push(SelectionHistory.Entry(board: change.from, selection: selectedIDs, camera: change.leftCamera))
+            history.push(SelectionHistory.Entry(board: change.from, selection: selectedIDs, camera: change.leftCamera, within: within))
         }
         place = nil
         // Going back arrives at a step of its own, what it selects there.

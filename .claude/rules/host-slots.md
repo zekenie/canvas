@@ -26,9 +26,9 @@ paths:
 
 # Host slots
 
-What a board's window puts around its canvas, and what the app takes from the plugins besides, said by plugins and placed by the host: views over the canvas, the sidebar, the inspector, the window's subtitle, settings panes, tool tips, the Keyboard Shortcuts window's rows, the menu bar's commands and the keys menus show, what Copy as Image draws and the commands the app's server runs; CanvasUI's `BoardChrome` (the panes as sheets over a canvas that fills the window), the inspector's rule, the panes, the Settings window, the Keyboard Shortcuts window and the menu bar; and the window's look every surface around the board shares (Chrome's `ChromeStyle`).
+What a board's window puts around its canvas, and what the app takes from the plugins besides, said by plugins and placed by the host: views over the canvas, the sidebar, the inspector, the page that covers the board, the window's subtitle, settings panes, tool tips, the Keyboard Shortcuts window's rows, the menu bar's commands and the keys menus show, what Copy as Image draws and the commands the app's server runs; CanvasUI's `BoardChrome` (the panes as sheets over a canvas that fills the window), the inspector's rule, the panes, the Settings window, the Keyboard Shortcuts window and the menu bar; and the window's look every surface around the board shares (Chrome's `ChromeStyle`).
 
-Related: [build](build.md), [command line](command-line.md), [detail panel](detail-panel.md), [boards](boards.md), [jump to](jump-to.md), [keyboard](keyboard.md), [language models](language-models.md), [decision models](decision-models.md), [embedding models](embedding-models.md), [find](find.md), [editor](editor.md), [plugins and kinds](plugins-and-kinds.md) ([every topic](../../CLAUDE.md#map)).
+Related: [build](build.md), [command line](command-line.md), [detail panel](detail-panel.md), [boards](boards.md), [jump to](jump-to.md), [keyboard](keyboard.md), [language models](language-models.md), [decision models](decision-models.md), [embedding models](embedding-models.md), [find](find.md), [full page](full-page.md), [editor](editor.md), [plugins and kinds](plugins-and-kinds.md) ([every topic](../../CLAUDE.md#map)).
 
 In the guide, `docs/plugin-system.md`: [Host slots](../../docs/plugin-system.md#host-slots).
 
@@ -36,7 +36,8 @@ Details: [docs/topics/host-slots.md](../../docs/topics/host-slots.md), 43k chara
 
 ## Don't break
 
-- The twelve slots are all public `Registry` extensions: what a plugin says and what the host reads.
+- The thirteen slots are all public `Registry` extensions: what a plugin says and what the host reads.
+- While a page shows (`registrar.hostPage`, at most one; `editor.isBoardCovered`), a key or the menu bar runs only a command declared `whileCovered: true`.
 - A host slot is not a `CanvasOverlay`, which the canvas draws into itself in the world.
 - The window's subtitle (`WindowSubtitles`, keyed, at most one) is `registrar.windowSubtitle { editor in … }`, nil for none.
 - `ToolPicker(editor:)` reads `registry.toolTip(for:)`; it takes no `help:` closure.

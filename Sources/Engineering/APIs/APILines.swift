@@ -213,6 +213,70 @@ struct APILineGrammar: LineGrammar {
     }
 }
 
+/// An endpoint's or a header's line on a full page: its method and its path, large, in inks that read in either appearance. Read, and offered in,
+/// as its line on the board is, so what more is typed there is taken.
+struct EndpointHeadingGrammar: LineGrammar {
+    private let line = APILineGrammar()
+
+    func read(_ text: LineText, id: PartID, in context: LineContext) -> LineReading<APIRow> {
+        var reading = line.read(text, id: id, in: context)
+        guard let row = reading.row else { return reading }
+        let method = row.endpoint?.method ?? "", scan = EndpointGrammar.scan(text.string, id: id)
+        var spans: [LineSpan] = []
+        for word in scan.words {
+            switch word.role {
+            case .method:
+                spans.append(LineSpan(word.range, .chip(APIStyle.chipFill(method), ink: APIStyle.chipInk)))
+                let end = NSMaxRange(word.range)
+                if end < (text.string as NSString).length { spans.append(LineSpan(NSRange(location: end, length: 1), .spacing(APIStyle.headingChipGap))) }
+            case .path:
+                spans.append(LineSpan(word.range, .code))
+                if row.header == nil { spans += scan.parameters.map { LineSpan($0, .tinted(APIStyle.pageParameterInk(method))) } }
+            default:
+                spans += reading.spans.filter { NSIntersectionRange($0.range, word.range).length > 0 }
+            }
+        }
+        reading.spans = spans
+        return reading
+    }
+
+    func print(_ row: APIRow, in context: LineContext) -> LineText {
+        switch row {
+        case .header(let header): LineText(header.prefix)
+        case .endpoint(let endpoint): LineText(Self.withUnread(endpoint) ?? APIGroups.fullName(method: endpoint.method, path: endpoint.path))
+        }
+    }
+
+    /// The method and path with the words of its line nothing reads, so none is lost from sight; nil where it has none, or they'd read as
+    /// something else there.
+    static func withUnread(_ endpoint: Endpoint) -> String? {
+        guard !endpoint.unread.isEmpty else { return nil }
+        let words = APIGroups.fullName(method: endpoint.method, path: endpoint.path) + " " + endpoint.unread
+        guard let read = EndpointGrammar.scan(words, id: endpoint.id).row?.endpoint, read.unread == endpoint.unread, read.path == endpoint.path else { return nil }
+        return words
+    }
+
+    func offers(at caret: Int, in text: LineText, reading: LineReading<APIRow>, context: LineContext) -> LineOffers? {
+        line.offers(at: caret, in: text, reading: reading, context: context)
+    }
+
+    var substitutions: [LineSubstitution] { line.substitutions }
+    func spoken(_ row: APIRow, in context: LineContext) -> String { line.spoken(row, in: context) }
+}
+
+/// How a client signs in, on a line of its own: the schemes offered.
+struct AuthGrammar: LineGrammar {
+    private let words = WordsGrammar(code: true)
+    func read(_ line: LineText, id: PartID, in context: LineContext) -> LineReading<String> { words.read(line, id: id, in: context) }
+    func print(_ auth: String, in context: LineContext) -> LineText { words.print(auth, in: context) }
+    func offers(at caret: Int, in line: LineText, reading: LineReading<String>, context: LineContext) -> LineOffers? {
+        let (_, _, index, range, typed) = ColumnGrammar.caretWord(in: line.string, at: caret)
+        guard index == 0 else { return nil }
+        return LineOffers(range: range, query: typed, items: ServerGrammar.schemes.map { LineOffer(CaretCompletion(label: $0, insert: $0)) })
+    }
+    func spoken(_ auth: String, in context: LineContext) -> String { auth }
+}
+
 /// An API's server, its fixed first line: its host in code, how a client signs in after it (a scheme the grammar knows grey);
 /// after the host, the schemes offered.
 struct ServerLineGrammar: LineGrammar {
@@ -301,6 +365,54 @@ struct APILines: DiffedLines {
     var firstRowPlaceholder: String? { APIStyle.firstEndpoint }
 
     var fixedLine: LineFixedLine<API>? { Self.server }
+
+    /// On a full page its host and how a client signs in are a line each.
+    func pageLines(in context: LineContext) -> LinePageLines<API>? {
+        LinePageLines([
+            .field(APIStyle.serverPlaceholder, grammar: WordsGrammar(code: true), get: { api, _ in api.server.host.isEmpty ? nil : api.server.host },
+                   set: { api, host, _ in api.server.host = host ?? "" }),
+            .field(APIStyle.authLine, grammar: AuthGrammar(), get: { api, _ in api.server.auth.isEmpty ? nil : api.server.auth },
+                   set: { api, auth, _ in api.server.auth = auth ?? "" }).placeholder(APIStyle.noAuth).shown { !$0.server.isEmpty },
+        ], stepName: APIStyle.changeServerStep)
+    }
+
+    /// An endpoint's method and its whole path, its header's prefix with it: what it takes and answers are lines of its own there.
+    func pageHeading(of row: APIRow, in context: LineContext) -> LineCardLine<APIRow> {
+        .field(row.header == nil ? noun.singular : APIStyle.prefixWord.lowercased(), grammar: EndpointHeadingGrammar(), get: { row, context in Self.whole(row, in: context) }, set: { row, read, context in
+            guard var read else { return }
+            if case .endpoint(var line) = read, let held = row.endpoint {
+                line.body = line.body ?? held.body
+                if line.responses.isEmpty { line.responses = held.responses }
+                line.diff = held.diff
+                // Words the row holds and the heading couldn't show aren't taken for taken out.
+                if line.unread.isEmpty, EndpointHeadingGrammar.withUnread(held) == nil { line.unread = held.unread }
+                read = .endpoint(line)
+            } else if case .header(var line) = read, let held = row.header {
+                line.diff = held.diff
+                read = .header(line)
+            }
+            row = merged(read, onto: row)
+        }).listed { row, _ in LineText(row.header?.prefix ?? APIGroups.fullName(method: row.endpoint?.method ?? "", path: row.endpoint?.path ?? "")) }
+    }
+
+    func placed(_ row: APIRow, at index: Int, in api: API) -> (row: APIRow, index: Int) {
+        // The row it goes in before is under the same header, unless it's one itself: the one above says which.
+        guard case .endpoint(var endpoint) = row, let header = api.endpoints.prefix(index).last(where: { $0.header != nil })?.header else { return (row, index) }
+        if APIGroups.fits(endpoint.path, under: header.prefix) {
+            endpoint.path = APIGroups.relative(endpoint.path, under: header.prefix)
+            return (.endpoint(endpoint), index)
+        }
+        // Another path altogether: under the header it belongs to, or none.
+        let spot = APIGroups.place(endpoint.path, in: api.endpoints.filter { $0.id != row.id })
+        endpoint.path = spot.path
+        return (.endpoint(endpoint), spot.index)
+    }
+
+    private static func whole(_ row: APIRow, in context: LineContext) -> APIRow {
+        guard case .endpoint(var endpoint) = row else { return row }
+        endpoint.path = APIPaths.of(context).whole(endpoint.path, of: row.id)
+        return .endpoint(endpoint)
+    }
 
     /// Its server: the API's fixed first line.
     private static let server = LineFixedLine<API>(name: APIStyle.serverName, placeholder: APIStyle.serverPlaceholder, stepName: APIStyle.changeServerStep,
@@ -545,11 +657,10 @@ struct APILines: DiffedLines {
     /// body, its responses a line each, deprecated, and what is to become of it. A header has none.
     func card(of row: APIRow, in context: LineContext) -> LineCard<APIRow>? {
         guard case .endpoint(let endpoint) = row else { return nil }
-        let rows = context.editor.document[context.shape]?.typed(as: API.self)?.props.endpoints ?? []
-        let held = rows.firstIndex { $0.id == row.id }
-        let full = held.map { APIGroups.fullName(of: $0, in: rows) } ?? APIGroups.fullName(method: endpoint.method, path: endpoint.path)
+        let paths = APIPaths.of(context), held = paths.index(of: row.id).map { paths.rows[$0] }
+        let full = paths.name(of: held ?? row)
         // Its parameters are its full path's, its header's prefix's too (`/{workspace}`): each a line, in the path's order.
-        let path = held.map { APIGroups.fullPath(of: $0, in: rows) } ?? endpoint.path
+        let path = paths.path(of: held ?? row)
         var lines: [LineCardLine<APIRow>] = [
             .field(APIStyle.nameLine, grammar: WordsGrammar(), get: { row, _ in row.endpoint.flatMap { $0.name.isEmpty ? nil : $0.name } },
                    set: { row, value, _ in row = Self.changing(row) { $0.name = value ?? "" } }),
@@ -571,7 +682,7 @@ struct APILines: DiffedLines {
                   set: { row, value, _ in row = Self.changing(row) { $0.responses = value } }),
             // Its method, one of the five (and the one it has, if another): Space opens them, the current checked; "Change Method".
             .choice(APIStyle.methodLine, options: EndpointMethods.options(current: endpoint.method), get: { $0.endpoint?.method },
-                    set: { row, method in row = Self.changing(row) { $0.method = method } }),
+                    set: { row, method in row = Self.changing(row) { $0.method = method } }).inHeading(),
             // Space: "Deprecate Endpoint" (E5 panel 3), the row's chip hollow and its words faint.
             .toggle(APIStyle.deprecatedLine, get: { $0.endpoint?.deprecated ?? false }, set: { row, on in row = Self.changing(row) { $0.deprecated = on } }),
         ] + markLines + [

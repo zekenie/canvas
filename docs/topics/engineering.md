@@ -709,6 +709,12 @@ The plan is the owner's doc "Engineering kit" (https://claude.ai/artifact/7bkKR1
   The header names the endpoint by its method and full path.
   A header has no card.
   Key hint "⌘↓ in an Endpoint".
+- **An API's full page** (`api.fullPage()`, LineRows' page, [full page](full-page.md)): ⌘↓ on the API opens every endpoint written out in the window,
+  the server and auth over them, each endpoint its path whole and its card's lines.
+  `APILines.pageHeading` prints a row with its header's prefix and takes it off again as it is kept (`kept(_:under:)`), so a path typed whole under
+  `/orders` is stored `/{id}`; the list says the short one, under the prefix.
+  What a row is under is read once for all of them (`APIPaths`).
+  A relation's target is a pill, on the page and in the card, and ⌥⌘↩ or a double-click goes to it.
 - **An API at rest** (`APIDefinition`, `APIStyle`): the table's paper; the server line (the host in grey code, "server" faint and slanted while there's none,
   a lock and the auth at the right, a hairline under it); a row 24 apart: a header (a chevron, down while open, right while a fold closes it;
   its prefix in code; its endpoints' count at the right) or an endpoint (its method in a chip, bold white caps,

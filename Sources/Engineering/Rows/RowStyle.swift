@@ -1,4 +1,5 @@
 import AppKit
+import Palette
 
 /// What the rows that do something share in words and looks (an API's endpoints, a class's methods): the types they name and the
 /// connections their cards write.
@@ -16,6 +17,11 @@ enum RowStyle {
     static let changeRelationStep = "Change Relation"
     static let changeConnectionStep = "Change Connection"
     static let deleteArrowStep = "Delete Arrow"
+    /// What a connection line goes to: the link's blue, faint behind it, light and dark, as a column's key is on its card.
+    static let linkFill = NSColor(Swatch(KitStyle.linkBlue).solid).fading(to: pillFill)
+    /// Between the relation's chip and it, past the space typed there: the two would touch.
+    static let linkGap: CGFloat = 4
+    static let linkInk = NSColor(Swatch(KitStyle.linkBlue).ink)
     /// What the card's connection lines are called.
     static let connectionsLine = "relations"
     /// Draw's reason for a name two shapes answer to.

@@ -331,6 +331,10 @@ in any other text they are the line's own start and end.
   a click on a row gives the canvas the keyboard a turn on.
   The toolbar's Sidebar button has a menu item and a key, View › Show Sidebar (⌃⌘S) (P10).
   Rows say their kind, each disclosure triangle its row ([table of contents](table-of-contents.md#the-keyboard)).
+- **A full page** (FullPage, LineRows' page; P1, P3, P4, P5, P6, P8, P9, P11; [its keys](full-page.md#its-keys)).
+  Three levels, the board, the list and the contents: Return, ⌘↓ and Tab go in, Escape and ⌘↑ come out one at a time, and ⌘[ goes straight back.
+  Tab walks every line of every part in reading order and comes round to the list; F6 goes between the two; nothing of the board under it is in the loop.
+  `fullPageShippedTests` hold the list and the contents to the table above (`KeyWalk.expectMeanings`).
 - **Secondary windows and cards** (P1, P5, P8, P9).
   The Keyboard Shortcuts window has a search field focused as it opens (fuzzy, over a row's title and keys),
   rows read as one element and section titles as headers; it and Settings close on Escape (`SecondaryWindow`);

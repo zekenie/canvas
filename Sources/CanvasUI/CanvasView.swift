@@ -68,6 +68,19 @@ public final class CanvasView: NSView {
         }
     }
 
+    /// Whether a page shows in place of the board (`editor.isBoardCovered`): the view goes out of sight as it was, with nothing in it
+    /// drawn, clicked, given the keyboard or read by VoiceOver, and the pointer has left it.
+    var isCovered = false {
+        didSet {
+            guard isCovered != oldValue else { return }
+            if isCovered { pointerLeft() }
+            isHidden = isCovered
+            if !isCovered { needsDisplay = true }
+            // Heard once the window has laid itself out, and Back has put the view where it was: what waited for the person to look moves it.
+            _ = editor.scheduler.schedule(after: .zero) { [weak editor] in editor?.onScreenDidChange() }
+        }
+    }
+
     public init(editor: CanvasEditor) {
         self.editor = editor
         zoomIndicator = ZoomIndicator(editor: editor)
@@ -557,7 +570,8 @@ public final class CanvasView: NSView {
         pointerPlace = .canvas
         editor.pointerMoved(pointer)
     }
-    public override func mouseExited(with event: NSEvent) {
+    public override func mouseExited(with event: NSEvent) { pointerLeft() }
+    private func pointerLeft() {
         pointerPlace = .canvas
         editor.pointerExited()
     }
