@@ -423,6 +423,9 @@ In the guide, `docs/plugin-system.md`: [The editor, the document, and drawing](.
   since a call holds its `self` until it returns.
   Kept past its editor, a service reads the editor gone, as References' batch did while what Topology takes of its answers was worked out (ReferencesTests'
   ClosingTests, [references](references.md)).
+  What a service keeps from one call to the next holds the editor `unowned` too, or is let go of before the window closes, as an open card is.
+  Held strongly, the two keep each other once the window has closed, and the editor goes in the middle of the service's own call, as that lets go of it:
+  Highlights' last scene did, and crashed as the next frame began ([highlights](highlights.md)).
 - The tool lock, Zoom to Fit back, and whether the pointer is over the canvas (the core's, generic).
   `editor.isToolLocked` (public, observed; Keyboard's Q toggles it, tldraw's `toggle-tool-lock`) is a flag no tool, board or placement changes: while it's on,
   the four place paths (`place(_:at:)` and `place(_:in:)` through `put`, `place(_:around:)` and `place(_:taking:)`) skip `setTool(registry.defaultTool)` after

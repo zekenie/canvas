@@ -344,4 +344,23 @@ private let trip = 900, seen = 1500
         h.play(5000)
         expectEqual(redraws.count, 0, "nor once it has gone")
     },
+    test("a window closed while one shows, on its way there or still: nothing keeps the editor, and a frame that was asked for finds nothing") {
+        for ms in [100, trip + 3000] {
+            weak var editor: CanvasEditor?
+            weak var state: HighlightState?
+            var clock: ManualScheduler?
+            // In a pool of its own, so what is let go is gone before the clock goes on (the test's own drains as it ends).
+            try autoreleasepool {
+                let b = Apart(), h = try highlightHarness(b.file)
+                (editor, state, clock) = (h.editor, h.highlights, h.scheduler)
+                h.show(b.far, say: "This one")
+                h.play(ms)
+                // As its window draws it: what a frame shows is kept till the next.
+                _ = renderBitmap(h.editor, size: view)
+                expectEqual(h.shown, [b.far])
+            }
+            expect(editor == nil && state == nil, "\(ms) ms after it began")
+            clock?.advance(by: .seconds(60))
+        }
+    },
 ])

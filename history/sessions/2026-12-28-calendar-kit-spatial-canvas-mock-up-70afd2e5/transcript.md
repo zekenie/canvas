@@ -1,6 +1,6 @@
 # Calendar Kit spatial canvas mock-up
 
-Claude Code session `70afd2e5-5114-4d7d-941c-49b882aacba9`, 2026-12-28 04:20 to 2026-12-29 19:07 UTC, on `claude/suspicious-tu-e2b38e`.
+Claude Code session `70afd2e5-5114-4d7d-941c-49b882aacba9`, 2026-12-28 04:20 to 2026-12-29 19:33 UTC, on `claude/suspicious-tu-e2b38e`.
 
 Condensed: the owner's messages, questions and answers, the assistant's prose, plans, agent briefs and git commands. Tool output is left out.
 
@@ -2869,3 +2869,93 @@ i'm so annoyed right now i don't even want to read all these choices. i told you
 
 [2026-12-29 19:07] ASSISTANT:
 Got it: I'm landing Calendar Kit as it is now. The highlight fix stays separate.
+
+[2026-12-29 19:07] ASSISTANT:
+The condenser leaves tool output out, so almost nothing private got in. I'm reading the calendar part line by line before it's committed.
+
+[2026-12-29 19:08] ASSISTANT:
+Only a few details got in: the calendar's name, today's meeting time and the counts. I'm taking those out, then checking the whole diff for family names and gathering what the commit message needs.
+
+[2026-12-29 19:08] ASSISTANT:
+The diff is clean; the only Meet link in it is the made-up placeholder. Landing it now.
+
+[2026-12-29 19:08] GIT:
+set -e
+S=/private/tmp/claude-501/s/724001096986/scratchpad; M=/Users/zekenie/code/native-canvas; R=history/sessions/2026-12-28-calendar-kit-spatial-canvas-mock-up-70afd2e5
+cat > $S/land.txt <<'E'
+The Calendar kit: a board file for a day, a week or a sprint, with the meetings of the person's own calendar on it, and anything planned on its hours
+
+The owner: "It uses Apple's iCal integration to slurp up calendar data and creates a spatial canvas of it", where "you can put anything, but there are read-only or locked objects representing each meeting arranged spatially, and they can't be repositioned. When your calendar updates, they do get repositioned. The events themselves are subboards". The first plan was a Calendar card with rolling weeks. The owner turned it down: "I was imagining one canvas file per day or week or sprint not an infinite calendar". So a file is made for some days (File > New from Calendar), follows the calendar until the last of them is over, and is a record from then. Nothing carries over from one file to the next.
+
+What there is:
+
+- **A meeting is a card and a board.** The calendar says where it is, and what is written on its board goes along when it moves. One taken off the calendar goes with it if nobody put anything on it, and otherwise stays and says so.
+- **Scheduling**, a trait of its own, as the GitHub and Calendar kits can't know of each other: a shape put on a day's hours takes the time it is pointed at, is as long as it, and moves and resizes by the quarter hour, by pointer, arrows, `/schedule` and its panel. Pull requests and subboards opt in.
+- **A block of work is a subboard with a time.** The owner: "i might chunk a bunch of reviews in a block", and "can i drag arbitrary stuff in i should be able to". So anything dragged onto a subboard's card or a meeting goes onto its board, with the arrows between, and the card lists what it holds. Just to its right is beside it, and Command lays it on top.
+
+What it needed of the core, each for any plugin: a shape held in place while its board stays open, a commit from outside the file that is no undo step and that the steps before it are carried over (`editor.fromOutside`), files a plugin starts, and what stands on a board's floor.
+
+What a later change should know of:
+
+- The app only reads the calendar. macOS has no read-only permission, so it asks for full access. A pull request given an hour here blocks no time there.
+- A file keeps a meeting's title, time and calendar. Who is in it, where, its notes and its link are the invitation's: shown live, and never written.
+- No test reads a real calendar. It was tried by hand on the owner's, where the day's and the week's boards agreed with Apple's Calendar, and which turned up three things the made-up one hadn't: macOS says "you" of a shared calendar's owner, so everybody is now called by name; Google's block about its call is taken out of the notes, Join kept; and a day's name is clear of the day above it at every zoom. Declined meetings are still hidden by who macOS says is "you", as nothing public tells the two apart.
+- Not tried on a real calendar: a meeting moved while its board is open, booked rooms, declined invitations, and other time zones.
+- The owner doesn't want calendars to know of sprints ("My goal was simply to support that use case innately") nor much like the form that makes one, and had this landed with both still in. Taking them out is the next change here: drawn, not built.
+- Two connected notes moved onto a board one at a time leave the arrow at a stand-in for the second. That was so before this.
+
+Three timing budgets are a little wider, with the owner's leave, where the commit before misses the old ones by as much. Two tests fail without this too: one of Find's, now and then on a busy machine (`FindShippedTests`), and the "Full page, shipped" suite, which can crash as a highlight outlives its closed window. That is to be fixed by itself.
+
+Session: history/sessions/2026-12-28-calendar-kit-spatial-canvas-mock-up-70afd2e5/
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+E
+grep -niE "[redacted: from the owner's calendar]" $S/land.txt && exit 1 || true
+[ "$(git rev-parse main)" = "$(git merge-base main HEAD)" ]
+git add $R; T=$(git write-tree); C=$(git commit-tree $T -p main -F $S/land.txt); echo "commit $C"
+git diff --stat HEAD $C | tail -2
+git -C $M merge --ff-only $C 2>&1 | tail -1
+git log --oneline -2 main; git -C $M status --short | head; git diff --quiet $C main && echo "main is the branch's tree plus the record"
+
+[2026-12-29 19:09] ASSISTANT:
+Landed on `main` as `ff29a26e`. Now I'm removing my working copies and helper branches.
+
+[2026-12-29 19:09] GIT:
+S=/private/tmp/claude-501/s/724001096986/scratchpad; git -C $S/w/cards diff 9ae5ca2b HEAD > $S/films.patch; wc -c < $S/films.patch; rm -rf -- "$S/w"; ls -d $S/w 2>&1 | tail -1; git reset -q --keep main && git status -sb | head -3; git log --oneline -1; git for-each-ref refs/heads/ck | wc -l; git -C /Users/zekenie/code/native-canvas log --oneline -1; git log --oneline origin/main..main | wc -l
+
+[2026-12-29 19:09] ASSISTANT:
+Calendar Kit is on `main` as `ff29a26e`, and your family's details are out of the session record. I haven't pushed it. Sprints and the form are still in, so taking them out is a follow-up. Sorry about the menu.
+
+The highlight fix will be its own change. Should I start on it now?
+
+[2026-12-29 19:12] USER:
+Start the fix
+
+[2026-12-29 19:14] ASSISTANT:
+Closing a window already takes those pickers and forms down first, so the highlight is the only real case. Next I run the test on the unfixed code, then with the fix.
+
+[2026-12-29 19:15] ASSISTANT:
+The test crashes the same way without the fix and passes with it. I'm writing the docs, then running the full tests and the app build together.
+
+[2026-12-29 19:16] ASSISTANT:
+The cause is confirmed: closing a window while a highlight was showing could crash the app. The fix is one line plus a test. The full tests and app build are running now, and I'll report when they finish.
+
+[2026-12-29 19:31] NOTICE:
+background task completed: Background command "Quit my app copy, then full tests and app build together, then the crashing suite three times" completed (exit code 0)
+
+[2026-12-29 19:31] GIT:
+sed -i '' "s/  Highlights' last scene crashed the app so (\[highlights\](highlights.md))\./  Highlights' last scene did, and crashed as the next frame began ([highlights](highlights.md))./" docs/topics/editor.md; grep -n "Highlights' last scene" docs/topics/editor.md; git add -A docs Sources Tests && git commit -qm "A window closed while a highlight shows no longer crashes: the last scene doesn't keep its editor
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" && git log --oneline -1 && git status --short
+
+[2026-12-29 19:31] ASSISTANT:
+The highlight crash is fixed. Closing a window while a highlight was showing left the board half-alive, and the highlight's next frame crashed on it. I checked the rest of the app for the same mistake and found no others.
+
+The new test crashes without the fix and passes with it. The full test suite passes and the app builds. The fix is committed on this branch, separate from Calendar Kit.
+
+Land it on `main`?
+
+[2026-12-29 19:33] USER:
+Land it
+
+[2026-12-29 19:33] GIT:
+git log --oneline -1 main; git merge-base main HEAD | cut -c1-8; python3 .claude/skills/history/condense.py --self; git status --short; R=history/sessions/2026-12-28-calendar-kit-spatial-canvas-mock-up-70afd2e5/transcript.md; P="[redacted: from the owner's calendar]"; grep -noiE "$P" $R | awk -F: '{print $1": "$2}' | sort -n | uniq -c; echo "--- the commands they are in"; grep -niE "[redacted: from the owner's calendar]" $R | cut -c1-150

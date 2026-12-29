@@ -9,7 +9,9 @@ import Neighbors
 struct HighlightScene {
     /// Another for each moment and each view: what a look works out for one is kept by it.
     let id: Int
-    let editor: CanvasEditor
+    /// Unowned, as the editor's `HighlightState` keeps the last scene: held, the two would keep each other once the window closed, and the
+    /// editor would go as the next frame let go of that scene, in the middle of what still reads it.
+    unowned let editor: CanvasEditor
     let shown: ShownHighlight
     let clock: HighlightClock
     /// Where each target is on the board shown, in their order; nil for one that nothing there is or stands for.

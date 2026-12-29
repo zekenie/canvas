@@ -145,6 +145,7 @@ In the guide, `docs/plugin-system.md`: [Highlights](../plugin-system.md#highligh
 - **A scene** (`HighlightScene`): one highlight at one moment, each target's `HighlightPlace` (the shape drawn there, its form: a card, a row, words or a line,
   and its rect), made once a frame and shared by the four places a look draws in: the board's floor (`drawOnFloor`, `OverlaySpace.floor`),
   a shape in its own place (`paint`, `ShapePaint`), over the board (`drawOver`: its words) and the minimap (`draw(_:in: MinimapContext)`).
+  `HighlightState` keeps the last one between two frames, so a scene holds its editor `unowned` ([editor](editor.md)).
 - **What a look says of its time**: `settles`, when all it does is done and no frame is asked for; `reads`, when all of it is there to be read; `lights`,
   when what it leads to is lit; `leaves`, how long it takes to go.
   All count from when the view comes to rest.
@@ -237,7 +238,8 @@ In the guide, `docs/plugin-system.md`: [Highlights](../plugin-system.md#highligh
 
 - HighlightsTests (`Support.swift`: leaves, a white card with words in a grid, wires, an arrow drawn as a line, rosters, corrals, pockets
   and proxies, which stand for a shape or a row as a reference does; each is named by its caption, and two lights follow the wires):
-  `showingTests` (each outcome, what takes one down and what doesn't, turns, a hidden window, Back, another board, less motion, no frames once still),
+  `showingTests` (each outcome, what takes one down and what doesn't, turns, a hidden window, Back, another board, less motion, no frames once still,
+  a window closed while one shows),
   `wayTests` (read off a picture halfway there: the view left going out softly by one side, the one ahead coming in by the other,
   canvas and no hole between them; and with less motion the one left fading where it is),
   `labelTests` (the label's name, side and room, ⇧H round them, a press on it),
